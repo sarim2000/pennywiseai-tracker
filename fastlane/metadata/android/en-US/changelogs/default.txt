@@ -1,3 +1,2 @@
-Version 2.15.27
+Version 2.15.28
 
-• chore: update ProGuard rules to suppress warnings for SLF4J and ProtoPresenceCheckedField

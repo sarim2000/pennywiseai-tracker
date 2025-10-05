@@ -1,10 +1,5 @@
-What's New in v2.15.32
+What's New in v2.15.33
 
-• Added support for IndusInd Bank and Bancolombia
-• New soft delete feature - hide unwanted transactions easily
-• Fixed card transaction detection for ADCB and Federal Bank
-• Improved IndusInd Bank balance parsing and account detection
-• Enhanced Colombian currency format support
-• Performance improvements and bug fixes
+• Added support for Mashreq Bank - automatically track your transactions from SMS notifications
 
-Thanks to our contributors for making PennyWise better!
+• Bug fixes and performance improvements

@@ -1,7 +1,10 @@
-What's New in v2.15.31
+What's New in v2.15.32
 
-• Added support for Bancolombia (Colombia) - PennyWise now recognizes transactions from Colombian banks
-• New BLOCK action in rules - Automatically block and ignore specific transactions based on your custom rules
+• Added support for IndusInd Bank and Bancolombia
+• New soft delete feature - hide unwanted transactions easily
+• Fixed card transaction detection for ADCB and Federal Bank
+• Improved IndusInd Bank balance parsing and account detection
+• Enhanced Colombian currency format support
 • Performance improvements and bug fixes
 
-Thank you for using PennyWise! Your feedback helps us improve.
+Thanks to our contributors for making PennyWise better!

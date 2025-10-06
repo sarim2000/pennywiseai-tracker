@@ -1,5 +1,7 @@
-What's New in v2.15.33
+What's New in v2.15.34
 
-• Added support for Mashreq Bank - automatically track your transactions from SMS notifications
+• Added support for Bandhan Bank - automatic transaction tracking now available for Bandhan Bank customers
+• Improved app stability and performance
+• Bug fixes and enhancements
 
-• Bug fixes and performance improvements
+Thank you for using PennyWise! Keep tracking your expenses effortlessly.

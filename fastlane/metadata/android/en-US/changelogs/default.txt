@@ -1,7 +1,12 @@
-What's New in v2.15.34
+What's New in v2.15.35
 
-• Added support for Bandhan Bank - automatic transaction tracking now available for Bandhan Bank customers
-• Improved app stability and performance
-• Bug fixes and enhancements
+• Added support for Charles Schwab transactions
+• Improved South Indian Bank parser with IMPS support
+• Enhanced merchant name icon display
+• Fixed Juspay parser issues
+• Better transaction detection for IndusInd Bank
 
-Thank you for using PennyWise! Keep tracking your expenses effortlessly.
+Bug fixes and stability improvements.
+
+---
+(242 characters)

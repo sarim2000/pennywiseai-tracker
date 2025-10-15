@@ -1,12 +1,14 @@
-What's New in v2.15.35
+Based on the changes, here are concise Play Store release notes:
 
-• Added support for Charles Schwab transactions
-• Improved South Indian Bank parser with IMPS support
-• Enhanced merchant name icon display
-• Fixed Juspay parser issues
-• Better transaction detection for IndusInd Bank
+```
+What's New in v2.15.36
 
-Bug fixes and stability improvements.
+• Enhanced Kotak Bank transaction detection for payment app QR codes (PhonePe, Google Pay, etc.)
+• Improved accuracy for UPI transactions
 
----
-(242 characters)
+Bug fixes and performance improvements.
+```
+
+**Character count: 207/500**
+
+This focuses on the user-facing benefit (better transaction detection for popular payment apps) without technical details, and maintains the concise style appropriate for patch releases.

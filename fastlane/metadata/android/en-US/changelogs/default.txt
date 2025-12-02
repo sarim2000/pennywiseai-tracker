@@ -1,5 +1,7 @@
-What's New in v2.15.40
+What's New in v2.15.41
 
-• Real-time transaction tracking - PennyWise now instantly detects and processes your bank SMS messages as they arrive
-• Improved background processing for more reliable expense tracking
-• Enhanced SMS permissions for seamless automatic transaction capture
+• Added support for Dhanlaxmi Bank (India) and CIB Egypt
+• IDFC First Bank now supports multi-currency transactions
+• New full resync feature to reprocess all your SMS messages
+• Improved accuracy for Dhanlaxmi Bank UPI transaction parsing
+• Bug fixes and stability improvements

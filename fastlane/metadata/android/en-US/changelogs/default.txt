@@ -1,8 +1,7 @@
-What's New in v2.15.45
+What's New in v2.15.46
 
-• New Budget Widget: Track monthly budgets right from your home screen
-• Transaction Splits: Divide expenses across multiple categories
-• Tanzanian Support: M-Pesa, Selcom & Tigo mobile money now supported
-• Enhanced Parsers: Better detection for Federal Bank, ICICI, IDFC First, HDFC, SBI & Central Bank of India
-• Multi-currency: Emirates NBD & Liv Bank now handle USD, EUR & GBP transactions
-• UX improvements and bug fixes
+• Added support for Ethiopian banks: Telebirr, Zemen Bank, and Dashen Bank
+• New budget group management with category spending tracking and drag-to-reorder
+• Unified currency mode with custom exchange rates for multi-currency tracking
+• Improved Kotak Bank credit card SMS parsing
+• Enhanced navigation with category filters from home screen

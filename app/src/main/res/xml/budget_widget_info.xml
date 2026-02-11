@@ -11,6 +11,6 @@
     android:minResizeHeight="80dp"
     android:resizeMode="horizontal|vertical"
     android:previewLayout="@layout/widget_preview"
-    android:description="@string/widget_description"
+    android:description="@string/widget_description_budget"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />

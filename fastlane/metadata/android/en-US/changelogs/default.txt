@@ -1,10 +1,10 @@
-What's New in v2.15.48
 
-• Added HDFC Mutual Fund support for SIP & redemption tracking
-• Fixed balance display showing incorrect values during currency conversion
-• New balance hide/reveal toggle for privacy
-• Improved home screen widgets with modern Material 3 design
-• Added section headers for Bank Accounts & Subscriptions
-• Fixed AU Bank UPI merchant detection
-• Transfers & investments no longer count as expenses
-• Various UI polish and stability improvements
+
+What's New in v2.15.49
+
+• Upgraded AI engine to Gemma 3 1B for smarter transaction extraction
+• Import GPay and PhonePe PDF statements with automatic duplicate detection
+• Redesigned balance card with spending-first view and comparison sparkline
+• Improved chart readability — fixed label overlap, clipping, and heatmap gaps
+• Better theme contrast and AMOLED support
+• UI polish — consistent padding, touch targets, and navigation fixes

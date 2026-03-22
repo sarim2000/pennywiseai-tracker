@@ -1,10 +1,12 @@
 
 
-What's New in v2.15.49
+What's New in v2.15.50
 
-• Upgraded AI engine to Gemma 3 1B for smarter transaction extraction
-• Import GPay and PhonePe PDF statements with automatic duplicate detection
-• Redesigned balance card with spending-first view and comparison sparkline
-• Improved chart readability — fixed label overlap, clipping, and heatmap gaps
-• Better theme contrast and AMOLED support
-• UI polish — consistent padding, touch targets, and navigation fixes
+• Bank app notifications now auto-track expenses — no more missed transactions
+• Smart deduplication prevents duplicate entries from SMS and notifications
+• New bank support: Al Rajhi Bank, Chase Bank, T-Bank, mBank CZ, and enhanced Everest Bank
+• Powerful rule engine with dry run preview before applying
+• Upgraded AI model for better transaction parsing
+• Auto-create accounts when importing PDF statements
+• AMOLED dark mode and new app icon
+• Various 

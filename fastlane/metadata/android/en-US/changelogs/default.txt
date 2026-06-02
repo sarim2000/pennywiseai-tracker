@@ -1,13 +1,15 @@
-489 characters, under the 500 limit:
+Version 2.15.56
 
-```
-What's New in v2.15.54
+New Features:
+• 
+• 
+• 
+• 
+• 
 
-• Swipe left on a transaction to change its category
-• New Personal/Business profiles to filter accounts & transactions
-• Group related transactions together
-• Show contact names instead of UPI IDs
-• Edit & cancel subscriptions; Smart Rules now support AND/OR
-• Redesigned transactions list + Add Transaction widget
-• New banks: SABB, Enpara, Sparkasse, Nabil, AU Bank, Cashfree & more
-• Fixes for refunds, loans, budg
+Bug Fixes:
+fix: keep balance entries for preserved transactions on resync
+• 
+fix: register MIGRATION_47_48 in the Hilt DB module
+• classify modern Slice UPI as EXPENSE, not CREDIT
+• 

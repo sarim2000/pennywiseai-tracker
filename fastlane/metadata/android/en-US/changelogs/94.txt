@@ -1,0 +1,15 @@
+Version 2.15.56
+
+New Features:
+• 
+• 
+• 
+• 
+• 
+
+Bug Fixes:
+fix: keep balance entries for preserved transactions on resync
+• 
+fix: register MIGRATION_47_48 in the Hilt DB module
+• classify modern Slice UPI as EXPENSE, not CREDIT
+• 

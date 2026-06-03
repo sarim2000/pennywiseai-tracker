@@ -1,8 +1,11 @@
-What's new in v2.15.56
+Here's the changelog. No new banks in this batch, so I focused on the subscriptions work and the Pro tier:
 
-• Income autopay — salary, wallet top-ups & allowances auto-track even without an SMS
-• Loans + grouped transactions preserved through full SMS rescan
-• Bulk-edit transactions, edit/duplicate Smart Rules, self-transfer suggestions
-• Account merge for duplicates
-• Slice UPI + Kotak RCS + SABB salary fixes
-• New parsers: Sampath Bank (Sri Lanka), Standard Bank Mozambique, Navi MF SIP
+```
+What's New in v2.15.59
+
+• Subscriptions: tap to mark a payment as paid right from the list
+• Link an existing transaction to a subscription in a tap
+• 'Paid' badge so you can see at a glance what's already covered this cycle
+• Smarter sorting + a counter for upcoming subscriptions
+• PennyWise Pro — new founder pricing and a cleaner upgrade screen
+• Polish and reliability 

@@ -1,4 +1,5 @@
-• Spending Pie widget — pin a live breakdown of your spending categories directly to your home screen
-• Groups section on the home screen — a quick-access rail of all your transaction groups
-• Monthly Recap — generate a shareable summary card for any month, with an AI-crafted caption to kick off the next month's habit
-• Mark any two selected transactions as a transfer, with improved automatic transfer detection
+• Recurring transactions — schedule any manual or cash transaction to repeat automatically on your chosen cadence
+• Transactions is now a permanent bottom-nav tab, so your full history is always one tap away
+• Tag expenses inline from the notification quick-picker without opening the app
+• Added Pluxee India meal-card parser — Pluxee SMS messages are now parsed automatically
+• Added Banque Saudi Fransi (BSF) parser — BSF transactions are now parsed automatically

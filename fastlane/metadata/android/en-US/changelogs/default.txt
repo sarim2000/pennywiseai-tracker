@@ -1,5 +1,5 @@
-• Recurring transactions — schedule any manual or cash transaction to repeat automatically on your chosen cadence
-• Transactions is now a permanent bottom-nav tab, so your full history is always one tap away
-• Tag expenses inline from the notification quick-picker without opening the app
-• Added Pluxee India meal-card parser — Pluxee SMS messages are now parsed automatically
-• Added Banque Saudi Fransi (BSF) parser — BSF transactions are now parsed automatically
+• Chat with PennyWise to add transactions from natural language — all processed on-device, nothing leaves your phone
+• On-device AI runs 3x faster and a crash that affected some devices is fixed
+• Sub-categories let you break spending into finer groups, with analytics that correctly filter and label them
+• Balance discrepancy detection flags when an account balance is out of sync and lets you adjust it with one tap
+• Credit-card purchases can now be split across multiple categories

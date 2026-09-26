@@ -1,5 +1,5 @@
-• Chat with PennyWise to add transactions from natural language — all processed on-device, nothing leaves your phone
-• On-device AI runs 3x faster and a crash that affected some devices is fixed
-• Sub-categories let you break spending into finer groups, with analytics that correctly filter and label them
-• Balance discrepancy detection flags when an account balance is out of sync and lets you adjust it with one tap
-• Credit-card purchases can now be split across multiple categories
+• App is now fully translatable — per-app language switching and Crowdin integration are live, with fresh translations already applied
+• Loans are now listed by person, showing the net balance owed and a Settle up action
+• Ignoring an account now correctly hides all its transactions everywhere in the app
+• Budget cards show how much you can spend per day to stay within the limit
+• Fixed UCO Bank SMS parsing — the account balance was being recorded as the debit amount

@@ -17,11 +17,19 @@ data class TransactionIdHashTuple(
     @ColumnInfo(name = "transaction_hash") val transactionHash: String
 )
 
+/**
+ * Every list read here is @Transaction (#1500). The system SQLite reads a result in
+ * CursorWindows of about 3,500 transaction rows and re-runs the query for each later
+ * window; outside a transaction a write in between shifts the rows, or crashes the read
+ * with "Couldn't read row N from CursorWindow" when the result has shrunk. A transaction
+ * keeps every window on one snapshot.
+ */
 @Dao
 interface TransactionDao {
 
     // ── Split-bill shares (#346): transactions.lent_shares_total mirrors loan_shares ──
 
+    @Transaction
     @Query("SELECT amount FROM loan_shares WHERE transaction_id = :transactionId")
     suspend fun getShareAmounts(transactionId: Long): List<BigDecimal>
 
@@ -66,6 +74,7 @@ interface TransactionDao {
         syncLentSharesTotal(toId)
         return true
     }
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE duplicate_of_id IS NULL AND (
@@ -78,6 +87,7 @@ interface TransactionDao {
     """)
     suspend fun getWebhookChanges(start: LocalDateTime, end: LocalDateTime, currency: String, profileId: String = ""): List<TransactionEntity>
 
+    @Transaction
     @Query("""
         SELECT * FROM transactions WHERE duplicate_of_id IS NULL AND currency != :currency AND id IN (
             SELECT transaction_id FROM webhook_delivered_transactions WHERE profile_id = :profileId
@@ -85,7 +95,6 @@ interface TransactionDao {
     """)
     suspend fun getWebhookCurrencyRemovals(currency: String, profileId: String): List<TransactionEntity>
 
-    
     @Query("SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM transactions")
     fun observeTransactionMutationSignal(): Flow<String?>
 
@@ -199,6 +208,7 @@ interface TransactionDao {
      * @param transactionType Optional transaction type filter (null means all types)
      * @return Flow of filtered transactions ordered by date descending
      */
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
@@ -214,7 +224,8 @@ interface TransactionDao {
         currency: String,
         transactionType: TransactionType?
     ): Flow<List<TransactionEntity>>
-    
+
+    @Transaction
     @Query("""
         SELECT * FROM transactions 
         WHERE is_deleted = 0 
@@ -223,7 +234,8 @@ interface TransactionDao {
         ORDER BY date_time DESC
     """)
     fun getTransactionsByType(type: TransactionType): Flow<List<TransactionEntity>>
-    
+
+    @Transaction
     @Query("""
         SELECT * FROM transactions 
         WHERE is_deleted = 0 
@@ -232,7 +244,8 @@ interface TransactionDao {
         ORDER BY date_time DESC
     """)
     fun getTransactionsByCategory(category: String): Flow<List<TransactionEntity>>
-    
+
+    @Transaction
     @Query("""
         SELECT * FROM transactions 
         WHERE is_deleted = 0 
@@ -244,10 +257,12 @@ interface TransactionDao {
         ORDER BY date_time DESC
     """)
     fun searchTransactions(searchQuery: String): Flow<List<TransactionEntity>>
+    @Transaction
     
     @Query("SELECT DISTINCT category FROM transactions WHERE is_deleted = 0 AND duplicate_of_id IS NULL ORDER BY category ASC")
     fun getAllCategories(): Flow<List<String>>
 
+    @Transaction
     @Query("""
         SELECT category FROM transactions
         WHERE is_deleted = 0 AND duplicate_of_id IS NULL
@@ -256,6 +271,7 @@ interface TransactionDao {
     """)
     suspend fun getCategoriesByUsage(): List<String>
 
+    @Transaction
 
     @Query("SELECT DISTINCT merchant_name FROM transactions WHERE is_deleted = 0 AND duplicate_of_id IS NULL ORDER BY merchant_name ASC")
     fun getAllMerchants(): Flow<List<String>>
@@ -391,6 +407,7 @@ interface TransactionDao {
      * [merchantName]'s live rows of [types] still in [category], minus loan-linked,
      * split-bill and category-split rows: what learning a category may move.
      */
+    @Transaction
     @Query("""
         SELECT id FROM transactions
         WHERE merchant_name = :merchantName COLLATE NOCASE
@@ -454,6 +471,7 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions WHERE merchant_name = :merchantName COLLATE NOCASE AND id != :excludeId AND is_deleted = 0 AND duplicate_of_id IS NULL")
     suspend fun getTransactionCountForMerchant(merchantName: String, excludeId: Long): Int
 
+    @Transaction
     @Query("SELECT COUNT(*) FROM transactions WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0 AND duplicate_of_id IS NULL AND profile_id IS NOT NULL AND profile_id != :profileId")
     suspend fun countExplicitProfileMismatchForAccount(bankName: String, accountLast4: String, profileId: Long): Int
 
@@ -475,6 +493,7 @@ interface TransactionDao {
     """)
     suspend fun setProfileForAccountTransactions(bankName: String, accountLast4: String, profileId: Long, updatedAt: LocalDateTime): Int
 
+    @Transaction
     @Query("SELECT DISTINCT currency FROM transactions WHERE is_deleted = 0 AND duplicate_of_id IS NULL ORDER BY currency")
     fun getAllCurrencies(): Flow<List<String>>
 
@@ -598,6 +617,7 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE transaction_hash = :transactionHash LIMIT 1")
     suspend fun getTransactionByHash(transactionHash: String): TransactionEntity?
 
+    @Transaction
     @Query("SELECT * FROM transactions WHERE transaction_hash IN (:transactionHashes)")
     suspend fun getTransactionsByHashes(transactionHashes: List<String>): List<TransactionEntity>
 
@@ -640,6 +660,7 @@ interface TransactionDao {
      * Active rows that share their exact SMS with another active row — duplicates
      * left by earlier rescans (#886). Grouped and resolved by the caller.
      */
+    @Transaction
     @Query(
         """
         SELECT t.* FROM transactions t
@@ -698,6 +719,7 @@ interface TransactionDao {
      * One query for the whole batch — used by CSV import to dedup a whole file
      * without issuing a per-row lookup.
      */
+    @Transaction
     @Query("SELECT transaction_hash FROM transactions WHERE transaction_hash IN (:hashes)")
     suspend fun getExistingHashes(hashes: List<String>): List<String>
 
@@ -717,6 +739,7 @@ interface TransactionDao {
      * (±₹0.01) absorbs any float-conversion rounding without matching
      * meaningfully different amounts.
      */
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE LOWER(merchant_name) = LOWER(:merchant)
@@ -736,7 +759,8 @@ interface TransactionDao {
         since: LocalDateTime,
         limit: Int = 5,
     ): List<TransactionEntity>
-    
+
+    @Transaction
     @Query("""
         SELECT * FROM transactions 
         WHERE is_deleted = 0 
@@ -748,7 +772,22 @@ interface TransactionDao {
         startDate: LocalDateTime,
         endDate: LocalDateTime
     ): List<TransactionEntity>
-    
+
+    /** One page of live rows with ids in ([after], [upTo]]: keeps a batch walk to a page in memory, and to the rows there when it began. */
+    @Transaction
+    @Query("SELECT * FROM transactions WHERE is_deleted = 0 AND id > :after AND id <= :upTo ORDER BY id LIMIT :limit")
+    suspend fun getTransactionsPageAfter(after: Long, upTo: Long, limit: Int): List<TransactionEntity>
+
+    @Query("SELECT MAX(id) FROM transactions WHERE is_deleted = 0")
+    suspend fun maxLiveTransactionId(): Long?
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE is_deleted = 0")
+    suspend fun countLiveTransactions(): Int
+
+    @Query("SELECT MIN(date_time) FROM transactions WHERE is_deleted = 0")
+    suspend fun getOldestTransactionDateTime(): LocalDateTime?
+
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
@@ -768,6 +807,7 @@ interface TransactionDao {
      * "any account at this bank" rows. Used to recompute a manual/cash account's
      * balance as opening + Σ(transactions).
      */
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
@@ -787,6 +827,7 @@ interface TransactionDao {
      * pull them by those columns — it doesn't carry the account in `account_number`.
      * A marked pair is two rows with the same from/to; see `utils/TransferPairs.kt`.
      */
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
@@ -796,6 +837,7 @@ interface TransactionDao {
     """)
     suspend fun getTransfersForAccount(accountLast4: String): List<TransactionEntity>
 
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE duplicate_of_id IS NULL
@@ -806,7 +848,8 @@ interface TransactionDao {
 
     @Query("UPDATE transactions SET transfer_pair_id = :pairId WHERE id IN (:ids)")
     suspend fun linkTransferPair(pairId: String, ids: List<Long>)
-    
+
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
@@ -864,6 +907,7 @@ interface TransactionDao {
     ): Int
 
     /** Select bank-owned legs, including manual destinations and paired legacy SMS rows. */
+    @Transaction
     @Query("""
         WITH owned AS (
             SELECT * FROM transactions
@@ -910,6 +954,7 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE reference = :reference AND is_deleted = 0 AND duplicate_of_id IS NULL LIMIT 1")
     suspend fun getTransactionByReference(reference: String): TransactionEntity?
 
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE reference = :reference
@@ -919,6 +964,7 @@ interface TransactionDao {
     """)
     suspend fun getTransactionsByReference(reference: String): List<TransactionEntity>
 
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
@@ -941,6 +987,7 @@ interface TransactionDao {
         endDate: LocalDateTime
     ): List<TransactionEntity>
 
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
@@ -955,6 +1002,7 @@ interface TransactionDao {
      * deleted after a notification booked it must still block the matching SMS
      * on a rescan, or it comes back.
      */
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE duplicate_of_id IS NULL
@@ -967,6 +1015,7 @@ interface TransactionDao {
         dateEnd: LocalDateTime
     ): List<TransactionEntity>
 
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
@@ -986,6 +1035,7 @@ interface TransactionDao {
      * check scans. Merchant and amount compare loosely, so that's done by the
      * caller.
      */
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
@@ -1010,6 +1060,7 @@ interface TransactionDao {
      * live rows matched as recurring that came from an SMS or bank alert. Manual
      * entries and in-app "mark paid" rows carry no `sms_body`.
      */
+    @Transaction
     @Query("SELECT DISTINCT merchant_name FROM transactions WHERE is_deleted = 0 AND duplicate_of_id IS NULL AND is_recurring = 1 AND sms_body IS NOT NULL AND currency = :currency")
     suspend fun getBankChargedRecurringMerchants(currency: String): List<String>
 

@@ -97,7 +97,7 @@ fun GoalRing(
     val scheme = MaterialTheme.colorScheme
     val goalColor = progress.goal.color.toColorOr(scheme.primary)
     // Remembered: the sweep and the emphasis recompose this every frame while they run.
-    val (meter, faded) = remember(goalColor, containerColor, scheme) {
+    val (meter, faded, aheadInk) = remember(goalColor, containerColor, scheme) {
         // The user picked the goal's colour, so it stays; the track moves until the ring reads
         // on it at 3:1, as the meters do. [containerColor] replaces the neutral surfaces when
         // the ring sits on a coloured row.
@@ -105,8 +105,11 @@ fun GoalRing(
         val meter = readableMeterColors(goalColor, scheme.surfaceContainerHighest, cards, scheme.surfaceContainerHighest, keepColor = true)
         // The emphasis fades the ring toward the track, as an opaque colour still at 3:1 on that
         // track: a translucent stroke fell to 1.8:1 for yellow.
-        meter to meter.indicator.copy(alpha = Dimensions.Alpha.medium).compositeOver(meter.track)
-            .readableOn(cards.map { meter.track.compositeOver(it) }, GRAPHIC_CONTRAST)
+        val onTrack = cards.map { meter.track.compositeOver(it) }
+        val faded = meter.indicator.copy(alpha = Dimensions.Alpha.medium).compositeOver(meter.track)
+            .readableOn(onTrack, GRAPHIC_CONTRAST)
+        // An upcoming milestone dot sits on the track, which a pale goal colour darkens.
+        Triple(meter, faded, scheme.onSurfaceVariant.readableOn(onTrack, GRAPHIC_CONTRAST))
     }
     val track = meter.track
     val color = meter.indicator
@@ -149,7 +152,6 @@ fun GoalRing(
         }
         if (milestones) {
             val reachedInk = color.bestInk()
-            val aheadInk = MaterialTheme.colorScheme.onSurfaceVariant
             Canvas(Modifier.size(size)) {
                 // Clockwise from the top like the sweep (not mirrored in RTL either). An ahead dot
                 // sits on the track's centre line. The wavy fill's crests reach that line but its

@@ -210,6 +210,35 @@ class SmsTransactionProcessorMoneyAlertsTest {
     }
 
     @Test
+    fun `a rule's account move with a type change moves the account the saved way`() = runBlocking {
+        val moved = "9876"
+        coEvery { rules.getActiveRulesByType(any()) } returns listOf(
+            TransactionRule(
+                name = "Juice refund",
+                conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Juice")),
+                actions = listOf(
+                    RuleAction(TransactionField.BANK_NAME, ActionType.SET, "$bank||$moved"),
+                    RuleAction(TransactionField.TYPE, ActionType.SET, "INCOME")
+                )
+            )
+        )
+        coEvery { rules.saveRuleApplications(any()) } returns Unit
+        coEvery { balances.getLatestBalance(bank, moved) } returns null
+        val saved = slot<AccountBalanceEntity>()
+        coEvery { balances.insertSmsTransactionBalance(bank, moved, any(), any(), any()) } answers {
+            @Suppress("UNCHECKED_CAST")
+            val build = args[4] as (BigDecimal?) -> AccountBalanceEntity
+            build(BigDecimal("900")).also { saved.captured = it }
+        }
+
+        val result = processor.saveParsedTransaction(parsed(balance = BigDecimal("400")), BODY)
+
+        assertTrue(result.reason, result.success)
+        // The rule made it income: 900 + 50, not the SMS's expense 900 - 50.
+        assertEquals(BigDecimal("950"), saved.captured.balance)
+    }
+
+    @Test
     fun `a saved transaction announces one event, with its amount`() = runBlocking {
         val heard = listen()
 

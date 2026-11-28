@@ -323,11 +323,17 @@ class SmsTransactionProcessor @Inject constructor(
                 }
 
                 // Process balance updates. A rule may have moved the row to another
-                // account: follow it as the inbox scan does, so that account moves by
-                // the amount and the SMS's balance, which is the source account's,
-                // isn't written onto it.
-                parsedTransaction.atEnqueuedAccount(parsedTransaction, finalEntity)?.let {
-                    processBalanceUpdate(it.account, finalEntity, rowId)
+                // account or changed its type: follow it as the inbox scan does, so
+                // that account moves by the saved type and amount, and the SMS's
+                // balance, which is the source account's, isn't written onto it. A
+                // routed ATM withdrawal still debits the bank as the SMS's own type.
+                val bankView = if (walletLeg != null && entityWithMapping !== mapped) {
+                    finalEntity.copy(transactionType = mapped.transactionType)
+                } else {
+                    finalEntity
+                }
+                parsedTransaction.atEnqueuedAccount(parsedTransaction, bankView)?.let {
+                    processBalanceUpdate(it.account.copy(type = it.type, amount = it.amount), finalEntity, rowId)
                 }
 
                 // Trigger widget refresh for the transaction-derived widgets

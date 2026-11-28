@@ -280,7 +280,8 @@ internal fun ActionEditor(
                     )
                 }
 
-                TransactionField.BANK_NAME -> {
+                // CLEAR ignores the value, so it has no account to pick.
+                TransactionField.BANK_NAME -> if (action.actionType != ActionType.CLEAR) {
                     // The account the transaction belongs to, picked from the tracked
                     // ones so the bank and number land together (#1394).
                     RuleAccountPicker(

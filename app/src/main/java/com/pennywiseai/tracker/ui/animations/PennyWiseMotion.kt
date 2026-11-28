@@ -22,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -197,25 +196,13 @@ fun animateMeterFraction(
     target: Float,
     spec: AnimationSpec<Float> = MaterialTheme.motionScheme.defaultEffectsSpec(),
     fillIn: Boolean = true,
-): MeterFraction {
+): State<Float> {
     var filled by rememberSaveable { mutableStateOf(!fillIn) }
     val animationsEnabled = rememberAnimationsEnabled()
-    val meter = remember { MeterFraction(if (filled || !animationsEnabled) target else 0f, target) }
+    val meter = remember { Animatable(if (filled || !animationsEnabled) target else 0f) }
     LaunchedEffect(target) {
         filled = true
-        meter.animatable.animateTo(target, spec)
-        meter.filling = false
+        meter.animateTo(target, spec)
     }
-    return meter
-}
-
-/** [animateMeterFraction]'s drawn fraction, plus whether its first fill-in is still sweeping. */
-@Stable
-class MeterFraction internal constructor(start: Float, target: Float) : State<Float> {
-    internal val animatable = Animatable(start)
-    override val value: Float get() = animatable.value
-
-    /** True while the first fill-in sweeps from empty; later eases leave it false. */
-    var filling by mutableStateOf(start != target)
-        internal set
+    return meter.asState()
 }

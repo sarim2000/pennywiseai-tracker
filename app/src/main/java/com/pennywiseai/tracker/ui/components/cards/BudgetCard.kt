@@ -157,14 +157,10 @@ internal fun BudgetStatusContent(
         if (spending.hasLimit) HideableMeter(hidden = AmountPrivacy.hidden) {
             WavyMeter(
                 fraction = spending.percentageUsed / 100f,
-                // Reads the drawn fraction, so the bar turns as it passes 70% / 90% (over is 100%+).
-                color = { shown ->
-                    when {
-                        hero -> scheme.onPrimaryContainer
-                        tracksSpending && shown >= 0.9f -> scheme.error
-                        tracksSpending && shown >= 0.7f -> scheme.warning
-                        else -> color
-                    }
+                color = when {
+                    hero -> scheme.onPrimaryContainer
+                    tracksSpending && (isOver || spending.percentageUsed >= 70f) -> statusColor
+                    else -> color
                 },
                 trackColor = scheme.surfaceContainerHighest,
                 dense = dense || compact,

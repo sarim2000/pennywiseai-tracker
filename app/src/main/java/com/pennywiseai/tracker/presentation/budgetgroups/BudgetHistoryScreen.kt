@@ -140,9 +140,10 @@ fun BudgetHistoryScreen(
                             style = PennyWiseText.amountLarge
                         )
                         if (state.budgetAmount.signum() > 0) HideableMeter(hidden = AmountPrivacy.hidden) {
+                            val fraction = state.totalSpent.toFloat() / state.budgetAmount.toFloat()
                             WavyMeter(
-                                fraction = state.totalSpent.toFloat() / state.budgetAmount.toFloat(),
-                                color = { usedColor(it * 100f) },
+                                fraction = fraction,
+                                color = usedColor(fraction * 100f),
                                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                             )
                         }
@@ -431,7 +432,7 @@ private fun BreakdownSheet(
                                 if (hasLimit && !AmountPrivacy.hidden) {
                                     WavyMeter(
                                         fraction = cat.percentageUsed / 100f,
-                                        color = { usedColor(it * 100f) },
+                                        color = usedColor(cat.percentageUsed),
                                         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                         dense = true
                                     )
@@ -456,7 +457,7 @@ private fun BreakdownSheet(
             if (breakdown.hasLimit) HideableMeter(hidden = AmountPrivacy.hidden) {
                 WavyMeter(
                     fraction = pctUsed / 100f,
-                    color = { usedColor(it * 100f) },
+                    color = usedColor(pctUsed),
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                 )
             }

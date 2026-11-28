@@ -1,14 +1,10 @@
 package com.pennywiseai.tracker.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -28,7 +24,10 @@ import com.pennywiseai.tracker.ui.theme.Dimensions
  *
  * It fills from empty once, when it first shows ([fillIn]; off by default for dense
  * list rows so a long list doesn't sweep in all at once), then eases to new values.
+ * A status [color] comes from the target value, so the bar agrees with the status
+ * text beside it for the whole ease.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WavyMeter(
     fraction: Float,
@@ -41,57 +40,6 @@ fun WavyMeter(
     // The drawn fraction is read only inside the bar's draw lambda, so easing doesn't recompose.
     val target = fraction.coerceIn(0f, 1f)
     val shown = animateMeterFraction(target, fillIn = fillIn)
-    MeterBar(shown, target, color, trackColor, modifier, dense)
-}
-
-/**
- * [WavyMeter] whose [color] follows the value: it gets the fraction on screen, so a
- * status colour turns at 70% when the bar reaches 70%, not when the target does,
- * and crossfades on the fast effects spec. The first fill-in is the exception: it
- * sweeps in the colour of the value it's heading for.
- */
-@Composable
-fun WavyMeter(
-    fraction: Float,
-    color: @Composable (shown: Float) -> Color,
-    trackColor: Color,
-    modifier: Modifier = Modifier,
-    dense: Boolean = false,
-    fillIn: Boolean = !dense,
-) {
-    val target = fraction.coerceIn(0f, 1f)
-    val shown = animateMeterFraction(target, fillIn = fillIn)
-    // The first fill-in sweeps in its final colour: crossfading through the status colours
-    // mid-sweep reads muddy, and primary barely shows on the hero card.
-    val tint by animateColorAsState(
-        color(if (shown.filling) target else shown.value),
-        MaterialTheme.motionScheme.fastEffectsSpec(),
-        label = "meterColor"
-    )
-    MeterBar(shown, target, tint, trackColor, modifier, dense)
-}
-
-/**
- * Composes a data [meter] only while amounts show ([hidden] false): a known limit and its
- * fill give the spend away. The meter's saveable state outlives the gap, so revealing
- * amounts shows it settled instead of replaying its fill-in.
- */
-@Composable
-fun HideableMeter(hidden: Boolean, meter: @Composable () -> Unit) {
-    val holder = rememberSaveableStateHolder()
-    if (!hidden) holder.SaveableStateProvider("meter", meter)
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun MeterBar(
-    shown: State<Float>,
-    target: Float,
-    color: Color,
-    trackColor: Color,
-    modifier: Modifier,
-    dense: Boolean,
-) {
     // A bar headed for an end (full or near empty) stays flat all the way: the indicator's own
     // amplitude easing, started mid-sweep, doesn't settle back to flat once the sweep ends.
     val amplitude = when {
@@ -109,6 +57,17 @@ private fun MeterBar(
         wavelength = if (dense) Dimensions.Component.wavyMeterDenseWavelength else WavyProgressIndicatorDefaults.LinearDeterminateWavelength,
         waveSpeed = Dimensions.Component.wavyMeterStop,
     )
+}
+
+/**
+ * Composes a data [meter] only while amounts show ([hidden] false): a known limit and its
+ * fill give the spend away. The meter's saveable state outlives the gap, so revealing
+ * amounts shows it settled instead of replaying its fill-in.
+ */
+@Composable
+fun HideableMeter(hidden: Boolean, meter: @Composable () -> Unit) {
+    val holder = rememberSaveableStateHolder()
+    if (!hidden) holder.SaveableStateProvider("meter", meter)
 }
 
 /** About a third of the standard crest, flat at the very ends like the default. */

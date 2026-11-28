@@ -450,16 +450,15 @@ it by `Dimensions.Component.bottomBarHeight`.
      never passes through a value it doesn't have. An amount's own drift and
      size settle, and a programmatic scroll to a scroll boundary, are effects
      too: an overshooting spring would jiggle the figure or hit the clamp.
-     Status colour that follows a counting value (the budget pill and bar
-     turning tertiary at 70%, error at 90%) reads the value on screen, not the
-     target, and crossfades on `fastEffectsSpec`; text on it uses the matching
-     `on*` role.
+     A meter's status colour (a budget bar turning warning at 70%, error at
+     90%) comes from the target value, not the bar on screen, so the bar agrees
+     with the status text beside it for the whole ease; text on it uses the
+     matching `on*` role.
      Data meters (`WavyMeter`, the big `GoalRing`) fill from empty once, the
      first time they show loaded data (`animateMeterFraction`, saveable; dense
-     list rows start settled, Plan's budget cards opt in), then ease to new values; a value-following colour
-     takes `WavyMeter`'s `color = { shown -> … }` form, except that the first
-     fill-in sweeps in the final colour (no crossfade mid-sweep). A meter hidden with
-     amounts goes in `HideableMeter`, so revealing them doesn't replay the fill.
+     list rows start settled, Plan's budget cards opt in), then ease to new
+     values. A meter hidden with amounts goes in `HideableMeter`, so revealing
+     them doesn't replay the fill.
   2. **One beat per change** — no staggering digits or sibling figures.
   3. **Short travel.** Slides are a fraction of the screen (a few dp for
      content, a quarter of the bar for chrome, a quarter of the screen for a

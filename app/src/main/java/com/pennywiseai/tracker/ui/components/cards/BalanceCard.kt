@@ -424,12 +424,10 @@ private fun BudgetMeter(budget: HomeHeroBudget) {
     // The figures sit right under it, so the meter itself needs no text.
     WavyMeter(
         fraction = budget.fractionUsed,
-        color = { shown ->
-            when {
-                shown >= DANGER_AT -> MaterialTheme.colorScheme.error
-                shown >= WARNING_AT -> MaterialTheme.colorScheme.warning
-                else -> MaterialTheme.colorScheme.primary
-            }
+        color = when {
+            budget.fractionUsed >= DANGER_AT -> MaterialTheme.colorScheme.error
+            budget.fractionUsed >= WARNING_AT -> MaterialTheme.colorScheme.warning
+            else -> MaterialTheme.colorScheme.primary
         },
         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = Modifier.clearAndSetSemantics { }

@@ -249,6 +249,38 @@ class SmsTransactionProcessorMoneyAlertsTest {
     }
 
     @Test
+    fun `an old typed-name account rule moves the balance to that name, as the scan does`() = runBlocking {
+        // Known limit: a name that matches no tracked account gets a balance row
+        // of its own. The editor asks the user to pick an account instead.
+        val typed = "Household"
+        val legacy = RuleEngine().deserializeActions(
+            """[{"field":"BANK_NAME","actionType":"SET","value":"$typed"}]"""
+        )
+        coEvery { rules.getActiveRulesByType(any()) } returns listOf(
+            TransactionRule(
+                name = "Old account rule",
+                conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Juice")),
+                actions = legacy
+            )
+        )
+        coEvery { rules.saveRuleApplications(any()) } returns Unit
+        coEvery { balances.getLatestBalance(typed, account) } returns null
+        val saved = slot<AccountBalanceEntity>()
+        coEvery { balances.insertSmsTransactionBalance(typed, account, any(), any(), any()) } answers {
+            @Suppress("UNCHECKED_CAST")
+            val build = args[4] as (BigDecimal?) -> AccountBalanceEntity
+            build(BigDecimal("900")).also { saved.captured = it }
+        }
+
+        val result = processor.saveParsedTransaction(parsed(balance = BigDecimal("400")), BODY)
+
+        assertTrue(result.reason, result.success)
+        assertEquals(BigDecimal("850"), saved.captured.balance)
+        assertEquals(typed to account, saved.captured.bankName to saved.captured.accountLast4)
+        coVerify(exactly = 0) { balances.insertSmsTransactionBalance(bank, account, any(), any(), any()) }
+    }
+
+    @Test
     fun `a row no rule moves keeps its SMS's reported balance`() = runBlocking {
         stubBalanceWrite(BigDecimal("1000"))
         val stored = slot<TransactionEntity>()

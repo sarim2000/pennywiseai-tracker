@@ -45,7 +45,7 @@ Conditions can be combined with **AND** / **OR** logic, and multiple conditions 
 - **Add tag / Remove tag** — Tag or untag the transaction
 - **Block** — Prevent the transaction from being saved
 
-**Account action (BANK_NAME)** — Moves the transaction to an account picked from your tracked accounts. The value is the same `BankName||Last4` key as the ACCOUNT condition, and the rule sets the bank name and account number together. A rule saved before the picker holds a plain bank name (e.g. `HDFC Bank`); it still works and sets the bank name only.
+**Account action (BANK_NAME)** — Moves the transaction to an account picked from your tracked accounts. The value is the same `BankName||Last4` key as the ACCOUNT condition, and the rule sets the bank name and account number together. A rule saved before the picker holds a plain bank name (e.g. `HDFC Bank`); it still works and sets the bank name only. On a new SMS, either kind moves the balance with the row: the account it lands on moves by the amount, and the SMS's reported balance, which is the source account's, is dropped. A manual account (a Cash wallet) is recomputed from its rows instead. For an old plain-name rule that means a balance row under that name and the SMS's account number, an account you may not track, so pick an account to fix such a rule.
 
 **JSON format.** Rule export files, and the `list_rules` answer of [AI access](ai-access.md) (Pro, only while an AI session you started is on), wrap rules in a versioned envelope:
 

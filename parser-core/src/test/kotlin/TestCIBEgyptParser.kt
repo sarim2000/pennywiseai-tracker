@@ -260,6 +260,18 @@ class CIBEgyptParserTest {
                 )
             ),
             ParserTestCase(
+                name = "Arabic letter mark (U+061C) before the amount is ignored",
+                message = "تم خصم مبلغ EGP \u061C100.00 من حساب ********1234 عبر شبكة المدفوعات اللحظية (IPN) بتاريخ 05-01-2026 14:30 إلى JOHN DOE برقم مرجعي FT26005ABCD3",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("100.00"),
+                    currency = "EGP",
+                    type = TransactionType.EXPENSE,
+                    merchant = "JOHN DOE",
+                    accountLast4 = "1234"
+                )
+            ),
+            ParserTestCase(
                 name = "Attached conjunction (وتم) still parses",
                 message = "وتم خصم مبلغ EGP 100.00 من حساب ********1234 عبر شبكة المدفوعات اللحظية (IPN) بتاريخ 05-01-2026 14:30 إلى JOHN DOE برقم مرجعي FT26005ABCD2",
                 sender = "CIB",
@@ -310,5 +322,7 @@ class CIBEgyptParserTest {
             "لم يتم تنفيذ تحويل لحظي بمبلغ 1500.00 جم من حسابك المنتهي بـ ********1234 برقم مرجعي b2c3d4e5",
         "Negated debit with a vowel mark (لم ي\u064Eتم خصم)" to
             "لم ي\u064Eتم خصم مبلغ EGP 100.00 من حساب ********1234 عبر شبكة المدفوعات اللحظية (IPN)",
+        "Negated debit with an Arabic letter mark (لم ي\u061Cتم خصم)" to
+            "لم ي\u061Cتم خصم مبلغ EGP 100.00 من حساب ********1234 عبر شبكة المدفوعات اللحظية (IPN)",
     )
 }

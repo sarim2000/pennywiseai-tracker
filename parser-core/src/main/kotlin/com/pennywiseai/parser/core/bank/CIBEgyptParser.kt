@@ -80,7 +80,8 @@ class CIBEgyptParser : BankParser() {
     private val arabicBalance = Regex("""الرصيد\s+المتاح\s+(?:[A-Z]{3}\s*)?([\d,]+(?:\.\d+)?)""")
 
     private fun parseArabic(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
-        // Arabic SMS often carry invisible direction marks around numbers and dates.
+        // Arabic SMS often carry invisible direction marks (including the Arabic letter mark
+        // U+061C) around numbers and dates; left in, they break matches and the negation guard.
         val body = smsBody.replace(DIRECTION_MARKS, "")
         for (shape in arabicShapes) {
             val m = shape.regex.find(body) ?: continue
@@ -318,6 +319,6 @@ class CIBEgyptParser : BankParser() {
         // "المنتهي بـ" / "المنتهية ب" ("ending with"), with or without the tatweel.
         const val ENDING = """بـ?"""
         val ISO_CODE = Regex("""[A-Z]{3}""")
-        val DIRECTION_MARKS = Regex("[\u200E\u200F\u202A-\u202E\u2066-\u2069]")
+        val DIRECTION_MARKS = Regex("[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]")
     }
 }

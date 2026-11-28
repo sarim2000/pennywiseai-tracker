@@ -19,6 +19,7 @@ import com.pennywiseai.tracker.data.ledger.cashWallets
 import com.pennywiseai.tracker.data.ledger.routeAtmToCashWallet
 import com.pennywiseai.tracker.data.ledger.walletLeg
 import com.pennywiseai.tracker.data.mapper.atEnqueuedAccount
+import com.pennywiseai.tracker.data.mapper.movedOntoManualAccount
 import com.pennywiseai.tracker.data.mapper.toEntity
 import com.pennywiseai.tracker.data.mapper.toEntityType
 import com.pennywiseai.tracker.data.mapper.withBalanceOf
@@ -289,6 +290,9 @@ class SmsTransactionProcessor @Inject constructor(
             // opening first or the recompute after the insert absorbs this row.
             val walletLeg = finalEntity.walletLeg()
             walletLeg?.let { (bank, account) -> accountBalanceRepository.ensureManualOpening(bank, account) }
+            // Likewise a manual account a rule moved the row onto.
+            val manualTarget = finalEntity.movedOntoManualAccount(parsedTransaction, accountBalanceRepository::isManualAccount)
+            manualTarget?.let { (bank, account) -> accountBalanceRepository.ensureManualOpening(bank, account) }
 
             val rowId = if (matchedSubscription != null) {
                 // Atomicity: advance the billing cycle only if the charge row commits.
@@ -308,6 +312,7 @@ class SmsTransactionProcessor @Inject constructor(
             if (rowId != -1L) {
                 Log.d(TAG, "Saved new transaction with ID: $rowId${if (finalEntity.isRecurring) " (Recurring)" else ""}")
                 walletLeg?.let { (bank, account) -> accountBalanceRepository.recomputeManualBalance(bank, account) }
+                manualTarget?.let { (bank, account) -> accountBalanceRepository.recomputeManualBalance(bank, account) }
 
                 // Save rule applications if any rules were applied. The engine ran
                 // before the insert, so each application still carries the entity's
@@ -333,8 +338,11 @@ class SmsTransactionProcessor @Inject constructor(
                 } else {
                     finalEntity
                 }
-                parsedTransaction.atEnqueuedAccount(parsedTransaction, bankView)?.let {
-                    processBalanceUpdate(it.account.copy(type = it.type, amount = it.amount), finalEntity, rowId)
+                // A manual account it moved onto was recomputed above.
+                if (manualTarget == null) {
+                    parsedTransaction.atEnqueuedAccount(parsedTransaction, bankView)?.let {
+                        processBalanceUpdate(it.account.copy(type = it.type, amount = it.amount), finalEntity, rowId)
+                    }
                 }
 
                 // Trigger widget refresh for the transaction-derived widgets

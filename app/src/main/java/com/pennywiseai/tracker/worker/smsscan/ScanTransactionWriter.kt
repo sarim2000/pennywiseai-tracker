@@ -16,6 +16,7 @@ import com.pennywiseai.tracker.data.ledger.walletLeg
 import com.pennywiseai.tracker.data.manager.TransactionDeduplication
 import com.pennywiseai.tracker.data.mapper.DeferredBalanceInput
 import com.pennywiseai.tracker.data.mapper.atEnqueuedAccount
+import com.pennywiseai.tracker.data.mapper.movedOntoManualAccount
 import com.pennywiseai.tracker.data.mapper.toEntity
 import com.pennywiseai.tracker.data.mapper.toEntityType
 import com.pennywiseai.tracker.data.mapper.withBalanceOf
@@ -243,6 +244,9 @@ internal class ScanTransactionWriter(
                 val walletLeg = if (mapped !== unrouted) finalEntity.walletLeg() else null
                 val bankView = if (walletLeg != null) finalEntity.copy(transactionType = unrouted.transactionType) else finalEntity
                 walletLeg?.let { (bank, account) -> accountBalanceRepository.ensureManualOpening(bank, account) }
+                // Likewise a manual account a rule moved the row onto; it takes no SMS balance.
+                val manualTarget = finalEntity.movedOntoManualAccount(parsed, accountBalanceRepository::isManualAccount)
+                manualTarget?.let { (bank, account) -> accountBalanceRepository.ensureManualOpening(bank, account) }
 
                 val duplicate = transactionRepository.findPotentialDuplicates(finalEntity).firstOrNull()
                 if (duplicate != null) {
@@ -261,8 +265,9 @@ internal class ScanTransactionWriter(
                         accountBalanceRepository.removeSmsTransactionBalances(duplicate.id, scanContext.rebuildStartedAt)
                         replaceRuleApplications(duplicate.id, ruleApps)
                         walletLeg?.let { (bank, account) -> accountBalanceRepository.recomputeManualBalance(bank, account) }
+                        manualTarget?.let { (bank, account) -> accountBalanceRepository.recomputeManualBalance(bank, account) }
                         val replacementView = replacement.copy(transactionType = bankView.transactionType)
-                        pendingBalance = parsedInput.atEnqueuedAccount(parsed, replacementView)?.let {
+                        pendingBalance = if (manualTarget != null) null else parsedInput.atEnqueuedAccount(parsed, replacementView)?.let {
                             DeferredBalanceUpdate(it, duplicate.id)
                         }
                         return@coroutineScope SaveOutcome.UPDATED_DUPLICATE
@@ -281,8 +286,9 @@ internal class ScanTransactionWriter(
                 if (rowId == -1L) return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
 
                 walletLeg?.let { (bank, account) -> accountBalanceRepository.recomputeManualBalance(bank, account) }
+                manualTarget?.let { (bank, account) -> accountBalanceRepository.recomputeManualBalance(bank, account) }
                 saveRuleApplications(rowId, ruleApps)
-                pendingBalance = parsedInput.atEnqueuedAccount(parsed, bankView)?.let {
+                pendingBalance = if (manualTarget != null) null else parsedInput.atEnqueuedAccount(parsed, bankView)?.let {
                     DeferredBalanceUpdate(it, rowId)
                 }
                 SaveOutcome.SAVED

@@ -102,6 +102,22 @@ internal fun TransactionEntity.isMovedFrom(parsed: ParsedTransaction): Boolean =
 internal fun TransactionEntity.withBalanceOf(parsed: ParsedTransaction): TransactionEntity =
     if (balanceAfter != null && isMovedFrom(parsed)) copy(balanceAfter = null) else this
 
+/**
+ * The (bank, number) of the manual account (a Cash wallet, say) a rule moved this
+ * SMS row onto, or null. A manual account's balance is derived from its rows, so
+ * the save pins its opening, recomputes it after the insert, and writes no SMS
+ * balance onto it.
+ */
+internal suspend fun TransactionEntity.movedOntoManualAccount(
+    parsed: ParsedTransaction,
+    isManualAccount: suspend (bankName: String, accountLast4: String) -> Boolean
+): Pair<String, String>? {
+    if (!isMovedFrom(parsed)) return null
+    val bank = bankName ?: return null
+    val account = accountNumber ?: return null
+    return (bank to account).takeIf { isManualAccount(bank, account) }
+}
+
 /** Route a queued bank balance to the transaction's current account after edits or merges. */
 internal fun ParsedTransaction.forDeferredBalance(saved: TransactionEntity): ParsedTransaction? {
     if (saved.isDeleted || saved.currency != currency) return null

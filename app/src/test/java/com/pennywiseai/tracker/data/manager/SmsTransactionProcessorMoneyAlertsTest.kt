@@ -30,6 +30,7 @@ import com.pennywiseai.tracker.domain.service.RuleEngine
 import com.pennywiseai.tracker.utils.Money
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.justRun
 import io.mockk.mockk
@@ -108,6 +109,7 @@ class SmsTransactionProcessorMoneyAlertsTest {
         coEvery { rules.getActiveRulesByType(any()) } returns emptyList()
         coEvery { subscriptions.matchTransactionToSubscription(any()) } returns null
         coEvery { subscriptions.priceChangedSubscriptionFor(any()) } returns null
+        coEvery { balances.isManualAccount(any(), any()) } returns false
     }
 
     @Test
@@ -216,6 +218,34 @@ class SmsTransactionProcessorMoneyAlertsTest {
         // ••9876's balance and make that balance row an anchor.
         assertEquals(moved, stored.captured.accountNumber)
         assertNull(stored.captured.balanceAfter)
+    }
+
+    @Test
+    fun `a rule's move onto a manual account recomputes it and writes no SMS balance`() = runBlocking {
+        val wallet = "Home 2026"
+        coEvery { rules.getActiveRulesByType(any()) } returns listOf(
+            TransactionRule(
+                name = "Juice in cash",
+                conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Juice")),
+                actions = listOf(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "Cash||$wallet"))
+            )
+        )
+        coEvery { rules.saveRuleApplications(any()) } returns Unit
+        coEvery { balances.isManualAccount("Cash", wallet) } returns true
+        coEvery { balances.ensureManualOpening(any(), any()) } returns Unit
+        coEvery { balances.recomputeManualBalance(any(), any()) } returns Unit
+
+        val result = processor.saveParsedTransaction(parsed(balance = BigDecimal("400")), BODY)
+
+        assertTrue(result.reason, result.success)
+        // Pinned before the insert, or the recompute would absorb this row; an SMS
+        // balance written behind the wallet's MANUAL row would never show (#1394).
+        coVerifyOrder {
+            balances.ensureManualOpening("Cash", wallet)
+            transactions.insertTransaction(any())
+            balances.recomputeManualBalance("Cash", wallet)
+        }
+        coVerify(exactly = 0) { balances.insertSmsTransactionBalance(any(), any(), any(), any(), any()) }
     }
 
     @Test

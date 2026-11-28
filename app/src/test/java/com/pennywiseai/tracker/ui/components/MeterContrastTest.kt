@@ -89,9 +89,27 @@ class MeterContrastTest {
                 when {
                     contrastRatio(meter.indicator, seen) < GRAPHIC_CONTRAST -> "$name: $label on its track"
                     contrastRatio(meter.indicator, fill) < GRAPHIC_CONTRAST -> "$name: $label on the card"
+                    contrastRatio(seen, fill) < MIN_TRACK_SEPARATION -> "$name: $label's track is the card's colour"
                     !kept -> "$name: $label moved although it read on the card"
                     else -> null
                 }
+            }
+        }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    @Test
+    fun budgetsHeroMeter_drawsItsTrack_inEveryScheme() {
+        // As BudgetStatusContent draws the hero: onPrimaryContainer on primaryContainer, over
+        // surfaceContainerHighest, which Default dark paints in primaryContainer's own colour.
+        val failures = builtInSchemes.mapNotNull { (name, scheme) ->
+            val card = scheme.primaryContainer
+            val meter = readableMeterColors(scheme.onPrimaryContainer, scheme.surfaceContainerHighest, listOf(card), scheme.surfaceContainerHighest, keepColor = true)
+            val seen = meter.track.compositeOver(card)
+            when {
+                contrastRatio(seen, card) < MIN_TRACK_SEPARATION -> "$name: the track is the card's colour"
+                contrastRatio(meter.indicator, seen) < GRAPHIC_CONTRAST -> "$name: the wave on its track"
+                else -> null
             }
         }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())

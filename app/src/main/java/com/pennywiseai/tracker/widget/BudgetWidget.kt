@@ -108,11 +108,11 @@ class BudgetWidget : GlanceAppWidget() {
                     button = if (roomy) context.getString(R.string.widget_budget_create) else null,
                     onButton = if (roomy) openBudgets(context) else null
                 )
-            } else if (size.height >= REGULAR.height) {
+            } else if (size.height >= REGULAR.height * textGrowth()) {
+                // The title, figure and limit line are sp: a larger font needs a taller widget for each step up.
                 Hero(
                     data,
                     owl = size.width >= COMPACT_WIDE.width,
-                    // The label, figure and limit line are sp: a larger font needs a taller widget for the big figure.
                     tall = size.height >= TALL.height * textGrowth(),
                     large = size.width >= LARGE.width,
                     huge = size.width >= HUGE.width && size.height >= HUGE.height * textGrowth()

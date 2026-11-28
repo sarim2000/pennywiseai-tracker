@@ -72,10 +72,11 @@ class TripNudgeActionReceiver : BroadcastReceiver() {
                     }
                     else -> Log.w(TAG, "Unknown action: ${intent.action}")
                 }
+                // Only once the action is done: after a failed write the question stays, to tap again.
+                TripNudgeNotifications.cancel(context, tripId)
             } catch (e: Exception) {
                 Log.e(TAG, "Error handling a trip nudge action", e)
             } finally {
-                TripNudgeNotifications.cancel(context, tripId)
                 pendingResult.finish()
             }
         }

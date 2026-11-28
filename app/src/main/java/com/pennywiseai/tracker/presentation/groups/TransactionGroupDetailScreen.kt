@@ -88,6 +88,14 @@ fun TransactionGroupDetailScreen(
         }
     }
 
+    if (uiState.markFailed) {
+        val failed = stringResource(R.string.group_mark_reimbursable_failed)
+        LaunchedEffect(Unit) {
+            snackbarHostState.showSnackbar(message = failed, duration = SnackbarDuration.Long)
+            viewModel.clearMarkFailed()
+        }
+    }
+
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehaviorLarge.nestedScrollConnection),
         containerColor = Color.Transparent,

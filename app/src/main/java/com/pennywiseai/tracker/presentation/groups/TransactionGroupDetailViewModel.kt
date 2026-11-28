@@ -50,7 +50,9 @@ data class TransactionGroupDetailUiState(
     // Non-null while "Mark N as reimbursable?" is asking.
     val markAllCount: Int? = null,
     // The rows the last "Mark all" changed, held only until its Undo snackbar is answered.
-    val marked: MarkedBatch? = null
+    val marked: MarkedBatch? = null,
+    // True after a failed "Mark all" write, until its snackbar is shown.
+    val markFailed: Boolean = false
 )
 
 /** Compared by identity, so a second batch with the same ids still shows its own snackbar. */
@@ -211,16 +213,20 @@ class TransactionGroupDetailViewModel @Inject constructor(
         val ids = reimbursementMarkIds(_uiState.value.linkedTransactions)
         _uiState.update { it.copy(markAllCount = null) }
         viewModelScope.launch {
+            // The write is one DAO transaction; the catch is out here, so nothing continues inside it.
             val changed = try {
                 repository.markGroupReimbursable(groupId, ids)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                _uiState.update { it.copy(markFailed = true) }
                 emptyList()
             }
             if (changed.isNotEmpty()) _uiState.update { it.copy(marked = MarkedBatch(changed)) }
         }
     }
+
+    fun clearMarkFailed() { _uiState.update { it.copy(markFailed = false) } }
 
     fun undoMarkAll(batch: MarkedBatch) {
         _uiState.update { if (it.marked === batch) it.copy(marked = null) else it }

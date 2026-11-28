@@ -589,9 +589,9 @@ it by `Dimensions.Component.bottomBarHeight`.
 Glance has no Material components, shapes or custom fonts, so widgets echo the
 Expressive look with what RemoteViews can draw (shared parts in `widget/WidgetUi.kt`):
 
-- **Shapes as bitmaps.** The + is a squircle (corner = a third of its side, like
-  the docked +); category avatars are a white `Cookie9Sided` bitmap tinted per
-  row; goal rings leave a round-capped gap between the saved arc and the track.
+- **Shapes.** The + is a squircle (corner = a third of its side, like the
+  docked +); category avatars stay circles, as in the app's list; goal rings
+  (bitmaps) leave a round-capped gap between the saved arc and the track.
 - **One hero figure per widget**, sized to the space: the layout hands spare
   height to it (weighted spacers, rows that grow, a ring sized to the cell)
   rather than leaving a gap under a small block. Titles are `titleMedium` bold;

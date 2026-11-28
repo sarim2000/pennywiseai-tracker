@@ -1,7 +1,6 @@
 package com.pennywiseai.tracker.presentation.budgetgroups
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,7 +26,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -362,14 +360,9 @@ private fun BudgetGroupsContent(
         summary.heroBudget(today)?.budgetId
     } else null
     val hero = summary.groups.firstOrNull { it.group.budget.id == heroId }
-    // While another month loads, the last month's cards stay (dimmed) under the spinner, so
-    // they keep their place and their meters ease to the new month instead of filling again.
+    // While another month loads, the last month's cards stay under the spinner, so they
+    // keep their place and their meters ease to the new month instead of filling again.
     val otherGroups = summary.groups.filterNot { it.group.budget.id == heroId }
-    val staleAlpha by animateFloatAsState(
-        if (summaryReady) 1f else Dimensions.Alpha.disabled,
-        MaterialTheme.motionScheme.fastEffectsSpec(),
-        label = "staleBudgets"
-    )
     // Last month's win belongs to this month's page only.
     val win = underBudget?.takeIf { isCurrentMonth }
     var deleteGroupId by remember { mutableStateOf<Long?>(null) }
@@ -510,7 +503,6 @@ private fun BudgetGroupsContent(
                 modifier = Modifier
                     .animateItem()
                     .padding(top = if (isHero || rowIndex == 0) BlockGap else Spacing.none)
-                    .graphicsLayer { alpha = staleAlpha }
             ) {
                 renderBudget(
                     groupSpending,

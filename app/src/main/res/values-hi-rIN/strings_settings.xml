@@ -91,6 +91,11 @@
     <string name="settings_transaction_groups_subtitle">लेन-देन को किसी विषय के तहत रखें</string>
     <string name="settings_export_data_title">डेटा निर्यात करें</string>
     <string name="settings_export_data_subtitle">सारा डेटा एक फ़ाइल में बैकअप करें</string>
+    <!-- Settings > Data: a backup file locked with a passphrase the user picks -->
+    <!-- Subtitle of both export rows while a backup export runs; they can't be tapped then -->
+    <!-- Below the passphrase field when creating an encrypted backup; Export stays off until it's met -->
+    <!-- Shown when the backup picked for Import Data is encrypted -->
+    <!-- Restore failed after the passphrase was entered; follows "Import failed: " -->
     <!-- Settings > Data: exports every transaction as a CSV file -->
     <string name="settings_folder_backup_title">ऑटोमैटिक फ़ोल्डर बैकअप</string>
     <string name="settings_folder_backup_subtitle_enabled">रोज़ रात 2:00 बजे आपके चुने फ़ोल्डर में बैकअप</string>
@@ -106,6 +111,7 @@
     <string name="settings_change_backup_folder_subtitle">ऑटोमैटिक बैकअप के लिए कोई दूसरा फ़ोल्डर चुनें</string>
     <string name="settings_import_data_title">डेटा आयात करें</string>
     <string name="settings_import_data_subtitle">बैकअप से डेटा पुनर्स्थापित करें</string>
+    <!-- Subtitle of Import Data while a restore runs; it can't be tapped then -->
     <string name="settings_import_csv_title">लेन-देन आयात करें (CSV)</string>
     <string name="settings_import_csv_subtitle">PennyWise के CSV निर्यात से आयात करें</string>
     <string name="settings_import_statement_title">स्टेटमेंट आयात करें</string>
@@ -192,6 +198,7 @@
     <string name="settings_folder_backup_enabled">ऑटोमैटिक फ़ोल्डर बैकअप चालू हो गया। बैकअप रोज़ रात 2:00 बजे चलेगा।</string>
     <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">बैकअप सहेजें</string>
+    <!-- Title of the Save/Share dialog when the backup was exported with a passphrase -->
     <string name="settings_save_backup_created">बैकअप बन गया!</string>
     <string name="settings_save_backup_choose">चुनें कि इसे कैसे सहेजना है:</string>
     <string name="settings_save_backup_to_files">Files में सहेजें</string>

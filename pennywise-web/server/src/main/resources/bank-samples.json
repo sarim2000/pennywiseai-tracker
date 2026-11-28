@@ -244,14 +244,14 @@
     },
     "CIB Egypt": {
       "sender": "CIB",
-      "message": "The transaction on your credit card#8016  from ORACLE IRELAND  with EUR .93 on 15/11/25  at 05:14 has been refunded. Please try again. Thank you",
-      "currency": "EUR",
-      "amount": "0.93",
-      "type": "INCOME",
-      "merchant": "ORACLE IRELAND",
-      "accountLast4": "8016",
-      "reference": null,
-      "balance": null
+      "message": "يرجى العلم انه تم تنفيذ عملية شراء لحظي من حسابك المنتهي بـ ********1234 بمبلغ 50.00 جم من Mobile Recharge برقم مرجعي c3d4e5f6 بتاريخ 07-01-2026 19:11 الرصيد المتاح 12500.75 جم للمزيد، برجاء الاتصال بـ 19666.",
+      "currency": "EGP",
+      "amount": "50.00",
+      "type": "EXPENSE",
+      "merchant": "Mobile Recharge",
+      "accountLast4": "1234",
+      "reference": "c3d4e5f6",
+      "balance": "12500.75"
     },
     "CIMB Thai": {
       "sender": "CIMB",

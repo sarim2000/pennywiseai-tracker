@@ -136,4 +136,179 @@ class CIBEgyptParserTest {
             "CIB Egypt Parser Tests"
         )
     }
+
+    @TestFactory
+    fun `CIB Egypt parses Arabic account and card templates`(): List<DynamicTest> {
+        val parser = CIBEgyptParser()
+
+        val testCases = listOf(
+            ParserTestCase(
+                name = "InstaPay (IPN) debit to a named recipient",
+                message = "يرجى العلم أنه تم خصم مبلغ EGP 2500.00 من حساب ********1234 عبر شبكة المدفوعات اللحظية (IPN) من خلال خدمات الإنترنت البنكية بتاريخ 05-01-2026 14:30 إلى JOHN DOE برقم مرجعي FT26005ABCD1 للمزيد، يرجي الاتصال بـ 19666.",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("2500.00"),
+                    currency = "EGP",
+                    type = TransactionType.EXPENSE,
+                    merchant = "JOHN DOE",
+                    reference = "FT26005ABCD1",
+                    accountLast4 = "1234",
+                    isFromCard = false,
+                    expectNullAccountCurrency = true
+                )
+            ),
+            ParserTestCase(
+                name = "Instant transfer received from a named sender",
+                message = "يرجى العلم انه تم تنفيذ تحويل لحظي بمبلغ 1500.00 جم إلى حسابك المنتهي بـ ********5678 من JANE DOE برقم مرجعي a1b2c3d4 بتاريخ 05-01-2026 18:21 للمزيد، برجاء الاتصال بـ 19666",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("1500.00"),
+                    currency = "EGP",
+                    type = TransactionType.INCOME,
+                    merchant = "JANE DOE",
+                    reference = "a1b2c3d4",
+                    accountLast4 = "5678",
+                    isFromCard = false,
+                    expectNullAccountCurrency = true
+                )
+            ),
+            ParserTestCase(
+                name = "Instant transfer sent (no recipient named)",
+                message = "يرجى العلم انه تم تنفيذ تحويل لحظي بمبلغ 3000.00 جم من حسابك المنتهي بـ ********1234 برقم مرجعي b2c3d4e5 بتاريخ 06-01-2026 21:30 للمزيد، برجاء الاتصال بـ 19666",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("3000.00"),
+                    currency = "EGP",
+                    type = TransactionType.EXPENSE,
+                    merchant = "InstaPay Transfer",
+                    reference = "b2c3d4e5",
+                    accountLast4 = "1234",
+                    isFromCard = false
+                )
+            ),
+            ParserTestCase(
+                name = "Instant purchase with available balance",
+                message = "يرجى العلم انه تم تنفيذ عملية شراء لحظي من حسابك المنتهي بـ ********1234 بمبلغ 50.00 جم من Mobile Recharge برقم مرجعي c3d4e5f6 بتاريخ 07-01-2026 19:11 الرصيد المتاح 12500.75 جم للمزيد، برجاء الاتصال بـ 19666.",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("50.00"),
+                    currency = "EGP",
+                    type = TransactionType.EXPENSE,
+                    merchant = "Mobile Recharge",
+                    reference = "c3d4e5f6",
+                    accountLast4 = "1234",
+                    balance = BigDecimal("12500.75"),
+                    isFromCard = false
+                )
+            ),
+            ParserTestCase(
+                name = "Credit card refund credited",
+                message = "لقد تم رد EGP450.00 على بطاقتكم الائتمانية المنتهية بـ# 4321 من Amazon Marketpl>  . يرجى ملاحظة أن هذا المبلغ سيتم إضافته إلى رصيد بطاقتك ولا يتم اعتباره بمثابة دفعة للمديونيات المستحقة لهذا الشهر.",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("450.00"),
+                    currency = "EGP",
+                    type = TransactionType.INCOME,
+                    merchant = "Amazon Marketpl",
+                    accountLast4 = "4321",
+                    isFromCard = true,
+                    expectNullAccountCurrency = true
+                )
+            ),
+            ParserTestCase(
+                name = "Foreign-currency credit card refund keeps the card in EGP",
+                message = "لقد تم رد USD15.99 على بطاقتكم الائتمانية المنتهية بـ# 4321 من NETFLIX.COM . يرجى ملاحظة أن هذا المبلغ سيتم إضافته إلى رصيد بطاقتك ولا يتم اعتباره بمثابة دفعة للمديونيات المستحقة لهذا الشهر.",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("15.99"),
+                    currency = "USD",
+                    type = TransactionType.INCOME,
+                    merchant = "NETFLIX.COM",
+                    accountLast4 = "4321",
+                    isFromCard = true,
+                    accountCurrency = "EGP"
+                )
+            ),
+            ParserTestCase(
+                name = "Debit card ATM withdrawal with available balance",
+                message = "تم سحب مبلغ  EGP 2000.00  من بطاقة الخصم المباشر المنتهية بـ **8765 من CIB NASR CITY BR في 08/01/26 20:49 ، الرصيد المتاح EGP 10500.50",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("2000.00"),
+                    currency = "EGP",
+                    type = TransactionType.EXPENSE,
+                    merchant = "CIB NASR CITY BR",
+                    accountLast4 = "8765",
+                    balance = BigDecimal("10500.50"),
+                    isFromCard = true,
+                    expectNullAccountCurrency = true
+                )
+            ),
+            ParserTestCase(
+                name = "USD debit card withdrawal follows the linked account currency",
+                message = "تم سحب مبلغ  USD 200.00  من بطاقة الخصم المباشر المنتهية بـ **8765 من ATM DUBAI MALL في 09/01/26 11:15 ، الرصيد المتاح USD 1500.00",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("200.00"),
+                    currency = "USD",
+                    type = TransactionType.EXPENSE,
+                    merchant = "ATM DUBAI MALL",
+                    accountLast4 = "8765",
+                    balance = BigDecimal("1500.00"),
+                    isFromCard = true,
+                    expectNullAccountCurrency = true
+                )
+            ),
+            ParserTestCase(
+                name = "Attached conjunction (وتم) still parses",
+                message = "وتم خصم مبلغ EGP 100.00 من حساب ********1234 عبر شبكة المدفوعات اللحظية (IPN) بتاريخ 05-01-2026 14:30 إلى JOHN DOE برقم مرجعي FT26005ABCD2",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("100.00"),
+                    currency = "EGP",
+                    type = TransactionType.EXPENSE,
+                    merchant = "JOHN DOE",
+                    accountLast4 = "1234"
+                )
+            ),
+        ) + arabicNonTransactions.map { (name, message) ->
+            ParserTestCase(name = name, message = message, sender = "CIB", shouldParse = false)
+        }
+
+        return ParserTestUtils.runTestSuite(parser, testCases, suiteName = "CIB Egypt Arabic templates")
+    }
+
+    @TestFactory
+    fun `factory routes CIB Arabic messages to CIB Egypt and drops the rest`(): List<DynamicTest> {
+        val routed = listOf(
+            "يرجى العلم انه تم تنفيذ تحويل لحظي بمبلغ 1500.00 جم إلى حسابك المنتهي بـ ********5678 من JANE DOE برقم مرجعي a1b2c3d4 بتاريخ 05-01-2026 18:21",
+            "تم سحب مبلغ  EGP 2000.00  من بطاقة الخصم المباشر المنتهية بـ **8765 من CIB NASR CITY BR في 08/01/26 20:49 ، الرصيد المتاح EGP 10500.50",
+        ).map { message ->
+            DynamicTest.dynamicTest("Routed to CIB Egypt: ${message.take(40)}") {
+                Assertions.assertEquals("CIB Egypt", BankParserFactory.parse(message, "CIB", 0L)?.bankName)
+            }
+        }
+        val ignored = arabicNonTransactions.map { (name, message) ->
+            DynamicTest.dynamicTest("Ignored by every parser: $name") {
+                Assertions.assertNull(BankParserFactory.parse(message, "CIB", 0L))
+            }
+        }
+        return routed + ignored
+    }
+
+    private val arabicNonTransactions = listOf(
+        "Refund request received (not yet credited)" to
+            "تم استلام الطلب لرد مبلغ من NETFLIX.COM بقيمة USD -15.99 وسيتم اضافته للبطاقة الائتمانية # 4321 بمجرد استلام المبلغ من التاجر. للمزيد من التفاصيل http://cib.eg/mb",
+        "Declined card transaction" to
+            "لقد تم رفض المعاملة من AMAN ELECTRONIC على بطاقتكم الائتمانية المنتهية ب4321 بقيمة 250.00 EGP نظراً لوجود خطأ في إدخال تاريخ انتهاء البطاقة.",
+        "Promotion with an amount" to
+            "مميزات سفر في انتظارك مع CIB Wealth! استمتع بخصومات تصل إلى ٥٠٠ دولار أمريكي على الحجوزات باستخدم كود العرض EGCIB10. تُطبَّق الشروط والأحكام.",
+        "OTP" to "Your OTP is 123456",
+        "Negated debit (لم يتم خصم)" to
+            "لم يتم خصم مبلغ EGP 100.00 من حساب ********1234 عبر شبكة المدفوعات اللحظية (IPN)",
+        "Negated instant transfer (لم يتم تنفيذ)" to
+            "لم يتم تنفيذ تحويل لحظي بمبلغ 1500.00 جم من حسابك المنتهي بـ ********1234 برقم مرجعي b2c3d4e5",
+        "Negated debit with a vowel mark (لم ي\u064Eتم خصم)" to
+            "لم ي\u064Eتم خصم مبلغ EGP 100.00 من حساب ********1234 عبر شبكة المدفوعات اللحظية (IPN)",
+    )
 }

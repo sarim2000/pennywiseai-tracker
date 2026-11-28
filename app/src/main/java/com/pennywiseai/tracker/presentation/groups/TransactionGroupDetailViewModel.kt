@@ -240,7 +240,8 @@ class TransactionGroupDetailViewModel @Inject constructor(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(marked = MarkedBatch(batch.ids), markError = MarkError.UNDO) }
+                // A batch marked while this undo was pending keeps its Undo: the two are offered together.
+                _uiState.update { it.copy(marked = MarkedBatch((it.marked?.ids.orEmpty() + batch.ids).distinct()), markError = MarkError.UNDO) }
             }
         }
     }

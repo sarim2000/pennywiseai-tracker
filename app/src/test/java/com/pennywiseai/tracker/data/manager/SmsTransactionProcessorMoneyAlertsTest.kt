@@ -8,6 +8,7 @@ import com.pennywiseai.tracker.core.AppForegroundState
 import com.pennywiseai.tracker.core.TransactionWidgets
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.events.TransactionEvent
 import com.pennywiseai.tracker.data.events.TransactionEvents
 import com.pennywiseai.tracker.data.events.TransactionOrigin
@@ -38,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -201,12 +203,30 @@ class SmsTransactionProcessorMoneyAlertsTest {
             build(BigDecimal("900")).also { saved.captured = it }
         }
 
+        val stored = slot<TransactionEntity>()
+        coEvery { transactions.insertTransaction(capture(stored)) } returns 42L
+
         val result = processor.saveParsedTransaction(parsed(balance = BigDecimal("400")), BODY)
 
         assertTrue(result.reason, result.success)
         assertEquals(BigDecimal("850"), saved.captured.balance)
         coVerify(exactly = 0) { balances.insertSmsTransactionBalance(bank, account, any(), any(), any()) }
         verify(exactly = 0) { alerts.showLowBalance(any()) }
+        // The 400 is the source account's: kept on the moved row, it would show as
+        // ••9876's balance and make that balance row an anchor.
+        assertEquals(moved, stored.captured.accountNumber)
+        assertNull(stored.captured.balanceAfter)
+    }
+
+    @Test
+    fun `a row no rule moves keeps its SMS's reported balance`() = runBlocking {
+        stubBalanceWrite(BigDecimal("1000"))
+        val stored = slot<TransactionEntity>()
+        coEvery { transactions.insertTransaction(capture(stored)) } returns 42L
+
+        processor.saveParsedTransaction(parsed(balance = BigDecimal("950")), BODY)
+
+        assertEquals(BigDecimal("950"), stored.captured.balanceAfter)
     }
 
     @Test

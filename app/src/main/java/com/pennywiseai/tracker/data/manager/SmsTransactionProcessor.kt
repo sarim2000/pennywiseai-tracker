@@ -21,6 +21,7 @@ import com.pennywiseai.tracker.data.ledger.walletLeg
 import com.pennywiseai.tracker.data.mapper.atEnqueuedAccount
 import com.pennywiseai.tracker.data.mapper.toEntity
 import com.pennywiseai.tracker.data.mapper.toEntityType
+import com.pennywiseai.tracker.data.mapper.withBalanceOf
 import com.pennywiseai.tracker.data.notification.BankNotificationConfig
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
@@ -281,7 +282,7 @@ class SmsTransactionProcessor @Inject constructor(
                 entityWithRules.copy(isRecurring = true)
             } else {
                 entityWithRules
-            }
+            }.withBalanceOf(parsedTransaction)
 
             // The bank leg moves in processBalanceUpdate below. A Cash wallet on the
             // receiving end is a manual account, derived from its rows: pin its

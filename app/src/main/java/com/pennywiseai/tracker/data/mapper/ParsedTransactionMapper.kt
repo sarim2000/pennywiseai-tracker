@@ -90,6 +90,18 @@ internal fun ParsedTransaction.atEnqueuedAccount(
     return DeferredBalanceInput(account, selectedType, saved.amount)
 }
 
+/** Whether a rule moved this non-card SMS row off the account the SMS ([parsed]) reports on. */
+internal fun TransactionEntity.isMovedFrom(parsed: ParsedTransaction): Boolean =
+    !parsed.isFromCard && (bankName != parsed.bankName || accountNumber != parsed.accountLast4)
+
+/**
+ * The row to store for an SMS a rule may have moved. The SMS's balance belongs to
+ * its own account, so a moved row drops it: kept, it would show as the new
+ * account's balance and make that account's balance row an anchor (#982).
+ */
+internal fun TransactionEntity.withBalanceOf(parsed: ParsedTransaction): TransactionEntity =
+    if (balanceAfter != null && isMovedFrom(parsed)) copy(balanceAfter = null) else this
+
 /** Route a queued bank balance to the transaction's current account after edits or merges. */
 internal fun ParsedTransaction.forDeferredBalance(saved: TransactionEntity): ParsedTransaction? {
     if (saved.isDeleted || saved.currency != currency) return null

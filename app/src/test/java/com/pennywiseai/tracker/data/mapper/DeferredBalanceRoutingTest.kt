@@ -143,4 +143,13 @@ class DeferredBalanceRoutingTest {
         val card = parsed.copy(isFromCard = true)
         assertEquals(card, card.forDeferredBalance(card.toEntity().copy(accountNumber = "1999")))
     }
+
+    @Test fun movedRowDropsTheSourceBalanceAndUnmovedOrCardRowsKeepIt() {
+        val saved = parsed.toEntity()
+        assertEquals(BigDecimal.TEN, saved.withBalanceOf(parsed).balanceAfter)
+        assertNull(saved.copy(accountNumber = "1999").withBalanceOf(parsed).balanceAfter)
+        assertNull(saved.copy(bankName = "Another Bank").withBalanceOf(parsed).balanceAfter)
+        val card = parsed.copy(isFromCard = true)
+        assertEquals(BigDecimal.TEN, card.toEntity().copy(accountNumber = "1999").withBalanceOf(card).balanceAfter)
+    }
 }

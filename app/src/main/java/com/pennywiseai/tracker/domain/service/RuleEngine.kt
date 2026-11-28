@@ -336,10 +336,11 @@ class RuleEngine @Inject constructor() {
                 if (action.actionType == ActionType.SET && account != null) {
                     val (bank, last4) = account
                     // A stored full number already ending in the picked last four stays
-                    // as is. A Cash account's name can be longer than four, so it must
-                    // match whole, and "" must replace a null number.
+                    // as is. A Cash account's name can be any length ("Home 2026" vs
+                    // "Cash||2026"), so anything but a digits-only number must match
+                    // whole, and "" must replace a null number.
                     val sameNumber = transaction.accountNumber == last4 ||
-                        (last4.length == 4 && transaction.accountNumber?.takeLast(4) == last4)
+                        (last4.length == 4 && transaction.accountNumber?.shortAccountNumber() == last4)
                     val updated = if (transaction.bankName == bank && sameNumber) {
                         transaction
                     } else {
@@ -383,7 +384,10 @@ class RuleEngine @Inject constructor() {
             parseRuleAccountKey(action.value) != null
 
     private fun trackedAccountValue(transaction: TransactionEntity): String =
-        "${transaction.bankName.orEmpty()}||${transaction.accountNumber?.takeLast(4).orEmpty()}"
+        "${transaction.bankName.orEmpty()}||${transaction.accountNumber?.shortAccountNumber().orEmpty()}"
+
+    /** A digits-only bank number shortens to its last four; a Cash account's name stays whole. */
+    private fun String.shortAccountNumber(): String = if (all(Char::isDigit)) takeLast(4) else this
 
     fun serializeConditions(conditions: List<RuleCondition>): String {
         return json.encodeToString(conditions)

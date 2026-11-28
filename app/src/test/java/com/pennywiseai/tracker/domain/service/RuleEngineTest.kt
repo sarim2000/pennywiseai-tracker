@@ -140,6 +140,21 @@ class RuleEngineTest {
     }
 
     @Test
+    fun `SET account action moves a cash row onto a cash account named like its last four`() {
+        val (result, applications) = engine.evaluateRules(
+            transaction(bankName = "Cash", accountNumber = "Home 2026", merchantName = "Coffee Shop"),
+            smsText = null,
+            rules = listOf(rule(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "Cash||2026")))
+        )
+
+        assertEquals("2026", result.accountNumber)
+        val mod = applications.single().fieldsModified.single()
+        // The recorded old value names the whole Cash account, not "Cash||2026".
+        assertEquals("Cash||Home 2026", mod.oldValue)
+        assertEquals("Cash||2026", mod.newValue)
+    }
+
+    @Test
     fun `legacy free-text account action still sets the bank name only`() {
         // A rule saved before the picker, as it decodes from the database or a backup.
         val legacy = engine.deserializeActions(

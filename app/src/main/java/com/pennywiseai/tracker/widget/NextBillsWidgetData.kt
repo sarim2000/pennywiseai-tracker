@@ -15,7 +15,7 @@ import java.time.LocalDate
 /**
  * One payment the Next bills widget lists, in its own currency. The amount is
  * formatted (or hidden) and the "Due in 3 days" worked out when it's drawn, so
- * the eye and the app's language apply live.
+ * the privacy settings and the app's language apply live.
  */
 @Serializable
 data class NextBillItem(

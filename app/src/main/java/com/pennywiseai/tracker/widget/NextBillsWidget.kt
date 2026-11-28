@@ -128,8 +128,8 @@ class NextBillsWidget : GlanceAppWidget() {
         // Two lines overflow the 40dp row from 1.3x font scale (1.15x still fits): there the
         // row is one line, with a short status word so "Overdue" doesn't rest on colour alone.
         val bigText = LocalContext.current.resources.configuration.fontScale > LARGE_FONT_SCALE
-        // The eye hides bills, as it does on the Bills screen.
-        val amount = if (amountsHidden()) HIDDEN_AMOUNT else exactText(item.amountValue, item.currency)
+        // One bill's own figure, as on Bills: hidden with every amount or by App Lock, not by Home's eye.
+        val amount = exactText(item.amountValue, item.currency)
         val due = dueLabel(days)
         val status = if (bigText) shortDueLabel(days) else null
         // TalkBack reads the whole status, which the one-line row shortens or leaves out.

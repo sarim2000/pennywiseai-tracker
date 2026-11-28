@@ -31,9 +31,13 @@ object CardTotals {
     /**
      * What's still to pay on the cards whose latest bill is entered: a paid-off bill
      * counts as zero. A card with no current bill isn't counted, as nobody knows its
-     * bill; say so next to the figure.
+     * bill; say so next to the figure. [currencyOf] keys each card the same way
+     * [unusedLimit] does, so a card's bill and its limit land under one currency.
      */
-    fun unpaidBills(statuses: List<CardBillStatus>): Map<String, Money> =
+    fun unpaidBills(
+        statuses: List<CardBillStatus>,
+        currencyOf: (AccountBalanceEntity) -> String = { it.currency },
+    ): Map<String, Money> =
         statuses.filter { it.isKnown }
-            .sumByCurrency({ it.card.currency }) { it.bill?.remaining ?: BigDecimal.ZERO }
+            .sumByCurrency({ currencyOf(it.card) }) { it.bill?.remaining ?: BigDecimal.ZERO }
 }

@@ -785,7 +785,7 @@ private fun CardTotalsCard(
             if (knownBills > 0) {
                 CardTotalFigure(
                     label = stringResource(R.string.manage_accounts_cards_unpaid_bills),
-                    totals = CardTotals.unpaidBills(cardBills)
+                    totals = CardTotals.unpaidBills(cardBills, ::accountCurrency)
                 )
             }
         }

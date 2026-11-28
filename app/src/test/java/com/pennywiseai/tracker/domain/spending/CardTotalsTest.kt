@@ -81,6 +81,15 @@ class CardTotalsTest {
     }
 
     @Test
+    fun `unpaid bills follow the currency they are given`() {
+        // Keyed like the card's unused limit, so one card's figures share a currency.
+        val statuses = listOf(card("0001", owes = "500", bill = "400", currency = "INR"))
+            .map { CardBills.status(it, emptyList(), date("2026-03-20")) }
+
+        assertTotals(mapOf("AED" to "400"), CardTotals.unpaidBills(statuses) { "AED" })
+    }
+
+    @Test
     fun `unpaid bills are totalled per currency and leave out cards with no bill`() {
         val today = date("2026-03-20")
         val statuses = listOf(

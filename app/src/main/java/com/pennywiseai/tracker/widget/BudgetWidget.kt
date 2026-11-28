@@ -118,18 +118,19 @@ class BudgetWidget : GlanceAppWidget() {
                     huge = size.width >= HUGE.width && size.height >= HUGE.height * textGrowth()
                 )
             } else {
-                // At 180dp the owl would squeeze the figure: it only joins once there's room beside it.
+                // At 180dp the owl would squeeze the figure: it only joins once there's room beside it,
+                // on the trailing side as in Hero, so it doesn't switch sides when the widget is resized.
                 if (size.width < COMPACT_WIDE.width) {
                     Overview(data)
                 } else {
                     WidgetRow(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        item { BudgetOwl(data, Dimensions.Icon.list) }
-                        item { Spacer(GlanceModifier.width(Spacing.md)) }
                         item {
                             Column(modifier = GlanceModifier.defaultWeight(), horizontalAlignment = startAlignment()) {
                                 Overview(data)
                             }
                         }
+                        item { Spacer(GlanceModifier.width(Spacing.md)) }
+                        item { BudgetOwl(data, Dimensions.Icon.list) }
                     }
                 }
             }

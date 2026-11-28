@@ -225,7 +225,8 @@ class TransactionGroupDetailViewModel @Inject constructor(
                 _uiState.update { it.copy(markError = MarkError.MARK) }
                 emptyList()
             }
-            if (changed.isNotEmpty()) _uiState.update { it.copy(marked = MarkedBatch(changed)) }
+            // Joined to a batch whose Undo is still on offer (a failed undo's, say), so neither loses it.
+            if (changed.isNotEmpty()) _uiState.update { it.copy(marked = MarkedBatch((it.marked?.ids.orEmpty() + changed).distinct())) }
         }
     }
 

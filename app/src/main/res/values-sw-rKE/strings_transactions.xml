@@ -51,7 +51,7 @@
     <!-- Transaction types -->
     <string name="txn_type_income">Mapato</string>
     <string name="txn_type_expense">Matumizi</string>
-    <string name="txn_type_credit">Mkopo</string>
+    <string name="txn_type_credit">Matumizi ya kadi</string>
     <string name="txn_type_transfer">Uhamisho</string>
     <string name="txn_type_investment">Uwekezaji</string>
     <!-- Transaction detail -->
@@ -68,6 +68,8 @@
     <string name="txn_detail_more_actions">Vitendo zaidi</string>
     <string name="txn_detail_menu_add_to_group">Ongeza kwenye kikundi</string>
     <string name="txn_detail_menu_duplicate">Nakili</string>
+    <!-- Opens the transactions list for this merchant; %1$s is its name -->
+    <!-- Opens the transactions list for this category; %1$s is its name -->
     <string name="txn_detail_menu_report_issue">Ripoti tatizo</string>
     <string name="txn_detail_delete_title">Futa Muamala</string>
     <string name="txn_detail_delete_message">Una uhakika unataka kufuta muamala huu? Hatua hii haiwezi kutenduliwa.</string>
@@ -177,7 +179,7 @@
     <string name="txn_totals_income">Mapato</string>
     <string name="txn_totals_expense">Matumizi</string>
     <string name="txn_totals_expenses">Matumizi</string>
-    <string name="txn_totals_credit">Mkopo</string>
+    <string name="txn_totals_credit">Matumizi ya kadi</string>
     <string name="txn_totals_transfer">Uhamisho</string>
     <string name="txn_totals_invest">Uwekezaji</string>
     <string name="txn_totals_net">Halisi</string>
@@ -200,6 +202,7 @@
     <string name="txn_list_group_yesterday">Jana</string>
     <string name="txn_list_group_this_week">Wiki Hii</string>
     <string name="txn_list_group_earlier">Awali</string>
+    <!-- A day heading's breakdown under its net, one line per currency: money in, then money spent. -->
     <string name="txn_list_sort_newest">Mpya Kwanza</string>
     <string name="txn_list_sort_oldest">Za Zamani Kwanza</string>
     <string name="txn_list_sort_amount_highest">Kiasi Kikubwa Zaidi</string>
@@ -383,6 +386,7 @@
     <string name="share_banner_dismiss">Ondoa</string>
     <!-- Shared transaction components -->
     <string name="quick_category_title">Badilisha kategoria</string>
+    <!-- Category picker row for money no category fits; opens "What was this?" -->
     <string name="quick_category_not_expense">Si matumizi</string>
     <string name="quick_category_not_income">Si mapato</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->

@@ -32,7 +32,6 @@
     <string name="home_resync_scan_again">Réanalyser tous les messages</string>
     <string name="home_resync_scan_again_desc">Ajoute ce qui a été manqué. Vos modifications et toutes les transactions existantes restent telles quelles.</string>
     <string name="home_resync_rebuild">Tout reconstruire</string>
-    <string name="home_resync_rebuild_desc">Relit les transactions SMS pour profiter des corrections d\'analyse. Les modifications des transactions SMS sont réinitialisées. Les transactions manuelles, importées, de prêt et groupées sont conservées.</string>
     <!-- More options sheet -->
     <string name="home_menu_title">Plus d\'options</string>
     <string name="home_menu_edit_home">Modifier l\'écran d\'accueil</string>
@@ -83,7 +82,7 @@
     <string name="type_filter_all">Tout</string>
     <string name="type_filter_income">Revenu</string>
     <string name="type_filter_expense">Dépenses</string>
-    <string name="type_filter_credit">Crédit</string>
+    <string name="type_filter_credit">Dépenses par carte</string>
     <string name="type_filter_spending">Dépenses</string>
     <string name="type_filter_transfer">Transférer</string>
     <string name="type_filter_investment">Investir</string>
@@ -202,11 +201,11 @@
     <!-- Cash flow card -->
     <string name="cash_flow_title">Argent en mouvement</string>
     <string name="cash_flow_subtitle">Chaînes en dehors de votre flux de trésorerie net ce mois-ci</string>
-    <string name="cash_flow_credit">Crédit</string>
+    <string name="cash_flow_credit">Dépenses par carte</string>
     <string name="cash_flow_invested">Investissement</string>
     <string name="cash_flow_transferred">Transféré</string>
     <!-- Transaction row -->
-    <string name="txn_item_tag_credit">Crédit</string>
+    <string name="txn_item_tag_credit">Carte</string>
     <string name="txn_item_tag_transfer">Transférer</string>
     <string name="txn_item_tag_investment">Investissement</string>
     <string name="txn_item_tag_recurring">Récurrents</string>
@@ -346,4 +345,9 @@
     <string name="safe_to_spend_choose_accounts">Choisir les comptes</string>
     <string name="safe_to_spend_done">OK</string>
     <string name="safe_to_spend_footnote">Les factures proviennent de vos abonnements actifs. Les cartes de crédit et les prêts ne comptent pas comme argent disponible.</string>
+    <!-- Weekly guess: a Home card and its sheet. %1$s is a category name, %2$s a currency code. -->
+    <!-- %1$s is the setting's name, "Count card spend as expense". -->
+    <!-- %1$s is the guessed amount. -->
+    <!-- %1$d is a whole percent. -->
+    <!-- %1$s is an amount, %2$d a whole percent. -->
 </resources>

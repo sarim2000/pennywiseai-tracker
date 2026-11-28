@@ -52,7 +52,7 @@
     <!-- Transaction types -->
     <string name="txn_type_income">Rendimento</string>
     <string name="txn_type_expense">Despesa</string>
-    <string name="txn_type_credit">Crédito</string>
+    <string name="txn_type_credit">Gasto com cartão</string>
     <string name="txn_type_transfer">Transferência</string>
     <string name="txn_type_investment">Investimento</string>
     <!-- Transaction detail -->
@@ -69,6 +69,8 @@
     <string name="txn_detail_more_actions">Mais ações</string>
     <string name="txn_detail_menu_add_to_group">Adicionar ao grupo</string>
     <string name="txn_detail_menu_duplicate">Duplicar</string>
+    <!-- Opens the transactions list for this merchant; %1$s is its name -->
+    <!-- Opens the transactions list for this category; %1$s is its name -->
     <string name="txn_detail_menu_report_issue">Reportar problema</string>
     <string name="txn_detail_delete_title">Excluir Transação</string>
     <string name="txn_detail_delete_message">Tem certeza que deseja apagar esta transação? Esta ação não pode ser desfeita.</string>
@@ -178,7 +180,7 @@
     <string name="txn_totals_income">Rendimento</string>
     <string name="txn_totals_expense">Despesa</string>
     <string name="txn_totals_expenses">Despesas</string>
-    <string name="txn_totals_credit">Crédito</string>
+    <string name="txn_totals_credit">Gasto com cartão</string>
     <string name="txn_totals_transfer">Transferência</string>
     <string name="txn_totals_invest">Investimento</string>
     <string name="txn_totals_net">Líquido</string>
@@ -201,6 +203,7 @@
     <string name="txn_list_group_yesterday">Ontem</string>
     <string name="txn_list_group_this_week">Esta Semana</string>
     <string name="txn_list_group_earlier">Anteriormente</string>
+    <!-- A day heading's breakdown under its net, one line per currency: money in, then money spent. -->
     <string name="txn_list_sort_newest">Mais recente primeiro</string>
     <string name="txn_list_sort_oldest">Mais antigo primeiro</string>
     <string name="txn_list_sort_amount_highest">Maior valor</string>
@@ -384,6 +387,7 @@
     <string name="share_banner_dismiss">Descartar</string>
     <!-- Shared transaction components -->
     <string name="quick_category_title">Alterar categoria</string>
+    <!-- Category picker row for money no category fits; opens "What was this?" -->
     <string name="quick_category_not_expense">Não é uma despesa</string>
     <string name="quick_category_not_income">Não é uma receita</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->

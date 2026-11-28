@@ -166,21 +166,21 @@ class CategoryPieWidget : GlanceAppWidget() {
                                 )
                             }
                         }
-                        if (total != null && donut >= DONUT_WITH_TOTAL) {
-                            val totalLabel = totalText(total, data.currency)
+                        val totalLabel = total?.takeIf { donut >= DONUT_WITH_TOTAL }?.let { totalText(it, data.currency) }
+                        // Kept inside the hole (the donut less both strokes, with a little air); a total
+                        // too long for it even at the floor is left out rather than drawn over the ring.
+                        val totalSize = totalLabel?.let {
+                            fitFontSizeOrNull(
+                                it,
+                                donut * (1 - 2 * DONUT_STROKE_SHARE) - Spacing.sm,
+                                if (donut >= DONUT_BIG_TOTAL) Typography.titleLarge.fontSize else Typography.labelLarge.fontSize
+                            )
+                        }
+                        if (totalLabel != null && totalSize != null) {
                             Text(
                                 text = totalLabel,
                                 maxLines = 1,
-                                style = TextStyle(
-                                    color = GlanceTheme.colors.onSurface,
-                                    // Kept inside the hole: the donut less both strokes, with a little air.
-                                    fontSize = fitFontSize(
-                                        totalLabel,
-                                        donut * (1 - 2 * DONUT_STROKE_SHARE) - Spacing.sm,
-                                        if (donut >= DONUT_BIG_TOTAL) Typography.titleLarge.fontSize else Typography.labelLarge.fontSize
-                                    ),
-                                    fontWeight = FontWeight.Bold
-                                )
+                                style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = totalSize, fontWeight = FontWeight.Bold)
                             )
                         }
                     }

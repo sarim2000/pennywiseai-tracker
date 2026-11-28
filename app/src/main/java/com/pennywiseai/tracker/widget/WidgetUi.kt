@@ -49,7 +49,6 @@ import com.pennywiseai.tracker.core.SmsScanRunning
 import com.pennywiseai.tracker.data.preferences.PrivacyPreferences
 import com.pennywiseai.tracker.data.preferences.ScanPreferences
 import com.pennywiseai.tracker.ui.theme.Dimensions
-import com.pennywiseai.tracker.ui.theme.PennyWiseText
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.theme.Typography
 import com.pennywiseai.tracker.utils.CurrencyFormatter
@@ -339,24 +338,31 @@ object WidgetDefaults {
 fun textGrowth(): Float = maxOf(1f, LocalContext.current.resources.configuration.fontScale)
 
 /**
- * The in-app `TextAutoSize.StepBased(PennyWiseText.autoSizeFloor, max)` for a
- * widget figure: the largest size up to [max], in 1sp steps, at which [text]
- * fits [width] on one line. Glance can't auto-size, and a one-line figure that
- * overflows is cut off, so a long amount ("Rp 12.345.678") shrinks instead. The
- * text is measured as the launcher draws it: bold, at the user's font scale
- * (non-linear from Android 14, as TypedValue applies it).
+ * The in-app `TextAutoSize.StepBased` for a widget figure: the largest size up
+ * to [max], in 1sp steps, at which [text] fits [width] on one line. Glance
+ * can't auto-size, and a one-line figure that overflows is cut off, so a long
+ * amount ("Rp 12.345.678") shrinks instead. The text is measured as the
+ * launcher draws it: bold, at the user's font scale (non-linear from Android
+ * 14, as TypedValue applies it). It stops at `labelLarge`, the smallest size
+ * that still reads at a glance on a home screen; the in-app 8sp floor doesn't.
  */
 @Composable
-fun fitFontSize(text: String, width: Dp, max: TextUnit): TextUnit {
+fun fitFontSize(text: String, width: Dp, max: TextUnit): TextUnit =
+    fitFontSizeOrNull(text, width, max) ?: Typography.labelLarge.fontSize
+
+/** [fitFontSize], or null when [text] doesn't fit [width] even at the `labelLarge` floor. */
+@Composable
+fun fitFontSizeOrNull(text: String, width: Dp, max: TextUnit): TextUnit? {
     val metrics = LocalContext.current.resources.displayMetrics
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
+    val floor = minOf(max.value, Typography.labelLarge.fontSize.value)
     var size = max.value
-    while (size > PennyWiseText.autoSizeFloor.value) {
+    while (size >= floor) {
         paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, metrics)
-        if (paint.measureText(text) / metrics.density <= width.value) break
+        if (paint.measureText(text) / metrics.density <= width.value) return size.sp
         size -= 1f
     }
-    return size.coerceAtLeast(PennyWiseText.autoSizeFloor.value).sp
+    return null
 }
 
 /** Section title: the widget's name, as in its header. */

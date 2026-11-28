@@ -82,4 +82,14 @@ class TripNudgeTest {
         assertEquals(14, tripRunningDays(open, start.plusDays(14).plusHours(5)))
         assertEquals(13, tripRunningDays(open, start.plusDays(14).minusMinutes(1)))
     }
+
+    @Test
+    fun aClaimedNudgePostsOnlyWhileTheFreshTripIsStillOpenEndedAndRunning() {
+        val now = start.plusDays(14)
+        assertTrue(nudgeStillApplies(open, open, now))
+        assertFalse(nudgeStillApplies(open, null, now))
+        assertFalse(nudgeStillApplies(open, open.copy(tripEnd = now.minusHours(1)), now))
+        assertFalse(nudgeStillApplies(open, open.copy(tripStart = null), now))
+        assertFalse(nudgeStillApplies(open, open.copy(tripStart = start.plusDays(3)), now))
+    }
 }

@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
 import com.pennywiseai.tracker.MainActivity
@@ -14,6 +15,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.preferences.NotificationPreferences
 import com.pennywiseai.tracker.data.trip.TripNudges
 import com.pennywiseai.tracker.data.trip.isOpenEndedRunning
+import com.pennywiseai.tracker.data.trip.nudgeStillApplies
 import com.pennywiseai.tracker.data.trip.tripRunningDays
 import com.pennywiseai.tracker.receiver.TripNudgeActionReceiver
 import com.pennywiseai.tracker.utils.bidiIsolate
@@ -44,13 +46,28 @@ class TripNudgeChecker @Inject constructor(
             }
             if (!TripNudgeNotifications.canShow(context)) continue
             // ponytail: claimed before posting, so a failed post is not retried; one missed nudge is cheaper than a repeat.
-            if (preferences.claimTripNudge(trip, now)) TripNudgeNotifications.show(context, trip, tripRunningDays(trip, now))
+            if (!preferences.claimTripNudge(trip, now)) continue
+            // The claim waited on DataStore; the trip may have been stopped, dated or deleted meanwhile.
+            // Re-read it (outside any Room transaction) and give the claim back if it no longer applies.
+            val fresh = groupDao.getGroupById(trip.id)
+            if (fresh != null && nudgeStillApplies(trip, fresh, now)) {
+                TripNudgeNotifications.show(context, fresh, tripRunningDays(fresh, now))
+            } else {
+                clear(trip.id)
+            }
         }
     }
 
+    // A failed cleanup must never fail the stop, edit or delete that triggered it.
     override suspend fun clear(tripId: Long) {
-        preferences.clearTripNudge(tripId)
-        TripNudgeNotifications.cancel(context, tripId)
+        try {
+            preferences.clearTripNudge(tripId)
+            TripNudgeNotifications.cancel(context, tripId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("TripNudgeChecker", "Couldn't clear a trip's nudge", e)
+        }
     }
 }
 

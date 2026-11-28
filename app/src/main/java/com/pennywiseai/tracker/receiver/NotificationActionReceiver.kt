@@ -299,9 +299,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
                             val groups = entryPoint.transactionGroupRepository()
                             val txn = entryPoint.transactionRepository().getTransactionById(transactionId)
                             val trip = groups.getGroupById(intent.getLongExtra(EXTRA_TRIP_ID, -1L))
-                            // Only while the row is still in that trip: a stale tap after a move does nothing.
-                            if (txn != null && trip != null && txn.groupId == trip.id) {
-                                groups.removeTransactionFromGroup(transactionId)
+                            // Checked and unlinked in one DAO transaction: a stale tap after a move does nothing.
+                            if (txn != null && trip != null && groups.removeTransactionFromGroupIfIn(transactionId, trip.id)) {
                                 SmsBroadcastReceiver.showRemovedFromTripNotification(context, notificationId, txn, trip.name)
                             } else {
                                 dismissNotification(context, notificationId)

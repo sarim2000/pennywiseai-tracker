@@ -135,6 +135,17 @@ interface TransactionGroupDao {
         unlinkTransaction(transactionId)
     }
 
+    /**
+     * [removeFromGroup], but only if the row is still in [expectedGroupId], read inside the same
+     * transaction: a row that moved meanwhile is left alone and nothing is excluded. False then.
+     */
+    @Transaction
+    suspend fun removeFromGroupIfIn(transactionId: Long, expectedGroupId: Long): Boolean {
+        if (getTransactionById(transactionId)?.groupId != expectedGroupId) return false
+        removeFromGroup(transactionId)
+        return true
+    }
+
     /** Putting a row back by hand clears its exclusion (#1463). */
     @Transaction
     suspend fun addToGroup(transactionId: Long, groupId: Long) {

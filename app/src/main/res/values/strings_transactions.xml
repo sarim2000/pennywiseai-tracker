@@ -432,6 +432,7 @@
     <string name="group_mark_reimbursable_message">Spending that isn\'t reimbursable yet is marked, so you can track what\'s owed back. Income, transfers and anything already marked stay as they are. Totals don\'t change.</string>
     <string name="group_mark_reimbursable_confirm">Mark</string>
     <string name="group_mark_reimbursable_failed">Couldn\'t mark these transactions. Nothing was changed.</string>
+    <string name="group_mark_reimbursable_undo_failed">Couldn\'t undo. The transactions are still marked.</string>
     <plurals name="group_mark_reimbursable_done">
         <item quantity="one">%1$d transaction marked reimbursable</item>
         <item quantity="other">%1$d transactions marked reimbursable</item>

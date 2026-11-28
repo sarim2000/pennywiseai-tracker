@@ -132,6 +132,20 @@ class TripDaoTest {
         assertNull(transactions.getTransactionByHash("batch-orphan")!!.groupId)
     }
 
+    @Test fun removeIfInLeavesARowThatMovedAloneAndExcludesNothing() = runBlocking {
+        val tripId = groups.insertGroup(TransactionGroupEntity(name = "Synthetic trip", tripStart = at.minusDays(1)))
+        val otherTripId = groups.insertGroup(TransactionGroupEntity(name = "Synthetic other trip", tripStart = at.plusDays(30)))
+        val id = transactions.insertTransaction(txn("h1").copy(groupId = otherTripId))
+
+        assertEquals(false, groups.removeFromGroupIfIn(id, tripId))
+        assertEquals(otherTripId, transactions.getTransactionById(id)!!.groupId)
+        assertEquals(0, groups.getAllTripExclusions().size)
+
+        assertEquals(true, groups.removeFromGroupIfIn(id, otherTripId))
+        assertNull(transactions.getTransactionById(id)!!.groupId)
+        assertEquals(1, groups.getAllTripExclusions().size)
+    }
+
     @Test fun markAllReimbursableTouchesOnlyUnmarkedSpendingAndUndoRestoresIt() = runBlocking {
         val groupId = groups.insertGroup(TransactionGroupEntity(name = "Synthetic group"))
         val plain = transactions.insertTransaction(txn("plain").copy(groupId = groupId))

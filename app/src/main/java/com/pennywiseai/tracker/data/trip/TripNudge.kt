@@ -42,6 +42,10 @@ fun tripNudgeDue(trip: TransactionGroupEntity, now: LocalDateTime, state: TripNu
     return !now.isBefore(anchor.plusDays(TRIP_NUDGE_DAYS))
 }
 
+/** Whether a claimed nudge may still be posted: [fresh] is the trip re-read just now (null = deleted), same run as [claimed]. */
+fun nudgeStillApplies(claimed: TransactionGroupEntity, fresh: TransactionGroupEntity?, now: LocalDateTime): Boolean =
+    fresh != null && fresh.tripStart == claimed.tripStart && fresh.isOpenEndedRunning(now)
+
 /** The record to store when the nudge is posted; null when it isn't due. */
 fun claimedNudge(trip: TransactionGroupEntity, now: LocalDateTime, state: TripNudgeState?): TripNudgeState? {
     if (!tripNudgeDue(trip, now, state)) return null

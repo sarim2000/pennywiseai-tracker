@@ -88,11 +88,13 @@ fun TransactionGroupDetailScreen(
         }
     }
 
-    if (uiState.markFailed) {
-        val failed = stringResource(R.string.group_mark_reimbursable_failed)
-        LaunchedEffect(Unit) {
-            snackbarHostState.showSnackbar(message = failed, duration = SnackbarDuration.Long)
-            viewModel.clearMarkFailed()
+    uiState.markError?.let { error ->
+        val message = stringResource(
+            if (error == MarkError.UNDO) R.string.group_mark_reimbursable_undo_failed else R.string.group_mark_reimbursable_failed
+        )
+        LaunchedEffect(error) {
+            snackbarHostState.showSnackbar(message = message, duration = SnackbarDuration.Long)
+            viewModel.clearMarkError()
         }
     }
 
@@ -491,7 +493,7 @@ fun TransactionGroupDetailScreen(
         )
     }
 
-    uiState.markAllCount?.let { count ->
+    uiState.markAllIds?.size?.let { count ->
         AlertDialog(
             onDismissRequest = { viewModel.dismissMarkAll() },
             title = { Text(pluralStringResource(R.plurals.group_mark_reimbursable_title, count, count)) },

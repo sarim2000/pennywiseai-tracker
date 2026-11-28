@@ -209,6 +209,10 @@ class TransactionGroupRepository @Inject constructor(
         return groupDao.createGroupAndLink(group, transactionId)
     }
 
+    /** Removes the row only if it is still in [groupId]; false when it had moved. */
+    suspend fun removeTransactionFromGroupIfIn(transactionId: Long, groupId: Long): Boolean =
+        groupDao.removeFromGroupIfIn(transactionId, groupId)
+
     suspend fun removeTransactionFromGroup(transactionId: Long) {
         groupDao.removeFromGroup(transactionId)
     }

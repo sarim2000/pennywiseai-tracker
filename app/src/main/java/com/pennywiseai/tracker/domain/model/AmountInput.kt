@@ -71,7 +71,7 @@ object AmountInput {
         '٬' in s -> s.replace('٬', g).takeIf { g !in s && grouped(it, d, g) }?.replace(g.toString(), "")?.replace(d, '.')
         g !in s -> s.replace(d, '.')
         // Comma locales: a lone '.' with no ',' is the point, as the keypad's '.' key types it.
-        d == ',' && d !in s -> s
+        d == ',' && d !in s && s.count { it == g } == 1 -> s
         else -> {
             if (grouped(s, d, g)) s.replace(g.toString(), "").replace(d, '.') else null
         }

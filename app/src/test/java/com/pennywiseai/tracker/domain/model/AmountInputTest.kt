@@ -33,7 +33,7 @@ class AmountInputTest {
         for ((i, o) in en) assertEquals("en $i", o, AmountInput.normalize(i, decimalComma = false))
         val de = listOf(
             "12,5" to "12.5", "12.5" to "12.5", "1.234,56" to "1234.56",
-            "1.234.567,8" to "1234567.8", "1,234.56" to null, "1.234" to "1.234",
+            "1.234.567,8" to "1234567.8", "1,234.56" to null, "1.234" to "1.234", "1.234.567" to "1234567", "1.2.3" to null,
             "1.234,56+1,5" to "1234.56+1.5",
         )
         for ((i, o) in de) assertEquals("de $i", o, AmountInput.normalize(i, decimalComma = true))

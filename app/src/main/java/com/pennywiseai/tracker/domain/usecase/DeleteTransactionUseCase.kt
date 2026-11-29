@@ -1,8 +1,8 @@
 package com.pennywiseai.tracker.domain.usecase
 
-import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import javax.inject.Inject
@@ -31,8 +31,7 @@ open class DeleteTransactionUseCase @Inject constructor(
         runInTransaction {
             val current = transactionRepository.getTransactionById(transaction.id) ?: transaction
             if (!hardDelete && current.isDeleted) return@runInTransaction
-            transactionRepository.deleteTransaction(current, hardDelete = hardDelete)
-            accountBalanceRepository.applyDeleteBalanceShift(current)
+            accountBalanceRepository.deleteWithBalanceShift(current) { transactionRepository.deleteTransaction(current, hardDelete = hardDelete) }
         }
     }
 
@@ -44,8 +43,7 @@ open class DeleteTransactionUseCase @Inject constructor(
         return runInTransaction {
             val transaction = transactionRepository.getTransactionById(transactionId) ?: return@runInTransaction false
             if (!hardDelete && transaction.isDeleted) return@runInTransaction false
-            transactionRepository.deleteTransaction(transaction, hardDelete = hardDelete)
-            accountBalanceRepository.applyDeleteBalanceShift(transaction)
+            accountBalanceRepository.deleteWithBalanceShift(transaction) { transactionRepository.deleteTransaction(transaction, hardDelete = hardDelete) }
             true
         }
     }
@@ -60,8 +58,7 @@ open class DeleteTransactionUseCase @Inject constructor(
             targets.forEach { transaction ->
                 val current = transactionRepository.getTransactionById(transaction.id) ?: transaction
                 if (!hardDelete && current.isDeleted) return@forEach
-                transactionRepository.deleteTransaction(current, hardDelete = hardDelete)
-                accountBalanceRepository.applyDeleteBalanceShift(current)
+                accountBalanceRepository.deleteWithBalanceShift(current) { transactionRepository.deleteTransaction(current, hardDelete = hardDelete) }
             }
         }
     }

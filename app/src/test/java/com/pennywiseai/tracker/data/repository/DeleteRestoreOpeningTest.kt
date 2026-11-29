@@ -125,6 +125,26 @@ class DeleteRestoreOpeningTest {
     }
 
     @Test
+    fun `restoring first, with no opening row yet, takes the money`() = runBlocking {
+        manual(A, "500")
+        val deleted = txn(1, TransactionType.EXPENSE, "50").copy(isDeleted = true)
+        txns[1] = deleted
+        restore(deleted)
+        assertBalance("450")
+    }
+
+    @Test
+    fun `restoring a transfer first, with no opening rows yet, moves both accounts`() = runBlocking {
+        manual(A, "500")
+        manual(B, "500")
+        val deleted = transfer(1, "100").copy(isDeleted = true)
+        txns[1] = deleted
+        restore(deleted)
+        assertBalance("400", A)
+        assertBalance("600", B)
+    }
+
+    @Test
     fun `deleting an income takes it back`() = runBlocking {
         manual(A, "550")
         delete(txn(1, TransactionType.INCOME, "50"))

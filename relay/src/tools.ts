@@ -60,7 +60,7 @@ const goalId = { type: "string", description: "The goal's id, from list_goals" }
 const amountText = (what: string) => ({ type: "string", pattern: "^[0-9]+(\\.[0-9]+)?$", description: `${what}: a positive plain decimal such as "1500.50", no currency symbol or commas, with no more decimal places than the currency has` });
 const budgetFields = {
 	name: { type: "string", maxLength: 100 },
-	limit: amountText("The most to spend in one period, in the user's base currency (the currency list_budgets shows)"),
+	limit: amountText("The most to spend in one period, in the currency of the limit field list_budgets returns (the user's base currency, also given as limit_currency). Never send a figure from spent, remaining or effective_limit: those can be in another currency"),
 	period: { type: "string", enum: ["weekly", "monthly", "one_time"], description: "How often the limit resets. A new budget is monthly unless you say otherwise." },
 	week_start_day: { type: "integer", minimum: 1, maximum: 7, description: "Weekly only: the day the week starts, 1 = Monday .. 7 = Sunday" },
 	month_start_day: { type: "integer", minimum: 1, maximum: 31, description: "Monthly only: the day of the month the period starts. Left out, it follows the user's budget cycle start day." },
@@ -320,7 +320,7 @@ export const TOOLS = [
 		name: "list_budgets",
 		title: "List budgets",
 		description:
-			"The user's budgets as the Budgets screen shows them for the current period: each with an id (for update_budget and delete_budget), period, limit, what is spent so far, what is left and the categories it covers. Every amount carries its currency; a budget's figures are all in that one currency. Spending counts the way the app counts it: refunds assigned to a category come off it and a parent category includes its sub-categories. some_spending_not_counted means spending in another currency could not be included. kind is limit for ordinary spending limits; target and expected budgets can only be changed in the app.",
+			"The user's budgets as the Budgets screen shows them for the current period: each with an id (for update_budget and delete_budget), period, limit, what is spent so far, what is left and the categories it covers. Every amount carries its currency. limit and each category's limit are as stored, in the base currency (limit_currency): they are the figures create_budget and update_budget take, in that currency. spent, remaining, carried_in, effective_limit (the limit with any rollover carried in) and each category's spent are what the app screen shows, which are in the display currency when the user has unified currencies on; they are read-only, so never convert or write them back as a limit. Spending counts the way the app counts it: refunds assigned to a category come off it and a parent category includes its sub-categories. some_spending_not_counted means spending in another currency could not be included. kind is limit for ordinary spending limits; target and expected budgets can only be changed in the app.",
 		inputSchema: { type: "object", properties: {} },
 		annotations: readOnly,
 	},
@@ -328,7 +328,7 @@ export const TOOLS = [
 		name: "create_budget",
 		title: "Create budget",
 		description:
-			"Add a spending limit for a period. It is saved in the user's base currency, which list_budgets shows. Give a name and a limit; it defaults to monthly and to counting all spending. Names must be unique among budgets." + WRITE_NOTE,
+			"Add a spending limit for a period. It is saved in the user's base currency (limit_currency in list_budgets) and the answer echoes the stored limit with its currency. Give a name and a limit; it defaults to monthly and to counting all spending. Names must be unique among budgets." + WRITE_NOTE,
 		inputSchema: { type: "object", properties: budgetFields, required: ["name", "limit"], additionalProperties: false },
 		annotations: create,
 	},
@@ -336,7 +336,7 @@ export const TOOLS = [
 		name: "update_budget",
 		title: "Update budget",
 		description:
-			"Change one of the user's spending-limit budgets, found by its id from list_budgets. Only the fields you send change; categories, if sent, replaces the whole list. Past periods are recalculated from the new settings." + WRITE_NOTE,
+			"Change one of the user's spending-limit budgets, found by its id from list_budgets. Only the fields you send change; limit is in the base currency like list_budgets' limit, and the answer echoes the stored limit with its currency. categories, if sent, replaces the whole list. Past periods are recalculated from the new settings." + WRITE_NOTE,
 		inputSchema: { type: "object", properties: { id: budgetId, ...budgetFields }, required: ["id"], additionalProperties: false },
 		annotations: write,
 	},

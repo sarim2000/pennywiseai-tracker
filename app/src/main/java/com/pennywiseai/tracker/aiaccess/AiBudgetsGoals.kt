@@ -62,15 +62,21 @@ class AiBudgetsGoals @Inject constructor(
 ) {
     // ---- budgets ----
 
-    /** The Budgets screen's current month, in the currency it shows (base, or display when unified). */
+    /**
+     * The Budgets screen's current month. Limits (and category limits) are as stored, in the base currency,
+     * which is the one create_budget and update_budget take. Spending and the effective limit are in the
+     * currency the screen shows, which is the display currency in unified mode.
+     */
     suspend fun listBudgets(): JsonObject {
         val summary = summaries.summary(YearMonth.now(), flagUncounted = true).first()
+        val base = currencies.baseCurrency.first()
         return buildJsonObject {
-            putJsonArray("budgets") { summary.groups.forEach { add(budgetJson(it, summary.currency)) } }
+            put("limit_currency", base)
+            putJsonArray("budgets") { summary.groups.forEach { add(budgetJson(it, summary.currency, base)) } }
         }
     }
 
-    private fun budgetJson(g: BudgetGroupSpending, currency: String) = buildJsonObject {
+    private fun budgetJson(g: BudgetGroupSpending, currency: String, base: String) = buildJsonObject {
         val b = g.group.budget
         put("id", b.id.toString())
         put("name", b.name)
@@ -80,8 +86,10 @@ class AiBudgetsGoals @Inject constructor(
         b.monthStartDay?.takeIf { b.periodType == BudgetPeriodType.MONTHLY }?.let { put("month_start_day", it) }
         put("period_start", g.windowStart.toString())
         put("period_end", g.windowEnd.toString())
-        // The screen's own limit, before anything rollover carried in.
-        put("limit", AiToolLogic.money(g.baseBudget, currency))
+        // As stored, in the base currency: what update_budget takes back.
+        put("limit", AiToolLogic.money(g.group.totalBudgetAmount, base))
+        // As the screen counts it (rollover included), in the screen's currency; read-only.
+        put("effective_limit", AiToolLogic.money(g.totalBudget, currency))
         put("rollover", b.rolloverEnabled)
         if (g.carry.signum() != 0) put("carried_in", AiToolLogic.money(g.carry, currency))
         put("spent", AiToolLogic.money(g.totalActual, currency))
@@ -93,10 +101,8 @@ class AiBudgetsGoals @Inject constructor(
                 val line = g.categorySpending.firstOrNull { it.categoryName == c.categoryName }
                 add(buildJsonObject {
                     put("name", c.categoryName)
-                    line?.let {
-                        put("limit", AiToolLogic.money(it.budgetAmount, currency))
-                        put("spent", AiToolLogic.money(it.actualAmount, currency))
-                    }
+                    put("limit", AiToolLogic.money(c.budgetAmount, base))
+                    line?.let { put("spent", AiToolLogic.money(it.actualAmount, currency)) }
                 })
             }
         }
@@ -128,26 +134,32 @@ class AiBudgetsGoals @Inject constructor(
         args.onlyKeys("update_budget", BUDGET_KEYS)
         val id = args.id("budget", "list_budgets")
         if (args.keys.none { it != "id" }) throw Refused("Nothing to change. Send at least one field besides id.")
-        val group = budgets.getActiveGroups().first().firstOrNull { it.budget.id == id } ?: throw Refused(noBudget(id))
-        val existing = group.budget
-        if (existing.groupType != BudgetGroupType.LIMIT) throw Refused("\"${existing.name}\" is a savings target or expected-spend budget, which can only be changed in PennyWise → Budgets.")
         val currency = currencies.baseCurrency.first()
-        val name = args.name() ?: existing.name
-        val limit = args.amount("limit", currency) ?: existing.limitAmount.takeIf { it.signum() > 0 }
-        val schedule = schedule(args, existing)
+        val sentLimit = args.amount("limit", currency)
+        val sentBuckets = buckets(args, currency)
+        val sentName = args.name()
         val rollover = args.bool("rollover")
-        if (rollover == true && !BudgetRollover.isAvailable(BudgetGroupType.LIMIT, schedule.period)) throw Refused(NO_ROLLOVER)
-        val buckets = buckets(args, currency) ?: group.categories.map { BudgetBucketInput(it.categoryName, it.budgetAmount, it.matchType) }
-        checkNewName(name, id)
-        database.withTransaction {
+        budgets.getActiveGroup(id) ?: throw Refused(noBudget(id))
+        if (sentName != null) checkNewName(sentName, id)
+        // Everything not sent is read again inside the write's own transaction, so a change made in the app
+        // since the checks above is kept, not written back over.
+        val (name, limit) = database.withTransaction {
+            val group = budgets.getActiveGroup(id) ?: throw Refused(noBudget(id))
+            val existing = group.budget
+            if (existing.groupType != BudgetGroupType.LIMIT) throw Refused("\"${existing.name}\" is a savings target or expected-spend budget, which can only be changed in PennyWise → Budgets.")
+            val schedule = schedule(args, existing)
+            if (rollover == true && !BudgetRollover.isAvailable(BudgetGroupType.LIMIT, schedule.period)) throw Refused(NO_ROLLOVER)
+            val limit = sentLimit ?: existing.limitAmount.takeIf { it.signum() > 0 }
             budgets.updateGroup(
-                budgetId = id, name = name, groupType = existing.groupType, color = existing.color, buckets = buckets,
+                budgetId = id, name = sentName ?: existing.name, groupType = existing.groupType, color = existing.color,
+                buckets = sentBuckets ?: group.categories.map { BudgetBucketInput(it.categoryName, it.budgetAmount, it.matchType) },
                 currency = currency, limitAmount = limit, periodType = schedule.period, weekStartDay = schedule.weekDay,
                 monthStartDay = schedule.monthDay, startDate = schedule.start, endDate = schedule.end, rollover = rollover,
             )
+            (sentName ?: existing.name) to (limit ?: group.totalBudgetAmount)
         }
         refreshWidgets()
-        return buildJsonObject { put("updated", name); put("id", id.toString()) }
+        return buildJsonObject { put("updated", name); put("id", id.toString()); put("limit", AiToolLogic.money(limit, currency)) }
     }
 
     /** What the Budgets screen's delete does: the budget, its category limits and its saved history go; transactions stay. */
@@ -269,26 +281,34 @@ class AiBudgetsGoals @Inject constructor(
         args.onlyKeys("update_goal", setOf("id", "name", "target_amount", "currency", "deadline"))
         val id = args.id("goal", "list_goals")
         if (args.keys.none { it != "id" }) throw Refused("Nothing to change. Send at least one field besides id.")
-        val existing = goals.observeGoals().first().firstOrNull { it.goal.id == id }?.goal ?: throw Refused(noGoal(id))
-        val currency = args.currency() ?: existing.currency
-        val form = GoalForm.from(existing).copy(
-            name = args.name() ?: existing.name,
-            target = args.amountText("target_amount", currency, allowZero = false) ?: GoalForm.from(existing).target,
-            currency = currency,
-            dueDate = args.date("deadline") ?: existing.dueDate,
-        )
-        form.refusal(LocalDate.now(), existing)?.let { throw Refused(it) }
-        checkNewGoalName(form.name, id)
-        try {
-            goals.updateGoal(
-                existing.copy(name = form.name, targetAmount = form.targetAmount!!, currency = form.currency, dueDate = form.dueDate!!)
-            )
+        val sentName = args.name()
+        val sentCurrency = args.currency()
+        val sentDeadline = args.date("deadline")
+        goals.getGoal(id) ?: throw Refused(noGoal(id))
+        if (sentName != null) checkNewGoalName(sentName, id)
+        // The stored goal is read again inside the write's own transaction and only the sent fields are applied
+        // to it, so an archive or edit made in the app meanwhile is kept.
+        val updated = try {
+            database.withTransaction {
+                val existing = goals.getGoal(id) ?: throw Refused(noGoal(id))
+                val currency = sentCurrency ?: existing.currency
+                val current = GoalForm.from(existing)
+                val form = current.copy(
+                    name = sentName ?: existing.name,
+                    target = args.amountText("target_amount", currency, allowZero = false) ?: current.target,
+                    currency = currency,
+                    dueDate = sentDeadline ?: existing.dueDate,
+                )
+                form.refusal(LocalDate.now(), existing)?.let { throw Refused(it) }
+                goals.updateGoal(existing.copy(name = form.name, targetAmount = form.targetAmount!!, currency = form.currency, dueDate = form.dueDate!!))
+                form.name.trim()
+            }
         } catch (e: IllegalStateException) {
             // The repository's rule that a goal holding money keeps its currency.
             throw Refused(e.message ?: "That goal can't be changed that way.")
         }
         refreshWidgets()
-        return buildJsonObject { put("updated", form.name.trim()); put("id", id.toString()) }
+        return buildJsonObject { put("updated", updated); put("id", id.toString()) }
     }
 
     /** What the goal screen's delete does: the goal and its contributions go; the transactions they came from stay. */

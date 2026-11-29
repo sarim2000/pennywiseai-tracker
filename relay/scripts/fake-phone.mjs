@@ -73,7 +73,7 @@ const BUDGETS = [{ id: "1", name: "Groceries", limit: "8000.00", period: "monthl
 const GOALS = [{ id: "1", name: "Trip fund", target: "50000.00", saved: "12000.00", currency: "INR", deadline: "2027-06-30", status: "active" }];
 const refuse = (message) => { throw new Error(message); };
 const inr = (amount) => ({ amount, currency: "INR" });
-const budgetOut = (b) => ({ id: b.id, name: b.name, kind: "limit", period: b.period, limit: inr(b.limit), spent: inr("0.00"), remaining: inr(b.limit), includes_all_spending: !b.categories.length, categories: b.categories.map((name) => ({ name })) });
+const budgetOut = (b) => ({ id: b.id, name: b.name, kind: "limit", period: b.period, limit: inr(b.limit), effective_limit: inr(b.limit), spent: inr("0.00"), remaining: inr(b.limit), includes_all_spending: !b.categories.length, categories: b.categories.map((name) => ({ name })) });
 const byId = (list, a, what) => list.find((x) => x.id === a.id) ?? refuse(`No ${what} with id "${a.id}".`);
 const tools = {
 	search_transactions: (a) => {
@@ -104,7 +104,7 @@ const tools = {
 			}),
 		};
 	},
-	list_budgets: () => ({ budgets: BUDGETS.map(budgetOut) }),
+	list_budgets: () => ({ limit_currency: "INR", budgets: BUDGETS.map(budgetOut) }),
 	create_budget: (a) => {
 		BUDGETS.some((b) => b.name.toLowerCase() === String(a.name).toLowerCase()) && refuse(`A budget named "${a.name}" already exists.`);
 		const b = { id: String(Date.now()), name: a.name, limit: a.limit, period: a.period ?? "monthly", categories: (a.categories ?? []).map((c) => c.name) };
@@ -114,7 +114,7 @@ const tools = {
 	update_budget: (a) => {
 		const b = byId(BUDGETS, a, "budget");
 		Object.assign(b, { ...(a.name && { name: a.name }), ...(a.limit && { limit: a.limit }), ...(a.period && { period: a.period }), ...(a.categories && { categories: a.categories.map((c) => c.name) }) });
-		return { updated: b.name, id: b.id };
+		return { updated: b.name, id: b.id, limit: inr(b.limit) };
 	},
 	delete_budget: (a) => {
 		const b = byId(BUDGETS, a, "budget");

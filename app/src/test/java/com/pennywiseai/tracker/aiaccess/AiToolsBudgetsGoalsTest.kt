@@ -74,6 +74,8 @@ class AiToolsBudgetsGoalsTest {
     )
     private val target = food.copy(budget = food.budget.copy(id = 2, name = "Nest egg", groupType = BudgetGroupType.TARGET), categories = emptyList())
     private var active = listOf(food, target)
+    private val displayCurrency = MutableStateFlow("INR")
+    private var goalRows = emptyList<GoalEntity>()
 
     private fun goal(id: Long, name: String, currency: String = "INR", saved: String = "0", archived: Boolean = false, due: LocalDate = today.plusMonths(6)) =
         GoalEntity(id = id, name = name, targetAmount = BigDecimal("1000"), currency = currency, dueDate = due, alreadySaved = BigDecimal(saved), isArchived = archived)
@@ -102,18 +104,24 @@ class AiToolsBudgetsGoalsTest {
         val prefs = mockk<CurrencyPreferences> {
             every { baseCurrency } returns flowOf("INR")
             every { unifiedCurrencyMode } returns flowOf(true)
-            every { displayCurrency } returns flowOf("INR")
+            every { displayCurrency } returns this@AiToolsBudgetsGoalsTest.displayCurrency
         }
-        val raw = BudgetGroupSpendingRaw(
-            budgetsWithCategories = listOf(food, target),
-            windowedSpend = listOf(food, target).map { WindowSpending(it.budget.id, window, spending) },
-            daysElapsed = 10, daysRemaining = 20, today = today, globalStartDay = 1, isCurrentMonth = true,
-            currentWindows = listOf(food, target).associate { it.budget.id to window },
-            parentOf = mapOf("Dining" to "Food"),
-        )
-        every { budgets.getGroupSpendingAllCurrencies(any(), any(), any()) } returns flowOf(raw)
+        every { budgets.getGroupSpendingAllCurrencies(any(), any(), any()) } answers {
+            flowOf(
+                BudgetGroupSpendingRaw(
+                    budgetsWithCategories = active,
+                    windowedSpend = active.map { WindowSpending(it.budget.id, window, spending) },
+                    daysElapsed = 10, daysRemaining = 20, today = today, globalStartDay = 1, isCurrentMonth = true,
+                    currentWindows = active.associate { it.budget.id to window },
+                    parentOf = mapOf("Dining" to "Food"),
+                )
+            )
+        }
         val conversion = mockk<CurrencyConversionService> {
-            coEvery { convertAmountOrNull(any(), any(), any(), any()) } answers { firstArg() }
+            // INR is the base; one INR is half a USD.
+            coEvery { convertAmountOrNull(any(), any(), any(), any()) } answers {
+                if (secondArg<String>() == thirdArg<String>()) firstArg<BigDecimal>() else firstArg<BigDecimal>().multiply(BigDecimal("0.5"))
+            }
             every { getAllRatesFlow() } returns flowOf(emptyList())
         }
         val gate = mockk<EntitlementGate> { every { isProEntitled } returns MutableStateFlow(true) }
@@ -133,7 +141,19 @@ class AiToolsBudgetsGoalsTest {
         every { budgets.getActiveGroups() } answers { flowOf(active) }
         coEvery { budgets.createGroup(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns 9L
         every { categories.getExpenseCategories() } returns flowOf(listOf(CategoryEntity(name = "Food", color = "#fff"), CategoryEntity(name = "Travel", color = "#fff")))
-        every { goals.observeGoals(any()) } returns flowOf(listOf(tripFund, laptop, old).map { GoalRules.progress(it, emptyList(), today) })
+        goalRows = listOf(tripFund, laptop, old)
+        every { goals.observeGoals(any()) } answers { flowOf(goalRows.map { GoalRules.progress(it, emptyList(), today) }) }
+        coEvery { goals.getGoal(any()) } answers { goalRows.firstOrNull { it.id == firstArg<Long>() } }
+        coEvery { budgets.getActiveGroup(any()) } answers { active.firstOrNull { it.budget.id == firstArg<Long>() } }
+        coEvery { budgets.updateGroup(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
+            val id = firstArg<Long>()
+            active = active.map {
+                if (it.budget.id != id) it else BudgetWithCategories(
+                    it.budget.copy(name = secondArg(), limitAmount = arg<BigDecimal?>(6) ?: it.budget.limitAmount),
+                    arg<List<BudgetBucketInput>>(4).map { b -> BudgetCategoryEntity(budgetId = id, categoryName = b.name, budgetAmount = b.amount, matchType = b.matchType) },
+                )
+            }
+        }
         coEvery { goals.canCreateGoal(any(), any()) } returns true
         coEvery { goals.createGoal(any(), any(), any(), any(), any(), any()) } returns 5L
     }
@@ -368,7 +388,7 @@ class AiToolsBudgetsGoalsTest {
     @Test
     fun `update_goal keeps a past deadline that is not changed`() {
         val missed = goal(4, "Late", due = today.minusDays(3))
-        every { goals.observeGoals(any()) } returns flowOf(listOf(GoalRules.progress(missed, emptyList(), today)))
+        goalRows = listOf(missed)
         ok("update_goal", """{"id":"4","name":"Later"}""")
         coVerify { goals.updateGoal(missed.copy(name = "Later")) }
         assertEquals("active", ok("list_goals")["goals"]!!.jsonArray[0].jsonObject.str("status"))
@@ -380,5 +400,61 @@ class AiToolsBudgetsGoalsTest {
         assertEquals("Trip fund", ok("delete_goal", """{"id":"1"}""").str("deleted"))
         coVerify { goals.deleteGoal(1) }
         assertTrue(refused("delete_goal", """{"id":"99"}""").contains("No goal with id"))
+    }
+
+    @Test
+    fun `in unified mode limits are written back in the stored currency and read back unchanged`() {
+        displayCurrency.value = "USD"
+        val before = ok("list_budgets")
+        val b = before["budgets"]!!.jsonArray[0].jsonObject
+        assertEquals("INR", before.str("limit_currency"))
+        // Stored figures stay in the base currency; the screen's figures are converted and kept apart.
+        assertEquals("500.00", b["limit"]!!.jsonObject.str("amount"))
+        assertEquals("INR", b["limit"]!!.jsonObject.str("currency"))
+        assertEquals("USD", b["effective_limit"]!!.jsonObject.str("currency"))
+        assertEquals("USD", b["spent"]!!.jsonObject.str("currency"))
+        assertEquals("USD", b["remaining"]!!.jsonObject.str("currency"))
+        val line = b["categories"]!!.jsonArray[0].jsonObject
+        assertEquals("300.00", line["limit"]!!.jsonObject.str("amount"))
+        assertEquals("INR", line["limit"]!!.jsonObject.str("currency"))
+        assertEquals("USD", line["spent"]!!.jsonObject.str("currency"))
+
+        // Send the limits exactly as listed.
+        val limit = b["limit"]!!.jsonObject.str("amount")
+        val lineLimit = line["limit"]!!.jsonObject.str("amount")
+        val out = ok("update_budget", """{"id":"1","limit":"$limit","categories":[{"name":"Food","limit":"$lineLimit"}]}""")
+        assertEquals("500.00", out["limit"]!!.jsonObject.str("amount"))
+        assertEquals("INR", out["limit"]!!.jsonObject.str("currency"))
+        coVerify { budgets.updateGroup(1, any(), any(), any(), listOf(BudgetBucketInput("Food", BigDecimal("300.00"))), "INR", BigDecimal("500.00"), any(), any(), any(), any(), any(), any()) }
+
+        val after = ok("list_budgets")["budgets"]!!.jsonArray[0].jsonObject
+        assertEquals(b["limit"], after["limit"])
+        assertEquals(line["limit"], after["categories"]!!.jsonArray[0].jsonObject["limit"])
+        assertEquals(b["effective_limit"], after["effective_limit"])
+    }
+
+    @Test
+    fun `update_goal applies the sent fields to the goal as stored when it writes, so an app edit in between is kept`() {
+        val archivedMeanwhile = tripFund.copy(isArchived = true, color = "#000000", alreadySaved = BigDecimal("400"))
+        coEvery { goals.getGoal(1) } returnsMany listOf(tripFund, archivedMeanwhile)
+        ok("update_goal", """{"id":"1","name":"Holiday"}""")
+        coVerify { goals.updateGoal(archivedMeanwhile.copy(name = "Holiday")) }
+        coVerify(exactly = 0) { goals.updateGoal(tripFund.copy(name = "Holiday")) }
+    }
+
+    @Test
+    fun `update_budget applies the sent fields to the budget as stored when it writes, so an app edit in between is kept`() {
+        val edited = BudgetWithCategories(
+            food.budget.copy(limitAmount = BigDecimal("700"), color = "#123456"),
+            listOf(BudgetCategoryEntity(budgetId = 1, categoryName = "Travel", budgetAmount = BigDecimal("90"))),
+        )
+        coEvery { budgets.getActiveGroup(1) } returnsMany listOf(food, edited)
+        ok("update_budget", """{"id":"1","name":"Food shop"}""")
+        coVerify {
+            budgets.updateGroup(
+                1, "Food shop", BudgetGroupType.LIMIT, "#123456", listOf(BudgetBucketInput("Travel", BigDecimal("90"), null)), "INR",
+                BigDecimal("700"), any(), any(), any(), any(), any(), any(),
+            )
+        }
     }
 }

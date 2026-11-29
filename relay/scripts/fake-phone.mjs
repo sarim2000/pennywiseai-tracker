@@ -67,6 +67,14 @@ const totals = (list) => {
 	for (const t of list) by[t.currency] = (by[t.currency] ?? 0) + Number(t.amount);
 	return Object.entries(by).map(([currency, v]) => ({ amount: v.toFixed(2), currency }));
 };
+
+// Budgets and goals live in memory, so create/update/delete can be tried end to end.
+const BUDGETS = [{ id: "1", name: "Groceries", limit: "8000.00", period: "monthly", categories: ["Groceries"] }];
+const GOALS = [{ id: "1", name: "Trip fund", target: "50000.00", saved: "12000.00", currency: "INR", deadline: "2027-06-30", status: "active" }];
+const refuse = (message) => { throw new Error(message); };
+const inr = (amount) => ({ amount, currency: "INR" });
+const budgetOut = (b) => ({ id: b.id, name: b.name, kind: "limit", period: b.period, limit: inr(b.limit), effective_limit: inr(b.limit), spent: inr("0.00"), remaining: inr(b.limit), includes_all_spending: !b.categories.length, categories: b.categories.map((name) => ({ name })) });
+const byId = (list, a, what) => list.find((x) => x.id === a.id) ?? refuse(`No ${what} with id "${a.id}".`);
 const tools = {
 	search_transactions: (a) => {
 		const q = (a.query ?? "").toLowerCase();
@@ -95,6 +103,39 @@ const tools = {
 				return { group, ...(sub && { sub }), count: ts.length, totals: totals(ts) };
 			}),
 		};
+	},
+	list_budgets: () => ({ limit_currency: "INR", budgets: BUDGETS.map(budgetOut) }),
+	create_budget: (a) => {
+		BUDGETS.some((b) => b.name.toLowerCase() === String(a.name).toLowerCase()) && refuse(`A budget named "${a.name}" already exists.`);
+		const b = { id: String(Date.now()), name: a.name, limit: a.limit, period: a.period ?? "monthly", categories: (a.categories ?? []).map((c) => c.name) };
+		BUDGETS.push(b);
+		return { created: b.name, id: b.id, limit: inr(b.limit) };
+	},
+	update_budget: (a) => {
+		const b = byId(BUDGETS, a, "budget");
+		Object.assign(b, { ...(a.name && { name: a.name }), ...(a.limit && { limit: a.limit }), ...(a.period && { period: a.period }), ...(a.categories && { categories: a.categories.map((c) => c.name) }) });
+		return { updated: b.name, id: b.id, limit: inr(b.limit) };
+	},
+	delete_budget: (a) => {
+		const b = byId(BUDGETS, a, "budget");
+		BUDGETS.splice(BUDGETS.indexOf(b), 1);
+		return { deleted: b.name };
+	},
+	list_goals: () => ({ goals: GOALS.map((g) => ({ id: g.id, name: g.name, target: { amount: g.target, currency: g.currency }, saved: { amount: g.saved, currency: g.currency }, deadline: g.deadline, status: g.status })) }),
+	create_goal: (a) => {
+		const g = { id: String(Date.now()), name: a.name, target: a.target_amount, saved: a.already_saved ?? "0.00", currency: a.currency ?? "INR", deadline: a.deadline ?? new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10), status: "active" };
+		GOALS.push(g);
+		return { created: g.name, id: g.id, target: { amount: g.target, currency: g.currency } };
+	},
+	update_goal: (a) => {
+		const g = byId(GOALS, a, "goal");
+		Object.assign(g, { ...(a.name && { name: a.name }), ...(a.target_amount && { target: a.target_amount }), ...(a.deadline && { deadline: a.deadline }) });
+		return { updated: g.name, id: g.id };
+	},
+	delete_goal: (a) => {
+		const g = byId(GOALS, a, "goal");
+		GOALS.splice(GOALS.indexOf(g), 1);
+		return { deleted: g.name };
 	},
 	list_accounts: () => ({ accounts: [
 		{ account: "HDFC ••4821", kind: "savings", balance: { amount: "154210.40", currency: "INR" }, as_of: new Date().toISOString().slice(0, 19) },
@@ -130,9 +171,15 @@ async function main() {
 			if (s === "pong") return;
 			const msg = JSON.parse(s);
 			const fn = tools[msg.name];
-			const text = fn ? JSON.stringify(fn(msg.arguments ?? {})) : `Unknown tool ${msg.name}`;
+			let text, isError = !fn;
+			try {
+				text = fn ? JSON.stringify(fn(msg.arguments ?? {})) : `Unknown tool ${msg.name}`;
+			} catch (e) {
+				text = e.message;
+				isError = true;
+			}
 			console.log(`→ ${msg.name} ${JSON.stringify(msg.arguments)}`);
-			ws.send(JSON.stringify({ type: "result", id: msg.id, result: { content: [{ type: "text", text }], isError: !fn } }));
+			ws.send(JSON.stringify({ type: "result", id: msg.id, result: { content: [{ type: "text", text }], isError } }));
 		});
 		const ping = setInterval(() => ws.readyState === 1 && ws.send("ping"), 25_000);
 		ws.on("close", () => { clearInterval(ping); console.log("line closed, reconnecting"); setTimeout(connect, 2000); });

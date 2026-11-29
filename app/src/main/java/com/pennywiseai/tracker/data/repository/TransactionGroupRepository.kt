@@ -5,6 +5,10 @@ import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.trip.TripBackfill
+import com.pennywiseai.tracker.data.trip.TripNudges
+import com.pennywiseai.tracker.data.trip.backfillWindowEnd
+import com.pennywiseai.tracker.data.trip.tripBackfillOf
 import com.pennywiseai.tracker.utils.Money
 import com.pennywiseai.tracker.utils.sumByCurrency
 import kotlinx.coroutines.flow.Flow
@@ -80,8 +84,13 @@ private fun GroupTotals.all(): List<Money> = expense.values + invested.values + 
 
 @Singleton
 class TransactionGroupRepository @Inject constructor(
-    private val groupDao: TransactionGroupDao
+    private val groupDao: TransactionGroupDao,
+    private val tripNudges: TripNudges
 ) {
+    private companion object {
+        const val BACKFILL_LIMIT = 500
+    }
+
     fun getAllGroups(): Flow<List<TransactionGroupEntity>> = groupDao.getAllGroups()
 
     /**
@@ -143,20 +152,51 @@ class TransactionGroupRepository @Inject constructor(
     /** Throws [TripOverlapException] when the trip window changed and now overlaps another trip. */
     suspend fun updateGroup(group: TransactionGroupEntity) {
         groupDao.updateGroupChecked(group.copy(updatedAt = LocalDateTime.now()))
+        // An end date (or no longer a trip) ends the "still on your trip?" question. After the write, never inside it.
+        if (group.tripStart == null || group.tripEnd != null) tripNudges.clear(group.id)
     }
 
     /** "Stop trip": the window ends now, in one conditional UPDATE. False when it wasn't running. */
-    suspend fun stopTrip(groupId: Long, now: LocalDateTime = LocalDateTime.now()): Boolean =
-        groupDao.stopTripIfRunning(groupId, now) > 0
+    suspend fun stopTrip(groupId: Long, now: LocalDateTime = LocalDateTime.now()): Boolean {
+        val stopped = groupDao.stopTripIfRunning(groupId, now) > 0
+        if (stopped) tripNudges.clear(groupId)
+        return stopped
+    }
+
+    /** "Mark all as reimbursable": the ids it changed, in one database transaction. Empty when nothing qualified. */
+    suspend fun markGroupReimbursable(groupId: Long, candidateIds: List<Long>): List<Long> =
+        if (candidateIds.isEmpty()) emptyList() else groupDao.markGroupReimbursable(groupId, candidateIds, LocalDateTime.now())
+
+    /** Puts back exactly what [markGroupReimbursable] returned. */
+    suspend fun undoGroupReimbursable(ids: List<Long>) {
+        if (ids.isNotEmpty()) groupDao.undoGroupReimbursable(ids, LocalDateTime.now())
+    }
 
     suspend fun deleteGroup(groupId: Long) {
         val group = groupDao.getGroupById(groupId) ?: return
         groupDao.unlinkAndDeleteGroup(group)
+        tripNudges.clear(groupId)
     }
 
     suspend fun addTransactionToGroup(transactionId: Long, groupId: Long) {
         groupDao.addToGroup(transactionId, groupId)
         groupDao.touchGroup(groupId, LocalDateTime.now())
+    }
+
+    /** Existing ungrouped rows that would have auto-joined this trip; empty for a plain group. */
+    suspend fun tripBackfillCandidates(groupId: Long, now: LocalDateTime = LocalDateTime.now()): TripBackfill {
+        val trip = groupDao.getGroupById(groupId) ?: return TripBackfill(emptyList(), false)
+        val start = trip.tripStart ?: return TripBackfill(emptyList(), false)
+        // Nothing dated in the future is offered, even for a trip with no end. The query already
+        // leaves out the trip's exclusions; the shared rule re-checks the rest. One row over the
+        // limit tells us the list is cut.
+        val fetched = groupDao.getTripBackfillCandidates(groupId, start, backfillWindowEnd(trip.tripEnd, now), BACKFILL_LIMIT + 1)
+        return tripBackfillOf(fetched, trip, now, BACKFILL_LIMIT)
+    }
+
+    /** Links all of [transactionIds] in one database transaction. */
+    suspend fun addTransactionsToGroup(transactionIds: List<Long>, groupId: Long) {
+        if (transactionIds.isNotEmpty()) groupDao.addAllToGroup(transactionIds, groupId, LocalDateTime.now())
     }
 
     suspend fun createGroupWithTransaction(name: String, note: String?, transactionId: Long): Long {
@@ -166,6 +206,10 @@ class TransactionGroupRepository @Inject constructor(
         )
         return groupDao.createGroupAndLink(group, transactionId)
     }
+
+    /** Removes the row only if it is still in [groupId]; false when it had moved. */
+    suspend fun removeTransactionFromGroupIfIn(transactionId: Long, groupId: Long): Boolean =
+        groupDao.removeFromGroupIfIn(transactionId, groupId)
 
     suspend fun removeTransactionFromGroup(transactionId: Long) {
         groupDao.removeFromGroup(transactionId)

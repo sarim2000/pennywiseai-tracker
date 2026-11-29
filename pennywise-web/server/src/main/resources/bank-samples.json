@@ -68,11 +68,11 @@
     },
     "Arab Bank": {
       "sender": "ArabBank",
-      "message": "A Trx using Card XXXX2020 from PORKBUN COM for USD 9.84 ",
-      "currency": "USD",
-      "amount": "9.84",
+      "message": "A Trx using Card XXXX2020 from EXAMPLE SHOP for JOD 2.750 ",
+      "currency": "JOD",
+      "amount": "2.750",
       "type": "EXPENSE",
-      "merchant": "PORKBUN COM",
+      "merchant": "EXAMPLE SHOP",
       "accountLast4": "2020",
       "reference": null,
       "balance": null

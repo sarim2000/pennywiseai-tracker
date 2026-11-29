@@ -27,6 +27,7 @@ import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
 import com.pennywiseai.tracker.data.repository.BudgetGroupSpending
 import com.pennywiseai.tracker.data.repository.CarryGap
 import com.pennywiseai.tracker.domain.spending.BudgetRollover
+import com.pennywiseai.tracker.ui.components.HideableMeter
 import com.pennywiseai.tracker.ui.components.WavyMeter
 import com.pennywiseai.tracker.ui.components.toColorOr
 import com.pennywiseai.tracker.ui.theme.Dimensions
@@ -153,7 +154,7 @@ internal fun BudgetStatusContent(
             )
         }
 
-        if (spending.hasLimit && !AmountPrivacy.hidden) {
+        if (spending.hasLimit) HideableMeter(hidden = AmountPrivacy.hidden) {
             WavyMeter(
                 fraction = spending.percentageUsed / 100f,
                 color = when {
@@ -162,7 +163,9 @@ internal fun BudgetStatusContent(
                     else -> color
                 },
                 trackColor = scheme.surfaceContainerHighest,
-                dense = dense || compact
+                dense = dense || compact,
+                // Plan's budget cards fill in even with the calm (dense) wave; Home's one-line rows start settled.
+                fillIn = !compact
             )
         }
         if (compact) {

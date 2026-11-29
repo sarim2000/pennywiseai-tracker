@@ -84,9 +84,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
@@ -177,6 +179,11 @@ class HomeViewModel @Inject constructor(
     val groupSummaries: StateFlow<List<com.pennywiseai.tracker.data.repository.GroupSummary>> =
         transactionGroupRepository.observeGroupSummaries()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** "Stop" on the running-trip chip: the same conditional write the trip's own screen uses. */
+    fun stopTrip(groupId: Long) {
+        viewModelScope.launch { transactionGroupRepository.stopTrip(groupId) }
+    }
 
     /** Active goals for the Home "Goals" card (#914): soonest due first, Reached last; empty hides the card. */
     val goals: StateFlow<List<com.pennywiseai.tracker.data.repository.GoalProgress>> =
@@ -282,6 +289,11 @@ class HomeViewModel @Inject constructor(
 
     // Today's date as a flow, so day-based figures move on when Home is resumed on a new day.
     private val today = MutableStateFlow(LocalDate.now())
+
+    /** Split counts by transaction id, so a split row in Others isn't labelled "Needs a category". */
+    val splitCounts: StateFlow<Map<Long, Int>> = flow { emitAll(transactionRepository.observeSplitCounts()) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** This cycle's rows still to sort, oldest first ([unsortedIds]): the "Needs a category" card, hidden when empty. */
     val unsorted: StateFlow<List<Long>> = combine(
@@ -659,7 +671,7 @@ class HomeViewModel @Inject constructor(
             // Load account balances — combined with unified mode preferences so that
             // individual account entities are pre-converted when unified mode is on.
             combine(
-                accountBalanceRepository.getAllLatestBalances(),
+                accountBalanceRepository.getAllLatestBalances().map(::withResolvedCurrency),
                 userPreferencesRepository.unifiedCurrencyMode,
                 userPreferencesRepository.displayCurrency,
                 // Re-run conversion whenever exchange rates change, so a balance that

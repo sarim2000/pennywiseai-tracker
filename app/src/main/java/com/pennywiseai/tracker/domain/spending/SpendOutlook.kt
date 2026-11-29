@@ -78,6 +78,18 @@ data class Bill(
     val dueDate: LocalDate,
     /** What the bill is for, so a screen can open it; null when not known. */
     val source: BillSource? = null,
+    /**
+     * The subscription's or recurring template's id: every occurrence of one schedule
+     * shares it, and two schedules alike in name, amount and currency still differ.
+     * Null for a card bill ([source] names the card) or when not known.
+     */
+    val seriesId: Long? = null,
+    /** Charged to a credit card: no cash leaves on [dueDate], the card's own bill pays it later. */
+    val onCreditCard: Boolean = false,
+    /** When [onCreditCard]: the day the card's bill carrying this charge is due; null when the card has no due day. */
+    val cardDueDate: LocalDate? = null,
+    /** When [onCreditCard]: the card's currency, which its bill is paid in; null when the card isn't known for sure. */
+    val cardCurrency: String? = null,
 ) {
     val isCardBill: Boolean get() = source is BillSource.Card
 }

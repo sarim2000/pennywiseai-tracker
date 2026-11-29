@@ -31,8 +31,7 @@ open class RestoreTransactionUseCase @Inject constructor(
         runInTransaction {
             val current = transactionRepository.getTransactionById(transaction.id) ?: transaction
             if (!current.isDeleted) return@runInTransaction
-            transactionRepository.undoDeleteTransaction(current)
-            accountBalanceRepository.applyRestoreBalanceShift(current)
+            accountBalanceRepository.restoreWithBalanceShift(current) { transactionRepository.undoDeleteTransaction(current) }
         }
     }
 
@@ -46,8 +45,7 @@ open class RestoreTransactionUseCase @Inject constructor(
             targets.forEach { transaction ->
                 val current = transactionRepository.getTransactionById(transaction.id) ?: transaction
                 if (!current.isDeleted) return@forEach
-                transactionRepository.undoDeleteTransaction(current)
-                accountBalanceRepository.applyRestoreBalanceShift(current)
+                accountBalanceRepository.restoreWithBalanceShift(current) { transactionRepository.undoDeleteTransaction(current) }
             }
         }
     }

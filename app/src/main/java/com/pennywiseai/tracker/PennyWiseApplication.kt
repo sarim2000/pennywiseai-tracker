@@ -27,9 +27,11 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import android.content.res.Configuration as ResConfiguration
@@ -60,6 +62,9 @@ class PennyWiseApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var goalRepository: com.pennywiseai.tracker.data.repository.GoalRepository
+
+    @Inject
+    lateinit var nextBillsWidgetChanges: com.pennywiseai.tracker.widget.NextBillsWidgetChanges
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var activityReferences = 0
@@ -148,6 +153,24 @@ class PennyWiseApplication : Application(), Configuration.Provider {
         applicationScope.launch {
             goalRepository.observeGoals().distinctUntilChanged().drop(1).collect {
                 com.pennywiseai.tracker.widget.GoalWidgetUpdateWorker.enqueueOneShot(this@PennyWiseApplication)
+            }
+        }
+
+        // Next bills widget: whatever changes the bills it lists (transactions also reach it
+        // through WidgetRefresher).
+        applicationScope.launch { nextBillsWidgetChanges.watch() }
+
+        // Challenge widget: a challenge started, given up, finished or moved on from in Plan,
+        // or a scan's cursor moving past its days, which settles them (a scan that finds
+        // nothing new refreshes no other widget).
+        applicationScope.launch {
+            combine(
+                userPreferencesRepository.challenges,
+                userPreferencesRepository.getLastScanTimestamp(),
+                userPreferencesRepository.lastScanRecord.map { it?.owesFullWindow == true },
+                ::Triple,
+            ).distinctUntilChanged().drop(1).collect {
+                com.pennywiseai.tracker.widget.ChallengeWidgetUpdateWorker.enqueueOneShot(this@PennyWiseApplication)
             }
         }
 

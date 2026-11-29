@@ -24,7 +24,7 @@
     <string name="account_detail_estimated_amount">geschätzt %1$s</string>
     <!-- %1$s = formatted balance after the transaction -->
     <string name="account_detail_balance_after">• Bsp: %1$s</string>
-    <string name="account_detail_type_credit">Gutschrift</string>
+    <string name="account_detail_type_credit">Kartenausgaben</string>
     <string name="account_detail_type_transfer">Überweisung</string>
     <string name="account_detail_type_investment">Investition</string>
     <string name="account_detail_range_last_7_days">Letzte 7 Tage</string>
@@ -148,6 +148,7 @@
     <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
     <!-- %1$s = formatted available credit -->
     <!-- Summary cards at the top of Manage Accounts -->
+    <!-- Totals across the credit cards, heading the Credit cards section -->
     <string name="manage_accounts_more_options">Weitere Optionen</string>
     <string name="manage_accounts_action_edit">Bearbeiten</string>
     <string name="manage_accounts_action_update">Aktualisieren</string>

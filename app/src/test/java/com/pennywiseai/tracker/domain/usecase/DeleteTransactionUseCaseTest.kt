@@ -119,6 +119,11 @@ class DeleteTransactionUseCaseTest {
             io.mockk.mockk(relaxed = true),
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
         ) {
+            override suspend fun deleteWithBalanceShift(transaction: TransactionEntity, write: suspend () -> Unit) {
+                write()
+                applyDeleteBalanceShift(transaction)
+            }
+
             override suspend fun applyDeleteBalanceShift(transaction: TransactionEntity) {
                 balanceShiftTransactions.add(transaction)
             }

@@ -13,11 +13,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -35,10 +37,12 @@ import com.pennywiseai.tracker.data.repository.GroupTotals
 import com.pennywiseai.tracker.data.trip.TripStatus
 import com.pennywiseai.tracker.data.trip.isTrip
 import com.pennywiseai.tracker.data.trip.tripStatus
+import com.pennywiseai.tracker.data.trip.tripSummaryOf
 import com.pennywiseai.tracker.presentation.common.ExportTransactionsDialog
 import com.pennywiseai.tracker.presentation.paywall.UpgradeSheet
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
+import com.pennywiseai.tracker.ui.components.rememberTripNow
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.ui.effects.rememberOverscrollFlingBehavior
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
@@ -71,10 +75,32 @@ fun TransactionGroupDetailScreen(
 
     val group = uiState.group
     val tripNow = rememberTripNow(listOfNotNull(group))
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    // "Marked N as reimbursable" with Undo. Leaving the screen drops the Undo, not the marks.
+    uiState.marked?.let { batch ->
+        val message = pluralStringResource(R.plurals.group_mark_reimbursable_done, batch.ids.size, batch.ids.size)
+        val undoLabel = stringResource(R.string.home_undo)
+        LaunchedEffect(batch) {
+            val result = snackbarHostState.showSnackbar(message = message, actionLabel = undoLabel, duration = SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed) viewModel.undoMarkAll(batch) else viewModel.clearMarked(batch)
+        }
+    }
+
+    uiState.markError?.let { error ->
+        val message = stringResource(
+            if (error == MarkError.UNDO) R.string.group_mark_reimbursable_undo_failed else R.string.group_mark_reimbursable_failed
+        )
+        LaunchedEffect(error) {
+            snackbarHostState.showSnackbar(message = message, duration = SnackbarDuration.Long)
+            viewModel.clearMarkError()
+        }
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehaviorLarge.nestedScrollConnection),
         containerColor = Color.Transparent,
+        snackbarHost = { SnackbarHost(snackbarHostState) { data -> Snackbar(data, shape = MaterialTheme.shapes.large) } },
         topBar = {
             CustomTitleTopAppBar(
                 scrollBehaviorSmall = scrollBehaviorSmall,
@@ -102,6 +128,13 @@ fun TransactionGroupDetailScreen(
                                 onClick = { showMenu = false; viewModel.showEditDialog() },
                                 leadingIcon = { Icon(Icons.Default.Edit, null) }
                             )
+                            if (reimbursementMarkIds(uiState.linkedTransactions).isNotEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.group_mark_reimbursable)) },
+                                    onClick = { showMenu = false; viewModel.requestMarkAll() },
+                                    leadingIcon = { Icon(Icons.Default.Receipt, null) }
+                                )
+                            }
                             if (uiState.linkedTransactions.isNotEmpty()) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.group_detail_export_csv)) },
@@ -286,6 +319,15 @@ fun TransactionGroupDetailScreen(
                 }
             }
 
+            // A running or ended trip with spending: its totals, days, average and top categories.
+            val tripStatus = group.tripStatus(tripNow)
+            if (tripStatus == TripStatus.RUNNING || tripStatus == TripStatus.ENDED) {
+                val figures = tripSummaryOf(group, uiState.linkedTransactions, tripNow)
+                if (figures.totalByCurrency.isNotEmpty()) {
+                    item(key = "trip_summary") { TripSummaryCard(figures, tripStatus) }
+                }
+            }
+
             // Each account's part of the totals above, with the same figures and colours.
             // One account would just repeat the total, so it shows from two up.
             if (uiState.accountShares.size > 1) {
@@ -434,6 +476,9 @@ fun TransactionGroupDetailScreen(
             onSave = { name, note, trip -> viewModel.updateGroupName(name, note, trip) }
         )
     }
+    uiState.backfill?.let { offer ->
+        TripBackfillSheet(offer = offer, onAdd = viewModel::addBackfill, onSkip = viewModel::skipBackfill)
+    }
     if (showUpgradeSheet || uiState.upgradeRequested) {
         UpgradeSheet(onDismiss = { showUpgradeSheet = false; viewModel.dismissUpgrade() })
     }
@@ -444,6 +489,24 @@ fun TransactionGroupDetailScreen(
         ExportTransactionsDialog(
             transactions = uiState.linkedTransactions,
             onDismiss = { showExportDialog = false }
+        )
+    }
+
+    uiState.markAllIds?.size?.let { count ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissMarkAll() },
+            title = { Text(pluralStringResource(R.plurals.group_mark_reimbursable_title, count, count)) },
+            text = { Text(stringResource(R.string.group_mark_reimbursable_message)) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmMarkAll() }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.group_mark_reimbursable_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissMarkAll() }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.group_cancel))
+                }
+            }
         )
     }
 
@@ -685,8 +748,9 @@ private fun EditGroupDialog(
 ) {
     val nameState = rememberTextFieldState(currentName)
     val noteState = rememberTextFieldState(currentNote ?: "")
-    // Keyed on the stored window: a Stop (or any change) behind the dialog resets the draft to it.
-    var trip by remember(currentTrip) { mutableStateOf(currentTrip) }
+    // Survives rotation with its stored timestamps; keyed on the stored window, so a Stop (or any
+    // change) behind the dialog resets the draft to it.
+    var trip by rememberSaveable(currentTrip, stateSaver = TripDraft.Saver) { mutableStateOf(currentTrip) }
 
     AlertDialog(
         onDismissRequest = onDismiss,

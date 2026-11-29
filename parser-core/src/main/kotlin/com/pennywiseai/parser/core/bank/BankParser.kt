@@ -92,6 +92,14 @@ abstract class BankParser {
     open fun getCurrency(): String = "INR"
 
     /**
+     * The currencies this bank's accounts are held in: one per market it serves. An
+     * account stored in one of them is in its own currency; any other was taken from
+     * a foreign-currency spend. Just [getCurrency] unless one parser covers several
+     * markets.
+     */
+    open fun getAccountCurrencies(): Set<String> = setOf(getCurrency())
+
+    /**
      * Parses an SMS message and extracts transaction information.
      * Returns null if the message cannot be parsed.
      */

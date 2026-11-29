@@ -42,9 +42,18 @@ class ArabBankParser : BankParser() {
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
     )
 
+    // "Available balance is EGP 1.00", "Balance JOD 1.000" or "Balance 1.000JOD".
+    private val balanceCurrencyPattern = Regex(
+        """Balance\s+(?:is\s+)?(?:(JOD|USD|EGP)\s*[0-9]|[0-9,]+(?:\.\d+)?\s*(JOD|USD|EGP))""",
+        RegexOption.IGNORE_CASE
+    )
+
     override fun getBankName() = "Arab Bank"
 
     override fun getCurrency() = "EGP"
+
+    // Egypt and Jordan: a JOD account is Jordan's, not a foreign spend.
+    override fun getAccountCurrencies() = setOf("EGP", "JOD")
 
     override fun canHandle(sender: String): Boolean {
         val normalized = sender.uppercase()
@@ -64,7 +73,10 @@ class ArabBankParser : BankParser() {
     override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
         val transaction = super.parse(smsBody, sender, timestamp) ?: return null
         val currency = extractCurrency(smsBody) ?: getCurrency()
-        return transaction.copy(currency = currency)
+        // The account is kept in its balance's currency: an Egyptian card's JOD spend still
+        // reports "Available balance is EGP …", so the spend mustn't make it a JOD account.
+        val account = balanceCurrencyPattern.find(smsBody)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }?.uppercase()
+        return transaction.copy(currency = currency, accountCurrency = account?.takeIf { it != currency })
     }
 
     override fun isTransactionMessage(message: String): Boolean {

@@ -52,7 +52,7 @@
     <!-- Transaction types -->
     <string name="txn_type_income">Rendimento</string>
     <string name="txn_type_expense">Despesa</string>
-    <string name="txn_type_credit">Crédito</string>
+    <string name="txn_type_credit">Gasto no cartão</string>
     <string name="txn_type_transfer">Transferência</string>
     <string name="txn_type_investment">Investimento</string>
     <!-- Transaction detail -->
@@ -171,7 +171,7 @@
     <string name="txn_detail_group_create">Crio</string>
     <string name="txn_detail_group_create_new">Criar novo grupo</string>
     <!-- Transaction totals card -->
-    <string name="txn_totals_credit">Crédito</string>
+    <string name="txn_totals_credit">Gasto no cartão</string>
     <string name="txn_totals_transfer">Transferência</string>
     <string name="txn_totals_invest">Investimento</string>
     <string name="txn_totals_net">Líquido</string>
@@ -301,6 +301,9 @@
     </plurals>
     <string name="groups_new_title">Novo Grupo</string>
     <string name="groups_create_confirm">Crio</string>
+    <!-- Notification channel + the 14-day question for a trip with no end date -->
+    <!-- %1$s: the trip\'s name -->
+    <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
     <string name="group_back">Anterior</string>
     <string name="group_name">Nome Grupo</string>
     <string name="group_note">Nota (opcional)</string>

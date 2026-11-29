@@ -51,7 +51,7 @@
     <!-- Transaction types -->
     <string name="txn_type_income">Revenu</string>
     <string name="txn_type_expense">Dépenses</string>
-    <string name="txn_type_credit">Crédit</string>
+    <string name="txn_type_credit">Dépenses par carte</string>
     <string name="txn_type_transfer">Transférer</string>
     <string name="txn_type_investment">Investissement</string>
     <!-- Transaction detail -->
@@ -170,7 +170,7 @@
     <string name="txn_detail_group_create">Créer</string>
     <string name="txn_detail_group_create_new">Créer un nouveau groupe</string>
     <!-- Transaction totals card -->
-    <string name="txn_totals_credit">Crédit</string>
+    <string name="txn_totals_credit">Dépenses par carte</string>
     <string name="txn_totals_transfer">Transfert</string>
     <string name="txn_totals_invest">Investissement</string>
     <string name="txn_totals_net">NT</string>
@@ -300,6 +300,9 @@
     </plurals>
     <string name="groups_new_title">Nouveau groupe</string>
     <string name="groups_create_confirm">Créer</string>
+    <!-- Notification channel + the 14-day question for a trip with no end date -->
+    <!-- %1$s: the trip\'s name -->
+    <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
     <string name="group_back">Précédent</string>
     <string name="group_name">Nom du groupe</string>
     <string name="group_note">Note (facultatif)</string>

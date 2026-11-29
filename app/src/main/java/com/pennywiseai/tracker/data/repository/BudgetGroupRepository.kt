@@ -128,6 +128,11 @@ class BudgetGroupRepository @Inject constructor(
     suspend fun getGroupById(budgetId: Long): BudgetEntity? =
         budgetDao.getBudgetById(budgetId)
 
+    /** An active budget with its category lines, one-shot, so it can be read inside a DB transaction. */
+    suspend fun getActiveGroup(budgetId: Long): BudgetWithCategories? =
+        budgetDao.getBudgetById(budgetId)?.takeIf { it.isActive }
+            ?.let { BudgetWithCategories(it, budgetDao.getCategoriesForBudgetList(budgetId)) }
+
     suspend fun createGroup(
         name: String,
         groupType: BudgetGroupType,

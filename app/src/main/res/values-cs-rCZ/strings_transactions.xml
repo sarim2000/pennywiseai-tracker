@@ -56,7 +56,7 @@
     <!-- Transaction types -->
     <string name="txn_type_income">Výnosy</string>
     <string name="txn_type_expense">Výdaje</string>
-    <string name="txn_type_credit">Kredit</string>
+    <string name="txn_type_credit">Útrata kartou</string>
     <string name="txn_type_transfer">Převod</string>
     <string name="txn_type_investment">Investice</string>
     <!-- Transaction detail -->
@@ -181,7 +181,7 @@
     <string name="txn_detail_group_create">Vytvořit</string>
     <string name="txn_detail_group_create_new">Vytvořit novou skupinu</string>
     <!-- Transaction totals card -->
-    <string name="txn_totals_credit">Kredit</string>
+    <string name="txn_totals_credit">Útrata kartou</string>
     <string name="txn_totals_transfer">Převod</string>
     <string name="txn_totals_invest">Investice</string>
     <string name="txn_totals_net">Čistá hodnota</string>
@@ -321,6 +321,9 @@
     </plurals>
     <string name="groups_new_title">Nová skupina</string>
     <string name="groups_create_confirm">Vytvořit</string>
+    <!-- Notification channel + the 14-day question for a trip with no end date -->
+    <!-- %1$s: the trip\'s name -->
+    <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
     <string name="group_back">Zpět</string>
     <string name="group_name">Název skupiny</string>
     <string name="group_note">Poznámka (volitelné)</string>

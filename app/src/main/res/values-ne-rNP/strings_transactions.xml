@@ -51,7 +51,7 @@
     <!-- Transaction types -->
     <string name="txn_type_income">आम्दानी</string>
     <string name="txn_type_expense">खर्च</string>
-    <string name="txn_type_credit">क्रेडिट</string>
+    <string name="txn_type_credit">कार्ड खर्च</string>
     <string name="txn_type_transfer">स्थानान्तरण</string>
     <string name="txn_type_investment">लगानी</string>
     <!-- Transaction detail -->
@@ -170,7 +170,7 @@
     <string name="txn_detail_group_create">बनाउनुहोस्</string>
     <string name="txn_detail_group_create_new">नयाँ समूह बनाउनुहोस्</string>
     <!-- Transaction totals card -->
-    <string name="txn_totals_credit">क्रेडिट</string>
+    <string name="txn_totals_credit">कार्ड खर्च</string>
     <string name="txn_totals_transfer">स्थानान्तरण</string>
     <string name="txn_totals_invest">लगानी</string>
     <string name="txn_totals_net">नेट</string>
@@ -300,6 +300,9 @@
     </plurals>
     <string name="groups_new_title">नयाँ समूह</string>
     <string name="groups_create_confirm">बनाउनुहोस्</string>
+    <!-- Notification channel + the 14-day question for a trip with no end date -->
+    <!-- %1$s: the trip\'s name -->
+    <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
     <string name="group_back">पछाडि</string>
     <string name="group_name">समूहको नाम</string>
     <string name="group_note">नोट (वैकल्पिक)</string>

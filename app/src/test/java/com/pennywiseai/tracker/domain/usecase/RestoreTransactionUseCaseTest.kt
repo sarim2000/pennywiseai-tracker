@@ -130,6 +130,11 @@ class RestoreTransactionUseCaseTest {
             io.mockk.mockk(relaxed = true),
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
         ) {
+            override suspend fun restoreWithBalanceShift(transaction: TransactionEntity, write: suspend () -> Unit) {
+                write()
+                applyRestoreBalanceShift(transaction)
+            }
+
             override suspend fun applyRestoreBalanceShift(transaction: TransactionEntity) {
                 balanceShiftTransactions.add(transaction)
             }

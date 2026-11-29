@@ -55,7 +55,7 @@
     <!-- Transaction types -->
     <string name="txn_type_income">Даход</string>
     <string name="txn_type_expense">Выдатак</string>
-    <string name="txn_type_credit">Крэдыт</string>
+    <string name="txn_type_credit">Выдаткі па картцы</string>
     <string name="txn_type_transfer">Перавод</string>
     <string name="txn_type_investment">Інвестыцыя</string>
     <!-- Transaction detail -->
@@ -179,7 +179,7 @@
     <string name="txn_detail_group_create">Стварыць</string>
     <string name="txn_detail_group_create_new">Стварыць новую групу</string>
     <!-- Transaction totals card -->
-    <string name="txn_totals_credit">Крэдыт</string>
+    <string name="txn_totals_credit">Выдаткі па картцы</string>
     <string name="txn_totals_transfer">Перавод</string>
     <string name="txn_totals_invest">Інвест.</string>
     <string name="txn_totals_net">Вынік</string>
@@ -318,6 +318,9 @@
     </plurals>
     <string name="groups_new_title">Новая група</string>
     <string name="groups_create_confirm">Стварыць</string>
+    <!-- Notification channel + the 14-day question for a trip with no end date -->
+    <!-- %1$s: the trip\'s name -->
+    <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
     <string name="group_back">Назад</string>
     <string name="group_name">Назва групы</string>
     <string name="group_note">Нататка (неабавязкова)</string>

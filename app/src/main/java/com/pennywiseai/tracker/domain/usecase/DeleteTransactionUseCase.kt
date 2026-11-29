@@ -31,8 +31,7 @@ open class DeleteTransactionUseCase @Inject constructor(
         runInTransaction {
             val current = transactionRepository.getTransactionById(transaction.id) ?: transaction
             if (current.isDeleted) return@runInTransaction
-            transactionRepository.deleteTransaction(current)
-            accountBalanceRepository.applyDeleteBalanceShift(current)
+            accountBalanceRepository.deleteWithBalanceShift(current) { transactionRepository.deleteTransaction(current) }
         }
     }
 
@@ -44,8 +43,7 @@ open class DeleteTransactionUseCase @Inject constructor(
         return runInTransaction {
             val transaction = transactionRepository.getTransactionById(transactionId) ?: return@runInTransaction false
             if (transaction.isDeleted) return@runInTransaction false
-            transactionRepository.deleteTransaction(transaction)
-            accountBalanceRepository.applyDeleteBalanceShift(transaction)
+            accountBalanceRepository.deleteWithBalanceShift(transaction) { transactionRepository.deleteTransaction(transaction) }
             true
         }
     }
@@ -60,8 +58,7 @@ open class DeleteTransactionUseCase @Inject constructor(
             targets.forEach { transaction ->
                 val current = transactionRepository.getTransactionById(transaction.id) ?: transaction
                 if (current.isDeleted) return@forEach
-                transactionRepository.deleteTransaction(current)
-                accountBalanceRepository.applyDeleteBalanceShift(current)
+                accountBalanceRepository.deleteWithBalanceShift(current) { transactionRepository.deleteTransaction(current) }
             }
         }
     }

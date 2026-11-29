@@ -1,7 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { hideNoteConditions, refuseDryRun, refuseHiddenConditions, requireAppliedToPast, requireFilterEcho } from "../src/tools";
+import { TOOLS, hideNoteConditions, refuseDryRun, refuseHiddenConditions, requireAppliedToPast, requireFilterEcho } from "../src/tools";
 
 const BASE = "https://relay.test";
 const REDIRECT = "https://client.test/callback";
@@ -124,6 +124,35 @@ describe("AI relay", () => {
 		const res = (await (await mcp(token!, { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "spending_summary", arguments: { from: "2026-09-01", to: "2026-09-30" } } })).json()) as any;
 		expect(res.result.content[0].text).toBe("answered spending_summary");
 		expect(phone.calls[0]).toMatchObject({ type: "call", name: "spending_summary", arguments: { from: "2026-09-01", to: "2026-09-30" } });
+		phone.ws.close();
+	});
+
+	it("advertises the budget and goal tools with the right write hints and closed schemas", () => {
+		const by = (n: string) => TOOLS.find((t) => t.name === n) as any;
+		for (const n of ["list_budgets", "list_goals"]) expect(by(n).annotations.readOnlyHint).toBe(true);
+		for (const n of ["create_budget", "update_budget", "delete_budget", "create_goal", "update_goal", "delete_goal"]) {
+			expect(by(n).annotations.readOnlyHint).toBe(false);
+			expect(by(n).description).toContain("Let AI apps make changes");
+			expect(by(n).inputSchema.additionalProperties).toBe(false);
+		}
+		for (const n of ["delete_budget", "delete_goal"]) expect(by(n).annotations.destructiveHint).toBe(true);
+		for (const n of ["create_budget", "create_goal"]) expect(by(n).annotations.idempotentHint).toBe(false);
+		for (const n of ["update_budget", "delete_budget"]) expect(by(n).inputSchema.required).toEqual(["id"]);
+		expect(by("create_budget").inputSchema.required).toEqual(["name", "limit"]);
+		expect(by("create_goal").inputSchema.required).toEqual(["name", "target_amount"]);
+		expect(Object.keys(by("update_goal").inputSchema.properties)).not.toContain("already_saved");
+	});
+
+	it("passes budget and goal calls to the phone", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const phone = await connectPhone(auth);
+		const args = { id: "7", limit: "1500.50" };
+		for (const name of ["list_budgets", "update_budget", "delete_goal"]) {
+			const res = (await (await mcp(token!, { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } })).json()) as any;
+			expect(res.result.content[0].text).toBe(`answered ${name}`);
+		}
+		expect(phone.calls.map((c) => c.name)).toEqual(["list_budgets", "update_budget", "delete_goal"]);
 		phone.ws.close();
 	});
 

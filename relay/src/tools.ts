@@ -70,7 +70,7 @@ const budgetFields = {
 	categories: {
 		type: "array",
 		maxItems: 50,
-		description: "Only spending in these categories counts. Leave out (or send an empty list when updating) to count all spending. Sending the list replaces the current one.",
+		description: "Only spending in these categories counts. In create_budget, leaving it out counts all spending. In update_budget, leaving it out keeps the current categories, a list replaces them, and an empty list switches to counting all spending.",
 		items: {
 			type: "object",
 			properties: {

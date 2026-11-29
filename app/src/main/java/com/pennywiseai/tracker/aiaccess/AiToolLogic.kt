@@ -377,8 +377,6 @@ object AiToolLogic {
         }
     }
 
-    private fun money(m: Money) = money(m.amount, m.currency)
-
     internal fun money(amount: BigDecimal, currency: String) = buildJsonObject {
         put("amount", amount.setScale(MinorUnits.digits(currency), RoundingMode.HALF_UP).toPlainString())
         put("currency", currency)

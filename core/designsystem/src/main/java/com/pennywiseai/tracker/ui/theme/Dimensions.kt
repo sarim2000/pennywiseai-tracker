@@ -240,6 +240,10 @@ object Dimensions {
         val goalRingSmall = 40.dp
         val goalRingSmallStroke = 4.dp
 
+        /** The big goal ring on a roomy goal widget, and its stroke. */
+        val goalRingLarge = 168.dp
+        val goalRingLargeStroke = 12.dp
+
         /** Insights hero: the period-history chart, its widest bar and its shortest non-zero bar. */
         val insightsChartHeight = 160.dp
         val insightsBarMaxWidth = 32.dp

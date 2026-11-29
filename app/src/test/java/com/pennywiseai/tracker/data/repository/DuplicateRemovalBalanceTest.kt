@@ -212,23 +212,20 @@ class DuplicateRemovalBalanceTest {
     }
 
     @Test
-    fun `a transfer duplicate is reverted on each account by that account's own anchor`() {
-        // Legs name no bank, as SMS transfers do. The source was re-anchored by a later stated
-        // balance; the destination was not, so only the destination is corrected.
-        row("5000", 0, "SMS_BALANCE"); row("1000", 0, "SMS_BALANCE", acct = B)
+    fun `a duplicate SMS transfer never moved the balance, so nothing is given back`() {
+        // Seen on a device: a transfer SMS leaves both accounts as they were; its row is a snapshot.
+        row("2000", 0, "SMS_BALANCE"); row("2000", 0, "SMS_BALANCE", acct = B)
         listOf(1L, 2L).forEach { id ->
             txns[id] = TransactionEntity(
-                id = id, amount = BigDecimal("200"), merchantName = "Synthetic", category = "Others",
+                id = id, amount = BigDecimal("500"), merchantName = "Synthetic", category = "Others",
                 transactionType = TransactionType.TRANSFER, dateTime = t0, transactionHash = "h$id",
                 bankName = BANK, accountNumber = A, fromAccount = A, toAccount = B
             )
+            row("2000", id, "TRANSACTION", id)
         }
-        row("4800", 1, "TRANSACTION", 1); row("1200", 1, "TRANSACTION", 1, sms = false, acct = B)
-        row("4600", 2, "TRANSACTION", 2); row("1400", 2, "TRANSACTION", 2, sms = false, acct = B)
-        expense(3, "100", statedBalance = "4700"); row("4700", 3, "TRANSACTION", 3)
         removeDuplicate()
-        assertBalance("4700")
-        assertBalance("1200", acct = B)
+        assertBalance("2000")
+        assertBalance("2000", acct = B)
     }
 
     private companion object {

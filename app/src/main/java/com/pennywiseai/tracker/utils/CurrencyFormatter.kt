@@ -428,6 +428,17 @@ object CurrencyFormatter {
     }
 
     /**
+     * The currency an amount added to an account is in, for the add forms' account pickers.
+     * A stored currency other than INR is the account's own, set by the user or named by its
+     * SMS: an Arab Bank account in Jordan is JOD though the parser defaults to EGP, and a
+     * manual card keeps its currency once a spend makes its latest row a TRANSACTION one.
+     * INR may be the old default an SMS account was stored with, so [resolveAccountCurrency]
+     * decides there.
+     */
+    fun entryCurrency(sourceType: String?, storedCurrency: String, bankName: String?): String =
+        if (storedCurrency == "INR") resolveAccountCurrency(sourceType, storedCurrency, bankName) else storedCurrency
+
+    /**
      * Gets the base currency for a bank using the BankParserFactory
      * Returns INR as default for unknown banks
      */

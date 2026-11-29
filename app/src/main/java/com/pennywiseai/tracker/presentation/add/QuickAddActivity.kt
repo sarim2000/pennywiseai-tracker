@@ -196,7 +196,7 @@ class QuickAddActivity : FragmentActivity() {
         ): List<AccountBalanceEntity> = accounts
             .filter {
                 !it.isLoan &&
-                    currencyOf(it) == currency &&
+                    CurrencyFormatter.entryCurrency(it.sourceType, it.currency, it.bankName) == currency &&
                     (profileId == null || it.profileId == profileId)
             }
             .sortedWith(compareBy<AccountBalanceEntity> { !isCash(it) }.thenByDescending { it.timestamp })
@@ -208,18 +208,6 @@ class QuickAddActivity : FragmentActivity() {
          */
         internal fun defaultAccount(accounts: List<AccountBalanceEntity>): AccountBalanceEntity? =
             accounts.firstOrNull(::isCash)
-
-        /**
-         * The account's currency. A stored one other than INR is the account's own, set by the
-         * user or named by an SMS: an Arab Bank account in Jordan is JOD though its parser
-         * defaults to EGP. INR may be the old default an SMS account was stored with, so its
-         * bank's currency decides there.
-         */
-        private fun currencyOf(account: AccountBalanceEntity) = if (account.currency == "INR") {
-            CurrencyFormatter.resolveAccountCurrency(account.sourceType, account.currency, account.bankName)
-        } else {
-            account.currency
-        }
 
         private fun isCash(account: AccountBalanceEntity) = account.accountType.equals(CASH, ignoreCase = true)
 

@@ -76,6 +76,16 @@ class CurrencyFormatterTest {
         )
     }
 
+    @Test
+    fun `an add form keeps a stored currency other than INR, and resolves the INR default`() {
+        // Arab Bank's parser defaults to EGP; a Jordan account its SMS stored as JOD is JOD.
+        assertEquals("JOD", CurrencyFormatter.entryCurrency("TRANSACTION", "JOD", "Arab Bank"))
+        // A manual card after a spend: its latest row is a TRANSACTION one, the currency still its own.
+        assertEquals("USD", CurrencyFormatter.entryCurrency("TRANSACTION", "USD", "HDFC Bank"))
+        // The legacy INR default still falls back to the bank's currency.
+        assertEquals("AED", CurrencyFormatter.entryCurrency("SMS_BALANCE", "INR", "Liv Bank"))
+    }
+
     // numberFormatStyle is a process-wide @Volatile field; reset after each test.
     @After
     fun resetNumberFormatStyle() {

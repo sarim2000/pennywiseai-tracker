@@ -75,7 +75,7 @@ const budgetFields = {
 			type: "object",
 			properties: {
 				name: { type: "string", description: 'An expense category name from list_categories, or "Investments" for investment transactions' },
-				limit: amountText("An optional share of the limit set aside for this category"),
+				limit: { type: "string", pattern: "^[0-9]+(\\.[0-9]+)?$", description: 'An optional share of the limit set aside for this category: a plain decimal such as "1500.50", no currency symbol or commas. "0" or left out means no share of its own, which is how list_budgets shows such a category' },
 			},
 			required: ["name"],
 			additionalProperties: false,

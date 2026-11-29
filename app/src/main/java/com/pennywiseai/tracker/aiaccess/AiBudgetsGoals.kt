@@ -220,7 +220,8 @@ class AiBudgetsGoals @Inject constructor(
             val o = item as? JsonObject ?: throw Refused("Each category must be {name, limit}.")
             o.onlyKeys("a category", setOf("name", "limit"))
             val wanted = o.string("name") ?: throw Refused("Each category needs a name, from list_categories.")
-            val amount = o.amount("limit", currency) ?: BigDecimal.ZERO
+            // Zero is "no share of its own", which is how list_budgets shows such a category.
+            val amount = o.amountText("limit", currency, allowZero = true)?.toBigDecimal() ?: BigDecimal.ZERO
             val bucket = if (wanted.equals(TYPE_BUCKET_NAME, ignoreCase = true)) {
                 BudgetBucketInput(TYPE_BUCKET_NAME, amount, TransactionType.INVESTMENT.name)
             } else {

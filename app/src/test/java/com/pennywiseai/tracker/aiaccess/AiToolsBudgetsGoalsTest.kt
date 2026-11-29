@@ -201,6 +201,12 @@ class AiToolsBudgetsGoalsTest {
     // ---- create_budget ----
 
     @Test
+    fun `a category limit of zero is accepted, as list_budgets shows a category with no share`() {
+        val out = ok("create_budget", """{"name":"Zero share","limit":"100","categories":[{"name":"travel","limit":"0"}]}""")
+        assertEquals("9", out.str("id"))
+    }
+
+    @Test
     fun `create_budget goes through createGroup with the screen's defaults`() {
         val out = ok("create_budget", """{"name":" Travel ","limit":"1500.50","categories":[{"name":"travel","limit":"200"}]}""")
         assertEquals("9", out.str("id"))

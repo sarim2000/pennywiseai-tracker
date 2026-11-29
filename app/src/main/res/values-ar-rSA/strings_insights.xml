@@ -30,7 +30,6 @@
     <string name="insights_months_under_one">أقل من شهر</string>
     <!-- Some balances are unknown, so the money held may last longer than this -->
     <string name="insights_months_under_one_partial">أقل من شهر بحسب الأرصدة المعروفة</string>
-    <string name="insights_last_cycles">الإنفاق حسب الدورة</string>
     <string name="insights_section_alert">يحتاج إلى انتباهك</string>
     <string name="insights_section_warning">تنبيه</string>
     <string name="insights_section_good">أداء جيد</string>
@@ -163,4 +162,11 @@
         <item quantity="many">دفعات %1$s. أولها اليوم.</item>
         <item quantity="other">دفعات %1$s. أولها اليوم.</item>
     </plurals>
+    <!-- Insights: whether the balance covers the bills due before the next income -->
+    <!-- %1$s = the expected income's name, e.g. "Salary"; %2$s = its date, e.g. "25 Nov" -->
+    <!-- No income is set up, so the projection runs to the budget cycle's last day. %1$s = that date, e.g. "30 Nov" -->
+    <!-- Over the lowest the balance gets once the bills are paid. %1$s = the date it gets there, e.g. "20 Nov" -->
+    <!-- The bills take the balance below zero. %1$s = the first date it is below zero, e.g. "18 Nov" -->
+    <!-- What the projection counts: the bills due before payday -->
+    <!-- No income subscription or recurring income is set up -->
 </resources>

@@ -148,6 +148,12 @@ fun CreateRuleScreen(
                     field = TransactionField.AMOUNT,
                     operator = ConditionOperator.LESS_THAN,
                     value = "200"
+                ),
+                // Expenses only, as RuleTemplateService's copy of this rule: a small income is not food.
+                RuleCondition(
+                    field = TransactionField.TYPE,
+                    operator = ConditionOperator.EQUALS,
+                    value = "EXPENSE"
                 )
             )
             actions = listOf(

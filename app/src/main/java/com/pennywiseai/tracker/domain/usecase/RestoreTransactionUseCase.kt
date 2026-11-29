@@ -1,8 +1,8 @@
 package com.pennywiseai.tracker.domain.usecase
 
-import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import javax.inject.Inject
@@ -31,22 +31,7 @@ open class RestoreTransactionUseCase @Inject constructor(
         runInTransaction {
             val current = transactionRepository.getTransactionById(transaction.id) ?: transaction
             if (!current.isDeleted) return@runInTransaction
-            transactionRepository.undoDeleteTransaction(current)
-            accountBalanceRepository.applyRestoreBalanceShift(current)
-        }
-    }
-
-    /**
-     * Looks up the transaction by [transactionId], then restores it if found.
-     * @return true if the transaction existed and was restored, false if missing or not deleted.
-     */
-    suspend operator fun invoke(transactionId: Long): Boolean {
-        return runInTransaction {
-            val transaction = transactionRepository.getTransactionById(transactionId) ?: return@runInTransaction false
-            if (!transaction.isDeleted) return@runInTransaction false
-            transactionRepository.undoDeleteTransaction(transaction)
-            accountBalanceRepository.applyRestoreBalanceShift(transaction)
-            true
+            accountBalanceRepository.restoreWithBalanceShift(current) { transactionRepository.undoDeleteTransaction(current) }
         }
     }
 
@@ -60,8 +45,7 @@ open class RestoreTransactionUseCase @Inject constructor(
             targets.forEach { transaction ->
                 val current = transactionRepository.getTransactionById(transaction.id) ?: transaction
                 if (!current.isDeleted) return@forEach
-                transactionRepository.undoDeleteTransaction(current)
-                accountBalanceRepository.applyRestoreBalanceShift(current)
+                accountBalanceRepository.restoreWithBalanceShift(current) { transactionRepository.undoDeleteTransaction(current) }
             }
         }
     }

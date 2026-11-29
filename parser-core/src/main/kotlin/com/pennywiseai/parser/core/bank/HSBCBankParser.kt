@@ -13,11 +13,7 @@ class HSBCBankParser : BankParser() {
 
     override fun canHandle(sender: String): Boolean {
         val normalizedSender = sender.uppercase()
-        return normalizedSender.contains("HSBC") ||
-                normalizedSender.contains("HSBCIN") ||
-                // DLT patterns
-                normalizedSender.matches(Regex("^[A-Z]{2}-HSBCIN-[A-Z]$")) ||
-                normalizedSender.matches(Regex("^[A-Z]{2}-HSBC-[A-Z]$"))
+        return normalizedSender.contains("HSBC")
     }
 
     override fun parse(
@@ -363,6 +359,12 @@ class HSBCBankParser : BankParser() {
 
         // Skip OTP messages
         if (lowerMessage.contains("otp is") || lowerMessage.contains("otp valid for")) {
+            return false
+        }
+
+        // Skip balance-requirement notices ("… no salary credits … build the quarterly TRB
+        // of INR 150,000 … to avoid service charges"): no money moved.
+        if (lowerMessage.contains("to avoid service charges") || lowerMessage.contains("quarterly trb")) {
             return false
         }
 

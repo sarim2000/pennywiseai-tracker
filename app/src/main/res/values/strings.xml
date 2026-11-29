@@ -134,7 +134,6 @@
     <string name="quick_add_today">Today</string>
     <string name="quick_add_yesterday">Yesterday</string>
     <string name="quick_add_other_date">Other date</string>
-    <string name="quick_add_summary">%1$s · %2$s</string>
 
     <!-- rd:browse -->
     <string name="txn_detail_more_details">More details</string>

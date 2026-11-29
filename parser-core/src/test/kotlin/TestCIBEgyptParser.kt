@@ -284,6 +284,18 @@ class CIBEgyptParserTest {
                     accountLast4 = "1234"
                 )
             ),
+            ParserTestCase(
+                name = "Arabic debit to a payee containing otp still parses",
+                message = "تم خصم مبلغ EGP 100.00 من حساب ********1234 عبر شبكة المدفوعات اللحظية (IPN) بتاريخ 05-01-2026 14:30 إلى HOTPOINT EGYPT برقم مرجعي FT26005ABCD9",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("100.00"),
+                    currency = "EGP",
+                    type = TransactionType.EXPENSE,
+                    merchant = "HOTPOINT EGYPT",
+                    accountLast4 = "1234"
+                )
+            ),
         ) + arabicNonTransactions.map { (name, message) ->
             ParserTestCase(name = name, message = message, sender = "CIB", shouldParse = false)
         }

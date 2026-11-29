@@ -174,7 +174,8 @@ class CIBEgyptParser : BankParser() {
 
     private fun isOtp(message: String): Boolean {
         val lowerMessage = message.lowercase()
-        return lowerMessage.contains("otp") ||
+        // Whole word: a merchant like "HOTPOINT" must not read as an OTP.
+        return OTP_WORD.containsMatchIn(lowerMessage) ||
             lowerMessage.contains("one time password") ||
             lowerMessage.contains("verification code")
     }
@@ -319,6 +320,7 @@ class CIBEgyptParser : BankParser() {
         // "المنتهي بـ" / "المنتهية ب" ("ending with"), with or without the tatweel.
         const val ENDING = """بـ?"""
         val ISO_CODE = Regex("""[A-Z]{3}""")
+        val OTP_WORD = Regex("""\botp\b""")
         val NEGATED_PAST = Regex("""لم\s+يكن\s+(?:قد\s+)?تم""")
         val DIRECTION_MARKS = Regex("[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]")
     }

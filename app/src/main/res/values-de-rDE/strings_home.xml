@@ -16,6 +16,7 @@
     <string name="home_section_loans">Darlehen</string>
     <string name="home_section_groups">Gruppen</string>
     <string name="home_section_accounts">Bankkonten</string>
+    <!-- Last row of Home's accounts: the credit cards' unused limit, totalled per currency -->
     <string name="home_section_activity">Aktivität</string>
     <!-- Empty state -->
     <string name="home_empty_headline">Noch keine Transaktionen</string>

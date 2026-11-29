@@ -16,6 +16,7 @@
     <string name="home_section_loans">القروض</string>
     <string name="home_section_groups">المجموعات</string>
     <string name="home_section_accounts">الحسابات البنكية</string>
+    <!-- Last row of Home's accounts: the credit cards' unused limit, totalled per currency -->
     <string name="home_section_money_in_motion">حركة الأموال</string>
     <string name="home_section_activity">النشاط</string>
     <!-- Empty state -->

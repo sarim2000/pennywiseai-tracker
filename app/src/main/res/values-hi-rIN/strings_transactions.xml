@@ -317,6 +317,9 @@
     </plurals>
     <string name="groups_new_title">नया ग्रुप</string>
     <string name="groups_create_confirm">बनाएँ</string>
+    <!-- Notification channel + the 14-day question for a trip with no end date -->
+    <!-- %1$s: the trip\'s name -->
+    <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
     <string name="group_back">वापस</string>
     <string name="group_name">ग्रुप का नाम</string>
     <string name="group_note">नोट (वैकल्पिक)</string>

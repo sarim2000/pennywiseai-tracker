@@ -338,6 +338,9 @@
     </plurals>
     <string name="groups_new_title">Nová skupina</string>
     <string name="groups_create_confirm">Vytvořit</string>
+    <!-- Notification channel + the 14-day question for a trip with no end date -->
+    <!-- %1$s: the trip\'s name -->
+    <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
     <string name="group_back">Zpět</string>
     <string name="group_name">Název skupiny</string>
     <string name="group_note">Poznámka (volitelné)</string>

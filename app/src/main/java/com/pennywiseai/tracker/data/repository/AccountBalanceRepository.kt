@@ -672,6 +672,54 @@ open class AccountBalanceRepository @Inject constructor(
         }
     }
 
+    /**
+     * What to refund when [dup], an automatically found duplicate, is removed (#1538):
+     * [dup] itself, a copy naming only the transfer legs to revert, or null for nothing.
+     * A standalone transfer read from an SMS never moved an SMS account's balance, so only
+     * its manual legs (recomputed from rows) are reverted.
+     * ponytail: a duplicate the user hand-edited as a transfer (type or amount) keeps that
+     * edit's effect on SMS accounts, exactly as before #1538, until the next bank-stated
+     * balance re-anchors them. Undoing it needs the net of its correction rows, not its amount.
+     */
+    suspend fun duplicateToRefund(dup: TransactionEntity): TransactionEntity? {
+        if (dup.transactionType != TransactionType.TRANSFER || dup.isPairedTransferLeg ||
+            (dup.fromAccount == null && dup.toAccount == null)
+        ) {
+            return dup.takeIf { duplicateStillInBalance(dup) }
+        }
+        val from = dup.fromAccount?.takeIf { isManualLeg(dup.fromBankName, it) }
+        val to = dup.toAccount?.takeIf { isManualLeg(dup.toBankName, it) }
+        return if (from == null && to == null) null else dup.copy(fromAccount = from, toAccount = to)
+    }
+
+    /** A transfer leg often names no bank; the shift finds it by last four, so judge that account. */
+    private suspend fun isManualLeg(bankName: String?, acct: String): Boolean {
+        val bank = bankName ?: accountBalanceDao.getLatestBalanceByLast4(acct)?.bankName ?: return false
+        return isManualAccount(bank, acct)
+    }
+
+    /**
+     * Whether [dup] still sits in its account's latest balance. Manual accounts are
+     * recomputed, so always. An SMS account's row for it counts only if derived (its SMS
+     * stated no balance) and every row after it is derived too, by
+     * [AccountBalanceDao.getBalanceRowsAfter]'s rule: a bank-stated balance re-anchored
+     * the account. Read before the duplicate's rows are dropped.
+     */
+    private suspend fun duplicateStillInBalance(dup: TransactionEntity): Boolean {
+        val bank = dup.bankName
+        val acct = dup.accountNumber
+        if (bank == null || acct == null || isManualAccount(bank, acct)) return true
+        if (dup.balanceAfter != null) return false
+        val history = accountBalanceDao.getBalanceHistoryForAccount(bank, acct)
+        val own = history.filter { it.transactionId == dup.id }.maxByOrNull { it.timestamp } ?: return false
+        // A later row can share the duplicate's timestamp.
+        val later = history.filter {
+            it.timestamp > own.timestamp || (it.timestamp == own.timestamp && it.id > own.id)
+        }.mapTo(HashSet()) { it.id }
+        return accountBalanceDao.getBalanceRowsAfter(bank, acct, own.timestamp.minusSeconds(1), null)
+            .filter { it.id in later }.all { it.derived }
+    }
+
     /** Restore twin of [deleteWithBalanceShift]: pin before the row reappears in the sums. */
     open suspend fun restoreWithBalanceShift(transaction: TransactionEntity, write: suspend () -> Unit) {
         database.withTransaction {

@@ -677,6 +677,9 @@ open class AccountBalanceRepository @Inject constructor(
      * [dup] itself, a copy naming only the transfer legs to revert, or null for nothing.
      * A standalone transfer read from an SMS never moved an SMS account's balance, so only
      * its manual legs (recomputed from rows) are reverted.
+     * ponytail: a duplicate the user hand-edited as a transfer (type or amount) keeps that
+     * edit's effect on SMS accounts, exactly as before #1538, until the next bank-stated
+     * balance re-anchors them. Undoing it needs the net of its correction rows, not its amount.
      */
     suspend fun duplicateToRefund(dup: TransactionEntity): TransactionEntity? {
         if (dup.transactionType != TransactionType.TRANSFER || dup.isPairedTransferLeg ||

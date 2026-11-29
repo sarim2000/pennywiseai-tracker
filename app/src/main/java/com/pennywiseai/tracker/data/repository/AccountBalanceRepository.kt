@@ -660,6 +660,28 @@ open class AccountBalanceRepository @Inject constructor(
     }
 
     /**
+     * Runs [write] (the soft/hard delete of [transaction]) between pinning the
+     * manual openings and shifting balances, in one transaction. Pinned after the
+     * write, an opening absorbs the delete and the balance never moves (#1530).
+     */
+    open suspend fun deleteWithBalanceShift(transaction: TransactionEntity, write: suspend () -> Unit) {
+        database.withTransaction {
+            pinManualOpenings(transaction)
+            write()
+            applyDeleteBalanceShift(transaction)
+        }
+    }
+
+    /** Restore twin of [deleteWithBalanceShift]: pin before the row reappears in the sums. */
+    open suspend fun restoreWithBalanceShift(transaction: TransactionEntity, write: suspend () -> Unit) {
+        database.withTransaction {
+            pinManualOpenings(transaction)
+            write()
+            applyRestoreBalanceShift(transaction)
+        }
+    }
+
+    /**
      * Adjusts running account balances when [transaction] is deleted
      * across manual, credit-card, SMS-tracked, and transfer accounts.
      */
@@ -958,7 +980,10 @@ open class AccountBalanceRepository @Inject constructor(
                 t.fromBankName to t.fromAccount,
                 t.toBankName to t.toAccount
             )) {
-                if (bank != null && acct != null) ensureManualOpening(bank, acct)
+                if (acct == null) continue
+                // A leg with no recorded bank resolves by last-4, as shiftTransferLeg does.
+                val resolved = bank ?: accountBalanceDao.getLatestBalanceByLast4(acct)?.bankName
+                if (resolved != null) ensureManualOpening(resolved, acct)
             }
         }
     }

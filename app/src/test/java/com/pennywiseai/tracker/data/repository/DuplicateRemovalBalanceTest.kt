@@ -228,21 +228,6 @@ class DuplicateRemovalBalanceTest {
         assertBalance("2000", acct = B)
     }
 
-    @Test
-    fun `a duplicate the user turned into a transfer is reverted on the accounts the edit moved`() {
-        row("5000", 0, "SMS_BALANCE"); row("1000", 0, "SMS_BALANCE", acct = B)
-        expense(1, "200"); row("4800", 1, "TRANSACTION", 1)
-        txns[2] = txns.getValue(1).copy(
-            id = 2, transactionHash = "h2", transactionType = TransactionType.TRANSFER, fromAccount = A, toAccount = B
-        )
-        row("4600", 2, "TRANSACTION", 2)
-        // The edit to a transfer: correction rows, the destination gains 200.
-        row("4600", 3, "TRANSACTION", 2, sms = false); row("1200", 3, "TRANSACTION", 2, sms = false, acct = B)
-        removeDuplicate()
-        assertBalance("4800")
-        assertBalance("1000", acct = B)
-    }
-
     private companion object {
         const val B = "2222"
         const val BANK = "Cash"

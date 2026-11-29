@@ -36,19 +36,6 @@ open class RestoreTransactionUseCase @Inject constructor(
     }
 
     /**
-     * Looks up the transaction by [transactionId], then restores it if found.
-     * @return true if the transaction existed and was restored, false if missing or not deleted.
-     */
-    suspend operator fun invoke(transactionId: Long): Boolean {
-        return runInTransaction {
-            val transaction = transactionRepository.getTransactionById(transactionId) ?: return@runInTransaction false
-            if (!transaction.isDeleted) return@runInTransaction false
-            accountBalanceRepository.restoreWithBalanceShift(transaction) { transactionRepository.undoDeleteTransaction(transaction) }
-            true
-        }
-    }
-
-    /**
      * Bulk restores a collection of soft-deleted [transactions] within a single database transaction.
      */
     suspend operator fun invoke(transactions: List<TransactionEntity>) {

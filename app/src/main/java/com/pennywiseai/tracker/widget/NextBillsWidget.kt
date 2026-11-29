@@ -41,6 +41,7 @@ import com.pennywiseai.tracker.MainActivity
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.theme.Typography
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
@@ -133,7 +134,7 @@ class NextBillsWidget : GlanceAppWidget() {
         val due = dueLabel(days)
         val status = if (bigText) shortDueLabel(days) else null
         // TalkBack reads the whole status, which the one-line row shortens or leaves out.
-        val description = listOfNotNull(item.name, due, amount.takeUnless { it == HIDDEN_AMOUNT }).joinToString(", ")
+        val description = listOfNotNull(item.name, due, amount.takeUnless { it == AmountPrivacy.MASK }).joinToString(", ")
         WidgetRow(
             modifier = GlanceModifier.fillMaxWidth().height(ROW).semantics { contentDescription = description },
             verticalAlignment = Alignment.CenterVertically,

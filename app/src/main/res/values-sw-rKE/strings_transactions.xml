@@ -317,6 +317,9 @@
     </plurals>
     <string name="groups_new_title">Kikundi Kipya</string>
     <string name="groups_create_confirm">Unda</string>
+    <!-- Notification channel + the 14-day question for a trip with no end date -->
+    <!-- %1$s: the trip\'s name -->
+    <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
     <string name="group_back">Rudi</string>
     <string name="group_name">Jina la kikundi</string>
     <string name="group_note">Kumbuka (si lazima)</string>

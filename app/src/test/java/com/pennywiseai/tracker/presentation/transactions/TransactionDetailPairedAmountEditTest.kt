@@ -125,7 +125,7 @@ class TransactionDetailPairedAmountEditTest {
         balances, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
         tags, mockk(relaxed = true), prefs, mockk(relaxed = true),
         mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), goals,
-        mockk(relaxed = true), mockk(relaxed = true)
+        mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true)
     ).apply { loadTransaction(id) }
 
     /** Two legs plus the accounts as they stand with both legs in. [manual] accounts derive from opening rows. */

@@ -675,40 +675,42 @@ open class AccountBalanceRepository @Inject constructor(
     /**
      * What to refund when [dup], an automatically found duplicate, is removed (#1538):
      * [dup] itself, a copy naming only the transfer legs to revert, or null for nothing.
-     * A standalone transfer read from an SMS never moved an SMS account's balance, so only
-     * its manual legs (recomputed from rows) are reverted.
+     * Each account is judged on its own by [duplicateStillInBalance].
      */
     suspend fun duplicateToRefund(dup: TransactionEntity): TransactionEntity? {
         if (dup.transactionType != TransactionType.TRANSFER || dup.isPairedTransferLeg ||
             (dup.fromAccount == null && dup.toAccount == null)
         ) {
-            return dup.takeIf { duplicateStillInBalance(dup) }
+            return dup.takeIf { duplicateStillInBalance(dup, dup.bankName, dup.accountNumber, transferLeg = false) }
         }
-        val from = dup.fromAccount?.takeIf { isManualLeg(dup.fromBankName, it) }
-        val to = dup.toAccount?.takeIf { isManualLeg(dup.toBankName, it) }
+        val from = dup.fromAccount?.takeIf { duplicateStillInBalance(dup, dup.fromBankName, it, transferLeg = true) }
+        val to = dup.toAccount?.takeIf { duplicateStillInBalance(dup, dup.toBankName, it, transferLeg = true) }
         return if (from == null && to == null) null else dup.copy(fromAccount = from, toAccount = to)
     }
 
-    /** A transfer leg often names no bank; the shift finds it by last four, so judge that account. */
-    private suspend fun isManualLeg(bankName: String?, acct: String): Boolean {
-        val bank = bankName ?: accountBalanceDao.getLatestBalanceByLast4(acct)?.bankName ?: return false
-        return isManualAccount(bank, acct)
-    }
-
     /**
-     * Whether [dup] still sits in its account's latest balance. Manual accounts are
-     * recomputed, so always. An SMS account's row for it counts only if derived (its SMS
-     * stated no balance) and every row after it is derived too, by
+     * Whether [dup] still sits in the latest balance of one account it names. Manual
+     * accounts are recomputed, so always. On an SMS account it must have a derived row
+     * of its own there, with every row after that derived too, by
      * [AccountBalanceDao.getBalanceRowsAfter]'s rule: a bank-stated balance re-anchored
-     * the account. Read before the duplicate's rows are dropped.
+     * the account. A standalone transfer read from an SMS never moves a balance (its row
+     * is a snapshot), so a [transferLeg] counts only through an edit's correction row.
+     * Read before the duplicate's rows are dropped.
      */
-    private suspend fun duplicateStillInBalance(dup: TransactionEntity): Boolean {
-        val bank = dup.bankName
-        val acct = dup.accountNumber
-        if (bank == null || acct == null || isManualAccount(bank, acct)) return true
-        if (dup.balanceAfter != null) return false
+    private suspend fun duplicateStillInBalance(
+        dup: TransactionEntity,
+        bankName: String?,
+        acct: String?,
+        transferLeg: Boolean
+    ): Boolean {
+        // A transfer leg often names no bank; the shift finds it by last four, so judge that account.
+        val bank = bankName ?: acct?.takeIf { transferLeg }?.let { accountBalanceDao.getLatestBalanceByLast4(it)?.bankName }
+        if (bank == null || acct == null) return !transferLeg
+        if (isManualAccount(bank, acct)) return true
+        if (!transferLeg && dup.balanceAfter != null) return false
         val history = accountBalanceDao.getBalanceHistoryForAccount(bank, acct)
-        val own = history.filter { it.transactionId == dup.id }.maxByOrNull { it.timestamp } ?: return false
+        val own = history.filter { it.transactionId == dup.id && (!transferLeg || it.smsSource == null) }
+            .maxByOrNull { it.timestamp } ?: return false
         // A later row can share the duplicate's timestamp.
         val later = history.filter {
             it.timestamp > own.timestamp || (it.timestamp == own.timestamp && it.id > own.id)

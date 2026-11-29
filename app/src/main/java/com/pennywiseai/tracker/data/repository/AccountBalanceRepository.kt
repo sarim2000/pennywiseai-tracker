@@ -830,19 +830,23 @@ open class AccountBalanceRepository @Inject constructor(
      * separately by their `from_account`/`to_account` (money in when this account is the
      * destination, out when it's the source) and excluded from the direct sum so they're
      * never double-counted — a transfer *into* a manual account would otherwise be dropped.
+     * A row in another currency than the account's is left out, as in
+     * [BalanceCalculator.balanceAfter]: USD 20 is not ₹20.
      */
     private suspend fun signedTransactionSum(
         bankName: String,
         accountLast4: String,
         after: LocalDateTime? = null
     ): BigDecimal {
-        fun inWindow(tx: TransactionEntity) = after == null || tx.dateTime > after
+        val currency = accountBalanceDao.getLatestBalance(bankName, accountLast4)?.currency
+        fun counts(tx: TransactionEntity) =
+            (after == null || tx.dateTime > after) && (currency == null || tx.currency == currency)
         var sum = transactionDao.getTransactionsForAccountStrict(bankName, accountLast4)
-            .filter { it.transactionType != TransactionType.TRANSFER && inWindow(it) }
+            .filter { it.transactionType != TransactionType.TRANSFER && counts(it) }
             .fold(BigDecimal.ZERO) { acc, tx ->
                 if (tx.transactionType == TransactionType.INCOME) acc + tx.amount else acc - tx.amount
             }
-        for (tx in transactionDao.getTransfersForAccount(accountLast4).filter(::inWindow)) {
+        for (tx in transactionDao.getTransfersForAccount(accountLast4).filter(::counts)) {
             if (tx.isPairedTransferLeg) {
                 if (tx.bankName == bankName && tx.accountNumber == accountLast4) {
                     when (tx.ledgerType()) {

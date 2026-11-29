@@ -20,6 +20,12 @@ class HDFCBankParserTest {
         val testCases = listOf(
             // Bill Alert - should NOT parse as transaction
             ParserTestCase(
+                name = "SmartEMI offer naming a past spend - Should Not Parse",
+                message = "More spends, smaller payments. Convert Rs.3619 spent on your HDFC Bank Credit Card ending xx0000 to SmartEMI: https://example.com/a T&C",
+                sender = "AX-HDFCBN-P",
+                shouldParse = false
+            ),
+            ParserTestCase(
                 name = "Bill Alert Notification - Should Not Parse",
                 message = """New Bill Alert:
 Your XUBA00000TST1A Bill 1234567890 of Rs.1500.00 is due on 15-Jan-2026. To pay, login to HDFC Bank Net/Mobile Banking>BillPay

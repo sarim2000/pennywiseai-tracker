@@ -46,6 +46,14 @@ abstract class BankParser {
         /** Debit verbs that mark a convert-to-EMI SMS as a completed payment, not an offer. */
         private val EMI_DEBIT_VERB = Regex("""\b(debited|deducted|spent|charged|withdrawn)\b""")
 
+        // "Convert Rs.3619 spent on your … Card … to SmartEMI": the "spent" names the
+        // past purchase the offer is about, not a new debit.
+        private val CONVERT_SPENT_OFFER = Regex("""\bconvert\s+(?:rs\.?|inr|₹)\s*[\d,]+(?:\.\d+)?\s+spent\b""")
+
+        // "NEFT … for Rs. X has been credited to the beneficiary account": delivery
+        // report for an outgoing transfer already booked from its debit SMS.
+        private val CREDITED_TO_BENEFICIARY = Regex("""\bcredited\s+to\s+(?:the\s+)?beneficiary\b""")
+
         private val CURRENCY_BEFORE_AMOUNT = Regex("""([A-Z]{3})\s*[0-9,]+(?:\.\d{2})?""", RegexOption.IGNORE_CASE)
 
         /** A masked card number: "XXXX1234", "*1234", "1234". */
@@ -256,8 +264,12 @@ abstract class BankParser {
         // "Ignore if any amount is already paid".
         if (lowerMessage.contains("convert") &&
             (lowerMessage.contains("smartemi") || lowerMessage.contains("into emi")) &&
-            !EMI_DEBIT_VERB.containsMatchIn(lowerMessage)
+            (!EMI_DEBIT_VERB.containsMatchIn(lowerMessage) || CONVERT_SPENT_OFFER.containsMatchIn(lowerMessage))
         ) {
+            return true
+        }
+
+        if (CREDITED_TO_BENEFICIARY.containsMatchIn(lowerMessage)) {
             return true
         }
 

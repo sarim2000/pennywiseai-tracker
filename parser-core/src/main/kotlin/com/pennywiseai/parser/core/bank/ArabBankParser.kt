@@ -46,6 +46,9 @@ class ArabBankParser : BankParser() {
 
     override fun getCurrency() = "EGP"
 
+    // Egypt and Jordan: a JOD account is Jordan's, not a foreign spend.
+    override fun getAccountCurrencies() = setOf("EGP", "JOD")
+
     override fun canHandle(sender: String): Boolean {
         val normalized = sender.uppercase()
         if (normalized.contains("ARABBANK")) return true

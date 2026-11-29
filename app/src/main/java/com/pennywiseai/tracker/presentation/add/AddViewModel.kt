@@ -191,7 +191,7 @@ class AddViewModel @Inject constructor(
             // Only accounts in the entry's currency, so no amount lands in another currency.
             val currency = _transactionUiState.value.currency
             val inCurrency = all.filter {
-                CurrencyFormatter.entryCurrency(it.sourceType, it.currency, it.bankName) == currency
+                CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName) == currency
             }
             val matched = if (bankName != null) {
                 inCurrency.firstOrNull { it.bankName == bankName && it.accountLast4 == last4 }
@@ -329,9 +329,9 @@ class AddViewModel @Inject constructor(
         _transactionUiState.update { currentState ->
             // The account drives the entry currency (a balance moves by the raw amount, and
             // we never sum across currencies); a To account in another currency is dropped.
-            // An old SMS account can still store the INR default; a stored JOD is the account's own.
+            // Resolved like everywhere else: an old SMS account can still store the INR default.
             val currency = account?.let {
-                CurrencyFormatter.entryCurrency(it.sourceType, it.currency, it.bankName)
+                CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName)
             } ?: currentState.currency
             currentState.copy(
                 selectedAccount = account,

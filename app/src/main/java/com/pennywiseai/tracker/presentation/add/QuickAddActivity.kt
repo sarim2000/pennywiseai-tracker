@@ -196,7 +196,7 @@ class QuickAddActivity : FragmentActivity() {
         ): List<AccountBalanceEntity> = accounts
             .filter {
                 !it.isLoan &&
-                    CurrencyFormatter.entryCurrency(it.sourceType, it.currency, it.bankName) == currency &&
+                    CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName) == currency &&
                     (profileId == null || it.profileId == profileId)
             }
             .sortedWith(compareBy<AccountBalanceEntity> { !isCash(it) }.thenByDescending { it.timestamp })

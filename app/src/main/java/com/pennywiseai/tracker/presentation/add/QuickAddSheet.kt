@@ -312,10 +312,10 @@ private fun QuickAddForm(
     var currency by rememberSaveable { mutableStateOf(heard?.currency ?: setup.baseCurrency) }
     // A day said out loud ("yesterday") or picked; null is now.
     var day by rememberSaveable { mutableStateOf(heard?.date?.takeIf { it != LocalDate.now() }) }
-    // Cash only, in the entry's currency: what no SMS reports, and a balance moves by the raw amount.
-    val cashAccounts = remember(currency) { QuickAddActivity.cashAccounts(setup.balances, currency, setup.profileId) }
-    var accountKey by rememberSaveable { mutableStateOf(cashAccounts.firstOrNull()?.let(QuickAddActivity::keyOf)) }
-    val account = cashAccounts.firstOrNull { QuickAddActivity.keyOf(it) == accountKey }
+    // In the entry's currency: a balance moves by the raw amount. Cash is the default; a bank account only when picked.
+    val accounts = remember(currency) { QuickAddActivity.accounts(setup.balances, currency, setup.profileId) }
+    var accountKey by rememberSaveable { mutableStateOf(QuickAddActivity.defaultAccount(accounts)?.let(QuickAddActivity::keyOf)) }
+    val account = accounts.firstOrNull { QuickAddActivity.keyOf(it) == accountKey }
     // The category the words (or the full picker) chose leads the row, so the pick is in view.
     var pinned by rememberSaveable { mutableStateOf(heard?.category) }
     val ofType = if (income) setup.incomeCategories else setup.expenseCategories
@@ -458,9 +458,9 @@ private fun QuickAddForm(
                     CurrencyButton(currency, onPick = { picked ->
                         if (picked != currency) {
                             currency = picked
-                            // The cash accounts are per currency: start from the new one's last used.
-                            accountKey = QuickAddActivity.cashAccounts(setup.balances, picked, setup.profileId)
-                                .firstOrNull()?.let(QuickAddActivity::keyOf)
+                            // The accounts are per currency: start from the new one's default.
+                            accountKey = QuickAddActivity.defaultAccount(QuickAddActivity.accounts(setup.balances, picked, setup.profileId))
+                                ?.let(QuickAddActivity::keyOf)
                         }
                     })
                 },
@@ -524,7 +524,7 @@ private fun QuickAddForm(
                 else -> day!!.format(AppDates.dateFormatter())
             }
             val noAccount = stringResource(R.string.add_txn_no_account)
-            val summary = if (cashAccounts.isEmpty()) dayText else stringResource(R.string.quick_add_summary, account?.displayLabel ?: noAccount, dayText)
+            val summary = if (accounts.isEmpty()) dayText else stringResource(R.string.quick_add_summary, account?.displayLabel ?: noAccount, dayText)
             GroupedList {
                 GroupedRow(
                     position = if (summaryOpen) ListItemPosition.Top else ListItemPosition.Single,
@@ -534,7 +534,8 @@ private fun QuickAddForm(
                     }
                 ) {
                     Icon(Icons.Rounded.CalendarToday, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    RowLabels(title = summary)
+                    // Two lines: "No account (Manual Entry) · Today" doesn't fit one on a phone.
+                    RowLabels(title = summary, titleMaxLines = 2)
                     Icon(
                         if (summaryOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                         contentDescription = null,
@@ -543,9 +544,9 @@ private fun QuickAddForm(
                 }
                 if (summaryOpen) {
                     GroupedColumn(position = ListItemPosition.Bottom) {
-                        if (cashAccounts.isNotEmpty()) {
+                        if (accounts.isNotEmpty()) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                                (listOf(null) + cashAccounts).forEach { a ->
+                                (listOf(null) + accounts).forEach { a ->
                                     FilterChip(
                                         selected = account?.let(QuickAddActivity::keyOf) == a?.let(QuickAddActivity::keyOf),
                                         shapes = FilterChipDefaults.shapes(),

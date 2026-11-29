@@ -4,6 +4,7 @@ import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.test.ExpectedTransaction
 import com.pennywiseai.parser.core.test.ParserTestCase
 import com.pennywiseai.parser.core.test.ParserTestUtils
+import com.pennywiseai.parser.core.test.SimpleTestCase
 import org.junit.jupiter.api.*
 import java.math.BigDecimal
 
@@ -296,16 +297,25 @@ class CIBEgyptParserTest {
             "يرجى العلم انه تم تنفيذ تحويل لحظي بمبلغ 1500.00 جم إلى حسابك المنتهي بـ ********5678 من JANE DOE برقم مرجعي a1b2c3d4 بتاريخ 05-01-2026 18:21",
             "تم سحب مبلغ  EGP 2000.00  من بطاقة الخصم المباشر المنتهية بـ **8765 من CIB NASR CITY BR في 08/01/26 20:49 ، الرصيد المتاح EGP 10500.50",
         ).map { message ->
-            DynamicTest.dynamicTest("Routed to CIB Egypt: ${message.take(40)}") {
-                Assertions.assertEquals("CIB Egypt", BankParserFactory.parse(message, "CIB", 0L)?.bankName)
-            }
+            SimpleTestCase(
+                bankName = "CIB Egypt",
+                sender = "CIB",
+                currency = "EGP",
+                message = message,
+                description = "Routed to CIB Egypt: ${message.take(40)}"
+            )
         }
         val ignored = arabicNonTransactions.map { (name, message) ->
-            DynamicTest.dynamicTest("Ignored by every parser: $name") {
-                Assertions.assertNull(BankParserFactory.parse(message, "CIB", 0L))
-            }
+            SimpleTestCase(
+                bankName = "CIB Egypt",
+                sender = "CIB",
+                currency = "EGP",
+                message = message,
+                shouldParse = false,
+                description = "Ignored: $name"
+            )
         }
-        return routed + ignored
+        return ParserTestUtils.runFactoryTestSuite(routed + ignored, "CIB Egypt factory routing")
     }
 
     private val arabicNonTransactions = listOf(
@@ -316,6 +326,10 @@ class CIBEgyptParserTest {
         "Promotion with an amount" to
             "مميزات سفر في انتظارك مع CIB Wealth! استمتع بخصومات تصل إلى ٥٠٠ دولار أمريكي على الحجوزات باستخدم كود العرض EGCIB10. تُطبَّق الشروط والأحكام.",
         "OTP" to "Your OTP is 123456",
+        "OTP quoting an Arabic debit clause" to
+            "OTP 000000 لتأكيد العملية: تم خصم مبلغ EGP 100.00 من حساب ********1234",
+        "Negated debit (لم يكن قد تم خصم)" to
+            "لم يكن قد تم خصم مبلغ EGP 100.00 من حساب ********1234 عبر شبكة المدفوعات اللحظية (IPN)",
         "Negated debit (لم يتم خصم)" to
             "لم يتم خصم مبلغ EGP 100.00 من حساب ********1234 عبر شبكة المدفوعات اللحظية (IPN)",
         "Negated instant transfer (لم يتم تنفيذ)" to

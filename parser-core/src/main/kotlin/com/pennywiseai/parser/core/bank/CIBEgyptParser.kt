@@ -83,6 +83,8 @@ class CIBEgyptParser : BankParser() {
         // Arabic SMS often carry invisible direction marks (including the Arabic letter mark
         // U+061C) around numbers and dates; left in, they break matches and the negation guard.
         val body = smsBody.replace(DIRECTION_MARKS, "")
+        // "لم يكن قد تم خصم" ("had not been debited"): "تم" starts a word here, so WORD_START can't catch it.
+        if (NEGATED_PAST.containsMatchIn(body)) return null
         for (shape in arabicShapes) {
             val m = shape.regex.find(body) ?: continue
             val amount = m.groups["amt"]!!.value.replace(",", "").toBigDecimalOrNull() ?: return null
@@ -111,6 +113,7 @@ class CIBEgyptParser : BankParser() {
     }
 
     override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+        if (isOtp(smsBody)) return null
         parseArabic(smsBody, sender, timestamp)?.let { return it }
 
         // Skip non-transaction messages
@@ -154,15 +157,8 @@ class CIBEgyptParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
+        if (isOtp(message)) return false
         val lowerMessage = message.lowercase()
-
-        // Skip OTP and promotional messages
-        if (lowerMessage.contains("otp") ||
-            lowerMessage.contains("one time password") ||
-            lowerMessage.contains("verification code")
-        ) {
-            return false
-        }
 
         // CIB specific transaction keywords
         val cibKeywords = listOf(
@@ -174,6 +170,13 @@ class CIBEgyptParser : BankParser() {
         )
 
         return cibKeywords.any { lowerMessage.contains(it) }
+    }
+
+    private fun isOtp(message: String): Boolean {
+        val lowerMessage = message.lowercase()
+        return lowerMessage.contains("otp") ||
+            lowerMessage.contains("one time password") ||
+            lowerMessage.contains("verification code")
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
@@ -316,6 +319,7 @@ class CIBEgyptParser : BankParser() {
         // "المنتهي بـ" / "المنتهية ب" ("ending with"), with or without the tatweel.
         const val ENDING = """بـ?"""
         val ISO_CODE = Regex("""[A-Z]{3}""")
+        val NEGATED_PAST = Regex("""لم\s+يكن\s+(?:قد\s+)?تم""")
         val DIRECTION_MARKS = Regex("[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]")
     }
 }

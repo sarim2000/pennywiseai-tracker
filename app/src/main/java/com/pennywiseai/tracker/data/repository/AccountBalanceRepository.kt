@@ -695,12 +695,19 @@ open class AccountBalanceRepository @Inject constructor(
      * derived too, by [AccountBalanceDao.getBalanceRowsAfter]'s rule: a bank-stated
      * balance re-anchored the account. Read before the duplicate's rows are dropped.
      */
-    private suspend fun duplicateStillInBalance(dup: TransactionEntity, bank: String?, acct: String?): Boolean {
+    private suspend fun duplicateStillInBalance(dup: TransactionEntity, bankName: String?, acct: String?): Boolean {
+        // A transfer leg often names no bank; the shift finds it by last four, so judge that account.
+        val bank = bankName ?: acct?.let { accountBalanceDao.getLatestBalanceByLast4(it)?.bankName }
         if (bank == null || acct == null || isManualAccount(bank, acct)) return true
         if (dup.balanceAfter != null && bank == dup.bankName && acct == dup.accountNumber) return false
-        val own = accountBalanceDao.getBalanceHistoryForAccount(bank, acct)
-            .filter { it.transactionId == dup.id }.maxByOrNull { it.timestamp } ?: return false
-        return accountBalanceDao.getBalanceRowsAfter(bank, acct, own.timestamp, null).all { it.derived }
+        val history = accountBalanceDao.getBalanceHistoryForAccount(bank, acct)
+        val own = history.filter { it.transactionId == dup.id }.maxByOrNull { it.timestamp } ?: return false
+        // A rescan reuses the SMS's time, so a later row can share the duplicate's timestamp.
+        val later = history.filter {
+            it.timestamp > own.timestamp || (it.timestamp == own.timestamp && it.id > own.id)
+        }.mapTo(HashSet()) { it.id }
+        return accountBalanceDao.getBalanceRowsAfter(bank, acct, own.timestamp.minusSeconds(1), null)
+            .filter { it.id in later }.all { it.derived }
     }
 
     /** Restore twin of [deleteWithBalanceShift]: pin before the row reappears in the sums. */

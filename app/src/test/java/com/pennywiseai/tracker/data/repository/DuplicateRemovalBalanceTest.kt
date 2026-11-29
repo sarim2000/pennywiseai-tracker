@@ -200,6 +200,16 @@ class DuplicateRemovalBalanceTest {
         assertBalance("4600")
     }
 
+    @Test
+    fun `a stated balance at the duplicate's own timestamp still anchors the account`() {
+        row("5000", 0, "SMS_BALANCE")
+        expense(1, "300"); row("4700", 1, "TRANSACTION", 1)
+        expense(2, "300"); row("4400", 2, "TRANSACTION", 2)
+        expense(3, "100", statedBalance = "4600"); row("4600", 2, "TRANSACTION", 3) // same minute, later id
+        removeDuplicate()
+        assertBalance("4600")
+    }
+
     private companion object {
         const val BANK = "Cash"
         const val A = "1111"

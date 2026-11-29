@@ -28,8 +28,7 @@ internal class SmsScanCleanup(
     private val database: PennyWiseDatabase,
 ) {
     suspend fun run(savedAny: Boolean) {
-        try { unrecognizedSmsRepository.cleanupOldEntries() }
-        catch (e: Exception) {
+        try { unrecognizedSmsRepository.cleanupOldEntries() } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.e(TAG, "Cleanup error: ${e.message}")
         }
@@ -47,8 +46,7 @@ internal class SmsScanCleanup(
             Log.e(TAG, "GPay duplicate cleanup error: ${e.message}")
         }
         if (savedAny) {
-            try { llmRepository.updateSystemPrompt() }
-            catch (e: Exception) {
+            try { llmRepository.updateSystemPrompt() } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Prompt update error: ${e.message}")
             }
@@ -80,8 +78,7 @@ internal class SmsScanCleanup(
                     group.filter { it.id != keep.id }.forEach { dup ->
                         // Goal contributions on the duplicate move to [keep] (#914); a
                         // duplicate whose split shares can't move is kept (#346).
-                        if (!transactionRepository.deleteDuplicate(dup.id, keep.id)) return@forEach
-                        accountBalanceRepository.deleteBalancesForTransaction(dup.id)
+                        if (!deleteDuplicate(dup.id, keep.id)) return@forEach
                         ruleRepository.deleteRuleApplicationsForTransaction(dup.id.toString())
                         removed++
                     }
@@ -90,12 +87,29 @@ internal class SmsScanCleanup(
         return removed
     }
 
+    /**
+     * [TransactionRepository.deleteDuplicate] plus the balance shift a user delete gets,
+     * so the account gets the duplicate's amount back (#1538), and its own balance rows
+     * dropped. A row holding the balance its SMS stated is kept: that is the bank's figure
+     * whichever copy of the SMS survives, and dropping it would un-anchor the account.
+     * The shift row is stamped now, so it stays the latest.
+     */
+    private suspend fun deleteDuplicate(id: Long, keeperId: Long): Boolean = database.withTransaction {
+        val dup = transactionRepository.getTransactionById(id) ?: return@withTransaction false
+        if (dup.isDeleted) return@withTransaction false // the user's delete already refunded it
+        val refund = accountBalanceRepository.duplicateToRefund(dup)
+        accountBalanceRepository.pinManualOpenings(dup)
+        if (!transactionRepository.deleteDuplicate(id, keeperId)) return@withTransaction false
+        if (refund != null) accountBalanceRepository.applyDeleteBalanceShift(refund)
+        if (dup.balanceAfter == null) accountBalanceRepository.deleteBalancesForTransaction(id)
+        true
+    }
+
     private suspend fun cleanupExistingGPayDuplicates(): Int {
         val duplicates = transactionRepository.findGPayDuplicatesForCleanup()
         var removed = 0
         duplicates.forEach { (id, keeperId) ->
-            if (!transactionRepository.deleteDuplicate(id, keeperId)) return@forEach
-            accountBalanceRepository.deleteBalancesForTransaction(id)
+            if (!deleteDuplicate(id, keeperId)) return@forEach
             ruleRepository.deleteRuleApplicationsForTransaction(id.toString())
             removed++
         }

@@ -168,8 +168,8 @@ class RecentTransactionsWidget : GlanceAppWidget() {
         val color = item.colorArgb.takeIf { it != 0L }?.let { Color(it) }
         Box(
             modifier = GlanceModifier
-                .size(Dimensions.Icon.large)
-                .cornerRadius(Dimensions.Icon.large / 2)
+                .size(Dimensions.Icon.list)
+                .cornerRadius(Dimensions.Icon.list / 2)
                 .background(color?.let { ColorProvider(it) } ?: GlanceTheme.colors.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
@@ -179,7 +179,7 @@ class RecentTransactionsWidget : GlanceAppWidget() {
                 style = TextStyle(
                     color = if (color != null) ColorProvider(color.bestInk()) else GlanceTheme.colors.onSurfaceVariant,
                     fontSize = Typography.titleMedium.fontSize,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Bold
                 )
             )
         }

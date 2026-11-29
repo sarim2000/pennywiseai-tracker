@@ -58,6 +58,10 @@ open class TransactionRepository @Inject constructor(
     open suspend fun getTransactionById(id: Long): TransactionEntity? =
         transactionDao.getTransactionById(id)
 
+    /** The other, live leg of a marked transfer pair; null for any other row. */
+    open suspend fun getPairPartner(txn: TransactionEntity): TransactionEntity? =
+        txn.transferPairId?.let { transactionDao.getLivePairPartner(it, txn.id) }
+
     fun getTransactionsBetweenDates(
         startDate: LocalDateTime,
         endDate: LocalDateTime
@@ -711,6 +715,10 @@ open class TransactionRepository @Inject constructor(
     /** Splits of every non-deleted transaction, observed so split edits re-emit. */
     fun observeSplitsForActiveTransactions(): Flow<List<TransactionSplitEntity>> =
         transactionSplitDao.observeSplitsForActiveTransactions()
+
+    /** How many splits each split transaction has, by transaction id; unsplit rows are absent. */
+    fun observeSplitCounts(): Flow<Map<Long, Int>> =
+        observeSplitsForActiveTransactions().map { splits -> splits.groupingBy { it.transactionId }.eachCount() }
 
     /**
      * Gets splits for a specific transaction.

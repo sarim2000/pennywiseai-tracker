@@ -128,6 +128,7 @@ internal fun TransactionReceipt(
             settled = settled,
             primaryCurrency = primaryCurrency,
             convertedAmount = convertedAmount,
+            splitCount = if (hasSplits) splits.size else 0,
             loan = loan,
             onNavigateToLoanDetail = onNavigateToLoanDetail,
             onUnmarkLoanClick = onUnmarkLoanClick
@@ -324,6 +325,7 @@ private fun DetailHero(
     settled: Boolean,
     primaryCurrency: String,
     convertedAmount: BigDecimal?,
+    splitCount: Int,
     loan: LoanEntity?,
     onNavigateToLoanDetail: (Long) -> Unit,
     onUnmarkLoanClick: () -> Unit
@@ -368,7 +370,7 @@ private fun DetailHero(
                 size = Dimensions.Icon.detailBadge,
                 glyphSize = Dimensions.Icon.detailBadgeGlyph,
                 shape = MaterialShapes.Cookie9Sided.toShape(),
-                unsorted = transaction.needsCategory()
+                unsorted = transaction.needsCategory(splitCount)
             )
         }
 

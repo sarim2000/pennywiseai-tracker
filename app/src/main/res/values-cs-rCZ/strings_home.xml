@@ -16,6 +16,7 @@
     <string name="home_section_loans">Půjčky</string>
     <string name="home_section_groups">Skupiny</string>
     <string name="home_section_accounts">Bankovací účty</string>
+    <!-- Last row of Home's accounts: the credit cards' unused limit, totalled per currency -->
     <string name="home_section_activity">Aktivita</string>
     <!-- Empty state -->
     <string name="home_empty_headline">Zatím žádné transakce</string>

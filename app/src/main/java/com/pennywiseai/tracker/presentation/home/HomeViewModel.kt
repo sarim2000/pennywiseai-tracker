@@ -87,9 +87,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
@@ -292,6 +294,11 @@ class HomeViewModel @Inject constructor(
 
     // Today's date as a flow, so day-based figures move on when Home is resumed on a new day.
     private val today = MutableStateFlow(LocalDate.now())
+
+    /** Split counts by transaction id, so a split row in Others isn't labelled "Needs a category". */
+    val splitCounts: StateFlow<Map<Long, Int>> = flow { emitAll(transactionRepository.observeSplitCounts()) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** This cycle's rows still to sort, oldest first ([unsortedIds]): the "Needs a category" card, hidden when empty. */
     val unsorted: StateFlow<List<Long>> = combine(
@@ -666,7 +673,7 @@ class HomeViewModel @Inject constructor(
             // Load account balances — combined with unified mode preferences so that
             // individual account entities are pre-converted when unified mode is on.
             combine(
-                accountBalanceRepository.getAllLatestBalances(),
+                accountBalanceRepository.getAllLatestBalances().map(::withResolvedCurrency),
                 userPreferencesRepository.unifiedCurrencyMode,
                 userPreferencesRepository.displayCurrency,
                 // Re-run conversion whenever exchange rates change, so a balance that
@@ -710,7 +717,6 @@ class HomeViewModel @Inject constructor(
                 // mode, or no rate yet) is left out and flagged, never added raw (₹ + $ ≠ anything).
                 val totals = balanceTotals(regularAccounts, creditCards, selectedCurrency)
                 val totalBalanceInSelectedCurrency = totals.balance
-                val totalAvailableCreditInSelectedCurrency = totals.availableCredit
                 val hasApproximateBalance = totals.hasOtherCurrencies
 
                 // Update available currencies to include account currencies
@@ -732,7 +738,6 @@ class HomeViewModel @Inject constructor(
                     accountBalances = regularAccounts,  // Pre-converted in unified mode
                     creditCards = creditCards,           // Pre-converted in unified mode
                     totalBalance = totalBalanceInSelectedCurrency,
-                    totalAvailableCredit = totalAvailableCreditInSelectedCurrency,
                     availableCurrencies = updatedAvailableCurrencies,
                     isBalanceReady = true,
                     isApproximateBalance = hasApproximateBalance
@@ -1158,14 +1163,12 @@ class HomeViewModel @Inject constructor(
             // mode, or no rate yet) is left out and flagged, never added raw (₹ + $ ≠ anything).
             val totals = balanceTotals(regularAccounts, creditCards, selectedCurrency)
             val totalBalance = totals.balance
-            val totalAvailableCredit = totals.availableCredit
             val hasApproximateBalance = totals.hasOtherCurrencies
 
             _uiState.value = _uiState.value.copy(
                 accountBalances = regularAccounts,
                 creditCards = creditCards,
                 totalBalance = totalBalance,
-                totalAvailableCredit = totalAvailableCredit,
                 isBalanceReady = true,
                 isApproximateBalance = hasApproximateBalance
             )
@@ -1339,14 +1342,12 @@ class HomeViewModel @Inject constructor(
             // mode, or no rate yet) is left out and flagged, never added raw (₹ + $ ≠ anything).
             val totals = balanceTotals(regularAccounts, creditCards, selectedCurrency)
             val totalBalanceInSelectedCurrency = totals.balance
-            val totalAvailableCreditInSelectedCurrency = totals.availableCredit
             val hasApproximateBalance = totals.hasOtherCurrencies
 
             _uiState.value = _uiState.value.copy(
                 accountBalances = regularAccounts,
                 creditCards = creditCards,
                 totalBalance = totalBalanceInSelectedCurrency,
-                totalAvailableCredit = totalAvailableCreditInSelectedCurrency,
                 isBalanceReady = true,
                 isApproximateBalance = hasApproximateBalance
             )
@@ -1855,7 +1856,6 @@ data class HomeUiState(
     val accountBalances: List<AccountBalanceEntity> = emptyList(),
     val creditCards: List<AccountBalanceEntity> = emptyList(),
     val totalBalance: BigDecimal = BigDecimal.ZERO,
-    val totalAvailableCredit: BigDecimal = BigDecimal.ZERO,
     val selectedCurrency: String = "INR",
     val availableCurrencies: List<String> = emptyList(),
     val recentTransactionConvertedAmounts: Map<Long, BigDecimal> = emptyMap(),
@@ -1925,8 +1925,7 @@ internal fun BudgetOverallSummary.safeToSpendCap(today: LocalDate): Money? =
 
 internal data class BalanceTotals(
     val balance: BigDecimal,
-    val availableCredit: BigDecimal,
-    /** Some account or card is in another currency and was left out of both totals. */
+    /** Some account or card is in another currency and was left out of the total. */
     val hasOtherCurrencies: Boolean,
 )
 
@@ -1936,10 +1935,9 @@ internal fun balanceTotals(
     currency: String,
 ): BalanceTotals {
     val (sameAccounts, otherAccounts) = accounts.partition { it.currency == currency }
-    val (sameCards, otherCards) = creditCards.partition { it.currency == currency }
+    val otherCards = creditCards.filter { it.currency != currency }
     return BalanceTotals(
         balance = sameAccounts.fold(BigDecimal.ZERO) { a, acc -> a + acc.balance },
-        availableCredit = sameCards.fold(BigDecimal.ZERO) { a, c -> a + (c.creditLimit ?: BigDecimal.ZERO) - c.balance },
         hasOtherCurrencies = otherAccounts.isNotEmpty() || otherCards.isNotEmpty(),
     )
 }

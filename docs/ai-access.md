@@ -26,8 +26,9 @@ Open `https://ai.pennywise.zynth.dev/dashboard/` on a computer, click **Connect 
 ## What AI apps can and can't see
 
 - **Can read:** transactions (date, merchant or payee, category, type, amount and currency, bank and last 4 digits of the account), account balances and card dues, and active subscriptions — across your whole history and all profiles.
-- **Never get:** SMS text, full account numbers, UPI or reference numbers, notes, receipts, budgets, goals, loans or settings.
-- **Change nothing unless you allow it.** Turn on **Let AI apps make changes** on the Connect Claude / ChatGPT screen to let them create categories and rules, set a merchant's category (for its future transactions, and its past ones still in Others) or display name. It's off by default, and the AI app asks you before each change. They can never delete transactions or edit amounts.
+- **Also read:** your budgets (name, period, limit, what is spent and the categories each covers) and goals (name, target, amount saved, deadline). They are in one currency each, so nothing is added across currencies.
+- **Never get:** SMS text, full account numbers, UPI or reference numbers, notes, receipts, loans or settings.
+- **Change nothing unless you allow it.** Turn on **Let AI apps make changes** on the Connect Claude / ChatGPT screen to let them create categories and rules, add, change or delete budgets and goals (not the money saved toward a goal), set a merchant's category (for its future transactions, and its past ones still in Others) or display name. It's off by default, and the AI app asks you before each change. They can never delete transactions or edit amounts.
 - Amounts always come with their currency; totals are never added across currencies.
 - The AI app's provider (for example Anthropic or OpenAI) sees the answers it receives, under its own privacy policy.
 

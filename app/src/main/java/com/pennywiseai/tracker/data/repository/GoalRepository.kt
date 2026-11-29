@@ -116,6 +116,9 @@ class GoalRepository @Inject constructor(
         )
     }
 
+    /** The stored goal, one-shot, so it can be read inside a DB transaction. */
+    suspend fun getGoal(goalId: Long): GoalEntity? = goalDao.getGoal(goalId)
+
     suspend fun setArchived(goalId: Long, archived: Boolean) =
         goalDao.setArchived(goalId, archived, LocalDateTime.now())
 

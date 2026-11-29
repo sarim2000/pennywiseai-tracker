@@ -16,6 +16,7 @@
     <string name="home_section_loans">Пазыкі</string>
     <string name="home_section_groups">Групы</string>
     <string name="home_section_accounts">Банкаўскія рахункі</string>
+    <!-- Last row of Home's accounts: the credit cards' unused limit, totalled per currency -->
     <string name="home_section_activity">Актыўнасць</string>
     <!-- Empty state -->
     <string name="home_empty_headline">Транзакцый пакуль няма</string>

@@ -16,6 +16,7 @@
     <string name="home_section_loans">Mikopo</string>
     <string name="home_section_groups">Makundi</string>
     <string name="home_section_accounts">Akaunti za Benki</string>
+    <!-- Last row of Home's accounts: the credit cards' unused limit, totalled per currency -->
     <string name="home_section_activity">Shughuli</string>
     <!-- Empty state -->
     <string name="home_empty_headline">Bado hakuna miamala</string>

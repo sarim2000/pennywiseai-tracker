@@ -62,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.ui.components.AnimatedCurrencyText
+import com.pennywiseai.tracker.ui.components.HideableMeter
 import com.pennywiseai.tracker.ui.components.WavyMeter
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.GRAPHIC_CONTRAST
@@ -252,7 +253,7 @@ fun BalanceCard(
                     )
                 }
                 // Hidden amounts hide the meter too: a known limit and its fill give the spend away.
-                if (budget != null && !isBalanceHidden) BudgetMeter(budget = budget, outer = outer, containerColor = fill)
+                if (budget != null) HideableMeter(hidden = isBalanceHidden) { BudgetMeter(budget = budget, outer = outer, containerColor = fill) }
                 HeroFooter(
                     line = if (budget != null) daysLeftText(budget.daysLeft) else monthLine(cycleEnd),
                     lineColor = MaterialTheme.colorScheme.onSurface,
@@ -458,23 +459,17 @@ private fun HeroHeader(
 /** The budget's wavy meter, standing still: warning from 70% used, error from 90%. */
 @Composable
 private fun BudgetMeter(budget: HomeHeroBudget, outer: ColorScheme, containerColor: Color) {
-    val progress by animateFloatAsState(
-        targetValue = budget.fractionUsed,
-        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "heroBudgetProgress"
-    )
     // The app's own colours and track: where they read on the card (the default palettes) they
     // stay. Where primary is the card's own colour (Tako dark) WavyMeter nudges it, and moves
     // the track to a wash of the card's ink.
-    val color = when {
-        progress >= DANGER_AT -> outer.error
-        progress >= WARNING_AT -> outer.warning
-        else -> outer.primary
-    }
     // The figures sit right under it, so the meter itself needs no text.
     WavyMeter(
-        fraction = progress,
-        color = color,
+        fraction = budget.fractionUsed,
+        color = when {
+            budget.fractionUsed >= DANGER_AT -> outer.error
+            budget.fractionUsed >= WARNING_AT -> outer.warning
+            else -> outer.primary
+        },
         trackColor = outer.surfaceContainerHighest,
         containerColor = containerColor,
         keepColor = false,

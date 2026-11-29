@@ -118,6 +118,7 @@ fun TransactionsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val splitCounts by viewModel.splitCounts.collectAsStateWithLifecycle()
     val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
     val categoryFilter by viewModel.categoryFilter.collectAsStateWithLifecycle()
     val categoriesFilter by viewModel.categoriesFilter.collectAsStateWithLifecycle()
@@ -743,6 +744,7 @@ fun TransactionsScreen(
                                 isSelected = transaction.id in selectedIds,
                                 convertedAmount = convertedAmounts[transaction.id],
                                 splitShare = uiState.splitShares?.shareOf(transaction),
+                                splitCount = splitCounts[transaction.id] ?: 0,
                                 displayCurrency = displayCurrency,
                                 profileAccountKeys = profileAccountKeys,
                                 transferPartnerId = transferPartnerOf[transaction.id],
@@ -912,6 +914,7 @@ private fun ActivityRow(
     isSelected: Boolean,
     convertedAmount: java.math.BigDecimal?,
     splitShare: java.math.BigDecimal?,
+    splitCount: Int,
     displayCurrency: String?,
     profileAccountKeys: Map<Long, Set<String>>,
     transferPartnerId: Long?,
@@ -929,6 +932,7 @@ private fun ActivityRow(
             listItemPosition = position,
             convertedAmount = convertedAmount,
             splitShare = splitShare,
+            splitCount = splitCount,
             displayCurrency = displayCurrency,
             profileAccountKeys = profileAccountKeys,
             onClick = if (selectionMode) onToggleSelection else onOpen,

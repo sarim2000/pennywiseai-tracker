@@ -285,6 +285,7 @@ internal fun HomeRecentTransactionsList(
     accountBalances: List<AccountBalanceEntity>,
     isUnifiedMode: Boolean,
     selectedCurrency: String,
+    splitCounts: Map<Long, Int>,
     onTransactionClick: (Long) -> Unit,
     onGroupClick: (Long) -> Unit
 ) {
@@ -299,6 +300,7 @@ internal fun HomeRecentTransactionsList(
                 is HomeRecentItem.SingleTransaction -> TransactionItem(
                     transaction = item.transaction,
                     convertedAmount = item.convertedAmount,
+                    splitCount = splitCounts[item.transaction.id] ?: 0,
                     displayCurrency = if (isUnifiedMode) selectedCurrency else null,
                     // Today's rows just say when; older ones say which day too.
                     showDate = item.transaction.dateTime.toLocalDate() != today,

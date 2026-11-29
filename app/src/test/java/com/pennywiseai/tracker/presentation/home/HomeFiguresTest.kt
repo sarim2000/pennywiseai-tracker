@@ -143,6 +143,16 @@ class HomeFiguresTest {
         assertTrue(others.needsCategory())
     }
 
+    @Test fun `a split row in Others no longer needs a category, an unsplit one does (#1542)`() {
+        val others = tx("10", TransactionType.EXPENSE, category = "Others")
+        val real = tx("10", TransactionType.EXPENSE, category = "Food")
+        assertFalse(others.needsCategory(splitCount = 2))
+        assertTrue(others.needsCategory(splitCount = 0))
+        // A real own category is never unsorted, split or not: the row keeps showing it.
+        assertFalse(real.needsCategory(splitCount = 2))
+        assertFalse(real.needsCategory())
+    }
+
     @Test fun `a row that counts for nothing isn't styled as needing a category`() {
         val loan = tx("10", TransactionType.EXPENSE, category = "Others", loanId = 1)
         val excluded = tx("10", TransactionType.EXPENSE, category = "Others", excluded = true)

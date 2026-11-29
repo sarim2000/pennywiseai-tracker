@@ -2,6 +2,8 @@ package com.pennywiseai.tracker.data.manager
 
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.utils.isPairedTransferLeg
+import com.pennywiseai.tracker.utils.ledgerType
 import java.time.Duration
 import kotlin.math.abs
 
@@ -48,7 +50,8 @@ object TransactionDeduplication {
     ): Boolean {
         if (!hasUpiReference(existing) || !hasUpiReference(incoming)) return false
         if (existing.reference != incoming.reference) return false
-        if (existing.transactionType != incoming.transactionType) return false
+        // A paired transfer leg is stored as TRANSFER but is still the debit or credit its SMS reported (#1536).
+        if (existing.ledgerType() != incoming.ledgerType()) return false
         if (existing.currency != incoming.currency) return false
         if (existing.amount.compareTo(incoming.amount) != 0) return false
         if (!accountsMatch(existing.accountNumber, incoming.accountNumber)) return false
@@ -103,6 +106,8 @@ object TransactionDeduplication {
         incoming: TransactionEntity
     ): Boolean {
         if (!isSameUpiTransaction(existing, incoming)) return false
+        // The incoming SMS knows nothing of the pairing; replacing the leg would split the pair.
+        if (existing.isPairedTransferLeg) return false
 
         val existingIsPartnerBank = existing.bankName.equals("State Bank of India", ignoreCase = true)
         val incomingIsPartnerBank = incoming.bankName.equals("State Bank of India", ignoreCase = true)
@@ -396,8 +401,8 @@ object TransactionDeduplication {
 
     private fun accountsMatch(existingAccount: String?, incomingAccount: String?): Boolean {
         return existingAccount.isNullOrBlank() ||
-                incomingAccount.isNullOrBlank() ||
-                existingAccount == incomingAccount
+            incomingAccount.isNullOrBlank() ||
+            existingAccount == incomingAccount
     }
 
     private data class DuplicateKey(

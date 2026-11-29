@@ -87,9 +87,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
@@ -292,6 +294,11 @@ class HomeViewModel @Inject constructor(
 
     // Today's date as a flow, so day-based figures move on when Home is resumed on a new day.
     private val today = MutableStateFlow(LocalDate.now())
+
+    /** Split counts by transaction id, so a split row in Others isn't labelled "Needs a category". */
+    val splitCounts: StateFlow<Map<Long, Int>> = flow { emitAll(transactionRepository.observeSplitCounts()) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** This cycle's rows still to sort, oldest first ([unsortedIds]): the "Needs a category" card, hidden when empty. */
     val unsorted: StateFlow<List<Long>> = combine(

@@ -716,6 +716,10 @@ open class TransactionRepository @Inject constructor(
     fun observeSplitsForActiveTransactions(): Flow<List<TransactionSplitEntity>> =
         transactionSplitDao.observeSplitsForActiveTransactions()
 
+    /** How many splits each split transaction has, by transaction id; unsplit rows are absent. */
+    fun observeSplitCounts(): Flow<Map<Long, Int>> =
+        observeSplitsForActiveTransactions().map { splits -> splits.groupingBy { it.transactionId }.eachCount() }
+
     /**
      * Gets splits for a specific transaction.
      */

@@ -55,6 +55,39 @@ const actions = {
 };
 const RULE_OPERATORS =
 	" Operators allowed by field (others are refused): AMOUNT LESS_THAN/GREATER_THAN/EQUALS (number); TYPE EQUALS/NOT_EQUALS (EXPENSE, INCOME, CREDIT, TRANSFER, INVESTMENT), e.g. TYPE NOT_EQUALS TRANSFER; MERCHANT, CATEGORY, BANK_NAME CONTAINS/EQUALS/STARTS_WITH; TRANSACTION_HOUR EQUALS/LESS_THAN/GREATER_THAN (0-23); TRANSACTION_TIME EQUALS/LESS_THAN/GREATER_THAN/LESS_THAN_OR_EQUAL/GREATER_THAN_OR_EQUAL (HH:mm); TRANSACTION_DAY_OF_MONTH EQUALS/IN/LESS_THAN/GREATER_THAN (1-31); TRANSACTION_DAY_OF_WEEK EQUALS/IN/NOT_EQUALS (1=Monday..7=Sunday), e.g. TRANSACTION_DAY_OF_WEEK IN \"6,7\"; TRANSACTION_DATE EQUALS/LESS_THAN/GREATER_THAN (YYYY-MM-DD, both bounds exclusive); ACCOUNT EQUALS/NOT_EQUALS (\"Bank||last4\"), e.g. ACCOUNT NOT_EQUALS \"HDFC||1234\". There is no BETWEEN: between two dates is two TRANSACTION_DATE conditions, the second with logicalOperator AND, e.g. GREATER_THAN 2026-03-31 then LESS_THAN 2026-05-01 for all of April. Actions: CATEGORY SET (a category name) or CLEAR; TYPE SET (a type name); MERCHANT SET/APPEND/PREPEND/CLEAR; TAGS ADD_TAG/REMOVE_TAG. Rules that match on SMS text or a transaction's note are made in the app: both are hidden from you.";
+const budgetId = { type: "string", description: "The budget's id, from list_budgets" };
+const goalId = { type: "string", description: "The goal's id, from list_goals" };
+const amountText = (what: string) => ({ type: "string", pattern: "^[0-9]+(\\.[0-9]+)?$", description: `${what}: a positive plain decimal such as "1500.50", no currency symbol or commas, with no more decimal places than the currency has` });
+const budgetFields = {
+	name: { type: "string", maxLength: 100 },
+	limit: amountText("The most to spend in one period, in the user's base currency (the currency list_budgets shows)"),
+	period: { type: "string", enum: ["weekly", "monthly", "one_time"], description: "How often the limit resets. A new budget is monthly unless you say otherwise." },
+	week_start_day: { type: "integer", minimum: 1, maximum: 7, description: "Weekly only: the day the week starts, 1 = Monday .. 7 = Sunday" },
+	month_start_day: { type: "integer", minimum: 1, maximum: 31, description: "Monthly only: the day of the month the period starts. Left out, it follows the user's budget cycle start day." },
+	start_date: { ...date, description: "One-time only: first day, YYYY-MM-DD" },
+	end_date: { ...date, description: "One-time only: last day, YYYY-MM-DD, after start_date" },
+	rollover: { type: "boolean", description: "Weekly or monthly budgets only: carry what was left (or overspent) of last period, up to one limit, into this one" },
+	categories: {
+		type: "array",
+		maxItems: 50,
+		description: "Only spending in these categories counts. Leave out (or send an empty list when updating) to count all spending. Sending the list replaces the current one.",
+		items: {
+			type: "object",
+			properties: {
+				name: { type: "string", description: 'An expense category name from list_categories, or "Investments" for investment transactions' },
+				limit: amountText("An optional share of the limit set aside for this category"),
+			},
+			required: ["name"],
+			additionalProperties: false,
+		},
+	},
+};
+const goalFields = {
+	name: { type: "string", maxLength: 100 },
+	target_amount: amountText("How much to save"),
+	currency: { type: "string", description: "Three-letter currency code the goal is saved in, such as INR or USD. Defaults to the user's base currency. Can't change once the goal holds money." },
+	deadline: { ...date, description: "The day to have saved it by, YYYY-MM-DD, after today. A new goal defaults to a year from today." },
+};
 const WRITE_NOTE = " Changes data: only works while the user has turned on Let AI apps make changes in PennyWise.";
 
 export const TOOLS = [
@@ -281,6 +314,70 @@ export const TOOLS = [
 			"Delete one of the user's own rules, found by its id from list_rules. It stops running on new transactions; what it already changed on past transactions stays. Built-in rules can't be deleted." +
 			WRITE_NOTE,
 		inputSchema: { type: "object", properties: { id: ruleId }, required: ["id"] },
+		annotations: destroy,
+	},
+	{
+		name: "list_budgets",
+		title: "List budgets",
+		description:
+			"The user's budgets as the Budgets screen shows them for the current period: each with an id (for update_budget and delete_budget), period, limit, what is spent so far, what is left and the categories it covers. Every amount carries its currency; a budget's figures are all in that one currency. Spending counts the way the app counts it: refunds assigned to a category come off it and a parent category includes its sub-categories. some_spending_not_counted means spending in another currency could not be included. kind is limit for ordinary spending limits; target and expected budgets can only be changed in the app.",
+		inputSchema: { type: "object", properties: {} },
+		annotations: readOnly,
+	},
+	{
+		name: "create_budget",
+		title: "Create budget",
+		description:
+			"Add a spending limit for a period. It is saved in the user's base currency, which list_budgets shows. Give a name and a limit; it defaults to monthly and to counting all spending. Names must be unique among budgets." + WRITE_NOTE,
+		inputSchema: { type: "object", properties: budgetFields, required: ["name", "limit"], additionalProperties: false },
+		annotations: create,
+	},
+	{
+		name: "update_budget",
+		title: "Update budget",
+		description:
+			"Change one of the user's spending-limit budgets, found by its id from list_budgets. Only the fields you send change; categories, if sent, replaces the whole list. Past periods are recalculated from the new settings." + WRITE_NOTE,
+		inputSchema: { type: "object", properties: { id: budgetId, ...budgetFields }, required: ["id"], additionalProperties: false },
+		annotations: write,
+	},
+	{
+		name: "delete_budget",
+		title: "Delete budget",
+		description:
+			"Delete one of the user's budgets, found by its id from list_budgets. This removes the budget, its category limits and its saved monthly history. Transactions are not touched. It can't be undone." + WRITE_NOTE,
+		inputSchema: { type: "object", properties: { id: budgetId }, required: ["id"], additionalProperties: false },
+		annotations: destroy,
+	},
+	{
+		name: "list_goals",
+		title: "List goals",
+		description:
+			"The user's savings goals, each with an id (for update_goal and delete_goal), the target and the amount saved so far (both with the goal's currency), the deadline and a status: active, reached or archived. past_deadline is set on an active goal whose deadline has passed. A goal is in one currency; never add goals in different currencies together.",
+		inputSchema: { type: "object", properties: {} },
+		annotations: readOnly,
+	},
+	{
+		name: "create_goal",
+		title: "Create goal",
+		description:
+			"Add a savings goal: an amount to set aside by a deadline, in one currency. already_saved is what is already set aside, counted from day one. Adding or taking out money later is done in the app. Names must be unique among the user's goals." + WRITE_NOTE,
+		inputSchema: { type: "object", properties: { ...goalFields, already_saved: amountText("Money already set aside, zero or more, in the goal's currency") }, required: ["name", "target_amount"], additionalProperties: false },
+		annotations: create,
+	},
+	{
+		name: "update_goal",
+		title: "Update goal",
+		description:
+			"Change one of the user's goals, found by its id from list_goals. Only the fields you send change. The money already saved is untouched, and the currency can't change once the goal holds money." + WRITE_NOTE,
+		inputSchema: { type: "object", properties: { id: goalId, ...goalFields }, required: ["id"], additionalProperties: false },
+		annotations: write,
+	},
+	{
+		name: "delete_goal",
+		title: "Delete goal",
+		description:
+			"Delete one of the user's goals, found by its id from list_goals. This removes the goal and the money recorded toward it. Transactions are not touched. It can't be undone." + WRITE_NOTE,
+		inputSchema: { type: "object", properties: { id: goalId }, required: ["id"], additionalProperties: false },
 		annotations: destroy,
 	},
 	{

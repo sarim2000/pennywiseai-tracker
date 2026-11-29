@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -43,7 +44,6 @@ import com.pennywiseai.tracker.data.repository.BudgetGroupSpending
 import com.pennywiseai.tracker.domain.spending.budgetPace
 import com.pennywiseai.tracker.presentation.home.heroBudget
 import com.pennywiseai.tracker.presentation.home.rememberToday
-import com.pennywiseai.tracker.presentation.plan.PlanMeter
 import com.pennywiseai.tracker.presentation.plan.PlanTabHost
 import com.pennywiseai.tracker.presentation.plan.PlanTopBar
 import com.pennywiseai.tracker.presentation.plan.planOverline
@@ -360,7 +360,9 @@ private fun BudgetGroupsContent(
         summary.heroBudget(today)?.budgetId
     } else null
     val hero = summary.groups.firstOrNull { it.group.budget.id == heroId }
-    val otherGroups = if (summaryReady) summary.groups.filterNot { it.group.budget.id == heroId } else emptyList()
+    // While another month loads, the last month's cards stay under the spinner, so they
+    // keep their place and their meters ease to the new month instead of filling again.
+    val otherGroups = summary.groups.filterNot { it.group.budget.id == heroId }
     // Last month's win belongs to this month's page only.
     val win = underBudget?.takeIf { isCurrentMonth }
     var deleteGroupId by remember { mutableStateOf<Long?>(null) }
@@ -486,25 +488,27 @@ private fun BudgetGroupsContent(
                 onAddRate = onAddRate
             )
         }
-        if (hero != null) {
-            item(key = hero.group.budget.id) {
-                Box(Modifier.padding(top = BlockGap)) {
-                    renderBudget(hero, ListItemPosition.Single, true)
-                }
-            }
-        }
+        // The hero is the first of the same items, so a budget that turns hero (or stops
+        // being one) on a month switch keeps its card and its meter eases.
+        val budgets = listOfNotNull(hero) + otherGroups
         itemsIndexed(
-            items = otherGroups,
+            items = budgets,
             key = { _, group -> group.group.budget.id }
         ) { index, groupSpending ->
+            val isHero = hero != null && index == 0
+            val rowIndex = if (hero != null) index - 1 else index
             StaggeredEntrance(
-                delayMs = staggerDelayMs(index),
-                skip = hasAnimated,
+                delayMs = staggerDelayMs(maxOf(rowIndex, 0)),
+                skip = hasAnimated || isHero,
                 modifier = Modifier
                     .animateItem()
-                    .padding(top = if (index == 0) BlockGap else Spacing.none)
+                    .padding(top = if (isHero || rowIndex == 0) BlockGap else Spacing.none)
             ) {
-                renderBudget(groupSpending, ListItemPosition.from(index, otherGroups.size), false)
+                renderBudget(
+                    groupSpending,
+                    if (isHero) ListItemPosition.Single else ListItemPosition.from(rowIndex, otherGroups.size),
+                    isHero
+                )
             }
         }
     }
@@ -522,7 +526,8 @@ private fun BudgetGroupsContent(
                         deleteGroupId = null
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
                     ),
                     shapes = ButtonDefaults.shapes()
                 ) {
@@ -610,7 +615,7 @@ private fun BudgetCard(
             onClick = { expanded = !expanded },
             modifier = Modifier.semantics { stateDescription = detailAction }
         ) {
-            BudgetStatusContent(groupSpending, currency, hero = hero, dense = !hero) {
+            BudgetStatusContent(groupSpending, currency, hero = hero, dense = !hero, containerColor = color) {
                 Icon(
                     if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = null,
@@ -679,7 +684,7 @@ private fun BudgetDetails(
                             .background(categoryColor.copy(alpha = Dimensions.Alpha.categoryTint)),
                         contentAlignment = Alignment.Center
                     ) {
-                        CategoryIcon(category = category.categoryName, size = Dimensions.Icon.inline, tint = categoryColor)
+                        CategoryIcon(category = category.categoryName, size = Dimensions.Icon.inline, washAlpha = Dimensions.Alpha.categoryTint)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                         Text(categoryLabel(category.categoryName), style = PennyWiseText.rowTitle)
@@ -695,7 +700,7 @@ private fun BudgetDetails(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (hasLimit && !AmountPrivacy.hidden) {
-                            PlanMeter(
+                            WavyMeter(
                                 fraction = category.percentageUsed / 100f,
                                 color = when {
                                     isLimit && category.percentageUsed >= DANGER_PERCENT -> MaterialTheme.colorScheme.error
@@ -811,6 +816,13 @@ private fun SpendingPaceChart(
         paceValues.getOrNull(cumulativeSpending.lastIndex.coerceAtMost(paceValues.lastIndex))?.let { pace -> actual > pace }
     } ?: false
     val spendingColor = if (isOverPace) themeColors.error else themeColors.primary
+    // The pace line in onSurfaceVariant, as before, nudged only if it misses 3:1 on the card or
+    // on the spending wash it crosses.
+    val card = themeColors.surfaceContainerLow
+    val paceColor = themeColors.onSurfaceVariant.readableOn(
+        listOf(card, spendingColor.copy(alpha = 0.2f).compositeOver(card)),
+        GRAPHIC_CONTRAST
+    )
     val today = rememberToday()
     val pace = if (today in spending.windowStart..spending.windowEnd) {
         val elapsed = java.time.temporal.ChronoUnit.DAYS.between(spending.windowStart, today).toInt() + 1
@@ -842,7 +854,7 @@ private fun SpendingPaceChart(
                 Line(
                     label = stringResource(R.string.budgets_chart_pace),
                     values = paceValues,
-                    color = SolidColor(themeColors.onSurfaceVariant),
+                    color = SolidColor(paceColor),
                     drawStyle = DrawStyle.Stroke(width = Dimensions.Component.dividerThicknessEmphasis),
                     strokeAnimationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
                     curvedEdges = false,

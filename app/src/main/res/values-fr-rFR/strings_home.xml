@@ -16,6 +16,7 @@
     <string name="home_section_loans">Prêts</string>
     <string name="home_section_groups">Groupes</string>
     <string name="home_section_accounts">Comptes bancaires</string>
+    <!-- Last row of Home's accounts: the credit cards' unused limit, totalled per currency -->
     <string name="home_section_activity">Activité</string>
     <!-- Empty state -->
     <string name="home_empty_headline">Pas encore de transactions</string>
@@ -109,7 +110,6 @@
     <string name="sms_scan_failed">Échec de l\'analyse. Veuillez réessayer.</string>
     <string name="sms_scan_cancelled">Analyse annulée</string>
     <string name="sms_scan_starting">Démarrage de l\'analyse...</string>
-    <string name="sms_scan_indicator">Analyse des SMS: %1$d/%2$d</string>
     <!-- Short elapsed/remaining durations -->
     <string name="duration_hours_minutes">%1$dh %2$dm</string>
     <string name="duration_minutes_seconds">%1$dm %2$ds</string>

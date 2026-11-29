@@ -231,6 +231,12 @@ class SmsTransactionProcessorMoneyAlertsTest {
         )
         coEvery { rules.saveRuleApplications(any()) } returns Unit
         coEvery { cards.findOrCreateCard(any(), any(), any()) } returns mockk(relaxed = true)
+        coEvery { cards.updateCardBalance(any(), any(), any(), any()) } returns Unit
+        coEvery { balances.getLatestBalance(any(), any()) } returns null
+        coEvery { balances.insertSmsTransactionBalance(any(), any(), any(), any(), any()) } answers {
+            @Suppress("UNCHECKED_CAST")
+            (args[4] as (BigDecimal?) -> AccountBalanceEntity)(null)
+        }
         val card = parsed(balance = null).copy(type = TransactionType.CREDIT, isFromCard = true)
 
         val result = processor.saveParsedTransaction(card, BODY)

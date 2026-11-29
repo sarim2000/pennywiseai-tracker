@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,9 +25,8 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.CalendarToday
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -61,13 +61,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.collapse
-import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -88,11 +87,6 @@ import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.amountSumHint
-import com.pennywiseai.tracker.ui.components.cards.GroupedColumn
-import com.pennywiseai.tracker.ui.components.cards.GroupedList
-import com.pennywiseai.tracker.ui.components.cards.GroupedRow
-import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
-import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.rememberAmountInputTransformation
 import com.pennywiseai.tracker.ui.icons.CategoryMapping
 import com.pennywiseai.tracker.ui.icons.categoryLabel
@@ -312,10 +306,10 @@ private fun QuickAddForm(
     var currency by rememberSaveable { mutableStateOf(heard?.currency ?: setup.baseCurrency) }
     // A day said out loud ("yesterday") or picked; null is now.
     var day by rememberSaveable { mutableStateOf(heard?.date?.takeIf { it != LocalDate.now() }) }
-    // Cash only, in the entry's currency: what no SMS reports, and a balance moves by the raw amount.
-    val cashAccounts = remember(currency) { QuickAddActivity.cashAccounts(setup.balances, currency, setup.profileId) }
-    var accountKey by rememberSaveable { mutableStateOf(cashAccounts.firstOrNull()?.let(QuickAddActivity::keyOf)) }
-    val account = cashAccounts.firstOrNull { QuickAddActivity.keyOf(it) == accountKey }
+    // In the entry's currency: a balance moves by the raw amount. Cash is the default; a bank account only when picked.
+    val accounts = remember(currency) { QuickAddActivity.accounts(setup.balances, currency, setup.profileId) }
+    var accountKey by rememberSaveable { mutableStateOf(QuickAddActivity.defaultAccount(accounts)?.let(QuickAddActivity::keyOf)) }
+    val account = accounts.firstOrNull { QuickAddActivity.keyOf(it) == accountKey }
     // The category the words (or the full picker) chose leads the row, so the pick is in view.
     var pinned by rememberSaveable { mutableStateOf(heard?.category) }
     val ofType = if (income) setup.incomeCategories else setup.expenseCategories
@@ -323,7 +317,6 @@ private fun QuickAddForm(
     val type = if (income) TransactionType.INCOME else TransactionType.EXPENSE
     var showPicker by rememberSaveable { mutableStateOf(false) }
     var showDate by rememberSaveable { mutableStateOf(false) }
-    var summaryOpen by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<Int?>(null) }
     var saving by remember { mutableStateOf(false) }
     val gate = remember { SaveGate() }
@@ -458,9 +451,9 @@ private fun QuickAddForm(
                     CurrencyButton(currency, onPick = { picked ->
                         if (picked != currency) {
                             currency = picked
-                            // The cash accounts are per currency: start from the new one's last used.
-                            accountKey = QuickAddActivity.cashAccounts(setup.balances, picked, setup.profileId)
-                                .firstOrNull()?.let(QuickAddActivity::keyOf)
+                            // The accounts are per currency: start from the new one's default.
+                            accountKey = QuickAddActivity.defaultAccount(QuickAddActivity.accounts(setup.balances, picked, setup.profileId))
+                                ?.let(QuickAddActivity::keyOf)
                         }
                     })
                 },
@@ -517,72 +510,44 @@ private fun QuickAddForm(
                     )
                 }
             }
-            // Account and date: a summary line; the choices open under it on demand.
-            val dayText = when (day) {
-                null -> stringResource(R.string.quick_add_today)
-                LocalDate.now().minusDays(1) -> stringResource(R.string.quick_add_yesterday)
-                else -> day!!.format(AppDates.dateFormatter())
+            // Account and date: a scrolling row each, always in view. Behind a tap, the account went unseen.
+            if (accounts.isNotEmpty()) {
+                ChoiceRow(Icons.Rounded.AccountBalance, stringResource(R.string.add_field_account)) {
+                    (listOf(null) + accounts).forEach { a ->
+                        FilterChip(
+                            selected = account?.let(QuickAddActivity::keyOf) == a?.let(QuickAddActivity::keyOf),
+                            shapes = FilterChipDefaults.shapes(),
+                            colors = FilterChipDefaults.filterChipColors(),
+                            onClick = { accountKey = a?.let(QuickAddActivity::keyOf) },
+                            label = { Text(a?.displayLabel ?: stringResource(R.string.subscriptions_edit_no_account)) }
+                        )
+                    }
+                }
             }
-            val noAccount = stringResource(R.string.add_txn_no_account)
-            val summary = if (cashAccounts.isEmpty()) dayText else stringResource(R.string.quick_add_summary, account?.displayLabel ?: noAccount, dayText)
-            GroupedList {
-                GroupedRow(
-                    position = if (summaryOpen) ListItemPosition.Top else ListItemPosition.Single,
-                    onClick = { summaryOpen = !summaryOpen },
-                    modifier = Modifier.semantics {
-                        if (summaryOpen) collapse { summaryOpen = false; true } else expand { summaryOpen = true; true }
-                    }
-                ) {
-                    Icon(Icons.Rounded.CalendarToday, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    RowLabels(title = summary)
-                    Icon(
-                        if (summaryOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (summaryOpen) {
-                    GroupedColumn(position = ListItemPosition.Bottom) {
-                        if (cashAccounts.isNotEmpty()) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                                (listOf(null) + cashAccounts).forEach { a ->
-                                    FilterChip(
-                                        selected = account?.let(QuickAddActivity::keyOf) == a?.let(QuickAddActivity::keyOf),
-                                        shapes = FilterChipDefaults.shapes(),
-                                        colors = FilterChipDefaults.filterChipColors(),
-                                        onClick = { accountKey = a?.let(QuickAddActivity::keyOf) },
-                                        label = { Text(a?.displayLabel ?: noAccount) }
-                                    )
-                                }
-                            }
-                        }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                            val yesterday = LocalDate.now().minusDays(1)
-                            FilterChip(
-                                selected = day == null,
-                                shapes = FilterChipDefaults.shapes(),
-                                colors = FilterChipDefaults.filterChipColors(),
-                                onClick = { day = null },
-                                label = { Text(stringResource(R.string.quick_add_today)) }
-                            )
-                            FilterChip(
-                                selected = day == yesterday,
-                                shapes = FilterChipDefaults.shapes(),
-                                colors = FilterChipDefaults.filterChipColors(),
-                                onClick = { day = yesterday },
-                                label = { Text(stringResource(R.string.quick_add_yesterday)) }
-                            )
-                            val other = day?.takeIf { it != yesterday }
-                            FilterChip(
-                                selected = other != null,
-                                shapes = FilterChipDefaults.shapes(),
-                                colors = FilterChipDefaults.filterChipColors(),
-                                onClick = { showDate = true },
-                                label = { Text(other?.format(AppDates.dateFormatter()) ?: stringResource(R.string.quick_add_other_date)) }
-                            )
-                        }
-                    }
-                }
+            ChoiceRow(Icons.Rounded.CalendarToday, stringResource(R.string.add_field_date)) {
+                val yesterday = LocalDate.now().minusDays(1)
+                FilterChip(
+                    selected = day == null,
+                    shapes = FilterChipDefaults.shapes(),
+                    colors = FilterChipDefaults.filterChipColors(),
+                    onClick = { day = null },
+                    label = { Text(stringResource(R.string.quick_add_today)) }
+                )
+                FilterChip(
+                    selected = day == yesterday,
+                    shapes = FilterChipDefaults.shapes(),
+                    colors = FilterChipDefaults.filterChipColors(),
+                    onClick = { day = yesterday },
+                    label = { Text(stringResource(R.string.quick_add_yesterday)) }
+                )
+                val other = day?.takeIf { it != yesterday }
+                FilterChip(
+                    selected = other != null,
+                    shapes = FilterChipDefaults.shapes(),
+                    colors = FilterChipDefaults.filterChipColors(),
+                    onClick = { showDate = true },
+                    label = { Text(other?.format(AppDates.dateFormatter()) ?: stringResource(R.string.quick_add_other_date)) }
+                )
             }
             error?.let {
                 Text(
@@ -666,3 +631,16 @@ private fun QuickAddForm(
 private const val LANGUAGES_WAIT_MS = 3_000L
 
 private const val FORM_PANE = "form"
+
+/** A leading icon naming the choice (for TalkBack too), then its chips in one scrolling row. */
+@Composable
+private fun ChoiceRow(icon: ImageVector, description: String, chips: @Composable RowScope.() -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Icon(icon, contentDescription = description, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            content = chips
+        )
+    }
+}

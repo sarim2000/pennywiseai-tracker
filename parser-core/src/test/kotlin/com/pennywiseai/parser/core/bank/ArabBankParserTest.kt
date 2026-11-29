@@ -43,7 +43,24 @@ class ArabBankParserTest {
                     merchant = "PORKBUN COM",
                     accountLast4 = "2020",
                     balance = BigDecimal("5432.10"),
-                    isFromCard = true
+                    isFromCard = true,
+                    accountCurrency = "EGP"
+                )
+            ),
+            ParserTestCase(
+                name = "Egyptian card spend in JOD keeps the card in EGP",
+                message = "A Trx using Card XXXX2020 from EXAMPLE SHOP for JOD 2.750 " +
+                    "on 20-Jun-2026 at 14:21 GMT+3. Available balance is EGP 5432.10.",
+                sender = "ArabBank",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("2.750"),
+                    currency = "JOD",
+                    type = TransactionType.EXPENSE,
+                    merchant = "EXAMPLE SHOP",
+                    accountLast4 = "2020",
+                    balance = BigDecimal("5432.10"),
+                    isFromCard = true,
+                    accountCurrency = "EGP"
                 )
             ),
             ParserTestCase(
@@ -70,7 +87,8 @@ class ArabBankParserTest {
                     merchant = "ADANI CORNER",
                     accountLast4 = "9915",
                     balance = BigDecimal("1649.832"),
-                    isFromCard = true
+                    isFromCard = true,
+                    expectNullAccountCurrency = true
                 )
             ),
             ParserTestCase(
@@ -85,7 +103,8 @@ class ArabBankParserTest {
                     merchant = "John Smith",
                     accountLast4 = "6500",
                     balance = BigDecimal("37.920"),
-                    isFromCard = false
+                    isFromCard = false,
+                    expectNullAccountCurrency = true
                 )
             ),
             ParserTestCase(
@@ -144,6 +163,7 @@ class ArabBankParserTest {
         accountLast4 = "3456",
         balance = BigDecimal("842.375"),
         isFromCard = false,
+        expectNullAccountCurrency = true,
         // "purchase transaction on account" once saved "on" as the reference.
         expectNullReference = true
     )

@@ -16,6 +16,7 @@
     <string name="home_section_loans">เงินกู้</string>
     <string name="home_section_groups">กลุ่ม</string>
     <string name="home_section_accounts">บัญชีธนาคาร</string>
+    <!-- Last row of Home's accounts: the credit cards' unused limit, totalled per currency -->
     <string name="home_section_activity">กิจกรรม</string>
     <!-- Empty state -->
     <string name="home_empty_headline">ยังไม่มีรายการธุรกรรม</string>
@@ -81,7 +82,7 @@
     <string name="type_filter_all">ทั้งหมด</string>
     <string name="type_filter_income">รายได้</string>
     <string name="type_filter_expense">ค่าใช้จ่าย</string>
-    <string name="type_filter_credit">เครดิต</string>
+    <string name="type_filter_credit">ใช้จ่ายผ่านบัตร</string>
     <string name="type_filter_spending">รายจ่าย</string>
     <string name="type_filter_transfer">โอน</string>
     <string name="type_filter_investment">ลงทุน</string>
@@ -106,7 +107,6 @@
     <string name="sms_scan_failed">สแกนล้มเหลว กรุณาลองอีกครั้ง</string>
     <string name="sms_scan_cancelled">สแกนถูกยกเลิก</string>
     <string name="sms_scan_starting">เริ่มการสแกน...</string>
-    <string name="sms_scan_indicator">กำลังสแกน SMS: %1$d/%2$d</string>
     <!-- Short elapsed/remaining durations -->
     <string name="duration_hours_minutes">%1$d ชม. %2$d น.</string>
     <string name="duration_minutes_seconds">%1$d น. %2$d วิ</string>
@@ -190,11 +190,11 @@
     <!-- Cash flow card -->
     <string name="cash_flow_title">เงินที่เคลื่อนไหว</string>
     <string name="cash_flow_subtitle">รายการที่ไม่นับในกระแสเงินสดสุทธิของเดือนนี้</string>
-    <string name="cash_flow_credit">เครดิต</string>
+    <string name="cash_flow_credit">ใช้จ่ายผ่านบัตร</string>
     <string name="cash_flow_invested">ลงทุน</string>
     <string name="cash_flow_transferred">โอน</string>
     <!-- Transaction row -->
-    <string name="txn_item_tag_credit">เครดิต</string>
+    <string name="txn_item_tag_credit">บัตร</string>
     <string name="txn_item_tag_transfer">โอน</string>
     <string name="txn_item_tag_investment">การลงทุน</string>
     <string name="txn_item_tag_recurring">เกิดซ้ำ</string>

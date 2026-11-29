@@ -20,6 +20,12 @@ class HDFCBankParserTest {
         val testCases = listOf(
             // Bill Alert - should NOT parse as transaction
             ParserTestCase(
+                name = "SmartEMI offer naming a past spend - Should Not Parse",
+                message = "More spends, smaller payments. Convert Rs.3619 spent on your HDFC Bank Credit Card ending xx0000 to SmartEMI: https://example.com/a T&C",
+                sender = "AX-HDFCBN-P",
+                shouldParse = false
+            ),
+            ParserTestCase(
                 name = "Bill Alert Notification - Should Not Parse",
                 message = """New Bill Alert:
 Your XUBA00000TST1A Bill 1234567890 of Rs.1500.00 is due on 15-Jan-2026. To pay, login to HDFC Bank Net/Mobile Banking>BillPay
@@ -189,6 +195,18 @@ T&C. Ignore if paid""",
                     currency = "INR",
                     type = com.pennywiseai.parser.core.TransactionType.CREDIT,
                     merchant = "credpay.redbus",
+                    accountLast4 = "0000"
+                )
+            ),
+            ParserTestCase(
+                name = "Pixel Play Credit Card UPI - numeric VPA keeps merchant",
+                message = "A transaction of Rs. 2,222 was made using your HDFC Bank Pixel Play Credit Card at 0000000000@axis via UPI 000000000000 on 16/11/26 at 21:37. Not you? Block your Card: https://example.invalid/b or SMS BLOCKPCC 0000 to 1800000000",
+                sender = "JM-HDFC-BK",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("2222"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.CREDIT,
+                    merchant = "0000000000",
                     accountLast4 = "0000"
                 )
             ),

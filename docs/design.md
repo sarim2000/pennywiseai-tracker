@@ -48,7 +48,6 @@ Prefer these — they name the *role*, so the rhythm can be retuned in one place
 | `headerToContent` | 8dp | Section header → the content it labels |
 | `listGap` | 8dp | Between sibling rows in a plain list |
 | `groupedListGap` | 2dp | Between rows of a connected/grouped block |
-| `nestedContent` | 12dp | Content nested inside an already-padded card |
 | `scrollBottomPadding` | 24dp | Bottom breathing room in a scrolling list |
 
 ### The rhythm that matters
@@ -116,7 +115,9 @@ tracks), `legendDot` (10dp), `calendarDot` (6dp), `fab` (56dp), `fabBottomInset`
 The Floating nav style is a pill of four icon-only tabs — Home · Transactions · Plan ·
 Insights (`floatingNavHeight` 64dp, `floatingNavBottomGap` 12dp above the
 system bar) with a sliding selected indicator (`floatingNavIndicatorWidth` ×
-`floatingNavIndicatorHeight`, a `primary` tint at `Alpha.selectedIndicator`); a
+`floatingNavIndicatorHeight`, solid `primary` under an `onPrimary` icon, so the
+open tab shows at 3:1 or more without relying on a faint tint; each icon's tint
+follows how much of the sliding pill is under it, not the selection); a
 long-press names the tab. Ask sits beside the pill as a 64dp `primaryContainer`
 squircle (`dockedActionCornerRadius` 20dp) holding the owl drawn in full
 (`chatDockMascot` 52dp); it rounds into a circle while Ask is open. A tab's one
@@ -284,7 +285,7 @@ the jobs the plain roles don't cover:
   so a long amount shrinks to fit instead of wrapping mid-number or clipping
   into a smaller, wrong-looking figure.
 - **Rows:** `rowTitle`, `rowSubtitle`, `metadata`.
-- **Structure:** `sectionHeader`, `fieldLabel`.
+- **Structure:** `sectionHeader`.
 - **Charts:** `chartLabel` — one style for every axis tick, value label and
   legend, since Canvas text takes a `TextStyle` rather than a Material role and
   each chart used to declare its own literal.
@@ -302,7 +303,7 @@ Reference `MaterialTheme.shapes.*` rather than re-typing
 `small`; pill shapes use `CircleShape`.
 
 Expressive accents use `MaterialShapes` (opt-in `ExperimentalMaterial3ExpressiveApi`):
-merchant avatars (`BrandIcon`, `LetterAvatar`) and the empty-state badge are
+merchant avatars (`BrandIcon`) and the empty-state badge are
 `MaterialShapes.Cookie9Sided.toShape()`. Keep these to identity/hero glyphs —
 not containers or buttons. Home's shortcut row is the one deliberate exception:
 each shortcut keeps its own shape as its glyph, the label under it says what it
@@ -438,7 +439,7 @@ it by `Dimensions.Component.bottomBarHeight`.
   a bounce past 100% reads as wrong. `tween` stays only inside
   `infiniteRepeatable` loops or where a duration is load-bearing.
 - **Motion language.** Generic transitions live in
-  `ui/animations/PennyWiseMotion.kt` (`pwEnter`/`pwExit`, `pwFadeIn`/`pwFadeOut`,
+  `ui/animations/PennyWiseMotion.kt` (`pwEnter`, `pwFadeIn`/`pwFadeOut`,
   `pwExpand`/`pwCollapse`, `pwPush`/`pwPop`, `StaggeredEntrance`,
   `rememberEntranceDone`, `staggerDelayMs`, `rememberAnimationsEnabled`);
   use them before hand-building a fade/slide/expand. No default-spec
@@ -450,10 +451,15 @@ it by `Dimensions.Component.bottomBarHeight`.
      never passes through a value it doesn't have. An amount's own drift and
      size settle, and a programmatic scroll to a scroll boundary, are effects
      too: an overshooting spring would jiggle the figure or hit the clamp.
-     Status colour that follows a counting value (the budget pill and bar
-     turning tertiary at 70%, error at 90%) reads the value on screen, not the
-     target, and crossfades on `fastEffectsSpec`; text on it uses the matching
-     `on*` role.
+     A meter's status colour (a budget bar turning warning at 70%, error at
+     90%) comes from the target value, not the bar on screen, so the bar agrees
+     with the status text beside it for the whole ease; text on it uses the
+     matching `on*` role.
+     Data meters (`WavyMeter`, the big `GoalRing`) fill from empty once, the
+     first time they show loaded data (`animateMeterFraction`, saveable; dense
+     list rows start settled, Plan's budget cards opt in), then ease to new
+     values. A meter hidden with amounts goes in `HideableMeter`, so revealing
+     them doesn't replay the fill.
   2. **One beat per change** — no staggering digits or sibling figures.
   3. **Short travel.** Slides are a fraction of the screen (a few dp for
      content, a quarter of the bar for chrome, a quarter of the screen for a
@@ -584,6 +590,22 @@ it by `Dimensions.Component.bottomBarHeight`.
 - The app module opts into `ExperimentalMaterial3ExpressiveApi` globally
   (`app/build.gradle.kts`), so no per-file `@OptIn` is needed.
 
+### Home-screen widgets (Glance)
+
+Glance has no Material components, shapes or custom fonts, so widgets echo the
+Expressive look with what RemoteViews can draw (shared parts in `widget/WidgetUi.kt`):
+
+- **Shapes.** The + is a squircle (corner = a third of its side, like the
+  docked +); category avatars stay circles, as in the app's list; goal rings
+  (bitmaps) leave a round-capped gap between the saved arc and the track.
+- **One hero figure per widget**, sized to the space: the layout hands spare
+  height to it (weighted spacers, rows that grow, a ring sized to the cell)
+  rather than leaving a gap under a small block. Titles are `titleMedium` bold;
+  meters are thick and round-ended (`WidgetDefaults.barHeight*`).
+- **One UI scales widgets.** It lays a widget out at a larger virtual size (a
+  4×2 is ~500×267dp, `hsResizeRatio` ≈ 0.71) and scales it down, so the size
+  buckets above 240dp tall are real there; check proportions, not dp, on a Samsung.
+
 ---
 
 ## Colour
@@ -619,9 +641,43 @@ because the same role also renders small labels.
   must carry one, pass it through `readableOn()` against what it sits on.
 - **On a coloured fill**, use the fill's own `on*` role, plus a sign, label or
   icon. Semantic colours on `primaryContainer` & co. are not guaranteed.
+  A whole card of content (Home's hero) wraps itself in
+  `onColoredFill(fill, ink)`: text roles become the ink, `primary` is nudged
+  until it reads there (a Mihon palette can make `primary` the fill itself),
+  `outline` becomes a 3:1 mark. A semantic colour that must keep its hue there
+  goes through `readableToneOn(fill, listOf(expense_light, expense_dark), …)`,
+  with `GRAPHIC_CONTRAST` for a chart line: it stays as it is where it reads,
+  else the most colourful of its light and dark bases that does wins (a pink
+  nudged dark onto a pale card goes brown; light theme's red still reads).
+- **Where a colour already meets its floor, don't move it.** `readableOn`
+  returns it unchanged then; build on that rather than on a fixed new colour.
+- **Pressed and focused.** Material's state layer is the content colour at
+  10% (`STATE_LAYER_ALPHA`) over the whole component, text included, so it
+  pulls text and fill together. Text on a clickable card is checked under it
+  (`readableOn(…, layers = listOf(ink.stateLayer()))`). On a mid-tone fill no
+  ink survives it, so the fill makes the room: `clickableFillFor(ink)` nudges
+  the card's colour a touch, hue kept.
+- **Hue is kept.** `readableOn` moves a colour's Oklab lightness and keeps as
+  much chroma as sRGB allows there, so red on a teal card becomes pink, not
+  grey. Text on a mid-tone card still ends near white or black, so a colour
+  that carries meaning there also gets a mark (the hero's trend arrow), which
+  only needs 3:1 and keeps more hue.
+- **A surface wash on a coloured card** (the hero's currency chip at 65% surface) takes
+  the surface's tone, so it takes the surface's ink, not the card's:
+  `onSurfaceWash(fill, cardInk)`. White ink on a teal card is white on pale
+  teal there.
 - **A custom fill** (a semantic or category colour as a background) has no
   `on*` role, so pass `fill.bestInk()` explicitly. `contentColorFor()` can't
   infer one, and black-or-white always clears 4.58:1.
+- **A colour on a wash of itself** (a category glyph or a chip label on its
+  own 12–20% tint) goes through `inkOnWash(color, alpha)`; pass
+  `GRAPHIC_CONTRAST` for an icon. `CategoryIcon(washAlpha = …)` does this for
+  you, and a bare `CategoryIcon` already reaches 3:1 on any surface.
+- **Meters** (`WavyMeter`, `GoalRing`, `readableProgressColors`) keep their
+  colour and move the track until the colour reads on it at 3:1: a user-picked
+  budget, category or goal colour (preset yellow) stays as picked. Only a theme
+  colour lost on its own card (`keepColor = false`; Tako dark's primary on the
+  hero) is nudged.
 - **Alpha**: check the composited colour, not the base. Never dim
   `onSurfaceVariant` (see Alpha).
 - Hand-built schemes (default, Rosé Pine) go through `withReadableInk()`. It
@@ -637,11 +693,14 @@ because the same role also renders small labels.
 
 ### Guard tests
 
-`SchemeContrastTest` (and `PaletteContrastTest` for the fixed palettes) assert
+`SchemeContrastTest` (and `PaletteContrastTest` for the fixed palettes;
+`ColoredFillContrastTest` for the hero card and its wash; `MeterContrastTest`
+and `ChartMarksTest` in the app for meters and Insights charts) assert
 the floors above for every theme and accent in light, dark and AMOLED: each
 `on*`/fill pair (including inverse), and every text and semantic ink on every
-neutral surface. A new palette or accent that fails can't merge. Dynamic
-(wallpaper) colour can't be unit-tested, so check it on a device.
+neutral surface; the hero also under its press layers. A new palette or
+accent that fails can't merge. Dynamic (wallpaper) colour can't be
+unit-tested, so check it on a device.
 
 ### What colour means
 

@@ -21,8 +21,10 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.events.MascotMoment
 import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.ledger.BalanceDiscrepancy
+import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
 import com.pennywiseai.tracker.data.mapper.withTransferAccount
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
+import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.receipt.ReceiptFiles
 import com.pennywiseai.tracker.data.receipt.ReceiptManager
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
@@ -82,6 +84,7 @@ class TransactionDetailViewModel @Inject constructor(
     private val ruleRepository: com.pennywiseai.tracker.domain.repository.RuleRepository,
     private val detectBalanceDiscrepancy: com.pennywiseai.tracker.domain.usecase.DetectBalanceDiscrepancyUseCase,
     private val goalRepository: com.pennywiseai.tracker.data.repository.GoalRepository,
+    private val ignoredAccountsStore: IgnoredAccountsStore,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val mascotMoments: MascotMoments,
 ) : ViewModel() {
@@ -387,11 +390,9 @@ class TransactionDetailViewModel @Inject constructor(
     )
 
     // Available accounts for linking (excluding hidden accounts)
-    private val sharedPrefs = context.getSharedPreferences("account_prefs", android.content.Context.MODE_PRIVATE)
-
     val availableAccounts = accountBalanceRepository.getAllLatestBalances()
         .map { balances ->
-            val hiddenAccounts = sharedPrefs.getStringSet("hidden_accounts", emptySet()) ?: emptySet()
+            val hiddenAccounts = ignoredAccountsStore.keys()
             balances
                 .filter { balance ->
                     val key = "${balance.bankName}_${balance.accountLast4}"
@@ -505,7 +506,7 @@ class TransactionDetailViewModel @Inject constructor(
                         ?.let { merchantMappingRepository.getCategoryForMerchant(it) }
                         ?.takeIf { mappingFits(categoryRepository.getCategoryByName(it)?.isIncome, type) }
                     ?: categoryRepository.getVisibleCategories().first().balanceAdjustmentDefaultCategory(type)
-                transactionRepository.insertTransaction(balanceAdjustment(tx, d, name, category))
+                transactionRepository.insertTransaction(balanceAdjustment(tx, d, name, category), joinTrip = false)
                 _balanceDiscrepancy.value = detectBalanceDiscrepancy.execute(tx)
                 if (_balanceDiscrepancy.value == null) {
                     com.pennywiseai.tracker.receiver.SmsBroadcastReceiver.cancelBalanceDiscrepancyNotification(context, tx)
@@ -1021,11 +1022,20 @@ class TransactionDetailViewModel @Inject constructor(
     }
 
     /**
-     * Checks if the amount field should be editable.
-     * Amount is locked when splits exist.
+     * The live partner leg of [before], when [after] changed only its amount to one the partner
+     * should follow: both rows are still transfers of the same pair, and both legs held the same
+     * amount in the same currency before the edit. A partner whose amount other rows must add up
+     * to (category splits, split-bill shares, a loan link: what the edit screen enforces for the
+     * opened row) stays as it is.
      */
-    fun isAmountEditable(): Boolean {
-        return !_showSplitEditor.value || _splits.value.isEmpty()
+    private suspend fun pairPartnerBefore(before: TransactionEntity, after: TransactionEntity): TransactionEntity? {
+        if (!before.isPairedTransferLeg || !after.isPairedTransferLeg || after.transferPairId != before.transferPairId) return null
+        if (before.amount.compareTo(after.amount) == 0 || before.currency != after.currency) return null
+        val partner = transactionRepository.getPairPartner(before) ?: return null
+        val same = partner.isPairedTransferLeg && partner.currency == before.currency &&
+            partner.amount.compareTo(before.amount) == 0
+        val bound = partner.lentSharesTotal != null || partner.loanId != null || transactionRepository.hasSplits(partner.id)
+        return partner.takeIf { same && !bound }
     }
 
     fun saveChanges() {
@@ -1159,11 +1169,19 @@ class TransactionDetailViewModel @Inject constructor(
                         // A row deleted meanwhile already gave its effect back to the account:
                         // the edit is kept on it for a restore, and moves no balance.
                         val live = freshRow?.isDeleted != true
-                        if (live) accountBalanceRepository.pinManualOpenings(before, normalizedTransaction)
+                        // A paired leg's amount edit carries to its partner when the two matched (#1531).
+                        // Read here, inside the transaction, so a partner changed meanwhile is judged as stored.
+                        val partnerBefore = if (live && before != null) pairPartnerBefore(before, normalizedTransaction) else null
+                        val partnerAfter = partnerBefore?.copy(amount = normalizedTransaction.amount)
+                        if (live) accountBalanceRepository.pinManualOpenings(before, normalizedTransaction, partnerBefore, partnerAfter)
                         transactionRepository.updateTransaction(normalizedTransaction)
+                        partnerAfter?.let { transactionRepository.updateTransaction(it) }
                         // Reflect the edit on account balances (#636): SMS-account shifts and
                         // manual-account recomputes, owned by the repository.
                         if (live) accountBalanceRepository.reflectTransactionEdit(before, normalizedTransaction)
+                        if (partnerBefore != null && partnerAfter != null) {
+                            accountBalanceRepository.reflectTransactionEdit(partnerBefore, partnerAfter)
+                        }
                     }
                 }
 

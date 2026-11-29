@@ -6,6 +6,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.ledger.breakdownByCurrency
 import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.data.repository.TransactionRepository.MonthlyBreakdown
+import com.pennywiseai.tracker.domain.spending.CardTotals
 import com.pennywiseai.tracker.ui.components.cards.isUnsortedCategory
 import com.pennywiseai.tracker.ui.components.cards.needsCategory
 import kotlinx.coroutines.test.runTest
@@ -38,7 +39,6 @@ class HomeFiguresTest {
             currency = "INR",
         )
         assertEquals(0, BigDecimal("500").compareTo(t.balance))
-        assertEquals(0, BigDecimal("900").compareTo(t.availableCredit))
         assertTrue(t.hasOtherCurrencies)
     }
 
@@ -141,6 +141,16 @@ class HomeFiguresTest {
         assertTrue(isUnsortedCategory(others.category))
         assertFalse(isUnsortedCategory("Food"))
         assertTrue(others.needsCategory())
+    }
+
+    @Test fun `a split row in Others no longer needs a category, an unsplit one does (#1542)`() {
+        val others = tx("10", TransactionType.EXPENSE, category = "Others")
+        val real = tx("10", TransactionType.EXPENSE, category = "Food")
+        assertFalse(others.needsCategory(splitCount = 2))
+        assertTrue(others.needsCategory(splitCount = 0))
+        // A real own category is never unsorted, split or not: the row keeps showing it.
+        assertFalse(real.needsCategory(splitCount = 2))
+        assertFalse(real.needsCategory())
     }
 
     @Test fun `a row that counts for nothing isn't styled as needing a category`() {
@@ -291,7 +301,29 @@ class HomeFiguresTest {
 
     @Test fun `native mode returns the accounts untouched`() = runTest {
         val accounts = listOf(account("10", "USD"))
-        assertSame(accounts, convertAccounts(accounts, "INR", isUnifiedMode = false, rateOf = usdRate))
+        assertEquals(accounts, convertAccounts(accounts, "INR", isUnifiedMode = false, rateOf = usdRate))
+    }
+
+    // An SMS-tracked UAE card stored with the INR default, next to a real INR card.
+    private val aedStoredAsInr = account("100", "INR", limit = "1000", card = true).copy(bankName = "Liv Bank")
+    private val realInr = account("100", "INR", limit = "1000", card = true)
+    private val aedRate: suspend (String, String) -> BigDecimal? = { from, to ->
+        if (from == "AED" && to == "INR") BigDecimal("22") else null
+    }
+
+    @Test fun `native mode totals a mis-stored foreign card under its real currency`() = runTest {
+        val cards = convertAccounts(listOf(aedStoredAsInr, realInr), "INR", isUnifiedMode = false, rateOf = aedRate)
+        val totals = CardTotals.unusedLimit(cards)
+        assertEquals(setOf("AED", "INR"), totals.keys)
+        assertAmount("900", totals.getValue("AED").amount)
+        assertAmount("900", totals.getValue("INR").amount)
+    }
+
+    @Test fun `unified mode converts a mis-stored foreign card from its real currency`() = runTest {
+        val converted = convertAccounts(listOf(aedStoredAsInr), "INR", isUnifiedMode = true, rateOf = aedRate).single()
+        assertEquals("INR", converted.currency)
+        assertAmount("2200", converted.balance)
+        assertAmount("22000", converted.creditLimit!!)
     }
 
     @Test fun `same-currency account is not converted`() = runTest {
@@ -317,5 +349,13 @@ class HomeFiguresTest {
         val converted = convertAccounts(listOf(account("10", "USD")), "INR", isUnifiedMode = true, rateOf = usdRate).single()
         assertNull(converted.creditLimit)
         assertAmount("835", converted.balance)
+    }
+
+    @Test fun `native mode offers a mis-stored foreign account's currency and selecting it shows the account`() {
+        val accounts = withResolvedCurrency(listOf(aedStoredAsInr.copy(isCreditCard = false), realInr.copy(isCreditCard = false)))
+        assertEquals(setOf("AED", "INR"), accounts.map { it.currency }.toSet())
+        val aed = balanceTotals(accounts, emptyList(), "AED")
+        assertAmount("100", aed.balance)
+        assertTrue(aed.hasOtherCurrencies)
     }
 }

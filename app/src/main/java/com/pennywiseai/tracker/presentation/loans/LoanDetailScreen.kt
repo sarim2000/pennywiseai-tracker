@@ -35,6 +35,7 @@ import com.pennywiseai.tracker.domain.loan.LoanOverflow
 import com.pennywiseai.tracker.ui.components.AmountBarDialogHost
 import com.pennywiseai.tracker.ui.components.AmountBarHost
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
+import com.pennywiseai.tracker.ui.components.HideableMeter
 import com.pennywiseai.tracker.ui.components.LoanOverflowDialog
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.RoundedField
@@ -201,7 +202,7 @@ fun LoanDetailScreen(
                                     loan.personName.take(1).uppercase(),
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = directionColor
+                                    color = MaterialTheme.colorScheme.inkOnWash(directionColor, 0.15f)
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
@@ -245,7 +246,7 @@ fun LoanDetailScreen(
                             )
                         }
 
-                        if (loan.status == LoanStatus.ACTIVE && !AmountPrivacy.hidden) {
+                        if (loan.status == LoanStatus.ACTIVE) HideableMeter(hidden = AmountPrivacy.hidden) {
                             WavyMeter(
                                 fraction = progress,
                                 modifier = Modifier.heightIn(min = Dimensions.Component.progressBarHeight),
@@ -560,7 +561,7 @@ private fun RecordPaymentBottomSheet(
                         },
                         enabled = manualAmount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true,
                         shape = MaterialTheme.shapes.large,
-                        colors = ButtonDefaults.buttonColors(containerColor = loanColor)
+                        colors = ButtonDefaults.buttonColors(containerColor = loanColor, contentColor = loanColor.bestInk())
                     ) {
                         Text(stringResource(R.string.loan_detail_add))
                     }

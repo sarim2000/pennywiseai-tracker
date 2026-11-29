@@ -61,17 +61,17 @@ object Dimensions {
         const val divider = 0.12f
         const val surface = 0.65f
 
-        /** Secondary text sitting on a coloured container. */
-        const val subtitle = 0.75f
-
         /** Placeholder / skeleton content shown behind an empty state. */
         const val ghost = 0.12f
 
-        /** A primary tint marking the selected tab in the floating nav bar. */
-        const val selectedIndicator = 0.18f
-
         /** A category colour washed behind its own glyph (transaction rows, detail badge). */
         const val categoryTint = 0.14f
+
+        /**
+         * A meter's track moved off its token, as a wash of ink on the card: visible on the card,
+         * yet near enough to its tone to keep the meter's colour readable (MeterContrastTest).
+         */
+        const val meterTrack = 0.3f
     }
 
     // ── Icon sizes ────────────────────────────────────────────────────────
@@ -168,6 +168,9 @@ object Dimensions {
         /** The Pro "membership ring" edging Home's avatar. */
         val avatarRingWidth = 2.dp
 
+        /** Outline of an upcoming step dot in onboarding's progress row. */
+        val stepDotRingWidth = 1.5.dp
+
         /** Height of the floating nav pill, and the side of the action docked beside it. */
         val floatingNavHeight = 64.dp
 
@@ -202,9 +205,6 @@ object Dimensions {
 
         /** Minimum height of a single-line list row. */
         val listItemMinHeight = 56.dp
-
-        /** Minimum height of a two-line list row (M3 spec). */
-        val listItemMinHeightTwoLine = 72.dp
 
         val dividerThickness = 1.dp
 
@@ -243,7 +243,7 @@ object Dimensions {
         val goalRingSmall = 40.dp
         val goalRingSmallStroke = 4.dp
 
-        /** The big goal ring on the goal's own screen, and its stroke. */
+        /** The big goal ring on a roomy goal widget, and its stroke. */
         val goalRingLarge = 168.dp
         val goalRingLargeStroke = 12.dp
 
@@ -251,9 +251,6 @@ object Dimensions {
         val insightsChartHeight = 160.dp
         val insightsBarMaxWidth = 32.dp
         val insightsBarMinHeight = 12.dp
-
-        /** The gauge owl on the Plan tab's budget hero card. */
-        val planHeroMascot = 64.dp
 
         /** One column of a spreadsheet preview (statement import's column mapping, #13). */
         val tableCellWidth = 112.dp
@@ -284,12 +281,5 @@ object Dimensions {
         val chatHeroMascot = 112.dp
 
         val budgetPaceChartHeight = 120.dp
-    }
-
-    // ── Motion ────────────────────────────────────────────────────────────
-    object Animation {
-        const val short = 120
-        const val medium = 250
-        const val long = 400
     }
 }

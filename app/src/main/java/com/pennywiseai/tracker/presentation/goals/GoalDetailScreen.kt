@@ -76,6 +76,7 @@ import com.pennywiseai.tracker.data.repository.GoalDetail
 import com.pennywiseai.tracker.data.repository.GoalProgress
 import com.pennywiseai.tracker.data.repository.GoalStatus
 import com.pennywiseai.tracker.domain.goals.crossedMilestone
+import com.pennywiseai.tracker.domain.goals.toAmountIn
 import com.pennywiseai.tracker.presentation.paywall.UpgradeSheet
 import com.pennywiseai.tracker.ui.components.AmountBarHost
 import com.pennywiseai.tracker.ui.components.GoalRing
@@ -99,10 +100,11 @@ import com.pennywiseai.tracker.ui.theme.money
 import com.pennywiseai.tracker.ui.theme.success
 import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.CurrencyFormatter
+import com.pennywiseai.tracker.utils.toUtcDate
+import com.pennywiseai.tracker.utils.toUtcMillis
 import com.pennywiseai.tracker.widget.WidgetPinning
 import java.math.BigDecimal
 import java.time.LocalDate
-import java.time.ZoneOffset
 
 /** Which money sheet is open. */
 private sealed interface MoneySheetMode {
@@ -235,7 +237,7 @@ fun GoalDetailScreen(
             confirmButton = {
                 Button(
                     onClick = { showDelete = false; viewModel.delete() },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
                     shapes = ButtonDefaults.shapes(),
                 ) { Text(stringResource(R.string.goal_menu_delete)) }
             },
@@ -576,7 +578,7 @@ private fun MoneySheet(
     }
 
     if (showDatePicker) {
-        val pickerState = rememberDatePickerState(initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = date.toUtcMillis())
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {

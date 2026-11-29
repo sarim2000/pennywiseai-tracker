@@ -136,6 +136,16 @@ internal fun samePointCutoff(
 }
 
 /**
+ * Each account carrying its real currency: an SMS-tracked foreign account can still store the
+ * INR default. Home resolves once where balances enter, so nothing after it reads the stored value.
+ */
+internal fun withResolvedCurrency(accounts: List<AccountBalanceEntity>): List<AccountBalanceEntity> =
+    accounts.map { account ->
+        val currency = CurrencyFormatter.resolveAccountCurrency(account.sourceType, account.currency, account.bankName)
+        if (currency == account.currency) account else account.copy(currency = currency)
+    }
+
+/**
  * In unified mode, each account relabelled to [targetCurrency] at [rateOf]'s rate.
  * An account with no rate keeps its own currency. Native mode only resolves each
  * account's currency (see below), it converts nothing.
@@ -146,12 +156,8 @@ internal suspend fun convertAccounts(
     isUnifiedMode: Boolean,
     rateOf: suspend (from: String, to: String) -> BigDecimal?
 ): List<AccountBalanceEntity> {
-    // Resolve first, in either mode: an SMS-tracked foreign account can still store the INR
-    // default, and must convert from (and total under) its real currency.
-    val resolved = entities.map { account ->
-        val currency = CurrencyFormatter.resolveAccountCurrency(account.sourceType, account.currency, account.bankName)
-        if (currency == account.currency) account else account.copy(currency = currency)
-    }
+    // Idempotent: Home already resolves where balances enter; this keeps direct callers safe.
+    val resolved = withResolvedCurrency(entities)
     if (!isUnifiedMode) return resolved
     return resolved.map { account ->
         if (account.currency == targetCurrency) {

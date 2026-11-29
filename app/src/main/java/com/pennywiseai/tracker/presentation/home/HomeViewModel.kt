@@ -666,7 +666,7 @@ class HomeViewModel @Inject constructor(
             // Load account balances — combined with unified mode preferences so that
             // individual account entities are pre-converted when unified mode is on.
             combine(
-                accountBalanceRepository.getAllLatestBalances(),
+                accountBalanceRepository.getAllLatestBalances().map(::withResolvedCurrency),
                 userPreferencesRepository.unifiedCurrencyMode,
                 userPreferencesRepository.displayCurrency,
                 // Re-run conversion whenever exchange rates change, so a balance that

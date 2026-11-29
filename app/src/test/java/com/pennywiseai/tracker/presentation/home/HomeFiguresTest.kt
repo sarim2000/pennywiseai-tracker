@@ -340,4 +340,12 @@ class HomeFiguresTest {
         assertNull(converted.creditLimit)
         assertAmount("835", converted.balance)
     }
+
+    @Test fun `native mode offers a mis-stored foreign account's currency and selecting it shows the account`() {
+        val accounts = withResolvedCurrency(listOf(aedStoredAsInr.copy(isCreditCard = false), realInr.copy(isCreditCard = false)))
+        assertEquals(setOf("AED", "INR"), accounts.map { it.currency }.toSet())
+        val aed = balanceTotals(accounts, emptyList(), "AED")
+        assertAmount("100", aed.balance)
+        assertTrue(aed.hasOtherCurrencies)
+    }
 }

@@ -204,6 +204,11 @@ class NotificationActionReceiverTest {
             transactionDao,
             TestDb()
         ) {
+            override suspend fun deleteWithBalanceShift(transaction: TransactionEntity, write: suspend () -> Unit) {
+                write()
+                applyDeleteBalanceShift(transaction)
+            }
+
             override suspend fun applyDeleteBalanceShift(transaction: TransactionEntity) {
                 val bank = transaction.bankName ?: return
                 val acct = transaction.accountNumber ?: return

@@ -133,6 +133,11 @@ class RestoreTransactionUseCaseTest {
             txDao,
             TestDb()
         ) {
+            override suspend fun restoreWithBalanceShift(transaction: TransactionEntity, write: suspend () -> Unit) {
+                write()
+                applyRestoreBalanceShift(transaction)
+            }
+
             override suspend fun applyRestoreBalanceShift(transaction: TransactionEntity) {
                 balanceShiftTransactions.add(transaction)
             }

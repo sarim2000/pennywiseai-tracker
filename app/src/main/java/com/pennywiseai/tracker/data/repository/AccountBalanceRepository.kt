@@ -622,6 +622,34 @@ open class AccountBalanceRepository @Inject constructor(
     }
 
     /**
+     * Runs [write] (the soft/hard delete of [transaction]) between pinning the
+     * manual openings and shifting balances, in one transaction. Pinned after the
+     * write, an opening absorbs the delete and the balance never moves (#1530).
+     */
+    open suspend fun deleteWithBalanceShift(
+        transaction: TransactionEntity,
+        bypassDemo: Boolean = false,
+        write: suspend () -> Unit
+    ) {
+        database.withTransaction {
+            if (transaction.duplicateOfId == null && (bypassDemo || demoModeManager?.isDemoActive != true)) {
+                pinManualOpenings(transaction)
+            }
+            write()
+            applyDeleteBalanceShift(transaction, bypassDemo = bypassDemo)
+        }
+    }
+
+    /** Restore twin of [deleteWithBalanceShift]: pin before the row reappears in the sums. */
+    open suspend fun restoreWithBalanceShift(transaction: TransactionEntity, write: suspend () -> Unit) {
+        database.withTransaction {
+            pinManualOpenings(transaction)
+            write()
+            applyRestoreBalanceShift(transaction)
+        }
+    }
+
+    /**
      * Adjusts running account balances when [transaction] is deleted
      * across manual, credit-card, SMS-tracked, and transfer accounts.
      */
@@ -918,6 +946,27 @@ open class AccountBalanceRepository @Inject constructor(
      */
     suspend fun deleteTransactionDerivedBalances(): Int =
         accountBalanceDao.deleteTransactionDerivedBalances()
+
+    /**
+     * Before a delete/restore/edit is written: pin the OPENING anchor of every manual account
+     * (own account and both transfer legs) of each version, from the PRE-update
+     * snapshot. Pinned after the update, an opening would absorb the edit and the
+     * balance would never move (#913, #1530). No-op for SMS accounts.
+     */
+    suspend fun pinManualOpenings(vararg transactions: TransactionEntity?) {
+        for (t in transactions.filterNotNull()) {
+            for ((bank, acct) in listOf(
+                t.bankName to t.accountNumber,
+                t.fromBankName to t.fromAccount,
+                t.toBankName to t.toAccount
+            )) {
+                if (acct == null) continue
+                // A leg with no recorded bank resolves by last-4, as shiftTransferLeg does.
+                val resolved = bank ?: accountBalanceDao.getLatestBalanceByLast4(acct)?.bankName
+                if (resolved != null) ensureManualOpening(resolved, acct)
+            }
+        }
+    }
 
     /**
      * Ensures a manual account has an OPENING anchor, deriving it once so the

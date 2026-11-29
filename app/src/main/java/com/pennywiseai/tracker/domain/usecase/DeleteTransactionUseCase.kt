@@ -1,8 +1,8 @@
 package com.pennywiseai.tracker.domain.usecase
 
-import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.FreezePeriodRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
@@ -37,9 +37,8 @@ open class DeleteTransactionUseCase @Inject constructor(
             val current = transactionRepository.getTransactionById(transaction.id, bypassDemo = bypassDemo) ?: transaction
             if (!hardDelete && current.isDeleted) return@runInTransaction
             if (isFrozen(current, bypassDemo)) return@runInTransaction
-            transactionRepository.deleteTransaction(current, hardDelete = hardDelete, bypassDemo = bypassDemo)
-            if (current.duplicateOfId == null) {
-                accountBalanceRepository.applyDeleteBalanceShift(current, bypassDemo = bypassDemo)
+            accountBalanceRepository.deleteWithBalanceShift(current, bypassDemo = bypassDemo) {
+                transactionRepository.deleteTransaction(current, hardDelete = hardDelete, bypassDemo = bypassDemo)
             }
         }
     }
@@ -52,9 +51,8 @@ open class DeleteTransactionUseCase @Inject constructor(
             val current = transactionRepository.getTransactionById(winner.id, bypassDemo = bypassDemo) ?: winner
             if (isFrozen(current, bypassDemo)) return@runInTransaction
             if (!current.isDeleted) {
-                transactionRepository.deleteTransaction(current, hardDelete = false, bypassDemo = bypassDemo)
-                if (current.duplicateOfId == null) {
-                    accountBalanceRepository.applyDeleteBalanceShift(current, bypassDemo = bypassDemo)
+                accountBalanceRepository.deleteWithBalanceShift(current, bypassDemo = bypassDemo) {
+                    transactionRepository.deleteTransaction(current, hardDelete = false, bypassDemo = bypassDemo)
                 }
             }
             transactionRepository.softDeleteDuplicatesForWinner(current.id)
@@ -84,10 +82,12 @@ open class DeleteTransactionUseCase @Inject constructor(
                         bypassDemo = bypassDemo
                     )
                 }
-            } else if (current.duplicateOfId == null) {
-                accountBalanceRepository.applyDeleteBalanceShift(current, bypassDemo = bypassDemo)
+                transactionRepository.deleteTransaction(current, hardDelete = false, bypassDemo = bypassDemo)
+            } else {
+                accountBalanceRepository.deleteWithBalanceShift(current, bypassDemo = bypassDemo) {
+                    transactionRepository.deleteTransaction(current, hardDelete = false, bypassDemo = bypassDemo)
+                }
             }
-            transactionRepository.deleteTransaction(current, hardDelete = false, bypassDemo = bypassDemo)
         }
     }
 
@@ -100,8 +100,9 @@ open class DeleteTransactionUseCase @Inject constructor(
             val transaction = transactionRepository.getTransactionById(transactionId, bypassDemo = bypassDemo) ?: return@runInTransaction false
             if (!hardDelete && transaction.isDeleted) return@runInTransaction false
             if (isFrozen(transaction, bypassDemo)) return@runInTransaction false
-            transactionRepository.deleteTransaction(transaction, hardDelete = hardDelete, bypassDemo = bypassDemo)
-            accountBalanceRepository.applyDeleteBalanceShift(transaction, bypassDemo = bypassDemo)
+            accountBalanceRepository.deleteWithBalanceShift(transaction, bypassDemo = bypassDemo) {
+                transactionRepository.deleteTransaction(transaction, hardDelete = hardDelete, bypassDemo = bypassDemo)
+            }
             true
         }
     }
@@ -117,8 +118,9 @@ open class DeleteTransactionUseCase @Inject constructor(
                 val current = transactionRepository.getTransactionById(transaction.id, bypassDemo = bypassDemo) ?: transaction
                 if (!hardDelete && current.isDeleted) return@forEach
                 if (isFrozen(current, bypassDemo)) return@forEach
-                transactionRepository.deleteTransaction(current, hardDelete = hardDelete, bypassDemo = bypassDemo)
-                accountBalanceRepository.applyDeleteBalanceShift(current, bypassDemo = bypassDemo)
+                accountBalanceRepository.deleteWithBalanceShift(current, bypassDemo = bypassDemo) {
+                    transactionRepository.deleteTransaction(current, hardDelete = hardDelete, bypassDemo = bypassDemo)
+                }
             }
         }
     }

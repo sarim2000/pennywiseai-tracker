@@ -16,6 +16,7 @@
     <string name="home_section_loans">Mikopo</string>
     <string name="home_section_groups">Makundi</string>
     <string name="home_section_accounts">Akaunti za Benki</string>
+    <!-- Last row of Home's accounts: the credit cards' unused limit, totalled per currency -->
     <string name="home_section_activity">Shughuli</string>
     <!-- Empty state -->
     <string name="home_empty_headline">Bado hakuna miamala</string>
@@ -83,7 +84,7 @@
     <string name="type_filter_all">Zote</string>
     <string name="type_filter_income">Mapato</string>
     <string name="type_filter_expense">Matumizi</string>
-    <string name="type_filter_credit">Mkopo</string>
+    <string name="type_filter_credit">Matumizi ya kadi</string>
     <string name="type_filter_spending">Matumizi</string>
     <string name="type_filter_transfer">Uhamisho</string>
     <string name="type_filter_investment">Uwekezaji</string>
@@ -110,7 +111,6 @@
     <string name="sms_scan_failed">Skani imeshindwa. Tafadhali jaribu tena.</string>
     <string name="sms_scan_cancelled">Skani imesitishwa</string>
     <string name="sms_scan_starting">Inaanza kuskani...</string>
-    <string name="sms_scan_indicator">Inaskani SMS: %1$d/%2$d</string>
     <!-- Short elapsed/remaining durations -->
     <string name="duration_hours_minutes">saa %1$d dk %2$d</string>
     <string name="duration_minutes_seconds">dk %1$d sek %2$d</string>
@@ -201,11 +201,11 @@
     <!-- Cash flow card -->
     <string name="cash_flow_title">Pesa zinazozunguka</string>
     <string name="cash_flow_subtitle">Njia zilizo nje ya mtiririko wako halisi wa pesa mwezi huu</string>
-    <string name="cash_flow_credit">Mkopo</string>
+    <string name="cash_flow_credit">Matumizi ya kadi</string>
     <string name="cash_flow_invested">Imewekezwa</string>
     <string name="cash_flow_transferred">Imehamishwa</string>
     <!-- Transaction row -->
-    <string name="txn_item_tag_credit">Mkopo</string>
+    <string name="txn_item_tag_credit">Kadi</string>
     <string name="txn_item_tag_transfer">Uhamisho</string>
     <string name="txn_item_tag_investment">Uwekezaji</string>
     <string name="txn_item_tag_recurring">Unajirudia</string>

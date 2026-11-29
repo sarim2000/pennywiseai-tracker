@@ -84,6 +84,18 @@ class TransactionDeduplicationTest {
     }
 
     @Test
+    fun `a second SMS for a paired transfer leg is the same payment, and never replaces the leg`() {
+        val leg = transaction(id = 1, balanceAfter = null)
+            .copy(transactionType = TransactionType.TRANSFER, transferPairId = "pair", toAccount = "2468", fromAccount = "1357")
+        val incoming = transaction(id = 2, dateTime = baseTime.plusMinutes(5))
+
+        assertTrue(TransactionDeduplication.isSameUpiTransaction(leg, incoming))
+        assertFalse(TransactionDeduplication.shouldReplaceWithIncoming(leg, incoming))
+        // The other direction of the same reference is the partner's own SMS, not a duplicate.
+        assertFalse(TransactionDeduplication.isSameUpiTransaction(leg, incoming.copy(transactionType = TransactionType.EXPENSE)))
+    }
+
+    @Test
     fun `cleanup does not transitively cluster unrelated transactions`() {
         // A (0m), B (12h), C (25h) -> B is within 24h of A, but C is NOT within 24h of A (earliest of cluster).
         // If clustering was transitive, A, B, C would form a single cluster and C would get deleted.

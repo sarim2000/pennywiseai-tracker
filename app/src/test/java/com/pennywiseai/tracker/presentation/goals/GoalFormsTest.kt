@@ -3,10 +3,13 @@ package com.pennywiseai.tracker.presentation.goals
 import com.pennywiseai.tracker.data.database.entity.GoalContributionEntity
 import com.pennywiseai.tracker.data.database.entity.GoalEntity
 import com.pennywiseai.tracker.data.repository.GoalRules
+import com.pennywiseai.tracker.domain.goals.GoalFieldError
+import com.pennywiseai.tracker.domain.goals.GoalForm
 import com.pennywiseai.tracker.domain.goals.GoalPill
 import com.pennywiseai.tracker.domain.goals.fraction
 import com.pennywiseai.tracker.domain.goals.pill
 import com.pennywiseai.tracker.domain.goals.ratioOf
+import com.pennywiseai.tracker.domain.goals.toAmountIn
 import com.pennywiseai.tracker.ui.components.ringPercent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -199,5 +202,10 @@ class GoalFormsTest {
         val manual = share("50", txn = "USD", rate = null, manual = "4150").getOrThrow()
         assertEquals(bd("4150"), manual.amount)
         assertEquals(bd("50"), manual.originalAmount)
+    }
+
+    @Test
+    fun `the default goal colour is the editor's sixth swatch`() {
+        assertEquals(com.pennywiseai.tracker.ui.components.PRESET_COLORS[5], com.pennywiseai.tracker.domain.goals.DEFAULT_GOAL_COLOR)
     }
 }

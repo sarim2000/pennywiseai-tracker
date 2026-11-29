@@ -19,23 +19,43 @@ object AmountInput {
      * [input] in the field's form, or null to turn the keystroke away: something
      * that isn't a digit, point or operator, two points in one number, an operator
      * first or straight after another, or a sum past [AmountExpression.MAX_LENGTH].
-     * A ',' is the point where [decimalComma], a grouping mark (dropped) otherwise.
+     *
+     * Each number is judged alone. Its decimal mark D is ',' where [decimalComma], else '.';
+     * the other of the two is the grouping mark G (Arabic '٫' is always D, '٬' always G).
+     * With no G, D is the point. With a G, the number is kept only if it is fully grouped
+     * (`1,234,567` or Indian `12,34,567`, then optionally D and digits) and the G's are
+     * dropped; anything else (`12,75`, `1,2`, `12,` in en) is refused, never read as a
+     * different amount. Where [decimalComma], a lone '.' (no ',') stays the point, so
+     * `12.5` works and `1.234` stays 1.234 (ambiguous, kept as before).
      */
     fun normalize(input: String, decimalComma: Boolean): String? {
+        val d = if (decimalComma) ',' else '.'
+        val g = if (decimalComma) '.' else ','
         val out = StringBuilder()
+        val operand = StringBuilder()
+        fun flush(): Boolean {
+            out.append(operand(operand.toString(), d, g) ?: return false)
+            operand.setLength(0)
+            return true
+        }
         for (c in input) {
+            val op = when (c) {
+                '+' -> '+'
+                '-', '−' -> '−'
+                '*', '×' -> '×'
+                '/', '÷' -> '÷'
+                else -> null
+            }
             when {
-                c == '٫' || (c == ',' && decimalComma) -> out.append('.')
-                c == ',' || c == '٬' -> Unit
-                Character.isDigit(c) -> out.append('0' + Character.digit(c, 10))
-                c == '.' -> out.append('.')
-                c == '+' -> out.append('+')
-                c == '-' || c == '−' -> out.append('−')
-                c == '*' || c == '×' -> out.append('×')
-                c == '/' || c == '÷' -> out.append('÷')
+                op != null -> { if (!flush()) return null; out.append(op) }
+                c == '٫' -> operand.append(d)
+                c == '٬' -> operand.append(g)
+                c == ',' || c == '.' -> operand.append(c)
+                Character.isDigit(c) -> operand.append('0' + Character.digit(c, 10))
                 else -> return null
             }
         }
+        if (!flush()) return null
         val text = out.toString()
         if (!hasOperator(text)) return text.takeIf { OPERAND.matches(it) }
         if (text.length > AmountExpression.MAX_LENGTH || text.first() in OPERATORS) return null
@@ -43,6 +63,19 @@ object AmountInput {
         // Only the last operand may still be empty: "12+" is being typed, "12++" isn't a sum.
         if (operands.dropLast(1).any { it.isEmpty() }) return null
         return text.takeIf { operands.all { OPERAND.matches(it) } }
+    }
+
+    /** One number as typed (digits, [d], [g]) in the field's form, or null if its [g] makes it ambiguous. */
+    private fun operand(s: String, d: Char, g: Char): String? = when {
+        g !in s -> s.replace(d, '.')
+        // Comma locales: a lone '.' with no ',' is the point, as the keypad's '.' key types it.
+        d == ',' && d !in s -> s
+        else -> {
+            val gm = Regex.escape(g.toString())
+            val dm = Regex.escape(d.toString())
+            val grouped = Regex("""(\d{1,3}($gm\d{3})+|\d{1,2}($gm\d{2})*$gm\d{3})($dm\d*)?""")
+            if (grouped.matches(s)) s.replace(g.toString(), "").replace(d, '.') else null
+        }
     }
 
     /**

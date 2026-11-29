@@ -38,6 +38,11 @@ class AmountInputTest {
         )
         for ((i, o) in de) assertEquals("de $i", o, AmountInput.normalize(i, decimalComma = true))
         assertEquals("1234.5", AmountInput.normalize("١٬٢٣٤٫٥", decimalComma = false))
+        // '٬' groups in every locale: never the point, and never mixed with the locale's own mark.
+        assertEquals("1234", AmountInput.normalize("١٬٢٣٤", decimalComma = true))
+        assertEquals("1234.5", AmountInput.normalize("١٬٢٣٤٫٥", decimalComma = true))
+        assertNull(AmountInput.normalize("١٬٢", decimalComma = true))
+        assertNull(AmountInput.normalize("1٬234.567,8", decimalComma = true))
     }
 
     @Test

@@ -49,7 +49,7 @@ object AmountInput {
             when {
                 op != null -> { if (!flush()) return null; out.append(op) }
                 c == '٫' -> operand.append(d)
-                c == '٬' -> operand.append(g)
+                c == '٬' -> operand.append(c)
                 c == ',' || c == '.' -> operand.append(c)
                 Character.isDigit(c) -> operand.append('0' + Character.digit(c, 10))
                 else -> return null
@@ -67,15 +67,20 @@ object AmountInput {
 
     /** One number as typed (digits, [d], [g]) in the field's form, or null if its [g] makes it ambiguous. */
     private fun operand(s: String, d: Char, g: Char): String? = when {
+        // '٬' only ever groups: never the lone '.' a comma locale reads as the point.
+        '٬' in s -> s.replace('٬', g).takeIf { g !in s && grouped(it, d, g) }?.replace(g.toString(), "")?.replace(d, '.')
         g !in s -> s.replace(d, '.')
         // Comma locales: a lone '.' with no ',' is the point, as the keypad's '.' key types it.
         d == ',' && d !in s -> s
         else -> {
-            val gm = Regex.escape(g.toString())
-            val dm = Regex.escape(d.toString())
-            val grouped = Regex("""(\d{1,3}($gm\d{3})+|\d{1,2}($gm\d{2})*$gm\d{3})($dm\d*)?""")
-            if (grouped.matches(s)) s.replace(g.toString(), "").replace(d, '.') else null
+            if (grouped(s, d, g)) s.replace(g.toString(), "").replace(d, '.') else null
         }
+    }
+
+    private fun grouped(s: String, d: Char, g: Char): Boolean {
+        val gm = Regex.escape(g.toString())
+        val dm = Regex.escape(d.toString())
+        return Regex("""(\d{1,3}($gm\d{3})+|\d{1,2}($gm\d{2})*$gm\d{3})($dm\d*)?""").matches(s)
     }
 
     /**

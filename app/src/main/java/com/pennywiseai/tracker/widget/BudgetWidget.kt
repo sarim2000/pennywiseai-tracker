@@ -46,6 +46,7 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
 import com.pennywiseai.tracker.MainActivity
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.ui.components.mascot.MascotMood
@@ -62,7 +63,7 @@ import kotlin.math.roundToInt
 /** The month's budget: what's left (or how far over), the bar, and the limit. */
 class BudgetWidget : GlanceAppWidget() {
 
-    override val sizeMode = SizeMode.Responsive(setOf(COMPACT, COMPACT_WIDE, REGULAR, REGULAR_WIDE, LARGE))
+    override val sizeMode = SizeMode.Responsive(setOf(COMPACT, COMPACT_WIDE, REGULAR, REGULAR_WIDE, LARGE, TALL, HUGE))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val initial = try {
@@ -107,21 +108,103 @@ class BudgetWidget : GlanceAppWidget() {
                     button = if (roomy) context.getString(R.string.widget_budget_create) else null,
                     onButton = if (roomy) openBudgets(context) else null
                 )
+            } else if (size.height >= REGULAR.height * textGrowth()) {
+                // The title, figure and limit line are sp: a larger font needs a taller widget for each step up.
+                Hero(
+                    data,
+                    owl = size.width >= COMPACT_WIDE.width,
+                    tall = size.height >= TALL.height * textGrowth(),
+                    large = size.width >= LARGE.width,
+                    huge = size.width >= HUGE.width && size.height >= HUGE.height * textGrowth()
+                )
             } else {
-                val compact = size.height < REGULAR.height
-                val large = size.width >= LARGE.width
-                // At 180dp the owl would squeeze the figure: it only joins once there's room beside it.
+                // At 180dp the owl would squeeze the figure: it only joins once there's room beside it,
+                // on the trailing side as in Hero, so it doesn't switch sides when the widget is resized.
                 if (size.width < COMPACT_WIDE.width) {
-                    Overview(data, compact, large)
+                    Overview(data)
                 } else {
                     WidgetRow(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        item { BudgetOwl(data, if (compact) Dimensions.Icon.list else Dimensions.Icon.hero) }
-                        item { Spacer(GlanceModifier.width(Spacing.md)) }
                         item {
                             Column(modifier = GlanceModifier.defaultWeight(), horizontalAlignment = startAlignment()) {
-                                Overview(data, compact, large)
+                                Overview(data)
                             }
                         }
+                        item { Spacer(GlanceModifier.width(Spacing.md)) }
+                        item { BudgetOwl(data, Dimensions.Icon.list) }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Two rows and up: the title pinned to the top, the bar and the limit to
+     * the foot, and what's left between them as the one big figure, the owl
+     * beside it. The weighted gaps hand the widget's spare height to the
+     * figure instead of leaving it above and below the whole block.
+     */
+    @Composable
+    private fun Hero(data: BudgetWidgetData, owl: Boolean, tall: Boolean, large: Boolean, huge: Boolean) {
+        val context = LocalContext.current
+        val statusColor = PennyWiseWidgetTheme.budgetStatusColor(data.percentageUsed)
+        val over = budgetOver(data.remaining, amountsHidden())
+        val owlSize = when {
+            huge -> Dimensions.Icon.extraLarge
+            tall -> Dimensions.Icon.hero
+            else -> Dimensions.Icon.list
+        }
+        // The percent gives the figure away, so it goes while amounts are hidden.
+        val showPercent = !amountsHidden()
+        Column(modifier = GlanceModifier.fillMaxSize(), horizontalAlignment = startAlignment()) {
+            WidgetRow(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                item { WidgetTitle(context.getString(R.string.widget_budget_title), GlanceModifier.defaultWeight()) }
+                if (showPercent) {
+                    item { Spacer(GlanceModifier.width(Spacing.sm)) }
+                    item { PercentUsed(data, statusColor) }
+                }
+            }
+            Spacer(GlanceModifier.defaultWeight())
+            WidgetRow(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                item {
+                    Column(modifier = GlanceModifier.defaultWeight(), horizontalAlignment = startAlignment()) {
+                        if (over != null) {
+                            WidgetLabel(context.getString(if (over) R.string.widget_budget_over_label else R.string.widget_budget_left_label))
+                        }
+                        val figure = totalText(data.remaining.abs(), data.currency)
+                        Text(
+                            text = figure,
+                            maxLines = 1,
+                            style = TextStyle(
+                                color = if (over == true) PennyWiseWidgetTheme.savingsColor(false) else GlanceTheme.colors.onSurface,
+                                fontSize = fitFontSize(
+                                    figure,
+                                    LocalSize.current.width - WidgetDefaults.padding * 2 - if (owl) Spacing.md + owlSize else 0.dp,
+                                    when {
+                                        huge -> Typography.displayMedium.fontSize
+                                        tall -> Typography.displaySmall.fontSize
+                                        else -> Typography.headlineSmall.fontSize
+                                    }
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                textAlign = startTextAlign()
+                            )
+                        )
+                    }
+                }
+                if (owl) {
+                    item { Spacer(GlanceModifier.width(Spacing.md)) }
+                    item { BudgetOwl(data, owlSize) }
+                }
+            }
+            Spacer(GlanceModifier.defaultWeight())
+            WidgetProgressBar(data.percentageUsed / 100f, statusColor, height = WidgetDefaults.barHeightLarge)
+            if (!amountsHidden()) {
+                Spacer(GlanceModifier.height(Spacing.sm))
+                WidgetRow(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    item { WidgetLabel(budgetMeta(data), GlanceModifier.defaultWeight()) }
+                    if (large && data.totalIncome > BigDecimal.ZERO) {
+                        item { Spacer(GlanceModifier.width(Spacing.sm)) }
+                        item { Savings(data) }
                     }
                 }
             }
@@ -129,43 +212,33 @@ class BudgetWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun Overview(data: BudgetWidgetData, compact: Boolean, large: Boolean) {
+    private fun PercentUsed(data: BudgetWidgetData, color: ColorProvider) {
+        Text(
+            text = LocalContext.current.latinString(R.string.widget_budget_percent_used, data.percentageUsed.toInt()),
+            maxLines = 1,
+            style = TextStyle(color = color, fontSize = Typography.labelLarge.fontSize, fontWeight = FontWeight.Bold)
+        )
+    }
+
+    /** One row high: no room for a title, so the label says "in budget" and carries the percent. */
+    @Composable
+    private fun Overview(data: BudgetWidgetData) {
         val context = LocalContext.current
         val statusColor = PennyWiseWidgetTheme.budgetStatusColor(data.percentageUsed)
         val over = budgetOver(data.remaining, amountsHidden())
-        val label = when {
-            over == null -> R.string.widget_budget_title
-            compact && over -> R.string.widget_summary_over
-            compact -> R.string.widget_summary_left
-            over -> R.string.widget_budget_over_label
-            else -> R.string.widget_budget_left_label
+        val label = when (over) {
+            null -> R.string.widget_budget_title
+            true -> R.string.widget_summary_over
+            false -> R.string.widget_summary_left
         }
-
         // The percent gives the figure away, so it goes while amounts are hidden.
         val showPercent = !amountsHidden()
-        // Compact has no room for a title row: the label says "in budget" and carries the percent.
         WidgetRow(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            item {
-                if (compact) WidgetLabel(context.getString(label), GlanceModifier.defaultWeight())
-                else WidgetTitle(context.getString(R.string.widget_budget_title), GlanceModifier.defaultWeight())
+            item { WidgetLabel(context.getString(label), GlanceModifier.defaultWeight()) }
+            if (showPercent) {
+                item { Spacer(GlanceModifier.width(Spacing.sm)) }
+                item { PercentUsed(data, statusColor) }
             }
-            if (showPercent) item { Spacer(GlanceModifier.width(Spacing.sm)) }
-            if (showPercent) item {
-                Text(
-                    text = context.latinString(R.string.widget_budget_percent_used, data.percentageUsed.toInt()),
-                    maxLines = 1,
-                    style = TextStyle(
-                        color = statusColor,
-                        fontSize = Typography.labelLarge.fontSize,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-            }
-        }
-
-        if (!compact && over != null) {
-            Spacer(GlanceModifier.height(Spacing.sm))
-            WidgetLabel(context.getString(label))
         }
         Text(
             text = totalText(data.remaining.abs(), data.currency),
@@ -179,16 +252,6 @@ class BudgetWidget : GlanceAppWidget() {
         )
         Spacer(GlanceModifier.height(Spacing.sm))
         WidgetProgressBar(data.percentageUsed / 100f, statusColor)
-
-        if (compact || amountsHidden()) return
-        Spacer(GlanceModifier.height(Spacing.xs))
-        WidgetRow(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            item { WidgetLabel(budgetMeta(data), GlanceModifier.defaultWeight()) }
-            if (large && data.totalIncome > BigDecimal.ZERO) {
-                item { Spacer(GlanceModifier.width(Spacing.sm)) }
-                item { Savings(data) }
-            }
-        }
     }
 
     @Composable
@@ -231,8 +294,7 @@ class BudgetWidget : GlanceAppWidget() {
         }
         Image(
             // Drawn white and tinted by the launcher, so it follows day/night even when this process hasn't.
-            // One bitmap at the largest size; the smaller owl scales it down.
-            provider = ImageProvider(renderOwl(context, mood, Dimensions.Icon.hero)),
+            provider = ImageProvider(renderOwl(context, mood, size)),
             contentDescription = description?.let(context::getString),
             colorFilter = ColorFilter.tint(GlanceTheme.colors.primary),
             modifier = GlanceModifier.size(size)
@@ -246,6 +308,11 @@ class BudgetWidget : GlanceAppWidget() {
         val REGULAR = DpSize(180.dp, 140.dp)
         val REGULAR_WIDE = DpSize(260.dp, 140.dp)
         val LARGE = DpSize(280.dp, 160.dp)
+        // A standard 4x2 on most phones: room for a display-size figure and the big owl.
+        val TALL = DpSize(280.dp, 180.dp)
+        // One UI lays a 4x2 out at ~500x267dp and scales it down to fit: a
+        // display figure that wide still leaves room for "CHF 12,345" beside the big owl.
+        val HUGE = DpSize(440.dp, 240.dp)
     }
 }
 

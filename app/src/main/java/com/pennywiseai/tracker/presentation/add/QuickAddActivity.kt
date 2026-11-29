@@ -17,6 +17,7 @@ import com.pennywiseai.tracker.data.model.VoiceEntry
 import com.pennywiseai.tracker.data.repository.AppLockRepository
 import com.pennywiseai.tracker.ui.security.BiometricAuthManager
 import com.pennywiseai.tracker.ui.viewmodel.PennyWiseUserTheme
+import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.withLatinDigits
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -183,18 +184,32 @@ class QuickAddActivity : FragmentActivity() {
             }
 
         /**
-         * The cash accounts the sheet can charge, last used first: the
-         * selected profile's (null: all profiles) in the entry currency.
-         * Last used is the latest balance move; every save moves its
-         * account's, so a changed pick is the default next time.
+         * The accounts the sheet can charge: the selected profile's (null: all profiles) in
+         * the entry currency, cash first, each kind last used first. Not a loan: a quick
+         * spend charged to one would raise what's owed. Last used is the latest
+         * balance move; every save moves its account's, so a changed pick leads next time.
          */
-        internal fun cashAccounts(
+        internal fun accounts(
             accounts: List<AccountBalanceEntity>,
             currency: String,
             profileId: Long?
         ): List<AccountBalanceEntity> = accounts
-            .filter { it.accountType == CASH && it.currency == currency && (profileId == null || it.profileId == profileId) }
-            .sortedByDescending { it.timestamp }
+            .filter {
+                !it.isLoan &&
+                    CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName) == currency &&
+                    (profileId == null || it.profileId == profileId)
+            }
+            .sortedWith(compareBy<AccountBalanceEntity> { !isCash(it) }.thenByDescending { it.timestamp })
+
+        /**
+         * The account a new entry goes to unless the user picks one: the last used cash
+         * account, what no SMS reports. Never a bank account by default: its SMS would
+         * record the same spend again.
+         */
+        internal fun defaultAccount(accounts: List<AccountBalanceEntity>): AccountBalanceEntity? =
+            accounts.firstOrNull(::isCash)
+
+        private fun isCash(account: AccountBalanceEntity) = account.accountType.equals(CASH, ignoreCase = true)
 
         internal fun keyOf(account: AccountBalanceEntity) = "${account.bankName}_${account.accountLast4}"
 

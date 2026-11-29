@@ -27,7 +27,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -59,6 +58,7 @@ import com.pennywiseai.tracker.ui.components.DockNavAction
 import com.pennywiseai.tracker.ui.components.LocalNavDock
 import com.pennywiseai.tracker.ui.components.NavDockAction
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
+import com.pennywiseai.tracker.ui.components.PinWidgetMenu
 import com.pennywiseai.tracker.ui.components.WavyMeter
 import com.pennywiseai.tracker.ui.components.cards.BudgetStatusContent
 import com.pennywiseai.tracker.ui.components.cards.GroupedColumn
@@ -166,7 +166,7 @@ fun BudgetGroupsScreen(
                     title = stringResource(if (planTab != null) R.string.nav_plan else R.string.budgets_title),
                     overline = if (planTab != null) planOverline() else null,
                     hasBackButton = planTab == null,
-                    actionContent = { if (uiState.hasGroups) PinBudgetWidgetMenu() },
+                    actionContent = { if (uiState.hasGroups) PinWidgetMenu(WidgetPinning::isSupported, WidgetPinning::pinBudgetWidget) },
                     navigationContent = {
                         IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.budgets_back))
@@ -270,26 +270,6 @@ fun BudgetGroupsScreen(
     }
 }
 
-/** "Add to home screen" for the Budget Overview widget, where the launcher can pin one. */
-@Composable
-private fun PinBudgetWidgetMenu() {
-    val context = LocalContext.current
-    if (!remember { WidgetPinning.isSupported(context) }) return
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }, shapes = IconButtonDefaults.shapes()) {
-            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.budgets_more_options))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = MaterialTheme.shapes.large) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.widget_add_to_home_screen)) },
-                leadingIcon = { Icon(Icons.Default.Widgets, contentDescription = null) },
-                onClick = { open = false; WidgetPinning.pinBudgetWidget(context) },
-            )
-        }
-    }
-}
-
 @Composable
 private fun EmptyBudgetState(
     modifier: Modifier = Modifier,
@@ -380,7 +360,9 @@ private fun BudgetGroupsContent(
         summary.heroBudget(today)?.budgetId
     } else null
     val hero = summary.groups.firstOrNull { it.group.budget.id == heroId }
-    val otherGroups = if (summaryReady) summary.groups.filterNot { it.group.budget.id == heroId } else emptyList()
+    // While another month loads, the last month's cards stay under the spinner, so they
+    // keep their place and their meters ease to the new month instead of filling again.
+    val otherGroups = summary.groups.filterNot { it.group.budget.id == heroId }
     // Last month's win belongs to this month's page only.
     val win = underBudget?.takeIf { isCurrentMonth }
     var deleteGroupId by remember { mutableStateOf<Long?>(null) }
@@ -506,25 +488,27 @@ private fun BudgetGroupsContent(
                 onAddRate = onAddRate
             )
         }
-        if (hero != null) {
-            item(key = hero.group.budget.id) {
-                Box(Modifier.padding(top = BlockGap)) {
-                    renderBudget(hero, ListItemPosition.Single, true)
-                }
-            }
-        }
+        // The hero is the first of the same items, so a budget that turns hero (or stops
+        // being one) on a month switch keeps its card and its meter eases.
+        val budgets = listOfNotNull(hero) + otherGroups
         itemsIndexed(
-            items = otherGroups,
+            items = budgets,
             key = { _, group -> group.group.budget.id }
         ) { index, groupSpending ->
+            val isHero = hero != null && index == 0
+            val rowIndex = if (hero != null) index - 1 else index
             StaggeredEntrance(
-                delayMs = staggerDelayMs(index),
-                skip = hasAnimated,
+                delayMs = staggerDelayMs(maxOf(rowIndex, 0)),
+                skip = hasAnimated || isHero,
                 modifier = Modifier
                     .animateItem()
-                    .padding(top = if (index == 0) BlockGap else Spacing.none)
+                    .padding(top = if (isHero || rowIndex == 0) BlockGap else Spacing.none)
             ) {
-                renderBudget(groupSpending, ListItemPosition.from(index, otherGroups.size), false)
+                renderBudget(
+                    groupSpending,
+                    if (isHero) ListItemPosition.Single else ListItemPosition.from(rowIndex, otherGroups.size),
+                    isHero
+                )
             }
         }
     }

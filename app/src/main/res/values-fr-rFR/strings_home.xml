@@ -16,6 +16,7 @@
     <string name="home_section_loans">Prêts</string>
     <string name="home_section_groups">Groupes</string>
     <string name="home_section_accounts">Comptes bancaires</string>
+    <!-- Last row of Home's accounts: the credit cards' unused limit, totalled per currency -->
     <string name="home_section_activity">Activité</string>
     <!-- Empty state -->
     <string name="home_empty_headline">Pas encore de transactions</string>
@@ -82,7 +83,7 @@
     <string name="type_filter_all">Tout</string>
     <string name="type_filter_income">Revenu</string>
     <string name="type_filter_expense">Dépenses</string>
-    <string name="type_filter_credit">Crédit</string>
+    <string name="type_filter_credit">Dépenses par carte</string>
     <string name="type_filter_spending">Dépenses</string>
     <string name="type_filter_transfer">Transférer</string>
     <string name="type_filter_investment">Investir</string>
@@ -201,11 +202,11 @@
     <!-- Cash flow card -->
     <string name="cash_flow_title">Argent en mouvement</string>
     <string name="cash_flow_subtitle">Chaînes en dehors de votre flux de trésorerie net ce mois-ci</string>
-    <string name="cash_flow_credit">Crédit</string>
+    <string name="cash_flow_credit">Dépenses par carte</string>
     <string name="cash_flow_invested">Investissement</string>
     <string name="cash_flow_transferred">Transféré</string>
     <!-- Transaction row -->
-    <string name="txn_item_tag_credit">Crédit</string>
+    <string name="txn_item_tag_credit">Carte</string>
     <string name="txn_item_tag_transfer">Transférer</string>
     <string name="txn_item_tag_investment">Investissement</string>
     <string name="txn_item_tag_recurring">Récurrents</string>

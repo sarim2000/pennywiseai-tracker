@@ -60,7 +60,7 @@
     <!-- Transaction types -->
     <string name="txn_type_income">دخل</string>
     <string name="txn_type_expense">مصروف</string>
-    <string name="txn_type_credit">ائتمان</string>
+    <string name="txn_type_credit">إنفاق البطاقة</string>
     <string name="txn_type_transfer">تحويل</string>
     <string name="txn_type_investment">استثمار</string>
     <!-- Transaction detail -->
@@ -200,7 +200,7 @@
     <string name="txn_totals_income">دخل</string>
     <string name="txn_totals_expense">مصروف</string>
     <string name="txn_totals_expenses">المصروفات</string>
-    <string name="txn_totals_credit">ائتمان</string>
+    <string name="txn_totals_credit">إنفاق البطاقة</string>
     <string name="txn_totals_transfer">تحويل</string>
     <string name="txn_totals_invest">استثمار</string>
     <string name="txn_totals_net">صافي</string>
@@ -370,6 +370,9 @@
     </plurals>
     <string name="groups_new_title">مجموعة جديدة</string>
     <string name="groups_create_confirm">إنشاء</string>
+    <!-- Notification channel + the 14-day question for a trip with no end date -->
+    <!-- %1$s: the trip\'s name -->
+    <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
     <string name="group_back">الرجوع</string>
     <string name="group_name">اسم المجموعة</string>
     <string name="group_note">ملاحظة (اختياري)</string>

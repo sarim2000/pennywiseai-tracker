@@ -21,6 +21,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.events.MascotMoment
 import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.ledger.BalanceDiscrepancy
+import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
 import com.pennywiseai.tracker.data.mapper.withTransferAccount
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.data.receipt.ReceiptFiles
@@ -1028,6 +1029,23 @@ class TransactionDetailViewModel @Inject constructor(
         return !_showSplitEditor.value || _splits.value.isEmpty()
     }
 
+    /**
+     * The live partner leg of [before], when [after] changed only its amount to one the partner
+     * should follow: both rows are still transfers of the same pair, and both legs held the same
+     * amount in the same currency before the edit. A partner whose amount other rows must add up
+     * to (category splits, split-bill shares, a loan link: what the edit screen enforces for the
+     * opened row) stays as it is.
+     */
+    private suspend fun pairPartnerBefore(before: TransactionEntity, after: TransactionEntity): TransactionEntity? {
+        if (!before.isPairedTransferLeg || !after.isPairedTransferLeg || after.transferPairId != before.transferPairId) return null
+        if (before.amount.compareTo(after.amount) == 0 || before.currency != after.currency) return null
+        val partner = transactionRepository.getPairPartner(before) ?: return null
+        val same = partner.isPairedTransferLeg && partner.currency == before.currency &&
+            partner.amount.compareTo(before.amount) == 0
+        val bound = partner.lentSharesTotal != null || partner.loanId != null || transactionRepository.hasSplits(partner.id)
+        return partner.takeIf { same && !bound }
+    }
+
     fun saveChanges() {
         val toSave = _editableTransaction.value ?: return
         if (_checkingReceipt.value) return
@@ -1159,11 +1177,19 @@ class TransactionDetailViewModel @Inject constructor(
                         // A row deleted meanwhile already gave its effect back to the account:
                         // the edit is kept on it for a restore, and moves no balance.
                         val live = freshRow?.isDeleted != true
-                        if (live) accountBalanceRepository.pinManualOpenings(before, normalizedTransaction)
+                        // A paired leg's amount edit carries to its partner when the two matched (#1531).
+                        // Read here, inside the transaction, so a partner changed meanwhile is judged as stored.
+                        val partnerBefore = if (live && before != null) pairPartnerBefore(before, normalizedTransaction) else null
+                        val partnerAfter = partnerBefore?.copy(amount = normalizedTransaction.amount)
+                        if (live) accountBalanceRepository.pinManualOpenings(before, normalizedTransaction, partnerBefore, partnerAfter)
                         transactionRepository.updateTransaction(normalizedTransaction)
+                        partnerAfter?.let { transactionRepository.updateTransaction(it) }
                         // Reflect the edit on account balances (#636): SMS-account shifts and
                         // manual-account recomputes, owned by the repository.
                         if (live) accountBalanceRepository.reflectTransactionEdit(before, normalizedTransaction)
+                        if (partnerBefore != null && partnerAfter != null) {
+                            accountBalanceRepository.reflectTransactionEdit(partnerBefore, partnerAfter)
+                        }
                     }
                 }
 

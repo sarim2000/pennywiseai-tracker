@@ -9,6 +9,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.manager.ChatDraftInbox
 import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.model.MerchantSuggestion
+import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
@@ -60,7 +61,8 @@ class QuickAddViewModel @Inject constructor(
     private val merchantMappingRepository: MerchantMappingRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val modelRepository: ModelRepository,
-    private val chatDrafts: ChatDraftInbox
+    private val chatDrafts: ChatDraftInbox,
+    private val ignoredAccounts: IgnoredAccountsStore
 ) : ViewModel() {
 
     class Setup(
@@ -85,7 +87,11 @@ class QuickAddViewModel @Inject constructor(
             expenseCategories = QuickAddActivity.rankCategories(categoryRepository.getVisibleExpenseCategories().first(), usage, others),
             incomeCategories = QuickAddActivity.rankCategories(categoryRepository.getVisibleIncomeCategories().first(), usage, others),
             mostUsed = usage,
-            balances = accountBalanceRepository.getAllLatestBalances().first(),
+            // An ignored account is left out of every list, and a row saved to it would vanish from the totals.
+            balances = ignoredAccounts.keys().let { ignored ->
+                accountBalanceRepository.getAllLatestBalances().first()
+                    .filter { IgnoredAccountsStore.keyFor(it.bankName, it.accountLast4) !in ignored }
+            },
             profileId = userPreferencesRepository.selectedProfileId.first(),
             chatOpen = BottomNavItem.Chat.route !in userPreferencesRepository.userPreferences.first().hiddenNavTabs,
             modelReady = withContext(Dispatchers.IO) { modelRepository.isModelDownloaded() }

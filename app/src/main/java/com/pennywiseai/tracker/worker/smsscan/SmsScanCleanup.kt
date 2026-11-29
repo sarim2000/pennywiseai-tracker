@@ -79,7 +79,6 @@ internal class SmsScanCleanup(
                         // Goal contributions on the duplicate move to [keep] (#914); a
                         // duplicate whose split shares can't move is kept (#346).
                         if (!deleteDuplicate(dup.id, keep.id)) return@forEach
-                        accountBalanceRepository.deleteBalancesForTransaction(dup.id)
                         ruleRepository.deleteRuleApplicationsForTransaction(dup.id.toString())
                         removed++
                     }
@@ -90,17 +89,19 @@ internal class SmsScanCleanup(
 
     /**
      * [TransactionRepository.deleteDuplicate] plus the balance shift a user delete gets,
-     * so the account gets the duplicate's amount back (#1538). The caller then drops the
-     * duplicate's own balance row; the shift row is stamped now, so it stays the latest.
-     * Pinned before the write and shifted only once the write went through.
+     * so the account gets the duplicate's amount back (#1538), and its own balance rows
+     * dropped. A row holding the balance its SMS stated is kept: that is the bank's figure
+     * whichever copy of the SMS survives, and dropping it would un-anchor the account.
+     * The shift row is stamped now, so it stays the latest.
      */
     private suspend fun deleteDuplicate(id: Long, keeperId: Long): Boolean = database.withTransaction {
         val dup = transactionRepository.getTransactionById(id) ?: return@withTransaction false
         if (dup.isDeleted) return@withTransaction false // the user's delete already refunded it
-        val inBalance = accountBalanceRepository.isDuplicateInBalance(dup)
+        val refund = accountBalanceRepository.duplicateToRefund(dup)
         accountBalanceRepository.pinManualOpenings(dup)
         if (!transactionRepository.deleteDuplicate(id, keeperId)) return@withTransaction false
-        if (inBalance) accountBalanceRepository.applyDeleteBalanceShift(dup)
+        if (refund != null) accountBalanceRepository.applyDeleteBalanceShift(refund)
+        if (dup.balanceAfter == null) accountBalanceRepository.deleteBalancesForTransaction(id)
         true
     }
 
@@ -109,7 +110,6 @@ internal class SmsScanCleanup(
         var removed = 0
         duplicates.forEach { (id, keeperId) ->
             if (!deleteDuplicate(id, keeperId)) return@forEach
-            accountBalanceRepository.deleteBalancesForTransaction(id)
             ruleRepository.deleteRuleApplicationsForTransaction(id.toString())
             removed++
         }

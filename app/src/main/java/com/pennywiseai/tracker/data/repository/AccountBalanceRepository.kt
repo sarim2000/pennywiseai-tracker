@@ -673,28 +673,34 @@ open class AccountBalanceRepository @Inject constructor(
     }
 
     /**
-     * Whether [dup], an automatically found duplicate about to be removed, still sits in
-     * its account's latest balance (#1538). Manual accounts are recomputed, so always.
-     * An SMS account's row for it counts only if derived (the SMS stated no balance, i.e.
-     * `balance_after` is null) and no bank-stated row came after it: a stated balance
-     * (an SMS with `balance_after`, or any non-TRANSACTION row) re-anchored the account.
-     * Read before the caller drops the duplicate's own row.
+     * What to refund when [dup], an automatically found duplicate, is removed (#1538):
+     * [dup] itself, a copy naming only the transfer legs still to revert, or null for
+     * nothing. Each account is judged on its own by [duplicateStillInBalance].
      */
-    suspend fun isDuplicateInBalance(dup: TransactionEntity): Boolean {
-        val bank = dup.bankName
-        val acct = dup.accountNumber
-        if (bank == null || acct == null || isManualAccount(bank, acct)) return true
-        if (dup.balanceAfter != null) return false
-        val rows = accountBalanceDao.getBalanceHistoryForAccount(bank, acct)
-        val own = rows.filter { it.transactionId == dup.id }.maxByOrNull { it.timestamp } ?: return false
-        return rows.none {
-            (it.timestamp > own.timestamp || (it.timestamp == own.timestamp && it.id > own.id)) &&
-                (it.sourceType != "TRANSACTION" ||
-                    // The stated row holds the SMS's own figure; an edit's delta row for the same
-                    // transaction is derived and holds another.
-                    it.transactionId?.let { id -> transactionDao.getTransactionById(id)?.balanceAfter }
-                        ?.compareTo(it.balance) == 0)
+    suspend fun duplicateToRefund(dup: TransactionEntity): TransactionEntity? {
+        if (dup.transactionType != TransactionType.TRANSFER || dup.isPairedTransferLeg ||
+            (dup.fromAccount == null && dup.toAccount == null)
+        ) {
+            return dup.takeIf { duplicateStillInBalance(dup, dup.bankName, dup.accountNumber) }
         }
+        val from = dup.fromAccount?.takeIf { duplicateStillInBalance(dup, dup.fromBankName, it) }
+        val to = dup.toAccount?.takeIf { duplicateStillInBalance(dup, dup.toBankName, it) }
+        return if (from == null && to == null) null else dup.copy(fromAccount = from, toAccount = to)
+    }
+
+    /**
+     * Whether [dup] still sits in the latest balance of one account it moved. Manual
+     * accounts are recomputed, so always. An SMS account's row for it counts only if
+     * derived (its SMS stated no balance for this account) and every row after it is
+     * derived too, by [AccountBalanceDao.getBalanceRowsAfter]'s rule: a bank-stated
+     * balance re-anchored the account. Read before the duplicate's rows are dropped.
+     */
+    private suspend fun duplicateStillInBalance(dup: TransactionEntity, bank: String?, acct: String?): Boolean {
+        if (bank == null || acct == null || isManualAccount(bank, acct)) return true
+        if (dup.balanceAfter != null && bank == dup.bankName && acct == dup.accountNumber) return false
+        val own = accountBalanceDao.getBalanceHistoryForAccount(bank, acct)
+            .filter { it.transactionId == dup.id }.maxByOrNull { it.timestamp } ?: return false
+        return accountBalanceDao.getBalanceRowsAfter(bank, acct, own.timestamp, null).all { it.derived }
     }
 
     /** Restore twin of [deleteWithBalanceShift]: pin before the row reappears in the sums. */

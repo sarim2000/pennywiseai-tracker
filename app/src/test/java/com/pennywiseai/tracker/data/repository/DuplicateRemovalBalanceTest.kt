@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.data.repository
 
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.AccountBalanceDao
+import com.pennywiseai.tracker.data.database.dao.BalanceRowAfter
 import com.pennywiseai.tracker.data.database.dao.TransactionDao
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
@@ -35,6 +36,14 @@ class DuplicateRemovalBalanceTest {
         }
         coEvery { getLatestBalance(any(), any()) } answers { forAccount().maxByOrNull { it.timestamp } }
         coEvery { getBalanceHistoryForAccount(any(), any()) } answers { forAccount().sortedByDescending { it.timestamp } }
+        // The DAO's own rule: a TRANSACTION row is derived unless its SMS stated a balance.
+        coEvery { getBalanceRowsAfter(any(), any(), any(), any()) } answers {
+            forAccount().filter { it.timestamp > thirdArg<LocalDateTime>() }.sortedBy { it.timestamp }.map {
+                val derived = it.sourceType == "TRANSACTION" &&
+                    (it.smsSource == null || txns[it.transactionId]?.balanceAfter == null)
+                BalanceRowAfter(it.id, it.balance, it.creditLimit, derived)
+            }
+        }
         coEvery { getOpeningRow(any(), any()) } answers { forAccount().filter { it.sourceType == "OPENING" }.minByOrNull { it.timestamp } }
         coEvery { getManualCurrentRow(any(), any()) } answers { forAccount().filter { it.sourceType == "MANUAL" }.maxByOrNull { it.timestamp } }
         coEvery { getEarliestBalanceTimestamp(any(), any()) } answers { forAccount().minOfOrNull { it.timestamp } }
@@ -85,11 +94,12 @@ class DuplicateRemovalBalanceTest {
 
     private fun forAccount() = rows.filter { it.bankName == BANK && it.accountLast4 == A }
 
-    private fun row(balance: String, minutes: Long, source: String?, txnId: Long? = null) {
+    private fun row(balance: String, minutes: Long, source: String?, txnId: Long? = null, sms: Boolean = txnId != null) {
         rows.add(
             AccountBalanceEntity(
                 id = nextId++, bankName = BANK, accountLast4 = A, balance = BigDecimal(balance),
-                timestamp = t0.plusMinutes(minutes), sourceType = source, transactionId = txnId
+                timestamp = t0.plusMinutes(minutes), sourceType = source, transactionId = txnId,
+                smsSource = if (sms) "sms" else null
             )
         )
     }
@@ -173,9 +183,21 @@ class DuplicateRemovalBalanceTest {
         expense(9, "50", statedBalance = "5000"); row("5000", 0, "TRANSACTION", 9)
         expense(1, "300"); row("4700", 1, "TRANSACTION", 1)
         expense(2, "300"); row("4400", 2, "TRANSACTION", 2)
-        row("4390", 3, "TRANSACTION", 9) // the edit's delta row: derived, the duplicate is still in it
+        row("4390", 3, "TRANSACTION", 9, sms = false) // the edit's delta row: derived, the duplicate is still in it
         removeDuplicate()
         assertBalance("4690")
+    }
+
+    @Test
+    fun `a stated duplicate removed in the same cleanup keeps anchoring the account`() {
+        row("5000", 0, "SMS_BALANCE")
+        expense(1, "300"); row("4700", 1, "TRANSACTION", 1)
+        expense(2, "300"); row("4400", 2, "TRANSACTION", 2)
+        expense(3, "100"); row("4300", 3, "TRANSACTION", 3)
+        expense(4, "300", statedBalance = "4600"); row("4600", 4, "TRANSACTION", 4)
+        coEvery { transactions.findGPayDuplicatesForCleanup() } returns mapOf(2L to 1L, 4L to 1L)
+        runBlocking { cleanup.run(savedAny = false) }
+        assertBalance("4600")
     }
 
     private companion object {

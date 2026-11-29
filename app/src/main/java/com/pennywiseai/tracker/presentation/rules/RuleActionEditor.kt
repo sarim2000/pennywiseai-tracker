@@ -286,7 +286,11 @@ internal fun ActionEditor(
                     // ones so the bank and number land together (#1394).
                     RuleAccountPicker(
                         value = action.value,
-                        allAccounts = allAccounts,
+                        // A name holding "||" can't round-trip the key, and the engine
+                        // would write the whole key as a bank name, so it's left out.
+                        allAccounts = allAccounts.filter {
+                            parseRuleAccountKey("${it.bankName}||${it.accountLast4}") == (it.bankName to it.accountLast4)
+                        },
                         label = stringResource(R.string.rules_field_account),
                         onSelect = { onActionChange(action.copy(value = it)) }
                     )

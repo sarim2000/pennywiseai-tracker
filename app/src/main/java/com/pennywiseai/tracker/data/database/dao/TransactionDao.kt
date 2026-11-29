@@ -821,7 +821,7 @@ interface TransactionDao {
         WHERE is_deleted = 0
         AND reference = :reference
         AND amount = :amount
-        AND transaction_type = :transactionType
+        AND (transaction_type = :transactionType OR transfer_pair_id IS NOT NULL)
         AND currency = :currency
         AND date_time BETWEEN :startDate AND :endDate
         AND (:accountNumber IS NULL OR account_number = :accountNumber OR account_number IS NULL)

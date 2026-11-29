@@ -1355,8 +1355,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                             .sortedByDescending { it.id }
                             .take(toRemoveCount)
                             .forEach { dup ->
-                                if (!transactionRepository.deleteDuplicate(dup.id, keep.id)) return@forEach
-                                accountBalanceRepository.deleteBalancesForTransaction(dup.id)
+                                if (!deleteDuplicateAndRefund(database, transactionRepository, accountBalanceRepository, dup.id, keep.id)) return@forEach
                                 ruleRepository.deleteRuleApplicationsForTransaction(dup.id.toString())
                                 removed++
                             }
@@ -1399,8 +1398,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         val duplicates = transactionRepository.findGPayDuplicatesForCleanup()
         var removed = 0
         duplicates.forEach { (id, keeperId) ->
-            if (!transactionRepository.deleteDuplicate(id, keeperId)) return@forEach
-            accountBalanceRepository.deleteBalancesForTransaction(id)
+            if (!deleteDuplicateAndRefund(database, transactionRepository, accountBalanceRepository, id, keeperId)) return@forEach
             ruleRepository.deleteRuleApplicationsForTransaction(id.toString())
             removed++
         }
@@ -1711,4 +1709,25 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         │  Speed     : ${"%.1f".format(stats.msgPerSec())} msg/s
         └──────────────────────────────────────────────
     """.trimIndent()
+}
+
+/**
+ * [TransactionRepository.deleteDuplicate] plus the balance shift a user delete gets (#1543),
+ * and dropping derived balance rows (keeping any bank-stated balance row).
+ */
+internal suspend fun deleteDuplicateAndRefund(
+    database: PennyWiseDatabase,
+    transactionRepository: TransactionRepository,
+    accountBalanceRepository: AccountBalanceRepository,
+    id: Long,
+    keeperId: Long
+): Boolean = database.withTransaction {
+    val dup = transactionRepository.getTransactionById(id) ?: return@withTransaction false
+    if (dup.isDeleted) return@withTransaction false
+    val refund = accountBalanceRepository.duplicateToRefund(dup)
+    accountBalanceRepository.pinManualOpenings(dup)
+    if (!transactionRepository.deleteDuplicate(id, keeperId)) return@withTransaction false
+    if (refund != null) accountBalanceRepository.applyDeleteBalanceShift(refund)
+    if (dup.balanceAfter == null) accountBalanceRepository.deleteBalancesForTransaction(id)
+    true
 }

@@ -67,8 +67,7 @@ class DeleteRestoreOpeningTest {
     }
     private val database = mockk<PennyWiseDatabase>()
     private val balances = AccountBalanceRepository(
-        balanceDao, transactionDao, database, mockk(relaxed = true),
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        balanceDao, transactionDao, database
     )
     private val transactions = mockk<TransactionRepository>(relaxed = true) {
         coEvery { getTransactionById(any()) } answers { txns[firstArg()] }

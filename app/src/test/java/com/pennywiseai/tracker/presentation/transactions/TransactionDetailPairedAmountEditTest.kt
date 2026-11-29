@@ -246,6 +246,57 @@ class TransactionDetailPairedAmountEditTest {
     }
 
     @Test
+    fun `retyping the leg away from transfer in the same save leaves the partner alone`() {
+        pair()
+        val vm = viewModel(1)
+        vm.enterEditMode()
+        vm.updateTransactionType(TransactionType.EXPENSE)
+        vm.updateAmount("65.5")
+        vm.saveChanges()
+        assertAmounts("65.5", "60")
+    }
+
+    @Test
+    fun `a row no longer a transfer but still paired leaves the partner alone`() {
+        pair()
+        rows[0] = rows[0].copy(transactionType = TransactionType.EXPENSE)
+        edit(1, "65.5")
+        assertAmounts("65.5", "60")
+    }
+
+    @Test
+    fun `a partner that is no longer a transfer is left alone`() {
+        pair()
+        rows[1] = rows[1].copy(transactionType = TransactionType.INCOME)
+        edit(1, "65.5")
+        assertAmounts("65.5", "60")
+    }
+
+    @Test
+    fun `a partner with category splits is left alone`() {
+        pair()
+        coEvery { transactions.hasSplits(2) } returns true
+        edit(1, "65.5")
+        assertAmounts("65.5", "60")
+    }
+
+    @Test
+    fun `a partner with split-bill shares is left alone`() {
+        pair()
+        rows[1] = rows[1].copy(lentSharesTotal = BigDecimal("20"))
+        edit(1, "65.5")
+        assertAmounts("65.5", "60")
+    }
+
+    @Test
+    fun `a partner linked to a loan is left alone`() {
+        pair()
+        rows[1] = rows[1].copy(loanId = 7)
+        edit(1, "65.5")
+        assertAmounts("65.5", "60")
+    }
+
+    @Test
     fun `only the amount of the partner changes`() {
         pair()
         val partner = stored(2)

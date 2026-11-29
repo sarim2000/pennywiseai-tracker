@@ -1031,14 +1031,19 @@ class TransactionDetailViewModel @Inject constructor(
 
     /**
      * The live partner leg of [before], when [after] changed only its amount to one the partner
-     * should follow: both legs held the same amount in the same currency before the edit.
+     * should follow: both rows are still transfers of the same pair, and both legs held the same
+     * amount in the same currency before the edit. A partner whose amount other rows must add up
+     * to (category splits, split-bill shares, a loan link: what the edit screen enforces for the
+     * opened row) stays as it is.
      */
     private suspend fun pairPartnerBefore(before: TransactionEntity, after: TransactionEntity): TransactionEntity? {
-        if (!before.isPairedTransferLeg || after.transferPairId != before.transferPairId) return null
+        if (!before.isPairedTransferLeg || !after.isPairedTransferLeg || after.transferPairId != before.transferPairId) return null
         if (before.amount.compareTo(after.amount) == 0 || before.currency != after.currency) return null
         val partner = transactionRepository.getPairPartner(before) ?: return null
-        val same = partner.currency == before.currency && partner.amount.compareTo(before.amount) == 0
-        return partner.takeIf { same }
+        val same = partner.isPairedTransferLeg && partner.currency == before.currency &&
+            partner.amount.compareTo(before.amount) == 0
+        val bound = partner.lentSharesTotal != null || partner.loanId != null || transactionRepository.hasSplits(partner.id)
+        return partner.takeIf { same && !bound }
     }
 
     fun saveChanges() {

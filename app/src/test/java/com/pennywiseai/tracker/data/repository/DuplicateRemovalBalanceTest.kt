@@ -168,6 +168,16 @@ class DuplicateRemovalBalanceTest {
         assertBalance("4700")
     }
 
+    @Test
+    fun `a later edit of an older stated transaction is not a bank-stated balance`() {
+        expense(9, "50", statedBalance = "5000"); row("5000", 0, "TRANSACTION", 9)
+        expense(1, "300"); row("4700", 1, "TRANSACTION", 1)
+        expense(2, "300"); row("4400", 2, "TRANSACTION", 2)
+        row("4390", 3, "TRANSACTION", 9) // the edit's delta row: derived, the duplicate is still in it
+        removeDuplicate()
+        assertBalance("4690")
+    }
+
     private companion object {
         const val BANK = "Cash"
         const val A = "1111"

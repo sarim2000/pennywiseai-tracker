@@ -690,7 +690,10 @@ open class AccountBalanceRepository @Inject constructor(
         return rows.none {
             (it.timestamp > own.timestamp || (it.timestamp == own.timestamp && it.id > own.id)) &&
                 (it.sourceType != "TRANSACTION" ||
-                    it.transactionId?.let { id -> transactionDao.getTransactionById(id)?.balanceAfter } != null)
+                    // The stated row holds the SMS's own figure; an edit's delta row for the same
+                    // transaction is derived and holds another.
+                    it.transactionId?.let { id -> transactionDao.getTransactionById(id)?.balanceAfter }
+                        ?.compareTo(it.balance) == 0)
         }
     }
 

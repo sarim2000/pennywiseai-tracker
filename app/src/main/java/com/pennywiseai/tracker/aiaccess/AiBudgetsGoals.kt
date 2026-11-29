@@ -19,10 +19,10 @@ import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.GoalProgress
 import com.pennywiseai.tracker.data.repository.GoalRepository
 import com.pennywiseai.tracker.data.repository.GoalStatus
+import com.pennywiseai.tracker.domain.goals.DEFAULT_GOAL_COLOR
+import com.pennywiseai.tracker.domain.goals.GoalFieldError
+import com.pennywiseai.tracker.domain.goals.GoalForm
 import com.pennywiseai.tracker.domain.spending.BudgetRollover
-import com.pennywiseai.tracker.presentation.goals.GoalFieldError
-import com.pennywiseai.tracker.presentation.goals.GoalForm
-import com.pennywiseai.tracker.ui.components.PRESET_COLORS
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
@@ -250,7 +250,7 @@ class AiBudgetsGoals @Inject constructor(
         val target = args.amountText("target_amount", currency, allowZero = false) ?: throw Refused("Give target_amount: how much to save, a positive number in $currency.")
         val saved = args.amountText("already_saved", currency, allowZero = true)
         val form = GoalForm(
-            name = name, target = target, currency = currency, color = PRESET_COLORS[GOAL_COLOR_INDEX],
+            name = name, target = target, currency = currency, color = DEFAULT_GOAL_COLOR,
             dueDate = args.date("deadline") ?: today.plusYears(1), alreadySaved = saved.orEmpty(),
         )
         form.refusal(today, null)?.let { throw Refused(it) }
@@ -399,7 +399,6 @@ class AiBudgetsGoals @Inject constructor(
         const val MAX_CATEGORIES = 50
         const val TYPE_BUCKET_NAME = "Investments" // the edit screen's type line for investment transactions
         const val DEFAULT_BUDGET_COLOR = "#1565C0" // the budget editor's default
-        const val GOAL_COLOR_INDEX = 5 // the goal editor's default swatch
         const val NO_ROLLOVER = "rollover is only for weekly or monthly spending limits."
     }
 }

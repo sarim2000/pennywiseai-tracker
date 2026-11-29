@@ -341,8 +341,8 @@ class AiToolsBudgetsGoalsTest {
         bad.forEach { refused("create_goal", it) }
         // A JOD goal has three decimals, not two.
         assertTrue(refused("create_goal", """{"name":"G","target_amount":"1.2345","currency":"JOD"}""").contains("at most 3 decimal places in JOD"))
-        ok("create_goal", """{"name":"G","target_amount":"1.234","currency":"JOD"}""")
         coVerify(exactly = 0) { goals.createGoal(any(), any(), any(), any(), any(), any()) }
+        ok("create_goal", """{"name":"G","target_amount":"1.234","currency":"JOD"}""")
     }
 
     @Test

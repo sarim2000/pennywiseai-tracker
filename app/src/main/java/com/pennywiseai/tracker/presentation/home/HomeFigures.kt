@@ -11,6 +11,7 @@ import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.isTracked
+import com.pennywiseai.tracker.utils.CurrencyFormatter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import java.math.BigDecimal
@@ -136,7 +137,8 @@ internal fun samePointCutoff(
 
 /**
  * In unified mode, each account relabelled to [targetCurrency] at [rateOf]'s rate.
- * An account with no rate keeps its own currency; native mode returns [entities] as is.
+ * An account with no rate keeps its own currency. Native mode only resolves each
+ * account's currency (see below), it converts nothing.
  */
 internal suspend fun convertAccounts(
     entities: List<AccountBalanceEntity>,
@@ -144,8 +146,14 @@ internal suspend fun convertAccounts(
     isUnifiedMode: Boolean,
     rateOf: suspend (from: String, to: String) -> BigDecimal?
 ): List<AccountBalanceEntity> {
-    if (!isUnifiedMode) return entities
-    return entities.map { account ->
+    // Resolve first, in either mode: an SMS-tracked foreign account can still store the INR
+    // default, and must convert from (and total under) its real currency.
+    val resolved = entities.map { account ->
+        val currency = CurrencyFormatter.resolveAccountCurrency(account.sourceType, account.currency, account.bankName)
+        if (currency == account.currency) account else account.copy(currency = currency)
+    }
+    if (!isUnifiedMode) return resolved
+    return resolved.map { account ->
         if (account.currency == targetCurrency) {
             account
         } else {

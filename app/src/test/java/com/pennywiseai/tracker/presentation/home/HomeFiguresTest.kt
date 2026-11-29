@@ -6,6 +6,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.ledger.breakdownByCurrency
 import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.data.repository.TransactionRepository.MonthlyBreakdown
+import com.pennywiseai.tracker.domain.spending.CardTotals
 import com.pennywiseai.tracker.ui.components.cards.isUnsortedCategory
 import com.pennywiseai.tracker.ui.components.cards.needsCategory
 import kotlinx.coroutines.test.runTest
@@ -290,7 +291,29 @@ class HomeFiguresTest {
 
     @Test fun `native mode returns the accounts untouched`() = runTest {
         val accounts = listOf(account("10", "USD"))
-        assertSame(accounts, convertAccounts(accounts, "INR", isUnifiedMode = false, rateOf = usdRate))
+        assertEquals(accounts, convertAccounts(accounts, "INR", isUnifiedMode = false, rateOf = usdRate))
+    }
+
+    // An SMS-tracked UAE card stored with the INR default, next to a real INR card.
+    private val aedStoredAsInr = account("100", "INR", limit = "1000", card = true).copy(bankName = "Liv Bank")
+    private val realInr = account("100", "INR", limit = "1000", card = true)
+    private val aedRate: suspend (String, String) -> BigDecimal? = { from, to ->
+        if (from == "AED" && to == "INR") BigDecimal("22") else null
+    }
+
+    @Test fun `native mode totals a mis-stored foreign card under its real currency`() = runTest {
+        val cards = convertAccounts(listOf(aedStoredAsInr, realInr), "INR", isUnifiedMode = false, rateOf = aedRate)
+        val totals = CardTotals.unusedLimit(cards)
+        assertEquals(setOf("AED", "INR"), totals.keys)
+        assertAmount("900", totals.getValue("AED").amount)
+        assertAmount("900", totals.getValue("INR").amount)
+    }
+
+    @Test fun `unified mode converts a mis-stored foreign card from its real currency`() = runTest {
+        val converted = convertAccounts(listOf(aedStoredAsInr), "INR", isUnifiedMode = true, rateOf = aedRate).single()
+        assertEquals("INR", converted.currency)
+        assertAmount("2200", converted.balance)
+        assertAmount("22000", converted.creditLimit!!)
     }
 
     @Test fun `same-currency account is not converted`() = runTest {

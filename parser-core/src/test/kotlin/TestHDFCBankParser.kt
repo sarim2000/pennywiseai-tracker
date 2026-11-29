@@ -3,6 +3,7 @@ package com.pennywiseai.parser.core.bank
 import com.pennywiseai.parser.core.test.ExpectedTransaction
 import com.pennywiseai.parser.core.test.ParserTestCase
 import com.pennywiseai.parser.core.test.ParserTestUtils
+import com.pennywiseai.parser.core.test.SimpleTestCase
 import org.junit.jupiter.api.*
 import java.math.BigDecimal
 
@@ -231,4 +232,24 @@ T&C. Ignore if paid""",
 
         return ParserTestUtils.runTestSuite(parser, testCases, handleCases, "HDFC Bank Parser Tests")
     }
+
+    @TestFactory
+    fun `factory routes Pixel Play UPI alerts to HDFC`(): List<DynamicTest> =
+        ParserTestUtils.runFactoryTestSuite(
+            listOf(
+                SimpleTestCase(
+                    bankName = "HDFC Bank",
+                    sender = "JM-HDFC-BK",
+                    currency = "INR",
+                    message = "A transaction of Rs. 2,222 was made using your HDFC Bank Pixel Play Credit Card at credpay.redbus@axis via UPI 000000000000 on 16/11/26 at 21:37. Not you? Block your Card: https://example.invalid/b or SMS BLOCKPCC 0000 to 1800000000",
+                    expected = ExpectedTransaction(
+                        amount = BigDecimal("2222"),
+                        currency = "INR",
+                        type = com.pennywiseai.parser.core.TransactionType.CREDIT,
+                        merchant = "credpay.redbus"
+                    )
+                )
+            ),
+            "HDFC Pixel Play Factory Tests"
+        )
 }

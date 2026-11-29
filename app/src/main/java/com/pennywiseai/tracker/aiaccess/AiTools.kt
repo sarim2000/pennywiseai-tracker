@@ -41,6 +41,9 @@ import java.time.format.DateTimeParseException
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** A refusal to report as a tool error (isError: true), not as data. */
+internal class Refused(message: String) : Exception(message)
+
 /**
  * Runs a tool call that arrived from the relay and returns an MCP tool result. Reads run
  * freely; writes ([WRITE_TOOLS]) only while the user has turned on [AiWriteAccess].
@@ -60,6 +63,7 @@ class AiTools @Inject constructor(
     private val database: PennyWiseDatabase,
     private val writeAccess: AiWriteAccess,
     private val widgets: TransactionWidgets,
+    private val budgetsGoals: AiBudgetsGoals,
 ) {
     private val ruleLock = Mutex()
 
@@ -105,6 +109,14 @@ class AiTools @Inject constructor(
                 "list_subscriptions" -> AiToolLogic.subscriptions(subscriptions.getActiveSubscriptions().first())
                 "list_categories" -> AiToolLogic.categories(categories.getVisibleCategories().first())
                 "list_rules" -> return text(AiToolLogic.listRules(rules.getAllRules().first()), isError = false)
+                "list_budgets" -> budgetsGoals.listBudgets()
+                "list_goals" -> budgetsGoals.listGoals()
+                "create_budget" -> lockedWrite { budgetsGoals.createBudget(args) }
+                "update_budget" -> lockedWrite { budgetsGoals.updateBudget(args) }
+                "delete_budget" -> lockedWrite { budgetsGoals.deleteBudget(args) }
+                "create_goal" -> lockedWrite { budgetsGoals.createGoal(args) }
+                "update_goal" -> lockedWrite { budgetsGoals.updateGoal(args) }
+                "delete_goal" -> lockedWrite { budgetsGoals.deleteGoal(args) }
                 "categorize_merchants" -> categorizeMerchants(args["mappings"] as? JsonArray ?: return error("Give mappings as a list of {merchant, category}."))
                 "set_merchant_aliases" -> setAliases(args["aliases"] as? JsonArray ?: return error("Give aliases as a list of {merchant, alias}."))
                 "update_transactions" -> updateTransactions(args["updates"] as? JsonArray ?: return error("Give updates as a list of {id, category?, tags?, excluded_from_analytics?}."))
@@ -468,11 +480,8 @@ class AiTools @Inject constructor(
 
     private fun error(message: String) = text(message, isError = true)
 
-    /** A refusal to report as a tool error (isError: true), not as data. */
-    private class Refused(message: String) : Exception(message)
-
     private companion object {
-        val WRITE_TOOLS = setOf("categorize_merchants", "set_merchant_aliases", "create_category", "create_rule", "update_rule", "delete_rule", "update_transactions")
+        val WRITE_TOOLS = setOf("categorize_merchants", "set_merchant_aliases", "create_category", "create_rule", "update_rule", "delete_rule", "update_transactions", "create_budget", "update_budget", "delete_budget", "create_goal", "update_goal", "delete_goal")
         val UPDATE_KEYS = setOf("id", "category", "tags", "excluded_from_analytics")
         const val MAX_BATCH = 100
         const val MAX_NEW_TAGS = 20

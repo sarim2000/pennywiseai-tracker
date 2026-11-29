@@ -7,7 +7,8 @@ import com.pennywiseai.tracker.data.database.entity.GoalContributionEntity
 import com.pennywiseai.tracker.data.database.entity.GoalEntity
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.data.repository.GoalRepository
-import com.pennywiseai.tracker.ui.components.PRESET_COLORS
+import com.pennywiseai.tracker.domain.goals.DEFAULT_GOAL_COLOR
+import com.pennywiseai.tracker.domain.goals.GoalForm
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -68,7 +69,7 @@ class GoalEditViewModel @Inject constructor(
                     form = GoalForm(
                         currency = userPreferencesRepository.baseCurrency.first(),
                         dueDate = today.plusYears(1),
-                        color = PRESET_COLORS[5],
+                        color = DEFAULT_GOAL_COLOR,
                     ),
                 )
             }

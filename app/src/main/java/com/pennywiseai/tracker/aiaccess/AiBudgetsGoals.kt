@@ -156,7 +156,8 @@ class AiBudgetsGoals @Inject constructor(
                 currency = currency, limitAmount = limit, periodType = schedule.period, weekStartDay = schedule.weekDay,
                 monthStartDay = schedule.monthDay, startDate = schedule.start, endDate = schedule.end, rollover = rollover,
             )
-            (sentName ?: existing.name) to (limit ?: group.totalBudgetAmount)
+            // No limit of its own: the total is the category lines just saved, so read it back.
+            (sentName ?: existing.name) to (limit ?: (budgets.getActiveGroup(id) ?: group).totalBudgetAmount)
         }
         refreshWidgets()
         return buildJsonObject { put("updated", name); put("id", id.toString()); put("limit", AiToolLogic.money(limit, currency)) }

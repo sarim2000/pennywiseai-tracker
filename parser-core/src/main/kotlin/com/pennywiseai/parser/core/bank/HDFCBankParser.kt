@@ -116,12 +116,9 @@ class HDFCBankParser : BaseIndianBankParser() {
         // For credit card transactions (with BLOCK CC/PCC instruction), extract merchant after "At"
         if (message.contains("card", ignoreCase = true) &&
             message.contains(" at ", ignoreCase = true) &&
-            (message.contains("block cc", ignoreCase = true) || message.contains(
-                "block pcc",
-                ignoreCase = true
-            ))
+            BLOCK_CC_INSTRUCTION.containsMatchIn(message.lowercase())
         ) {
-            // Pattern for "at [merchant] by UPI" or just "at [merchant]"
+            // Pattern for "at [merchant] by/via UPI" or just "at [merchant]"
             BLOCK_CC_AT_MERCHANT.find(message)?.let { match ->
                 val merchant = match.groupValues[1].trim()
                 // For UPI VPA, extract the part before @ (e.g., "paytmqr" from "paytmqr@paytm")
@@ -135,8 +132,11 @@ class HDFCBankParser : BaseIndianBankParser() {
                 } else {
                     merchant
                 }
-                if (cleanedMerchant.isNotEmpty()) {
-                    return cleanMerchantName(cleanedMerchant)
+                val finalMerchant = cleanMerchantName(cleanedMerchant)
+                // A VPA prefix may be all digits ("0000000000@axis"), which
+                // isValidMerchantName rejects; keep it when it came from a VPA.
+                if (finalMerchant.isNotEmpty() && (merchant.contains("@") || isValidMerchantName(finalMerchant))) {
+                    return finalMerchant
                 }
             }
         }
@@ -517,7 +517,13 @@ class HDFCBankParser : BaseIndianBankParser() {
             "payment successful"
         )
 
-        return hdfcTransactionKeywords.any { lowerMessage.contains(it) }
+        if (hdfcTransactionKeywords.any { lowerMessage.contains(it) }) {
+            return true
+        }
+
+        // Pixel Play Credit Card UPI alert:
+        // "A transaction of Rs. X was made using your HDFC Bank Pixel Play Credit Card at <vpa> via UPI …"
+        return PIXEL_PLAY_UPI_PATTERN.containsMatchIn(lowerMessage)
     }
 
     // ==========================================
@@ -699,7 +705,14 @@ class HDFCBankParser : BaseIndianBankParser() {
         val CARD_SPEND_ON_DATE = Regex("""\s+On\s+\d""", RegexOption.IGNORE_CASE)
         val TXN_AT_MERCHANT = Regex("""At\s+(.+?)\s*(?:by\s+UPI|on\s+\d|$)""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
         val ATM_LOCATION = Regex("""At\s+\+?([^O]+?)\s+On""", RegexOption.IGNORE_CASE)
-        val BLOCK_CC_AT_MERCHANT = Regex("""at\s+([^@\s]+(?:@[^\s]+)?(?:\s+[^\s]+)?)(?:\s+by\s+|\s+on\s+|$)""", RegexOption.IGNORE_CASE)
+        val BLOCK_CC_AT_MERCHANT = Regex("""at\s+([^@\s]+(?:@[^\s]+)?(?:\s+[^\s]+)?)(?:\s+by\s+|\s+via\s+UPI\b|\s+on\s+|$)""", RegexOption.IGNORE_CASE)
+
+        // Pixel Play Credit Card UPI alert: "A transaction of Rs. X was made using
+        // your HDFC Bank Pixel Play Credit Card at <vpa> via UPI …"
+        val PIXEL_PLAY_UPI_PATTERN = Regex(
+            """\bwas made using your\b.*\bcredit card\b.*\bvia upi\b""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        )
         val NETBANKING_MERCHANT = Regex("""to\s+(.+?)\s+via\s+HDFC\s+Bank\s+NetBanking""", RegexOption.IGNORE_CASE)
         val NEFT_CREDIT_MERCHANT = Regex("""(?:NEFT|RTGS)\s+Cr-[A-Z]{4}0[A-Z0-9]{6}-([^-]+)""", RegexOption.IGNORE_CASE)
         val FROM_VPA_USERNAME = Regex("""from\s+VPA\s*([^@\s]+)@[^\s]+\s*\(UPI\s+\d+\)""", RegexOption.IGNORE_CASE)

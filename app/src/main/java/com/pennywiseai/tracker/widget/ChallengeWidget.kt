@@ -126,11 +126,13 @@ class ChallengeWidget : GlanceAppWidget() {
         ) {
             Text(
                 text = context.challengeTitle(snapshot),
-                maxLines = if (size.height >= TWO_LINE_TITLE) 2 else 1,
+                // The title is sp: a larger font needs a taller widget for its second line.
+                maxLines = if (size.height >= TWO_LINE_TITLE * textGrowth()) 2 else 1,
+                // WidgetTitle's style, centred.
                 style = TextStyle(
                     color = GlanceTheme.colors.onSurface,
-                    fontSize = Typography.titleSmall.fontSize,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = Typography.titleMedium.fontSize,
+                    fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                 ),
             )
@@ -229,8 +231,8 @@ class ChallengeWidget : GlanceAppWidget() {
         /** A day's slot is this many dots wide: the dot and a quarter of one around it. */
         const val SLOT = 1.25f
 
-        /** Below this the title keeps to one line, so the dots and both lines still fit. */
-        val TWO_LINE_TITLE = 150.dp
+        /** Below this the title keeps to one line, so the dots and both lines still fit (titleMedium). */
+        val TWO_LINE_TITLE = 158.dp
     }
 }
 

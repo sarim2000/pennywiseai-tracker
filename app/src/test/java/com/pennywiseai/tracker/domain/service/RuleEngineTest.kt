@@ -155,6 +155,21 @@ class RuleEngineTest {
     }
 
     @Test
+    fun `ACCOUNT condition matches a cash account by its whole name`() {
+        val condition = { op: ConditionOperator ->
+            TransactionRule(
+                name = "rule",
+                conditions = listOf(RuleCondition(TransactionField.ACCOUNT, op, "Cash||Trip 2026")),
+                actions = listOf(RuleAction(TransactionField.CATEGORY, ActionType.SET, "Travel"))
+            )
+        }
+        val txn = transaction(bankName = "Cash", accountNumber = "Trip 2026")
+
+        assertTrue(engine.evaluateRules(txn, null, listOf(condition(ConditionOperator.EQUALS))).second.isNotEmpty())
+        assertTrue(engine.evaluateRules(txn, null, listOf(condition(ConditionOperator.NOT_EQUALS))).second.isEmpty())
+    }
+
+    @Test
     fun `legacy free-text account action still sets the bank name only`() {
         // A rule saved before the picker, as it decodes from the database or a backup.
         val legacy = engine.deserializeActions(

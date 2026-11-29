@@ -203,7 +203,8 @@ class RuleEngine @Inject constructor() {
                 transaction.dateTime.toLocalDate().toString()
             TransactionField.ACCOUNT -> {
                 val bank = transaction.bankName
-                val last4 = transaction.accountNumber?.takeLast(4)
+                // The picker keys a Cash account by its whole name ("Trip 2026").
+                val last4 = transaction.accountNumber?.shortAccountNumber()
                 if (bank != null && last4 != null) "$bank||$last4" else ""
             }
             // Tags aren't on the entity; the engine can't see them.

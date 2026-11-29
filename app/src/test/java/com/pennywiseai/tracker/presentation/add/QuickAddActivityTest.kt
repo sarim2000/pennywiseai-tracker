@@ -22,28 +22,49 @@ class QuickAddActivityTest {
     }
 
     @Test
-    fun `cash comes from the selected profile, last used first`() {
+    fun `accounts come from the selected profile and currency, cash first, last used first`() {
         val day = LocalDateTime.of(2026, 1, 10, 9, 0)
-        fun cash(name: String, balance: Int, usedDaysAgo: Long, profile: Long = 1, currency: String = "JOD", type: String = "CASH") =
-            AccountBalanceEntity(
-                bankName = name, accountLast4 = "0000", balance = BigDecimal(balance),
-                timestamp = day.minusDays(usedDaysAgo), accountType = type, currency = currency, profileId = profile
-            )
+        fun account(
+            name: String,
+            balance: Int,
+            usedDaysAgo: Long,
+            profile: Long = 1,
+            currency: String = "JOD",
+            type: String = "CASH",
+            source: String = "MANUAL"
+        ) = AccountBalanceEntity(
+            bankName = name, accountLast4 = "0000", balance = BigDecimal(balance),
+            timestamp = day.minusDays(usedDaysAgo), accountType = type, currency = currency, profileId = profile,
+            sourceType = source, isCreditCard = type == "CREDIT"
+        )
         // Sorted by balance, as the DAO returns them: the biggest isn't the one in use.
         val accounts = listOf(
-            cash("Business cash", 900, 0, profile = 2),
-            cash("Home box", 300, 5),
-            cash("Wallet", 40, 1),
-            cash("Travel", 200, 0, currency = "USD"),
-            cash("Bank", 1000, 0, type = "SAVINGS")
+            account("Business cash", 900, 0, profile = 2),
+            account("Home box", 300, 5, type = "cash"),
+            account("Wallet", 40, 1),
+            account("Travel", 200, 0, currency = "USD"),
+            account("Bank", 1000, 0, type = "SAVINGS"),
+            account("Card", 0, 3, type = "CREDIT"),
+            // Never a loan: a quick spend would raise what's owed.
+            account("Home loan", 50000, 0, type = "LOAN"),
+            // An SMS account stored with the old INR default is in its bank's currency.
+            account("Jordan Islamic Bank", 500, 2, currency = "INR", type = "SAVINGS", source = "SMS_BALANCE")
         )
-        assertEquals(listOf("Wallet", "Home box"), QuickAddActivity.cashAccounts(accounts, "JOD", profileId = 1).map { it.bankName })
-        assertEquals(listOf("Business cash"), QuickAddActivity.cashAccounts(accounts, "JOD", profileId = 2).map { it.bankName })
-        // All profiles: any profile's cash, still last used first.
+        val mine = QuickAddActivity.accounts(accounts, "JOD", profileId = 1)
+        assertEquals(listOf("Wallet", "Home box", "Bank", "Jordan Islamic Bank", "Card"), mine.map { it.bankName })
+        // A bank account is listed but never the default: its SMS would record the spend again.
+        assertEquals("Wallet", QuickAddActivity.defaultAccount(mine)?.bankName)
+        assertEquals(listOf("Business cash"), QuickAddActivity.accounts(accounts, "JOD", profileId = 2).map { it.bankName })
+        // All profiles: any profile's accounts, cash first, still last used first.
         assertEquals(
-            listOf("Business cash", "Wallet", "Home box"),
-            QuickAddActivity.cashAccounts(accounts, "JOD", profileId = null).map { it.bankName }
+            listOf("Business cash", "Wallet", "Home box", "Bank", "Jordan Islamic Bank", "Card"),
+            QuickAddActivity.accounts(accounts, "JOD", profileId = null).map { it.bankName }
         )
+        // No cash account: bank accounts to pick from, none charged by default.
+        val noCash = QuickAddActivity.accounts(accounts.filter { !it.accountType.equals("CASH", ignoreCase = true) }, "JOD", profileId = 1)
+        assertEquals(listOf("Bank", "Jordan Islamic Bank", "Card"), noCash.map { it.bankName })
+        assertEquals(emptyList<String>(), QuickAddActivity.accounts(accounts, "INR", profileId = 1).map { it.bankName })
+        assertEquals(null, QuickAddActivity.defaultAccount(noCash))
     }
 
     private val voiceCategories = listOf(

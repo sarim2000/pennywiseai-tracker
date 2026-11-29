@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.billing.EntitlementGate
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
+import com.pennywiseai.tracker.data.database.entity.canMarkReimbursable
 import com.pennywiseai.tracker.data.repository.AccountShare
 import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.accountSharesOf
@@ -45,8 +46,22 @@ data class TransactionGroupDetailUiState(
     val tripOverlap: String? = null,
     val isSaving: Boolean = false,
     val upgradeRequested: Boolean = false,
-    val backfill: TripBackfillOffer? = null
+    val backfill: TripBackfillOffer? = null,
+    // The rows "Mark N as reimbursable?" is asking about, captured when it opened; null otherwise.
+    val markAllIds: List<Long>? = null,
+    // The rows the last "Mark all" changed, held only until its Undo snackbar is answered.
+    val marked: MarkedBatch? = null,
+    // Set after a failed "Mark all" or its Undo, until the snackbar saying so has been shown.
+    val markError: MarkError? = null
 )
+
+/** Compared by identity, so a second batch with the same ids still shows its own snackbar. */
+class MarkedBatch(val ids: List<Long>)
+
+enum class MarkError { MARK, UNDO }
+
+/** The rows "Mark all as reimbursable" would touch: exactly those a single row's action would accept. */
+fun reimbursementMarkIds(rows: List<TransactionEntity>): List<Long> = rows.filter(::canMarkReimbursable).map { it.id }
 
 @HiltViewModel
 class TransactionGroupDetailViewModel @Inject constructor(
@@ -187,6 +202,53 @@ class TransactionGroupDetailViewModel @Inject constructor(
             }
         }
     }
+
+    /** Captures the rows the dialog's count is about; Mark marks exactly these, not whatever joined since. */
+    fun requestMarkAll() {
+        val ids = reimbursementMarkIds(_uiState.value.linkedTransactions)
+        if (ids.isNotEmpty()) _uiState.update { it.copy(markAllIds = ids) }
+    }
+
+    fun dismissMarkAll() { _uiState.update { it.copy(markAllIds = null) } }
+
+    /** One database transaction for the whole batch; the changed ids are kept for the Undo. */
+    fun confirmMarkAll() {
+        val ids = _uiState.value.markAllIds ?: return
+        _uiState.update { it.copy(markAllIds = null) }
+        viewModelScope.launch {
+            // The write is one DAO transaction (which skips rows that no longer qualify); the catch is out here.
+            val changed = try {
+                repository.markGroupReimbursable(groupId, ids)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(markError = MarkError.MARK) }
+                emptyList()
+            }
+            // Joined to a batch whose Undo is still on offer (a failed undo's, say), so neither loses it.
+            if (changed.isNotEmpty()) _uiState.update { it.copy(marked = MarkedBatch((it.marked?.ids.orEmpty() + changed).distinct())) }
+        }
+    }
+
+    fun clearMarkError() { _uiState.update { it.copy(markError = null) } }
+
+    /** A failed undo keeps the batch (as a fresh one, so its snackbar offers Undo again) and says so. */
+    fun undoMarkAll(batch: MarkedBatch) {
+        _uiState.update { if (it.marked === batch) it.copy(marked = null) else it }
+        viewModelScope.launch {
+            try {
+                repository.undoGroupReimbursable(batch.ids)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // A batch marked while this undo was pending keeps its Undo: the two are offered together.
+                _uiState.update { it.copy(marked = MarkedBatch((it.marked?.ids.orEmpty() + batch.ids).distinct()), markError = MarkError.UNDO) }
+            }
+        }
+    }
+
+    /** The snackbar went away unanswered: the batch stands, and its ids are let go. */
+    fun clearMarked(batch: MarkedBatch) { _uiState.update { if (it.marked === batch) it.copy(marked = null) else it } }
 
     fun dismissUpgrade() { _uiState.value = _uiState.value.copy(upgradeRequested = false) }
 

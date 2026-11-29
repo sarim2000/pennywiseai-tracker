@@ -229,6 +229,11 @@
             android:name=".receiver.BillReminderActionReceiver"
             android:exported="false" />
 
+        <!-- "Still on your trip?" actions: stop it / keep going -->
+        <receiver
+            android:name=".receiver.TripNudgeActionReceiver"
+            android:exported="false" />
+
         <!-- Notification listener for bank app notifications -->
         <service
             android:name=".receiver.BankNotificationListenerService"
@@ -313,6 +318,19 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/goals_list_widget_info" />
+        </receiver>
+
+        <!-- Challenge widget: the running Plan challenge's days -->
+        <receiver
+            android:name=".widget.ChallengeWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_name_challenge">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/challenge_widget_info" />
         </receiver>
 
         <!-- Picks the goal a 2x2 goal widget shows; the launcher opens it on add. -->

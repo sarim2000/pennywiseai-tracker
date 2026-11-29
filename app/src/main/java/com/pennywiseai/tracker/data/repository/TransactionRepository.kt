@@ -58,6 +58,10 @@ open class TransactionRepository @Inject constructor(
     open suspend fun getTransactionById(id: Long): TransactionEntity? =
         transactionDao.getTransactionById(id)
 
+    /** The other, live leg of a marked transfer pair; null for any other row. */
+    open suspend fun getPairPartner(txn: TransactionEntity): TransactionEntity? =
+        txn.transferPairId?.let { transactionDao.getLivePairPartner(it, txn.id) }
+
     fun getTransactionsBetweenDates(
         startDate: LocalDateTime,
         endDate: LocalDateTime

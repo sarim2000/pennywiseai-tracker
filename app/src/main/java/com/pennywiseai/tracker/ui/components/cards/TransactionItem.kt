@@ -62,6 +62,8 @@ fun TransactionItem(
     convertedAmount: BigDecimal? = null,
     /** The part of a split row shown in a category-filtered list (#1192); shown instead of its amount. */
     splitShare: BigDecimal? = null,
+    /** How many category splits the row has; a row in Others that is split is filed, not unsorted. */
+    splitCount: Int = 0,
     displayCurrency: String? = null,
     showDate: Boolean = true,
     showTypeLabel: Boolean = true,
@@ -109,11 +111,12 @@ fun TransactionItem(
     val description = transaction.description?.takeIf { it.isNotBlank() }
 
     val resources = LocalContext.current.resources
-    val unsorted = transaction.needsCategory()
-    val categoryText = if (unsorted) {
-        resources.getString(R.string.home_section_unsorted)
-    } else {
-        categoryLabel(transaction.category)
+    val unsorted = transaction.needsCategory(splitCount)
+    val categoryText = when {
+        unsorted -> resources.getString(R.string.home_section_unsorted)
+        splitCount > 0 && isUnsortedCategory(transaction.category) ->
+            resources.getQuantityString(R.plurals.txn_detail_split_categories, splitCount, splitCount)
+        else -> categoryLabel(transaction.category)
     }
     val subtitle = remember(transaction, splitShare, categoryText, dateTimeText, isEffectivelyBusiness, AmountPrivacy.hidden) {
         buildList {
@@ -295,7 +298,8 @@ fun isUnsortedCategory(category: String): Boolean =
  * [isUnsortedCategory] for a whole row. One that counts for nothing (kept out of totals,
  * or lent or borrowed in full) isn't asked about, as on Home's "Needs a category" card.
  */
-fun TransactionEntity.needsCategory(): Boolean = isUnsortedCategory(category) && countedAmount().signum() > 0
+fun TransactionEntity.needsCategory(splitCount: Int = 0): Boolean =
+    splitCount == 0 && isUnsortedCategory(category) && countedAmount().signum() > 0
 
 /**
  * What marks a row that needs a category: its "?" badge, label and chip. Tertiary is a
@@ -354,7 +358,11 @@ fun TransactionAvatar(
                 Icon(
                     imageVector = icon.icon,
                     contentDescription = categoryLabel(category),
-                    tint = rowFill?.let { icon.tint.readableOn(listOf(wash.compositeOver(it))) } ?: icon.tint,
+                    tint = if (rowFill != null) {
+                        icon.tint.copy(alpha = 1f).readableOn(listOf(wash.compositeOver(rowFill)), GRAPHIC_CONTRAST)
+                    } else {
+                        colorScheme.inkOnWash(icon.tint, Dimensions.Alpha.categoryTint, GRAPHIC_CONTRAST)
+                    },
                     modifier = Modifier.size(glyphSize)
                 )
             }

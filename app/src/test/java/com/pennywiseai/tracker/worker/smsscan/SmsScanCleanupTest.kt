@@ -42,6 +42,7 @@ class SmsScanCleanupTest {
         coEvery { transactions.getActiveSmsDuplicateRows() } returns emptyList()
         coEvery { transactions.findGPayDuplicatesForCleanup() } returns emptyMap()
         coEvery { transactions.deleteDuplicate(any(), any()) } returns true
+        coEvery { transactions.getTransactionById(any()) } answers { transactionRow(firstArg()) }
         coEvery { balances.getAccountLast4sForBank(any()) } returns emptyList()
     }
 

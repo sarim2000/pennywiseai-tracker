@@ -409,9 +409,11 @@ object CurrencyFormatter {
 
     /**
      * Resolves the effective currency for an account. Manual accounts store the
-     * currency the user chose — trust it. SMS-tracked accounts fall back to the bank
-     * parser's currency (their stored value may be the INR default even for a non-INR
-     * bank). With no parser for the bank, the stored value is all we know: a USD
+     * currency the user chose — trust it. SMS-tracked accounts keep a stored currency
+     * one of the bank's markets uses (its parser's getAccountCurrencies: an Arab Bank
+     * account in Jordan is JOD), and otherwise fall back to the bank parser's currency
+     * (their stored value may be the INR default even for a non-INR bank, or a foreign
+     * spend's). With no parser for the bank, the stored value is all we know: a USD
      * account must not become INR. Shared by Account Detail, onboarding, and Settings
      * so the rule stays consistent everywhere.
      */
@@ -423,7 +425,10 @@ object CurrencyFormatter {
         return if (sourceType == "MANUAL") {
             storedCurrency
         } else {
-            bankName?.let { BankParserFactory.getParserByName(it)?.getCurrency() } ?: storedCurrency
+            val parser = bankName?.let { BankParserFactory.getParserByName(it) } ?: return storedCurrency
+            // A currency one of the bank's markets uses is the account's own (an Arab Bank account
+            // in Jordan is JOD); anything else is the INR default or a foreign spend's.
+            if (storedCurrency in parser.getAccountCurrencies()) storedCurrency else parser.getCurrency()
         }
     }
 

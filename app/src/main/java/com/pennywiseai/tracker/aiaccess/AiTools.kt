@@ -41,6 +41,9 @@ import java.time.format.DateTimeParseException
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** A refusal to report as a tool error (isError: true), not as data. */
+internal class Refused(message: String) : Exception(message)
+
 /**
  * Runs a tool call that arrived from the relay and returns an MCP tool result. Reads run
  * freely; writes ([WRITE_TOOLS]) only while the user has turned on [AiWriteAccess].
@@ -60,6 +63,7 @@ class AiTools @Inject constructor(
     private val database: PennyWiseDatabase,
     private val writeAccess: AiWriteAccess,
     private val widgets: TransactionWidgets,
+    private val budgetsGoals: AiBudgetsGoals,
 ) {
     private val ruleLock = Mutex()
 
@@ -105,6 +109,14 @@ class AiTools @Inject constructor(
                 "list_subscriptions" -> AiToolLogic.subscriptions(subscriptions.getActiveSubscriptions().first())
                 "list_categories" -> AiToolLogic.categories(categories.getVisibleCategories().first())
                 "list_rules" -> return text(AiToolLogic.listRules(rules.getAllRules().first()), isError = false)
+                "list_budgets" -> budgetsGoals.listBudgets()
+                "list_goals" -> budgetsGoals.listGoals()
+                "create_budget" -> lockedWrite { budgetsGoals.createBudget(args) }
+                "update_budget" -> lockedWrite { budgetsGoals.updateBudget(args) }
+                "delete_budget" -> lockedWrite { budgetsGoals.deleteBudget(args) }
+                "create_goal" -> lockedWrite { budgetsGoals.createGoal(args) }
+                "update_goal" -> lockedWrite { budgetsGoals.updateGoal(args) }
+                "delete_goal" -> lockedWrite { budgetsGoals.deleteGoal(args) }
                 "categorize_merchants" -> categorizeMerchants(args["mappings"] as? JsonArray ?: return error("Give mappings as a list of {merchant, category}."))
                 "set_merchant_aliases" -> setAliases(args["aliases"] as? JsonArray ?: return error("Give aliases as a list of {merchant, alias}."))
                 "update_transactions" -> updateTransactions(args["updates"] as? JsonArray ?: return error("Give updates as a list of {id, category?, tags?, excluded_from_analytics?}."))
@@ -127,8 +139,8 @@ class AiTools @Inject constructor(
         }
     }
 
-    private suspend fun findCategory(name: String?): CategoryEntity? =
-        name?.trim()?.let { n -> categories.getAllCategories().first().firstOrNull { it.name.equals(n, ignoreCase = true) } }
+    private fun findCategory(name: String?, all: List<CategoryEntity>): CategoryEntity? =
+        name?.trim()?.let { n -> all.firstOrNull { it.name.equals(n, ignoreCase = true) } }
 
     /**
      * Remembers each merchant's category for future SMS and moves its past transactions out of
@@ -139,12 +151,14 @@ class AiTools @Inject constructor(
     private suspend fun categorizeMerchants(items: JsonArray): JsonObject {
         if (items.size > MAX_BATCH) throw Refused("Send at most $MAX_BATCH at a time.")
         val others = BuiltinCategoryNames.current("Others")
+        // Read once: the batch writes mappings and moves rows but never adds a category.
+        val all = categories.getAllCategories().first()
         val results = items.map { item ->
             val o = item as? JsonObject ?: JsonObject(emptyMap())
             val merchant = o.string("merchant")?.trim()
-            val category = findCategory(o.string("category"))
+            val category = findCategory(o.string("category"), all)
             val fromName = o.string("from_category")
-            val from = if (fromName == null) others else findCategory(fromName)?.name
+            val from = if (fromName == null) others else findCategory(fromName, all)?.name
             val problem = when {
                 merchant == null -> "merchant is missing"
                 LearnCategoryUseCase.isPlaceholderMerchant(merchant) -> "\"$merchant\" names a payment channel, not a payee, so it can't be remembered"
@@ -230,7 +244,7 @@ class AiTools @Inject constructor(
         o.keys.firstOrNull { it !in UPDATE_KEYS }?.let { throw Refused("\"$it\" can't be changed from here. Only category, tags and excluded_from_analytics can.") }
         val category = if ("category" in o) {
             val name = (o["category"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw Refused("category must be a category name")
-            findCategory(name) ?: throw Refused(NO_CATEGORY.format(name))
+            findCategory(name, categories.getAllCategories().first()) ?: throw Refused(NO_CATEGORY.format(name))
         } else null
         val wantedTags = if ("tags" in o) {
             val list = o["tags"] as? JsonArray ?: throw Refused("tags must be a list of names")
@@ -298,7 +312,7 @@ class AiTools @Inject constructor(
 
     private suspend fun createCategory(name: String, isIncome: Boolean): JsonObject {
         if (name.isEmpty()) throw Refused("Give the category a name.")
-        findCategory(name)?.let { throw Refused("A category named \"${it.name}\" already exists.") }
+        findCategory(name, categories.getAllCategories().first())?.let { throw Refused("A category named \"${it.name}\" already exists.") }
         categories.createCategory(name, DEFAULT_CATEGORY_COLOR, isIncome)
         return buildJsonObject { put("created", name); put("kind", if (isIncome) "income" else "expense") }
     }
@@ -468,11 +482,8 @@ class AiTools @Inject constructor(
 
     private fun error(message: String) = text(message, isError = true)
 
-    /** A refusal to report as a tool error (isError: true), not as data. */
-    private class Refused(message: String) : Exception(message)
-
     private companion object {
-        val WRITE_TOOLS = setOf("categorize_merchants", "set_merchant_aliases", "create_category", "create_rule", "update_rule", "delete_rule", "update_transactions")
+        val WRITE_TOOLS = setOf("categorize_merchants", "set_merchant_aliases", "create_category", "create_rule", "update_rule", "delete_rule", "update_transactions", "create_budget", "update_budget", "delete_budget", "create_goal", "update_goal", "delete_goal")
         val UPDATE_KEYS = setOf("id", "category", "tags", "excluded_from_analytics")
         const val MAX_BATCH = 100
         const val MAX_NEW_TAGS = 20

@@ -31,6 +31,7 @@ import com.pennywiseai.tracker.ui.components.cards.GroupedColumn
 import com.pennywiseai.tracker.ui.components.cards.IconTile
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
+import com.pennywiseai.tracker.ui.components.readableProgressColors
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
 
@@ -105,7 +106,6 @@ private fun AiChatSettingsItem(
                 subtitle = when (downloadState) {
                     DownloadState.NOT_DOWNLOADED -> stringResource(R.string.settings_ai_status_not_downloaded, Constants.ModelDownload.MODEL_SIZE_MB)
                     DownloadState.DOWNLOADING -> stringResource(R.string.settings_ai_status_downloading)
-                    DownloadState.PAUSED -> stringResource(R.string.settings_ai_status_paused)
                     DownloadState.COMPLETED -> stringResource(R.string.settings_ai_status_completed)
                     DownloadState.FAILED -> stringResource(R.string.settings_ai_status_failed)
                     DownloadState.ERROR_INSUFFICIENT_SPACE -> stringResource(R.string.settings_ai_status_insufficient_space)
@@ -128,13 +128,6 @@ private fun AiChatSettingsItem(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                DownloadState.PAUSED -> {
-                    Button(onClick = onDownload, shapes = ButtonDefaults.shapes()) {
-                        Icon(Icons.Default.Download, contentDescription = null)
-                        Spacer(modifier = Modifier.width(Spacing.xs))
-                        Text(stringResource(R.string.settings_ai_retry))
-                    }
-                }
                 DownloadState.COMPLETED -> {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -155,7 +148,8 @@ private fun AiChatSettingsItem(
                     Button(
                         onClick = onDownload,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
                         ),
                         shapes = ButtonDefaults.shapes()
                     ) {
@@ -185,9 +179,12 @@ private fun AiChatSettingsItem(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
+                val progressColors = readableProgressColors()
                 LinearWavyProgressIndicator(
                     progress = { downloadProgress / 100f },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    color = progressColors.indicator,
+                    trackColor = progressColors.track
                 )
                 Text(
                     text = stringResource(R.string.settings_ai_download_progress, downloadedMB, totalMB),
@@ -198,7 +195,8 @@ private fun AiChatSettingsItem(
                     onClick = onCancel,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
                     ),
                     shapes = ButtonDefaults.shapes()
                 ) {

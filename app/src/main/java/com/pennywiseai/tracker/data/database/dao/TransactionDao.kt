@@ -773,6 +773,9 @@ interface TransactionDao {
     """)
     suspend fun getUnlinkedTransfers(): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE transfer_pair_id = :pairId AND id != :id AND is_deleted = 0 LIMIT 1")
+    suspend fun getLivePairPartner(pairId: String, id: Long): TransactionEntity?
+
     @Query("UPDATE transactions SET transfer_pair_id = :pairId WHERE id IN (:ids)")
     suspend fun linkTransferPair(pairId: String, ids: List<Long>)
 

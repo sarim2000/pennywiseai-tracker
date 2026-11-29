@@ -49,7 +49,7 @@
     <!-- Transaction types -->
     <string name="txn_type_income">รายได้</string>
     <string name="txn_type_expense">ค่าใช้จ่าย</string>
-    <string name="txn_type_credit">เครดิต</string>
+    <string name="txn_type_credit">ใช้จ่ายผ่านบัตร</string>
     <string name="txn_type_transfer">โอน</string>
     <string name="txn_type_investment">การลงทุน</string>
     <!-- Transaction detail -->
@@ -174,7 +174,7 @@
     <string name="txn_totals_income">รายได้</string>
     <string name="txn_totals_expense">ค่าใช้จ่าย</string>
     <string name="txn_totals_expenses">ค่าใช้จ่าย</string>
-    <string name="txn_totals_credit">เครดิต</string>
+    <string name="txn_totals_credit">ใช้จ่ายผ่านบัตร</string>
     <string name="txn_totals_transfer">โอน</string>
     <string name="txn_totals_invest">ลงทุน</string>
     <string name="txn_totals_net">สุทธิ</string>
@@ -307,6 +307,9 @@
     </plurals>
     <string name="groups_new_title">กลุ่มใหม่</string>
     <string name="groups_create_confirm">สร้าง</string>
+    <!-- Notification channel + the 14-day question for a trip with no end date -->
+    <!-- %1$s: the trip\'s name -->
+    <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
     <string name="group_back">กลับ</string>
     <string name="group_name">ชื่อกลุ่ม</string>
     <string name="group_note">หมายเหตุ (ไม่บังคับ)</string>

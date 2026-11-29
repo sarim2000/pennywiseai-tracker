@@ -450,10 +450,15 @@ it by `Dimensions.Component.bottomBarHeight`.
      never passes through a value it doesn't have. An amount's own drift and
      size settle, and a programmatic scroll to a scroll boundary, are effects
      too: an overshooting spring would jiggle the figure or hit the clamp.
-     Status colour that follows a counting value (the budget pill and bar
-     turning tertiary at 70%, error at 90%) reads the value on screen, not the
-     target, and crossfades on `fastEffectsSpec`; text on it uses the matching
-     `on*` role.
+     A meter's status colour (a budget bar turning warning at 70%, error at
+     90%) comes from the target value, not the bar on screen, so the bar agrees
+     with the status text beside it for the whole ease; text on it uses the
+     matching `on*` role.
+     Data meters (`WavyMeter`, the big `GoalRing`) fill from empty once, the
+     first time they show loaded data (`animateMeterFraction`, saveable; dense
+     list rows start settled, Plan's budget cards opt in), then ease to new
+     values. A meter hidden with amounts goes in `HideableMeter`, so revealing
+     them doesn't replay the fill.
   2. **One beat per change** — no staggering digits or sibling figures.
   3. **Short travel.** Slides are a fraction of the screen (a few dp for
      content, a quarter of the bar for chrome, a quarter of the screen for a
@@ -583,6 +588,22 @@ it by `Dimensions.Component.bottomBarHeight`.
   figures — amounts and percents — are tabular (see Typography).
 - The app module opts into `ExperimentalMaterial3ExpressiveApi` globally
   (`app/build.gradle.kts`), so no per-file `@OptIn` is needed.
+
+### Home-screen widgets (Glance)
+
+Glance has no Material components, shapes or custom fonts, so widgets echo the
+Expressive look with what RemoteViews can draw (shared parts in `widget/WidgetUi.kt`):
+
+- **Shapes.** The + is a squircle (corner = a third of its side, like the
+  docked +); category avatars stay circles, as in the app's list; goal rings
+  (bitmaps) leave a round-capped gap between the saved arc and the track.
+- **One hero figure per widget**, sized to the space: the layout hands spare
+  height to it (weighted spacers, rows that grow, a ring sized to the cell)
+  rather than leaving a gap under a small block. Titles are `titleMedium` bold;
+  meters are thick and round-ended (`WidgetDefaults.barHeight*`).
+- **One UI scales widgets.** It lays a widget out at a larger virtual size (a
+  4×2 is ~500×267dp, `hsResizeRatio` ≈ 0.71) and scales it down, so the size
+  buckets above 240dp tall are real there; check proportions, not dp, on a Samsung.
 
 ---
 

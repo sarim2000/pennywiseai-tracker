@@ -51,7 +51,7 @@
     <!-- Transaction types -->
     <string name="txn_type_income">Mapato</string>
     <string name="txn_type_expense">Matumizi</string>
-    <string name="txn_type_credit">Mkopo</string>
+    <string name="txn_type_credit">Matumizi ya kadi</string>
     <string name="txn_type_transfer">Uhamisho</string>
     <string name="txn_type_investment">Uwekezaji</string>
     <!-- Transaction detail -->
@@ -179,7 +179,7 @@
     <string name="txn_totals_income">Mapato</string>
     <string name="txn_totals_expense">Matumizi</string>
     <string name="txn_totals_expenses">Matumizi</string>
-    <string name="txn_totals_credit">Mkopo</string>
+    <string name="txn_totals_credit">Matumizi ya kadi</string>
     <string name="txn_totals_transfer">Uhamisho</string>
     <string name="txn_totals_invest">Uwekezaji</string>
     <string name="txn_totals_net">Halisi</string>
@@ -317,6 +317,9 @@
     </plurals>
     <string name="groups_new_title">Kikundi Kipya</string>
     <string name="groups_create_confirm">Unda</string>
+    <!-- Notification channel + the 14-day question for a trip with no end date -->
+    <!-- %1$s: the trip\'s name -->
+    <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
     <string name="group_back">Rudi</string>
     <string name="group_name">Jina la kikundi</string>
     <string name="group_note">Kumbuka (si lazima)</string>

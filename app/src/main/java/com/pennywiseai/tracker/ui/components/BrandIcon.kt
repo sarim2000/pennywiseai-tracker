@@ -28,6 +28,11 @@ import com.pennywiseai.tracker.ui.icons.IconProvider
 import com.pennywiseai.tracker.ui.icons.IconResource
 import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.ui.icons.isValidCategoryOverride
+import com.pennywiseai.tracker.ui.theme.GRAPHIC_CONTRAST
+import com.pennywiseai.tracker.ui.theme.bestInk
+import com.pennywiseai.tracker.ui.theme.inkOnWash
+import com.pennywiseai.tracker.ui.theme.neutralSurfaces
+import com.pennywiseai.tracker.ui.theme.readableOn
 
 /**
  * Displays a brand icon with intelligent fallback
@@ -86,7 +91,12 @@ fun BrandIcon(
                 Icon(
                     imageVector = iconResource.icon,
                     contentDescription = merchantName,
-                    tint = if (showBackground) Color.White else iconResource.tint,
+                    // Bare, the category hue is the glyph's only ink: keep the hue, reach 3:1.
+                    tint = if (showBackground) {
+                        backgroundColor.bestInk()
+                    } else {
+                        iconResource.tint.readableOn(MaterialTheme.colorScheme.neutralSurfaces, GRAPHIC_CONTRAST)
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -103,7 +113,9 @@ fun CategoryIcon(
     category: String,
     modifier: Modifier = Modifier,
     size: Dp = 24.dp,
-    tint: Color? = null
+    tint: Color? = null,
+    // Set when the icon sits on an [washAlpha] wash of its own category colour.
+    washAlpha: Float? = null
 ) {
     CategoryMapping.emojiFor(category)?.let { emoji ->
         Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
@@ -117,7 +129,15 @@ fun CategoryIcon(
     Icon(
         imageVector = categoryInfo.icon,
         contentDescription = categoryLabel(category),
-        tint = tint ?: CategoryMapping.colorFor(category),
+        // A caller's tint owns its fill; otherwise the category hue must read at 3:1 on its
+        // own wash, or bare on any surface.
+        tint = tint ?: CategoryMapping.colorFor(category).let { hue ->
+            if (washAlpha != null) {
+                MaterialTheme.colorScheme.inkOnWash(hue, washAlpha, GRAPHIC_CONTRAST)
+            } else {
+                hue.readableOn(MaterialTheme.colorScheme.neutralSurfaces, GRAPHIC_CONTRAST)
+            }
+        },
         modifier = modifier.size(size)
     )
 }

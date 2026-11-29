@@ -424,7 +424,7 @@
     <string name="trip_nudge_channel_name">Trip reminders</string>
     <string name="trip_nudge_channel_description">Asks whether a trip with no end date is still on</string>
     <!-- %1$s: the trip\'s name -->
-    <string name="trip_nudge_title">Still on your %1$s trip?</string>
+    <string name="trip_nudge_title">Still on “%1$s”?</string>
     <plurals name="trip_nudge_text">
         <item quantity="one">It has run for %1$d day with no end date. Stop it, or keep going.</item>
         <item quantity="other">It has run for %1$d days with no end date. Stop it, or keep going.</item>

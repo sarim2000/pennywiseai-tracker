@@ -34,11 +34,12 @@ class DuplicateRemovalBalanceTest {
             rows.add(row)
             row.id
         }
-        coEvery { getLatestBalance(any(), any()) } answers { forAccount().maxByOrNull { it.timestamp } }
-        coEvery { getBalanceHistoryForAccount(any(), any()) } answers { forAccount().sortedByDescending { it.timestamp } }
+        coEvery { getLatestBalance(any(), any()) } answers { forAccount(secondArg()).maxByOrNull { it.timestamp } }
+        coEvery { getLatestBalanceByLast4(any()) } answers { forAccount(firstArg()).maxByOrNull { it.timestamp } }
+        coEvery { getBalanceHistoryForAccount(any(), any()) } answers { forAccount(secondArg()).sortedByDescending { it.timestamp } }
         // The DAO's own rule: a TRANSACTION row is derived unless its SMS stated a balance.
         coEvery { getBalanceRowsAfter(any(), any(), any(), any()) } answers {
-            forAccount().filter { it.timestamp > thirdArg<LocalDateTime>() }.sortedBy { it.timestamp }.map {
+            forAccount(secondArg()).filter { it.timestamp > thirdArg<LocalDateTime>() }.sortedBy { it.timestamp }.map {
                 val derived = it.sourceType == "TRANSACTION" &&
                     (it.smsSource == null || txns[it.transactionId]?.balanceAfter == null)
                 BalanceRowAfter(it.id, it.balance, it.creditLimit, derived)
@@ -92,12 +93,12 @@ class DuplicateRemovalBalanceTest {
     @After
     fun tearDown() = unmockkStatic("com.pennywiseai.tracker.data.database.RoomCompatKt")
 
-    private fun forAccount() = rows.filter { it.bankName == BANK && it.accountLast4 == A }
+    private fun forAccount(acct: String = A) = rows.filter { it.bankName == BANK && it.accountLast4 == acct }
 
-    private fun row(balance: String, minutes: Long, source: String?, txnId: Long? = null, sms: Boolean = txnId != null) {
+    private fun row(balance: String, minutes: Long, source: String?, txnId: Long? = null, sms: Boolean = txnId != null, acct: String = A) {
         rows.add(
             AccountBalanceEntity(
-                id = nextId++, bankName = BANK, accountLast4 = A, balance = BigDecimal(balance),
+                id = nextId++, bankName = BANK, accountLast4 = acct, balance = BigDecimal(balance),
                 timestamp = t0.plusMinutes(minutes), sourceType = source, transactionId = txnId,
                 smsSource = if (sms) "sms" else null
             )
@@ -117,8 +118,8 @@ class DuplicateRemovalBalanceTest {
         cleanup.run(savedAny = false)
     }
 
-    private fun assertBalance(expected: String) {
-        assertEquals(0, BigDecimal(expected).compareTo(forAccount().maxByOrNull { it.timestamp }!!.balance))
+    private fun assertBalance(expected: String, acct: String = A) {
+        assertEquals(0, BigDecimal(expected).compareTo(forAccount(acct).maxByOrNull { it.timestamp }!!.balance))
     }
 
     @Test
@@ -210,7 +211,28 @@ class DuplicateRemovalBalanceTest {
         assertBalance("4600")
     }
 
+    @Test
+    fun `a transfer duplicate is reverted on each account by that account's own anchor`() {
+        // Legs name no bank, as SMS transfers do. The source was re-anchored by a later stated
+        // balance; the destination was not, so only the destination is corrected.
+        row("5000", 0, "SMS_BALANCE"); row("1000", 0, "SMS_BALANCE", acct = B)
+        listOf(1L, 2L).forEach { id ->
+            txns[id] = TransactionEntity(
+                id = id, amount = BigDecimal("200"), merchantName = "Synthetic", category = "Others",
+                transactionType = TransactionType.TRANSFER, dateTime = t0, transactionHash = "h$id",
+                bankName = BANK, accountNumber = A, fromAccount = A, toAccount = B
+            )
+        }
+        row("4800", 1, "TRANSACTION", 1); row("1200", 1, "TRANSACTION", 1, sms = false, acct = B)
+        row("4600", 2, "TRANSACTION", 2); row("1400", 2, "TRANSACTION", 2, sms = false, acct = B)
+        expense(3, "100", statedBalance = "4700"); row("4700", 3, "TRANSACTION", 3)
+        removeDuplicate()
+        assertBalance("4700")
+        assertBalance("1200", acct = B)
+    }
+
     private companion object {
+        const val B = "2222"
         const val BANK = "Cash"
         const val A = "1111"
     }

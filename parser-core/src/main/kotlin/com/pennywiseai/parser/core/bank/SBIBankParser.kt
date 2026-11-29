@@ -529,7 +529,7 @@ class SBIBankParser : BaseIndianBankParser() {
 
         // Skip staff-facing alerts ("… credited in CA no. … Please Contact customer to
         // explore possibility of retention of funds"): sent to branch staff, not the payee.
-        if (lowerMessage.contains("contact customer") || lowerMessage.contains("retention of funds")) {
+        if (lowerMessage.contains("retention of funds")) {
             return false
         }
 

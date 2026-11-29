@@ -76,6 +76,20 @@ class CurrencyFormatterTest {
         )
     }
 
+    @Test
+    fun `an account in a currency of one of its bank's markets keeps it`() {
+        // Arab Bank's parser serves Egypt and Jordan and defaults to EGP: a Jordan account is JOD.
+        assertEquals("JOD", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "JOD", "Arab Bank"))
+        assertEquals("EGP", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "EGP", "Arab Bank"))
+        assertEquals("EGP", CurrencyFormatter.resolveAccountCurrency("SMS_BALANCE", "INR", "Arab Bank"))
+    }
+
+    @Test
+    fun `an account stored in a foreign spend's currency is in its bank's`() {
+        // A card whose first SMS was a EUR purchase stored EUR; the card is INR.
+        assertEquals("INR", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "EUR", "IDFC First Bank"))
+    }
+
     // numberFormatStyle is a process-wide @Volatile field; reset after each test.
     @After
     fun resetNumberFormatStyle() {

@@ -11,7 +11,6 @@
     <string name="settings_pro_subtitle_active">Актыўна · усе пашыраныя функцыі адкрыты</string>
     <string name="settings_pro_subtitle_upgrade">Неабмежаваныя правілы, выпіскі, экспарт і іншае</string>
     <!-- Personalization -->
-    <string name="settings_personalization_section">Персаналізацыя</string>
     <string name="settings_appearance_title">Знешні выгляд</string>
     <string name="settings_appearance_subtitle">Тэма, колеры, шрыфты і навігацыя</string>
     <string name="settings_language_title">Мова</string>
@@ -36,7 +35,6 @@
     <string name="settings_main_account_subtitle">Вызначае вашу асноўную валюту</string>
     <string name="settings_main_account_not_set">Не зададзены</string>
     <string name="settings_number_format_title">Фармат лікаў</string>
-    <string name="settings_number_format_subtitle">Як групуюцца разрады ў вялікіх сумах</string>
     <string name="settings_number_format_auto">Аўта</string>
     <string name="settings_number_format_indian">Індыйскі</string>
     <string name="settings_number_format_international">Міжнародны</string>
@@ -44,7 +42,6 @@
     <string name="settings_number_format_indian_example">1,50,000 (лакхі / кроры)</string>
     <string name="settings_number_format_international_example">150,000 (тысячы / мільёны)</string>
     <string name="settings_date_format_title">Фармат даты</string>
-    <string name="settings_date_format_subtitle">Як паказваюцца даты</string>
     <!-- Budget -->
     <string name="settings_budget_cycle_title">Дзень пачатку бюджэтнага цыкла</string>
     <string name="settings_budget_cycle_dialog_body">Абярыце дзень, з якога пачынаецца кожны месячны цыкл бюджэту. Напр. 25 азначае, што цыкл ідзе з 25-га па 24-е наступнага месяца.</string>
@@ -78,12 +75,6 @@
     </plurals>
     <!-- Data Management -->
     <string name="settings_data_section">Кіраванне данымі</string>
-    <string name="settings_manage_accounts_title">Кіраванне рахункамі</string>
-    <string name="settings_manage_accounts_subtitle">Прагляд і кіраванне банкаўскімі рахункамі</string>
-    <string name="settings_categories_title">Катэгорыі</string>
-    <string name="settings_categories_subtitle">Кіраванне катэгорыямі выдаткаў і даходаў</string>
-    <string name="settings_smart_rules_title">Разумныя правілы</string>
-    <string name="settings_smart_rules_subtitle">Аўтаматычная катэгарызацыя транзакцый</string>
     <string name="settings_budgets_title">Бюджэты</string>
     <string name="settings_budgets_subtitle">Ліміты выдаткаў па катэгорыях</string>
     <string name="settings_loans_title">Пазыкі</string>
@@ -94,6 +85,11 @@
     <string name="settings_transaction_groups_subtitle">Аб\'ядноўвайце транзакцыі па тэмах</string>
     <string name="settings_export_data_title">Экспарт даных</string>
     <string name="settings_export_data_subtitle">Захаваць рэзервовую копію ўсіх даных у файл</string>
+    <!-- Settings > Data: a backup file locked with a passphrase the user picks -->
+    <!-- Subtitle of both export rows while a backup export runs; they can't be tapped then -->
+    <!-- Below the passphrase field when creating an encrypted backup; Export stays off until it's met -->
+    <!-- Shown when the backup picked for Import Data is encrypted -->
+    <!-- Restore failed after the passphrase was entered; follows "Import failed: " -->
     <!-- Settings > Data: exports every transaction as a CSV file -->
     <string name="settings_folder_backup_title">Аўтаматычная копія ў папку</string>
     <string name="settings_folder_backup_subtitle_enabled">Штодня ў 2:00 у абраную папку</string>
@@ -109,10 +105,9 @@
     <string name="settings_change_backup_folder_subtitle">Абраць іншую папку для аўтаматычных копій</string>
     <string name="settings_import_data_title">Імпарт даных</string>
     <string name="settings_import_data_subtitle">Аднавіць даныя з рэзервовай копіі</string>
+    <!-- Subtitle of Import Data while a restore runs; it can't be tapped then -->
     <string name="settings_import_csv_title">Імпарт транзакцый (CSV)</string>
     <string name="settings_import_csv_subtitle">Імпарт з экспарту PennyWise у CSV</string>
-    <string name="settings_import_statement_title">Імпарт выпіскі</string>
-    <string name="settings_import_statement_subtitle">Банкаўскія выпіскі (Excel, CSV) або PDF з UPI-праграм</string>
     <string name="settings_unrecognized_sms_title">Нераспазнаныя SMS</string>
     <string name="settings_unrecognized_sms_subtitle">Праглядайце непадтрымліваемыя банкаўскія паведамленні і дасылайце іх нам</string>
     <string name="settings_delete_all_title">Выдаліць усе транзакцыі</string>
@@ -209,6 +204,7 @@
     <string name="settings_folder_backup_enabled">Аўтаматычная копія ў папку ўключана. Копіі ствараюцца штодня ў 2:00.</string>
     <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">Захаваць копію</string>
+    <!-- Title of the Save/Share dialog when the backup was exported with a passphrase -->
     <string name="settings_save_backup_created">Рэзервовая копія створана!</string>
     <string name="settings_save_backup_choose">Абярыце, як яе захаваць:</string>
     <string name="settings_save_backup_to_files">Захаваць у файлы</string>
@@ -232,7 +228,6 @@
     <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_status_not_downloaded">Спампаваць мадэль AI (%1$d МБ)</string>
     <string name="settings_ai_status_downloading">Спампоўваецца мадэль AI...</string>
-    <string name="settings_ai_status_paused">Спампоўванне перапынена</string>
     <string name="settings_ai_status_completed">Мадэль AI гатовая да чату</string>
     <string name="settings_ai_status_failed">Не ўдалося спампаваць</string>
     <string name="settings_ai_status_insufficient_space">Недастаткова месца</string>
@@ -245,8 +240,6 @@
     <string name="settings_ai_download_progress">%1$d МБ / %2$d МБ</string>
     <string name="settings_ai_cancel_download">Скасаваць спампоўванне</string>
     <string name="settings_ai_info">Размаўляйце з AI пра свае выдаткі і атрымлівайце фінансавыя парады. Усе размовы застаюцца прыватнымі на вашай прыладзе.</string>
-    <string name="settings_ai_download_notification_title">Мадэль AI-чата</string>
-    <string name="settings_ai_download_notification_description">Спампоўваецца AI-памочнік для PennyWise</string>
     <!-- Developer -->
     <string name="settings_developer_section">Для распрацоўшчыкаў</string>
     <string name="settings_developer_mode_title">Рэжым распрацоўшчыка</string>
@@ -255,7 +248,6 @@
     <string name="settings_webhooks_subtitle">Адпраўляць абраныя даныя на ваш сервер</string>
     <string name="settings_webhooks_subtitle_pro">Pro · Адпраўляць абраныя даныя на ваш сервер</string>
     <!-- Support & Community -->
-    <string name="settings_support_section">Падтрымка і супольнасць</string>
     <string name="settings_help_faq_title">Даведка і FAQ</string>
     <string name="settings_help_faq_subtitle">Частыя пытанні і дапамога</string>
     <string name="settings_user_guide_title">Кіраўніцтва карыстальніка</string>
@@ -294,10 +286,6 @@
     <string name="appearance_nav_floating_subtitle">Сучасная і лёгкая</string>
     <string name="appearance_nav_normal">Звычайная</string>
     <string name="appearance_nav_normal_subtitle">Стандартная M3</string>
-    <!-- Cover style -->
-    <string name="appearance_cover_section">Стыль вокладкі</string>
-    <string name="appearance_cover_none">Няма</string>
-    <string name="appearance_cover_selected">Абрана</string>
     <!-- Fonts -->
     <string name="appearance_fonts_section">Шрыфты</string>
     <!-- Google Sans Flex has Latin letters only; other scripts show in the system font. -->
@@ -419,10 +407,10 @@
     <string name="faq_expand">Разгарнуць</string>
     <!-- Transaction Types -->
     <string name="faq_transaction_types_section">Тыпы транзакцый</string>
-    <string name="faq_wallet_credit_question">Чаму транзакцыі з кашалькоў пазначаны як «Крэдыт»?</string>
-    <string name="faq_wallet_credit_answer">Транзакцыі з кашалькоў (Amazon Pay, Paytm і інш.) пазначаюцца як «Крэдыт», бо спачатку яны спісваюцца з вашага банкаўскага рахунку або крэдытнай карткі, а не наўпрост з банка. Так прасцей адсочваць, якім спосабам вы фактычна плацілі.</string>
+    <string name="faq_wallet_credit_question">Чаму транзакцыі з кашалькоў пазначаны як «Выдаткі па картцы»?</string>
+    <string name="faq_wallet_credit_answer">Транзакцыі з кашалькоў (Amazon Pay, Paytm і інш.) пазначаюцца як «Выдаткі па картцы», бо спачатку яны спісваюцца з вашага банкаўскага рахунку або крэдытнай карткі, а не наўпрост з банка. Так прасцей адсочваць, якім спосабам вы фактычна плацілі.</string>
     <string name="faq_transaction_types_question">Чым адрозніваюцца 5 тыпаў транзакцый?</string>
-    <string name="faq_transaction_types_answer">• Выдатак: грошы, якія сыходзяць з рахунку (спісанні, пакупкі, аплата рахункаў)\n• Даход: грошы, якія паступаюць на рахунак (зарплата, вяртанні, кэшбэк)\n• Інвестыцыя: паявыя фонды, акцыі, SIP, брокерскія рахункі\n• Крэдыт: транзакцыі па крэдытнай картцы і аплаты праз кашалькі (грошы, якія вы заплаціце пазней)\n• Перавод: грошы, перакладзеныя паміж вашымі ўласнымі рахункамі</string>
+    <string name="faq_transaction_types_answer">• Выдатак: грошы, якія сыходзяць з рахунку (спісанні, пакупкі, аплата рахункаў)\n• Даход: грошы, якія паступаюць на рахунак (зарплата, вяртанні, кэшбэк)\n• Інвестыцыя: паявыя фонды, акцыі, SIP, брокерскія рахункі\n• Выдаткі па картцы: транзакцыі па крэдытнай картцы і аплаты праз кашалькі (грошы, якія вы заплаціце пазней)\n• Перавод: грошы, перакладзеныя паміж вашымі ўласнымі рахункамі</string>
     <string name="faq_transfer_vs_expense_question">Калі выкарыстоўваць «Перавод», а калі «Выдатак»?</string>
     <string name="faq_transfer_vs_expense_answer">Выкарыстоўвайце «Перавод», калі перамяшчаеце грошы паміж уласнымі рахункамі (напр. з ашчаднага на бягучы). Гэта не ўплывае на ваш чысты капітал. «Выдатак» — для сапраўдных трат.</string>
     <!-- SMS Parsing -->

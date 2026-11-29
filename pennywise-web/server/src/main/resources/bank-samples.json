@@ -68,11 +68,11 @@
     },
     "Arab Bank": {
       "sender": "ArabBank",
-      "message": "A Trx using Card XXXX2020 from PORKBUN COM for USD 9.84 ",
-      "currency": "USD",
-      "amount": "9.84",
+      "message": "A Trx using Card XXXX2020 from EXAMPLE SHOP for JOD 2.750 ",
+      "currency": "JOD",
+      "amount": "2.750",
       "type": "EXPENSE",
-      "merchant": "PORKBUN COM",
+      "merchant": "EXAMPLE SHOP",
       "accountLast4": "2020",
       "reference": null,
       "balance": null
@@ -244,14 +244,14 @@
     },
     "CIB Egypt": {
       "sender": "CIB",
-      "message": "The transaction on your credit card#8016  from ORACLE IRELAND  with EUR .93 on 15/11/25  at 05:14 has been refunded. Please try again. Thank you",
-      "currency": "EUR",
-      "amount": "0.93",
-      "type": "INCOME",
-      "merchant": "ORACLE IRELAND",
-      "accountLast4": "8016",
-      "reference": null,
-      "balance": null
+      "message": "يرجى العلم انه تم تنفيذ عملية شراء لحظي من حسابك المنتهي بـ ********1234 بمبلغ 50.00 جم من Mobile Recharge برقم مرجعي c3d4e5f6 بتاريخ 07-01-2026 19:11 الرصيد المتاح 12500.75 جم للمزيد، برجاء الاتصال بـ 19666.",
+      "currency": "EGP",
+      "amount": "50.00",
+      "type": "EXPENSE",
+      "merchant": "Mobile Recharge",
+      "accountLast4": "1234",
+      "reference": "c3d4e5f6",
+      "balance": "12500.75"
     },
     "CIMB Thai": {
       "sender": "CIMB",
@@ -551,14 +551,14 @@
       "balance": "1127.55"
     },
     "HDFC Bank": {
-      "sender": "HDFCBK",
-      "message": "Sent Rs.15000.00 From HDFC Bank A/C *1234 To TEST MERCHANT PVT LTD On 01/01/26 Ref 567890567890 Not You? Call 18005556789/SMS BLOCK UPI to 7305556789",
+      "sender": "JM-HDFC-BK",
+      "message": "A transaction of Rs. 2,222 was made using your HDFC Bank Pixel Play Credit Card at credpay.redbus@axis via UPI 000000000000 on 16/11/26 at 21:37. Not you? Block your Card: https://example.invalid/b or SMS BLOCKPCC 0000 to 1800000000",
       "currency": "INR",
-      "amount": "15000.00",
-      "type": "EXPENSE",
-      "merchant": "TEST MERCHANT",
-      "accountLast4": "1234",
-      "reference": "567890567890",
+      "amount": "2222",
+      "type": "CREDIT",
+      "merchant": "credpay.redbus",
+      "accountLast4": "0000",
+      "reference": "000000000000",
       "balance": null
     },
     "HSBC Bank": {

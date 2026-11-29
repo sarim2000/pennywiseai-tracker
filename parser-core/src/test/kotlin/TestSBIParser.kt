@@ -21,6 +21,22 @@ class SBIBankParserTest {
 
         val testCases = listOf(
             ParserTestCase(
+                name = "Debit mentioning customer care still parses",
+                message = "Rs.500 debited from A/c X0000 on 13Sep25. Avl Bal Rs.1000. If not done by you, contact customer care.",
+                sender = "VM-SBIINB-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("500"),
+                    currency = "INR",
+                    type = TransactionType.EXPENSE
+                )
+            ),
+            ParserTestCase(
+                name = "Staff retention alert - Should Not Parse",
+                message = "Rs 40,62,970.00 has been credited in CA no. XXXXX000000 of SAMPLE TRADERS. Please Contact customer to explore possibility of retention of funds in CA-SBI",
+                sender = "VM-CBSSBI-S",
+                shouldParse = false
+            ),
+            ParserTestCase(
                 name = "Debit card transaction",
                 message = "Dear Customer, transaction number 1234 for Rs.383.00 by SBI Debit Card 0000 done at merchant on 13Sep25 at 21:38:26. Your updated available balance is Rs.999999999. If not done by you, forward this SMS to 7400165218/ call 1800111109/9449112211 to block card. GOI helpline for cyber fraud 1930.",
                 sender = "ATMSBI",

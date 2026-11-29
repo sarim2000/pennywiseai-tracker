@@ -221,6 +221,25 @@ class SmsTransactionProcessorMoneyAlertsTest {
     }
 
     @Test
+    fun `a rule's type change doesn't turn a new credit card into a debit card`() = runBlocking {
+        coEvery { rules.getActiveRulesByType(any()) } returns listOf(
+            TransactionRule(
+                name = "Card spend is an expense",
+                conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Juice")),
+                actions = listOf(RuleAction(TransactionField.TYPE, ActionType.SET, "EXPENSE"))
+            )
+        )
+        coEvery { rules.saveRuleApplications(any()) } returns Unit
+        coEvery { cards.findOrCreateCard(any(), any(), any()) } returns mockk(relaxed = true)
+        val card = parsed(balance = null).copy(type = TransactionType.CREDIT, isFromCard = true)
+
+        val result = processor.saveParsedTransaction(card, BODY)
+
+        assertTrue(result.reason, result.success)
+        coVerify { cards.findOrCreateCard(account, bank, isCredit = true) }
+    }
+
+    @Test
     fun `a rule's move onto a manual account recomputes it and writes no SMS balance`() = runBlocking {
         val wallet = "Home 2026"
         coEvery { rules.getActiveRulesByType(any()) } returns listOf(

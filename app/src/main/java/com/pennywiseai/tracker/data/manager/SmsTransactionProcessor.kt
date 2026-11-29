@@ -341,7 +341,12 @@ class SmsTransactionProcessor @Inject constructor(
                 // A manual account it moved onto was recomputed above.
                 if (manualTarget == null) {
                     parsedTransaction.atEnqueuedAccount(parsedTransaction, bankView)?.let {
-                        processBalanceUpdate(it.account.copy(type = it.type, amount = it.amount), finalEntity, rowId)
+                        processBalanceUpdate(
+                            it.account.copy(type = it.type, amount = it.amount),
+                            finalEntity,
+                            rowId,
+                            smsType = parsedTransaction.type
+                        )
                     }
                 }
 
@@ -373,7 +378,10 @@ class SmsTransactionProcessor @Inject constructor(
     private suspend fun processBalanceUpdate(
         parsedTransaction: ParsedTransaction,
         entity: TransactionEntity,
-        rowId: Long
+        rowId: Long,
+        // The SMS's own type says whether the card is a credit card; a rule's type
+        // change moves the balance, not what kind of card it is.
+        smsType: com.pennywiseai.parser.core.TransactionType = parsedTransaction.type
     ) {
         if (parsedTransaction.accountLast4 == null) {
             // Mobile-money wallets (eMola, M-Pesa Mozambique) have no per-account
@@ -394,7 +402,7 @@ class SmsTransactionProcessor @Inject constructor(
             }
 
             if (card == null) {
-                val isCredit = (parsedTransaction.type.toEntityType() == TransactionType.CREDIT)
+                val isCredit = (smsType.toEntityType() == TransactionType.CREDIT)
                 parsedTransaction.accountLast4?.let { accountLast4 ->
                     cardRepository.findOrCreateCard(
                         cardLast4 = accountLast4,
@@ -433,7 +441,7 @@ class SmsTransactionProcessor @Inject constructor(
         }
 
         if (targetAccountLast4 != null) {
-            val isCreditCard = (parsedTransaction.type.toEntityType() == TransactionType.CREDIT) ||
+            val isCreditCard = (smsType.toEntityType() == TransactionType.CREDIT) ||
                 parsedTransaction.accountLast4?.let {
                     cardRepository.getCard(parsedTransaction.bankName, it)?.cardType
                 } == CardType.CREDIT

@@ -48,22 +48,25 @@ class QuickAddActivityTest {
             // Never a loan: a quick spend would raise what's owed.
             account("Home loan", 50000, 0, type = "LOAN"),
             // An SMS account stored with the old INR default is in its bank's currency.
-            account("Jordan Islamic Bank", 500, 2, currency = "INR", type = "SAVINGS", source = "SMS_BALANCE")
+            account("Jordan Islamic Bank", 500, 2, currency = "INR", type = "SAVINGS", source = "SMS_BALANCE"),
+            // A currency the SMS named is kept: Arab Bank's parser defaults to EGP, this account is JOD.
+            account("Arab Bank", 700, 4, type = "SAVINGS", source = "TRANSACTION")
         )
         val mine = QuickAddActivity.accounts(accounts, "JOD", profileId = 1)
-        assertEquals(listOf("Wallet", "Home box", "Bank", "Jordan Islamic Bank", "Card"), mine.map { it.bankName })
+        assertEquals(listOf("Wallet", "Home box", "Bank", "Jordan Islamic Bank", "Card", "Arab Bank"), mine.map { it.bankName })
         // A bank account is listed but never the default: its SMS would record the spend again.
         assertEquals("Wallet", QuickAddActivity.defaultAccount(mine)?.bankName)
         assertEquals(listOf("Business cash"), QuickAddActivity.accounts(accounts, "JOD", profileId = 2).map { it.bankName })
         // All profiles: any profile's accounts, cash first, still last used first.
         assertEquals(
-            listOf("Business cash", "Wallet", "Home box", "Bank", "Jordan Islamic Bank", "Card"),
+            listOf("Business cash", "Wallet", "Home box", "Bank", "Jordan Islamic Bank", "Card", "Arab Bank"),
             QuickAddActivity.accounts(accounts, "JOD", profileId = null).map { it.bankName }
         )
         // No cash account: bank accounts to pick from, none charged by default.
         val noCash = QuickAddActivity.accounts(accounts.filter { !it.accountType.equals("CASH", ignoreCase = true) }, "JOD", profileId = 1)
-        assertEquals(listOf("Bank", "Jordan Islamic Bank", "Card"), noCash.map { it.bankName })
+        assertEquals(listOf("Bank", "Jordan Islamic Bank", "Card", "Arab Bank"), noCash.map { it.bankName })
         assertEquals(emptyList<String>(), QuickAddActivity.accounts(accounts, "INR", profileId = 1).map { it.bankName })
+        assertEquals(emptyList<String>(), QuickAddActivity.accounts(accounts, "EGP", profileId = 1).map { it.bankName })
         assertEquals(null, QuickAddActivity.defaultAccount(noCash))
     }
 

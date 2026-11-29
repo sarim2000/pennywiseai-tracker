@@ -255,14 +255,6 @@ class ICICIBankParser : BaseIndianBankParser() {
             if (isValidMerchantName(merchant)) return merchant
         }
 
-        // Pattern 0: NEFT/RTGS transfer to beneficiary - use "NEFT Transfer" as merchant
-        // These are outgoing transfers where we don't know the beneficiary name
-        if (message.contains("credited to the beneficiary", ignoreCase = true) ||
-            message.contains("credited to beneficiary", ignoreCase = true)
-        ) {
-            return "NEFT Transfer"
-        }
-
         // Pattern 0b: Incoming NEFT credit - "Info NEFT-<refcode>-<PAYER NAME>"
         // The payer name follows the NEFT reference code (after the last hyphen),
         // e.g. "Info NEFT-FDRLM4175907234-JOHN JOSE." -> "JOHN JOSE".
@@ -620,14 +612,6 @@ class ICICIBankParser : BaseIndianBankParser() {
 
     override fun extractTransactionType(message: String): TransactionType? {
         val lowerMessage = message.lowercase()
-
-        // NEFT/RTGS transfer confirmation to sender - "credited to the beneficiary account"
-        // This means the sender's money was sent OUT to the beneficiary
-        if (lowerMessage.contains("credited to the beneficiary") ||
-            lowerMessage.contains("credited to beneficiary")
-        ) {
-            return TransactionType.EXPENSE
-        }
 
         // Credit card transactions - both "ICICI Bank Credit Card" and "ICICI Bank Card" with spent
         if ((lowerMessage.contains("icici bank credit card") ||

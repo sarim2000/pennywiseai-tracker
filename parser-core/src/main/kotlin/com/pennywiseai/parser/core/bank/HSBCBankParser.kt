@@ -362,6 +362,12 @@ class HSBCBankParser : BankParser() {
             return false
         }
 
+        // Skip balance-requirement notices ("… no salary credits … build the quarterly TRB
+        // of INR 150,000 … to avoid service charges"): no money moved.
+        if (lowerMessage.contains("to avoid service charges") || lowerMessage.contains("quarterly trb")) {
+            return false
+        }
+
         // Check for HSBC-specific transaction keywords
         if (lowerMessage.contains("is paid from") ||
             lowerMessage.contains("is credited to") ||

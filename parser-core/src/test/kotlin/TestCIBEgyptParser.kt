@@ -103,6 +103,12 @@ class CIBEgyptParserTest {
                 sender = "CIB",
                 shouldParse = false
             ),
+            ParserTestCase(
+                name = "OTP split by a direction mark - Should Not Parse",
+                message = "O\u200FTP 000000 لتأكيد العملية: تم خصم مبلغ EGP 100.00 من حساب ********1234",
+                sender = "CIB",
+                shouldParse = false
+            ),
 
             ParserTestCase(
                 name = "Promotional Message (Should Not Parse)",

@@ -173,7 +173,8 @@ class CIBEgyptParser : BankParser() {
     }
 
     private fun isOtp(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        // Strip direction marks first: "O\u200FTP" must still read as "OTP".
+        val lowerMessage = message.replace(DIRECTION_MARKS, "").lowercase()
         // Whole word: a merchant like "HOTPOINT" must not read as an OTP.
         return OTP_WORD.containsMatchIn(lowerMessage) ||
             lowerMessage.contains("one time password") ||

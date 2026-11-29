@@ -11,6 +11,15 @@ import java.math.BigDecimal
  * - Credit card charges: "Your credit card ending with#8016 was charged for EGP 118.00 at SAOOD MARKET on 24/11/25 at 18:27"
  * - Credit card refunds: "The transaction on your credit card#8016 from ORACLE IRELAND with EUR .93 on 15/11/25 at 05:14 has been refunded"
  *
+ * Arabic formats (shape templates, see [arabicShapes]; anything else in Arabic is ignored, so
+ * refund *requests* ("تم استلام الطلب لرد مبلغ"), declined transactions and promotions are skipped):
+ * - InstaPay (IPN) debit: "تم خصم مبلغ EGP <amt> من حساب ****<acct> عبر شبكة المدفوعات اللحظية (IPN) ... إلى <name> برقم مرجعي <ref>"
+ * - Instant transfer received: "تم تنفيذ تحويل لحظي بمبلغ <amt> جم إلى حسابك المنتهي بـ ****<acct> من <name> برقم مرجعي <ref>"
+ * - Instant transfer sent: "تم تنفيذ تحويل لحظي بمبلغ <amt> جم من حسابك المنتهي بـ ****<acct> برقم مرجعي <ref>"
+ * - Instant purchase: "تم تنفيذ عملية شراء لحظي من حسابك المنتهي بـ ****<acct> بمبلغ <amt> جم من <merchant> برقم مرجعي <ref> ... الرصيد المتاح <bal> جم"
+ * - Credit card refund: "لقد تم رد EGP<amt> على بطاقتكم الائتمانية المنتهية بـ# <last4> من <merchant> ."
+ * - Debit card withdrawal: "تم سحب مبلغ EGP <amt> من بطاقة الخصم المباشر المنتهية بـ **<last4> من <place> في <date> ، الرصيد المتاح EGP <bal>"
+ *
  * Sender patterns: CIB
  */
 class CIBEgyptParser : BankParser() {
@@ -19,7 +28,94 @@ class CIBEgyptParser : BankParser() {
 
     override fun getCurrency() = "EGP"
 
+    private data class Shape(
+        val regex: Regex,
+        val type: TransactionType,
+        val isFromCard: Boolean = false,
+        // Credit cards settle in EGP; a debit card follows its linked account, which may
+        // be a USD/EUR account, so only credit-card shapes may force the EGP account currency.
+        val isCreditCard: Boolean = false,
+        // Used when the message names no counterparty (or the shape doesn't capture one).
+        val label: String? = null
+    )
+
+    // Every regex defines "amt", "cur" and "acct"; "m" (counterparty) is optional.
+    private val arabicShapes = listOf(
+        Shape(
+            Regex("""${WORD_START}تم\s+خصم\s+مبلغ\s+(?<cur>[A-Z]{3})\s*$AMT\s+من\s+حساب\s*(?<acct>[*Xx\d]+)(?:.*?\s[إا]لى\s+(?<m>.+?)\s+برقم\s+مرجعي)?"""),
+            TransactionType.EXPENSE,
+            label = "Account Debit"
+        ),
+        Shape(
+            Regex("""${WORD_START}تم\s+تنفيذ\s+تحويل\s+لحظي\s+بمبلغ\s+$AMT\s*$CUR\s+[إا]لى\s+حسابك\s+المنتهي\s+$ENDING\s*(?<acct>[*Xx\d]+)(?:\s+من\s+(?<m>.+?)\s+برقم\s+مرجعي)?"""),
+            TransactionType.INCOME,
+            label = "InstaPay Transfer"
+        ),
+        Shape(
+            Regex("""${WORD_START}تم\s+تنفيذ\s+تحويل\s+لحظي\s+بمبلغ\s+$AMT\s*$CUR\s+من\s+حسابك\s+المنتهي\s+$ENDING\s*(?<acct>[*Xx\d]+)(?:\s+[إا]لى\s+(?<m>.+?)\s+برقم\s+مرجعي)?"""),
+            TransactionType.EXPENSE,
+            label = "InstaPay Transfer"
+        ),
+        Shape(
+            Regex("""${WORD_START}تم\s+تنفيذ\s+عملية\s+شراء\s+لحظي\s+من\s+حسابك\s+المنتهي\s+$ENDING\s*(?<acct>[*Xx\d]+)\s+بمبلغ\s+$AMT\s*$CUR(?:\s+من\s+(?<m>.+?)\s+برقم\s+مرجعي)?"""),
+            TransactionType.EXPENSE,
+            label = "Instant Purchase"
+        ),
+        Shape(
+            Regex("""${WORD_START}تم\s+رد\s+(?<cur>[A-Z]{3})\s*$AMT\s+على\s+بطاقتكم\s+الائتمانية\s+المنتهية\s+$ENDING\s*#?\s*(?<acct>[*Xx\d]+)(?:\s+من\s+(?<m>.+?)>?\s*\.(?:\s|$))?"""),
+            TransactionType.INCOME,
+            isFromCard = true,
+            isCreditCard = true,
+            label = "Card Refund"
+        ),
+        Shape(
+            Regex("""${WORD_START}تم\s+سحب\s+مبلغ\s+(?<cur>[A-Z]{3})\s*$AMT\s+من\s+بطاقة\s+الخصم\s+المباشر\s+المنتهية\s+$ENDING\s*(?<acct>[*Xx\d]+)(?:\s+من\s+(?<m>.+?)\s+في\s+\d)?"""),
+            TransactionType.EXPENSE,
+            isFromCard = true,
+            label = "Card Withdrawal"
+        ),
+    )
+
+    private val arabicReference = Regex("""برقم\s+مرجعي\s+([A-Za-z0-9]+)""")
+    private val arabicBalance = Regex("""الرصيد\s+المتاح\s+(?:[A-Z]{3}\s*)?([\d,]+(?:\.\d+)?)""")
+
+    private fun parseArabic(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+        // Arabic SMS often carry invisible direction marks (including the Arabic letter mark
+        // U+061C) around numbers and dates; left in, they break matches and the negation guard.
+        val body = smsBody.replace(DIRECTION_MARKS, "")
+        // "لم يكن قد تم خصم" ("had not been debited"): "تم" starts a word here, so WORD_START can't catch it.
+        if (NEGATED_PAST.containsMatchIn(body)) return null
+        for (shape in arabicShapes) {
+            val m = shape.regex.find(body) ?: continue
+            val amount = m.groups["amt"]!!.value.replace(",", "").toBigDecimalOrNull() ?: return null
+            val currency = m.groups["cur"]!!.value.takeIf { it.matches(ISO_CODE) } ?: getCurrency()
+            val counterparty = m.groups["m"]?.value?.trim()?.trimEnd('>')?.trim()?.ifEmpty { null }
+            return ParsedTransaction(
+                amount = amount,
+                type = shape.type,
+                merchant = counterparty ?: shape.label,
+                reference = arabicReference.find(body)?.groupValues?.get(1),
+                accountLast4 = m.groups["acct"]!!.value.filter { it.isDigit() }.takeLast(4).ifEmpty { null },
+                balance = arabicBalance.find(body)?.groupValues?.get(1)?.replace(",", "")?.toBigDecimalOrNull(),
+                smsBody = smsBody,
+                sender = sender,
+                timestamp = timestamp,
+                bankName = getBankName(),
+                isFromCard = shape.isFromCard,
+                currency = currency,
+                // A credit card settles in EGP: a foreign-currency refund must not create
+                // (or re-currency) the card account in that currency. Account and debit-card
+                // notices quote the linked account's own currency, so they leave this null.
+                accountCurrency = if (shape.isCreditCard && currency != getCurrency()) getCurrency() else null
+            )
+        }
+        return null
+    }
+
     override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+        if (isOtp(smsBody)) return null
+        parseArabic(smsBody, sender, timestamp)?.let { return it }
+
         // Skip non-transaction messages
         if (!isTransactionMessage(smsBody)) {
             return null
@@ -57,22 +153,12 @@ class CIBEgyptParser : BankParser() {
 
     override fun canHandle(sender: String): Boolean {
         val normalizedSender = sender.uppercase()
-        return normalizedSender == "CIB" ||
-                normalizedSender.contains("CIB") ||
-                normalizedSender.matches(Regex("^[A-Z]{2}-CIB$")) ||
-                normalizedSender.matches(Regex("^[A-Z]{2}-CIB-[A-Z]$"))
+        return normalizedSender.contains("CIB")
     }
 
     override fun isTransactionMessage(message: String): Boolean {
+        if (isOtp(message)) return false
         val lowerMessage = message.lowercase()
-
-        // Skip OTP and promotional messages
-        if (lowerMessage.contains("otp") ||
-            lowerMessage.contains("one time password") ||
-            lowerMessage.contains("verification code")
-        ) {
-            return false
-        }
 
         // CIB specific transaction keywords
         val cibKeywords = listOf(
@@ -84,6 +170,15 @@ class CIBEgyptParser : BankParser() {
         )
 
         return cibKeywords.any { lowerMessage.contains(it) }
+    }
+
+    private fun isOtp(message: String): Boolean {
+        // Strip direction marks first: "O\u200FTP" must still read as "OTP".
+        val lowerMessage = message.replace(DIRECTION_MARKS, "").lowercase()
+        // Whole word: a merchant like "HOTPOINT" must not read as an OTP.
+        return OTP_WORD.containsMatchIn(lowerMessage) ||
+            lowerMessage.contains("one time password") ||
+            lowerMessage.contains("verification code")
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
@@ -210,8 +305,24 @@ class CIBEgyptParser : BankParser() {
 
         // CIB messages explicitly mention credit card
         return lowerMessage.contains("credit card") ||
-                lowerMessage.contains("debit card") ||
-                lowerMessage.contains("card ending") ||
-                lowerMessage.contains("card#")
+            lowerMessage.contains("debit card") ||
+            lowerMessage.contains("card ending") ||
+            lowerMessage.contains("card#")
+    }
+
+    private companion object {
+        const val AMT = """(?<amt>[\d,]+(?:\.\d+)?)"""
+        // "تم" must start a word, optionally with the conjunction "و" attached ("وتم خصم"):
+        // "لم يتم خصم" / "لم يتم تنفيذ" ("was not debited/executed") contain "تم ..." inside
+        // "يتم" and must not match, nor when the "ي" carries a vowel mark (U+064B-U+0652).
+        const val WORD_START = """(?<![ء-ي\u064B-\u0652])و?"""
+        // Amounts after the number: the Arabic tokens mean EGP.
+        const val CUR = """(?<cur>جم|جنيه|EGP)"""
+        // "المنتهي بـ" / "المنتهية ب" ("ending with"), with or without the tatweel.
+        const val ENDING = """بـ?"""
+        val ISO_CODE = Regex("""[A-Z]{3}""")
+        val OTP_WORD = Regex("""\botp\b""")
+        val NEGATED_PAST = Regex("""لم\s+يكن\s+(?:قد\s+)?تم""")
+        val DIRECTION_MARKS = Regex("[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]")
     }
 }

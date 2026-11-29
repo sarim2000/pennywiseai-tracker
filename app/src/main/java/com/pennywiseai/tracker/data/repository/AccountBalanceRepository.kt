@@ -672,6 +672,28 @@ open class AccountBalanceRepository @Inject constructor(
         }
     }
 
+    /**
+     * Whether [dup], an automatically found duplicate about to be removed, still sits in
+     * its account's latest balance (#1538). Manual accounts are recomputed, so always.
+     * An SMS account's row for it counts only if derived (the SMS stated no balance, i.e.
+     * `balance_after` is null) and no bank-stated row came after it: a stated balance
+     * (an SMS with `balance_after`, or any non-TRANSACTION row) re-anchored the account.
+     * Read before the caller drops the duplicate's own row.
+     */
+    suspend fun isDuplicateInBalance(dup: TransactionEntity): Boolean {
+        val bank = dup.bankName
+        val acct = dup.accountNumber
+        if (bank == null || acct == null || isManualAccount(bank, acct)) return true
+        if (dup.balanceAfter != null) return false
+        val rows = accountBalanceDao.getBalanceHistoryForAccount(bank, acct)
+        val own = rows.filter { it.transactionId == dup.id }.maxByOrNull { it.timestamp } ?: return false
+        return rows.none {
+            (it.timestamp > own.timestamp || (it.timestamp == own.timestamp && it.id > own.id)) &&
+                (it.sourceType != "TRANSACTION" ||
+                    it.transactionId?.let { id -> transactionDao.getTransactionById(id)?.balanceAfter } != null)
+        }
+    }
+
     /** Restore twin of [deleteWithBalanceShift]: pin before the row reappears in the sums. */
     open suspend fun restoreWithBalanceShift(transaction: TransactionEntity, write: suspend () -> Unit) {
         database.withTransaction {

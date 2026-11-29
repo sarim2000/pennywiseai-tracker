@@ -96,9 +96,11 @@ internal class SmsScanCleanup(
      */
     private suspend fun deleteDuplicate(id: Long, keeperId: Long): Boolean = database.withTransaction {
         val dup = transactionRepository.getTransactionById(id) ?: return@withTransaction false
+        if (dup.isDeleted) return@withTransaction false // the user's delete already refunded it
+        val inBalance = accountBalanceRepository.isDuplicateInBalance(dup)
         accountBalanceRepository.pinManualOpenings(dup)
         if (!transactionRepository.deleteDuplicate(id, keeperId)) return@withTransaction false
-        accountBalanceRepository.applyDeleteBalanceShift(dup)
+        if (inBalance) accountBalanceRepository.applyDeleteBalanceShift(dup)
         true
     }
 

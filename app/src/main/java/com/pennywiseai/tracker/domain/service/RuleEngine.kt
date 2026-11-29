@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.domain.service
 
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
 import com.pennywiseai.tracker.domain.model.rule.*
 import com.pennywiseai.tracker.utils.toLatinDigits
 import kotlinx.serialization.decodeFromString
@@ -342,7 +343,10 @@ class RuleEngine @Inject constructor() {
                     // whole, and "" must replace a null number.
                     val sameNumber = transaction.accountNumber == last4 ||
                         (last4.length == 4 && transaction.accountNumber?.shortAccountNumber() == last4)
-                    val updated = if (transaction.bankName == bank && sameNumber) {
+                    // One leg of a linked transfer moves only its own account, found by
+                    // matching it against the pair's shared from/to. Moved alone it would
+                    // match neither and drop out of both balances, so it stays put.
+                    val updated = if ((transaction.bankName == bank && sameNumber) || transaction.isPairedTransferLeg) {
                         transaction
                     } else {
                         transaction.copy(bankName = bank, accountNumber = last4)

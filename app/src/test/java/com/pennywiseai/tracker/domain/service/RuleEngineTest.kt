@@ -155,6 +155,28 @@ class RuleEngineTest {
     }
 
     @Test
+    fun `SET account action leaves one leg of a linked transfer on its account`() {
+        // Each leg carries the pair's shared from/to; moved alone it would match
+        // neither end and drop out of both balances.
+        val leg = transaction(bankName = "Bank A", accountNumber = "1111", merchantName = "Coffee Shop").copy(
+            transactionType = TransactionType.TRANSFER,
+            transferPairId = "pair-1",
+            fromBankName = "Bank A",
+            fromAccount = "1111",
+            toBankName = "Bank B",
+            toAccount = "2222"
+        )
+        val (result, applications) = engine.evaluateRules(
+            leg,
+            smsText = null,
+            rules = listOf(rule(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "Bank C||3333")))
+        )
+
+        assertEquals(leg, result)
+        assertTrue(applications.isEmpty())
+    }
+
+    @Test
     fun `ACCOUNT condition matches a cash account by its whole name`() {
         val condition = { op: ConditionOperator ->
             TransactionRule(

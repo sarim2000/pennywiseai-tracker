@@ -1465,6 +1465,8 @@ class PennyWiseSharedFacade {
         val dao = graph.database.tripDao()
         val trips = dao.trips()
         val tripOf = dao.members().associate { it.transactionId to it.groupId }
+        // No row is in a trip: no need to read the whole ledger.
+        if (tripOf.isEmpty()) return trips to emptyMap()
         val rows = graph.transactionRepository.observeTransactions().first().map { it.toItem() }
         return trips to rows.mapNotNull { row -> tripOf[row.transactionId]?.let { it to row } }.groupBy({ it.first }, { it.second })
     }

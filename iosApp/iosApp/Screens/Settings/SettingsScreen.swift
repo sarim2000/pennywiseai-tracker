@@ -83,6 +83,61 @@ struct SettingsScreen: View {
                 }
             }
 
+            // MARK: - Planning
+
+            Section("Planning") {
+                NavigationLink {
+                    BudgetListScreen()
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                            Text("Budgets")
+                                .font(AppTypography.body)
+                            Text("Set spending limits by category")
+                                .font(AppTypography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "chart.pie.fill")
+                            .foregroundStyle(.green)
+                    }
+                }
+
+                NavigationLink {
+                    SubscriptionsScreen()
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                            Text("Subscriptions")
+                                .font(AppTypography.body)
+                            Text("Track recurring payments")
+                                .font(AppTypography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "repeat")
+                            .foregroundStyle(.indigo)
+                    }
+                }
+
+                NavigationLink {
+                    GoalsScreen()
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                            Text("Savings Goals")
+                                .font(AppTypography.body)
+                            Text("Save toward an amount")
+                                .font(AppTypography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "target")
+                            .foregroundStyle(.mint)
+                    }
+                }
+            }
+
             // MARK: - Data Management
 
             Section("Data Management") {
@@ -104,23 +159,6 @@ struct SettingsScreen: View {
                 }
 
                 NavigationLink {
-                    BudgetListScreen()
-                } label: {
-                    Label {
-                        VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                            Text("Budgets")
-                                .font(AppTypography.body)
-                            Text("Set spending limits by category")
-                                .font(AppTypography.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: "chart.pie.fill")
-                            .foregroundStyle(.green)
-                    }
-                }
-
-                NavigationLink {
                     AccountListScreen()
                 } label: {
                     Label {
@@ -134,23 +172,6 @@ struct SettingsScreen: View {
                     } icon: {
                         Image(systemName: "building.columns.fill")
                             .foregroundStyle(.blue)
-                    }
-                }
-
-                NavigationLink {
-                    SubscriptionsScreen()
-                } label: {
-                    Label {
-                        VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                            Text("Subscriptions")
-                                .font(AppTypography.body)
-                            Text("Track recurring payments")
-                                .font(AppTypography.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: "repeat")
-                            .foregroundStyle(.indigo)
                     }
                 }
 

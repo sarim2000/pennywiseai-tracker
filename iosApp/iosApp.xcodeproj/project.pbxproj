@@ -51,6 +51,7 @@
 		GG0008002D39B001007A8A11 /* BudgetViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = GG0004002D39B001007A8A11 /* BudgetViewModel.swift */; };
 		HH0005002D39B001007A8A11 /* AccountListScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = HH0001002D39B001007A8A11 /* AccountListScreen.swift */; };
 		HH0006002D39B001007A8A11 /* AccountDetailScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = HH0002002D39B001007A8A11 /* AccountDetailScreen.swift */; };
+		7A16000B2E9A0001007A8A11 /* NetWorthScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A16000A2E9A0001007A8A11 /* NetWorthScreen.swift */; };
 		HH0007002D39B001007A8A11 /* AddEditAccountScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = HH0003002D39B001007A8A11 /* AddEditAccountScreen.swift */; };
 		HH0008002D39B001007A8A11 /* AccountsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = HH0004002D39B001007A8A11 /* AccountsViewModel.swift */; };
 		JJ0004002D39B001007A8A11 /* CurrencyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = JJ0001002D39B001007A8A11 /* CurrencyManager.swift */; };
@@ -156,6 +157,7 @@
 		GG0004002D39B001007A8A11 /* BudgetViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BudgetViewModel.swift; sourceTree = "<group>"; };
 		HH0001002D39B001007A8A11 /* AccountListScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountListScreen.swift; sourceTree = "<group>"; };
 		HH0002002D39B001007A8A11 /* AccountDetailScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDetailScreen.swift; sourceTree = "<group>"; };
+		7A16000A2E9A0001007A8A11 /* NetWorthScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetWorthScreen.swift; sourceTree = "<group>"; };
 		HH0003002D39B001007A8A11 /* AddEditAccountScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddEditAccountScreen.swift; sourceTree = "<group>"; };
 		HH0004002D39B001007A8A11 /* AccountsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountsViewModel.swift; sourceTree = "<group>"; };
 		JJ0001002D39B001007A8A11 /* CurrencyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurrencyManager.swift; sourceTree = "<group>"; };
@@ -329,6 +331,7 @@
 			children = (
 				HH0001002D39B001007A8A11 /* AccountListScreen.swift */,
 				HH0002002D39B001007A8A11 /* AccountDetailScreen.swift */,
+				7A16000A2E9A0001007A8A11 /* NetWorthScreen.swift */,
 				HH0003002D39B001007A8A11 /* AddEditAccountScreen.swift */,
 			);
 			path = Accounts;
@@ -685,6 +688,7 @@
 				GG0008002D39B001007A8A11 /* BudgetViewModel.swift in Sources */,
 				HH0005002D39B001007A8A11 /* AccountListScreen.swift in Sources */,
 				HH0006002D39B001007A8A11 /* AccountDetailScreen.swift in Sources */,
+				7A16000B2E9A0001007A8A11 /* NetWorthScreen.swift in Sources */,
 				HH0007002D39B001007A8A11 /* AddEditAccountScreen.swift in Sources */,
 				HH0008002D39B001007A8A11 /* AccountsViewModel.swift in Sources */,
 				JJ0004002D39B001007A8A11 /* CurrencyManager.swift in Sources */,

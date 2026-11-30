@@ -30,6 +30,14 @@ struct AccountListScreen: View {
         }
         .navigationTitle("Accounts")
         .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                NavigationLink {
+                    NetWorthScreen()
+                } label: {
+                    Image(systemName: "scalemass")
+                }
+                .accessibilityLabel("Net Worth")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button {

@@ -156,8 +156,12 @@ struct SplitTransactionSheet: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save(draft?.splits ?? []) }
-                        .disabled(draft?.problem != nil || saved)
+                    // An empty write removes the split, so Save only ever sends a valid one.
+                    Button("Save") {
+                        guard let draft, draft.problem == nil, let splits = draft.splits, !splits.isEmpty else { return }
+                        save(splits)
+                    }
+                    .disabled(draft == nil || draft?.problem != nil || saved)
                 }
             }
             .alert("Can't Save", isPresented: Binding(

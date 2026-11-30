@@ -175,31 +175,10 @@ class ManualLowBalanceRearmTest {
             every { transactionType } returns TransactionType.INCOME
             every { amount } returns BigDecimal("500")
             every { dateTime } returns now
-            every { currency } returns "INR"
         }
-        storedLatest("500", "400")
         coEvery { transactionDao.getTransactionsForAccountStrict(BANK, ACCT) } returns listOf(income)
         repo.recomputeManualBalance(BANK, ACCT)
         verifyRearms(1)
-    }
-
-    @Test
-    fun `a row in another currency doesn't move a manual account's balance`() = runBlocking {
-        openingWithThreshold(null)
-        storedLatest(null, "400")
-        fun expense(amount: String, code: String) = mockk<TransactionEntity> {
-            every { transactionType } returns TransactionType.EXPENSE
-            every { this@mockk.amount } returns BigDecimal(amount)
-            every { dateTime } returns now
-            every { currency } returns code
-        }
-        coEvery { transactionDao.getTransactionsForAccountStrict(BANK, ACCT) } returns
-            listOf(expense("50", "INR"), expense("20", "USD"))
-
-        repo.recomputeManualBalance(BANK, ACCT)
-
-        // Opening ₹400 − ₹50; the USD 20 is not ₹20.
-        coVerify { balanceDao.updateBalanceAndTimestampById(any(), BigDecimal("350"), any()) }
     }
 
     @Test

@@ -139,6 +139,37 @@ final class PeriodSpendingTests: XCTestCase {
         XCTAssertEqual(facade.getPeriodTotals(period: month).income, [CurrencyTotal(currency: "JOD", amountMinor: 120_000)])
     }
 
+    func testABudgetsTotalIsItsCategoryLinesAddedUp() throws {
+        let cal = calendar("UTC")
+        let month = SpendingPeriod.month(containing: cal.date(from: DateComponents(year: 2001, month: 3, day: 10))!, calendar: cal)
+        let mid = month.start.addingTimeInterval(9 * 86_400)
+        func add(_ name: String, _ minor: Int64, _ type: String, category: String) {
+            _ = facade.addTransactionAndLoadHome(
+                merchantName: merchantPrefix + name, category: category, amountMinor: minor, note: nil,
+                currency: "JOD", transactionType: type, occurredAtEpochMillis: mid.epochMillis,
+                bankName: nil, accountLast4: nil
+            )
+        }
+        add("Groceries", 100_000, "EXPENSE", category: "Food & Dining")
+        add("Flight", 30_000, "EXPENSE", category: "Travel")
+        add("Flight Refund", 80_000, "INCOME", category: "Travel")
+        let refund = try XCTUnwrap(facade.getAllTransactions().first { $0.merchantName == merchantPrefix + "Flight Refund" })
+        XCTAssertTrue(facade.setTransactionCounting(transactionId: refund.transactionId, isRefund: true, excludedFromAnalytics: false))
+
+        let budgetId = facade.createBudget(
+            name: merchantPrefix + "Budget", limitMinor: 200_000, periodType: "MONTHLY",
+            startEpochMillis: month.startEpochMillis, endEpochMillis: month.endEpochMillis,
+            groupType: "LIMIT", currency: "JOD",
+            categoryLimits: ["Food & Dining", "Travel"].map {
+                SharedBudgetCategoryBreakdown(categoryName: $0, limitMinor: 100_000, spentMinor: 0)
+            }
+        )
+        let budget = try XCTUnwrap(facade.getBudgetDetail(budgetId: budgetId))
+        // Travel's refund beats its spend, so Travel used 0; it doesn't reach into Food.
+        XCTAssertEqual(budget.categoryBreakdowns.sorted { $0.categoryName < $1.categoryName }.map(\.spentMinor), [100_000, 0])
+        XCTAssertEqual(budget.spentMinor, 100_000)
+    }
+
     func testHomeAnalyticsBudgetAndChatAgreeOnTheMonth() throws {
         let cal = calendar("UTC")
         let month = SpendingPeriod.month(containing: cal.date(from: DateComponents(year: 2001, month: 1, day: 10))!, calendar: cal)

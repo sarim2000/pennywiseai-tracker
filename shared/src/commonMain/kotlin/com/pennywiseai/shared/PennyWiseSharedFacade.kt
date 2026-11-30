@@ -591,15 +591,17 @@ class PennyWiseSharedFacade {
                         txn.currency == budget.currency &&
                             (categoryNames.isEmpty() || txn.category in categoryNames)
                     }
-                    // A refund in the budget's categories gives back what it used. A gauge never
-                    // reads below empty, so a window whose refunds beat its spending used 0.
+                    // A refund gives back what its own category used. A gauge never reads below
+                    // empty, so a category whose refunds beat its spending used 0.
                     fun used(rows: List<SharedRecentTransactionItem>) =
                         rows.sumOf { PeriodSpending.spendMinor(it) ?: 0L }.coerceAtLeast(0L)
-                    val totalSpent = used(periodTxns)
                     val breakdowns = categories.map { cat ->
                         val catSpent = used(periodTxns.filter { it.category == cat.categoryName })
                         SharedBudgetCategoryBreakdown(cat.categoryName, cat.budgetAmountMinor, catSpent)
                     }
+                    // The total is its category lines added up, so a refund larger than one
+                    // category's spend can't hide another category's spend.
+                    val totalSpent = if (categories.isEmpty()) used(periodTxns) else breakdowns.sumOf { it.spentMinor }
                     SharedBudgetItem(
                         id = budget.id,
                         name = budget.name,

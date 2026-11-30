@@ -301,7 +301,8 @@ internal fun DataPage(
             },
             position = ListItemPosition.from(autoBackupRow++, autoBackupRows),
             // A passphrase being saved comes first, so the first backup isn't written plain.
-            enabled = !savingFolderBackupPassphrase
+            enabled = !savingFolderBackupPassphrase,
+            disabledIsProblem = false
         )
         if (scheduledFolderBackupEnabled) {
             SettingsNavItem(
@@ -353,7 +354,8 @@ internal fun DataPage(
                 },
                 position = ListItemPosition.from(autoBackupRow++, autoBackupRows),
                 // Not before the stored setting is read (the switch would show a guess), nor mid-save.
-                enabled = folderBackupEncryption != null && !savingFolderBackupPassphrase
+                enabled = folderBackupEncryption != null && !savingFolderBackupPassphrase,
+                disabledIsProblem = false
             )
             // Backups stop rather than go out plain: say so until the passphrase is entered again.
             if (folderPassphraseLocked) {

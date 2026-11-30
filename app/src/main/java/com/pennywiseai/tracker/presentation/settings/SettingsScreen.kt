@@ -843,7 +843,9 @@ internal fun SettingsSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     position: ListItemPosition,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    // False when the row is only busy (loading, saving): its subtitle stays neutral, not red.
+    disabledIsProblem: Boolean = true
 ) {
     GroupedRow(
         position = position,
@@ -860,7 +862,7 @@ internal fun SettingsSwitchRow(
             subtitle = subtitle,
             titleMaxLines = 2,
             subtitleMaxLines = Int.MAX_VALUE,
-            subtitleColor = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
+            subtitleColor = if (enabled || !disabledIsProblem) MaterialTheme.colorScheme.onSurfaceVariant
             else MaterialTheme.colorScheme.error
         )
         Switch(

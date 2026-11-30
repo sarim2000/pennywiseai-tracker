@@ -1,0 +1,147 @@
+package com.pennywiseai.tracker.data.household
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.util.Base64
+
+/*
+ * The records inside an encrypted batch (docs/household-protocol.md, "Envelopes").
+ * Each carries its writer's signature over its canonical bytes, so a full catch-up
+ * can relay it unchanged. In the JSON, byte fields are base64url without padding
+ * and an absent optional field is "".
+ */
+
+/** A record type inside a records batch. */
+sealed interface HouseholdRecord {
+    /** The member whose signature it carries and who alone may write it outside a catch-up. */
+    val writer: String
+    val sig: String
+    fun signedBytes(householdId: String): ByteArray
+}
+
+internal fun b64(bytes: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+
+internal fun unb64(s: String): ByteArray = try {
+    Base64.getUrlDecoder().decode(s)
+} catch (e: IllegalArgumentException) {
+    reject("bad base64")
+}
+
+/** A shared expense revision. Owner-only: only [author] writes it; a delete is a [tombstone] revision. */
+@Serializable
+data class EntryRecord(
+    val uid: String,
+    val author: String,
+    val revision: Long,
+    val tombstone: Boolean = false,
+    /** `BigDecimal.toPlainString()`, always with [currency]. */
+    val amount: String,
+    val currency: String,
+    val merchant: String = "",
+    /** `household_category` uid. */
+    val category: String = "",
+    @SerialName("occurred_at") val occurredAt: Long,
+    @SerialName("paid_by") val paidBy: String = "",
+    @SerialName("split_rule") val splitRule: String = "",
+    /** [JointFingerprint], or "" when the entry isn't from a joint account. */
+    val fingerprint: String = "",
+    override val sig: String = ""
+) : HouseholdRecord {
+    override val writer get() = author
+    override fun signedBytes(householdId: String) = canonical {
+        tag("entry").str(householdId).str(uid).str(author).u64(revision).bool(tombstone)
+        str(amount).str(currency).str(merchant).str(category).u64(occurredAt).str(paidBy).str(splitRule).str(fingerprint)
+    }
+    fun signed(householdId: String, keys: HouseholdDeviceKeys) = copy(sig = b64(keys.sign(signedBytes(householdId))))
+}
+
+/** Household-owned: highest (lamport, edited_by) wins. */
+@Serializable
+data class CategoryRecord(
+    val uid: String,
+    val name: String,
+    val lamport: Long,
+    @SerialName("edited_by") val editedBy: String,
+    val tombstone: Boolean = false,
+    override val sig: String = ""
+) : HouseholdRecord {
+    override val writer get() = editedBy
+    override fun signedBytes(householdId: String) =
+        canonical { tag("category").str(householdId).str(uid).str(name).u64(lamport).str(editedBy).bool(tombstone) }
+    fun signed(householdId: String, keys: HouseholdDeviceKeys) = copy(sig = b64(keys.sign(signedBytes(householdId))))
+}
+
+/** Household-owned name; the time zone is fixed by the creator's first one. */
+@Serializable
+data class HouseholdNameRecord(
+    val name: String,
+    @SerialName("time_zone") val timeZone: String,
+    val lamport: Long,
+    @SerialName("edited_by") val editedBy: String,
+    override val sig: String = ""
+) : HouseholdRecord {
+    override val writer get() = editedBy
+    override fun signedBytes(householdId: String) =
+        canonical { tag("household").str(householdId).str(name).str(timeZone).u64(lamport).str(editedBy) }
+    fun signed(householdId: String, keys: HouseholdDeviceKeys) = copy(sig = b64(keys.sign(signedBytes(householdId))))
+}
+
+/** A member's own display name. Owner-only; the first revision is 1. */
+@Serializable
+data class ProfileRecord(
+    @SerialName("member_uid") val memberUid: String,
+    @SerialName("display_name") val displayName: String,
+    val revision: Long,
+    override val sig: String = ""
+) : HouseholdRecord {
+    override val writer get() = memberUid
+    override fun signedBytes(householdId: String) =
+        canonical { tag("profile").str(householdId).str(memberUid).str(displayName).u64(revision) }
+    fun signed(householdId: String, keys: HouseholdDeviceKeys) = copy(sig = b64(keys.sign(signedBytes(householdId))))
+}
+
+internal object RecordsJson {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    fun encode(records: List<HouseholdRecord>): ByteArray {
+        val array = records.map { r ->
+            val (type, obj) = when (r) {
+                is EntryRecord -> "entry" to json.encodeToJsonElement(r)
+                is CategoryRecord -> "category" to json.encodeToJsonElement(r)
+                is HouseholdNameRecord -> "household" to json.encodeToJsonElement(r)
+                is ProfileRecord -> "member_profile" to json.encodeToJsonElement(r)
+            }
+            JsonObject(obj.jsonObject + ("type" to JsonPrimitive(type)))
+        }
+        return JsonObject(mapOf("v" to JsonPrimitive(1), "records" to JsonArray(array))).toString().toByteArray(Charsets.UTF_8)
+    }
+
+    /** Unknown record types and fields are skipped, so later layers can add their own. */
+    fun decode(bytes: ByteArray): List<HouseholdRecord> = try {
+        val root = json.parseToJsonElement(String(bytes, Charsets.UTF_8)).jsonObject
+        if (root["v"]?.jsonPrimitive?.int != 1) reject("unknown records version")
+        (root["records"] ?: reject("no records")).jsonArray.mapNotNull { element ->
+            val obj = element.jsonObject
+            when (obj["type"]?.jsonPrimitive?.contentOrNull) {
+                "entry" -> json.decodeFromJsonElement<EntryRecord>(obj)
+                "category" -> json.decodeFromJsonElement<CategoryRecord>(obj)
+                "household" -> json.decodeFromJsonElement<HouseholdNameRecord>(obj)
+                "member_profile" -> json.decodeFromJsonElement<ProfileRecord>(obj)
+                else -> null
+            }
+        }
+    } catch (e: IllegalArgumentException) { // kotlinx.serialization's errors are IllegalArgumentExceptions
+        reject("bad records json")
+    }
+}

@@ -27,6 +27,8 @@ struct AddEditTransactionView: View {
     @State private var errorMessage: String?
     /// One save per form: a second tap while it closes must not try again.
     @State private var saved = false
+    /// The amount came from a bank text in this currency: picking an account doesn't retag it.
+    @State private var readCurrency: String?
 
     private let transactionTypes = ["INCOME", "EXPENSE", "CREDIT", "TRANSFER", "INVESTMENT"]
     private let currencies = CurrencyPickerScreen.currencies.map(\.code)
@@ -71,7 +73,7 @@ struct AddEditTransactionView: View {
             get: { accountChoice },
             set: { choice in
                 accountChoice = choice
-                if !isEditing, amountText.trimmingCharacters(in: .whitespaces).isEmpty,
+                if !isEditing, readCurrency == nil, amountText.trimmingCharacters(in: .whitespaces).isEmpty,
                    case let .account(bank, last4) = choice,
                    let account = accounts.first(where: { $0.bankName == bank && $0.accountLast4 == last4 }) {
                     selectedCurrency = account.currency
@@ -254,6 +256,7 @@ struct AddEditTransactionView: View {
         if let currency = draft.currency { selectedCurrency = currency }
         if let amount = draft.amountMinor, let currency = draft.currency {
             amountText = AmountFormatter.editText(minorUnits: amount, currency: currency)
+            readCurrency = currency
         }
         selectedDate = draft.date
         if let account = draft.account {

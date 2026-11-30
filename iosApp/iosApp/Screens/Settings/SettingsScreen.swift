@@ -423,8 +423,7 @@ struct SettingsScreen: View {
             Button("Cancel", role: .cancel) { exportImportManager.pendingRestore = nil }
         } message: {
             if let pending = exportImportManager.pendingRestore {
-                Text("This backup has \(pending.summary). They replace the transactions, categories, "
-                    + "budgets and accounts on this iPhone. Subscriptions, rules and cards stay as they are.")
+                Text(pending.message)
             }
         }
         .overlay {

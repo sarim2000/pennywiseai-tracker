@@ -15,6 +15,8 @@ final class ExportImportManager: ObservableObject {
 
     struct PendingRestore {
         let snapshot: SharedBackupSnapshot
+        /// When the backup was made, so the user can tell which file they picked.
+        var madeOn: Date?
 
         /// "12 transactions, 3 categories, 1 budget and 2 accounts"
         var summary: String {
@@ -25,6 +27,13 @@ final class ExportImportManager: ObservableObject {
                 Self.count(snapshot.accounts.count, "account"),
             ]
             return ListFormatter.localizedString(byJoining: parts)
+        }
+
+        /// The confirm alert's message.
+        var message: String {
+            let made = madeOn.map { " from \($0.formatted(date: .abbreviated, time: .omitted))" } ?? ""
+            return "This backup\(made) has \(summary). They replace the transactions, categories, "
+                + "budgets and accounts on this iPhone. Subscriptions, rules and cards stay as they are."
         }
 
         static func count(_ n: Int, _ singular: String, plural: String? = nil) -> String {
@@ -85,9 +94,9 @@ final class ExportImportManager: ObservableObject {
             return
         }
         // Decide what the file is, and convert every row, before anything is written.
-        switch BackupReader.read(data).flatMap({ $0.snapshot() }) {
-        case .success(let snapshot):
-            pendingRestore = PendingRestore(snapshot: snapshot)
+        switch BackupReader.read(data).flatMap({ payload in payload.snapshot().map { (payload, $0) } }) {
+        case .success(let (payload, snapshot)):
+            pendingRestore = PendingRestore(snapshot: snapshot, madeOn: ISO8601DateFormatter().date(from: payload.exportDate))
         case .failure(let refusal):
             importRefusal = refusal.message
         }

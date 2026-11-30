@@ -218,6 +218,8 @@ final class BackupReaderTests: XCTestCase {
         for part in ["1 transaction", "1 category", "1 budget", "1 account"] {
             XCTAssertTrue(summary.contains(part), summary)
         }
+        // The fixture's exportDate, 2026-01-01T00:00:00Z.
+        XCTAssertEqual(manager.pendingRestore?.madeOn, Date(timeIntervalSince1970: 1_767_225_600))
         XCTAssertEqual(facade.getAllTransactions().count, before)
     }
 

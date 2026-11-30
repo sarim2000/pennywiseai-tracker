@@ -325,4 +325,21 @@ class ManualAccountBalanceTest {
         transactions.softDelete(db.backupDao().read().transactions.single { it.bankName == "Test Wallet" }.id, 6_000L)
         assertEquals(100_000L, balance())
     }
+
+    @Test
+    fun theAccountListKeepsOneRowPerAccountEvenOnATie() = runTest {
+        listOf(10_000L, 20_000L).forEach { minor ->
+            balances.insert(
+                SharedAccountBalanceEntity(
+                    bankName = "Test Bank", accountLast4 = "1234", timestampEpochMillis = 5L, balanceMinor = minor,
+                    currency = "JOD", createdAtEpochMillis = 1L
+                )
+            )
+        }
+        openAccount("Test Wallet", "0001", 100_000)
+
+        val listed = accounts.getDistinctAccounts()
+        // The newer row wins the tie, as it does for the ledger.
+        assertEquals(listOf("Test Bank" to 20_000L, "Test Wallet" to 100_000L), listed.map { it.bankName to it.balanceMinor })
+    }
 }

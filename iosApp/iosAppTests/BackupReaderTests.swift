@@ -4,8 +4,18 @@ import XCTest
 
 /// Which picked files restore and which are refused before anything is written. Every value is made up.
 final class BackupReaderTests: XCTestCase {
-    private func json(version: Int, amountMinor: Int64 = 1250, currency: String = "JOD") -> Data {
-        Data("""
+    private func json(version: Int, amountMinor: Int64 = 1250, currency: String = "JOD", filled: Bool = false) -> Data {
+        // `filled` adds one row to every other section, so a refusal is shown to stop all four writes.
+        let categories = filled
+            ? ##"[{"name": "Test Category", "colorHex": "#336699", "isIncome": false, "isSystem": false, "displayOrder": 0}]"##
+            : "[]"
+        let budgets = filled
+            ? #"[{"name": "Test Budget", "limitMinor": 5000, "periodType": "monthly", "groupType": "LIMIT", "currency": "JOD", "isActive": true, "categoryBreakdowns": []}]"#
+            : "[]"
+        let accounts = filled
+            ? #"[{"bankName": "Test Bank", "accountLast4": "0000", "balanceMinor": 1000, "currency": "JOD", "accountType": "SAVINGS", "isCreditCard": false}]"#
+            : "[]"
+        return Data("""
         {
           "version": \(version),
           "exportDate": "2026-01-01T00:00:00Z",
@@ -17,9 +27,9 @@ final class BackupReaderTests: XCTestCase {
             "transactionType": "EXPENSE",
             "occurredAtEpochMillis": 1767225600000
           }],
-          "categories": [],
-          "budgets": [],
-          "accounts": []
+          "categories": \(categories),
+          "budgets": \(budgets),
+          "accounts": \(accounts)
         }
         """.utf8)
     }
@@ -87,12 +97,16 @@ final class BackupReaderTests: XCTestCase {
             [facade.getAllTransactions().count, facade.getAllCategories().count,
              facade.getAllBudgets().count, facade.getAllAccounts().count]
         }
+        // The same rows at a readable version decode in full, so only the refusal keeps them out.
+        let readable = try BackupReader.read(json(version: BackupPayload.currentVersion, filled: true)).get()
+        XCTAssertEqual([readable.transactions.count, readable.categories.count, readable.budgets.count, readable.accounts.count], [1, 1, 1, 1])
+
         let before = counts()
         let manager = ExportImportManager()
         let fixtures: [Data] = [
             Data("PWENC".utf8) + Data(repeating: 1, count: 32),
             Data(#"{"_format": "PennyWise Backup v1.3"}"#.utf8),
-            json(version: BackupPayload.currentVersion + 1),
+            json(version: BackupPayload.currentVersion + 1, filled: true),
         ]
         for fixture in fixtures {
             let url = FileManager.default.temporaryDirectory

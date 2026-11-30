@@ -101,6 +101,7 @@
 		5E5B00C62E9A0001007A8A11 /* AddGoalMoneySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00C72E9A0001007A8A11 /* AddGoalMoneySheet.swift */; };
 		5E5B00C82E9A0001007A8A11 /* GoalDetailScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00C92E9A0001007A8A11 /* GoalDetailScreen.swift */; };
 		5E5B00CA2E9A0001007A8A11 /* GoalsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00CB2E9A0001007A8A11 /* GoalsViewModel.swift */; };
+		5E5B00CC2E9A0001007A8A11 /* GoalsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00CD2E9A0001007A8A11 /* GoalsCard.swift */; };
 		5E5B00CE2E9A0001007A8A11 /* GoalDraftTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00CF2E9A0001007A8A11 /* GoalDraftTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -202,6 +203,7 @@
 		5E5B00C72E9A0001007A8A11 /* AddGoalMoneySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddGoalMoneySheet.swift; sourceTree = "<group>"; };
 		5E5B00C92E9A0001007A8A11 /* GoalDetailScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalDetailScreen.swift; sourceTree = "<group>"; };
 		5E5B00CB2E9A0001007A8A11 /* GoalsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalsViewModel.swift; sourceTree = "<group>"; };
+		5E5B00CD2E9A0001007A8A11 /* GoalsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalsCard.swift; sourceTree = "<group>"; };
 		5E5B00CF2E9A0001007A8A11 /* GoalDraftTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalDraftTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -378,6 +380,7 @@
 				TT0003002D39B001007A8A11 /* AccountCarousel.swift */,
 				VV0002002D39B001007A8A11 /* TransactionTotalsCard.swift */,
 				5E5B00A12E9A0001007A8A11 /* UpcomingBillsCard.swift */,
+				5E5B00CD2E9A0001007A8A11 /* GoalsCard.swift */,
 				SK0002002D39B001007A8A11 /* TransactionRowSkeleton.swift */,
 			);
 			path = Components;
@@ -689,6 +692,7 @@
 				5E5B00C62E9A0001007A8A11 /* AddGoalMoneySheet.swift in Sources */,
 				5E5B00C82E9A0001007A8A11 /* GoalDetailScreen.swift in Sources */,
 				5E5B00CA2E9A0001007A8A11 /* GoalsViewModel.swift in Sources */,
+				5E5B00CC2E9A0001007A8A11 /* GoalsCard.swift in Sources */,
 				SK0001002D39B001007A8A11 /* TransactionRowSkeleton.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -67,6 +67,13 @@ struct HomeScreen: View {
                             .offset(y: appeared ? 0 : 15)
                     }
 
+                    // Savings Goals: only when an open one exists
+                    if !viewModel.goals.isEmpty {
+                        GoalsCard(goals: viewModel.goals)
+                            .opacity(appeared ? 1 : 0)
+                            .offset(y: appeared ? 0 : 15)
+                    }
+
                     // Recent Transactions
                     recentTransactionsSection
                         .opacity(appeared ? 1 : 0)

@@ -22,6 +22,8 @@ class HomeViewModel: ObservableObject {
     @Published var monthlyNet: ConvertedTotal?
     @Published var budgets: [SharedBudgetItem] = []
     @Published var accounts: [SharedAccountItem] = []
+    /// Open savings goals; Home shows them only when there is one.
+    @Published var goals: [SharedGoalItem] = []
     @Published var errorMessage: String?
     @Published var importResultText: String?
 
@@ -30,6 +32,7 @@ class HomeViewModel: ObservableObject {
         apply(snapshot: snapshot)
         budgets = facade.getAllBudgets()
         accounts = facade.getAllAccounts()
+        goals = facade.getGoals().filter { !$0.isArchived }
         let subs = facade.getAllSubscriptions()
         subscriptionTotals = MoneyTotals.shared.activeSubscriptionTotals(subscriptions: subs)
         upcomingBills = UpcomingBills.companion.from(

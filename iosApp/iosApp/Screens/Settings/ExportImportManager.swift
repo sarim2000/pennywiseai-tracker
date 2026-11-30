@@ -234,7 +234,9 @@ struct BackupPayload: Codable {
     /// drop both and count a refund as income, so it is told to update instead.
     /// v4: a transaction can be split across categories. An older build would drop the parts
     /// and count the whole amount in one category.
-    static let currentVersion = 4
+    /// v5: a transfer between the user's accounts is two linked rows. An older build would drop
+    /// the link, so neither row would move its account any more.
+    static let currentVersion = 5
 
     let version: Int
     let exportDate: String
@@ -337,7 +339,9 @@ struct BackupPayload: Codable {
                 bankName: tx.bankName, accountLast4: tx.accountLast4,
                 transactionHash: tx.transactionHash, reference: tx.reference, balanceAfterMinor: balanceAfter,
                 isRefund: tx.isRefund ?? false, excludedFromAnalytics: tx.excludedFromAnalytics ?? false,
-                splits: splits, transferPairId: nil, isTransferIn: false
+                splits: splits,
+                // Whether both sides are there is checked on restore, which refuses the file if not.
+                transferPairId: tx.transferPairId, isTransferIn: tx.isTransferIn ?? false
             ))
         }
 
@@ -376,6 +380,10 @@ struct TransactionBackup: Codable {
     /// The categories the amount is split across, in its currency (v4). Absent when it isn't
     /// split, and in older files.
     let splits: [SplitBackup]?
+    /// Links the two rows of a transfer between the user's accounts (v5); `isTransferIn` marks the
+    /// side the money arrives on. Absent on any other row, and in older files.
+    let transferPairId: String?
+    let isTransferIn: Bool?
 
     init(_ item: SharedBackupTransaction) {
         merchantName = item.merchantName
@@ -393,6 +401,8 @@ struct TransactionBackup: Codable {
         isRefund = item.isRefund
         excludedFromAnalytics = item.excludedFromAnalytics
         splits = item.splits.isEmpty ? nil : item.splits.map(SplitBackup.init)
+        transferPairId = item.transferPairId
+        isTransferIn = item.transferPairId == nil ? nil : item.isTransferIn
     }
 }
 

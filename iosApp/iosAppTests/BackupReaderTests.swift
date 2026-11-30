@@ -98,6 +98,33 @@ final class BackupReaderTests: XCTestCase {
         XCTAssertEqual(read.splits, parts)
     }
 
+    func testATransferKeepsBothSidesLinkedThroughExportAndRead() throws {
+        func leg(_ merchant: String, _ bank: String, isIn: Bool) -> SharedBackupTransaction {
+            SharedBackupTransaction(
+                merchantName: merchant, category: "Transfer", amountMinor: 10_000, currency: "JOD",
+                transactionType: "TRANSFER", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
+                bankName: bank, accountLast4: nil, transactionHash: nil, reference: nil, balanceAfterMinor: nil,
+                isRefund: false, excludedFromAnalytics: false, splits: [],
+                transferPairId: "pair-1", isTransferIn: isIn
+            )
+        }
+        let exported = SharedBackupSnapshot(
+            categories: [], accounts: [], budgets: [],
+            transactions: [leg("Transfer to Test Savings", "Test Wallet", isIn: false), leg("Transfer from Test Wallet", "Test Savings", isIn: true)]
+        )
+        let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
+
+        let read = try BackupReader.read(data).get().snapshot().get().transactions
+        XCTAssertEqual(read.map(\.transferPairId), ["pair-1", "pair-1"])
+        XCTAssertEqual(read.map(\.isTransferIn), [false, true])
+    }
+
+    func testAnOlderBackupHasNoTransferPairs() throws {
+        let tx = try XCTUnwrap(BackupReader.read(json(version: 4)).get().snapshot().get().transactions.first)
+        XCTAssertNil(tx.transferPairId)
+        XCTAssertFalse(tx.isTransferIn)
+    }
+
     func testAnOlderBackupHasNoSplits() throws {
         let tx = try XCTUnwrap(BackupReader.read(json(version: 3)).get().snapshot().get().transactions.first)
         XCTAssertTrue(tx.splits.isEmpty)

@@ -8,8 +8,9 @@ import org.junit.Test
 /**
  * The joint-account fixture (synthetic SMS, parsed by the real parsers): the same
  * SMS on both phones minutes apart, two wordings of one debit, two genuine
- * identical purchases by one member and a missing SMS. Every entry is kept, and only the first
- * two cases come back as suggested duplicates for a person to confirm.
+ * identical purchases by one member, a missing SMS, and two genuine identical purchases
+ * on one joint card, one by each member. Every entry is kept; the first two cases and
+ * the last come back as suggested duplicates for a person to confirm or dismiss.
  */
 class JointFingerprintTest {
     private val hh = "6a1c0f8e-0000-4000-8000-000000000003"
@@ -30,7 +31,7 @@ class JointFingerprintTest {
         val fingerprint = JointFingerprint.of(key, parsed.bankName, parsed.accountLast4!!, parsed.amount, parsed.currency, parsed.type.name)
         val record = EntryRecord(
             "e0000000-0000-4000-8000-%012d".format(id), uid, 1, false, parsed.amount.toPlainString(), parsed.currency,
-            parsed.merchant.orEmpty(), occurredAt = at, fingerprint = fingerprint
+            parsed.merchant.orEmpty(), occurredAt = parsed.timestamp, fingerprint = fingerprint
         ).signed(hh, keys)
         return HouseholdApply.entry(null, record, hh)!!
     }
@@ -49,12 +50,16 @@ class JointFingerprintTest {
             a.publishes(6, cardSpend("5678"), t0 + 370 * minute),
             b.publishes(7, cardSpend("9012"), t0 + 361 * minute),
             // 4. A debit whose SMS reached only A.
-            a.publishes(8, upiDebit("75.00"), t0 + 540 * minute)
+            a.publishes(8, upiDebit("75.00"), t0 + 540 * minute),
+            // 5. Two genuine identical coffees on one joint card, one by each member, minutes apart. Indistinguishable
+            // from case 1, so it is only suggested; a person dismisses it and both entries stay.
+            a.publishes(10, cardSpend("3456"), t0 + 720 * minute),
+            b.publishes(11, cardSpend("3456"), t0 + 725 * minute)
         )
 
-        assertEquals(8, entries.map { it.uid }.distinct().size)
+        assertEquals(10, entries.map { it.uid }.distinct().size)
         assertEquals(
-            listOf(entries[0].uid to entries[1].uid, entries[2].uid to entries[3].uid),
+            listOf(entries[0].uid to entries[1].uid, entries[2].uid to entries[3].uid, entries[8].uid to entries[9].uid),
             JointFingerprint.suggestedDuplicates(entries)
         )
         // Outside the window the same debit is not suggested.

@@ -1,8 +1,11 @@
 package com.pennywiseai.tracker.data.household
 
+import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind.ADD
 import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind.LEAVE
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -61,8 +64,8 @@ class HouseholdSyncTest {
         assertEquals(2, a.rejected.size)
         assertEquals("45.00", a.entries.getValue(groceries).amount.toPlainString())
 
-        // C joins, publishes, leaves; the epoch rotates; C's later batch under the old epoch is refused because C left
-        // (an active member's batch under a past epoch is the mailbox's to refuse: it was uploaded after the rotation).
+        // C joins, publishes, leaves; nothing is sealed until the epoch rotates; then a batch under the old epoch is
+        // refused, whether from C, who left, or from A, who stayed (in mailbox order it came after the rotation).
         val c = SimulatedPhone(hh, "00000000-0000-4000-8000-00000000000c")
         c.receive(*mailbox.toTypedArray())
         val add = a.state.next(ADD, c.uid, t, c.keys.signingPublic, c.keys.agreementPublic)
@@ -73,17 +76,20 @@ class HouseholdSyncTest {
         send(c.publish(c.entry(tea, 1, "3.00", "GBP", "Tea Room")).also { c.receive(it) })
         val leave = c.state.next(LEAVE, c.uid, t)
         send(c.publishLog(SignedLogEntry.of(leave, leave.sign(c.uid, 0, c.keys))).also { c.receive(it) })
+        assertThrows(IllegalStateException::class.java) { a.publish(a.entry("e0000000-0000-4000-8000-000000000007", 1, "2.00", "USD", "Held")) }
         val epoch3 = a.state.nextEpoch(t).first // A has the lowest uid, so A rotates
         send(a.publishLog(SignedLogEntry.of(epoch3, epoch3.sign(a.uid, 0, a.keys))))
         assertEquals(3L, b.state.epoch)
-        send(c.publish(c.entry(tea, 2, "300.00", "GBP", "Tea Room"), epoch = 2))
+        send(c.publishAt(2, c.entry(tea, 2, "300.00", "GBP", "Tea Room")))
         assertEquals("author has left", b.rejected.last())
+        send(a.publishAt(2, a.entry("e0000000-0000-4000-8000-000000000007", 1, "2.00", "USD", "Stale")))
+        assertEquals("stale epoch", b.rejected.last())
         // An envelope whose epoch was rewritten fails its signature; one from a future epoch waits.
         val good = Envelope.decode(a.publish(a.entry("e0000000-0000-4000-8000-000000000005", 1, "5.00", "USD", "Bakery")))
         send(Envelope(good.kind, hh, 2, good.author, good.batchId, good.nonce, good.payload, good.signature).encode())
         assertEquals("bad envelope signature", b.rejected.last())
         send(good.encode())
-        send(a.publishFuture(epoch = 9))
+        send(a.publishAt(9, a.entry("e0000000-0000-4000-8000-000000000006", 1, "1.00", "USD", "Later")))
         assertEquals(1, b.inbox.size)
 
         // Out of order: a copy of B gets the honest two-member part backwards (deletes before creates,
@@ -100,6 +106,39 @@ class HouseholdSyncTest {
         assertEquals(4, a.entries.size)
     }
 
-    private fun SimulatedPhone.publishFuture(epoch: Long) =
-        Envelope.sealRecords(hh, epoch, ByteArray(32), uid, keys, listOf(entry("e0000000-0000-4000-8000-000000000006", 1, "1.00", "USD", "Later"))).encode()
+    @Test
+    fun `two different bodies at one revision or lamport resolve the same in either order`() {
+        val uid = "e0000000-0000-4000-8000-000000000008"
+        val x = a.entry(uid, 3, "1.00", "USD", "One")
+        val y = a.entry(uid, 3, "2.00", "USD", "Two")
+        fun entries(vararg rs: EntryRecord) = rs.fold<EntryRecord, HouseholdEntryEntity?>(null) { row, r ->
+            HouseholdApply.entry(row, r, hh) ?: row
+        }!!.signature!!.toHex()
+        assertEquals(entries(x, y), entries(y, x))
+        assertEquals(entries(x, y), entries(x, y, x))
+
+        val cat = "c0000000-0000-4000-8000-000000000002"
+        val p = CategoryRecord(cat, "Rent", 4, a.uid).signed(hh, a.keys)
+        val q = CategoryRecord(cat, "Bills", 4, a.uid).signed(hh, a.keys)
+        fun categories(vararg rs: CategoryRecord) = rs.fold<CategoryRecord, HouseholdCategoryEntity?>(null) { row, r ->
+            HouseholdApply.category(row, r, hh) ?: row
+        }!!.name
+        assertEquals(categories(p, q), categories(q, p))
+    }
+
+    @Test
+    fun `an unpadded records batch is refused`() {
+        send(SimulatedPhone.genesis(a, b, t))
+        val key = a.epochKey(1)!!
+        val json = RecordsJson.encode(listOf(a.entry("e0000000-0000-4000-8000-000000000009", 1, "1.00", "USD", "Exact")))
+        val plain = canonical { bytes(json) }
+        val nonce = HouseholdCrypto.randomBytes(HouseholdCrypto.NONCE_BYTES)
+        val batchId = "b0000000-0000-4000-8000-000000000001"
+        val aad = canonical { tag("batch").u8(PROTOCOL_VERSION).u8(Envelope.RECORDS).str(hh).u64(1).str(a.uid).str(batchId) }
+        val sealed = HouseholdCrypto.seal(key, nonce, plain, aad)
+        val h = HouseholdCrypto.sha256(canonical { bytes(nonce).bytes(sealed) })
+        val sig = a.keys.sign(aad + canonical { bytes(h) })
+        b.receive(Envelope(Envelope.RECORDS, hh, 1, a.uid, batchId, nonce, sealed, sig).encode())
+        assertEquals("records batch not padded", b.rejected.single())
+    }
 }

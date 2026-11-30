@@ -43,7 +43,21 @@ class Envelope(
         private fun build(kind: Int, householdId: String, epoch: Long, author: String, keys: HouseholdDeviceKeys, batchId: String, nonce: ByteArray, payload: ByteArray) =
             Envelope(kind, householdId, epoch, author, batchId, nonce, payload, keys.sign(signedBytes(kind, householdId, epoch, author, batchId, nonce, payload)))
 
+        /** Seals under [state]'s current epoch; refused while a rotation is due, so no one who left can read it. */
         fun sealRecords(
+            state: MembershipState,
+            epochKey: ByteArray,
+            author: String,
+            keys: HouseholdDeviceKeys,
+            records: List<HouseholdRecord>,
+            batchId: String = UUID.randomUUID().toString()
+        ): Envelope {
+            check(state.canSeal(author)) { "publishing is held until the next epoch" }
+            return sealAt(state.householdId, state.epoch, epochKey, author, keys, records, batchId)
+        }
+
+        /** Seals under any [epoch], unchecked; tests use it to play a misbehaving client. */
+        internal fun sealAt(
             householdId: String,
             epoch: Long,
             epochKey: ByteArray,
@@ -95,14 +109,16 @@ class Envelope(
     }
 
     internal fun openRecords(epochKey: ByteArray): List<HouseholdRecord> {
-        val r = CanonicalReader(HouseholdCrypto.open(epochKey, nonce, payload, aad(kind, householdId, epoch, author, batchId)))
-        return RecordsJson.decode(r.bytes())
+        val plain = HouseholdCrypto.open(epochKey, nonce, payload, aad(kind, householdId, epoch, author, batchId))
+        // An unpadded batch would show the mailbox its real size.
+        if (plain.size !in BUCKETS) reject("records batch not padded")
+        return RecordsJson.decode(CanonicalReader(plain).bytes())
     }
 }
 
 /** What a verified envelope carries. */
 sealed interface Received {
-    /** Log entries applied on top of the old state; store [entries] and keep [state]. */
+    /** Log entries newly applied on top of the old state (replays left out); store [entries] and keep [state]. */
     class Log(val state: MembershipState, val entries: List<SignedLogEntry>) : Received
 
     /** Records whose signatures and writers check out; merge each with [HouseholdApply]. */
@@ -130,17 +146,27 @@ fun receiveEnvelope(bytes: ByteArray, state: MembershipState, epochKey: (Long) -
             if ((REPLACE in kinds || KEY_CHANGE in kinds) && kinds.last() != EPOCH) {
                 reject("REPLACE and KEY_CHANGE must be followed by a new epoch in the same envelope")
             }
-            val after = entries.fold(state) { s, e -> s.apply(e) }
+            val after = try {
+                entries.fold(state) { s, e -> s.apply(e) }
+            } catch (fork: HouseholdForkException) {
+                // Only an envelope a current member really signed may stop the household.
+                val author = state.members[env.author]?.takeIf { !it.retired } ?: reject("fork from a non-member")
+                if (!env.verifiedBy(author)) reject("bad envelope signature")
+                throw fork
+            }
             // The log may introduce the author (genesis) or retire it (its own LEAVE), so check against the result.
             val author = after.members[env.author] ?: reject("log envelope from a stranger")
             if (!env.verifiedBy(author)) reject("bad envelope signature")
-            Received.Log(after, entries)
+            Received.Log(after, entries.filter { it.entry.seq > state.headSeq })
         }
         Envelope.RECORDS -> {
             val author = state.members[env.author] ?: throw HouseholdWaitException()
             if (author.retired) reject("author has left")
-            if (!env.verifiedBy(author)) reject("bad envelope signature")
+            // Before the signature: a key brought in by KEY_CHANGE always comes with a new epoch.
             if (env.epoch > state.epoch) throw HouseholdWaitException()
+            if (!env.verifiedBy(author)) reject("bad envelope signature")
+            // In mailbox order a batch after a rotation was uploaded after it, and the mailbox refuses those.
+            if (env.epoch < state.epoch) reject("stale epoch")
             val key = epochKey(env.epoch) ?: reject("epoch ${env.epoch} not wrapped to me")
             val records = env.openRecords(key)
             for (rec in records) {

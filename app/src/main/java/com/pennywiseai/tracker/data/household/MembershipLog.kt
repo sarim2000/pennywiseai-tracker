@@ -100,6 +100,11 @@ class SignedLogEntry(val body: ByteArray, val signatures: List<LogSignature>) {
             if (count > 16) reject("too many signatures")
             val list = List(count) { LogSignature(r.str(), r.u8(), r.bytes()) }
             r.end()
+            // Strictly sorted by (signer, key), so the stored list is the bytes received.
+            list.zipWithNext().forEach { (x, y) ->
+                val c = UidOrder.compare(x.signer, y.signer)
+                if (c > 0 || (c == 0 && x.key >= y.key)) reject("signatures not sorted")
+            }
             return SignedLogEntry(body, list)
         }
     }
@@ -111,8 +116,8 @@ class Member(
     val signingKey: ByteArray,
     val agreementKey: ByteArray,
     /**
-     * Signing keys rotated away by `KEY_CHANGE`. Never valid for a live envelope or record; kept for
-     * telling a real fork from junk and for records a catch-up snapshot relays as they were signed.
+     * Signing keys rotated away by `KEY_CHANGE`. Never valid for a live envelope, record or fork; kept
+     * for records a catch-up snapshot relays as they were signed.
      */
     val pastSigningKeys: List<ByteArray> = emptyList(),
     /** Set by `LEAVE` or `REPLACE`: no longer a member, keys unpinned. */
@@ -136,9 +141,13 @@ class MembershipState private constructor(
     val epoch: Long,
     /** epoch → the `EPOCH` entry that carries its wraps and key hash. */
     private val epochs: Map<Long, LogEntry>,
-    private val last: Pair<HouseholdMembershipKind, String?>?
+    private val last: Pair<HouseholdMembershipKind, String?>?,
+    /** A member left, was replaced or changed keys in this epoch: nothing new is sealed until the next `EPOCH`. */
+    val rotationDue: Boolean,
+    /** The state before the head entry, so a conflicting entry is judged by the rules at its own seq. */
+    private val previous: MembershipState?
 ) {
-    constructor(householdId: String) : this(householdId, emptyMap(), emptyList(), 0, emptyMap(), null)
+    constructor(householdId: String) : this(householdId, emptyMap(), emptyList(), 0, emptyMap(), null, false, null)
 
     val headSeq: Long get() = hashes.size - 1L
     val headHash: ByteArray get() = hashes.lastOrNull() ?: ByteArray(0)
@@ -148,13 +157,29 @@ class MembershipState private constructor(
 
     fun hasEpoch(epoch: Long) = epoch in epochs
 
-    /** My epoch key for [epoch], or null when it wasn't wrapped to me. Rejects a key that isn't the one the entry committed to. */
+    /** Whether [uid] may seal records now: a member, under an epoch no one who left still holds. */
+    fun canSeal(uid: String) = epoch > 0 && !rotationDue && isActive(uid)
+
+    /**
+     * My epoch key for [epoch], or null when it wasn't wrapped to me. A wrap that doesn't open, or opens to
+     * a key other than the one the entry committed to, means a member handed out different keys: a fork.
+     */
     fun epochKey(epoch: Long, myUid: String, keys: HouseholdDeviceKeys): ByteArray? {
         val entry = epochs[epoch] ?: return null
         val wrapped = entry.wraps[myUid] ?: return null
-        return HouseholdCrypto.unwrapEpochKey(wrapped, householdId, epoch, myUid, keys).also {
-            if (!HouseholdCrypto.sha256(it).contentEquals(entry.keyHash)) reject("epoch key doesn't match its hash")
+        val key = try {
+            HouseholdCrypto.unwrapEpochKey(wrapped, householdId, epoch, myUid, keys)
+        } catch (e: HouseholdRejectedException) {
+            throw HouseholdForkException()
         }
+        if (!HouseholdCrypto.sha256(key).contentEquals(entry.keyHash)) throw HouseholdForkException()
+        return key
+    }
+
+    private fun before(seq: Long): MembershipState {
+        var s = this
+        while (s.headSeq >= seq) s = s.previous!!
+        return s
     }
 
     /** The next entry's frame: seq, prev hash and epoch filled in. */
@@ -178,7 +203,8 @@ class MembershipState private constructor(
     /**
      * Verifies [signed] against the log so far and returns the state after it.
      * Throws [HouseholdRejectedException] for an entry that breaks a rule,
-     * [HouseholdForkException] for a different, member-signed entry at an applied seq, and
+     * [HouseholdForkException] for a different entry at an applied seq that was valid there and is signed
+     * by a member still holding that signing key, and
      * [HouseholdWaitException] for one past the head.
      */
     fun apply(signed: SignedLogEntry): MembershipState {
@@ -186,18 +212,20 @@ class MembershipState private constructor(
         if (e.householdId != householdId) reject("log entry for another household")
         if (e.seq <= headSeq) {
             if (hashes[e.seq.toInt()].contentEquals(signed.hash)) return this
-            // Only a member's signature makes it a fork; anything else is junk and must not stop syncing.
-            val byMember = signed.signatures.any { s ->
-                val m = members[s.signer]
-                s.key == 0 && m != null && (m.pastSigningKeys + m.signingKey).any { HouseholdCrypto.verify(it, e.body, s.der) }
+            // A fork only if it was valid where it sits and a current member signed it with their current key.
+            // Junk, or a key retired by LEAVE, REPLACE or KEY_CHANGE (a lost phone), must not stop syncing.
+            before(e.seq).apply(signed)
+            val bySitting = signed.signatures.any { s ->
+                isActive(s.signer) && HouseholdCrypto.verify(members.getValue(s.signer).signingKey, e.body, s.der)
             }
-            if (!byMember) reject("conflicting log entry without a member's signature")
+            if (!bySitting) reject("conflicting log entry not signed by a current member")
             throw HouseholdForkException()
         }
         if (e.seq > headSeq + 1) throw HouseholdWaitException()
         if (!e.prevHash.contentEquals(headHash)) reject("prev_hash is not the head")
         if (e.epoch != (if (e.kind == EPOCH) epoch + 1 else epoch)) reject("wrong epoch")
         if ((e.seq == 0L) != (e.kind == CREATE)) reject("CREATE must be the genesis entry")
+        if ((e.seq == 1L && e.kind != ADD) || (e.seq == 2L && e.kind != EPOCH)) reject("genesis is CREATE, ADD, EPOCH")
 
         val hasKeys = e.kind in setOf(CREATE, ADD, KEY_CHANGE)
         if (hasKeys) {
@@ -261,13 +289,21 @@ class MembershipState private constructor(
             }
             REMOVE -> reject("REMOVE is reserved")
         }
-        return MembershipState(householdId, updated, hashes + signed.hash, e.epoch, newEpochs, e.kind to otherSigner)
+        val due = when (e.kind) {
+            EPOCH -> false
+            LEAVE, REPLACE, KEY_CHANGE -> true
+            else -> rotationDue
+        }
+        return MembershipState(householdId, updated, hashes + signed.hash, e.epoch, newEpochs, e.kind to otherSigner, due, this)
     }
 
     private fun Member.retire() = Member(uid, signingKey, agreementKey, pastSigningKeys, retired = true)
 }
 
-/** The same seq arrived with a different entry: the mailbox showed phones different chains. Stop syncing. */
+/**
+ * The same seq arrived with a different entry (the mailbox showed phones different chains), or an epoch
+ * handed this phone a key other than the one it committed to. Stop syncing.
+ */
 class HouseholdForkException : Exception("membership log fork")
 
 /** Needs log entries or keys this phone doesn't have yet; keep it in the inbox. */

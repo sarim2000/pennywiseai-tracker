@@ -5,6 +5,7 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
+import java.io.FileOutputStream
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -53,7 +54,10 @@ class KeystoreDeviceKeys(context: Context, private val alias: String = "pennywis
         HouseholdCrypto.encodePoint(keyStore.getCertificate(signAlias).publicKey as ECPublicKey)
     }
 
+    private var deleted = false
+
     override fun sign(data: ByteArray): ByteArray {
+        check(!deleted) { "household identity deleted" }
         signingPublic // generates the key on first use
         return HouseholdCrypto.sign(keyStore.getKey(signAlias, null) as PrivateKey, data)
     }
@@ -72,11 +76,14 @@ class KeystoreDeviceKeys(context: Context, private val alias: String = "pennywis
 
     override val agreementPublic: ByteArray get() = agreement.first
 
-    override fun agree(peerPublic: ByteArray): ByteArray =
-        HouseholdCrypto.ecdh(agreement.second, peerPublic, if (keystoreAgreement) ANDROID_KEYSTORE else null)
+    override fun agree(peerPublic: ByteArray): ByteArray {
+        check(!deleted) { "household identity deleted" }
+        return HouseholdCrypto.ecdh(agreement.second, peerPublic, if (keystoreAgreement) ANDROID_KEYSTORE else null)
+    }
 
-    /** Deletes this identity; the next use creates a new one. */
+    /** Deletes this identity. This instance stops working; a new one creates a new identity. */
     fun delete() {
+        deleted = true
         listOf(signAlias, agreeAlias, sealAlias).forEach { if (keyStore.containsAlias(it)) keyStore.deleteEntry(it) }
         softwareAgreeFile.delete()
     }
@@ -107,7 +114,10 @@ class KeystoreDeviceKeys(context: Context, private val alias: String = "pennywis
         val cipher = Cipher.getInstance(AES_GCM).apply { init(Cipher.ENCRYPT_MODE, sealKey()); updateAAD(public) }
         val sealed = cipher.doFinal(pair.private.encoded)
         val tmp = File(softwareAgreeFile.path + ".tmp")
-        tmp.writeBytes(canonical { bytes(public).bytes(cipher.iv).bytes(sealed) })
+        FileOutputStream(tmp).use {
+            it.write(canonical { bytes(public).bytes(cipher.iv).bytes(sealed) })
+            it.fd.sync() // on disk before the rename, so a crash can't leave a torn key file
+        }
         if (!tmp.renameTo(softwareAgreeFile)) error("could not store the household agreement key")
         return public to pair.private
     }

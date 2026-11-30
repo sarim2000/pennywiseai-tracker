@@ -7,6 +7,8 @@ import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind.CREA
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,6 +56,14 @@ class HouseholdKeystoreTest {
         assertArrayEquals(keys.agreementPublic, again.agreementPublic)
         val wrapped = HouseholdCrypto.wrapEpochKey(epochKey, hh, 2, "member-0", keys.agreementPublic)
         assertArrayEquals(epochKey, HouseholdCrypto.unwrapEpochKey(wrapped, hh, 2, "member-0", again))
+
+        // Deleting retires this instance; a new one is a new identity.
+        again.delete()
+        assertThrows(IllegalStateException::class.java) { again.sign(data) }
+        val fresh = KeystoreDeviceKeys(context, "household_keystore_test")
+        assertFalse(fresh.signingPublic.contentEquals(keys.signingPublic))
+        assertFalse(fresh.agreementPublic.contentEquals(keys.agreementPublic))
+        assertTrue(HouseholdCrypto.verify(fresh.signingPublic, data, fresh.sign(data)))
     }
 
     @Test
@@ -74,8 +84,8 @@ class HouseholdKeystoreTest {
         val bKey = state.epochKey(1, b, bKeys)!!
         assertArrayEquals(aKey, bKey)
 
-        val fromA = Envelope.sealRecords(hh, 1, aKey, a, keys, listOf(EntryRecord("e1", a, 1, false, "12.50", "EUR", "Market", occurredAt = t).signed(hh, keys)))
-        val fromB = Envelope.sealRecords(hh, 1, bKey, b, bKeys, listOf(EntryRecord("e2", b, 1, false, "8.00", "EUR", "Bakery", occurredAt = t).signed(hh, bKeys)))
+        val fromA = Envelope.sealRecords(state, aKey, a, keys, listOf(EntryRecord("e1", a, 1, false, "12.50", "EUR", "Market", occurredAt = t).signed(hh, keys)))
+        val fromB = Envelope.sealRecords(state, bKey, b, bKeys, listOf(EntryRecord("e2", b, 1, false, "8.00", "EUR", "Bakery", occurredAt = t).signed(hh, bKeys)))
         val atB = receiveEnvelope(fromA.encode(), state) { bKey } as Received.Records
         val atA = receiveEnvelope(fromB.encode(), state) { aKey } as Received.Records
         assertEquals("Market", (atB.records.single() as EntryRecord).merchant)

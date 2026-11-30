@@ -50,7 +50,7 @@ class MembershipLogTest {
         val signed = SignedLogEntry.of(change, change.sign(b.uid, 0, b.keys), change.sign(b.uid, 1, next))
         val after = state.apply(signed)
         val key = state.epochKey(1, a.uid, a.keys)!!
-        val oldKeyBatch = Envelope.sealRecords(hh, 1, key, b.uid, b.keys, listOf(b.entry("e0000000-0000-4000-8000-000000000001", 1, "1.00", "USD", "Kiosk"))).encode()
+        val oldKeyBatch = Envelope.sealRecords(state, key, b.uid, b.keys, listOf(b.entry("e0000000-0000-4000-8000-000000000001", 1, "1.00", "USD", "Kiosk"))).encode()
         // Before the change in mailbox order it verifies; after it, the old key is refused.
         assertTrue(receiveEnvelope(oldKeyBatch, state) { key } is Received.Records)
         assertThrows(HouseholdRejectedException::class.java) { receiveEnvelope(oldKeyBatch, after) { key } }
@@ -81,11 +81,14 @@ class MembershipLogTest {
             LogEntry(hh, full.seq, full.prevHash, full.kind, "", epoch = full.epoch, createdAt = t, wraps = full.wraps + (b.uid to wrap), keyHash = full.keyHash)
         rejects(withWrapForB(ByteArray(10)).let { SignedLogEntry.of(it, it.sign(a.uid, 0, a.keys)) })
 
-        // A well-formed wrap of a different key lands in the log, but B refuses the key instead of using it.
+        // A well-formed wrap of a different key lands in the log, but B refuses the key and stops syncing.
         val split = withWrapForB(HouseholdCrypto.wrapEpochKey(HouseholdCrypto.randomBytes(32), hh, full.epoch, b.uid, b.keys.agreementPublic))
         val after = state.apply(SignedLogEntry.of(split, split.sign(a.uid, 0, a.keys)))
         assertTrue(after.epochKey(2, a.uid, a.keys) != null)
-        assertThrows(HouseholdRejectedException::class.java) { after.epochKey(2, b.uid, b.keys) }
+        assertThrows(HouseholdForkException::class.java) { after.epochKey(2, b.uid, b.keys) }
+        // So does a wrap that doesn't open at all.
+        val garbage = withWrapForB(HouseholdCrypto.wrapEpochKey(HouseholdCrypto.randomBytes(32), hh, full.epoch, b.uid, SoftwareKeys().agreementPublic))
+        assertThrows(HouseholdForkException::class.java) { state.apply(SignedLogEntry.of(garbage, garbage.sign(a.uid, 0, a.keys))).epochKey(2, b.uid, b.keys) }
     }
 
     @Test
@@ -98,10 +101,18 @@ class MembershipLogTest {
     @Test
     fun `a different entry at an applied seq is a fork`() {
         val (epoch, _) = state.nextEpoch(t)
-        val other = LogEntry(hh, 2, genesis[1].hash, epoch.kind, "", epoch = 1, createdAt = t + 1, wraps = genesis[2].entry.wraps)
+        val g = genesis[2].entry
+        val other = LogEntry(hh, 2, genesis[1].hash, epoch.kind, "", epoch = 1, createdAt = t + 1, wraps = g.wraps, keyHash = g.keyHash)
         assertThrows(HouseholdForkException::class.java) { state.apply(SignedLogEntry.of(other, other.sign(a.uid, 0, a.keys))) }
         // One no member signed is junk, not a fork, so it can't stop the household syncing.
         rejects(SignedLogEntry.of(other, other.sign(a.uid, 0, SoftwareKeys())))
+        // Nor can a key the log has retired since, such as a lost phone's.
+        val leave = state.next(LEAVE, b.uid, t)
+        val left = state.apply(SignedLogEntry.of(leave, leave.sign(b.uid, 0, b.keys)))
+        assertThrows(HouseholdRejectedException::class.java) { left.apply(SignedLogEntry.of(other, other.sign(b.uid, 0, b.keys))) }
+        // Nor an entry that breaks the rules at its seq, even signed by a member.
+        val noHash = LogEntry(hh, 2, genesis[1].hash, epoch.kind, "", epoch = 1, createdAt = t + 1, wraps = g.wraps)
+        rejects(SignedLogEntry.of(noHash, noHash.sign(a.uid, 0, a.keys)))
         assertThrows(HouseholdWaitException::class.java) {
             val ahead = LogEntry(hh, 9, state.headHash, epoch.kind, "", epoch = 2, createdAt = t, wraps = epoch.wraps)
             state.apply(SignedLogEntry.of(ahead, ahead.sign(a.uid, 0, a.keys)))

@@ -164,7 +164,8 @@ u64(epoch) || u64(created_at) || bytes(wraps)
   per recipient `str(member_uid) || bytes(wrapped_key)`, sorted by `member_uid`. The body always ends with
   `bytes(wraps)`. Each `wrapped_key` is exactly 125 bytes with a valid `eph_public`, or the entry is rejected.
 - **Signatures** cover the body only, so the hash doesn't depend on who signed. At most 16. Encoded as `u32(count)` then
-  `str(signer_member_uid) || u8(key) || bytes(der_signature)` per signer, sorted by signer uid then `key`.
+  `str(signer_member_uid) || u8(key) || bytes(der_signature)` per signer, sorted by signer uid then `key`; a list
+  out of order or with a repeat is rejected.
   `key = 0`: the signer's signing key pinned before this entry. `key = 1`: the entry's `subject_sign`, for a
   subject proving the key the entry introduces.
 
@@ -180,7 +181,8 @@ u64(epoch) || u64(created_at) || bytes(wraps)
 | `LEAVE` | Subject leaves | Subject (`key 0`) |
 | `REMOVE` | Subject removed (family only; rules arrive with families) | Reserved; rejected in v1 |
 
-Genesis is always `CREATE(A)` at seq 0, `ADD(B)` at seq 1, `EPOCH 1` at seq 2. Entries 0 and 1 use
+Genesis is always `CREATE(A)` at seq 0, `ADD(B)` at seq 1, `EPOCH 1` at seq 2; any other kind there is
+rejected. Entries 0 and 1 use
 `created_at = issued_at` from QR1, so B can compute and sign entry 1 before A writes anything.
 
 **Verification.** Apply entries in `seq` order. An entry past the head, or an envelope from an author the log
@@ -195,9 +197,11 @@ epoch number that doesn't increase by one.
 **No forks.** The mailbox keeps the log and checks every entry of a log envelope against it (chain, signers,
 signatures) before it advances the head, all or nothing. An envelope that doesn't extend the head gets `409`,
 and the author re-checks the entry against the new head, re-signs it and retries. So every phone sees one chain.
-A second entry at an already-applied `seq`, signed (`key 0`) by a key the log has pinned for a member, means the
-mailbox showed phones different chains: stop syncing the household and tell the user. One no member signed is
-rejected and syncing goes on.
+A second entry at an already-applied `seq` that is valid against the log just before that `seq`, inside a log
+envelope its author (a current member) signed, and signed by a current member with their current signing key,
+means the mailbox showed phones different chains: stop syncing the household and tell the user. Anything else is
+rejected and syncing goes on, so junk, or a key retired by `LEAVE`, `REPLACE` or `KEY_CHANGE` (a lost phone),
+can't stop the household.
 
 **After `REPLACE`** (which directly follows its `ADD` in the same log envelope) **or `KEY_CHANGE`**, the same
 log envelope ends with `EPOCH n+1` wrapped to the updated members, so the old key's epoch key stops being used. A phone that sees itself retired stops publishing and tells its owner.
@@ -207,8 +211,9 @@ log envelope ends with `EPOCH n+1` wrapped to the updated members, so the old ke
 `info = tag(wrap) || str(household_id) || u64(epoch) || str(recipient_uid)`,
 `kek = HKDF(ikm, salt = 32 zero bytes, info, 32)`, then AES-256-GCM (12-byte random nonce, 128-bit tag) over
 the 32-byte epoch key with `AAD = info`. `wrapped_key = eph_public (65) || nonce (12) || ciphertext+tag`. The wrap
-is authenticated by the `EPOCH` entry's signature; the unwrapper validates `eph_public` before ECDH and refuses a
-key whose SHA-256 isn't the one the entry carries, so a signer can't hand members different keys. Phones
+is authenticated by the `EPOCH` entry's signature; the unwrapper validates `eph_public` before ECDH. A wrap that
+doesn't open, or opens to a key whose SHA-256 isn't the one the entry carries, means a signer handed members
+different keys: stop syncing the household as for a fork. Phones
 don't store epoch keys in Room; they unwrap them from the log with their agreement key and cache them in memory.
 
 ## Envelopes
@@ -236,7 +241,8 @@ over those two length-prefixed wire fields and nothing else. For records the GCM
 `bytes(h)`.
 
 **Plaintext** of a records envelope: `u32(len(json)) || json || zero padding`, padded so the whole plaintext is
-the smallest of 1, 4, 16, 64 or 256 KiB that fits. Larger content splits across envelopes. The JSON is
+the smallest of 1, 4, 16, 64 or 256 KiB that fits; a receiver rejects any other plaintext size. Larger content
+splits across envelopes. The JSON is
 `{"v":1,"records":[…]}`, each record tagged by `type`. Byte fields (`sig`) are base64url without padding; an
 absent optional field is `""`.
 
@@ -272,8 +278,9 @@ Unknown record types and fields are ignored, so later layers can add their own.
    new. Unknown author: wait (see [Verification](#membership-log)). Bad signature: reject.
    An author retired by `LEAVE` or `REPLACE` is accepted only for envelopes before that log entry in mailbox
    order.
-3. Records envelope with an unknown epoch: keep it in `household_inbox` until the log catches up. A past epoch
-   is accepted: the mailbox refuses uploads under a retired epoch, so it was uploaded before the rotation.
+3. Records envelope with an unknown epoch: keep it in `household_inbox` until the log catches up (checked before
+   the signature, since a key brought in by `KEY_CHANGE` comes with a new epoch). A past epoch is rejected: the
+   mailbox refuses uploads under a retired epoch, so in mailbox order a batch after the rotation can't use one.
 4. Decrypt and apply, then delete it from the inbox.
 
 **Apply rules:**
@@ -284,16 +291,17 @@ Unknown record types and fields are ignored, so later layers can add their own.
 - `entry` is owner-only. A uid first seen with one author never changes author. A member learns a uid only
   from its author's batch, so in mailbox order the author is always first; a copy of the uid under another
   author is ignored on every phone. A higher `revision` replaces
-  the wire fields (local-only columns such as `origin_transaction_id` stay), an equal one is a no-op, a lower
-  one is ignored. Deletes are tombstone revisions. So duplicate, replayed and out-of-order delivery all
+  the wire fields (local-only columns such as `origin_transaction_id` stay), a lower one is ignored, and an equal
+  one replaces the row only when its signature bytes are higher (unsigned), so two different bodies at one
+  revision resolve the same everywhere and a replay is a no-op. Deletes are tombstone revisions. So duplicate, replayed and out-of-order delivery all
   converge. An entry is ignored unless `amount` is a plain decimal that re-encodes to itself (at most 18
   integer and 8 fraction digits, no leading zeros), `currency` is three upper-case letters and `occurred_at` is
   not negative, so a stored row always re-signs to the same bytes.
-- `category`, `household` and other household-owned records: highest `(lamport, edited_by)` wins. A phone's next
+- `category`, `household` and other household-owned records: highest `(lamport, edited_by, signature bytes)` wins. A phone's next
   lamport is one more than the highest it has seen. A `household` record's time zone wins with its name: it is
   set at creation and every later record repeats it, so the result doesn't depend on which record arrived
   first and a snapshot that carries only the winner is enough.
-- `member_profile`: owner-only; a higher `revision` wins, and the first is 1.
+- `member_profile`: owner-only; a higher `revision` wins (ties as for `entry`), and the first is 1.
 - Applying never touches personal tables. A partner's entry never enters my totals, budgets, analytics, AI
   context or the MCP relay.
 
@@ -320,7 +328,8 @@ the fingerprint is the safety net when both did, or one SMS came in two wordings
 
 `JointFingerprintTest` runs the synthetic fixture through the real parsers: the same SMS on both phones minutes
 apart and two wordings of one debit are suggested; one member's two identical purchases and a missing SMS are
-not; nothing is merged.
+not; two genuine identical purchases on one joint card, one by each member, are suggested too, which is why
+nothing is merged.
 
 ## Publishing
 
@@ -347,7 +356,7 @@ Leaving works offline and needs nobody's approval.
    this device's token as it accepts the `LEAVE`. The household rows stay, so the leaver keeps what was already
    decrypted. Shared data can't be recalled, and setup says so.
 3. Peers that apply the `LEAVE` stop accepting the leaver's envelopes and hold their own publishing until the
-   next `EPOCH`, so nothing new is sealed under a key the leaver holds. If two or more members remain, the one
+   next `EPOCH` (sealing refuses while a rotation is due), so nothing new is sealed under a key the leaver holds. If two or more members remain, the one
    with the lowest member uid appends `EPOCH n+1` wrapped to the rest (a `409` loser drops its own).
 4. If one member remains, the household has ended: that phone stops publishing, wipes its outbox, keeps what it
    has read and offers to delete it, which also deletes the mailbox household.

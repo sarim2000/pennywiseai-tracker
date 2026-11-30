@@ -48,8 +48,12 @@ class SimulatedPhone(val householdId: String, val uid: String, val keys: Househo
         }
     }
 
-    fun publish(vararg records: HouseholdRecord, epoch: Long = state.epoch): ByteArray =
-        Envelope.sealRecords(householdId, epoch, epochKey(epoch)!!, uid, keys, records.toList()).encode()
+    fun publish(vararg records: HouseholdRecord): ByteArray =
+        Envelope.sealRecords(state, epochKey(state.epoch)!!, uid, keys, records.toList()).encode()
+
+    /** Seals under any epoch, as a misbehaving client would. */
+    fun publishAt(epoch: Long, vararg records: HouseholdRecord): ByteArray =
+        Envelope.sealAt(householdId, epoch, epochKey(epoch) ?: ByteArray(32), uid, keys, records.toList()).encode()
 
     fun publishLog(vararg entries: SignedLogEntry): ByteArray = Envelope.log(householdId, state.epoch, uid, keys, entries.toList()).encode()
 

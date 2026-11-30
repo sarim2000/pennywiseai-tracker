@@ -270,10 +270,10 @@ interface HouseholdDao {
     )
     fun observeTransactionStatus(transactionId: Long): Flow<HouseholdTransactionStatus>
 
-    /** "Ours" on a transaction that "ask me" held: it goes now. */
+    /** "Ours" on a transaction that "ask me" held or a delay still holds back: it goes now. */
     @Query(
         """
-        UPDATE household_outbox SET not_before = :at WHERE kind = 'ENTRY' AND not_before IS NULL
+        UPDATE household_outbox SET not_before = :at WHERE kind = 'ENTRY' AND (not_before IS NULL OR not_before > :at)
           AND record_uid IN (SELECT uid FROM household_entry WHERE origin_transaction_id = :transactionId)
         """
     )

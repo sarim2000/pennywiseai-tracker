@@ -730,7 +730,10 @@ class HouseholdSync @Inject constructor(
         val batches = db.withTransaction {
             val due = dao.outbox(householdId).filter { it.notBefore != null && it.notBefore <= now }
             val rowIds = due.associate { it.recordUid to it.id }
-            val entries = due.filter { it.kind == HouseholdOutboxKind.ENTRY }.map { it.recordUid }.chunked(500).flatMap { dao.entries(it) }.map { stored ->
+            // Paused: no spending goes out, not even a missing charge or an Ours queued before; they wait for resume.
+            val paused = isPaused(householdId)
+            val entryUids = due.filter { it.kind == HouseholdOutboxKind.ENTRY }.map { it.recordUid }
+            val entries = entryUids.chunked(500).flatMap { dao.entries(it) }.filter { !paused || it.tombstone }.map { stored ->
                 // A tombstone names nothing: one for an entry whose upload never landed must not disclose it.
                 val e = if (!stored.tombstone) stored else stored.copy(
                     amount = BigDecimal.ZERO, merchant = "", householdCategoryUid = null, occurredAt = 0,
@@ -754,6 +757,8 @@ class HouseholdSync @Inject constructor(
                 UUID.randomUUID().toString().also { id -> dao.stampOutbox(chunk.mapNotNull { rowIds[it.uidOf()] }, id) } to chunk
             }
         }
+        // Checked before the categories go too: an entry marked Mine since sealing must not send its new category.
+        if (batches.any { (batchId, records) -> dao.dueInBatch(batchId) != records.size }) throw IOException("household queue changed")
         if (categories.isNotEmpty()) {
             seal(householdId, token, state, categories)
             db.withTransaction { categories.forEach { dao.setCategorySignature(it.uid, it.lamport, unb64(it.sig)) } }

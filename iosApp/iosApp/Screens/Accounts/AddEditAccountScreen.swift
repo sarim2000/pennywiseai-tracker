@@ -61,7 +61,7 @@ struct AddEditAccountScreen: View {
             } footer: {
                 // A card's balance is what's owed, so it isn't moved by what you add.
                 if !isEditing && accountType != "CREDIT" {
-                    Text("Transactions you add to this account move its balance.")
+                    Text("Income and expenses you add to this account move its balance.")
                 }
             }
         }

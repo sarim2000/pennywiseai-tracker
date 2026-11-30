@@ -6,6 +6,7 @@ struct NetWorthScreen: View {
     private let facade = PennyWiseSharedFacade.companion.shared
     @State private var sections: [NetWorthSection] = []
     @State private var loaded = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         List {
@@ -75,6 +76,10 @@ struct NetWorthScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: load)
         .refreshable { load() }
+        // A balance may have arrived from a Shortcuts SMS import while in the background.
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { load() }
+        }
     }
 
     private func load() {

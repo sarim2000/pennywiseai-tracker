@@ -2,6 +2,8 @@ package com.pennywiseai.shared.data.local
 
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.pennywiseai.shared.data.backup.toSnapshot
+import com.pennywiseai.shared.data.backup.toTables
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.repository.RoomSharedAccountRepository
@@ -193,5 +195,25 @@ class ManualAccountBalanceTest {
         assertFails { create.execute(input(Long.MAX_VALUE)) }
         assertEquals(1, db.backupDao().read().transactions.size)
         assertEquals(-Long.MAX_VALUE, balance())
+    }
+
+    @Test
+    fun aBackupKeepsAManualAccountFollowingItsTransactions() = runTest {
+        openAccount("Test Wallet", "0001", 100_000)
+        add(input(10_000))
+        balances.insert(
+            SharedAccountBalanceEntity(
+                bankName = "Test Bank", accountLast4 = "1234", timestampEpochMillis = 1L, balanceMinor = 50_000,
+                currency = "INR", createdAtEpochMillis = 1L
+            )
+        )
+
+        val backup = db.backupDao().read().toSnapshot()
+        assertEquals(mapOf("Test Wallet" to 100_000L, "Test Bank" to null), backup.accounts.associate { it.bankName to it.openingBalanceMinor })
+
+        db.backupDao().replace(backup.toTables(nowEpochMillis = 5_000L))
+        assertEquals(90_000L, balance())
+        transactions.softDelete(db.backupDao().read().transactions.single { it.bankName == "Test Wallet" }.id, 6_000L)
+        assertEquals(100_000L, balance())
     }
 }

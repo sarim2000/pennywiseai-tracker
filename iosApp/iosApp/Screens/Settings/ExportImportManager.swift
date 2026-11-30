@@ -292,11 +292,17 @@ struct BackupPayload: Codable {
         var restoredAccounts: [SharedBackupAccount] = []
         for acc in accounts {
             guard let balance = minor(acc.balanceMinor, acc.currency) else { return .failure(.amountTooLarge) }
+            var opening: KotlinLong?
+            if let raw = acc.openingBalanceMinor {
+                guard let converted = minor(raw, acc.currency) else { return .failure(.amountTooLarge) }
+                opening = KotlinLong(value: converted)
+            }
             let type = acc.accountType ?? "SAVINGS"
             restoredAccounts.append(SharedBackupAccount(
                 bankName: acc.bankName, accountLast4: acc.accountLast4, balanceMinor: balance,
                 currency: acc.currency, accountType: type, isCreditCard: acc.isCreditCard,
-                updatedAtEpochMillis: acc.lastUpdatedEpochMillis ?? nowMillis
+                updatedAtEpochMillis: acc.lastUpdatedEpochMillis ?? nowMillis,
+                openingBalanceMinor: opening
             ))
         }
 
@@ -434,6 +440,9 @@ struct AccountBackup: Codable {
     let isCreditCard: Bool
     /// When this balance was recorded. Absent in files written before it was kept.
     let lastUpdatedEpochMillis: Int64?
+    /// Set on an account opened in the app, so it keeps following its transactions after a
+    /// restore. Absent for every other account and in files written before it was kept.
+    let openingBalanceMinor: Int64?
 
     init(_ item: SharedBackupAccount) {
         bankName = item.bankName
@@ -443,5 +452,6 @@ struct AccountBackup: Codable {
         accountType = item.accountType
         isCreditCard = item.isCreditCard
         lastUpdatedEpochMillis = item.updatedAtEpochMillis
+        openingBalanceMinor = item.openingBalanceMinor?.int64Value
     }
 }

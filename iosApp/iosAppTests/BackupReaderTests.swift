@@ -214,6 +214,27 @@ final class BackupReaderTests: XCTestCase {
         XCTAssertEqual(restored.balanceAfterMinor?.int64Value, 115_000)
     }
 
+    func testAManualAccountKeepsItsOpeningThroughAFile() throws {
+        let manual = SharedBackupAccount(
+            bankName: "Test Wallet", accountLast4: "0001", balanceMinor: 89_995, currency: "JOD", accountType: "SAVINGS",
+            isCreditCard: false, updatedAtEpochMillis: 1_781_481_600_000, openingBalanceMinor: KotlinLong(value: 100_000)
+        )
+        let reported = SharedBackupAccount(
+            bankName: "Test Bank", accountLast4: "0002", balanceMinor: 5_000, currency: "JOD", accountType: "SAVINGS",
+            isCreditCard: false, updatedAtEpochMillis: 1_781_481_600_000, openingBalanceMinor: nil
+        )
+        let snapshot = SharedBackupSnapshot(categories: [], accounts: [manual, reported], budgets: [], transactions: [])
+        let data = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: midJune))
+        let restored = try BackupReader.read(data).get().snapshot().get().accounts
+        XCTAssertEqual(restored.map { $0.openingBalanceMinor?.int64Value }, [100_000, nil])
+    }
+
+    func testAnAccountFromAnOlderFileIsRestoredAsAReportedBalance() throws {
+        let account = try XCTUnwrap(BackupReader.read(json(version: 2, filled: true)).get().snapshot().get().accounts.first)
+        XCTAssertNil(account.openingBalanceMinor)
+        XCTAssertEqual(account.balanceMinor, 1000)
+    }
+
     func testAReadableBackupWaitsForConfirmationBeforeWriting() throws {
         let facade = PennyWiseSharedFacade.companion.shared
         let before = try XCTUnwrap(facade.exportBackupSnapshot())

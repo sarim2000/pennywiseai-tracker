@@ -36,7 +36,9 @@ data class SharedBackupAccount(
     val currency: String,
     val accountType: String?,
     val isCreditCard: Boolean,
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    /** Set on an account opened in the app, which keeps following its transactions after a restore. */
+    val openingBalanceMinor: Long? = null
 )
 
 /** [startEpochMillis] inclusive, [endEpochMillis] exclusive, as the budget editor writes them. */
@@ -119,7 +121,8 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             isCreditCard = it.isCreditCard,
             accountType = it.accountType,
             currency = it.currency,
-            createdAtEpochMillis = nowEpochMillis
+            createdAtEpochMillis = nowEpochMillis,
+            openingBalanceMinor = it.openingBalanceMinor
         )
     },
     budgets = budgets.mapIndexed { index, budget ->
@@ -170,7 +173,8 @@ internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBacku
             currency = it.currency,
             accountType = it.accountType,
             isCreditCard = it.isCreditCard,
-            updatedAtEpochMillis = it.timestampEpochMillis
+            updatedAtEpochMillis = it.timestampEpochMillis,
+            openingBalanceMinor = it.openingBalanceMinor
         )
     },
     budgets = budgets.map { (budget, limits) ->

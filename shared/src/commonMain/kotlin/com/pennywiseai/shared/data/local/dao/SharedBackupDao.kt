@@ -23,7 +23,11 @@ abstract class SharedBackupDao {
         val limits = budgetCategories().groupBy { it.budgetId }
         return SharedBackupTables(
             categories = categories(),
-            accounts = latestBalances(),
+            // Only an account that is still manual keeps its opening: one with an SMS balance as well
+            // must come back as reported, not as one the app re-derives.
+            accounts = latestBalances().map {
+                if (it.openingBalanceMinor != null && reportedRows(it.bankName, it.accountLast4) > 0) it.copy(openingBalanceMinor = null) else it
+            },
             budgets = budgets().map { it to limits[it.id].orEmpty() },
             transactions = transactions()
         )
@@ -67,6 +71,12 @@ abstract class SharedBackupDao {
         ORDER BY b.bank_name, b.account_last4
     """)
     protected abstract suspend fun latestBalances(): List<SharedAccountBalanceEntity>
+
+    @Query("""
+        SELECT COUNT(*) FROM shared_account_balances
+        WHERE bank_name = :bankName AND account_last4 = :accountLast4 AND opening_balance_minor IS NULL
+    """)
+    protected abstract suspend fun reportedRows(bankName: String, accountLast4: String): Int
 
     @Query("SELECT * FROM shared_budgets ORDER BY updated_at_epoch_millis DESC")
     protected abstract suspend fun budgets(): List<SharedBudgetEntity>

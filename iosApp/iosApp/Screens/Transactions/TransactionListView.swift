@@ -161,7 +161,9 @@ struct TransactionListView: View {
             result = result.filter {
                 $0.merchantName.lowercased().contains(query) ||
                     ($0.note?.lowercased().contains(query) ?? false) ||
-                    $0.category.lowercased().contains(query)
+                    $0.category.lowercased().contains(query) ||
+                    // A split row is found by the categories of its parts too.
+                    $0.splits.contains { $0.category.lowercased().contains(query) }
             }
         }
 
@@ -290,7 +292,12 @@ struct TransactionListView: View {
             }
         } message: {
             if let item = transactionToDelete {
-                Text("Are you sure you want to delete the transaction \"\(item.merchantName)\"?")
+                // Filtered to a category, a split row shows one part; deleting it deletes the whole purchase.
+                if transactions.first(where: { $0.transactionId == item.transactionId })?.splits.isEmpty == false {
+                    Text("\"\(item.merchantName)\" is split across categories. This deletes the whole transaction, not just this part.")
+                } else {
+                    Text("Are you sure you want to delete the transaction \"\(item.merchantName)\"?")
+                }
             }
         }
         .sheet(isPresented: $showShareSheet) {

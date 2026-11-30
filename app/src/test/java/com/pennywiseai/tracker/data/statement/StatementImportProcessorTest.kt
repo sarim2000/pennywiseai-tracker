@@ -406,6 +406,26 @@ class StatementImportProcessorTest {
     }
 
     @Test
+    fun `an overlapping statement matched by reference or amount keeps the merchant a rule cleared`() = runBlocking {
+        // A PDF import wrote the row; a rule cleared its merchant. A spreadsheet of the same
+        // account then has the payment under another hash: matched by reference, then by amount.
+        val pdfRow = parsedTransaction(merchant = "Swiggy", sender = "Google Pay PDF")
+        val imported = pdfRow.toEntity().copy(id = 8, merchantName = "")
+        val sheetLine = pdfRow.copy(transactionHash = "sheet-hash", sender = StatementTableParser.STATEMENT_SENDER)
+
+        val byReference = FakeTransactionStore(imported)
+        val referenceResult = StatementImportProcessor(byReference).process(listOf(sheetLine))
+        assertEquals(1, referenceResult.skippedByReference)
+        assertTrue(byReference.updated.isEmpty())
+
+        val byAmount = FakeTransactionStore(imported.copy(reference = null))
+        val amountResult = StatementImportProcessor(byAmount).process(listOf(sheetLine.copy(reference = null, sender = "GPAY_PDF")))
+        assertEquals(0, amountResult.enriched)
+        assertTrue(byAmount.updated.isEmpty())
+        assertTrue(byAmount.inserted.isEmpty())
+    }
+
+    @Test
     fun `a row the database ignores is a duplicate, not an import, and gets no rule history`() = runBlocking {
         val store = FakeTransactionStore()
         val rule = merchantRule("Coffee", RuleAction(TransactionField.CATEGORY, ActionType.SET, "Cafes"))

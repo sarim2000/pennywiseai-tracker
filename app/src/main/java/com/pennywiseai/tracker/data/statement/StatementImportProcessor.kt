@@ -62,9 +62,13 @@ internal class StatementImportProcessor(
             pending[existing.id] = merged
             return StatementRowDecision.Enrich(merged)
         }
+        // A row an import wrote already has a statement's details: whatever differs from
+        // another statement's line since is a rule's or the user's edit (a merchant a rule
+        // cleared), so a match leaves it as it is, however it was found.
+        fun TransactionEntity.importWritten() = smsSender?.let(::isStatementSender) == true
         fun matchDecision(existing: TransactionEntity, statement: TransactionEntity, reason: StatementRowDecision.SkipReason): StatementRowDecision {
             val merged = StatementTransactionEnricher.enrich(existing, statement)
-            return if (!existing.isDeleted && StatementTransactionEnricher.hasEnrichment(existing, merged)) {
+            return if (!existing.isDeleted && !existing.importWritten() && StatementTransactionEnricher.hasEnrichment(existing, merged)) {
                 enrichDecision(existing, merged)
             } else {
                 claim(existing)
@@ -101,7 +105,9 @@ internal class StatementImportProcessor(
         /** A same-day match; it enriches only when exactly one transaction could be this row. */
         fun sameDayMatch(index: Int, candidates: List<TransactionEntity>): StatementRowDecision {
             val only = candidates.singleOrNull()
-            if (only != null && StatementTransactionEnricher.isAmountDateFallbackEnrichmentCandidate(only, entities[index])) {
+            if (only != null && !only.importWritten() &&
+                StatementTransactionEnricher.isAmountDateFallbackEnrichmentCandidate(only, entities[index])
+            ) {
                 return enrichDecision(only, StatementTransactionEnricher.enrich(only, entities[index]))
             }
             claim(candidates.first())
@@ -110,17 +116,10 @@ internal class StatementImportProcessor(
 
         val decisions = arrayOfNulls<StatementRowDecision>(parsedTransactions.size)
 
-        // 1. Exact re-imports. A row an import wrote from this very line has
-        //    nothing to gain from it: what differs is a rule's or the user's
-        //    edit (a merchant a rule cleared), so it's left as it is.
+        // 1. Exact re-imports.
         hashes.forEachIndexed { i, hash ->
             byHash[hash]?.current()?.let { hashMatch ->
-                decisions[i] = if (hashMatch.smsSender?.let(::isStatementSender) == true) {
-                    claim(hashMatch)
-                    StatementRowDecision.Skip(StatementRowDecision.SkipReason.HASH)
-                } else {
-                    matchDecision(hashMatch, entities[i], StatementRowDecision.SkipReason.HASH)
-                }
+                decisions[i] = matchDecision(hashMatch, entities[i], StatementRowDecision.SkipReason.HASH)
             }
         }
 

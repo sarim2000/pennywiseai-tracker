@@ -18,22 +18,27 @@ final class ExportImportManager: ObservableObject {
         /// When the backup was made, so the user can tell which file they picked.
         var madeOn: Date?
 
-        /// "12 transactions, 3 categories, 1 budget and 2 accounts"
+        /// "12 transactions, 3 categories, 1 budget, 2 accounts and 1 savings goal"
         var summary: String {
-            let parts = [
+            var parts = [
                 Self.count(snapshot.transactions.count, "transaction"),
                 Self.count(snapshot.categories.count, "category", plural: "categories"),
                 Self.count(snapshot.budgets.count, "budget"),
                 Self.count(snapshot.accounts.count, "account"),
             ]
+            if let goals = snapshot.goals { parts.append(Self.count(goals.count, "savings goal")) }
             return ListFormatter.localizedString(byJoining: parts)
         }
 
-        /// The confirm alert's message.
+        /// The confirm alert's message. A backup made before goals were kept leaves this iPhone's goals alone.
         var message: String {
             let made = madeOn.map { " from \($0.formatted(date: .abbreviated, time: .omitted))" } ?? ""
+            if snapshot.goals != nil {
+                return "This backup\(made) has \(summary). They replace the transactions, categories, "
+                    + "budgets, accounts and savings goals on this iPhone. Subscriptions, rules and cards stay as they are."
+            }
             return "This backup\(made) has \(summary). They replace the transactions, categories, "
-                + "budgets and accounts on this iPhone. Subscriptions, rules and cards stay as they are."
+                + "budgets and accounts on this iPhone. Subscriptions, rules, cards and savings goals stay as they are."
         }
 
         static func count(_ n: Int, _ singular: String, plural: String? = nil) -> String {
@@ -112,12 +117,14 @@ final class ExportImportManager: ObservableObject {
             return
         }
         AppColors.reloadCategoryColors()
-        statusMessage = "Restored " + ListFormatter.localizedString(byJoining: [
+        var restored = [
             PendingRestore.count(Int(result.transactions), "transaction"),
             PendingRestore.count(Int(result.categories), "category", plural: "categories"),
             PendingRestore.count(Int(result.budgets), "budget"),
             PendingRestore.count(Int(result.accounts), "account"),
-        ])
+        ]
+        if pending.snapshot.goals != nil { restored.append(PendingRestore.count(Int(result.goals), "savings goal")) }
+        statusMessage = "Restored " + ListFormatter.localizedString(byJoining: restored)
     }
 
     // MARK: - Helpers
@@ -236,7 +243,8 @@ struct BackupPayload: Codable {
     /// and count the whole amount in one category.
     /// v5: a transfer between the user's accounts is two linked rows. An older build would drop
     /// the link, so neither row would move its account any more.
-    static let currentVersion = 5
+    /// v6: savings goals and their contributions. An older build would drop them.
+    static let currentVersion = 6
 
     let version: Int
     let exportDate: String
@@ -244,6 +252,9 @@ struct BackupPayload: Codable {
     let categories: [CategoryBackup]
     let budgets: [BudgetBackup]
     let accounts: [AccountBackup]
+    /// Savings goals with their contributions (v6). Absent in older files, which then leave the
+    /// goals on this iPhone as they are; an empty list replaces them with none.
+    let goals: [GoalBackup]?
 
     /// A backed-up amount in today's minor units. v1 held every amount as value × 100; v2 holds
     /// 3-decimal currencies (JOD, KWD…) as value × 1000 (shared MinorUnits), so a v1 amount in
@@ -261,6 +272,7 @@ struct BackupPayload: Codable {
         categories = snapshot.categories.map(CategoryBackup.init)
         budgets = snapshot.budgets.map(BudgetBackup.init)
         accounts = snapshot.accounts.map(AccountBackup.init)
+        goals = (snapshot.goals ?? []).map(GoalBackup.init)
     }
 
     /// Every row in today's units, ready to restore, or a refusal if any row can't be converted:
@@ -345,6 +357,30 @@ struct BackupPayload: Codable {
             ))
         }
 
+        var restoredGoals: [SharedBackupGoal]?
+        if let goals {
+            var converted: [SharedBackupGoal] = []
+            for goal in goals {
+                guard let target = minor(goal.targetMinor, goal.currency),
+                      let already = minor(goal.alreadySavedMinor, goal.currency) else { return .failure(.amountTooLarge) }
+                var contributions: [SharedBackupGoalContribution] = []
+                for c in goal.contributions {
+                    // Each is in the goal's currency. Whether the goal still adds up is checked on restore.
+                    guard let amount = minor(c.amountMinor, goal.currency) else { return .failure(.amountTooLarge) }
+                    contributions.append(SharedBackupGoalContribution(
+                        uid: c.uid, amountMinor: amount, occurredAtEpochMillis: c.occurredAtEpochMillis, note: c.note
+                    ))
+                }
+                converted.append(SharedBackupGoal(
+                    uid: goal.uid, name: goal.name, targetMinor: target, currency: goal.currency,
+                    alreadySavedMinor: already, dueEpochMillis: goal.dueEpochMillis.map { KotlinLong(value: $0) },
+                    isArchived: goal.isArchived, createdAtEpochMillis: goal.createdAtEpochMillis ?? nowMillis,
+                    contributions: contributions
+                ))
+            }
+            restoredGoals = converted
+        }
+
         return .success(SharedBackupSnapshot(
             categories: categories.map {
                 SharedBackupCategory(
@@ -354,7 +390,8 @@ struct BackupPayload: Codable {
             },
             accounts: restoredAccounts,
             budgets: restoredBudgets,
-            transactions: restoredTransactions
+            transactions: restoredTransactions,
+            goals: restoredGoals
         ))
     }
 }
@@ -497,5 +534,44 @@ struct AccountBackup: Codable {
         isCreditCard = item.isCreditCard
         lastUpdatedEpochMillis = item.updatedAtEpochMillis
         openingBalanceMinor = item.openingBalanceMinor?.int64Value
+    }
+}
+
+struct GoalBackup: Codable {
+    let uid: String
+    let name: String
+    let targetMinor: Int64
+    let currency: String
+    let alreadySavedMinor: Int64
+    let dueEpochMillis: Int64?
+    let isArchived: Bool
+    let createdAtEpochMillis: Int64?
+    let contributions: [GoalContributionBackup]
+
+    init(_ item: SharedBackupGoal) {
+        uid = item.uid
+        name = item.name
+        targetMinor = item.targetMinor
+        currency = item.currency
+        alreadySavedMinor = item.alreadySavedMinor
+        dueEpochMillis = item.dueEpochMillis?.int64Value
+        isArchived = item.isArchived
+        createdAtEpochMillis = item.createdAtEpochMillis
+        contributions = item.contributions.map(GoalContributionBackup.init)
+    }
+}
+
+/// Money put toward a goal (positive) or taken out (negative), in the goal's currency.
+struct GoalContributionBackup: Codable {
+    let uid: String
+    let amountMinor: Int64
+    let occurredAtEpochMillis: Int64
+    let note: String?
+
+    init(_ item: SharedBackupGoalContribution) {
+        uid = item.uid
+        amountMinor = item.amountMinor
+        occurredAtEpochMillis = item.occurredAtEpochMillis
+        note = item.note
     }
 }

@@ -2,6 +2,10 @@ package com.pennywiseai.shared.data.local
 
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.pennywiseai.shared.data.backup.SharedBackupGoalContribution
+import com.pennywiseai.shared.data.backup.SharedBackupTables
+import com.pennywiseai.shared.data.backup.toSnapshot
+import com.pennywiseai.shared.data.backup.toTables
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
@@ -133,5 +137,45 @@ class SavingsGoalStoreTest {
         // The spending figures read transactions only, and there are none.
         assertTrue(db.backupDao().read().transactions.isEmpty())
         assertEquals(100_000L, db.accountBalanceDao().getLatest("Test Wallet", "0001")?.balanceMinor)
+    }
+
+    @Test
+    fun goalsRoundTripThroughABackupWithTheirUidsAndThreeDecimals() = runTest {
+        val id = newGoal(alreadySavedMinor = 10_005)
+        put(id, 3_001, "c-1")
+        goals.setArchived(id, archived = true, nowEpochMillis = 2L)
+        val exported = db.backupDao().read().toSnapshot()
+
+        goals.delete(id)
+        newGoal(uid = "goal-other")
+        db.backupDao().replace(exported.toTables(nowEpochMillis = 5L))
+
+        val restored = goals.goals().single()
+        assertEquals("goal-1", restored.uid)
+        assertTrue(restored.isArchived)
+        assertEquals(listOf("c-1"), goals.contributions(restored.id).map { it.uid })
+        assertEquals(13_006L, saved(restored.id))
+        // Restoring the same file again leaves one copy.
+        db.backupDao().replace(exported.toTables(nowEpochMillis = 6L))
+        assertEquals(1, goals.goals().size)
+        assertEquals(1, goals.allContributions().size)
+    }
+
+    @Test
+    fun aBackupMadeBeforeGoalsLeavesTheGoalsHere() = runTest {
+        newGoal()
+        db.backupDao().replace(SharedBackupTables(emptyList(), emptyList(), emptyList(), emptyList()))
+        assertEquals(1, goals.goals().size)
+    }
+
+    @Test
+    fun aBackupGoalLeftBelowZeroRefusesTheWholeRestore() = runTest {
+        newGoal()
+        val damaged = db.backupDao().read().toSnapshot().let { snapshot ->
+            snapshot.copy(goals = snapshot.goals!!.map { it.copy(contributions = listOf(SharedBackupGoalContribution("c-1", -1, 0L, null))) })
+        }
+        assertFailsWith<InvalidGoalException> { db.backupDao().replace(damaged.toTables(5L)) }
+        assertEquals(1, goals.goals().size)
+        assertTrue(goals.allContributions().isEmpty())
     }
 }

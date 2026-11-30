@@ -1157,7 +1157,7 @@ class PennyWiseSharedFacade {
 
     // ── Backup methods ───────────────────────────────────────
 
-    /** The four backed-up collections, read in one transaction. Null if the read failed. */
+    /** The backed-up collections, read in one transaction. Null if the read failed. */
     fun exportBackupSnapshot(): SharedBackupSnapshot? {
         return try {
             runBlocking { graph.database.backupDao().read().toSnapshot() }
@@ -1167,7 +1167,8 @@ class PennyWiseSharedFacade {
     }
 
     /**
-     * Replaces categories, accounts, budgets and transactions with [snapshot] in one transaction.
+     * Replaces categories, accounts, budgets, transactions and (when [snapshot] has them) goals
+     * with [snapshot] in one transaction.
      * Rows are written as they are, not replayed through manual add. On any failure nothing changes.
      */
     fun restoreBackup(snapshot: SharedBackupSnapshot): SharedBackupRestoreResult {
@@ -1178,7 +1179,8 @@ class PennyWiseSharedFacade {
                 categories = snapshot.categories.size,
                 budgets = snapshot.budgets.size,
                 accounts = snapshot.accounts.size,
-                error = null
+                error = null,
+                goals = snapshot.goals?.size ?: 0
             )
         } catch (t: Throwable) {
             SharedBackupRestoreResult(0, 0, 0, 0, error = t.message ?: "Unknown error")

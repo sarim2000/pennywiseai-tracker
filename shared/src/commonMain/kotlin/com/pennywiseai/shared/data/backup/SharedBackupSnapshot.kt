@@ -4,22 +4,47 @@ import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
+import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
+import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.model.SharedTransactionType
 
 /**
- * The four collections an iOS backup holds, in today's minor units, each transaction with its
+ * The collections an iOS backup holds, in today's minor units, each transaction with its
  * split parts. Restore writes them as they are (no manual-add path, so no balance or rule side
- * effects) and replaces what the database holds for these four, all in one Room transaction. Subscriptions, rules and cards are not part
- * of a backup and are left alone.
+ * effects) and replaces what the database holds for each, all in one Room transaction. Subscriptions, rules and cards are not part
+ * of a backup and are left alone. [goals] is null for a backup made before goals were kept: the
+ * goals on this device then stay as they are.
  */
 data class SharedBackupSnapshot(
     val categories: List<SharedBackupCategory>,
     val accounts: List<SharedBackupAccount>,
     val budgets: List<SharedBackupBudget>,
-    val transactions: List<SharedBackupTransaction>
+    val transactions: List<SharedBackupTransaction>,
+    val goals: List<SharedBackupGoal>? = null
+)
+
+/** A savings goal with what was put toward it, in its [currency]. Uids are kept through a restore. */
+data class SharedBackupGoal(
+    val uid: String,
+    val name: String,
+    val targetMinor: Long,
+    val currency: String,
+    val alreadySavedMinor: Long,
+    val dueEpochMillis: Long?,
+    val isArchived: Boolean,
+    val createdAtEpochMillis: Long,
+    val contributions: List<SharedBackupGoalContribution>
+)
+
+/** Money put toward a goal (positive) or taken out (negative), in the goal's currency. */
+data class SharedBackupGoalContribution(
+    val uid: String,
+    val amountMinor: Long,
+    val occurredAtEpochMillis: Long,
+    val note: String?
 )
 
 data class SharedBackupCategory(
@@ -96,7 +121,8 @@ data class SharedBackupRestoreResult(
     val categories: Int,
     val budgets: Int,
     val accounts: Int,
-    val error: String?
+    val error: String?,
+    val goals: Int = 0
 )
 
 /**
@@ -109,7 +135,9 @@ internal data class SharedBackupTables(
     val accounts: List<SharedAccountBalanceEntity>,
     val budgets: List<Pair<SharedBudgetEntity, List<SharedBudgetCategoryEntity>>>,
     val transactions: List<SharedTransactionEntity>,
-    val transactionSplits: List<List<SharedTransactionSplitEntity>> = emptyList()
+    val transactionSplits: List<List<SharedTransactionSplitEntity>> = emptyList(),
+    /** Null leaves the stored goals alone. Goal ids are assigned on insert, so each goal carries its contributions. */
+    val goals: List<Pair<SharedGoalEntity, List<SharedGoalContributionEntity>>>? = null
 )
 
 /** [value] in any case. A type this build doesn't know refuses the file rather than restoring the row as an expense. */
@@ -187,6 +215,29 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
     // Trimmed as replaceSplits stores them, so a part still matches its budget line by name.
     transactionSplits = transactions.map { tx ->
         tx.splits.map { SharedTransactionSplitEntity(transactionId = 0, category = it.category.trim(), amountMinor = it.amountMinor, createdAtEpochMillis = nowEpochMillis) }
+    },
+    goals = goals?.map { goal ->
+        SharedGoalEntity(
+            uid = goal.uid,
+            name = goal.name.trim(),
+            targetMinor = goal.targetMinor,
+            currency = goal.currency.trim().uppercase(),
+            alreadySavedMinor = goal.alreadySavedMinor,
+            dueEpochMillis = goal.dueEpochMillis,
+            isArchived = goal.isArchived,
+            createdAtEpochMillis = goal.createdAtEpochMillis,
+            updatedAtEpochMillis = nowEpochMillis
+        ) to goal.contributions.map {
+            // goalId is filled in once the goal row exists.
+            SharedGoalContributionEntity(
+                uid = it.uid,
+                goalId = 0,
+                amountMinor = it.amountMinor,
+                occurredAtEpochMillis = it.occurredAtEpochMillis,
+                note = it.note,
+                createdAtEpochMillis = nowEpochMillis
+            )
+        }
     }
 )
 
@@ -238,6 +289,19 @@ internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBacku
             transferPairId = it.transferPairId,
             isTransferIn = it.isTransferIn,
             splits = transactionSplits.getOrNull(index).orEmpty().map { part -> SharedTransactionSplit(part.category, part.amountMinor) }
+        )
+    },
+    goals = goals?.map { (goal, contributions) ->
+        SharedBackupGoal(
+            uid = goal.uid,
+            name = goal.name,
+            targetMinor = goal.targetMinor,
+            currency = goal.currency,
+            alreadySavedMinor = goal.alreadySavedMinor,
+            dueEpochMillis = goal.dueEpochMillis,
+            isArchived = goal.isArchived,
+            createdAtEpochMillis = goal.createdAtEpochMillis,
+            contributions = contributions.map { SharedBackupGoalContribution(it.uid, it.amountMinor, it.occurredAtEpochMillis, it.note) }
         )
     }
 )

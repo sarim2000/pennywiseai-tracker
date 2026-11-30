@@ -81,6 +81,19 @@ class KeystoreDeviceKeys(context: Context, private val alias: String = "pennywis
         return HouseholdCrypto.ecdh(agreement.second, peerPublic, if (keystoreAgreement) ANDROID_KEYSTORE else null)
     }
 
+    /** Seals a small secret (the mailbox token) under this identity's Keystore AES key: `b64(nonce).b64(ciphertext)`. */
+    fun sealSecret(plain: String): String {
+        val cipher = Cipher.getInstance(AES_GCM).apply { init(Cipher.ENCRYPT_MODE, sealKey()) }
+        val sealed = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+        return b64(cipher.iv) + "." + b64(sealed)
+    }
+
+    /** Opens [sealSecret]'s output; throws when the key is gone (a device transfer or a deleted identity). */
+    fun openSecret(sealed: String): String {
+        val (nonce, data) = sealed.split(".", limit = 2).map(::unb64)
+        return String(Cipher.getInstance(AES_GCM).apply { init(Cipher.DECRYPT_MODE, sealKey(), GCMParameterSpec(128, nonce)) }.doFinal(data), Charsets.UTF_8)
+    }
+
     /** Deletes this identity. This instance stops working; a new one creates a new identity. */
     fun delete() {
         deleted = true

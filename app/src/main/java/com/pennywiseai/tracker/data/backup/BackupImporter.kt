@@ -10,6 +10,7 @@ import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.*
 import com.pennywiseai.tracker.data.database.entity.builtinKey
 import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.household.HouseholdSync
 import com.pennywiseai.tracker.data.ledger.findUnlinkedTransferPairs
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
@@ -43,7 +44,8 @@ class BackupImporter @Inject constructor(
     private val ignoredAccountsStore: IgnoredAccountsStore,
     private val trackedNotificationAppsStore: TrackedNotificationAppsStore,
     private val learnedSendersStore: LearnedSendersStore,
-    private val webhookPreferences: WebhookPreferences
+    private val webhookPreferences: WebhookPreferences,
+    private val householdSync: HouseholdSync
 ) {
 
     /**
@@ -66,6 +68,10 @@ class BackupImporter @Inject constructor(
             if (!isCompatibleVersion(backup)) {
                 return@withContext ImportResult.Error("Incompatible backup version")
             }
+
+            // An in-place restore reuses transaction ids and must never quietly resume sharing:
+            // stop the household first (it stays stopped even if the import then fails).
+            if (strategy == ImportStrategy.REPLACE_ALL) householdSync.stopForRestore()
 
             // Import based on strategy
             var result = try {

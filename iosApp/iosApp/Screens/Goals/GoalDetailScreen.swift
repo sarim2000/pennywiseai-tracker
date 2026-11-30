@@ -35,7 +35,7 @@ struct GoalDetailScreen: View {
                             Label("Edit", systemImage: "pencil")
                         }
                         Button {
-                            viewModel.setArchived(goal, !goal.isArchived)
+                            error = viewModel.setArchived(goal, !goal.isArchived)
                         } label: {
                             if goal.isArchived {
                                 Label("Restore", systemImage: "arrow.uturn.backward")
@@ -75,13 +75,14 @@ struct GoalDetailScreen: View {
         }
         .alert("Delete Goal?", isPresented: $showingDelete) {
             Button("Delete", role: .destructive) {
-                if let goal = viewModel.goal, viewModel.delete(goal) { dismiss() }
+                guard let goal = viewModel.goal else { return }
+                if let problem = viewModel.delete(goal) { error = problem } else { dismiss() }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This deletes the goal and its history. Your transactions and accounts stay as they are.")
         }
-        .alert("Couldn't Remove", isPresented: Binding(
+        .alert("Couldn't Update Goal", isPresented: Binding(
             get: { error != nil },
             set: { if !$0 { error = nil } }
         )) {

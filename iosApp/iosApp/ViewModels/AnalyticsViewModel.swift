@@ -18,49 +18,47 @@ enum AnalyticsPeriod: String, CaseIterable {
         }
     }
 
-    var dateRange: (start: Date, end: Date) {
+    /// [start, end): the end is never counted. The two month periods are whole months in
+    /// the device calendar, the same "this month" Home and the chat total.
+    var period: SpendingPeriod {
         let calendar = Calendar.current
         let now = Date()
-        let endOfToday = calendar.startOfDay(for: now).addingTimeInterval(86399)
+        let startOfTomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))!
+        let span = { (start: Date) in SpendingPeriod(startEpochMillis: start.epochMillis, endEpochMillis: startOfTomorrow.epochMillis) }
 
         switch self {
         case .thisMonth:
-            let start = calendar.date(from: calendar.dateComponents([.year, .month], from: now))!
-            return (start, endOfToday)
+            return SpendingPeriod.month(containing: now, calendar: calendar)
         case .lastMonth:
-            let startOfThisMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: now))!
-            let start = calendar.date(byAdding: .month, value: -1, to: startOfThisMonth)!
-            let end = calendar.date(byAdding: .second, value: -1, to: startOfThisMonth)!
-            return (start, end)
+            let thisMonth = SpendingPeriod.month(containing: now, calendar: calendar)
+            return SpendingPeriod.month(containing: thisMonth.start.addingTimeInterval(-1), calendar: calendar)
         case .threeMonths:
-            let start = calendar.date(byAdding: .month, value: -3, to: now)!
-            return (start, endOfToday)
+            return span(calendar.date(byAdding: .month, value: -3, to: now)!)
         case .sixMonths:
-            let start = calendar.date(byAdding: .month, value: -6, to: now)!
-            return (start, endOfToday)
+            return span(calendar.date(byAdding: .month, value: -6, to: now)!)
         case .twelveMonths:
-            let start = calendar.date(byAdding: .month, value: -12, to: now)!
-            return (start, endOfToday)
+            return span(calendar.date(byAdding: .month, value: -12, to: now)!)
         case .allTime:
-            let start = Date(timeIntervalSince1970: 0)
-            return (start, endOfToday)
+            return span(Date(timeIntervalSince1970: 0))
         }
     }
 }
 
 /// What the charts below the summary total. There is no "everything" view:
 /// adding salary or a transfer into a spending chart is meaningless.
+/// Expense comes first: it is the spend Home, budgets and the summary count.
 enum AnalyticsTypeFilter: String, CaseIterable {
-    case spending = "Spending"
     case expense = "Expense"
+    case spending = "Spending"
     case income = "Income"
 
     func includes(_ transactionType: String) -> Bool {
+        let rule = PeriodSpending.shared
         switch self {
+        case .expense: return rule.isSpend(transactionType: transactionType)
         // Expense + card spend, like Android's Spending view.
-        case .spending: return MoneyTotals.shared.isSpendingType(transactionType: transactionType)
-        case .expense: return transactionType == "EXPENSE"
-        case .income: return transactionType == "INCOME"
+        case .spending: return rule.isSpend(transactionType: transactionType) || rule.isCardSpend(transactionType: transactionType)
+        case .income: return rule.isIncome(transactionType: transactionType)
         }
     }
 }
@@ -91,7 +89,7 @@ struct MerchantRankingItem: Identifiable {
 /// Totals are in the display currency; currencies with no stored rate are
 /// carried as their own lines on each ConvertedTotal, never summed in.
 struct AnalyticsSummaryData {
-    /// EXPENSE transactions only — transfers/investments never count as spend.
+    /// Spend as Home counts it (shared PeriodSpending): no transfers, investments or card spend.
     let totalSpending: ConvertedTotal
     /// INCOME transactions only.
     let income: ConvertedTotal
@@ -111,7 +109,7 @@ class AnalyticsViewModel: ObservableObject {
     private let facade = PennyWiseSharedFacade.companion.shared
 
     @Published var selectedPeriod: AnalyticsPeriod = .thisMonth
-    @Published var selectedTypeFilter: AnalyticsTypeFilter = .spending
+    @Published var selectedTypeFilter: AnalyticsTypeFilter = .expense
     @Published var isLoading = false
 
     @Published var summary: AnalyticsSummaryData?
@@ -125,45 +123,41 @@ class AnalyticsViewModel: ObservableObject {
 
     func loadAnalytics() {
         isLoading = true
-        let range = selectedPeriod.dateRange
-        let startMs = range.start.epochMillis
-        let endMs = range.end.epochMillis
+        let period = selectedPeriod.period
+        // The days so far: a running month's average and comparison count only those.
+        let startOfTomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date()))!
+        let elapsedEnd = min(period.end, startOfTomorrow)
 
-        // One unfiltered fetch: the summary always needs both sides
-        // (income vs spend), the lists then apply the chip in memory.
-        let all = facade.getTransactionsForPeriod(
-            startDateMs: startMs, endDateMs: endMs, type: nil
-        )
-        let filtered = all.filter { selectedTypeFilter.includes($0.transactionType) }
+        // One fetch: the summary always needs both sides (income vs spend),
+        // the lists then apply the chip in memory.
+        let totals = facade.getPeriodTotals(period: period)
+        let filtered = totals.rows.filter { selectedTypeFilter.includes($0.transactionType) }
         periodTransactions = filtered
 
         let converter = facade.currencyConverter(baseCurrency: CurrencyManager.shared.displayCurrency)
-        let previousSpendMinor = previousWindowSpend(range: range, converter: converter)
+        let previousSpendMinor = previousWindowSpend(start: period.start, elapsedEnd: elapsedEnd, converter: converter)
         computeAnalytics(
             converter: converter,
-            all: all,
+            totals: totals,
             filtered: filtered,
-            startDate: range.start,
-            endDate: range.end,
+            startDate: period.start,
+            elapsedEnd: elapsedEnd,
             previousSpendMinor: previousSpendMinor
         )
         isLoading = false
     }
 
-    /// EXPENSE total of the equal-length window immediately before [range];
-    /// nil when the period has no meaningful baseline.
-    private func previousWindowSpend(range: (start: Date, end: Date), converter: CurrencyConverter) -> Int64? {
+    /// Spend (the shared rule) of the window as long as [start, elapsedEnd) just before
+    /// it; nil when the period has no meaningful baseline.
+    private func previousWindowSpend(start: Date, elapsedEnd: Date, converter: CurrencyConverter) -> Int64? {
         guard selectedPeriod != .allTime else { return nil }
-        let length = range.end.timeIntervalSince(range.start)
-        let prevStart = range.start.addingTimeInterval(-length)
-        let prevEnd = range.start.addingTimeInterval(-1)
-        let previous = facade.getTransactionsForPeriod(
-            startDateMs: prevStart.epochMillis,
-            endDateMs: prevEnd.epochMillis,
-            type: "EXPENSE"
-        )
-        guard !previous.isEmpty else { return nil }
-        return converter.totalOf(transactions: previous).amountMinor
+        let length = elapsedEnd.timeIntervalSince(start)
+        let previous = facade.getPeriodTotals(period: SpendingPeriod(
+            startEpochMillis: start.addingTimeInterval(-length).epochMillis,
+            endEpochMillis: start.epochMillis
+        ))
+        guard !previous.spendRows.isEmpty else { return nil }
+        return converter.totalsOf(period: previous).spent.amountMinor
     }
 
     func transactions(inCategory category: String) -> [SharedRecentTransactionItem] {
@@ -190,22 +184,22 @@ class AnalyticsViewModel: ObservableObject {
 
     private func computeAnalytics(
         converter: CurrencyConverter,
-        all: [SharedRecentTransactionItem],
+        totals: PeriodTotals,
         filtered transactions: [SharedRecentTransactionItem],
         startDate: Date,
-        endDate: Date,
+        elapsedEnd: Date,
         previousSpendMinor: Int64?
     ) {
-        // Summary is always honest regardless of the chip: spend = EXPENSE,
-        // income = INCOME — transfers and investments are neither. Totals are
-        // converted per transaction with the stored rates, like the charts.
-        let spend = converter.totalOf(transactions: all.filter { $0.transactionType == "EXPENSE" })
-        let income = converter.totalOf(transactions: all.filter { $0.transactionType == "INCOME" })
-        let net = converter.net(income: income, expense: spend)
+        // Summary is the shared rule whatever the chip, the figures Home shows for
+        // the same period. Totals are converted per transaction, like the charts.
+        let converted = converter.totalsOf(period: totals)
+        let spend = converted.spent
+        let income = converted.income
+        let net = converted.net
         let count = transactions.count
 
         let calendar = Calendar.current
-        let daysBetween = max(1, calendar.dateComponents([.day], from: startDate, to: endDate).day ?? 1)
+        let daysBetween = max(1, calendar.dateComponents([.day], from: startDate, to: elapsedEnd).day ?? 1)
         let dailyAvg = spend.amountMinor > 0 ? spend.amountMinor / Int64(daysBetween) : 0
 
         let trendPct: Int? = previousSpendMinor.flatMap { prev in
@@ -216,19 +210,19 @@ class AnalyticsViewModel: ObservableObject {
         // Charts plot one currency: each amount converted to the display
         // currency. Amounts with no stored rate are left out of the charts
         // (they still show as their own lines on the summary).
-        let converted: [(txn: SharedRecentTransactionItem, minor: Int64)] = transactions.compactMap { txn in
+        let charted: [(txn: SharedRecentTransactionItem, minor: Int64)] = transactions.compactMap { txn in
             converter.convert(amountMinor: txn.amountMinor, currency: txn.currency).map { (txn, $0.int64Value) }
         }
 
         // Category breakdown (follows the chip selection)
         var categoryTotals: [String: (total: Int64, count: Int)] = [:]
-        for (txn, minor) in converted {
+        for (txn, minor) in charted {
             let cat = txn.category.isEmpty ? "Others" : txn.category
             let existing = categoryTotals[cat] ?? (total: 0, count: 0)
             categoryTotals[cat] = (total: existing.total + minor, count: existing.count + 1)
         }
 
-        let filteredTotal = converted.reduce(Int64(0)) { $0 + $1.minor }
+        let filteredTotal = charted.reduce(Int64(0)) { $0 + $1.minor }
         let sortedCategories = categoryTotals.sorted { $0.value.total > $1.value.total }
         let totalForPercentage = max(filteredTotal, 1)
         categoryBreakdown = sortedCategories.enumerated().map { index, entry in
@@ -262,13 +256,14 @@ class AnalyticsViewModel: ObservableObject {
             calendar.dateInterval(of: bucket, for: date)?.start ?? calendar.startOfDay(for: date)
         }
         var bucketTotals: [Date: Int64] = [:]
-        for (txn, minor) in converted {
+        for (txn, minor) in charted {
             bucketTotals[bucketStart(Date(epochMillis: txn.occurredAtEpochMillis)), default: 0] += minor
         }
 
         let rangeStart = bucketStart(startDate)
         let effectiveStart = bucket == .day ? rangeStart : (bucketTotals.keys.min() ?? rangeStart)
-        let effectiveEnd = bucketStart(min(endDate, Date()))
+        // elapsedEnd is never counted, so the last bucket holds the instant just before it.
+        let effectiveEnd = bucketStart(min(elapsedEnd.addingTimeInterval(-1), Date()))
         var current = effectiveStart
         var dailyItems: [DailySpendingItem] = []
         while current <= effectiveEnd {
@@ -283,7 +278,7 @@ class AnalyticsViewModel: ObservableObject {
 
         // Merchant ranking
         var merchantTotals: [String: (total: Int64, count: Int)] = [:]
-        for (txn, minor) in converted {
+        for (txn, minor) in charted {
             let merchant = txn.merchantName
             let existing = merchantTotals[merchant] ?? (total: 0, count: 0)
             merchantTotals[merchant] = (total: existing.total + minor, count: existing.count + 1)

@@ -137,13 +137,6 @@ object MoneyTotals {
     fun percentUsed(spentMinor: Long, limitMinor: Long): Int =
         if (limitMinor <= 0) 0 else (spentMinor * 100 / limitMinor).toInt()
 
-    /**
-     * Types that count as spending in charts: EXPENSE plus credit-card spend
-     * (Android's SPENDING filter). Income, transfers and investments never do.
-     */
-    fun isSpendingType(transactionType: String): Boolean =
-        transactionType == "EXPENSE" || transactionType == "CREDIT"
-
     /** Each currency's total of [transactions]. */
     fun transactionTotals(transactions: List<SharedRecentTransactionItem>): List<CurrencyTotal> =
         byCurrency(transactions.map { it.currency to it.amountMinor })

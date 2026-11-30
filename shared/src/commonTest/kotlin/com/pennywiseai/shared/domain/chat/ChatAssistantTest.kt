@@ -3,6 +3,7 @@ package com.pennywiseai.shared.domain.chat
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
+import com.pennywiseai.shared.domain.money.SpendingPeriod
 import com.pennywiseai.shared.domain.usecase.FakeAccounts
 import com.pennywiseai.shared.domain.usecase.FakeCategories
 import com.pennywiseai.shared.domain.usecase.FakeTransactions
@@ -18,7 +19,10 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private const val DAY = 24L * 60 * 60 * 1000
-private const val NOW = 1_792_000_000_000L // 2026-10-15 UTC
+private const val NOW = 1_792_000_000_000L // 2026-10-14 UTC
+
+// October 2026 in UTC, as the app would pass it: [1 Oct, 1 Nov).
+private val OCTOBER = SpendingPeriod(1_790_812_800_000L, 1_793_491_200_000L)
 
 class ChatAssistantTest {
     private val transactions = FakeTransactions()
@@ -105,9 +109,38 @@ class ChatAssistantTest {
         seed("Swiggy", 5_000, daysAgo = 1)
         seed("Starbucks", 1_000, daysAgo = 0, currency = "USD")
 
-        assertEquals("INR 500.00, USD 10.00 on Food & Dining this month across 3 transactions.", assistant.spendingByCategory("food"))
-        assertEquals("This month: INR 500.00, USD 10.00 spent, nothing received, 3 transactions.", assistant.monthSummary())
-        assertEquals("Nothing spent on Groceries this month.", assistant.spendingByCategory("groceries"))
+        assertEquals("INR 500.00, USD 10.00 on Food & Dining this month across 3 transactions.", assistant.spendingByCategory("food", OCTOBER))
+        assertEquals("This month: INR 500.00, USD 10.00 spent, nothing received, 3 transactions.", assistant.monthSummary(OCTOBER))
+        assertEquals("Nothing spent on Groceries this month.", assistant.spendingByCategory("groceries", OCTOBER))
+    }
+
+    @Test
+    fun monthFiguresAreTheSharedPeriodSpending() = runTest {
+        seed("Swiggy", 45_000, daysAgo = 0)
+        // Card spend and a transfer are rows of the month, not spend (as on Home).
+        transactions.insert(
+            SharedTransaction(
+                amountMinor = 9_000, merchantName = "Card Shop", category = "Food & Dining",
+                transactionType = SharedTransactionType.CREDIT, occurredAtEpochMillis = NOW
+            )
+        )
+        transactions.insert(
+            SharedTransaction(
+                amountMinor = 70_000, merchantName = "Own Account", category = "Transfer",
+                transactionType = SharedTransactionType.TRANSFER, occurredAtEpochMillis = NOW
+            )
+        )
+        // The first instant of November belongs to November.
+        transactions.insert(
+            SharedTransaction(
+                amountMinor = 3_000, merchantName = "Late Cafe", category = "Food & Dining",
+                transactionType = SharedTransactionType.EXPENSE, occurredAtEpochMillis = OCTOBER.endEpochMillis
+            )
+        )
+
+        assertEquals("This month: INR 450.00 spent, nothing received, 3 transactions.", assistant.monthSummary(OCTOBER))
+        assertEquals("INR 450.00 on Food & Dining this month across 1 transactions.", assistant.spendingByCategory("food", OCTOBER))
+        assertTrue(assistant.systemPrompt(OCTOBER).contains("INR 450.00 spent, nothing income, 3 transactions"))
     }
 
     @Test

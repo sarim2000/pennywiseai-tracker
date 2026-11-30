@@ -87,6 +87,7 @@
 		5E5B00072E9A0001007A8A11 /* AiSmsReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00082E9A0001007A8A11 /* AiSmsReaderTests.swift */; };
 		5E5B00702E9A0001007A8A11 /* MoneyEntryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00712E9A0001007A8A11 /* MoneyEntryTests.swift */; };
 		5E5B00822E9A0001007A8A11 /* UnrecognizedSmsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00832E9A0001007A8A11 /* UnrecognizedSmsTests.swift */; };
+		5E5B01102E9A0001007A8A11 /* PeriodSpendingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B01112E9A0001007A8A11 /* PeriodSpendingTests.swift */; };
 		5E5B00F12E9A0001007A8A11 /* AmountPrivacyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00F22E9A0001007A8A11 /* AmountPrivacyTests.swift */; };
 		5E5B01012E9A0001007A8A11 /* BackupReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B01022E9A0001007A8A11 /* BackupReaderTests.swift */; };
 /* End PBXBuildFile section */
@@ -174,6 +175,7 @@
 		5E5B00082E9A0001007A8A11 /* AiSmsReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AiSmsReaderTests.swift; sourceTree = "<group>"; };
 		5E5B00712E9A0001007A8A11 /* MoneyEntryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyEntryTests.swift; sourceTree = "<group>"; };
 		5E5B00832E9A0001007A8A11 /* UnrecognizedSmsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnrecognizedSmsTests.swift; sourceTree = "<group>"; };
+		5E5B01112E9A0001007A8A11 /* PeriodSpendingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeriodSpendingTests.swift; sourceTree = "<group>"; };
 		5E5B00F22E9A0001007A8A11 /* AmountPrivacyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmountPrivacyTests.swift; sourceTree = "<group>"; };
 		5E5B01022E9A0001007A8A11 /* BackupReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupReaderTests.swift; sourceTree = "<group>"; };
 		5E5B00102E9A0001007A8A11 /* iosAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = iosAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -430,6 +432,7 @@
 				5E5B00832E9A0001007A8A11 /* UnrecognizedSmsTests.swift */,
 				5E5B00F22E9A0001007A8A11 /* AmountPrivacyTests.swift */,
 				5E5B01022E9A0001007A8A11 /* BackupReaderTests.swift */,
+				5E5B01112E9A0001007A8A11 /* PeriodSpendingTests.swift */,
 			);
 			path = iosAppTests;
 			sourceTree = "<group>";
@@ -645,6 +648,7 @@
 				5E5B00072E9A0001007A8A11 /* AiSmsReaderTests.swift in Sources */,
 				5E5B00702E9A0001007A8A11 /* MoneyEntryTests.swift in Sources */,
 				5E5B00822E9A0001007A8A11 /* UnrecognizedSmsTests.swift in Sources */,
+				5E5B01102E9A0001007A8A11 /* PeriodSpendingTests.swift in Sources */,
 				5E5B00F12E9A0001007A8A11 /* AmountPrivacyTests.swift in Sources */,
 				5E5B01012E9A0001007A8A11 /* BackupReaderTests.swift in Sources */,
 			);

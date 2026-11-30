@@ -10,16 +10,18 @@ import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
-import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.statement.SharedStatementImportResult
 import com.pennywiseai.shared.data.util.currentTimeMillis
-import com.pennywiseai.shared.data.util.monthStartEpochMillisIST
 import com.pennywiseai.shared.domain.chat.ChatAssistant
 import com.pennywiseai.shared.domain.chat.ChatToolResult
 import com.pennywiseai.shared.domain.chat.PendingChatAction
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
 import com.pennywiseai.shared.domain.money.CurrencyConverter
 import com.pennywiseai.shared.domain.money.MoneyTotals
+import com.pennywiseai.shared.domain.money.PeriodSpending
+import com.pennywiseai.shared.domain.money.PeriodTotals
+import com.pennywiseai.shared.domain.money.SpendingPeriod
+import com.pennywiseai.shared.domain.money.toItem
 import com.pennywiseai.shared.domain.usecase.AiSmsReading
 import com.pennywiseai.shared.domain.usecase.BankSmsImportResult
 import com.pennywiseai.shared.domain.usecase.CreateManualTransactionUseCase
@@ -114,12 +116,6 @@ data class SharedHomeSnapshot(
     val subscriptionCount: Int,
     val budgetCount: Int,
     val accountCount: Int,
-    /**
-     * This month's INCOME and EXPENSE rows, in their own currencies. Total them
-     * with [PennyWiseSharedFacade.currencyConverter] — never sum them directly.
-     */
-    val monthlyIncome: List<SharedRecentTransactionItem> = emptyList(),
-    val monthlyExpense: List<SharedRecentTransactionItem> = emptyList(),
     val lastImportImported: Int = 0,
     val lastImportParsed: Int = 0,
     val lastImportSkipped: Int = 0,
@@ -314,14 +310,16 @@ class PennyWiseSharedFacade {
         ChatAssistant(graph.transactionRepository, graph.accountRepository, graph.categoryRepository)
     }
 
+    // [month] is the caller's "this month" (iOS: the device calendar), the same one Home shows.
     @Throws(Exception::class)
-    fun chatSystemPrompt(): String = runBlocking { graph.initialize(); chatAssistant.systemPrompt() }
+    fun chatSystemPrompt(month: SpendingPeriod): String = runBlocking { graph.initialize(); chatAssistant.systemPrompt(month) }
 
     @Throws(Exception::class)
-    fun chatMonthSummary(): String = runBlocking { chatAssistant.monthSummary() }
+    fun chatMonthSummary(month: SpendingPeriod): String = runBlocking { chatAssistant.monthSummary(month) }
 
     @Throws(Exception::class)
-    fun chatSpendingByCategory(category: String): String = runBlocking { chatAssistant.spendingByCategory(category) }
+    fun chatSpendingByCategory(category: String, month: SpendingPeriod): String =
+        runBlocking { chatAssistant.spendingByCategory(category, month) }
 
     @Throws(Exception::class)
     fun chatProposeAdd(
@@ -563,17 +561,15 @@ class PennyWiseSharedFacade {
         return try {
             runBlocking {
                 val budgets = graph.budgetRepository.observeBudgets().first()
-                val transactions = graph.transactionRepository.observeTransactions().first()
+                val transactions = graph.transactionRepository.observeTransactions().first().map { it.toItem() }
                 budgets.map { budget ->
                     val categories = graph.budgetRepository.observeBudgetCategories(budget.id).first()
                     val categoryNames = categories.map { it.categoryName }.toSet()
-                    val periodTxns = transactions.filter { txn ->
-                        txn.occurredAtEpochMillis in budget.startEpochMillis..budget.endEpochMillis &&
-                            // EXPENSE only (mirrors the home totals): a TRANSFER
-                            // between own accounts must not eat budget.
-                            txn.transactionType == SharedTransactionType.EXPENSE &&
-                            // Only the budget's own currency counts toward its limit.
-                            txn.currency == budget.currency &&
+                    // The budget's window as one period: spend is what Home and Analytics count.
+                    val period = SpendingPeriod(budget.startEpochMillis, budget.endEpochMillis)
+                    val periodTxns = PeriodSpending.totals(transactions, period).spendRows.filter { txn ->
+                        // Only the budget's own currency counts toward its limit.
+                        txn.currency == budget.currency &&
                             (categoryNames.isEmpty() || txn.category in categoryNames)
                     }
                     val totalSpent = periodTxns.fold(0L) { acc, txn -> acc + txn.amountMinor }
@@ -881,23 +877,17 @@ class PennyWiseSharedFacade {
         return CurrencyConverter.fromRates(baseCurrency, rates.map { Triple(it.fromCurrency, it.toCurrency, it.rateMicros) })
     }
 
-    fun getTransactionsForPeriod(
-        startDateMs: Long,
-        endDateMs: Long,
-        type: String? = null
-    ): List<SharedRecentTransactionItem> {
-        return try {
-            runBlocking {
-                graph.transactionRepository.observeTransactions().first()
-                    .filter { txn ->
-                        txn.occurredAtEpochMillis in startDateMs..endDateMs &&
-                            (type == null || txn.transactionType.name.equals(type, ignoreCase = true))
-                    }
-                    .map { it.toItem() }
-            }
+    /**
+     * Spend, income and net of [period], per currency: the one figure Home, Analytics
+     * and the chat show for a period ([PeriodSpending]).
+     */
+    fun getPeriodTotals(period: SpendingPeriod): PeriodTotals {
+        val rows = try {
+            runBlocking { graph.transactionRepository.observeTransactions().first().map { it.toItem() } }
         } catch (_: Throwable) {
             emptyList()
         }
+        return PeriodSpending.totals(rows, period)
     }
 
     fun addSubscriptionAndLoadHome(
@@ -1137,14 +1127,6 @@ class PennyWiseSharedFacade {
         val accounts = graph.accountRepository.observeBalances().first()
         val recentTransactions = transactions.take(10).map { it.toItem() }
 
-        val monthStart = monthStartEpochMillisIST()
-        val thisMonthTxns = transactions.filter { it.occurredAtEpochMillis >= monthStart }
-        // EXPENSE only, matching Android's home breakdown: TRANSFER moves money
-        // between the user's own accounts, and INVESTMENT/CREDIT are tracked as
-        // their own types.
-        val monthlyIncome = thisMonthTxns.filter { it.transactionType == SharedTransactionType.INCOME }.map { it.toItem() }
-        val monthlyExpense = thisMonthTxns.filter { it.transactionType == SharedTransactionType.EXPENSE }.map { it.toItem() }
-
         return SharedHomeSnapshot(
             categories = categories,
             recentTransactions = recentTransactions,
@@ -1152,8 +1134,6 @@ class PennyWiseSharedFacade {
             subscriptionCount = subscriptions.size,
             budgetCount = budgets.size,
             accountCount = accounts.size,
-            monthlyIncome = monthlyIncome,
-            monthlyExpense = monthlyExpense,
             lastImportImported = imported,
             lastImportParsed = parsed,
             lastImportSkipped = skipped,
@@ -1185,20 +1165,6 @@ class PennyWiseSharedFacade {
             )
         }
     }
-
-    private fun com.pennywiseai.shared.data.model.SharedTransaction.toItem() =
-        SharedRecentTransactionItem(
-            transactionId = id,
-            merchantName = merchantName,
-            category = category,
-            amountMinor = amountMinor,
-            currency = currency,
-            transactionType = transactionType.name,
-            occurredAtEpochMillis = occurredAtEpochMillis,
-            note = note,
-            bankName = bankName,
-            accountLast4 = accountLast4
-        )
 
     private fun com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity.toAccountItem() =
         SharedAccountItem(

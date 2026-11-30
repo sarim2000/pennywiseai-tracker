@@ -170,6 +170,8 @@ struct ChatScreen: View {
         let lower = text.lowercased()
         if lower.hasPrefix("delete") {
             viewModel.debugProposeDelete(text, words: lower)
+        } else if lower.hasPrefix("summary") {
+            viewModel.debugMonthSummary(text)
         } else if lower.hasPrefix("how much") {
             viewModel.debugAnswer(text, category: lower.contains("food") ? "Food & Dining" : "Others")
         } else if let amount = text.split(separator: " ").compactMap({ Double($0) }).first {

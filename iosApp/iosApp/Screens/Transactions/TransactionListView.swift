@@ -204,12 +204,9 @@ struct TransactionListView: View {
     /// converted to the display currency (never one cross-currency sum).
     private var totals: (income: ConvertedTotal, expense: ConvertedTotal, net: ConvertedTotal)? {
         guard let converter else { return nil }
-        // EXPENSE only, mirroring Android and the home snapshot: TRANSFER
-        // moves money between own accounts and CREDIT/INVESTMENT are their
-        // own types.
-        let income = converter.totalOf(transactions: filteredTransactions.filter { $0.transactionType == "INCOME" })
-        let expense = converter.totalOf(transactions: filteredTransactions.filter { $0.transactionType == "EXPENSE" })
-        return (income, expense, converter.net(income: income, expense: expense))
+        // Counted by the shared rule Home and Analytics use (PeriodSpending).
+        let totals = converter.totalsOf(period: PeriodSpending.shared.totals(rows: filteredTransactions))
+        return (totals.income, totals.spent, totals.net)
     }
 
     var body: some View {

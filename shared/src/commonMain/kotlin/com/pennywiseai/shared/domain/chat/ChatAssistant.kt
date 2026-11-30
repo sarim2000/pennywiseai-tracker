@@ -11,7 +11,13 @@ import com.pennywiseai.shared.data.repository.SharedCategoryRepository
 import com.pennywiseai.shared.data.repository.SharedTransactionRepository
 import com.pennywiseai.shared.data.util.currentTimeMillis
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
+import com.pennywiseai.shared.domain.money.CurrencyTotal
 import com.pennywiseai.shared.domain.money.MinorUnits
+import com.pennywiseai.shared.domain.money.MoneyTotals
+import com.pennywiseai.shared.domain.money.PeriodSpending
+import com.pennywiseai.shared.domain.money.PeriodTotals
+import com.pennywiseai.shared.domain.money.SpendingPeriod
+import com.pennywiseai.shared.domain.money.toItem
 import com.pennywiseai.shared.domain.usecase.CreateManualTransactionUseCase
 import com.pennywiseai.shared.domain.usecase.ManualTransactionInput
 import com.pennywiseai.shared.domain.usecase.TransactionMutationResult
@@ -62,21 +68,19 @@ class ChatAssistant(
     private fun today(): LocalDate = Instant.fromEpochMilliseconds(now()).toLocalDateTime(timeZone).date
     private fun SharedTransaction.day(): LocalDate = Instant.fromEpochMilliseconds(occurredAtEpochMillis).toLocalDateTime(timeZone).date
 
-    private suspend fun thisMonth(): List<SharedTransaction> {
-        val today = today()
-        return transactionRepository.observeTransactions().first()
-            .filter { !it.isDeleted && it.day().let { d -> d.year == today.year && d.month == today.month } }
-    }
+    /** [month]'s figures, counted the way Home and Analytics count them ([PeriodSpending]). */
+    private suspend fun totalsOf(month: SpendingPeriod): PeriodTotals =
+        PeriodSpending.totals(transactionRepository.observeTransactions().first().filter { !it.isDeleted }.map { it.toItem() }, month)
 
     /** Built for every new chat, so the date, figures and lists are never stale (#959). */
-    suspend fun systemPrompt(): String {
+    suspend fun systemPrompt(month: SpendingPeriod): String {
         val categories = categoryRepository.observeCategories().first()
         val accounts = accountRepository.getDistinctAccounts().map { "${it.bankName} ${it.accountLast4}" }.distinct()
-        val month = thisMonth()
+        val totals = totalsOf(month)
         return ChatPrompt.compose(
             currentDate = today().toString(),
-            monthLine = "${perCurrency(month, SharedTransactionType.EXPENSE)} spent, " +
-                "${perCurrency(month, SharedTransactionType.INCOME)} income, ${month.size} transactions",
+            monthLine = "${perCurrency(totals.spent)} spent, " +
+                "${perCurrency(totals.income)} income, ${totals.rows.size} transactions",
             expenseCategories = categories.filter { !it.isIncome }.map { it.name },
             incomeCategories = categories.filter { it.isIncome }.map { it.name },
             accounts = accounts
@@ -84,18 +88,18 @@ class ChatAssistant(
     }
 
     /** Read-only: runs without a card. */
-    suspend fun monthSummary(): String {
-        val month = thisMonth()
-        return "This month: ${perCurrency(month, SharedTransactionType.EXPENSE)} spent, " +
-            "${perCurrency(month, SharedTransactionType.INCOME)} received, ${month.size} transactions."
+    suspend fun monthSummary(month: SpendingPeriod): String {
+        val totals = totalsOf(month)
+        return "This month: ${perCurrency(totals.spent)} spent, " +
+            "${perCurrency(totals.income)} received, ${totals.rows.size} transactions."
     }
 
     /** Read-only: runs without a card. */
-    suspend fun spendingByCategory(category: String): String {
+    suspend fun spendingByCategory(category: String, month: SpendingPeriod): String {
         val name = matchCategory(category, categoryRepository.observeCategories().first()) ?: category.trim()
-        val spent = thisMonth().filter { it.transactionType == SharedTransactionType.EXPENSE && it.category.equals(name, ignoreCase = true) }
+        val spent = totalsOf(month).spendRows.filter { it.category.equals(name, ignoreCase = true) }
         if (spent.isEmpty()) return "Nothing spent on $name this month."
-        return "${perCurrency(spent, SharedTransactionType.EXPENSE)} on $name this month across ${spent.size} transactions."
+        return "${perCurrency(MoneyTotals.transactionTotals(spent))} on $name this month across ${spent.size} transactions."
     }
 
     /** add_transaction: a draft for the user to confirm, in [currency] (the user's default). */
@@ -203,12 +207,9 @@ class ChatAssistant(
     }
 
     /** "INR 1200.00, USD 10.00": one figure per currency, never summed across them. */
-    private fun perCurrency(rows: List<SharedTransaction>, type: SharedTransactionType): String {
-        val totals = rows.filter { it.transactionType == type }
-            .groupBy { it.currency }
-            .mapValues { (_, list) -> list.sumOf { it.amountMinor } }
+    private fun perCurrency(totals: List<CurrencyTotal>): String {
         if (totals.isEmpty()) return "nothing"
-        return totals.entries.sortedByDescending { it.value }.joinToString(", ") { money(it.value, it.key) }
+        return totals.sortedByDescending { it.amountMinor }.joinToString(", ") { money(it.amountMinor, it.currency) }
     }
 
     /** An existing row in ITS currency, never relabelled with the default one. */

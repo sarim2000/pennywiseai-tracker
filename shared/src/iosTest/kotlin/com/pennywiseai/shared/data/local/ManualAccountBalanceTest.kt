@@ -5,6 +5,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.pennywiseai.shared.data.backup.toSnapshot
 import com.pennywiseai.shared.data.backup.toTables
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
+import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.repository.RoomSharedAccountRepository
 import com.pennywiseai.shared.data.repository.RoomSharedCategoryRepository
@@ -139,6 +140,57 @@ class ManualAccountBalanceTest {
         transactions.softDelete(id, 2_000L)
 
         assertEquals(77_000L, balance())
+    }
+
+    @Test
+    fun anSmsBalanceStampedBeforeTheImportStillTakesOver() = runTest {
+        openAccount("Test Wallet", "0001", 100_000) // set at t=1
+        // What the SMS import does: the transaction first, then the balance at the message's time,
+        // which is after the user set theirs but before the import ran.
+        transactions.insert(
+            SharedTransaction(
+                amountMinor = 1_000, merchantName = "Test Shop", category = "Food", transactionType = SharedTransactionType.EXPENSE,
+                occurredAtEpochMillis = 500L, currency = "JOD", transactionHash = "test-sms-1", bankName = "Test Wallet", accountLast4 = "0001"
+            )
+        )
+        balances.insert(
+            SharedAccountBalanceEntity(
+                bankName = "Test Wallet", accountLast4 = "0001", timestampEpochMillis = 500L,
+                balanceMinor = 77_000, currency = "JOD", createdAtEpochMillis = 1L
+            )
+        )
+        assertEquals(77_000L, balance())
+
+        add(input(1_000))
+        assertEquals(77_000L, balance())
+    }
+
+    @Test
+    fun anOlderSmsBalanceDoesNotStopAManualAccount() = runTest {
+        openAccount("Test Wallet", "0001", 100_000)
+        val id = add(input(10_000))
+        // An SMS from before the user set the balance: the user's figure is newer.
+        balances.insert(
+            SharedAccountBalanceEntity(
+                bankName = "Test Wallet", accountLast4 = "0001", timestampEpochMillis = 0L,
+                balanceMinor = 77_000, currency = "JOD", createdAtEpochMillis = 1L
+            )
+        )
+        transactions.softDelete(id, 2_000L)
+        assertEquals(100_000L, balance())
+    }
+
+    @Test
+    fun switchingToCreditAndBackResumesFollowing() = runTest {
+        openAccount("Test Wallet", "0001", 100_000)
+        add(input(10_000))
+        openAccount("Test Wallet", "0001", 90_000, type = "CREDIT")
+        add(input(1_000))
+        assertEquals(90_000L, balance())
+
+        openAccount("Test Wallet", "0001", 90_000)
+        add(input(1_000))
+        assertEquals(89_000L, balance())
     }
 
     @Test

@@ -13,12 +13,14 @@ import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
  * Every transaction write, with the balance of each manual account it touches re-derived in the
  * same database transaction.
  *
- * A manual account is one the user opened in the app: all its balance rows carry an opening
+ * A manual account is one the user opened in the app: its latest balance row carries an opening
  * balance, and its balance is that opening plus its live transactions in the account's own
  * currency (income in, everything else out; TRANSFER rows have no direction yet and don't count).
  * Because the figure is derived, a repeated delete or a retried write can't move it twice.
- * An account with any other row (an SMS snapshot, or anything stored before v4) keeps the balance
- * it was given: nothing here rewrites it.
+ * An account whose latest row has no opening (an SMS snapshot newer than the user's figure, or
+ * anything stored before v4) keeps the balance it was given: nothing here rewrites it. A credit
+ * card keeps its opening but isn't re-derived (its balance is owed, so spending raises it), so
+ * switching its type back resumes following.
  */
 @Dao
 abstract class SharedLedgerDao {
@@ -27,14 +29,14 @@ abstract class SharedLedgerDao {
     internal open suspend fun insert(row: SharedTransactionEntity, opensAccount: Boolean, now: Long): Long {
         if (opensAccount) openIfMissing(row, now)
         val id = insertRow(row)
-        rederive(row.bankName, row.accountLast4, now)
+        rederive(row.bankName, row.accountLast4, now, userWrite = opensAccount)
         return id
     }
 
     @Transaction
     internal open suspend fun insertAll(rows: List<SharedTransactionEntity>, now: Long) {
         insertRows(rows)
-        rows.map { it.bankName to it.accountLast4 }.distinct().forEach { (bank, last4) -> rederive(bank, last4, now) }
+        rows.map { it.bankName to it.accountLast4 }.distinct().forEach { (bank, last4) -> rederive(bank, last4, now, userWrite = false) }
     }
 
     /** Re-derives the account the row left as well as the one it is on now. */
@@ -45,8 +47,8 @@ abstract class SharedLedgerDao {
         val moved = old == null || old.bankName != row.bankName || old.accountLast4.orEmpty() != row.accountLast4.orEmpty()
         if (opensAccount && moved) openIfMissing(row, now)
         updateRow(row)
-        if (old != null && moved) rederive(old.bankName, old.accountLast4, now)
-        rederive(row.bankName, row.accountLast4, now)
+        if (old != null && moved) rederive(old.bankName, old.accountLast4, now, userWrite = opensAccount)
+        rederive(row.bankName, row.accountLast4, now, userWrite = opensAccount)
     }
 
     /** A second delete of the same row finds it already gone and changes nothing. */
@@ -54,24 +56,23 @@ abstract class SharedLedgerDao {
     internal open suspend fun softDelete(id: Long, now: Long) {
         val old = byId(id)?.takeUnless { it.isDeleted } ?: return
         markDeleted(id, now)
-        rederive(old.bankName, old.accountLast4, now)
+        rederive(old.bankName, old.accountLast4, now, userWrite = true)
     }
 
     /**
      * Add or edit an account: [row]'s balance is what it holds now. An account that is (or will
-     * be) manual stores the opening that gives that balance after its transactions; a credit card
-     * (its balance is owed, so spending raises it) or an account with a reported balance gets a
-     * plain snapshot, as before. A manual account keeps its one row, edited in place.
+     * be) manual stores the opening that gives that balance after its transactions, and keeps its
+     * one row, edited in place. An account whose latest balance was reported gets a plain
+     * snapshot, as before.
      */
     @Transaction
     internal open suspend fun saveAccount(row: SharedAccountBalanceEntity) {
-        val manual = !row.isCreditCard && reportedRows(row.bankName, row.accountLast4) == 0
-        if (!manual) {
+        val existing = latestBalance(row.bankName, row.accountLast4)
+        if (existing != null && existing.openingBalanceMinor == null) {
             insertBalance(row.copy(openingBalanceMinor = null))
             return
         }
         val opening = row.balanceMinor - signedSum(row.bankName, row.accountLast4, row.currency)
-        val existing = latestBalance(row.bankName, row.accountLast4)
         if (existing == null) {
             insertBalance(row.copy(openingBalanceMinor = opening))
         } else {
@@ -96,13 +97,19 @@ abstract class SharedLedgerDao {
         )
     }
 
-    private suspend fun rederive(bankName: String?, accountLast4: String?, now: Long) {
+    /**
+     * Only a write the user made moves "Last updated" to [now]. An SMS import stores its reported
+     * balance (stamped with the message time) right after its transaction, so stamping the derived
+     * row with the import time would hide the bank's figure behind it.
+     */
+    private suspend fun rederive(bankName: String?, accountLast4: String?, now: Long, userWrite: Boolean) {
         val bank = bankName ?: return
         val last4 = accountLast4.orEmpty()
-        if (reportedRows(bank, last4) > 0) return
         val account = latestBalance(bank, last4) ?: return
         val opening = account.openingBalanceMinor ?: return
-        setBalance(account.id, opening + signedSum(bank, last4, account.currency), now)
+        if (account.isCreditCard) return
+        val timestamp = if (userWrite) maxOf(account.timestampEpochMillis, now) else account.timestampEpochMillis
+        setBalance(account.id, opening + signedSum(bank, last4, account.currency), timestamp)
     }
 
     @Query("SELECT * FROM shared_transactions WHERE id = :id LIMIT 1")
@@ -136,12 +143,6 @@ abstract class SharedLedgerDao {
     protected abstract suspend fun balanceRows(bankName: String, accountLast4: String): Int
 
     @Query("""
-        SELECT COUNT(*) FROM shared_account_balances
-        WHERE bank_name = :bankName AND account_last4 = :accountLast4 AND opening_balance_minor IS NULL
-    """)
-    protected abstract suspend fun reportedRows(bankName: String, accountLast4: String): Int
-
-    @Query("""
         SELECT * FROM shared_account_balances
         WHERE bank_name = :bankName AND account_last4 = :accountLast4
         ORDER BY timestamp_epoch_millis DESC, id DESC
@@ -149,9 +150,8 @@ abstract class SharedLedgerDao {
     """)
     protected abstract suspend fun latestBalance(bankName: String, accountLast4: String): SharedAccountBalanceEntity?
 
-    // Moved to now as well, so "Last updated" says when the balance last changed.
-    @Query("UPDATE shared_account_balances SET balance_minor = :balanceMinor, timestamp_epoch_millis = :now WHERE id = :id")
-    protected abstract suspend fun setBalance(id: Long, balanceMinor: Long, now: Long)
+    @Query("UPDATE shared_account_balances SET balance_minor = :balanceMinor, timestamp_epoch_millis = :timestamp WHERE id = :id")
+    protected abstract suspend fun setBalance(id: Long, balanceMinor: Long, timestamp: Long)
 
     @Insert
     protected abstract suspend fun insertBalance(row: SharedAccountBalanceEntity): Long

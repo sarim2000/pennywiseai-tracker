@@ -115,6 +115,10 @@ struct TransactionListView: View {
     @State private var selectedCategory: String? = nil
     @State private var sortOrder: TransactionSortOrder = .newestFirst
     @State private var categories: [String] = []
+    @State private var tags: [SharedTagItem] = []
+    @State private var selectedTag: SharedTagItem? = nil
+    /// The rows carrying [selectedTag], read when it is picked and on every reload.
+    @State private var taggedIds: Set<Int64> = []
     @State private var showDeleteConfirmation = false
     @State private var transactionToDelete: SharedRecentTransactionItem? = nil
     @State private var editingTransactionId: Int64? = nil
@@ -132,13 +136,19 @@ struct TransactionListView: View {
     }
 
     private var hasActiveFilters: Bool {
-        selectedDatePeriod != .allTime || selectedTypeFilter != .all || selectedCategory != nil
+        selectedDatePeriod != .allTime || selectedTypeFilter != .all || selectedCategory != nil || selectedTag != nil
     }
 
     private func clearAllFilters() {
         selectedDatePeriod = .allTime
         selectedTypeFilter = .all
         selectedCategory = nil
+        selectTag(nil)
+    }
+
+    private func selectTag(_ tag: SharedTagItem?) {
+        selectedTag = tag
+        taggedIds = tag.map { Set(facade.getTransactionIdsWithTag(tagId: $0.id).map(\.int64Value)) } ?? []
     }
 
     private var filteredTransactions: [SharedRecentTransactionItem] {
@@ -169,6 +179,11 @@ struct TransactionListView: View {
 
         if selectedTypeFilter != .all {
             result = result.filter { selectedTypeFilter.matches($0) }
+        }
+
+        // The totals above then count the rows carrying the tag, each in its own currency.
+        if selectedTag != nil {
+            result = result.filter { taggedIds.contains($0.transactionId) }
         }
 
         // A split row shows as its part in this category, so the totals above count only that part.
@@ -408,6 +423,41 @@ struct TransactionListView: View {
                         )
                     }
                 }
+
+                // Tag — only once a transaction carries one.
+                if !tags.isEmpty || selectedTag != nil {
+                    Menu {
+                        Button {
+                            selectTag(nil)
+                        } label: {
+                            if selectedTag == nil {
+                                Label("All Tags", systemImage: "checkmark")
+                            } else {
+                                Text("All Tags")
+                            }
+                        }
+                        Divider()
+                        ForEach(tags, id: \.id) { tag in
+                            Button {
+                                let generator = UIImpactFeedbackGenerator(style: .light)
+                                generator.impactOccurred()
+                                selectTag(tag)
+                            } label: {
+                                if selectedTag?.id == tag.id {
+                                    Label(tag.name, systemImage: "checkmark")
+                                } else {
+                                    Text(tag.name)
+                                }
+                            }
+                        }
+                    } label: {
+                        FilterMenuChipLabel(
+                            label: selectedTag?.name ?? "Tag",
+                            icon: "number",
+                            isActive: selectedTag != nil
+                        )
+                    }
+                }
             }
             .padding(.horizontal, AppSpacing.md)
         }
@@ -539,6 +589,9 @@ struct TransactionListView: View {
         if selectedCategory != nil {
             return "No transactions in this category."
         }
+        if let selectedTag {
+            return "No transactions tagged \(selectedTag.name)."
+        }
         return "Add your first transaction to start tracking your finances."
     }
 
@@ -582,6 +635,9 @@ struct TransactionListView: View {
         let snapshot = facade.initializeAndLoadHome()
         let snapshotCategories = snapshot.categories
         categories = snapshotCategories.isEmpty ? ["Others"] : snapshotCategories
+        tags = facade.getTags()
+        // A tag nothing carries any more is gone: stop filtering by it.
+        selectTag(selectedTag.flatMap { picked in tags.first { $0.id == picked.id } })
         isLoading = false
     }
 }

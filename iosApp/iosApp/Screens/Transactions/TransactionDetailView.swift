@@ -11,6 +11,8 @@ struct TransactionDetailView: View {
     @State private var showDeleteConfirmation = false
     @State private var errorMessage: String?
     @State private var showSplitSheet = false
+    @State private var showTagSheet = false
+    @State private var tags: [String] = []
     /// Set when this row is one side of a transfer between the user's accounts.
     @State private var transfer: SharedTransferItem?
 
@@ -74,6 +76,12 @@ struct TransactionDetailView: View {
                 }
             }
         }
+        .sheet(isPresented: $showTagSheet) {
+            TagPickerSheet(transactionId: transactionId, facade: facade) {
+                loadTransaction()
+                onUpdate?()
+            }
+        }
         .onAppear { loadTransaction() }
     }
 
@@ -131,6 +139,8 @@ struct TransactionDetailView: View {
                 }
             }
 
+            tagSection
+
             splitSection(txn)
 
             // A transfer counts in no figure, so there is nothing to switch.
@@ -187,6 +197,23 @@ struct TransactionDetailView: View {
             } footer: {
                 Text("Count parts of one purchase in different categories, like groceries and household items on one receipt.")
             }
+        }
+    }
+
+    /// The row's tags, and the way to change them. Tags don't change how it counts.
+    @ViewBuilder
+    private var tagSection: some View {
+        Section {
+            ForEach(tags, id: \.self) { name in
+                Label(name, systemImage: "number")
+            }
+            Button {
+                showTagSheet = true
+            } label: {
+                Label(tags.isEmpty ? "Add Tags" : "Edit Tags", systemImage: tags.isEmpty ? "plus" : "pencil")
+            }
+        } header: {
+            if !tags.isEmpty { Text("Tags") }
         }
     }
 
@@ -261,6 +288,7 @@ struct TransactionDetailView: View {
     private func loadTransaction() {
         transaction = facade.getTransactionById(transactionId: transactionId)
         transfer = transaction?.transferPairId == nil ? nil : facade.getTransfer(transactionId: transactionId)
+        tags = transaction == nil ? [] : facade.getTransactionTags(transactionId: transactionId)
     }
 
     /// "Bank ••1234", or the bank alone for an account with no last four.

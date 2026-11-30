@@ -1,6 +1,7 @@
 package com.pennywiseai.shared.domain.usecase
 
 import com.pennywiseai.shared.data.local.dao.AccountCurrencyMismatchException
+import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.repository.SharedTransactionRepository
 import com.pennywiseai.shared.data.util.currentTimeMillis
 
@@ -30,6 +31,8 @@ class UpdateManualTransactionUseCase(
                     currency = currency,
                     bankName = bankName,
                     accountLast4 = accountLast4,
+                    // Only INCOME can be a refund: a row edited into another type stops being one.
+                    isRefund = existing.isRefund && input.transactionType == SharedTransactionType.INCOME,
                     updatedAtEpochMillis = currentTimeMillis()
                 ),
                 opensAccount = true

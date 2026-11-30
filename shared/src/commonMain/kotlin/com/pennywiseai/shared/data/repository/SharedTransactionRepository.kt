@@ -20,4 +20,7 @@ interface SharedTransactionRepository {
     suspend fun insertAll(transactions: List<SharedTransaction>)
     suspend fun update(transaction: SharedTransaction, opensAccount: Boolean = false)
     suspend fun softDelete(id: Long, updatedAtEpochMillis: Long)
+
+    /** Sets how the row counts in the figures ([SharedTransaction.isRefund] only sticks on INCOME); false when it's gone. */
+    suspend fun setCounting(id: Long, isRefund: Boolean, excludedFromAnalytics: Boolean, updatedAtEpochMillis: Long): Boolean
 }

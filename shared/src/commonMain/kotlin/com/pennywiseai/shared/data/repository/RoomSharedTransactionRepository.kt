@@ -46,4 +46,7 @@ class RoomSharedTransactionRepository(
     override suspend fun softDelete(id: Long, updatedAtEpochMillis: Long) {
         ledger.softDelete(id, updatedAtEpochMillis)
     }
+
+    override suspend fun setCounting(id: Long, isRefund: Boolean, excludedFromAnalytics: Boolean, updatedAtEpochMillis: Long): Boolean =
+        dao.setCounting(id, isRefund, excludedFromAnalytics, updatedAtEpochMillis) > 0
 }

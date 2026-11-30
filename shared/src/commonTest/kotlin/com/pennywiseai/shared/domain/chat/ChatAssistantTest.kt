@@ -144,6 +144,26 @@ class ChatAssistantTest {
     }
 
     @Test
+    fun aRefundComesOffItsCategoryAndAnExcludedRowIsLeftOut() = runTest {
+        seed("Test Shop", 50_000, daysAgo = 0, currency = "JOD", category = "Travel")
+        transactions.insert(
+            SharedTransaction(
+                amountMinor = 20_000, merchantName = "Test Shop", category = "Travel", isRefund = true,
+                transactionType = SharedTransactionType.INCOME, occurredAtEpochMillis = NOW, currency = "JOD"
+            )
+        )
+        transactions.insert(
+            SharedTransaction(
+                amountMinor = 9_000, merchantName = "Test Cafe", category = "Travel", excludedFromAnalytics = true,
+                transactionType = SharedTransactionType.EXPENSE, occurredAtEpochMillis = NOW, currency = "JOD"
+            )
+        )
+
+        assertEquals("This month: JOD 30.000 spent, nothing received, 2 transactions.", assistant.monthSummary(OCTOBER))
+        assertEquals("JOD 30.000 on Travel this month across 2 transactions.", assistant.spendingByCategory("travel", OCTOBER))
+    }
+
+    @Test
     fun aThreeDecimalAmountPicksTheExactRow() = runTest {
         seed("Test Cafe", 1_235, daysAgo = 0, currency = "JOD") // JOD 1.235
         seed("Test Cafe", 1_240, daysAgo = 0, currency = "JOD") // JOD 1.240

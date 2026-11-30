@@ -23,7 +23,9 @@ internal fun SharedTransactionEntity.toDomain(): SharedTransaction =
         balanceAfterMinor = balanceAfterMinor,
         isDeleted = isDeleted,
         createdAtEpochMillis = createdAtEpochMillis,
-        updatedAtEpochMillis = updatedAtEpochMillis
+        updatedAtEpochMillis = updatedAtEpochMillis,
+        isRefund = isRefund,
+        excludedFromAnalytics = excludedFromAnalytics
     )
 
 internal fun SharedTransaction.toEntity(): SharedTransactionEntity =
@@ -43,7 +45,9 @@ internal fun SharedTransaction.toEntity(): SharedTransactionEntity =
         balanceAfterMinor = balanceAfterMinor,
         isDeleted = isDeleted,
         createdAtEpochMillis = createdAtEpochMillis,
-        updatedAtEpochMillis = updatedAtEpochMillis
+        updatedAtEpochMillis = updatedAtEpochMillis,
+        isRefund = isRefund,
+        excludedFromAnalytics = excludedFromAnalytics
     )
 
 internal fun SharedCategoryEntity.toDomain(): SharedCategory =

@@ -16,5 +16,7 @@ data class SharedTransaction(
     val balanceAfterMinor: Long? = null,
     val isDeleted: Boolean = false,
     val createdAtEpochMillis: Long = occurredAtEpochMillis,
-    val updatedAtEpochMillis: Long = occurredAtEpochMillis
+    val updatedAtEpochMillis: Long = occurredAtEpochMillis,
+    val isRefund: Boolean = false,
+    val excludedFromAnalytics: Boolean = false
 )

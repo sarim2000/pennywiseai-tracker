@@ -86,6 +86,32 @@ class SharedDatabaseMigrationTest {
         assertEquals(listOf(null), column("shared_account_balances", "opening_balance_minor"))
     }
 
+    @Test
+    fun rowsStoredBeforeV5AreCountedAsBefore() = runTest {
+        // shared_transactions is unchanged from v2 to v4.
+        connection.execSQL(V2_TABLES.single { it.startsWith("CREATE TABLE IF NOT EXISTS `shared_transactions`") })
+        connection.execSQL(
+            "INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type, " +
+                "occurred_at_epoch_millis, currency, created_at_epoch_millis, updated_at_epoch_millis) VALUES " +
+                "(1, 10005, 'Test Shop', 'Shopping', 'INCOME', 0, 'JOD', 0, 0), " +
+                "(2, 2500, 'Test Cafe', 'Food', 'EXPENSE', 0, 'JOD', 0, 0)"
+        )
+
+        SharedDatabase.MIGRATION_4_5.migrate(connection)
+
+        assertEquals(listOf(10005L, 2500L), column("shared_transactions", "amount_minor"))
+        // No backfill: an income stays income and every row stays in the figures.
+        assertEquals(listOf(0L, 0L), column("shared_transactions", "is_refund"))
+        assertEquals(listOf(0L, 0L), column("shared_transactions", "excluded_from_analytics"))
+        // A row written by code that predates the columns still gets the defaults.
+        connection.execSQL(
+            "INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type, " +
+                "occurred_at_epoch_millis, currency, created_at_epoch_millis, updated_at_epoch_millis) VALUES " +
+                "(3, 100, 'Test Shop', 'Food', 'EXPENSE', 0, 'JOD', 0, 0)"
+        )
+        assertEquals(listOf(0L, 0L, 0L), column("shared_transactions", "is_refund"))
+    }
+
     private fun column(table: String, column: String): List<Long?> {
         val statement = connection.prepare("SELECT $column FROM $table ORDER BY id")
         try {

@@ -14,8 +14,12 @@ data class SpendingPeriod(val startEpochMillis: Long, val endEpochMillis: Long) 
 
 /**
  * One period's money, a figure per currency (never added across them). [rows] is every
- * row in the period, whatever its type; [spendRows] and [incomeRows] are the ones behind
- * [spent] and [income], for drilldowns and for converting into one currency.
+ * row in the period the figures count, whatever its type (rows left out of analytics are
+ * not in it); [spendRows] and [incomeRows] are the ones behind [spent] and [income], for
+ * drilldowns and for converting into one currency. A refund is in [spendRows] and counts
+ * negative there ([PeriodSpending.spendMinor]), so [spent] is signed: a period whose
+ * refunds beat its spending shows a negative spend, and spent, category lines and net
+ * always add up.
  */
 data class PeriodTotals(
     val rows: List<SharedRecentTransactionItem>,
@@ -41,7 +45,12 @@ data class ConvertedPeriodTotals(
  * - Spend is EXPENSE. CREDIT (card spend) is not: Android counts it only when the user
  *   turns on "count card spend as expense", and iOS has no such setting. Analytics'
  *   "Spending" view adds it on purpose ([isCardSpend]).
- * - Income is INCOME.
+ * - Income is INCOME, except a refund.
+ * - A refund (INCOME marked as one; Android's INCOME + DEDUCT_SPENT) gives back an earlier
+ *   expense: it is not income, and it comes off spending once, in its own category. So a
+ *   20 JOD refund lowers spend by 20 and raises net by 20, never 40.
+ * - A row excluded from analytics counts nowhere: it stays in the history and in its
+ *   account's balance only.
  * - TRANSFER moves money between the user's own accounts and INVESTMENT is its own
  *   thing: neither is spend nor income.
  */
@@ -54,17 +63,40 @@ object PeriodSpending {
     /** Card spend, which only Analytics' "Spending" view adds to [isSpend]. */
     fun isCardSpend(transactionType: String): Boolean = transactionType == "CREDIT"
 
+    /** A refund: only an INCOME row can be one. */
+    fun isRefund(row: SharedRecentTransactionItem): Boolean = row.isRefund && isIncome(row.transactionType)
+
+    /** Whether [row] counts in any figure at all. */
+    fun counts(row: SharedRecentTransactionItem): Boolean = !row.excludedFromAnalytics
+
+    /**
+     * What [row] adds to spending: its amount for an expense (and for card spend when
+     * [includeCardSpend]), minus its amount for a refund, null for a row spending leaves out.
+     */
+    fun spendMinor(row: SharedRecentTransactionItem, includeCardSpend: Boolean = false): Long? = when {
+        !counts(row) -> null
+        isRefund(row) -> -row.amountMinor
+        isSpend(row.transactionType) -> row.amountMinor
+        includeCardSpend && isCardSpend(row.transactionType) -> row.amountMinor
+        else -> null
+    }
+
+    /** Whether [row] is income: INCOME that counts and isn't a refund. */
+    fun countsAsIncome(row: SharedRecentTransactionItem): Boolean =
+        counts(row) && isIncome(row.transactionType) && !isRefund(row)
+
     /** The totals of the rows of [rows] that fall in [period]. */
     fun totals(rows: List<SharedRecentTransactionItem>, period: SpendingPeriod): PeriodTotals =
         totals(rows.filter { period.contains(it.occurredAtEpochMillis) })
 
     /** The totals of [rows], already narrowed to a period (or a filter) by the caller. */
     fun totals(rows: List<SharedRecentTransactionItem>): PeriodTotals {
-        val spendRows = rows.filter { isSpend(it.transactionType) }
-        val incomeRows = rows.filter { isIncome(it.transactionType) }
-        val spent = MoneyTotals.transactionTotals(spendRows)
+        val counted = rows.filter(::counts)
+        val spendRows = counted.filter { spendMinor(it) != null }
+        val incomeRows = counted.filter(::countsAsIncome)
+        val spent = MoneyTotals.spendTotals(spendRows)
         val income = MoneyTotals.transactionTotals(incomeRows)
-        return PeriodTotals(rows, spendRows, incomeRows, spent, income, MoneyTotals.netTotals(income, spent))
+        return PeriodTotals(counted, spendRows, incomeRows, spent, income, MoneyTotals.netTotals(income, spent))
     }
 }
 
@@ -80,5 +112,7 @@ internal fun SharedTransaction.toItem(): SharedRecentTransactionItem =
         occurredAtEpochMillis = occurredAtEpochMillis,
         note = note,
         bankName = bankName,
-        accountLast4 = accountLast4
+        accountLast4 = accountLast4,
+        isRefund = isRefund,
+        excludedFromAnalytics = excludedFromAnalytics
     )

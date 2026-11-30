@@ -54,7 +54,7 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
         SharedCategoryBudgetLimitEntity::class,
         SharedUnrecognizedSmsEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @ConstructedBy(SharedDatabaseConstructor::class)
@@ -115,6 +115,17 @@ abstract class SharedDatabase : RoomDatabase() {
         val MIGRATION_3_4: Migration = object : Migration(3, 4) {
             override suspend fun migrate(connection: SQLiteConnection) {
                 connection.execSQL("ALTER TABLE shared_account_balances ADD COLUMN opening_balance_minor INTEGER")
+            }
+        }
+
+        /**
+         * A row can be a refund (lowers spending instead of counting as income) or left out of
+         * the figures. Every row stored before is neither, as it was counted until now.
+         */
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE shared_transactions ADD COLUMN is_refund INTEGER NOT NULL DEFAULT 0")
+                connection.execSQL("ALTER TABLE shared_transactions ADD COLUMN excluded_from_analytics INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

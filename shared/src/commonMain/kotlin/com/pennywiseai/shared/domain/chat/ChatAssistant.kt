@@ -97,9 +97,10 @@ class ChatAssistant(
     /** Read-only: runs without a card. */
     suspend fun spendingByCategory(category: String, month: SpendingPeriod): String {
         val name = matchCategory(category, categoryRepository.observeCategories().first()) ?: category.trim()
+        // Refunds in the category come off it, as on Home and in Analytics.
         val spent = totalsOf(month).spendRows.filter { it.category.equals(name, ignoreCase = true) }
         if (spent.isEmpty()) return "Nothing spent on $name this month."
-        return "${perCurrency(MoneyTotals.transactionTotals(spent))} on $name this month across ${spent.size} transactions."
+        return "${perCurrency(MoneyTotals.spendTotals(spent))} on $name this month across ${spent.size} transactions."
     }
 
     /** add_transaction: a draft for the user to confirm, in [currency] (the user's default). */

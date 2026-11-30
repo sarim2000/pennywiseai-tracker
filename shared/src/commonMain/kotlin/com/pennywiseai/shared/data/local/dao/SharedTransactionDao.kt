@@ -48,6 +48,18 @@ interface SharedTransactionDao {
     @Query("UPDATE shared_transactions SET is_deleted = 1, updated_at_epoch_millis = :updatedAtEpochMillis WHERE id = :id")
     suspend fun softDelete(id: Long, updatedAtEpochMillis: Long)
 
+    /** One statement, so it can't half-apply. A refund only sticks on INCOME; a deleted row is left alone. */
+    @Query(
+        """
+        UPDATE shared_transactions
+        SET is_refund = CASE WHEN transaction_type = 'INCOME' THEN :isRefund ELSE 0 END,
+            excluded_from_analytics = :excludedFromAnalytics,
+            updated_at_epoch_millis = :updatedAtEpochMillis
+        WHERE id = :id AND is_deleted = 0
+    """
+    )
+    suspend fun setCounting(id: Long, isRefund: Boolean, excludedFromAnalytics: Boolean, updatedAtEpochMillis: Long): Int
+
     @Query("DELETE FROM shared_transactions")
     suspend fun deleteAll()
 

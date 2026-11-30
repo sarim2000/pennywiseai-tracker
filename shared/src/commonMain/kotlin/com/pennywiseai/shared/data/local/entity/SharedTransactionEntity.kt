@@ -46,5 +46,11 @@ data class SharedTransactionEntity(
     @ColumnInfo(name = "created_at_epoch_millis")
     val createdAtEpochMillis: Long = occurredAtEpochMillis,
     @ColumnInfo(name = "updated_at_epoch_millis")
-    val updatedAtEpochMillis: Long = occurredAtEpochMillis
+    val updatedAtEpochMillis: Long = occurredAtEpochMillis,
+    /** INCOME that gives back an earlier expense: it lowers spending instead of counting as income. */
+    @ColumnInfo(name = "is_refund", defaultValue = "0")
+    val isRefund: Boolean = false,
+    /** Kept in the history and the account's balance, left out of every spending and income figure. */
+    @ColumnInfo(name = "excluded_from_analytics", defaultValue = "0")
+    val excludedFromAnalytics: Boolean = false
 )

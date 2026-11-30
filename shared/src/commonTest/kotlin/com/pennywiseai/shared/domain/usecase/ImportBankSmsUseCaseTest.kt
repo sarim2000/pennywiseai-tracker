@@ -371,6 +371,15 @@ internal class FakeTransactions : SharedTransactionRepository {
         val i = rows.indexOfFirst { it.id == id }
         if (i >= 0) rows[i] = rows[i].copy(isDeleted = true)
     }
+    override suspend fun setCounting(id: Long, isRefund: Boolean, excludedFromAnalytics: Boolean, updatedAtEpochMillis: Long): Boolean {
+        val i = rows.indexOfFirst { it.id == id && !it.isDeleted }
+        if (i < 0) return false
+        rows[i] = rows[i].copy(
+            isRefund = isRefund && rows[i].transactionType == SharedTransactionType.INCOME,
+            excludedFromAnalytics = excludedFromAnalytics
+        )
+        return true
+    }
 }
 
 internal class FakeAccounts : SharedAccountRepository {

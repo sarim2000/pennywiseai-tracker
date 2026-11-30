@@ -132,7 +132,11 @@ data class SharedRecentTransactionItem(
     val occurredAtEpochMillis: Long,
     val note: String?,
     val bankName: String?,
-    val accountLast4: String?
+    val accountLast4: String?,
+    /** INCOME that gives back an earlier expense ([com.pennywiseai.shared.domain.money.PeriodSpending]). */
+    val isRefund: Boolean = false,
+    /** Left out of every spending and income figure; still in the history and the balance. */
+    val excludedFromAnalytics: Boolean = false
 )
 
 /**
@@ -479,6 +483,21 @@ class PennyWiseSharedFacade {
         }
     }
 
+    /**
+     * How the row counts: [isRefund] (kept only on an INCOME row) lowers spending instead of
+     * counting as income; [excludedFromAnalytics] leaves it out of every figure. Neither
+     * moves a balance. False when the row is gone.
+     */
+    fun setTransactionCounting(transactionId: Long, isRefund: Boolean, excludedFromAnalytics: Boolean): Boolean {
+        return try {
+            runBlocking {
+                graph.transactionRepository.setCounting(transactionId, isRefund, excludedFromAnalytics, currentTimeMillis())
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     fun deleteTransaction(transactionId: Long): Boolean {
         return try {
             runBlocking {
@@ -572,9 +591,13 @@ class PennyWiseSharedFacade {
                         txn.currency == budget.currency &&
                             (categoryNames.isEmpty() || txn.category in categoryNames)
                     }
-                    val totalSpent = periodTxns.fold(0L) { acc, txn -> acc + txn.amountMinor }
+                    // A refund in the budget's categories gives back what it used. A gauge never
+                    // reads below empty, so a window whose refunds beat its spending used 0.
+                    fun used(rows: List<SharedRecentTransactionItem>) =
+                        rows.sumOf { PeriodSpending.spendMinor(it) ?: 0L }.coerceAtLeast(0L)
+                    val totalSpent = used(periodTxns)
                     val breakdowns = categories.map { cat ->
-                        val catSpent = periodTxns.filter { it.category == cat.categoryName }.fold(0L) { acc, txn -> acc + txn.amountMinor }
+                        val catSpent = used(periodTxns.filter { it.category == cat.categoryName })
                         SharedBudgetCategoryBreakdown(cat.categoryName, cat.budgetAmountMinor, catSpent)
                     }
                     SharedBudgetItem(

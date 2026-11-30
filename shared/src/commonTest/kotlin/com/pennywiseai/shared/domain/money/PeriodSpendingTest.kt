@@ -13,12 +13,19 @@ class PeriodSpendingTest {
     private val end = start + 30L * 86_400_000L
     private val month = SpendingPeriod(start, end)
 
-    private fun row(amountMinor: Long, type: String, currency: String = "INR", at: Long = start + 1) =
-        SharedRecentTransactionItem(
-            transactionId = 0L, merchantName = "Shop", category = "Others", amountMinor = amountMinor,
-            currency = currency, transactionType = type, occurredAtEpochMillis = at, note = null,
-            bankName = null, accountLast4 = null
-        )
+    private fun row(
+        amountMinor: Long,
+        type: String,
+        currency: String = "INR",
+        at: Long = start + 1,
+        category: String = "Others",
+        refund: Boolean = false,
+        excluded: Boolean = false,
+    ) = SharedRecentTransactionItem(
+        transactionId = 0L, merchantName = "Shop", category = category, amountMinor = amountMinor,
+        currency = currency, transactionType = type, occurredAtEpochMillis = at, note = null,
+        bankName = null, accountLast4 = null, isRefund = refund, excludedFromAnalytics = excluded
+    )
 
     @Test
     fun spendIsExpenseOnly_incomeIsIncomeOnly() {
@@ -108,5 +115,86 @@ class PeriodSpendingTest {
         assertTrue(totals.rows.isEmpty())
         assertTrue(totals.spent.isEmpty())
         assertTrue(totals.net.isEmpty())
+    }
+
+    @Test
+    fun aRefundComesOffSpendingOnce_andIsNotIncome() {
+        val totals = PeriodSpending.totals(
+            listOf(
+                row(50_000, "EXPENSE", "JOD", category = "Shopping"),
+                row(20_000, "INCOME", "JOD", category = "Shopping", refund = true),
+                row(100_000, "INCOME", "JOD", category = "Salary"),
+            ),
+            month
+        )
+        assertEquals(listOf(CurrencyTotal("JOD", 30_000)), totals.spent)
+        assertEquals(listOf(CurrencyTotal("JOD", 100_000)), totals.income)
+        // 100 - (50 - 20): the refund raises net by 20, not by 40.
+        assertEquals(listOf(CurrencyTotal("JOD", 70_000)), totals.net)
+        assertEquals(2, totals.spendRows.size)
+        assertEquals(1, totals.incomeRows.size)
+    }
+
+    @Test
+    fun aRefundBiggerThanTheSpendLeavesASignedFigure() {
+        val totals = PeriodSpending.totals(
+            listOf(row(5_000, "EXPENSE", "JOD"), row(10_005, "INCOME", "JOD", refund = true)),
+            month
+        )
+        assertEquals(listOf(CurrencyTotal("JOD", -5_005)), totals.spent)
+        assertEquals(listOf(CurrencyTotal("JOD", 5_005)), totals.net)
+        assertTrue(totals.income.isEmpty())
+    }
+
+    @Test
+    fun onlyIncomeCanBeARefund() {
+        // A refund flag left on another type means nothing.
+        assertEquals(500L, PeriodSpending.spendMinor(row(500, "EXPENSE", refund = true)))
+        assertEquals(null, PeriodSpending.spendMinor(row(500, "TRANSFER", refund = true)))
+        assertEquals(-500L, PeriodSpending.spendMinor(row(500, "INCOME", refund = true)))
+        assertFalse(PeriodSpending.countsAsIncome(row(500, "INCOME", refund = true)))
+        assertEquals(null, PeriodSpending.spendMinor(row(500, "CREDIT")))
+        assertEquals(500L, PeriodSpending.spendMinor(row(500, "CREDIT"), includeCardSpend = true))
+    }
+
+    @Test
+    fun anExcludedRowCountsNowhere() {
+        val totals = PeriodSpending.totals(
+            listOf(
+                row(50_000, "EXPENSE"),
+                row(9_000, "EXPENSE", excluded = true),
+                row(8_000, "INCOME", excluded = true),
+                row(7_000, "INCOME", refund = true, excluded = true),
+                row(30_000, "TRANSFER"),
+            ),
+            month
+        )
+        assertEquals(listOf(CurrencyTotal("INR", 50_000)), totals.spent)
+        assertTrue(totals.income.isEmpty())
+        assertEquals(listOf(CurrencyTotal("INR", -50_000)), totals.net)
+        assertEquals(2, totals.rows.size)
+        assertEquals(null, PeriodSpending.spendMinor(row(9_000, "EXPENSE", excluded = true)))
+        assertFalse(PeriodSpending.countsAsIncome(row(8_000, "INCOME", excluded = true)))
+    }
+
+    @Test
+    fun convertedSpendTakesTheRefundOffInEachCurrency() {
+        val converter = CurrencyConverter.fromRates("JOD", listOf(Triple("USD", "JOD", 709_000L)))
+        val totals = PeriodSpending.totals(
+            listOf(
+                row(10_005, "EXPENSE", "JOD"),
+                row(2_000, "INCOME", "JOD", refund = true),
+                row(1_000, "EXPENSE", "USD"),
+                row(500, "EXPENSE", "EUR"), // no rate: its own line
+                row(200, "INCOME", "EUR", refund = true),
+            ),
+            month
+        )
+        val converted = converter.totalsOf(totals)
+        // 10.005 - 2.000 + 10.00 USD x 0.709 = 15.095 JOD
+        assertEquals(10_005L - 2_000L + 7_090L, converted.spent.amountMinor)
+        assertEquals(listOf(CurrencyTotal("EUR", 300)), converted.spent.unconverted)
+        assertEquals(-converted.spent.amountMinor, converted.net.amountMinor)
+        assertEquals(listOf(CurrencyTotal("EUR", -300)), converted.net.unconverted)
     }
 }

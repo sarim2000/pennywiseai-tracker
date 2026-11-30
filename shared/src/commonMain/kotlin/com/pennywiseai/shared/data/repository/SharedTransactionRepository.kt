@@ -21,7 +21,22 @@ interface SharedTransactionRepository {
     suspend fun insertAll(transactions: List<SharedTransaction>)
     suspend fun update(transaction: SharedTransaction, opensAccount: Boolean = false)
     // A deleted row's split parts go in the same write: a soft delete never fires the table's cascade.
+    // Deleting either leg of a transfer deletes both.
     suspend fun softDelete(id: Long, updatedAtEpochMillis: Long)
+
+    /**
+     * Saves both legs of a new transfer in one write ([com.pennywiseai.shared.domain.usecase.Transfers]).
+     * False, and nothing written, when their pair id was saved before (a retry).
+     * InvalidTransferException (and nothing written) unless both accounts exist, aren't cards and
+     * are in the transfer's currency.
+     */
+    suspend fun insertTransfer(from: SharedTransaction, to: SharedTransaction): Boolean
+
+    /** Rewrites both live legs of the pair [from] and [to] name, in one write. TransactionGoneException when it isn't whole. */
+    suspend fun updateTransfer(from: SharedTransaction, to: SharedTransaction)
+
+    /** The live legs of a transfer, the side money leaves first. */
+    suspend fun getTransferLegs(pairId: String): List<SharedTransaction>
 
     /**
      * Replaces the row's split parts with [splits] in one write; an empty list removes the split.

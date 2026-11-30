@@ -67,6 +67,8 @@ data class SharedBackupBudgetCategory(
  * [isRefund] and [excludedFromAnalytics] are how the row counts in the figures; a backup
  * written before they existed has neither. [splits] are its parts by category, in its currency
  * and adding up to its amount; empty when it isn't split, and in any backup made before splits.
+ * [transferPairId] links the two legs of a transfer between the user's accounts ([isTransferIn]
+ * on the side the money arrives); null on any other row, and in any backup made before transfers.
  */
 data class SharedBackupTransaction(
     val merchantName: String,
@@ -83,7 +85,9 @@ data class SharedBackupTransaction(
     val balanceAfterMinor: Long?,
     val isRefund: Boolean = false,
     val excludedFromAnalytics: Boolean = false,
-    val splits: List<SharedTransactionSplit> = emptyList()
+    val splits: List<SharedTransactionSplit> = emptyList(),
+    val transferPairId: String? = null,
+    val isTransferIn: Boolean = false
 )
 
 /** What a restore wrote, or why it wrote nothing. */
@@ -157,11 +161,14 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
         }
     },
     transactions = transactions.map {
+        val type = backupType(it.transactionType)
+        // Only a TRANSFER can be a leg.
+        val pairId = if (type == SharedTransactionType.TRANSFER) it.transferPairId else null
         SharedTransactionEntity(
             amountMinor = it.amountMinor,
             merchantName = it.merchantName,
             category = it.category,
-            transactionType = backupType(it.transactionType).name,
+            transactionType = type.name,
             occurredAtEpochMillis = it.occurredAtEpochMillis,
             note = it.note,
             currency = it.currency,
@@ -171,8 +178,10 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             accountLast4 = it.accountLast4,
             balanceAfterMinor = it.balanceAfterMinor,
             // Only INCOME can be a refund, whatever the file says.
-            isRefund = it.isRefund && SharedTransactionType.fromStorage(it.transactionType.uppercase()) == SharedTransactionType.INCOME,
-            excludedFromAnalytics = it.excludedFromAnalytics
+            isRefund = it.isRefund && type == SharedTransactionType.INCOME,
+            excludedFromAnalytics = it.excludedFromAnalytics,
+            transferPairId = pairId,
+            isTransferIn = it.isTransferIn && pairId != null
         )
     },
     // Trimmed as replaceSplits stores them, so a part still matches its budget line by name.
@@ -226,6 +235,8 @@ internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBacku
             balanceAfterMinor = it.balanceAfterMinor,
             isRefund = it.isRefund,
             excludedFromAnalytics = it.excludedFromAnalytics,
+            transferPairId = it.transferPairId,
+            isTransferIn = it.isTransferIn,
             splits = transactionSplits.getOrNull(index).orEmpty().map { part -> SharedTransactionSplit(part.category, part.amountMinor) }
         )
     }

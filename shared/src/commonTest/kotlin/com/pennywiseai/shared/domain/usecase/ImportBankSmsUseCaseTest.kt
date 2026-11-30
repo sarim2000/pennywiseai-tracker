@@ -372,6 +372,9 @@ internal class FakeTransactions : SharedTransactionRepository {
         val i = rows.indexOfFirst { it.id == id }
         if (i >= 0) rows[i] = rows[i].copy(isDeleted = true, splits = emptyList())
     }
+    override suspend fun insertTransfer(from: SharedTransaction, to: SharedTransaction): Boolean = throw UnsupportedOperationException()
+    override suspend fun updateTransfer(from: SharedTransaction, to: SharedTransaction) = throw UnsupportedOperationException()
+    override suspend fun getTransferLegs(pairId: String): List<SharedTransaction> = throw UnsupportedOperationException()
     override suspend fun replaceSplits(id: Long, splits: List<SharedTransactionSplit>) {
         val i = rows.indexOfFirst { it.id == id && !it.isDeleted }
         if (i >= 0) rows[i] = rows[i].copy(splits = splits)

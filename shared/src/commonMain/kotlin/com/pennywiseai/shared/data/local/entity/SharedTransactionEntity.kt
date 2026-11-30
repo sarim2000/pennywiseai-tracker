@@ -52,5 +52,15 @@ data class SharedTransactionEntity(
     val isRefund: Boolean = false,
     /** Kept in the history and the account's balance, left out of every spending and income figure. */
     @ColumnInfo(name = "excluded_from_analytics", defaultValue = "0")
-    val excludedFromAnalytics: Boolean = false
+    val excludedFromAnalytics: Boolean = false,
+    /**
+     * The two legs of a transfer between the user's own accounts share this id; each leg is a
+     * TRANSFER row on its own account and moves only that account. Null on every other row
+     * (a lone TRANSFER, as stored before v6, moves no balance).
+     */
+    @ColumnInfo(name = "transfer_pair_id")
+    val transferPairId: String? = null,
+    /** On a transfer leg, true for the side the money arrives on, false for the side it leaves. */
+    @ColumnInfo(name = "is_transfer_in", defaultValue = "0")
+    val isTransferIn: Boolean = false
 )

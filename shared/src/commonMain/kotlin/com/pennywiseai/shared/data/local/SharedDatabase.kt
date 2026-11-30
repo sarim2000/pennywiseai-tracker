@@ -54,7 +54,7 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
         SharedCategoryBudgetLimitEntity::class,
         SharedUnrecognizedSmsEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 @ConstructedBy(SharedDatabaseConstructor::class)
@@ -126,6 +126,18 @@ abstract class SharedDatabase : RoomDatabase() {
             override suspend fun migrate(connection: SQLiteConnection) {
                 connection.execSQL("ALTER TABLE shared_transactions ADD COLUMN is_refund INTEGER NOT NULL DEFAULT 0")
                 connection.execSQL("ALTER TABLE shared_transactions ADD COLUMN excluded_from_analytics INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /**
+         * A transfer between the user's own accounts can be saved as two linked legs, each moving
+         * its own account. Every row stored before is in no pair: a lone TRANSFER keeps moving no
+         * balance, as until now.
+         */
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE shared_transactions ADD COLUMN transfer_pair_id TEXT")
+                connection.execSQL("ALTER TABLE shared_transactions ADD COLUMN is_transfer_in INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

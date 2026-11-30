@@ -56,7 +56,8 @@ final class PeriodSpendingTests: XCTestCase {
         SharedRecentTransactionItem(
             transactionId: 0, merchantName: merchantPrefix + "Row", category: "Others", amountMinor: minor,
             currency: "JOD", transactionType: type, occurredAtEpochMillis: 0, note: nil, bankName: nil,
-            accountLast4: nil, isRefund: refund, excludedFromAnalytics: excluded, splits: splits
+            accountLast4: nil, isRefund: refund, excludedFromAnalytics: excluded, splits: splits,
+            transferPairId: nil, isTransferIn: false
         )
     }
 

@@ -49,6 +49,19 @@ class PeriodSpendingTest {
     }
 
     @Test
+    fun aTransferBetweenOwnAccountsIsNeitherSpendNorIncome() {
+        // Its two legs (one out of the source, one into the destination) and a lone legacy TRANSFER.
+        val out = row(10_000, "TRANSFER", currency = "JOD").copy(transferPairId = "pair-1")
+        val into = row(10_000, "TRANSFER", currency = "JOD").copy(transferPairId = "pair-1", isTransferIn = true)
+        val totals = PeriodSpending.totals(listOf(out, into, row(7_000, "TRANSFER", currency = "JOD"), row(2_500, "EXPENSE", currency = "JOD")), month)
+
+        assertEquals(listOf(CurrencyTotal("JOD", 2_500)), totals.spent)
+        assertEquals(emptyList(), totals.income)
+        assertEquals(listOf(CurrencyTotal("JOD", -2_500)), totals.net)
+        assertEquals(1, totals.spendRows.size)
+    }
+
+    @Test
     fun cardSpendIsItsOwnType() {
         assertTrue(PeriodSpending.isCardSpend("CREDIT"))
         assertFalse(PeriodSpending.isSpend("CREDIT"))

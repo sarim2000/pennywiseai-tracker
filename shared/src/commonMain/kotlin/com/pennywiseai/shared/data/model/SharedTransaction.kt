@@ -19,6 +19,10 @@ data class SharedTransaction(
     val updatedAtEpochMillis: Long = occurredAtEpochMillis,
     val isRefund: Boolean = false,
     val excludedFromAnalytics: Boolean = false,
+    /** Shared by the two legs of a transfer between the user's accounts; null on any other row. */
+    val transferPairId: String? = null,
+    /** On a transfer leg: the side the money arrives on. */
+    val isTransferIn: Boolean = false,
     /** The categories the amount is split across, in order; empty when it isn't split. Read only: written by replaceSplits. */
     val splits: List<SharedTransactionSplit> = emptyList()
 )

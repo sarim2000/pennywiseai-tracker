@@ -48,6 +48,16 @@ class RoomSharedTransactionRepository(
         ledger.softDelete(id, updatedAtEpochMillis)
     }
 
+    override suspend fun insertTransfer(from: SharedTransaction, to: SharedTransaction): Boolean =
+        ledger.insertTransfer(from.toEntity(), to.toEntity(), currentTimeMillis())
+
+    override suspend fun updateTransfer(from: SharedTransaction, to: SharedTransaction) {
+        ledger.updateTransfer(from.toEntity(), to.toEntity(), currentTimeMillis())
+    }
+
+    override suspend fun getTransferLegs(pairId: String): List<SharedTransaction> =
+        dao.getLiveTransferLegs(pairId).map { it.toDomain() }
+
     override suspend fun replaceSplits(id: Long, splits: List<SharedTransactionSplit>) {
         ledger.replaceSplits(id, splits, currentTimeMillis())
     }

@@ -52,7 +52,8 @@ data class ConvertedPeriodTotals(
  * - A row excluded from analytics counts nowhere: it stays in the history and in its
  *   account's balance only.
  * - TRANSFER moves money between the user's own accounts and INVESTMENT is its own
- *   thing: neither is spend nor income.
+ *   thing: neither is spend nor income. A transfer saved as two legs (one per account,
+ *   sharing a pair id) is still no spend and no income, so it counts once: as nothing.
  */
 object PeriodSpending {
 
@@ -130,5 +131,7 @@ internal fun SharedTransaction.toItem(): SharedRecentTransactionItem =
         accountLast4 = accountLast4,
         isRefund = isRefund,
         excludedFromAnalytics = excludedFromAnalytics,
-        splits = splits
+        splits = splits,
+        transferPairId = transferPairId,
+        isTransferIn = isTransferIn
     )

@@ -33,6 +33,9 @@ import com.pennywiseai.shared.domain.usecase.ImportBankSmsUseCase
 import com.pennywiseai.shared.domain.usecase.ImportStatementUseCase
 import com.pennywiseai.shared.domain.usecase.ManualTransactionInput
 import com.pennywiseai.shared.domain.usecase.TransactionMutationResult
+import com.pennywiseai.shared.domain.usecase.TransferAccount
+import com.pennywiseai.shared.domain.usecase.TransferInput
+import com.pennywiseai.shared.domain.usecase.TransferUseCase
 import com.pennywiseai.shared.domain.usecase.UpdateManualTransactionUseCase
 import com.pennywiseai.shared.domain.usecase.readUnrecognizedSms
 import kotlinx.coroutines.flow.first
@@ -146,7 +149,23 @@ data class SharedRecentTransactionItem(
      * Category figures count these parts ([com.pennywiseai.shared.domain.money.PeriodSpending.categoryRows]);
      * totals count the row once.
      */
-    val splits: List<SharedTransactionSplit> = emptyList()
+    val splits: List<SharedTransactionSplit> = emptyList(),
+    /** Shared by the two legs of a transfer between the user's accounts; null on any other row. */
+    val transferPairId: String? = null,
+    /** On a transfer leg: the side the money arrives on. */
+    val isTransferIn: Boolean = false
+)
+
+/** A transfer between the user's own accounts, as its two legs record it. */
+data class SharedTransferItem(
+    val amountMinor: Long,
+    val currency: String,
+    val occurredAtEpochMillis: Long,
+    val note: String?,
+    val fromBankName: String,
+    val fromAccountLast4: String,
+    val toBankName: String,
+    val toAccountLast4: String
 )
 
 /**
@@ -176,6 +195,7 @@ class PennyWiseSharedFacade {
     private val graph by lazy { SharedDataGraph.getInstance() }
     private val createUseCase by lazy { CreateManualTransactionUseCase(graph.transactionRepository) }
     private val updateUseCase by lazy { UpdateManualTransactionUseCase(graph.transactionRepository) }
+    private val transferUseCase by lazy { TransferUseCase(graph.transactionRepository) }
     private val importStatementUseCase by lazy {
         ImportStatementUseCase(graph.transactionRepository, graph.accountRepository, graph.ruleRepository)
     }
@@ -526,6 +546,88 @@ class PennyWiseSharedFacade {
         }
     }
 
+    /** The transfer [transactionId] is one leg of; null for any other row, or when its pair isn't whole. */
+    fun getTransfer(transactionId: Long): SharedTransferItem? {
+        return try {
+            runBlocking {
+                val pairId = graph.transactionRepository.getById(transactionId)?.takeUnless { it.isDeleted }?.transferPairId
+                    ?: return@runBlocking null
+                val legs = graph.transactionRepository.getTransferLegs(pairId)
+                val from = legs.singleOrNull { !it.isTransferIn } ?: return@runBlocking null
+                val to = legs.singleOrNull { it.isTransferIn } ?: return@runBlocking null
+                SharedTransferItem(
+                    amountMinor = from.amountMinor,
+                    currency = from.currency,
+                    occurredAtEpochMillis = from.occurredAtEpochMillis,
+                    note = from.note,
+                    fromBankName = from.bankName.orEmpty(),
+                    fromAccountLast4 = from.accountLast4.orEmpty(),
+                    toBankName = to.bankName.orEmpty(),
+                    toAccountLast4 = to.accountLast4.orEmpty()
+                )
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * Moves [amountMinor] from one of the user's accounts to another: two linked rows, each moving
+     * only its own account, saved together or not at all. Both accounts must be in [currency].
+     * [pairId] is made once per form, so a repeated save adds nothing. Null when saved, else why not.
+     */
+    fun addTransfer(
+        pairId: String,
+        amountMinor: Long,
+        currency: String,
+        occurredAtEpochMillis: Long,
+        note: String?,
+        fromBankName: String,
+        fromAccountLast4: String,
+        toBankName: String,
+        toAccountLast4: String
+    ): String? = transferResult {
+        transferUseCase.add(
+            pairId,
+            TransferInput(
+                amountMinor, currency, occurredAtEpochMillis, note,
+                TransferAccount(fromBankName, fromAccountLast4), TransferAccount(toBankName, toAccountLast4)
+            )
+        )
+    }
+
+    /** Rewrites both rows of the transfer [transactionId] is one side of. Null when saved, else why not. */
+    fun updateTransfer(
+        transactionId: Long,
+        amountMinor: Long,
+        currency: String,
+        occurredAtEpochMillis: Long,
+        note: String?,
+        fromBankName: String,
+        fromAccountLast4: String,
+        toBankName: String,
+        toAccountLast4: String
+    ): String? = transferResult {
+        transferUseCase.update(
+            transactionId,
+            TransferInput(
+                amountMinor, currency, occurredAtEpochMillis, note,
+                TransferAccount(fromBankName, fromAccountLast4), TransferAccount(toBankName, toAccountLast4)
+            )
+        )
+    }
+
+    private fun transferResult(write: suspend () -> TransactionMutationResult): String? = try {
+        when (val result = runBlocking { write() }) {
+            is TransactionMutationResult.Success -> null
+            is TransactionMutationResult.ValidationError -> result.message
+            is TransactionMutationResult.NotFound -> result.message
+        }
+    } catch (t: Throwable) {
+        "Couldn't save the transfer: ${t.message ?: "Unknown error"}"
+    }
+
+    /** Deleting either side of a transfer deletes both. */
     fun deleteTransaction(transactionId: Long): Boolean {
         return try {
             runBlocking {

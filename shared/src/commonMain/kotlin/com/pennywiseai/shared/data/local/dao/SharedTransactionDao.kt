@@ -24,6 +24,10 @@ interface SharedTransactionDao {
     @Query("SELECT * FROM shared_transactions WHERE id = :id LIMIT 1")
     suspend fun getWithSplitsById(id: Long): SharedTransactionWithSplits?
 
+    /** A transfer's live legs, the side money leaves first. */
+    @Query("SELECT * FROM shared_transactions WHERE transfer_pair_id = :pairId AND is_deleted = 0 ORDER BY is_transfer_in, id")
+    suspend fun getLiveTransferLegs(pairId: String): List<SharedTransactionEntity>
+
     @Query("SELECT * FROM shared_transactions WHERE transaction_hash = :hash LIMIT 1")
     suspend fun getByHash(hash: String): SharedTransactionEntity?
 

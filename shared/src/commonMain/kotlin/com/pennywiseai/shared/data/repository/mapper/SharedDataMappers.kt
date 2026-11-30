@@ -27,7 +27,9 @@ internal fun SharedTransactionEntity.toDomain(): SharedTransaction =
         createdAtEpochMillis = createdAtEpochMillis,
         updatedAtEpochMillis = updatedAtEpochMillis,
         isRefund = isRefund,
-        excludedFromAnalytics = excludedFromAnalytics
+        excludedFromAnalytics = excludedFromAnalytics,
+        transferPairId = transferPairId,
+        isTransferIn = isTransferIn
     )
 
 /** A deleted row has no parts: its figures are gone with it. */
@@ -55,7 +57,9 @@ internal fun SharedTransaction.toEntity(): SharedTransactionEntity =
         createdAtEpochMillis = createdAtEpochMillis,
         updatedAtEpochMillis = updatedAtEpochMillis,
         isRefund = isRefund,
-        excludedFromAnalytics = excludedFromAnalytics
+        excludedFromAnalytics = excludedFromAnalytics,
+        transferPairId = transferPairId,
+        isTransferIn = isTransferIn
     )
 
 internal fun SharedCategoryEntity.toDomain(): SharedCategory =

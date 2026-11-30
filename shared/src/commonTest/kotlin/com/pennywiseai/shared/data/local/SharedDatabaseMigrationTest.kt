@@ -112,6 +112,26 @@ class SharedDatabaseMigrationTest {
         assertEquals(listOf(0L, 0L, 0L), column("shared_transactions", "is_refund"))
     }
 
+    @Test
+    fun transfersStoredBeforeV6StayLoneRows() = runTest {
+        // shared_transactions as v5 left it: v2's table plus the two counting columns.
+        connection.execSQL(V2_TABLES.single { it.startsWith("CREATE TABLE IF NOT EXISTS `shared_transactions`") })
+        SharedDatabase.MIGRATION_4_5.migrate(connection)
+        connection.execSQL(
+            "INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type, " +
+                "occurred_at_epoch_millis, currency, created_at_epoch_millis, updated_at_epoch_millis) VALUES " +
+                "(1, 10000, 'Own Account', 'Others', 'TRANSFER', 0, 'JOD', 0, 0), " +
+                "(2, 2500, 'Test Cafe', 'Food', 'EXPENSE', 0, 'JOD', 0, 0)"
+        )
+
+        SharedDatabase.MIGRATION_5_6.migrate(connection)
+
+        assertEquals(listOf(10000L, 2500L), column("shared_transactions", "amount_minor"))
+        // No backfill: an old TRANSFER is in no pair, so it still moves no balance.
+        assertEquals(listOf(null, null), column("shared_transactions", "transfer_pair_id"))
+        assertEquals(listOf(0L, 0L), column("shared_transactions", "is_transfer_in"))
+    }
+
     private fun column(table: String, column: String): List<Long?> {
         val statement = connection.prepare("SELECT $column FROM $table ORDER BY id")
         try {

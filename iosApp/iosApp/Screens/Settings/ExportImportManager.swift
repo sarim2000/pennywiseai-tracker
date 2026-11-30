@@ -337,7 +337,7 @@ struct BackupPayload: Codable {
                 bankName: tx.bankName, accountLast4: tx.accountLast4,
                 transactionHash: tx.transactionHash, reference: tx.reference, balanceAfterMinor: balanceAfter,
                 isRefund: tx.isRefund ?? false, excludedFromAnalytics: tx.excludedFromAnalytics ?? false,
-                splits: splits
+                splits: splits, transferPairId: nil, isTransferIn: false
             ))
         }
 

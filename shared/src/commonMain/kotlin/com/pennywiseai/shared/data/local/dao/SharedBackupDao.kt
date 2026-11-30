@@ -48,6 +48,16 @@ abstract class SharedBackupDao {
             val parts = tables.transactionSplits.getOrNull(i).orEmpty().map { SharedTransactionSplit(it.category, it.amountMinor) }
             TransactionSplits.problem(row.amountMinor, parts)?.let { throw InvalidSplitException(it) }
         }
+        // So is half a transfer, or two legs that don't move the same money one way.
+        tables.transactions.filter { it.transferPairId != null }.groupBy { it.transferPairId }.values.forEach { legs ->
+            val from = legs.singleOrNull { !it.isTransferIn }
+            val to = legs.singleOrNull { it.isTransferIn }
+            if (legs.size != 2 || from == null || to == null || from.amountMinor != to.amountMinor ||
+                !from.currency.equals(to.currency, ignoreCase = true)
+            ) {
+                throw InvalidTransferException("A transfer in this backup is missing a side")
+            }
+        }
         // Every part hangs off a transaction this replaces (or off a deleted marker, which has none
         // to count). Removed here, not left to the cascade.
         deleteSplits()

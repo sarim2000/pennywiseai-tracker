@@ -61,6 +61,13 @@ class CurrencyConverter(val baseCurrency: String, private val ratesToBase: Map<S
             nonZero(MoneyTotals.netTotals(income.unconverted, expense.unconverted))
         )
 
+    /** [period]'s sides each converted on their own, and net taken from the two (one rounding each). */
+    fun totalsOf(period: PeriodTotals): ConvertedPeriodTotals {
+        val spent = totalOf(period.spendRows)
+        val income = totalOf(period.incomeRows)
+        return ConvertedPeriodTotals(spent, income, net(income, spent))
+    }
+
     private fun nonZero(totals: List<CurrencyTotal>) = totals.filter { it.amountMinor != 0L }
 
     companion object {

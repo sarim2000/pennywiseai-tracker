@@ -106,7 +106,9 @@ fun HomeScreen(
     /** Opens the rows behind one of Home's figures, in the window, profile and currency it counts. */
     onOpenFigureRows: (HomeFigureRows) -> Unit = {},
     /** Opens the Ask tab; null while that tab is hidden. Home has no Ask entry of its own (the tab is it). */
-    onFabPositioned: (Rect) -> Unit = {}
+    onFabPositioned: (Rect) -> Unit = {},
+    /** Whether a sheet or dialog is open over Home: an app update's sheet and restart wait for it. */
+    onOverlayChange: (Boolean) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val safeToSpend by viewModel.safeToSpend.collectAsStateWithLifecycle()
@@ -950,6 +952,14 @@ fun HomeScreen(
                 }
             }
         )
+    }
+
+    // Restart would drop what's in these (a licence key being typed, a guess, a scan).
+    val overlayOpen = showUpgradeSheet || showMenuSheet || showEditWidgetsSheet || showFullResyncDialog ||
+        showSafeToSpendSheet || guessSheet != null || stopTripId != null || uiState.isScanning
+    DisposableEffect(overlayOpen) {
+        onOverlayChange(overlayOpen)
+        onDispose { onOverlayChange(false) }
     }
 
     // Edit home screen sheet (#770). Every change persists immediately — no Save.

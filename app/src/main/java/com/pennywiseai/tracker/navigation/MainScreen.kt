@@ -387,9 +387,10 @@ fun MainScreen(
     val quickAddViewModel: QuickAddViewModel = hiltViewModel()
     val openQuickAdd = { quickAdd = true }
 
-    // Home's own first screen with nothing over it: no other tab, editor or sheet that a
-    // restart for an app update would lose.
-    val homeOnTop = currentTab == BottomNavItem.Home && stack.size == 1 && !quickAdd
+    // Home's own first screen with nothing over it: no other tab, editor, sheet or dialog
+    // that a restart for an app update would lose.
+    var homeOverlay by remember { mutableStateOf(false) }
+    val homeOnTop = currentTab == BottomNavItem.Home && stack.size == 1 && !quickAdd && !homeOverlay
     DisposableEffect(homeOnTop) {
         onHomeOnTopChange(homeOnTop)
         onDispose { onHomeOnTopChange(false) }
@@ -420,6 +421,7 @@ fun MainScreen(
             }
             HomeScreen(
                 viewModel = homeViewModel,
+                onOverlayChange = { homeOverlay = it },
                 onAccountClick = { bankName, accountLast4 ->
                     openRoot(AccountDetail(bankName = bankName, accountLast4 = accountLast4))
                 },

@@ -235,6 +235,10 @@ struct AddEditTransactionView: View {
                 Text(errorMessage)
             }
         }
+        // Turning "Between my accounts" back on: the amount is read in the From account's currency.
+        .onChange(of: isTransferForm) { isTransfer in
+            if isTransfer, let from = transfer.from { selectedCurrency = from.currency }
+        }
         .onAppear {
             loadCategories()
             accounts = facade.getAllAccounts()
@@ -411,6 +415,11 @@ struct AddEditTransactionView: View {
         let epochMillis = Int64((selectedDate.timeIntervalSince1970 * 1000.0).rounded())
 
         if isTransferForm, let from = transfer.from, let to = transfer.to {
+            // Its minor units are the From account's, whatever the picker last showed.
+            guard selectedCurrency == from.currency else {
+                selectedCurrency = from.currency
+                return
+            }
             let note = noteText.isEmpty ? nil : noteText
             if let editId = editingTransactionId {
                 errorMessage = facade.updateTransfer(

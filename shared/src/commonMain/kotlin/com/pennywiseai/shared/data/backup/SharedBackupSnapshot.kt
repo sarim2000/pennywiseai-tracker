@@ -13,6 +13,7 @@ import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
 import com.pennywiseai.shared.data.local.entity.SharedTripEntity
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.model.SharedTransactionType
+import com.pennywiseai.shared.domain.reimbursements.Reimbursements
 import com.pennywiseai.shared.domain.tags.Tags
 
 /**
@@ -140,6 +141,8 @@ data class SharedBackupBudgetCategory(
  * on the side the money arrives); null on any other row, and in any backup made before transfers.
  * [tags] are the names of the tags it carries; empty in any backup made before tags.
  * [tripUid] is the trip it is in; null when it is in none, and in any backup made before trips.
+ * [reimbursementStatus] is PENDING or REIMBURSED on money out someone pays back; null when it
+ * isn't one, and in any backup made before reimbursements.
  */
 data class SharedBackupTransaction(
     val merchantName: String,
@@ -160,7 +163,8 @@ data class SharedBackupTransaction(
     val transferPairId: String? = null,
     val isTransferIn: Boolean = false,
     val tags: List<String> = emptyList(),
-    val tripUid: String? = null
+    val tripUid: String? = null,
+    val reimbursementStatus: String? = null
 )
 
 /** What a restore wrote, or why it wrote nothing. */
@@ -267,7 +271,10 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             isRefund = it.isRefund && type == SharedTransactionType.INCOME,
             excludedFromAnalytics = it.excludedFromAnalytics,
             transferPairId = pairId,
-            isTransferIn = it.isTransferIn && pairId != null
+            isTransferIn = it.isTransferIn && pairId != null,
+            // Only money out can be paid back, whatever the file says; a status this build
+            // doesn't know is dropped rather than stored.
+            reimbursementStatus = Reimbursements.parse(it.reimbursementStatus)?.takeIf { Reimbursements.canCarry(type.name) }
         )
     },
     // Trimmed as replaceSplits stores them, so a part still matches its budget line by name.
@@ -385,7 +392,8 @@ internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBacku
             isTransferIn = it.isTransferIn,
             splits = transactionSplits.getOrNull(index).orEmpty().map { part -> SharedTransactionSplit(part.category, part.amountMinor) },
             tags = transactionTags.getOrNull(index).orEmpty(),
-            tripUid = transactionTrips.getOrNull(index)
+            tripUid = transactionTrips.getOrNull(index),
+            reimbursementStatus = it.reimbursementStatus
         )
     },
     goals = goals?.map { (goal, contributions) ->

@@ -261,7 +261,8 @@ struct BackupPayload: Codable {
     /// v7: loans and their payments. An older build would drop them.
     /// v8: a transaction's tags. An older build would drop them.
     /// v9: trips, and which trip each transaction is in. An older build would drop them.
-    static let currentVersion = 9
+    /// v10: whether an expense is waiting to be paid back, or was. An older build would drop it.
+    static let currentVersion = 10
 
     let version: Int
     let exportDate: String
@@ -382,7 +383,9 @@ struct BackupPayload: Codable {
                 // Normalized on restore, each tag once per row.
                 tags: tx.tags ?? [],
                 // Whether the file has that trip is checked on restore, which refuses the file if not.
-                tripUid: tx.tripUid
+                tripUid: tx.tripUid,
+                // Kept only on money out, and only when it is a status this build knows.
+                reimbursementStatus: tx.reimbursementStatus
             ))
         }
 
@@ -485,6 +488,9 @@ struct TransactionBackup: Codable {
     let tags: [String]?
     /// The uid of the trip the row is in (v9). Absent when it is in none, and in older files.
     let tripUid: String?
+    /// "PENDING" or "REIMBURSED" on an expense someone pays back (v10). Absent when it isn't one,
+    /// and in older files.
+    let reimbursementStatus: String?
 
     init(_ item: SharedBackupTransaction) {
         merchantName = item.merchantName
@@ -506,6 +512,7 @@ struct TransactionBackup: Codable {
         isTransferIn = item.transferPairId == nil ? nil : item.isTransferIn
         tags = item.tags.isEmpty ? nil : item.tags
         tripUid = item.tripUid
+        reimbursementStatus = item.reimbursementStatus
     }
 }
 

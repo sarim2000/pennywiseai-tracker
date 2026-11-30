@@ -3,6 +3,8 @@ package com.pennywiseai.shared.data.local
 import androidx.room3.Room
 import androidx.room3.useReaderConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.pennywiseai.shared.data.backup.toSnapshot
+import com.pennywiseai.shared.data.backup.toTables
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedTripEntity
 import com.pennywiseai.shared.data.model.SharedTransactionType
@@ -153,6 +155,48 @@ class ReimbursementStoreTest {
         assertNull(status(lone))
         assertNull(status(outside))
         assertEquals(balanceBefore, balance())
+    }
+
+    @Test
+    fun statusesRoundTripThroughABackupAndAFileCantMarkIncome() = runTest {
+        openAccount("0001", 100_000)
+        val hotel = add(10_005, merchant = "Test Hotel")
+        val taxi = add(2_500, merchant = "Test Taxi")
+        add(5_000, SharedTransactionType.INCOME, merchant = "Test Salary")
+        dao.setReimbursement(hotel, Reimbursements.PENDING, 2L)
+        dao.setReimbursement(taxi, Reimbursements.REIMBURSED, 2L)
+        val exported = db.backupDao().read().toSnapshot()
+
+        val edited = exported.copy(
+            transactions = exported.transactions.map {
+                when (it.merchantName) {
+                    "Test Salary" -> it.copy(reimbursementStatus = Reimbursements.PENDING)
+                    else -> it
+                }
+            }
+        )
+        db.backupDao().replace(edited.toTables(nowEpochMillis = 5L))
+        db.backupDao().replace(edited.toTables(nowEpochMillis = 6L))
+
+        val byMerchant = db.backupDao().read().toSnapshot().transactions.associate { it.merchantName to it.reimbursementStatus }
+        assertEquals(
+            mapOf("Test Hotel" to Reimbursements.PENDING, "Test Taxi" to Reimbursements.REIMBURSED, "Test Salary" to null),
+            byMerchant
+        )
+    }
+
+    @Test
+    fun aBackupMadeBeforeReimbursementsRestoresRowsAsNotReimbursable() = runTest {
+        openAccount("0001", 100_000)
+        val hotel = add(10_005)
+        dao.setReimbursement(hotel, Reimbursements.PENDING, 2L)
+        val old = db.backupDao().read().toSnapshot().let { snapshot ->
+            snapshot.copy(transactions = snapshot.transactions.map { it.copy(reimbursementStatus = null) })
+        }
+
+        db.backupDao().replace(old.toTables(nowEpochMillis = 5L))
+
+        assertEquals(listOf<String?>(null), rows().map { it.reimbursementStatus })
     }
 
     @Test

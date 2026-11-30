@@ -128,6 +128,34 @@ class NetWorthTest {
     }
 
     @Test
+    fun anAccountThatIsARegisteredCreditCard_isListedNotCounted() {
+        // A card-spend SMS stored the card's available limit on an account not marked credit.
+        val sections = NetWorth.sections(
+            accounts = listOf(
+                account("Bank B", "2222", 900_00, "USD"),
+                account("Bank A", "1111", 100_00, "USD"),
+            ),
+            cards = listOf(card(1, "Bank B", "2222", 900_00, "USD")),
+            loans = emptyList(),
+        )
+        val usd = sections.single()
+        assertEquals(100_00L, usd.totalMinor)
+        assertEquals(listOf("1111"), usd.accounts.map { it.accountLast4 })
+        assertEquals(listOf(NetWorthCard("Bank B", "2222", 900_00, "USD")), usd.cards)
+    }
+
+    @Test
+    fun aDebitCardRow_doesNotTurnItsAccountIntoACard() {
+        val sections = NetWorth.sections(
+            accounts = listOf(account("Bank D", "4444", 300_00, "USD")),
+            cards = listOf(card(1, "Bank D", "4444", 300_00, "USD", type = "DEBIT")),
+            loans = emptyList(),
+        )
+        assertEquals(300_00L, sections.single().totalMinor)
+        assertTrue(sections.single().cards.isEmpty())
+    }
+
+    @Test
     fun debitInactiveAndUnknownBalanceCards_areLeftOut() {
         val sections = NetWorth.sections(
             accounts = emptyList(),

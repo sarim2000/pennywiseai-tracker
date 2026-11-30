@@ -34,19 +34,23 @@ object NetWorth {
 
     /**
      * Sections in first-seen order (accounts, then loans, then cards). Accounts that aren't
-     * credit cards count; unsettled loans count by what's left. Credit cards are listed once:
-     * a card row that is the same card as a credit-card account (same bank and last 4) is
-     * dropped, as are debit cards (their money is the linked account), inactive cards and
-     * cards with no balance.
+     * credit cards count; unsettled loans count by what's left. An account with the same bank
+     * and last 4 as a credit card row is that card (a card SMS can create it before it's marked
+     * credit), so it's listed, not counted. Credit cards are listed once: a card row that is
+     * the same card as a credit-card account is dropped, as are debit cards (their money is the
+     * linked account), inactive cards and cards with no balance.
      */
     fun sections(
         accounts: List<SharedAccountItem>,
         cards: List<SharedCardItem>,
         loans: List<SharedLoanItem>,
     ): List<NetWorthSection> {
-        val counted = accounts.filterNot { it.isCreditCard }
+        val creditCardRows = cards.filter { it.cardType.equals("CREDIT", ignoreCase = true) }
+        val (creditAccounts, counted) = accounts.partition { account ->
+            account.isCreditCard ||
+                creditCardRows.any { it.bankName == account.bankName && it.cardLast4 == account.accountLast4 }
+        }
         val openLoans = loans.filter { !it.isSettled && it.remainingMinor > 0 }
-        val creditAccounts = accounts.filter { it.isCreditCard }
         val cardLines = creditAccounts.map { NetWorthCard(it.bankName, it.accountLast4, it.balanceMinor, it.currency) } +
             cards.mapNotNull { card ->
                 val balance = card.lastBalanceMinor ?: return@mapNotNull null

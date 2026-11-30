@@ -405,6 +405,16 @@ struct SettingsScreen: View {
                 Text(result)
             }
         }
+        .alert("Can't Import Backup", isPresented: Binding(
+            get: { exportImportManager.importRefusal != nil },
+            set: { if !$0 { exportImportManager.importRefusal = nil } }
+        )) {
+            Button("OK") { exportImportManager.importRefusal = nil }
+        } message: {
+            if let refusal = exportImportManager.importRefusal {
+                Text(refusal)
+            }
+        }
         .overlay {
             if let message = exportImportManager.statusMessage {
                 VStack {

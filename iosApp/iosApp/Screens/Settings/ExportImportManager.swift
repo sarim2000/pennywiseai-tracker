@@ -8,6 +8,8 @@ final class ExportImportManager: ObservableObject {
     @Published var isExporting = false
     @Published var isImporting = false
     @Published var statusMessage: String?
+    /// Why the picked file was not imported. Shown as an alert; nothing was written.
+    @Published var importRefusal: String?
 
     // MARK: - Export
 
@@ -21,7 +23,7 @@ final class ExportImportManager: ObservableObject {
         let accounts = facade.getAllAccounts()
 
         let backup = BackupPayload(
-            version: 2,
+            version: BackupPayload.currentVersion,
             exportDate: ISO8601DateFormatter().string(from: Date()),
             transactions: transactions.map { TransactionBackup(from: $0) },
             categories: categories.map { CategoryBackup(from: $0) },
@@ -51,6 +53,7 @@ final class ExportImportManager: ObservableObject {
     func importBackup(from url: URL) {
         isImporting = true
         statusMessage = nil
+        importRefusal = nil
 
         let accessing = url.startAccessingSecurityScopedResource()
         defer {
@@ -59,12 +62,14 @@ final class ExportImportManager: ObservableObject {
 
         do {
             let data = try Data(contentsOf: url)
-            let decoder = JSONDecoder()
-            let backup = try decoder.decode(BackupPayload.self, from: data)
-
-            guard backup.version == 1 || backup.version == 2 else {
+            // Decide what the file is before writing anything: a refusal leaves the data untouched.
+            let backup: BackupPayload
+            switch BackupReader.read(data) {
+            case .success(let payload):
+                backup = payload
+            case .failure(let refusal):
                 isImporting = false
-                statusMessage = "Unsupported backup version \(backup.version)"
+                importRefusal = refusal.message
                 return
             }
             let minor = { (amount: Int64, currency: String) in
@@ -187,7 +192,70 @@ final class ExportImportManager: ObservableObject {
 
 // MARK: - Backup Data Models
 
+/// Sorts a picked file into an iOS backup this build can restore, or a reason to refuse it,
+/// before anything is decoded into the database. Android backups (plain JSON with a `_format`
+/// header, or `PWENC`-encrypted) and backups from a newer iOS build all decode as a generic
+/// error, or worse, as a partial import that silently drops sections this build doesn't know.
+enum BackupReader {
+    enum Refusal: Error, Equatable {
+        case encryptedAndroid
+        case android
+        case newerVersion(Int)
+        case unreadable
+
+        var message: String {
+            switch self {
+            case .encryptedAndroid:
+                return "This is an encrypted backup from PennyWise for Android. "
+                    + "Encrypted backups can't be imported on iPhone yet. Nothing was imported."
+            case .android:
+                return "This backup is from PennyWise for Android. "
+                    + "Importing Android backups on iPhone isn't supported yet. Nothing was imported."
+            case .newerVersion:
+                return "This backup was made by a newer version of PennyWise. "
+                    + "Update the app, then import it again. Nothing was imported."
+            case .unreadable:
+                return "This file isn't a PennyWise backup, or it's damaged. Nothing was imported."
+            }
+        }
+    }
+
+    /// First bytes of an Android encrypted backup (`BackupCrypto.MAGIC`).
+    private static let encryptedMagic = Data("PWENC".utf8)
+    /// Android's `_format` is "PennyWise Backup v1.x"; iOS backups never carry the key.
+    private static let androidFormatPrefix = "PennyWise Backup"
+
+    /// Only the keys that say which format the file is, so the check reads nothing else.
+    private struct Header: Decodable {
+        let format: String?
+        let version: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case format = "_format"
+            case version
+        }
+    }
+
+    static func read(_ data: Data) -> Result<BackupPayload, Refusal> {
+        if data.starts(with: encryptedMagic) { return .failure(.encryptedAndroid) }
+        let decoder = JSONDecoder()
+        guard let header = try? decoder.decode(Header.self, from: data) else { return .failure(.unreadable) }
+        if let format = header.format {
+            return .failure(format.hasPrefix(androidFormatPrefix) ? .android : .unreadable)
+        }
+        guard let version = header.version, version >= 1 else { return .failure(.unreadable) }
+        // A newer build may have added sections this one would silently skip.
+        guard version <= BackupPayload.currentVersion else { return .failure(.newerVersion(version)) }
+        guard let payload = try? decoder.decode(BackupPayload.self, from: data) else { return .failure(.unreadable) }
+        return .success(payload)
+    }
+}
+
 struct BackupPayload: Codable {
+    /// The newest format this build writes and reads. Bump it with every new section, and
+    /// teach `BackupReader` that version in the same change.
+    static let currentVersion = 2
+
     let version: Int
     let exportDate: String
     let transactions: [TransactionBackup]

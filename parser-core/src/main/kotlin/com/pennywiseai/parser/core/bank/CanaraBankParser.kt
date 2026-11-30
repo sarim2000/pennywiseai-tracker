@@ -10,13 +10,13 @@ class CanaraBankParser : BaseIndianBankParser() {
 
     private companion object {
         val COMPACT_DEBIT_PATTERN = Regex(
-            """\bDr\.?\s*(?:INR|Rs\.?|₹)\s*([\d,]+(?:\.\d{2})?)\b""",
+            """\bDr\.?\s*(?:INR|Rs\.?|₹)\s*([\d,]+(?:\.\d{1,2})?)(?!\d)(?!\.\d)""",
             RegexOption.IGNORE_CASE
         )
 
         // Compact credit form: "A/c XX1234 Cr INR 1,00,000.00 on 30/11/26 from ACME CORP; IMPS: 123456789012; Bal INR ..."
         val COMPACT_CREDIT_PATTERN = Regex(
-            """\bCr\.?\s*(?:INR|Rs\.?|₹)\s*([\d,]+(?:\.\d{2})?)\b""",
+            """\bCr\.?\s*(?:INR|Rs\.?|₹)\s*([\d,]+(?:\.\d{1,2})?)(?!\d)(?!\.\d)""",
             RegexOption.IGNORE_CASE
         )
     }
@@ -189,6 +189,11 @@ class CanaraBankParser : BaseIndianBankParser() {
         // The compact debit form ("Dr. INR 500") carries no standard keyword, so
         // the base class drops it. Accept it here — but not when it appears
         // inside an OTP / promotional body that merely quotes a "Dr. INR" figure.
+        // Same OTP / reminder / promo guard the base class applies.
+        if (isNonTransactionMessage(message)) {
+            return false
+        }
+
         if (COMPACT_DEBIT_PATTERN.containsMatchIn(message) || COMPACT_CREDIT_PATTERN.containsMatchIn(message)) {
             val looksNonTransactional = lowerMessage.contains("otp") ||
                 lowerMessage.contains("one time password") ||

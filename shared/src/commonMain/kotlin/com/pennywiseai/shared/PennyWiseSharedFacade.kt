@@ -142,8 +142,8 @@ class PennyWiseSharedFacade {
     }
 
     private val graph by lazy { SharedDataGraph.getInstance() }
-    private val createUseCase by lazy { CreateManualTransactionUseCase(graph.transactionRepository, graph.accountRepository) }
-    private val updateUseCase by lazy { UpdateManualTransactionUseCase(graph.transactionRepository, graph.accountRepository) }
+    private val createUseCase by lazy { CreateManualTransactionUseCase(graph.transactionRepository) }
+    private val updateUseCase by lazy { UpdateManualTransactionUseCase(graph.transactionRepository) }
     private val importStatementUseCase by lazy {
         ImportStatementUseCase(graph.transactionRepository, graph.accountRepository, graph.ruleRepository)
     }
@@ -584,6 +584,10 @@ class PennyWiseSharedFacade {
         }
     }
 
+    /**
+     * Add or edit an account; [balanceMinor] is what it holds now. An account opened here (not a
+     * credit card, no SMS balance) then follows the transactions added to it.
+     */
     fun createAccount(
         bankName: String,
         accountLast4: String,
@@ -594,7 +598,7 @@ class PennyWiseSharedFacade {
         return try {
             runBlocking {
                 val now = currentTimeMillis()
-                graph.accountRepository.insertBalance(
+                graph.database.ledgerDao().saveAccount(
                     com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity(
                         bankName = bankName.trim(),
                         accountLast4 = accountLast4.trim(),

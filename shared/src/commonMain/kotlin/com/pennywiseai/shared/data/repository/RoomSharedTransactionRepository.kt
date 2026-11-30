@@ -1,14 +1,17 @@
 package com.pennywiseai.shared.data.repository
 
+import com.pennywiseai.shared.data.local.dao.SharedLedgerDao
 import com.pennywiseai.shared.data.local.dao.SharedTransactionDao
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.repository.mapper.toDomain
 import com.pennywiseai.shared.data.repository.mapper.toEntity
+import com.pennywiseai.shared.data.util.currentTimeMillis
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 class RoomSharedTransactionRepository(
-    private val dao: SharedTransactionDao
+    private val dao: SharedTransactionDao,
+    private val ledger: SharedLedgerDao
 ) : SharedTransactionRepository {
     override fun observeTransactions(): Flow<List<SharedTransaction>> =
         dao.observeTransactions().map { list -> list.map { it.toDomain() } }
@@ -29,18 +32,18 @@ class RoomSharedTransactionRepository(
         endEpochMillis: Long
     ): List<SharedTransaction> = dao.getByAmountAndDate(amountMinor, currency, startEpochMillis, endEpochMillis).map { it.toDomain() }
 
-    override suspend fun insert(transaction: SharedTransaction): Long =
-        dao.insert(transaction.toEntity())
+    override suspend fun insert(transaction: SharedTransaction, opensAccount: Boolean): Long =
+        ledger.insert(transaction.toEntity(), opensAccount, currentTimeMillis())
 
     override suspend fun insertAll(transactions: List<SharedTransaction>) {
-        dao.insertAll(transactions.map { it.toEntity() })
+        ledger.insertAll(transactions.map { it.toEntity() }, currentTimeMillis())
     }
 
-    override suspend fun update(transaction: SharedTransaction) {
-        dao.update(transaction.toEntity())
+    override suspend fun update(transaction: SharedTransaction, opensAccount: Boolean) {
+        ledger.update(transaction.toEntity(), opensAccount, currentTimeMillis())
     }
 
     override suspend fun softDelete(id: Long, updatedAtEpochMillis: Long) {
-        dao.softDelete(id, updatedAtEpochMillis)
+        ledger.softDelete(id, updatedAtEpochMillis)
     }
 }

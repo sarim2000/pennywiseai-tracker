@@ -1,0 +1,197 @@
+package com.pennywiseai.shared.data.local
+
+import androidx.room3.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
+import com.pennywiseai.shared.data.model.SharedTransactionType
+import com.pennywiseai.shared.data.repository.RoomSharedAccountRepository
+import com.pennywiseai.shared.data.repository.RoomSharedCategoryRepository
+import com.pennywiseai.shared.data.repository.RoomSharedTransactionRepository
+import com.pennywiseai.shared.domain.chat.ChatAssistant
+import com.pennywiseai.shared.domain.chat.ChatDraft
+import com.pennywiseai.shared.domain.chat.PendingChatAction
+import com.pennywiseai.shared.domain.usecase.CreateManualTransactionUseCase
+import com.pennywiseai.shared.domain.usecase.ManualTransactionInput
+import com.pennywiseai.shared.domain.usecase.TransactionMutationResult
+import com.pennywiseai.shared.domain.usecase.UpdateManualTransactionUseCase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFails
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+
+/** Manual account balances on a real Room database (iOS only: the Android target has no shared database). Synthetic values. */
+class ManualAccountBalanceTest {
+    private val db = Room.inMemoryDatabaseBuilder<SharedDatabase>()
+        .setDriver(BundledSQLiteDriver())
+        .setQueryCoroutineContext(Dispatchers.Default)
+        .build()
+    private val ledger = db.ledgerDao()
+    private val balances = db.accountBalanceDao()
+    private val transactions = RoomSharedTransactionRepository(db.transactionDao(), ledger)
+    private val accounts = RoomSharedAccountRepository(balances, db.cardDao(), db.transactionDao())
+    private val create = CreateManualTransactionUseCase(transactions)
+    private val update = UpdateManualTransactionUseCase(transactions)
+
+    @AfterTest
+    fun close() = db.close()
+
+    private suspend fun openAccount(bank: String, last4: String, balanceMinor: Long, currency: String = "JOD", type: String = "SAVINGS") =
+        ledger.saveAccount(
+            SharedAccountBalanceEntity(
+                bankName = bank, accountLast4 = last4, timestampEpochMillis = 1L, balanceMinor = balanceMinor,
+                accountType = type, isCreditCard = type == "CREDIT", currency = currency, createdAtEpochMillis = 1L
+            )
+        )
+
+    private fun input(
+        amountMinor: Long,
+        bank: String? = "Test Wallet",
+        last4: String? = "0001",
+        type: SharedTransactionType = SharedTransactionType.EXPENSE,
+        currency: String = "JOD"
+    ) = ManualTransactionInput(
+        amountMinor = amountMinor, merchantName = "Test Shop", category = "Food", currency = currency,
+        transactionType = type, occurredAtEpochMillis = 1_000L, bankName = bank, accountLast4 = last4
+    )
+
+    private suspend fun add(input: ManualTransactionInput): Long =
+        assertIs<TransactionMutationResult.Success>(create.execute(input)).transactionId
+
+    private suspend fun balance(bank: String = "Test Wallet", last4: String = "0001") = balances.getLatest(bank, last4)?.balanceMinor
+
+    @Test
+    fun aNewManualAccountFollowsAddEditMoveAndDelete() = runTest {
+        openAccount("Test Wallet", "0001", 100_000) // 100.000 JOD
+
+        val spend = add(input(10_005))
+        assertEquals(89_995L, balance())
+
+        update.execute(spend, input(20_000))
+        assertEquals(80_000L, balance())
+
+        val income = add(input(5_000, type = SharedTransactionType.INCOME))
+        assertEquals(85_000L, balance())
+
+        // Moving the spend to an account with no balance yet opens it at zero and moves both.
+        update.execute(spend, input(20_000, bank = "Test Spare", last4 = "0002"))
+        assertEquals(105_000L, balance())
+        assertEquals(-20_000L, balance("Test Spare", "0002"))
+
+        transactions.softDelete(spend, 2_000L)
+        transactions.softDelete(spend, 3_000L) // a repeated delete changes nothing
+        assertEquals(0L, balance("Test Spare", "0002"))
+        assertEquals(105_000L, balance())
+
+        transactions.softDelete(income, 2_000L)
+        assertEquals(100_000L, balance())
+        assertEquals(1, balances.getDistinctAccounts().count { it.bankName == "Test Wallet" })
+    }
+
+    @Test
+    fun anAccountFirstNamedOnATransactionOpensAtZeroAndFollowsIt() = runTest {
+        val id = add(input(2_500, bank = "Test Cash", last4 = null))
+        assertEquals(-2_500L, balance("Test Cash", ""))
+
+        transactions.softDelete(id, 2_000L)
+        assertEquals(0L, balance("Test Cash", ""))
+    }
+
+    @Test
+    fun anSmsOrOlderBalanceIsNeverRewritten() = runTest {
+        // A reported balance: what the SMS import (and every row from before v4) stores.
+        balances.insert(
+            SharedAccountBalanceEntity(
+                bankName = "Test Bank", accountLast4 = "1234", timestampEpochMillis = 1L, balanceMinor = 50_000,
+                currency = "INR", createdAtEpochMillis = 1L
+            )
+        )
+        val id = add(input(1_000, bank = "Test Bank", last4 = "1234", currency = "INR"))
+        update.execute(id, input(3_000, bank = "Test Bank", last4 = "1234", currency = "INR"))
+        transactions.softDelete(id, 2_000L)
+        // Still the one reported row: no zero account was opened beside it, and its figure is as given.
+        assertEquals(listOf(50_000L), balances.observeAll().first().map { it.balanceMinor })
+
+        // Editing that account keeps it a reported one: a new plain snapshot, no opening.
+        openAccount("Test Bank", "1234", 60_000, currency = "INR")
+        assertNull(balances.getLatest("Test Bank", "1234")?.openingBalanceMinor)
+        add(input(1_000, bank = "Test Bank", last4 = "1234", currency = "INR"))
+        assertEquals(60_000L, balance("Test Bank", "1234"))
+    }
+
+    @Test
+    fun anSmsBalanceOnAManualAccountEndsTheDerivation() = runTest {
+        openAccount("Test Wallet", "0001", 100_000)
+        val id = add(input(10_000))
+        balances.insert(
+            SharedAccountBalanceEntity(
+                bankName = "Test Wallet", accountLast4 = "0001", timestampEpochMillis = Long.MAX_VALUE / 2,
+                balanceMinor = 77_000, transactionId = 99, currency = "JOD", createdAtEpochMillis = 1L
+            )
+        )
+
+        transactions.softDelete(id, 2_000L)
+
+        assertEquals(77_000L, balance())
+    }
+
+    @Test
+    fun anotherCurrencyATransferOrACardDoesNotMoveIt() = runTest {
+        openAccount("Test Wallet", "0001", 100_000)
+        add(input(1_000, currency = "USD"))
+        add(input(1_000, type = SharedTransactionType.TRANSFER))
+        assertEquals(100_000L, balance())
+
+        // A card's balance is owed, so the income-positive derivation would run it backwards.
+        openAccount("Test Card", "4321", 30_000, type = "CREDIT")
+        add(input(1_000, bank = "Test Card", last4 = "4321"))
+        assertEquals(30_000L, balance("Test Card", "4321"))
+    }
+
+    @Test
+    fun editingTheBalanceKeepsItAndLaterChangesMoveFromThere() = runTest {
+        openAccount("Test Wallet", "0001", 100_000)
+        val id = add(input(10_000))
+
+        openAccount("Test Wallet", "0001", 90_000) // the edit form, saved as it opened
+        assertEquals(90_000L, balance())
+        openAccount("Test Wallet", "0001", 50_000) // the user typed what they hold now
+        assertEquals(50_000L, balance())
+        assertEquals(1, balances.observeAll().first().size) // edited in place, not a row per save
+
+        transactions.softDelete(id, 2_000L)
+        assertEquals(60_000L, balance())
+    }
+
+    @Test
+    fun chatAddAndDeleteGoThroughTheSameWrite() = runTest {
+        openAccount("Test Wallet", "0001", 100_000)
+        val chat = ChatAssistant(transactions, accounts, RoomSharedCategoryRepository(db.categoryDao()))
+        val draft = ChatDraft(
+            amountMinor = 4_000, currency = "JOD", merchant = "Test Cafe", category = "Food", type = SharedTransactionType.EXPENSE,
+            bankName = "Test Wallet", accountLast4 = "0001", accountLabel = "Test Wallet 0001", sourceText = "coffee 4"
+        )
+
+        assertNull(chat.confirm(PendingChatAction.Add(draft)))
+        assertEquals(96_000L, balance())
+
+        val row = transactions.getById(1L)!!
+        assertNull(chat.confirm(PendingChatAction.Delete(row)))
+        assertNull(chat.confirm(PendingChatAction.Delete(row)))
+        assertEquals(100_000L, balance())
+    }
+
+    @Test
+    fun aWriteThatFailsLeavesTheTransactionAndTheBalanceAsTheyWere() = runTest {
+        openAccount("Test Wallet", "0001", 0)
+        add(input(Long.MAX_VALUE))
+        // The account's SUM overflows inside the write, so the row it was adding goes too.
+        assertFails { create.execute(input(Long.MAX_VALUE)) }
+        assertEquals(1, db.backupDao().read().transactions.size)
+        assertEquals(-Long.MAX_VALUE, balance())
+    }
+}

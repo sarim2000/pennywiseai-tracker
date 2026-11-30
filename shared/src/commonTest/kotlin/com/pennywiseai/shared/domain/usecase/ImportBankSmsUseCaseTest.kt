@@ -357,13 +357,13 @@ internal class FakeTransactions : SharedTransactionRepository {
             it.amountMinor == amountMinor && it.currency.equals(currency, ignoreCase = true) &&
                 it.occurredAtEpochMillis in startEpochMillis..endEpochMillis
         }
-    override suspend fun insert(transaction: SharedTransaction): Long {
+    override suspend fun insert(transaction: SharedTransaction, opensAccount: Boolean): Long {
         val id = rows.size + 1L
         rows += transaction.copy(id = id)
         return id
     }
     override suspend fun insertAll(transactions: List<SharedTransaction>) { transactions.forEach { insert(it) } }
-    override suspend fun update(transaction: SharedTransaction) {
+    override suspend fun update(transaction: SharedTransaction, opensAccount: Boolean) {
         val i = rows.indexOfFirst { it.id == transaction.id }
         if (i >= 0) rows[i] = transaction
     }

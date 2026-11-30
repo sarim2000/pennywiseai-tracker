@@ -57,7 +57,7 @@ class ChatAssistant(
     private val timeZone: TimeZone = TimeZone.currentSystemDefault(),
     private val now: () -> Long = ::currentTimeMillis
 ) {
-    private val createUseCase = CreateManualTransactionUseCase(transactionRepository, accountRepository)
+    private val createUseCase = CreateManualTransactionUseCase(transactionRepository)
 
     private fun today(): LocalDate = Instant.fromEpochMilliseconds(now()).toLocalDateTime(timeZone).date
     private fun SharedTransaction.day(): LocalDate = Instant.fromEpochMilliseconds(occurredAtEpochMillis).toLocalDateTime(timeZone).date

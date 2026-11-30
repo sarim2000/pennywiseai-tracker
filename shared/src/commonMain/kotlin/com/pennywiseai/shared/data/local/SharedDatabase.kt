@@ -14,6 +14,7 @@ import com.pennywiseai.shared.data.local.dao.SharedCardDao
 import com.pennywiseai.shared.data.local.dao.SharedCategoryBudgetLimitDao
 import com.pennywiseai.shared.data.local.dao.SharedCategoryDao
 import com.pennywiseai.shared.data.local.dao.SharedExchangeRateDao
+import com.pennywiseai.shared.data.local.dao.SharedLedgerDao
 import com.pennywiseai.shared.data.local.dao.SharedMerchantMappingDao
 import com.pennywiseai.shared.data.local.dao.SharedRuleApplicationDao
 import com.pennywiseai.shared.data.local.dao.SharedRuleDao
@@ -53,7 +54,7 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
         SharedCategoryBudgetLimitEntity::class,
         SharedUnrecognizedSmsEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @ConstructedBy(SharedDatabaseConstructor::class)
@@ -72,6 +73,7 @@ abstract class SharedDatabase : RoomDatabase() {
     abstract fun categoryBudgetLimitDao(): SharedCategoryBudgetLimitDao
     abstract fun unrecognizedSmsDao(): SharedUnrecognizedSmsDao
     abstract fun backupDao(): SharedBackupDao
+    abstract fun ledgerDao(): SharedLedgerDao
 
     companion object {
         const val DATABASE_NAME: String = "pennywise_shared.db"
@@ -103,6 +105,16 @@ abstract class SharedDatabase : RoomDatabase() {
                 scale("shared_budgets", "limit_minor", inDinars)
                 scale("shared_subscriptions", "amount_minor", inDinars)
                 // shared_category_budget_limits has no currency column, so it can't be told apart; left as is.
+            }
+        }
+
+        /**
+         * Accounts opened in the app from now on store their opening balance and follow their
+         * transactions. Rows already stored stay null: a balance as given, never re-derived.
+         */
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE shared_account_balances ADD COLUMN opening_balance_minor INTEGER")
             }
         }
     }

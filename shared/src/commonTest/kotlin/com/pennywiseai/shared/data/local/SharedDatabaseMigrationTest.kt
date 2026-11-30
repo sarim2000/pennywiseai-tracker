@@ -7,7 +7,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** The v2 → v3 upgrade on a real SQLite: Room's own v2 DDL, synthetic rows. */
+/** Each upgrade on a real SQLite: Room's own DDL for the version before, synthetic rows. */
 class SharedDatabaseMigrationTest {
     private val connection = BundledSQLiteDriver().open(":memory:")
 
@@ -68,6 +68,22 @@ class SharedDatabaseMigrationTest {
         assertEquals(listOf(100130L, 10013L), column("shared_account_balances", "balance_minor"))
         assertEquals(listOf(null, 7000L), column("shared_cards", "last_balance_minor"))
         assertEquals(listOf(9990L, 999L), column("shared_subscriptions", "amount_minor"))
+    }
+
+    @Test
+    fun accountsStoredBeforeV4StayBalancesAsGiven() = runTest {
+        // shared_account_balances is unchanged from v2 to v3.
+        connection.execSQL(V2_TABLES.single { "`shared_account_balances`" in it })
+        connection.execSQL(
+            "INSERT INTO shared_account_balances (id, bank_name, account_last4, timestamp_epoch_millis, balance_minor, " +
+                "is_credit_card, currency, created_at_epoch_millis) VALUES (1, 'Test Bank', '0001', 0, 10013, 0, 'JOD', 0)"
+        )
+
+        SharedDatabase.MIGRATION_3_4.migrate(connection)
+
+        assertEquals(listOf(10013L), column("shared_account_balances", "balance_minor"))
+        // No backfill: an old row is never treated as an account the app re-derives.
+        assertEquals(listOf(null), column("shared_account_balances", "opening_balance_minor"))
     }
 
     private fun column(table: String, column: String): List<Long?> {

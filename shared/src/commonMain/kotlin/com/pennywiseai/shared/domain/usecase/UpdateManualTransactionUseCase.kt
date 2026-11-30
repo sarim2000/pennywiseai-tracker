@@ -1,12 +1,10 @@
 package com.pennywiseai.shared.domain.usecase
 
-import com.pennywiseai.shared.data.repository.SharedAccountRepository
 import com.pennywiseai.shared.data.repository.SharedTransactionRepository
 import com.pennywiseai.shared.data.util.currentTimeMillis
 
 class UpdateManualTransactionUseCase(
-    private val transactionRepository: SharedTransactionRepository,
-    private val accountRepository: SharedAccountRepository? = null
+    private val transactionRepository: SharedTransactionRepository
 ) {
     suspend fun execute(transactionId: Long, input: ManualTransactionInput): TransactionMutationResult {
         input.validationError()?.let { return TransactionMutationResult.ValidationError(it) }
@@ -30,12 +28,9 @@ class UpdateManualTransactionUseCase(
                 bankName = bankName,
                 accountLast4 = accountLast4,
                 updatedAtEpochMillis = currentTimeMillis()
-            )
+            ),
+            opensAccount = true
         )
-
-        if (bankName != null) {
-            accountRepository.ensureAccountExists(bankName, accountLast4 ?: "", currency, currentTimeMillis())
-        }
 
         return TransactionMutationResult.Success(transactionId)
     }

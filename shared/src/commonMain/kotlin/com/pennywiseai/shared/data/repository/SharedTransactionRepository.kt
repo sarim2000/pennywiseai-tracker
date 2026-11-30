@@ -10,8 +10,12 @@ interface SharedTransactionRepository {
     suspend fun getByReference(reference: String): SharedTransaction?
     /** Same amount in the same [currency] (minor units only compare within one), on [startEpochMillis]..[endEpochMillis]. */
     suspend fun getByAmountAndDate(amountMinor: Long, currency: String, startEpochMillis: Long, endEpochMillis: Long): List<SharedTransaction>
-    suspend fun insert(transaction: SharedTransaction): Long
+
+    // Writes keep each manual account's balance in step with its transactions, in the same
+    // database transaction (SharedLedgerDao). [opensAccount]: a manual add or edit, so an account
+    // the row names that has no balance yet is opened as a manual one at 0.
+    suspend fun insert(transaction: SharedTransaction, opensAccount: Boolean = false): Long
     suspend fun insertAll(transactions: List<SharedTransaction>)
-    suspend fun update(transaction: SharedTransaction)
+    suspend fun update(transaction: SharedTransaction, opensAccount: Boolean = false)
     suspend fun softDelete(id: Long, updatedAtEpochMillis: Long)
 }

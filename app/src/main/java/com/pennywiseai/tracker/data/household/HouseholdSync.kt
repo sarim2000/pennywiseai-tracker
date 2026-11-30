@@ -5,8 +5,7 @@ import android.util.Log
 import androidx.core.content.edit
 import com.pennywiseai.tracker.BuildConfig
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
-import com.pennywiseai.tracker.data.database.dao.HouseholdAccount
-import com.pennywiseai.tracker.data.database.dao.HouseholdPreviewRow
+import com.pennywiseai.tracker.data.database.entity.HouseholdAccount
 import com.pennywiseai.tracker.data.database.entity.HouseholdAccountShareEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdInboxEntity
@@ -15,6 +14,7 @@ import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind
 import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipLogEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdOutboxEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdOutboxKind
+import com.pennywiseai.tracker.data.database.entity.HouseholdPreviewRow
 import com.pennywiseai.tracker.data.database.entity.HouseholdShareDelay
 import com.pennywiseai.tracker.data.database.entity.HouseholdSharingMode
 import com.pennywiseai.tracker.data.database.entity.HouseholdSyncStop
@@ -83,6 +83,16 @@ class HouseholdSync @Inject constructor(
         val hh = dao.household() ?: return
         if (hh.syncStopped == null) work.syncNow()
     }
+
+    // ---- what the Household screen shows ----
+
+    fun observeHousehold() = dao.observeHousehold()
+
+    fun observeMembers(householdId: String) = dao.observeMembers(householdId)
+
+    fun observeShares() = dao.observeShares()
+
+    fun observeAccounts() = dao.observeAccounts()
 
     // ---- owner controls ----
 
@@ -177,13 +187,18 @@ class HouseholdSync @Inject constructor(
     /** Turns the paused accounts back on; nothing from the paused time is sent. */
     suspend fun resume() {
         val hh = dao.household() ?: return
-        val list = prefs.getString(pauseKey(hh.id), null)?.let(::JSONArray) ?: return
         val shares = dao.shares()
-        for (i in 0 until list.length()) {
-            val (bank, last4) = list.getJSONArray(i).let { it.getString(0) to it.getString(1) }
-            setShare(bank, last4, true, shares.find { it.bankName == bank && it.accountLast4 == last4 }?.delay ?: HouseholdShareDelay.ASK)
+        pausedAccounts(hh.id).forEach { a ->
+            val delay = shares.find { it.bankName == a.bankName && it.accountLast4 == a.accountLast4 }?.delay ?: HouseholdShareDelay.ASK
+            setShare(a.bankName, a.accountLast4, true, delay)
         }
         prefs.edit { remove(pauseKey(hh.id)) }
+    }
+
+    /** The accounts [resume] turns back on. */
+    fun pausedAccounts(householdId: String): List<HouseholdAccount> {
+        val list = prefs.getString(pauseKey(householdId), null)?.let(::JSONArray) ?: return emptyList()
+        return List(list.length()) { i -> list.getJSONArray(i).let { HouseholdAccount(it.getString(0), it.getString(1)) } }
     }
 
     fun isPaused(householdId: String) = prefs.contains(pauseKey(householdId))

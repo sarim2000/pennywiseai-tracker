@@ -86,6 +86,11 @@ internal object HouseholdPublisher {
         return ops
     }
 
+    /** A merchant as it leaves the phone: runs of 4+ digits (references, card or account numbers in a narration) masked. */
+    fun wireMerchant(merchant: String): String = merchant.replace(LONG_DIGITS, "XXXX")
+
+    private val LONG_DIGITS = Regex("\\p{Nd}{4,}")
+
     /**
      * An amount as the wire carries it: a plain decimal of at most 8 fraction
      * digits that re-encodes to itself, so every receiver accepts it.

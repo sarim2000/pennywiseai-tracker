@@ -194,6 +194,29 @@ interface HouseholdDao {
     @Upsert
     suspend fun upsertShare(share: HouseholdAccountShareEntity)
 
+    @Query("DELETE FROM household_account_share")
+    suspend fun clearShares()
+
+    /** Turning an account off: nothing it queued goes out, edits to published entries included (tombstones still do). */
+    @Query(
+        """
+        DELETE FROM household_outbox WHERE kind = 'ENTRY' AND record_uid IN (
+          SELECT e.uid FROM household_entry e JOIN transactions t ON t.id = e.origin_transaction_id
+          WHERE e.tombstone = 0 AND IFNULL(t.bank_name, '') = :bankName AND IFNULL(t.account_number, '') = :accountLast4)
+        """
+    )
+    suspend fun unqueueAccount(bankName: String, accountLast4: String)
+
+    /** Switching an account to "ask me": what hasn't gone out yet waits for a tap instead of its old deadline. */
+    @Query(
+        """
+        UPDATE household_outbox SET not_before = NULL WHERE kind = 'ENTRY' AND record_uid IN (
+          SELECT e.uid FROM household_entry e JOIN transactions t ON t.id = e.origin_transaction_id
+          WHERE e.revision = 0 AND IFNULL(t.bank_name, '') = :bankName AND IFNULL(t.account_number, '') = :accountLast4)
+        """
+    )
+    suspend fun holdAccount(bankName: String, accountLast4: String)
+
     /**
      * EXPENSE and CREDIT transactions of shared accounts created since [since]
      * (the earliest `shared_since`; each row is checked against its own account's

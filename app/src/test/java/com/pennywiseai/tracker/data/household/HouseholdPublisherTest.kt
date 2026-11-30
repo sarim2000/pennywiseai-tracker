@@ -83,4 +83,11 @@ class HouseholdPublisherTest {
         assertEquals("42.5", HouseholdApply.entry(null, signed, hh)?.amount?.toPlainString())
         assertNull(HouseholdApply.entry(null, signed.copy(amount = "42.50E0"), hh))
     }
+
+    @Test
+    fun `references and account numbers in a merchant don't leave the phone`() {
+        assertEquals("POS XXXX Corner Market", HouseholdPublisher.wireMerchant("POS 400012 Corner Market"))
+        assertEquals("UPI/XXXX/7 Eleven", HouseholdPublisher.wireMerchant("UPI/000000000001/7 Eleven"))
+        assertEquals("Corner Market", HouseholdPublisher.wireMerchant("Corner Market"))
+    }
 }

@@ -81,7 +81,7 @@ class HouseholdProbeReceiver : BroadcastReceiver() {
                 val me = UUID.randomUUID().toString()
                 val token = HouseholdMailbox.newToken()
                 val issuedAt = System.currentTimeMillis()
-                prefs.edit { putString("invite", JSONObject().put("h", ch.householdId).put("c", ch.challenge).put("u", me).put("tok", token).put("t", issuedAt).toString()) }
+                prefs.edit { putString("invite", JSONObject().put("h", ch.householdId).put("c", ch.challenge).put("u", me).put("tok", keys.sealSecret(token)).put("t", issuedAt).toString()) }
                 val blob = JSONObject().put("h", ch.householdId).put("c", ch.challenge).put("t", issuedAt).put("u", me)
                     .put("s", b64(keys.signingPublic)).put("a", b64(keys.agreementPublic)).put("th", HouseholdMailbox.tokenHash(token))
                 Log.i(TAG, "INVITE ${b64(blob.toString().toByteArray())}")
@@ -107,7 +107,7 @@ class HouseholdProbeReceiver : BroadcastReceiver() {
                 val q = JSONObject(String(unb64(intent.getStringExtra("blob")!!)))
                 val hh = inv.getString("h")
                 val me = inv.getString("u")
-                val token = inv.getString("tok")
+                val token = keys.openSecret(inv.getString("tok"))
                 val bSign = unb64(q.getString("s"))
                 val (create, add) = genesis(hh, inv.getLong("t"), me, keys.signingPublic, keys.agreementPublic, q.getString("u"), bSign, unb64(q.getString("a")))
                 val e0 = SignedLogEntry.of(create, create.sign(me, 1, keys))
@@ -155,7 +155,6 @@ class HouseholdProbeReceiver : BroadcastReceiver() {
                         "outbox=${dao.outbox(hh.id).size} log=${dao.log(hh.id).size} catchup=${hh.catchupRequestId != null} " +
                         "lastSent=${hh.lastSentAt} lastReceived=${hh.lastReceivedAt}"
                 )
-                entries.forEach { Log.i(TAG, "ENTRY ${it.authorMemberUid.take(8)} rev=${it.revision} tomb=${it.tombstone} ${it.amount.toPlainString()} ${it.currency} ${it.merchant}") }
             }
         }
     }

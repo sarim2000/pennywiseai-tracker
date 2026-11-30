@@ -407,8 +407,12 @@ How the phone uses it (`HouseholdMailbox`, `HouseholdSync`):
 
 Differences from the routes this doc first sketched, and what the phone does instead:
 
-- **No `410 {resume}`.** Expiry is detected on the phone: if the last complete fetch (`household.last_received_at`)
-  was 44 or more days ago, it sends a `catchup_request` before applying the new fetch.
+- **No `410 {resume}`.** Expiry is detected on the phone: if the last complete fetch (`household.last_received_at`,
+  or the household's creation when there was none) was 44 or more days ago, it sends a `catchup_request` before
+  applying the new fetch.
+- **Log envelopes expire too.** The mailbox can't tell them apart, so a phone offline past 45 days can miss a
+  `LEAVE`. In a couple that only strands it publishing to a mailbox nobody else reads (the leaver's token is
+  revoked and unread batches are pruned); a durable log route is needed before families (M6).
 - **No server-side log check or `409`.** The mailbox stores log envelopes like any other. Two members appending
   at one `seq` at the same moment show up as a fork and stop the household on both phones. In a couple this needs
   both to leave at once; the check must move into the mailbox before families (M6).
@@ -426,10 +430,12 @@ Differences from the routes this doc first sketched, and what the phone does ins
 - **Publishing** compares my shared `EXPENSE`/`CREDIT` transactions with my live entries whenever the
   transactions table changes, instead of hooking each write path (`HouseholdPublisher`). An edit to a published
   entry goes out at once; a delete, or a change to a type that never publishes, is a tombstone. Turning an
-  account off drops what it still holds and recalls nothing. The Play build shares only rows that came from no
+  account off drops what it still holds (pending edits included) and recalls nothing; switching it to `ASK` holds
+  what hasn't gone out yet. Pairing a new household starts every account off. A merchant goes out with runs of 4+
+  digits masked, so a reference or account number in a narration doesn't leave the phone. The Play build shares only rows that came from no
   SMS or bank notification until Play allows more; F-Droid and debug builds share both.
-- **When:** an expedited sync when something is due, one at a delayed entry's due time, on every app open, and
-  every 15 minutes. Failures back off exponentially (WorkManager).
+- **When:** an expedited sync when something is due, one at a delayed entry's due time (which starts the
+  expedited one), on every app open, and every 15 minutes. Failures back off exponentially (WorkManager).
 - **Fork, identity, restore, end** stop syncing for good on this phone (`household.sync_stopped`): a fork; keys
   or token that aren't the ones that paired (a device transfer); an in-place restore; or being replaced or the
   last member left. Only a re-pair resumes.

@@ -27,7 +27,7 @@ import javax.inject.Inject
 /**
  * One household sync: fetch and apply, then upload what's due. Runs right away
  * (expedited) when something is due or the app opens, at a delayed share's due
- * time, and every 15 minutes as the fallback.
+ * time (which hands off to the expedited run), and every 15 minutes as the fallback.
  */
 @HiltWorker
 class HouseholdSyncWorker @AssistedInject constructor(
@@ -36,8 +36,11 @@ class HouseholdSyncWorker @AssistedInject constructor(
     private val sync: HouseholdSync
 ) : CoroutineWorker(appContext, params) {
 
-    override suspend fun doWork(): Result =
-        if (sync.sync() && runAttemptCount < MAX_RETRIES) Result.retry() else Result.success()
+    override suspend fun doWork(): Result {
+        // Delayed work can't be expedited; at the due time it starts the expedited run instead.
+        if (DELAYED in tags) return Result.success().also { syncNow(applicationContext) }
+        return if (sync.sync() && runAttemptCount < MAX_RETRIES) Result.retry() else Result.success()
+    }
 
     companion object {
         private const val NOW = "household_sync"
@@ -52,7 +55,7 @@ class HouseholdSyncWorker @AssistedInject constructor(
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .apply {
                 if (delayMillis > 0) {
-                    setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
+                    setInitialDelay(delayMillis, TimeUnit.MILLISECONDS).addTag(DELAYED)
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     // Below API 31 expedited work runs as a foreground service with a notification; plain work is enough there.
                     setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
@@ -80,15 +83,18 @@ class HouseholdSyncWorker @AssistedInject constructor(
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 PERIODIC,
                 ExistingPeriodicWorkPolicy.KEEP,
-                PeriodicWorkRequestBuilder<HouseholdSyncWorker>(15, TimeUnit.MINUTES).setConstraints(network).build()
+                periodic()
             )
         }
+
+        private fun periodic() = PeriodicWorkRequestBuilder<HouseholdSyncWorker>(15, TimeUnit.MINUTES).setConstraints(network).build()
 
         /** Leave: cancels whatever is queued or running (its upload is abandoned) and starts the run that sends the LEAVE. */
         fun restart(context: Context) {
             val work = WorkManager.getInstance(context)
             work.cancelUniqueWork(DELAYED)
             work.enqueueUniqueWork(NOW, ExistingWorkPolicy.REPLACE, request())
+            work.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, periodic())
         }
 
         fun cancelAll(context: Context) {

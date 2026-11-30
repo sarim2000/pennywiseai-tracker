@@ -51,6 +51,9 @@ class HouseholdSync @Inject constructor(
     private val lock = Mutex()
     private val epochKeys = HashMap<String, ByteArray>()
 
+    /** The last cursor the mailbox confirmed this process; a failed ack is sent again on the next sync. */
+    private var acked: String? = null
+
     /** Play gate: until Play allows it, the Play build shares only what was typed in, never SMS-derived rows. */
     private val allowMessageDerived = BuildConfig.IS_FDROID_BUILD || BuildConfig.DEBUG
 
@@ -77,11 +80,19 @@ class HouseholdSync @Inject constructor(
 
     // ---- owner controls ----
 
-    /** Turning sharing on starts from now: nothing older is published. */
-    suspend fun setShare(bankName: String, accountLast4: String, shared: Boolean, delay: HouseholdShareDelay) {
+    /**
+     * Turning sharing on starts from now: nothing older is published. Turning it off unqueues what the
+     * account still has waiting (edits included); switching to "ask me" holds what hasn't gone out yet.
+     */
+    suspend fun setShare(bankName: String, accountLast4: String, shared: Boolean, delay: HouseholdShareDelay) = db.withTransaction {
         val old = dao.share(bankName, accountLast4)
         val since = if (shared && old?.shared != true) System.currentTimeMillis() else old?.sharedSince
         dao.upsertShare(HouseholdAccountShareEntity(bankName, accountLast4, shared, delay, since))
+        if (!shared) {
+            dao.unqueueAccount(bankName, accountLast4)
+        } else if (delay == HouseholdShareDelay.ASK && old?.delay != HouseholdShareDelay.ASK) {
+            dao.holdAccount(bankName, accountLast4)
+        }
     }
 
     /** The owner tapped to share an entry an "ask me" account held. */
@@ -97,8 +108,13 @@ class HouseholdSync @Inject constructor(
      */
     suspend fun leave() {
         val hh = dao.household() ?: return
+        val now = System.currentTimeMillis()
         db.withTransaction {
-            dao.markLeft(hh.id, hh.myMemberUid, System.currentTimeMillis())
+            if (dao.members(hh.id).none { it.uid == hh.myMemberUid }) {
+                // Joined but the log hasn't arrived: remember the leave; storeLog keeps left_at when it does.
+                dao.upsertMember(HouseholdMemberEntity(hh.id, hh.myMemberUid, "", signingKey = keys.signingPublic, agreementKey = keys.agreementPublic, joinedAt = now, leftAt = now))
+            }
+            dao.markLeft(hh.id, hh.myMemberUid, now)
             dao.wipeOutbox()
         }
         work.restart()
@@ -118,9 +134,13 @@ class HouseholdSync @Inject constructor(
         work.cancelAll()
     }
 
-    /** Stores a household this phone just created or joined (pairing), with whatever log it already has. */
+    /**
+     * Stores a household this phone just created or joined (pairing), with whatever log it already has.
+     * Every account starts off: consent given to an earlier household doesn't carry over.
+     */
     internal suspend fun adopt(household: HouseholdEntity, token: String, log: List<SignedLogEntry>) {
         db.withTransaction {
+            dao.clearShares()
             dao.insertHousehold(household.copy(mailboxToken = keys.sealSecret(token)))
             if (log.isNotEmpty()) storeLog(household.id, log, log.fold(MembershipState(household.id)) { s, e -> s.apply(e) })
         }
@@ -153,7 +173,7 @@ class HouseholdSync @Inject constructor(
             }
             .map { c ->
                 HouseholdPublisher.Candidate(
-                    c.id, HouseholdPublisher.wireAmount(c.amount), c.currency, c.merchantName,
+                    c.id, HouseholdPublisher.wireAmount(c.amount), c.currency, HouseholdPublisher.wireMerchant(c.merchantName),
                     c.dateTime.atZone(zone).toInstant().toEpochMilli(), c.delay
                 )
             }
@@ -233,12 +253,11 @@ class HouseholdSync @Inject constructor(
     ): MembershipState? {
         val hh = dao.household() ?: return null
         val now = System.currentTimeMillis()
-        // Batches live 45 days: a phone that last fetched everything 44+ days ago may have missed some.
-        if (!leaving && hh.catchupRequestId == null && hh.lastReceivedAt != null && now - hh.lastReceivedAt >= EXPIRY_MARGIN_MS) {
+        // Batches live 45 days: a phone that last fetched everything (or paired, if it never did) 44+ days ago may have missed some.
+        if (!leaving && hh.catchupRequestId == null && now - (hh.lastReceivedAt ?: hh.createdAt) >= EXPIRY_MARGIN_MS) {
             dao.setCatchup(householdId, UUID.randomUUID().toString(), null)
         }
         var after = hh.mailboxCursor?.toLongOrNull() ?: 0L
-        val before = after
         do {
             val page = mailbox.fetch(householdId, token, after)
             db.withTransaction {
@@ -252,7 +271,10 @@ class HouseholdSync @Inject constructor(
             }
         } while (page.more)
         val state = applyInbox(householdId, start, requests) ?: return null
-        if (after > before) mailbox.ack(householdId, token, after)
+        if (after > 0 && acked != "$householdId:$after") {
+            mailbox.ack(householdId, token, after)
+            acked = "$householdId:$after"
+        }
         dao.setReceived(householdId, now)
         return state
     }
@@ -302,10 +324,10 @@ class HouseholdSync @Inject constructor(
             is ProfileRecord -> dao.members(householdId).find { it.uid == rec.memberUid }?.let { HouseholdApply.profile(it, rec) }?.let { dao.upsertMember(it) }
             is CatchupRequest -> requests += author to rec.requestId
             is SnapshotPart -> {
-                if (rec.forMember != me) return
-                rec.records.forEach { applyRecord(householdId, me, author, it, requests) }
+                // Only the answer to my open request; an unasked snapshot is ignored.
                 val hh = dao.household() ?: return
-                if (hh.catchupRequestId != rec.requestId) return
+                if (rec.forMember != me || hh.catchupRequestId != rec.requestId) return
+                rec.records.forEach { applyRecord(householdId, me, author, it, requests) }
                 val (progress, done) = HouseholdSnapshot.advance(hh.catchupProgress, rec)
                 dao.setCatchup(householdId, if (done) null else hh.catchupRequestId, progress)
             }
@@ -334,7 +356,9 @@ class HouseholdSync @Inject constructor(
     private suspend fun finishLeave(householdId: String, token: String, state: MembershipState): Boolean {
         val me = dao.household()?.myMemberUid ?: return false
         if (state.isActive(me)) {
-            val leave = state.next(HouseholdMembershipKind.LEAVE, me, System.currentTimeMillis())
+            // Dated when I left, so a retry after a lost response is the same entry (same hash), not a rival one.
+            val leftAt = dao.members(householdId).find { it.uid == me }?.leftAt ?: return false
+            val leave = state.next(HouseholdMembershipKind.LEAVE, me, leftAt)
             appendLog(householdId, token, state, SignedLogEntry.of(leave, leave.sign(me, 0, keys)))
         }
         try {
@@ -402,9 +426,10 @@ class HouseholdSync @Inject constructor(
     }
 
     private suspend fun seal(householdId: String, token: String, state: MembershipState, records: List<BatchRecord>, batchId: String = UUID.randomUUID().toString()) {
-        val me = dao.household()?.myMemberUid ?: return
-        // In-flight handling for a leave: nothing more goes up once I've left.
-        if (dao.members(householdId).find { it.uid == me }?.leftAt != null) throw IOException("left the household")
+        val hh = dao.household() ?: return
+        val me = hh.myMemberUid
+        // Nothing more goes up once I've left or a restore stopped syncing.
+        if (hh.syncStopped != null || dao.members(householdId).find { it.uid == me }?.leftAt != null) throw IOException("household sync stopped")
         val key = epochKey(householdId, state, me, state.epoch) ?: return
         mailbox.put(householdId, token, state.epoch, Envelope.sealRecords(state, key, me, keys, records, batchId).encode())
     }

@@ -78,6 +78,7 @@ struct BudgetListScreen: View {
 
 private struct BudgetRowView: View {
     let budget: BudgetItem
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
@@ -101,19 +102,21 @@ private struct BudgetRowView: View {
             }
 
             BudgetProgressBar(progress: budget.progress)
+                .hiddenWhileAmountsHidden()
 
             HStack {
-                Text(AmountFormatter.format(minorUnits: budget.spentMinor, currency: budget.currency))
+                MoneyText(minorUnits: budget.spentMinor, currency: budget.currency)
                     .font(AppTypography.amountSmall)
-                    .foregroundStyle(budgetColor(for: budget.progress))
+                    .foregroundStyle(amountsHidden ? .primary : budgetColor(for: budget.progress))
                 Spacer()
-                if budget.spentMinor > budget.limitMinor {
-                    Text("\(AmountFormatter.format(minorUnits: budget.spentMinor - budget.limitMinor, currency: budget.currency)) over")
+                // "•••• over" would still say the budget is blown.
+                if budget.spentMinor > budget.limitMinor && !amountsHidden {
+                    MoneyText(minorUnits: budget.spentMinor - budget.limitMinor, currency: budget.currency, suffix: " over")
                         .font(AppTypography.caption)
                         .fontWeight(.semibold)
                         .foregroundStyle(AppColors.budgetDanger)
                 }
-                Text("of \(AmountFormatter.format(minorUnits: budget.limitMinor, currency: budget.currency))")
+                MoneyText(minorUnits: budget.limitMinor, currency: budget.currency, prefix: "of ")
                     .font(AppTypography.caption)
                     .foregroundStyle(.secondary)
             }

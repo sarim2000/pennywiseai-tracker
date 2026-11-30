@@ -141,12 +141,9 @@ private struct SubscriptionRow: View {
 
             Spacer()
 
-            Text(CurrencyFormatter.format(
-                amountMinor: subscription.amountMinor,
-                currencyCode: currencyCode
-            ))
-            .font(AppTypography.amountMedium)
-            .foregroundStyle(AppColors.expense)
+            MoneyText(minorUnits: subscription.amountMinor, currency: currencyCode)
+                .font(AppTypography.amountMedium)
+                .foregroundStyle(AppColors.expense)
         }
         .padding(.vertical, AppSpacing.xs)
     }

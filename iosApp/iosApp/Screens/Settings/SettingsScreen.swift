@@ -4,6 +4,7 @@ import Shared
 
 struct SettingsScreen: View {
     @ObservedObject private var appLockManager = AppLockManager.shared
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @StateObject private var exportImportManager = ExportImportManager()
     @State private var showingDocumentPicker = false
     @State private var showingStatementPicker = false
@@ -262,10 +263,25 @@ struct SettingsScreen: View {
                 .disabled(exportImportManager.isImporting)
             }
 
-            // MARK: - Security
+            // MARK: - Privacy & Security
 
-            if appLockManager.canUseBiometric {
-                Section("Security") {
+            Section("Privacy & Security") {
+                Toggle(isOn: $amountsHidden) {
+                    Label {
+                        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                            Text("Hide Amounts")
+                                .font(AppTypography.body)
+                            Text("Show •••• instead of figures on every screen")
+                                .font(AppTypography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "eye.slash.fill")
+                            .foregroundStyle(.gray)
+                    }
+                }
+
+                if appLockManager.canUseBiometric {
                     Toggle(isOn: $appLockManager.appLockEnabled) {
                         Label {
                             VStack(alignment: .leading, spacing: AppSpacing.xs) {

@@ -55,7 +55,7 @@ struct TopMerchantsList: View {
 
             Spacer()
 
-            Text(AmountFormatter.format(minorUnits: merchant.totalMinor, currency: CurrencyManager.shared.displayCurrency))
+            MoneyText(minorUnits: merchant.totalMinor, currency: CurrencyManager.shared.displayCurrency)
                 .font(AppTypography.amountSmall)
 
             if onSelect != nil {

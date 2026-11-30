@@ -104,10 +104,10 @@ struct AccountDetailScreen: View {
                 Text(currentAccount?.isCreditCard == true ? "Outstanding" : "Balance")
                     .font(AppTypography.caption)
                     .foregroundStyle(.secondary)
-                Text(AmountFormatter.format(
+                MoneyText(
                     minorUnits: currentAccount?.balanceMinor ?? 0,
                     currency: currentAccount?.currency ?? CurrencyManager.shared.displayCurrency
-                ))
+                )
                 .font(AppTypography.amountLarge)
             }
 

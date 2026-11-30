@@ -28,6 +28,7 @@
 		AA0011002D39B001007A8A11 /* HomeViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0011002D39B001007A8A11 /* HomeViewModel.swift */; };
 		AA0012002D39B001007A8A11 /* DateFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0012002D39B001007A8A11 /* DateFormatting.swift */; };
 		AA0013002D39B001007A8A11 /* AmountFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0013002D39B001007A8A11 /* AmountFormatting.swift */; };
+		AA00F1002D39B001007A8A11 /* AmountPrivacy.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00F1002D39B001007A8A11 /* AmountPrivacy.swift */; };
 		AA0020002D39B001007A8A11 /* SpendingSummaryCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0020002D39B001007A8A11 /* SpendingSummaryCard.swift */; };
 		DD0014002D39B001007A8A11 /* TransactionListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0001002D39B001007A8A11 /* TransactionListView.swift */; };
 		DD0015002D39B001007A8A11 /* TransactionDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0002002D39B001007A8A11 /* TransactionDetailView.swift */; };
@@ -84,6 +85,7 @@
 		5E5B00052E9A0001007A8A11 /* ChatViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00062E9A0001007A8A11 /* ChatViewModel.swift */; };
 		5E5B00072E9A0001007A8A11 /* AiSmsReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00082E9A0001007A8A11 /* AiSmsReaderTests.swift */; };
 		5E5B00702E9A0001007A8A11 /* MoneyEntryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00712E9A0001007A8A11 /* MoneyEntryTests.swift */; };
+		5E5B00F12E9A0001007A8A11 /* AmountPrivacyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00F22E9A0001007A8A11 /* AmountPrivacyTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -110,6 +112,7 @@
 		BB0011002D39B001007A8A11 /* HomeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeViewModel.swift; sourceTree = "<group>"; };
 		BB0012002D39B001007A8A11 /* DateFormatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DateFormatting.swift; sourceTree = "<group>"; };
 		BB0013002D39B001007A8A11 /* AmountFormatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmountFormatting.swift; sourceTree = "<group>"; };
+		BB00F1002D39B001007A8A11 /* AmountPrivacy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmountPrivacy.swift; sourceTree = "<group>"; };
 		BB0020002D39B001007A8A11 /* SpendingSummaryCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingSummaryCard.swift; sourceTree = "<group>"; };
 		CC0001002D39B001007A8A11 /* TransactionListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionListView.swift; sourceTree = "<group>"; };
 		CC0002002D39B001007A8A11 /* TransactionDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionDetailView.swift; sourceTree = "<group>"; };
@@ -166,6 +169,7 @@
 		5E5B00062E9A0001007A8A11 /* ChatViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatViewModel.swift; sourceTree = "<group>"; };
 		5E5B00082E9A0001007A8A11 /* AiSmsReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AiSmsReaderTests.swift; sourceTree = "<group>"; };
 		5E5B00712E9A0001007A8A11 /* MoneyEntryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyEntryTests.swift; sourceTree = "<group>"; };
+		5E5B00F22E9A0001007A8A11 /* AmountPrivacyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmountPrivacyTests.swift; sourceTree = "<group>"; };
 		5E5B00102E9A0001007A8A11 /* iosAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = iosAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -363,6 +367,7 @@
 			children = (
 				BB0012002D39B001007A8A11 /* DateFormatting.swift */,
 				BB0013002D39B001007A8A11 /* AmountFormatting.swift */,
+				BB00F1002D39B001007A8A11 /* AmountPrivacy.swift */,
 				JJ0001002D39B001007A8A11 /* CurrencyManager.swift */,
 				JJ0002002D39B001007A8A11 /* CurrencyFormatter.swift */,
 				JJ0008002D39B001007A8A11 /* StatementImportService.swift */,
@@ -415,6 +420,7 @@
 			children = (
 				5E5B00082E9A0001007A8A11 /* AiSmsReaderTests.swift */,
 				5E5B00712E9A0001007A8A11 /* MoneyEntryTests.swift */,
+				5E5B00F22E9A0001007A8A11 /* AmountPrivacyTests.swift */,
 			);
 			path = iosAppTests;
 			sourceTree = "<group>";
@@ -565,6 +571,7 @@
 				AA0011002D39B001007A8A11 /* HomeViewModel.swift in Sources */,
 				AA0012002D39B001007A8A11 /* DateFormatting.swift in Sources */,
 				AA0013002D39B001007A8A11 /* AmountFormatting.swift in Sources */,
+				AA00F1002D39B001007A8A11 /* AmountPrivacy.swift in Sources */,
 				AA0020002D39B001007A8A11 /* SpendingSummaryCard.swift in Sources */,
 				DD0014002D39B001007A8A11 /* TransactionListView.swift in Sources */,
 				DD0015002D39B001007A8A11 /* TransactionDetailView.swift in Sources */,
@@ -627,6 +634,7 @@
 			files = (
 				5E5B00072E9A0001007A8A11 /* AiSmsReaderTests.swift in Sources */,
 				5E5B00702E9A0001007A8A11 /* MoneyEntryTests.swift in Sources */,
+				5E5B00F12E9A0001007A8A11 /* AmountPrivacyTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

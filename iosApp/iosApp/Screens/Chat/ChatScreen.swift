@@ -106,10 +106,12 @@ struct ChatScreen: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// Figures in the transcript are masked while amounts are hidden (the model's
+    /// own context keeps the real text).
     private func bubble(_ text: String, isUser: Bool) -> some View {
         HStack {
             if isUser { Spacer(minLength: AppSpacing.xl) }
-            Text(text)
+            MaskedText(text)
                 .font(AppTypography.body)
                 .textSelection(.enabled)
                 .padding(.vertical, AppSpacing.sm + 2)
@@ -186,6 +188,7 @@ private struct ConfirmCard: View {
     let onConfirm: () -> Void
     let onCancel: () -> Void
     @Environment(\.isAmoledActive) private var isAmoled
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
 
     private struct Model {
         let title: String
@@ -203,7 +206,8 @@ private struct ConfirmCard: View {
             let income = d.type.name == "INCOME"
             return Model(
                 title: income ? "Add this income?" : "Add this expense?", verb: "Add",
-                amount: CurrencyFormatter.format(amountMinor: d.amountMinor, currencyCode: d.currency), isIncome: income,
+                amount: AmountPrivacy.display(minorUnits: d.amountMinor, currency: d.currency, hidden: amountsHidden),
+                isIncome: income,
                 rows: [("Merchant", d.merchant), ("Category", d.category), ("Date", "Today"), ("Account", d.accountLabel)],
                 destructive: false
             )
@@ -225,7 +229,7 @@ private struct ConfirmCard: View {
 
     /// An existing row in its own currency.
     private func amount(of t: SharedTransaction) -> String {
-        CurrencyFormatter.format(amountMinor: t.amountMinor, currencyCode: t.currency)
+        AmountPrivacy.display(minorUnits: t.amountMinor, currency: t.currency, hidden: amountsHidden)
     }
 
     private func rows(of t: SharedTransaction) -> [(String, String)] {
@@ -242,6 +246,7 @@ private struct ConfirmCard: View {
                 .font(AppTypography.caption)
                 .foregroundStyle(.secondary)
             Text(m.amount)
+                .accessibilityLabel(AmountPrivacy.spoken(m.amount))
                 .font(AppTypography.amountLarge)
                 .foregroundStyle(m.isIncome ? AppColors.income : AppColors.expense)
             ForEach(m.rows, id: \.0) { label, value in

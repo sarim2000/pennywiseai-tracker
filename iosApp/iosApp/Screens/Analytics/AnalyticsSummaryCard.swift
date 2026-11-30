@@ -24,6 +24,7 @@ struct AnalyticsSummaryCard: View {
 
                     if let trend = summary.spendingTrendPct {
                         trendBadge(trend)
+                            .hiddenWhileAmountsHidden()
                     }
                 }
             }
@@ -101,7 +102,7 @@ struct AnalyticsSummaryCard: View {
     }
 
     private func amount(_ minor: Int64, tint: Color) -> some View {
-        Text(AmountFormatter.format(minorUnits: minor, currency: currency))
+        MoneyText(minorUnits: minor, currency: currency)
             .font(AppTypography.amountMedium)
             .foregroundStyle(tint)
             .lineLimit(1)

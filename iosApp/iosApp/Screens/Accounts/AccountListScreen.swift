@@ -82,7 +82,7 @@ struct AccountListScreen: View {
                 .foregroundStyle(.secondary)
             // One line per currency: ₹ and $ never add up to one figure.
             ForEach(viewModel.totals, id: \.currency) { total in
-                Text(AmountFormatter.format(minorUnits: total.amountMinor, currency: total.currency))
+                MoneyText(minorUnits: total.amountMinor, currency: total.currency)
                     .font(AppTypography.amountLarge)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
@@ -230,12 +230,9 @@ private struct AccountRow: View {
 
             Spacer()
 
-            Text(AmountFormatter.format(
-                minorUnits: account.balanceMinor,
-                currency: account.currency
-            ))
-            .font(AppTypography.amountSmall)
-            .foregroundStyle(.primary)
+            MoneyText(minorUnits: account.balanceMinor, currency: account.currency)
+                .font(AppTypography.amountSmall)
+                .foregroundStyle(.primary)
 
             Image(systemName: "chevron.right")
                 .font(.caption)
@@ -272,12 +269,9 @@ private struct CardRow: View {
             Spacer()
 
             if let balance = card.lastBalanceMinor {
-                Text(AmountFormatter.format(
-                    minorUnits: balance.int64Value,
-                    currency: card.currency
-                ))
-                .font(AppTypography.amountSmall)
-                .foregroundStyle(.primary)
+                MoneyText(minorUnits: balance.int64Value, currency: card.currency)
+                    .font(AppTypography.amountSmall)
+                    .foregroundStyle(.primary)
             }
         }
         .padding(AppSpacing.md)

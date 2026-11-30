@@ -132,10 +132,10 @@ struct BankSmsSetupScreen: View {
         if let id = outcome.savedTransactionId {
             let removed = PennyWiseSharedFacade.companion.shared.deleteTransaction(transactionId: id)
             testResult = removed
-                ? "\(outcome.message). It works. The sample has been removed."
-                : "\(outcome.message). It works, but the sample couldn't be removed. Delete it from Transactions."
+                ? "\(outcome.dialog). It works. The sample has been removed."
+                : "\(outcome.dialog). It works, but the sample couldn't be removed. Delete it from Transactions."
         } else {
-            testResult = outcome.message
+            testResult = outcome.dialog
         }
     }
 

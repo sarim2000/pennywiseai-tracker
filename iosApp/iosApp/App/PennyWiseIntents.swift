@@ -8,6 +8,10 @@ import UserNotifications
 // just saved — never balances, totals or other stored data — so app lock does
 // not need to gate them. A bank SMS arrives while the phone is locked, and the
 // automation must still save it.
+//
+// While amounts are hidden, what is shown or spoken (the dialog and the
+// notification) leaves the figure out. The returned value keeps it: a Shortcut
+// may pass it on, like a CSV export.
 
 struct AddBankSmsIntent: AppIntent {
     static var title: LocalizedStringResource = "Add bank SMS to PennyWise"
@@ -31,7 +35,7 @@ struct AddBankSmsIntent: AppIntent {
         if let alert = outcome.alert {
             await BankSmsImport.notify(alert)
         }
-        return .result(value: outcome.message, dialog: IntentDialog(stringLiteral: outcome.message))
+        return .result(value: outcome.message, dialog: IntentDialog(stringLiteral: outcome.dialog))
     }
 }
 
@@ -61,17 +65,19 @@ struct LogExpenseIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        let message = Self.log(amount: amount, merchant: merchant, category: category)
-        return .result(value: message, dialog: IntentDialog(stringLiteral: message))
+        let logged = Self.log(amount: amount, merchant: merchant, category: category)
+        return .result(value: logged.message, dialog: IntentDialog(stringLiteral: logged.dialog))
     }
 
-    /// Goes through the same manual-add path as the add-transaction screen.
-    static func log(amount: Double, merchant: String, category: String?) -> String {
+    /// Goes through the same manual-add path as the add-transaction screen. [message] keeps the
+    /// amount; [dialog] leaves it out while amounts are hidden (Siri reads it aloud).
+    static func log(amount: Double, merchant: String, category: String?) -> (message: String, dialog: String) {
         let name = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
         let currency = UserDefaults.standard.string(forKey: "displayCurrency") ?? "INR"
         // A Shortcut can pass a calculated value: reject NaN/inf/huge before Int64() traps on it.
         guard let amountMinor = AmountFormatter.minorUnits(amount, currency: currency), amountMinor >= 1, !name.isEmpty else {
-            return "Give an amount above zero and a merchant"
+            let line = "Give an amount above zero and a merchant"
+            return (line, line)
         }
         let facade = PennyWiseSharedFacade.companion.shared
         _ = facade.initializeAndLoadHome() // seeds categories if the app has never been opened
@@ -84,8 +90,13 @@ struct LogExpenseIntent: AppIntent {
         let snapshot = facade.addExpenseAndLoadHome(
             merchantName: name, category: resolved, amountMinor: amountMinor, note: nil, currency: currency
         )
-        if let error = snapshot.lastError { return error }
-        return "Logged \(CurrencyFormatter.format(amountMinor: amountMinor, currencyCode: currency)) at \(name)"
+        if let error = snapshot.lastError { return (error, error) }
+        return loggedWording(amount: AmountFormatter.format(minorUnits: amountMinor, currency: currency), merchant: name, hidden: AmountPrivacy.isHidden)
+    }
+
+    static func loggedWording(amount: String, merchant: String, hidden: Bool) -> (message: String, dialog: String) {
+        let message = "Logged \(amount) at \(merchant)"
+        return (message, hidden ? "Logged an expense at \(merchant)" : message)
     }
 }
 
@@ -106,10 +117,36 @@ struct PennyWiseShortcuts: AppShortcutsProvider {
 /// and by the setup screen's sample test.
 enum BankSmsImport {
     struct Outcome {
+        /// The Shortcut's result value: always the real figure.
         let message: String
-        /// The local-notification text, only for a newly saved transaction.
+        /// The local-notification text, only for a newly saved transaction. No figure while amounts are hidden.
         let alert: String?
         let savedTransactionId: Int64?
+        /// What is shown or spoken: [message], without the figure while amounts are hidden.
+        var dialog: String
+
+        init(message: String, alert: String?, savedTransactionId: Int64?, dialog: String? = nil) {
+            self.message = message
+            self.alert = alert
+            self.savedTransactionId = savedTransactionId
+            self.dialog = dialog ?? message
+        }
+    }
+
+    /// The wording for a newly saved transaction. [amount] is the formatted real figure.
+    static func savedOutcome(
+        amount: String, merchant: String, isIncome: Bool, readByAI: Bool, id: Int64, hidden: Bool
+    ) -> Outcome {
+        let place = "\(isIncome ? "from" : "at") \(merchant)"
+        let kind = isIncome ? "income" : "an expense"
+        if readByAI {
+            let line = "Read by AI: \(amount) \(place) – check it"
+            let neutral = "Read by AI: \(kind) \(place) – check it"
+            return Outcome(message: line, alert: hidden ? neutral : line, savedTransactionId: id, dialog: hidden ? neutral : line)
+        }
+        let alert = hidden ? "New \(isIncome ? "income" : "expense") \(place)" : "\(isIncome ? "Received" : "Spent") \(amount) \(place)"
+        let message = "Saved \(amount) \(place)"
+        return Outcome(message: message, alert: alert, savedTransactionId: id, dialog: hidden ? "Saved \(kind) \(place)" : message)
     }
 
     /// A message no parser reads goes to the on-device model (iOS 26+, Apple Intelligence on).
@@ -144,15 +181,14 @@ enum BankSmsImport {
         switch result {
         case let saved as BankSmsImportResult.Saved:
             let txn = saved.transaction
-            let amount = CurrencyFormatter.format(amountMinor: txn.amountMinor, currencyCode: txn.currency)
-            let isIncome = txn.transactionType.name == "INCOME"
-            let place = "\(isIncome ? "from" : "at") \(txn.merchantName)"
-            if txn.note == AiSmsValidator.shared.AI_NOTE {
-                let line = "Read by AI: \(amount) \(place) – check it"
-                return Outcome(message: line, alert: line, savedTransactionId: txn.id)
-            }
-            let alert = "\(isIncome ? "Received" : "Spent") \(amount) \(place)"
-            return Outcome(message: "Saved \(amount) \(place)", alert: alert, savedTransactionId: txn.id)
+            return savedOutcome(
+                amount: AmountFormatter.format(minorUnits: txn.amountMinor, currency: txn.currency),
+                merchant: txn.merchantName,
+                isIncome: txn.transactionType.name == "INCOME",
+                readByAI: txn.note == AiSmsValidator.shared.AI_NOTE,
+                id: txn.id,
+                hidden: AmountPrivacy.isHidden
+            )
         case is BankSmsImportResult.Duplicate:
             return Outcome(message: "Already saved", alert: nil, savedTransactionId: nil)
         case is BankSmsImportResult.BalanceOnly:

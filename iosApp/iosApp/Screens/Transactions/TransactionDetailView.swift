@@ -91,7 +91,8 @@ struct TransactionDetailView: View {
                     detailRow("Account", "••\(account)", icon: "creditcard")
                 }
                 if let note = txn.note, !note.isEmpty {
-                    detailRow("Notes", note, icon: "note.text")
+                    // A typed note can carry an amount: masked while amounts are hidden.
+                    detailRow("Notes", note, icon: "note.text", masksAmounts: true)
                 }
             }
 
@@ -110,14 +111,16 @@ struct TransactionDetailView: View {
     }
 
     @ViewBuilder
-    private func detailRow(_ label: String, _ value: String, icon: String) -> some View {
+    private func detailRow(_ label: String, _ value: String, icon: String, masksAmounts: Bool = false) -> some View {
         HStack {
             Label(label, systemImage: icon)
                 .foregroundStyle(.secondary)
                 .frame(width: 120, alignment: .leading)
             Spacer()
-            Text(value)
-                .multilineTextAlignment(.trailing)
+            Group {
+                if masksAmounts { MaskedText(value) } else { Text(value) }
+            }
+            .multilineTextAlignment(.trailing)
         }
     }
 

@@ -5,6 +5,7 @@ struct AnalyticsScreen: View {
     @ObservedObject private var currencyManager = CurrencyManager.shared
     @StateObject private var viewModel = AnalyticsViewModel()
     @State private var drillDown: AnalyticsDrillDown?
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
 
     var body: some View {
         ScrollView {
@@ -22,13 +23,14 @@ struct AnalyticsScreen: View {
                     // Summary card
                     AnalyticsSummaryCard(summary: summary)
 
-                    // Spending trends bar chart
-                    if !viewModel.dailySpending.isEmpty {
+                    // Spending trends bar chart. Bar heights and the axis give the
+                    // figures away, so the charts sit out while amounts are hidden.
+                    if !viewModel.dailySpending.isEmpty && !amountsHidden {
                         SpendingTrendsChart(data: viewModel.dailySpending, bucket: viewModel.chartBucket)
                     }
 
                     // Category pie chart
-                    if !viewModel.categoryBreakdown.isEmpty {
+                    if !viewModel.categoryBreakdown.isEmpty && !amountsHidden {
                         CategoryPieChart(categories: viewModel.categoryBreakdown)
                     }
 
@@ -175,7 +177,7 @@ struct AnalyticsDrillDownSheet: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Text(AmountFormatter.format(minorUnits: item.amountMinor, currency: item.currency))
+                        MoneyText(minorUnits: item.amountMinor, currency: item.currency)
                             .font(AppTypography.amountSmall)
                             .foregroundStyle(item.transactionType == "INCOME" ? .green : .primary)
                     }

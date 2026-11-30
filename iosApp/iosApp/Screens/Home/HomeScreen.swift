@@ -80,6 +80,11 @@ struct HomeScreen: View {
             // Floating Add Button
             addButton
         }
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                HideAmountsButton()
+            }
+        }
         .onAppear {
             viewModel.loadHome()
             withAnimation(.easeOut(duration: 0.5).delay(0.1)) {
@@ -218,7 +223,7 @@ struct HomeScreen: View {
             // One line per currency: never one cross-currency sum.
             VStack(alignment: .trailing, spacing: 2) {
                 ForEach(viewModel.subscriptionTotals, id: \.currency) { total in
-                    Text(CurrencyFormatter.format(amountMinor: total.amountMinor, currencyCode: total.currency))
+                    MoneyText(minorUnits: total.amountMinor, currency: total.currency)
                         .font(AppTypography.headline)
                         .foregroundStyle(.primary)
                         .lineLimit(1)

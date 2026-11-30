@@ -55,11 +55,12 @@ struct CategoryBreakdownList: View {
             Spacer()
 
             VStack(alignment: .trailing, spacing: 2) {
-                Text(AmountFormatter.format(minorUnits: item.totalMinor, currency: CurrencyManager.shared.displayCurrency))
+                MoneyText(minorUnits: item.totalMinor, currency: CurrencyManager.shared.displayCurrency)
                     .font(AppTypography.amountSmall)
                 Text(item.percentLabel)
                     .font(AppTypography.caption2)
                     .foregroundStyle(.secondary)
+                    .hiddenWhileAmountsHidden()
             }
 
             if onSelect != nil {

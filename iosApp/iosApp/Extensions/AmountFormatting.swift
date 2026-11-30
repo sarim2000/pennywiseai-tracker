@@ -117,9 +117,12 @@ enum AmountFormatter {
         } else if String(last) == (locale.decimalSeparator ?? ".") {
             lastIsDecimal = true
         } else {
-            // The other mark alone: grouping only when it looks like it ("1,234"), else a decimal ("12,75").
+            // The other mark alone: grouping only when it is this locale's grouping mark and looks
+            // like it ("1,234" in English, "1.234" in German), else a decimal ("12,75"; "10.005" in
+            // French, which never groups with a period).
             let after = runs[1], before = runs[0]
-            lastIsDecimal = !(after.count == 3 && !before.isEmpty && before.first != "0" && before.count <= 3)
+            let groupsWithIt = String(last) == locale.groupingSeparator
+            lastIsDecimal = !(groupsWithIt && after.count == 3 && !before.isEmpty && before.first != "0" && before.count <= 3)
         }
 
         let groupRuns = lastIsDecimal ? Array(runs.dropLast()) : runs

@@ -73,6 +73,12 @@ final class MoneyEntryTests: XCTestCase {
         XCTAssertEqual(typed("1,234", "USD", us), 123_400) // grouping in English
         XCTAssertEqual(typed("1,234", "JOD", german), 1234) // the decimal mark in German
         XCTAssertEqual(typed("1.234", "JOD", us), 1234)
+        XCTAssertEqual(typed("1.234", "EUR", german), 123_400) // grouping in German
+        // A period is never grouping where the locale groups with something else: a pasted
+        // "10.005" JOD stays 10.005, not 10,005.
+        XCTAssertEqual(typed("10.005", "JOD", french), 10_005)
+        XCTAssertEqual(typed("1.235", "JOD", Locale(identifier: "ar_JO")), 1235)
+        XCTAssertNil(typed("1,234", "USD", Locale(identifier: "ar_JO")))
         // Grouping that isn't in threes, or mixes marks, isn't a number.
         XCTAssertNil(typed("1,2.5", "USD", us))
         XCTAssertEqual(typed("12,34,567.00", "INR", us), 123_456_700) // Indian grouping

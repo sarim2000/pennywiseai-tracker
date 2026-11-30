@@ -133,7 +133,8 @@ struct TagPickerSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save)
-                        .disabled(!loaded || saved)
+                        // A name too long to add would be dropped without a word: fix it first.
+                        .disabled(!loaded || saved || typedButRefused)
                 }
             }
             .alert("Can't Save", isPresented: Binding(
@@ -153,6 +154,11 @@ struct TagPickerSheet: View {
 
     private static let explanation =
         "Tags group transactions across categories, like a trip or a project. Filter by one in Transactions."
+
+    /// Something is typed in the field that Save couldn't add.
+    private var typedButRefused: Bool {
+        Tags.shared.normalize(name: newName) != nil && !TagDraft.canAdd(newName)
+    }
 
     private func load() {
         guard !loaded else { return }

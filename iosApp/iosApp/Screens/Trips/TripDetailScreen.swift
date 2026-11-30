@@ -8,6 +8,8 @@ struct TripDetailScreen: View {
     @State private var showingAdd = false
     @State private var showingEdit = false
     @State private var showingDelete = false
+    /// How many rows "Mark All as Reimbursable" is asking about, captured when it opened.
+    @State private var markingCount: Int?
     @State private var error: String?
     @State private var loaded = false
     @AppStorage(AmountPrivacy.storageKey) private var hidden = false
@@ -33,6 +35,15 @@ struct TripDetailScreen: View {
                             showingEdit = true
                         } label: {
                             Label("Edit", systemImage: "pencil")
+                        }
+                        // Only the trip's money out that isn't marked yet; income and transfers aren't.
+                        let markable = Reimbursements.shared.markable(rows: viewModel.transactions).count
+                        if markable > 0 {
+                            Button {
+                                markingCount = markable
+                            } label: {
+                                Label("Mark All as Reimbursable", systemImage: "clock.arrow.circlepath")
+                            }
                         }
                         Button(role: .destructive) {
                             showingDelete = true
@@ -61,6 +72,20 @@ struct TripDetailScreen: View {
                     AddEditTripScreen(viewModel: viewModel, editing: trip) { viewModel.loadTrip(id: tripId) }
                 }
             }
+        }
+        .confirmationDialog(
+            ReimbursementState.markAllTitle(markingCount ?? 0),
+            isPresented: Binding(get: { markingCount != nil }, set: { if !$0 { markingCount = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Mark as Reimbursable") {
+                markingCount = nil
+                error = viewModel.markReimbursable(tripId: tripId)
+            }
+            Button("Cancel", role: .cancel) { markingCount = nil }
+        } message: {
+            Text("They'll wait in Reimbursements until you mark them paid back, and still count as spending. "
+                + "Income and expenses already marked stay as they are.")
         }
         .alert("Delete Trip?", isPresented: $showingDelete) {
             Button("Delete", role: .destructive) {

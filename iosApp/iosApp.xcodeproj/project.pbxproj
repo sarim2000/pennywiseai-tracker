@@ -34,6 +34,10 @@
 		DD0015002D39B001007A8A11 /* TransactionDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0002002D39B001007A8A11 /* TransactionDetailView.swift */; };
 		5E5B00902E9A0001007A8A11 /* SplitTransactionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00912E9A0001007A8A11 /* SplitTransactionSheet.swift */; };
 		7A1700012F00000000000001 /* TagPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1700022F00000000000001 /* TagPickerSheet.swift */; };
+		7A1900012F00000000000001 /* ReimbursementState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1900022F00000000000001 /* ReimbursementState.swift */; };
+		7A1900032F00000000000001 /* ReimbursementsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1900042F00000000000001 /* ReimbursementsScreen.swift */; };
+		7A1900052F00000000000001 /* ReimbursementsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1900062F00000000000001 /* ReimbursementsViewModel.swift */; };
+		7A1900072F00000000000001 /* ReimbursementStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1900082F00000000000001 /* ReimbursementStateTests.swift */; };
 		7A18000D2F00000000000001 /* TripDraftTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A18000E2F00000000000001 /* TripDraftTests.swift */; };
 		7A18000B2F00000000000001 /* TripPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A18000C2F00000000000001 /* TripPickerSheet.swift */; };
 		7A1800092F00000000000001 /* TripsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A18000A2F00000000000001 /* TripsViewModel.swift */; };
@@ -152,6 +156,10 @@
 		CC0002002D39B001007A8A11 /* TransactionDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionDetailView.swift; sourceTree = "<group>"; };
 		5E5B00912E9A0001007A8A11 /* SplitTransactionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitTransactionSheet.swift; sourceTree = "<group>"; };
 		7A1700022F00000000000001 /* TagPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagPickerSheet.swift; sourceTree = "<group>"; };
+		7A1900022F00000000000001 /* ReimbursementState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReimbursementState.swift; sourceTree = "<group>"; };
+		7A1900042F00000000000001 /* ReimbursementsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReimbursementsScreen.swift; sourceTree = "<group>"; };
+		7A1900062F00000000000001 /* ReimbursementsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReimbursementsViewModel.swift; sourceTree = "<group>"; };
+		7A1900082F00000000000001 /* ReimbursementStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReimbursementStateTests.swift; sourceTree = "<group>"; };
 		7A18000E2F00000000000001 /* TripDraftTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripDraftTests.swift; sourceTree = "<group>"; };
 		7A18000C2F00000000000001 /* TripPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripPickerSheet.swift; sourceTree = "<group>"; };
 		7A18000A2F00000000000001 /* TripsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripsViewModel.swift; sourceTree = "<group>"; };
@@ -319,6 +327,7 @@
 				5E5B00D02E9A0001007A8A11 /* Goals */,
 				5E5B00E02E9A0001007A8A11 /* Loans */,
 				7A18000F2F00000000000001 /* Trips */,
+				7A1900092F00000000000001 /* Reimbursements */,
 				QQ0011002D39B001007A8A11 /* Onboarding */,
 				5E5B00092E9A0001007A8A11 /* Chat */,
 			);
@@ -436,6 +445,7 @@
 				RR0003002D39B001007A8A11 /* SubscriptionsViewModel.swift */,
 				5E5B00CB2E9A0001007A8A11 /* GoalsViewModel.swift */,
 				7A18000A2F00000000000001 /* TripsViewModel.swift */,
+				7A1900062F00000000000001 /* ReimbursementsViewModel.swift */,
 				5E5B00DD2E9A0001007A8A11 /* LoansViewModel.swift */,
 				QQ0005002D39B001007A8A11 /* OnboardingViewModel.swift */,
 				SS0003002D39B001007A8A11 /* RulesViewModel.swift */,
@@ -476,6 +486,15 @@
 				QQ0004002D39B001007A8A11 /* ImportStep.swift */,
 			);
 			path = Onboarding;
+			sourceTree = "<group>";
+		};
+		7A1900092F00000000000001 /* Reimbursements */ = {
+			isa = PBXGroup;
+			children = (
+				7A1900022F00000000000001 /* ReimbursementState.swift */,
+				7A1900042F00000000000001 /* ReimbursementsScreen.swift */,
+			);
+			path = Reimbursements;
 			sourceTree = "<group>";
 		};
 		7A18000F2F00000000000001 /* Trips */ = {
@@ -539,6 +558,7 @@
 				5E5B00932E9A0001007A8A11 /* SplitDraftTests.swift */,
 				7A1700042F00000000000001 /* TagDraftTests.swift */,
 				7A18000E2F00000000000001 /* TripDraftTests.swift */,
+				7A1900082F00000000000001 /* ReimbursementStateTests.swift */,
 				5E5B00A32E9A0001007A8A11 /* UpcomingBillsTests.swift */,
 				5E5B00B32E9A0001007A8A11 /* TransferDraftTests.swift */,
 				5E5B00CF2E9A0001007A8A11 /* GoalDraftTests.swift */,
@@ -709,6 +729,9 @@
 				7A1800052F00000000000001 /* AddEditTripScreen.swift in Sources */,
 				7A1800032F00000000000001 /* TripsScreen.swift in Sources */,
 				7A1800012F00000000000001 /* TripDraft.swift in Sources */,
+				7A1900012F00000000000001 /* ReimbursementState.swift in Sources */,
+				7A1900032F00000000000001 /* ReimbursementsScreen.swift in Sources */,
+				7A1900052F00000000000001 /* ReimbursementsViewModel.swift in Sources */,
 				DD0016002D39B001007A8A11 /* AddEditTransactionView.swift in Sources */,
 				DD0017002D39B001007A8A11 /* CsvExporter.swift in Sources */,
 				EE0004002D39B001007A8A11 /* AppColors.swift in Sources */,
@@ -787,6 +810,7 @@
 				5E5B00922E9A0001007A8A11 /* SplitDraftTests.swift in Sources */,
 				7A1700032F00000000000001 /* TagDraftTests.swift in Sources */,
 				7A18000D2F00000000000001 /* TripDraftTests.swift in Sources */,
+				7A1900072F00000000000001 /* ReimbursementStateTests.swift in Sources */,
 				5E5B00A22E9A0001007A8A11 /* UpcomingBillsTests.swift in Sources */,
 				5E5B00CE2E9A0001007A8A11 /* GoalDraftTests.swift in Sources */,
 				5E5B00DE2E9A0001007A8A11 /* LoanDraftTests.swift in Sources */,

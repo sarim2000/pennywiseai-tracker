@@ -170,6 +170,23 @@ struct SettingsScreen: View {
                             .foregroundStyle(.cyan)
                     }
                 }
+
+                NavigationLink {
+                    ReimbursementsScreen()
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                            Text("Reimbursements")
+                                .font(AppTypography.body)
+                            Text("Expenses someone pays you back")
+                                .font(AppTypography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .foregroundStyle(.purple)
+                    }
+                }
             }
 
             // MARK: - Data Management

@@ -54,12 +54,19 @@ struct TransactionRow: View {
                 HStack(spacing: AppSpacing.xs) {
                     Text(isSplit ? "Split" : item.category)
                         .lineLimit(1)
+                        .layoutPriority(1)
                     // How the row counts, so a list shows which rows the figures treat differently.
                     ForEach(tags, id: \.self) { tag in
                         Text("\u{00B7}")
                         Text(tag)
                             .lineLimit(1)
                             .fixedSize()
+                    }
+                    // Whether someone pays it back: a label, so it gives way to the category when narrow.
+                    if let reimbursement = ReimbursementState(item).rowTag {
+                        Text("\u{00B7}")
+                        Text(reimbursement)
+                            .lineLimit(1)
                     }
                     Text("\u{00B7}")
                     Text(dateText)

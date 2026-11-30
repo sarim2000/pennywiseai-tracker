@@ -52,6 +52,13 @@ final class TripsViewModel: ObservableObject {
         return facade.getTripCandidates(period: period)
     }
 
+    /// Marks the trip's money out that isn't marked yet as waiting to be paid back, in one write.
+    func markReimbursable(tripId: Int64) -> String? {
+        let result = facade.markTripReimbursable(tripId: tripId)
+        loadTrip(id: tripId)
+        return result
+    }
+
     func add(_ ids: [Int64], to tripId: Int64) -> String? {
         let result = facade.addTransactionsToTrip(tripId: tripId, transactionIds: ids.map { KotlinLong(value: $0) })
         loadTrip(id: tripId)

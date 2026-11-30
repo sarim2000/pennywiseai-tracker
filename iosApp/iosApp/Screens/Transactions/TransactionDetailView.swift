@@ -157,6 +157,11 @@ struct TransactionDetailView: View {
 
             splitSection(txn)
 
+            // Money out someone pays back. A transfer is neither.
+            if transfer == nil, ReimbursementState.isOffered(for: txn) {
+                reimbursementSection(txn)
+            }
+
             // A transfer counts in no figure, so there is nothing to switch.
             if transfer == nil {
                 countingSection(txn)
@@ -264,6 +269,35 @@ struct TransactionDetailView: View {
     }
 
     private static let splittableTypes: Set<String> = ["EXPENSE", "CREDIT"]
+
+    /// Whether someone pays this back: no, waiting, or paid back. Saves at once; it's a label, so
+    /// the row counts as spending either way and no income is added.
+    @ViewBuilder
+    private func reimbursementSection(_ txn: SharedRecentTransactionItem) -> some View {
+        Section {
+            Picker(selection: Binding(
+                get: { ReimbursementState(txn) },
+                set: { setReimbursement(txn, $0) }
+            )) {
+                ForEach(ReimbursementState.allCases) { state in
+                    Text(state.title).tag(state)
+                }
+            } label: {
+                Label("Reimbursable", systemImage: "clock.arrow.circlepath")
+            }
+        } footer: {
+            Text("For money someone pays you back, like a work expense. It still counts as spending; "
+                + "see what you're owed in Settings › Reimbursements.")
+        }
+    }
+
+    private func setReimbursement(_ txn: SharedRecentTransactionItem, _ state: ReimbursementState) {
+        guard state != ReimbursementState(txn) else { return }
+        let saved = facade.setReimbursementStatus(transactionId: txn.transactionId, status: state.stored)
+        // Read back either way: a row deleted elsewhere shows as gone instead of a choice that lies.
+        loadTransaction()
+        if saved { onUpdate?() }
+    }
 
     /// How the row counts in spending and income. Each switch saves at once; neither moves a balance.
     @ViewBuilder

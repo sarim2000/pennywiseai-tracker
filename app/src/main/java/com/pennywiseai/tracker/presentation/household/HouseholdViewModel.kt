@@ -106,10 +106,11 @@ data class BroadeningPrompt(val change: Broadening, val preview: List<HouseholdP
  * positive, at most 18 whole digits.
  */
 private fun typedAmount(text: String): BigDecimal? {
-    val western = text.map { c ->
+    val western = text.mapNotNull { c ->
         when {
             c == '٫' -> '.'
-            c == '٬' -> ','
+            // Only ever groups: as a comma it would read as the point ("١٬٠٠٠" as 1.000).
+            c == '٬' -> null
             Character.isDigit(c) -> '0' + Character.digit(c, 10)
             else -> c
         }
@@ -603,10 +604,11 @@ class HouseholdViewModel @Inject constructor(
 
     /**
      * Adds a goal ([old] null) or changes the fields that differ from [old], the goal as the form opened it, so a
-     * partner's edit synced meanwhile stands. Returns false when [target] isn't a positive amount.
+     * partner's edit synced meanwhile stands. Returns false when [target] isn't a positive amount whole in
+     * [currency]'s minor unit, so the form stays open rather than closing on a target that would round away.
      */
     fun saveGoal(old: HouseholdGoalEntity?, name: String, target: String, currency: String, deadline: LocalDate?): Boolean {
-        val value = typedAmount(target) ?: return false
+        val value = typedAmount(target)?.takeIf { HouseholdSettle.payable(it, currency) } ?: return false
         viewModelScope.launch(Dispatchers.IO) {
             if (old == null) {
                 sync.addGoal(name, value, currency, deadline)
@@ -627,7 +629,7 @@ class HouseholdViewModel @Inject constructor(
 
     /**
      * Records that I put [amount] in [currency] toward [goal]. Another currency is converted into the goal's
-     * here, at today's rate, and frozen. Returns false when [amount] isn't a positive amount; [done] gets null
+     * here, at the app's latest rate, and frozen. Returns false when [amount] isn't a positive amount; [done] gets null
      * once it's stored, else what to tell me.
      */
     fun contribute(goal: HouseholdGoalEntity, amount: String, currency: String, done: (Int?) -> Unit): Boolean {

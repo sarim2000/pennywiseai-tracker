@@ -1,0 +1,23 @@
+// PennyWise household mailbox. Holds end-to-end encrypted batches between paired phones; never sees content keys.
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "pennywise-household-relay",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-11-01",
+	// Storage-enforced ceiling on new households per UTC day, across every location.
+	"vars": { "MAX_NEW_HOUSEHOLDS_PER_DAY": "200" },
+	"durable_objects": {
+		"bindings": [
+			{ "name": "HOUSEHOLD", "class_name": "Household" },
+			{ "name": "REGISTRY", "class_name": "Registry" }
+		]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Household", "Registry"] }],
+	"ratelimits": [
+		{ "name": "REGISTER_LIMIT", "namespace_id": "840201", "simple": { "limit": 10, "period": 60 } },
+		{ "name": "API_LIMIT", "namespace_id": "840202", "simple": { "limit": 300, "period": 60 } }
+	],
+	// No invocation, request or Logpush logs. Cloudflare still sees IPs, household ids, timing and sizes.
+	"observability": { "enabled": false },
+	"logpush": false
+}

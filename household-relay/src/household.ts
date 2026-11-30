@@ -1,0 +1,161 @@
+import { DurableObject } from "cloudflare:workers";
+import { b64url, json, sha256Hex, utcDay } from "./util";
+
+/** Batches are padded by the phone to exactly one of these sizes, so their length says little. */
+export const BUCKETS = [1, 4, 16, 64, 256].map((k) => k * 1024);
+export const MAX_STORED_BYTES = 32 * 1024 * 1024;
+export const MAX_DAILY_REQUESTS = 2000;
+export const BATCH_TTL_MS = 45 * 24 * 60 * 60 * 1000;
+const MAX_RESPONSE_BYTES = 1024 * 1024;
+
+export type Registration = { deviceId: string; publicKey: string; tokenHash: string };
+
+/**
+ * One per household. Holds the member devices (token hashes and signing keys), the current epoch,
+ * the encrypted batches and how far each device has read. It can't read a batch.
+ */
+export class Household extends DurableObject<Env> {
+	private sql<T extends Record<string, SqlStorageValue>>(query: string, ...args: SqlStorageValue[]) {
+		return this.ctx.storage.sql.exec<T>(query, ...args);
+	}
+
+	/** Called once, after the Worker checked every device's signature and spent the challenge. */
+	create(devices: Registration[]): void {
+		// Tables appear only here, so a request for an id nobody registered writes nothing.
+		this.sql("CREATE TABLE device (device_id TEXT PRIMARY KEY, public_key TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, cursor INTEGER NOT NULL DEFAULT 0)");
+		this.sql("CREATE TABLE batch (seq INTEGER PRIMARY KEY AUTOINCREMENT, author TEXT NOT NULL, epoch INTEGER NOT NULL, data BLOB NOT NULL, created_at INTEGER NOT NULL)");
+		this.sql("CREATE TABLE meta (epoch INTEGER NOT NULL, day TEXT NOT NULL, requests INTEGER NOT NULL)");
+		this.sql("INSERT INTO meta (epoch, day, requests) VALUES (0, '', 0)");
+		for (const d of devices) this.sql("INSERT INTO device (device_id, public_key, token_hash) VALUES (?, ?, ?)", d.deviceId, d.publicKey, d.tokenHash);
+	}
+
+	async fetch(request: Request): Promise<Response> {
+		const { pathname, searchParams } = new URL(request.url);
+		const route = `${request.method} ${pathname.slice(pathname.lastIndexOf("/"))}`;
+		if (!["PUT /batch", "GET /batch", "POST /ack", "DELETE /device"].includes(route)) return json({ error: "not_found" }, 404);
+
+		const deviceId = await this.authenticate(request);
+		if (!deviceId) return json({ error: "unauthorized" }, 401);
+		if (!this.countRequest()) return json({ error: "request_quota" }, 429);
+
+		switch (route) {
+			case "PUT /batch":
+				return this.put(request, deviceId);
+			case "GET /batch":
+				return this.list(searchParams.get("after") ?? "0", deviceId);
+			case "POST /ack":
+				return this.ack(request, deviceId);
+			default:
+				return this.leave(deviceId);
+		}
+	}
+
+	private async put(request: Request, deviceId: string): Promise<Response> {
+		const epochHeader = request.headers.get("X-Epoch") ?? "";
+		if (!/^\d{1,15}$/.test(epochHeader)) return json({ error: "bad_epoch" }, 400);
+		const data = await request.arrayBuffer();
+		if (!BUCKETS.includes(data.byteLength)) return json({ error: "bad_size" }, 400);
+
+		const epoch = Number(epochHeader);
+		const current = this.epoch();
+		// The phone must fetch the newer epoch key first; the server can't check epochs, only order them.
+		if (epoch < current) return json({ error: "stale_epoch", epoch: current }, 409);
+		const stored = this.sql<{ n: number }>("SELECT COALESCE(SUM(length(data)), 0) AS n FROM batch").one().n;
+		if (stored + data.byteLength > MAX_STORED_BYTES) return json({ error: "storage_quota" }, 429);
+
+		if (epoch > current) this.sql("UPDATE meta SET epoch = ?", epoch);
+		const { seq } = this.sql<{ seq: number }>(
+			"INSERT INTO batch (author, epoch, data, created_at) VALUES (?, ?, ?, ?) RETURNING seq",
+			deviceId,
+			epoch,
+			data,
+			Date.now(),
+		).one();
+		if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + BATCH_TTL_MS);
+		return json({ seq }, 201);
+	}
+
+	/** Other devices' batches after the cursor, oldest first, about 1 MiB at a time. */
+	private list(after: string, deviceId: string): Response {
+		if (!/^\d{1,15}$/.test(after)) return json({ error: "bad_cursor" }, 400);
+		const batches: { seq: number; author: string; epoch: number; data: string }[] = [];
+		let bytes = 0;
+		let more = false;
+		const rows = this.sql<{ seq: number; author: string; epoch: number; data: ArrayBuffer }>(
+			"SELECT seq, author, epoch, data FROM batch WHERE seq > ? AND author <> ? ORDER BY seq",
+			Number(after),
+			deviceId,
+		);
+		for (const row of rows) {
+			if (batches.length > 0 && bytes + row.data.byteLength > MAX_RESPONSE_BYTES) {
+				more = true;
+				break;
+			}
+			bytes += row.data.byteLength;
+			batches.push({ seq: row.seq, author: row.author, epoch: row.epoch, data: b64url(new Uint8Array(row.data)) });
+		}
+		return json({ epoch: this.epoch(), batches, more });
+	}
+
+	/** "I have everything up to `cursor`." Never moves back, never past the last batch handed out. */
+	private async ack(request: Request, deviceId: string): Promise<Response> {
+		const cursor = ((await request.json().catch(() => null)) as { cursor?: unknown } | null)?.cursor;
+		if (typeof cursor !== "number" || !Number.isSafeInteger(cursor) || cursor < 0) return json({ error: "bad_cursor" }, 400);
+		this.sql(
+			"UPDATE device SET cursor = MAX(cursor, MIN(?, (SELECT COALESCE(MAX(seq), 0) FROM sqlite_sequence WHERE name = 'batch'))) WHERE device_id = ?",
+			cursor,
+			deviceId,
+		);
+		this.prune();
+		return new Response(null, { status: 204 });
+	}
+
+	/** Revokes the calling device. The last one out takes the whole household with it. */
+	private async leave(deviceId: string): Promise<Response> {
+		this.sql("DELETE FROM device WHERE device_id = ?", deviceId);
+		if (this.sql<{ n: number }>("SELECT COUNT(*) AS n FROM device").one().n === 0) {
+			await this.ctx.storage.deleteAlarm();
+			await this.ctx.storage.deleteAll();
+		} else {
+			this.prune();
+		}
+		return new Response(null, { status: 204 });
+	}
+
+	/** Expiry: batches older than 45 days go even if a device never read them. */
+	async alarm(): Promise<void> {
+		this.sql("DELETE FROM batch WHERE created_at <= ?", Date.now() - BATCH_TTL_MS);
+		const oldest = this.sql<{ t: number | null }>("SELECT MIN(created_at) AS t FROM batch").one().t;
+		if (oldest !== null) await this.ctx.storage.setAlarm(oldest + BATCH_TTL_MS);
+	}
+
+	/** A batch is gone once every device except its author has acknowledged it. */
+	private prune(): void {
+		this.sql("DELETE FROM batch WHERE NOT EXISTS (SELECT 1 FROM device WHERE device_id <> batch.author AND cursor < batch.seq)");
+	}
+
+	private async authenticate(request: Request): Promise<string | null> {
+		const token = (request.headers.get("Authorization") ?? "").match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
+		if (!token) return null;
+		try {
+			const row = this.sql<{ device_id: string }>("SELECT device_id FROM device WHERE token_hash = ?", await sha256Hex(token)).toArray()[0];
+			return row?.device_id ?? null;
+		} catch {
+			return null; // No tables: never registered, or everyone left.
+		}
+	}
+
+	/** Per-household daily request quota, counted in storage. */
+	private countRequest(): boolean {
+		const meta = this.sql<{ day: string; requests: number }>("SELECT day, requests FROM meta").one();
+		const today = utcDay();
+		const n = meta.day === today ? meta.requests + 1 : 1;
+		if (n > MAX_DAILY_REQUESTS) return false;
+		this.sql("UPDATE meta SET day = ?, requests = ?", today, n);
+		return true;
+	}
+
+	private epoch(): number {
+		return this.sql<{ epoch: number }>("SELECT epoch FROM meta").one().epoch;
+	}
+}

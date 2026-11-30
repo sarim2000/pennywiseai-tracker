@@ -370,13 +370,19 @@ class HouseholdSync @Inject constructor(
         lock.withLock {
             db.withTransaction {
                 val g = build(hh) ?: return@withTransaction
-                if (g.name.isBlank() || !CURRENCY.matches(g.currency) || g.target.signum() <= 0) return@withTransaction
+                // A name I type to share, kept as typed ("Umrah 2027"); a target the partner's phone accepts too.
+                val name = g.name.trim().take(MAX_NAME)
+                val target = HouseholdApply.wire(g.target)
+                if (name.isBlank() || !CURRENCY.matches(g.currency) || target == null) return@withTransaction
+                val old = dao.goal(g.uid)
+                // The currency stays; and saving an unchanged form writes nothing, so it can't undo a partner's edit or removal.
+                if (old != null && old.currency != g.currency) return@withTransaction
+                if (old != null && old.name == name && old.target.compareTo(target) == 0 && old.deadline == g.deadline && old.tombstone == g.tombstone) return@withTransaction
                 dao.upsertGoal(
                     g.copy(
                         householdId = hh.id,
-                        // Shared as typed, less any account or reference number.
-                        name = HouseholdPublisher.wireMerchant(g.name.trim()).take(MAX_NAME),
-                        target = BigDecimal(HouseholdPublisher.wireAmount(g.target)),
+                        name = name,
+                        target = target,
                         lamport = (dao.maxLamport(hh.id) ?: 0) + 1,
                         editedByMemberUid = hh.myMemberUid,
                         signature = null
@@ -394,16 +400,19 @@ class HouseholdSync @Inject constructor(
      * the same saved figure. Only recorded, never moved. Returns whether it was stored.
      */
     suspend fun contribute(goalUid: String, amount: BigDecimal, original: BigDecimal? = null, originalCurrency: String? = null): Boolean {
-        if ((original == null) != (originalCurrency == null) || (original != null && original.signum() <= 0)) return false
+        if ((original == null) != (originalCurrency == null)) return false
+        // Both as the partner's phone accepts them, or it would drop what this one counts.
+        val value = HouseholdApply.wire(amount) ?: return false
+        val from = original?.let { HouseholdApply.wire(it) ?: return false }
         return addEvent { hh, now ->
             val goal = dao.goal(goalUid)?.takeIf { !it.tombstone } ?: return@addEvent null
-            if (!HouseholdSettle.payable(amount, goal.currency) || originalCurrency == goal.currency || (originalCurrency != null && !CURRENCY.matches(originalCurrency))) {
+            if (!HouseholdSettle.payable(value, goal.currency) || originalCurrency == goal.currency || (originalCurrency != null && !CURRENCY.matches(originalCurrency))) {
                 return@addEvent null
             }
             HouseholdEventEntity(
                 HouseholdGoals.contributionUid(goal.uid), hh.id, HouseholdEventKind.CONTRIBUTION, hh.myMemberUid,
-                amount = BigDecimal(HouseholdPublisher.wireAmount(amount)), currency = goal.currency, at = now,
-                originalAmount = original?.let { BigDecimal(HouseholdPublisher.wireAmount(it)) }, originalCurrency = originalCurrency
+                amount = value, currency = goal.currency, at = now,
+                originalAmount = from, originalCurrency = originalCurrency
             )
         }
     }

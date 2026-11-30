@@ -639,10 +639,10 @@ class HouseholdViewModel @Inject constructor(
                     if (currency == goal.currency) {
                         return@withContext if (sync.contribute(goal.uid, value)) null else R.string.household_settle_failed
                     }
-                    val converted = runCatching { conversion.convertAmountOrNull(value, currency, goal.currency) }.getOrNull()
-                        ?.setScale(SplitRules.fractionDigits(goal.currency), RoundingMode.HALF_UP)
-                        ?.takeIf { it.signum() > 0 }
-                        ?: return@withContext R.string.household_goal_no_rate
+                    val rate = runCatching { conversion.getExchangeRate(currency, goal.currency) }.getOrNull() ?: return@withContext R.string.household_goal_no_rate
+                    // Rounded once, to the goal currency's minor unit as the partner's phone checks it.
+                    val converted = value.multiply(rate).setScale(SplitRules.fractionDigits(goal.currency), RoundingMode.HALF_UP)
+                    if (converted.signum() <= 0) return@withContext R.string.household_goal_too_small
                     if (sync.contribute(goal.uid, converted, value, currency)) null else R.string.household_settle_failed
                 }
             )

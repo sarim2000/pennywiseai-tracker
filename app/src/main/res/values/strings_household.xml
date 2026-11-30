@@ -259,11 +259,12 @@
     <string name="household_goal_amount">Amount</string>
     <string name="household_goal_convert_hint">Converted to %1$s at today\'s rate when you add it.</string>
     <string name="household_goal_no_rate">No exchange rate for that currency yet. Try again online, or add it in the goal\'s currency.</string>
+    <string name="household_goal_too_small">That comes to less than the smallest amount in this goal\'s currency.</string>
     <string name="household_goal_from">from %1$s</string>
     <string name="household_goal_edit">Edit goal</string>
     <string name="household_goal_remove">Remove goal</string>
     <string name="household_goal_remove_title">Remove this goal?</string>
-    <string name="household_goal_remove_body">It goes from both phones. What you each put in stays recorded.</string>
+    <string name="household_goal_remove_body">It goes from both phones, with what you each put in.</string>
     <string name="household_goal_undo_title">Undo this contribution?</string>
     <string name="household_goal_undo_body">It stops counting on both phones, as if it was never added.</string>
 

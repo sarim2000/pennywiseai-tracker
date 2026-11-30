@@ -125,10 +125,12 @@ object HouseholdApply {
 
     /**
      * Household-owned shared goal: highest (lamport, edited_by) wins. Its name is 1–80 characters, its target a
-     * canonical positive plain decimal and its deadline "" or an ISO date.
+     * canonical positive plain decimal and its deadline "" or an ISO date. Its currency never changes, so every
+     * contribution keeps counting.
      */
     fun goal(existing: HouseholdGoalEntity?, r: GoalRecord, householdId: String): HouseholdGoalEntity? {
         if (r.lamport > MAX_LAMPORT || r.name.isBlank() || r.name.length > MAX_NAME || !CURRENCY.matches(r.currency)) return null
+        if (existing != null && existing.currency != r.currency) return null
         val target = plainAmount(r.amount)?.takeIf { it.signum() > 0 } ?: return null
         val deadline = if (r.deadline.isEmpty()) null else isoDate(r.deadline) ?: return null
         if (existing != null && !wins(r.lamport, r.editedBy, r.sig, existing.lamport, existing.editedByMemberUid, existing.signature)) return null
@@ -168,6 +170,9 @@ object HouseholdApply {
 
     /** A plain decimal that re-encodes to itself, so the stored row re-signs to the same bytes. */
     private fun plainAmount(s: String): BigDecimal? = if (AMOUNT.matches(s)) s.toBigDecimal().takeIf { it.toPlainString() == s } else null
+
+    /** [amount] as the wire carries it, or null when it isn't positive there or the partner's phone would refuse it. */
+    internal fun wire(amount: BigDecimal): BigDecimal? = plainAmount(HouseholdPublisher.wireAmount(amount))?.takeIf { it.signum() > 0 }
 
     /** Four-digit years only, so every due date stays in reach of an occurrence key and the date picker. */
     private fun isoDate(s: String): LocalDate? = try {

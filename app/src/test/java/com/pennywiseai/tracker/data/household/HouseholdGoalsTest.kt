@@ -110,6 +110,21 @@ class HouseholdGoalsTest {
         assertEquals(BigDecimal("200"), phone.shared().saved)
     }
 
+    @Test
+    fun `a goal keeps its currency, and only amounts the partner accepts are recorded`() {
+        val phone = Phone()
+        phone.receive(goal(1, a, keysA), contribution(a, keysA, "200", t0))
+        // A later edit that changes the currency is ignored, so what's saved keeps counting.
+        phone.receive(GoalRecord(goalUid, "Emergency fund", "5000", "EUR", "2027-06-30", 2, b).signed(hh, keysB))
+        assertEquals("AED", phone.shared().goal.currency)
+        assertEquals(BigDecimal("200"), phone.shared().saved)
+
+        // A target that rounds away, or a conversion past 18 whole digits, is refused before it's stored.
+        assertNull(HouseholdApply.wire(BigDecimal("0.000000001")))
+        assertNull(HouseholdApply.wire(BigDecimal("1234567890123456789")))
+        assertEquals(BigDecimal("367.25"), HouseholdApply.wire(BigDecimal("367.250")))
+    }
+
     private companion object {
         const val HH = "6a1c0f8e00004000800000000000000a"
     }

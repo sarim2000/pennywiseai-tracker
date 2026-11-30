@@ -374,8 +374,9 @@ Unknown record types and fields are ignored, so later layers can add their own.
   win forever).
 - `household`'s `split`, when not `""`, must be `{uuid}:{0–100}`, or the record is ignored.
 - `goal`: household-owned, as `bill`. Ignored unless its name is 1–80 characters, `amount` a canonical positive
-  plain decimal, `currency` three letters and `deadline` `""` or an ISO date as a bill's `first_due`. Removing a
-  goal is a tombstone; its contributions stay.
+  plain decimal, `currency` three letters and `deadline` `""` or an ISO date as a bill's `first_due`; a record that
+  changes a stored goal's `currency` is ignored. Removing a goal is a tombstone: it is no longer shown, its
+  contributions with it, though their events stay.
 
 **Derived uids.** A category a phone creates from one of its own category names has
 `uid = UUID v3("pennywise-household/category/" || lowercase(trim(name)))`, so two phones that both share
@@ -451,9 +452,12 @@ Who owes whom, per currency, from the household tables alone, so both phones agr
 - A goal's saved amount is the sum of its `CONTRIBUTION` events that aren't reversed and are in the goal's
   currency; one in any other currency (only a malformed peer sends one) is left out, never converted or summed.
   The same sum per author is what each member put in, shown to every adult.
-- Conversion happens once, on the contributing phone, with the app's exchange rate at that moment, rounded to the
-  goal currency's minor unit. No phone converts a contribution it received.
-- The goal's currency is chosen when it is made; the edit screen keeps it, so contributions keep counting.
+- Conversion happens once, on the contributing phone, with the app's exchange rate at that moment, rounded once to
+  the goal currency's minor unit (as a settlement's). The phone records it only when the result is an amount the
+  partner's phone accepts, so both count it. No phone converts a contribution it received.
+- The goal's currency is chosen when it is made and never changes, so contributions keep counting.
+- The goal's name is shared as typed; saving a goal with nothing changed sends nothing, so it can't undo a
+  partner's edit or removal.
 
 ## Leave
 

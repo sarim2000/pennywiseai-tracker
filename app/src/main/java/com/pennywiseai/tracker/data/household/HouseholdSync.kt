@@ -70,6 +70,7 @@ class HouseholdSync @Inject constructor(
     internal val keys: KeystoreDeviceKeys by lazy { KeystoreDeviceKeys(context) }
     private val lock = Mutex()
     private val pauseLock = Mutex()
+    private val remindLock = Mutex()
     private val epochKeys = HashMap<String, ByteArray>()
 
     /** Bumped by [pause] and [resume], which live outside Room. */
@@ -301,9 +302,11 @@ class HouseholdSync @Inject constructor(
     /**
      * Marks the occurrence of a bill due on [due] paid (with the bill's amount when it's fixed: an amount
      * only, never a transaction) or skipped. Sent now; if both phones mark it, the earlier mark stands on both.
+     * Not while paused: like a missing charge, it would share something of mine.
      */
     suspend fun markBill(billUid: String, due: LocalDate, skipped: Boolean) {
         val hh = dao.household() ?: return
+        if (isPaused(hh.id)) return
         lock.withLock {
             db.withTransaction {
                 val bill = dao.bill(billUid) ?: return@withTransaction
@@ -327,18 +330,20 @@ class HouseholdSync @Inject constructor(
      * the reminder hour on, after a sync or a local edit made this phone the one that reminds. Otherwise it
      * follows a pay, skip or reassign, so after a sync just the assignee's phone still shows one.
      */
-    suspend fun remindBills(alert: Boolean) {
+    suspend fun remindBills(alert: Boolean): Unit = remindLock.withLock {
+        // One at a time, read to notification: a run that read the old assignee can't repost after a newer one cancelled.
         val hh = dao.household()
         val active = hh != null && hh.syncStopped == null && hh.epoch != 0L && dao.members(hh.id).find { it.uid == hh.myMemberUid }?.leftAt == null
+        // The household's clock for the hour too, as for the day: a hand-over late there still reminds a partner far behind.
+        val zone = hh?.let { runCatching { ZoneId.of(it.timeZone) }.getOrNull() } ?: ZoneId.systemDefault()
+        val day = LocalDate.now(zone).plusDays(1)
         val due = if (hh == null || !active) {
             emptySet()
         } else {
-            val zone = runCatching { ZoneId.of(hh.timeZone) }.getOrDefault(ZoneId.systemDefault())
-            val day = LocalDate.now(zone).plusDays(1)
             HouseholdBills.mineDueOn(dao.bills(hh.id), dao.events(hh.id).associateBy { it.uid }, hh.myMemberUid, day)
                 .mapTo(HashSet()) { HouseholdBills.occurrenceUid(it.uid, day) }
         }
-        val reminder = HouseholdBills.reminder(due, prefs.getStringSet(REMINDED_KEY, null).orEmpty(), alert || LocalTime.now().hour >= BILL_REMINDER_HOUR)
+        val reminder = HouseholdBills.reminder(due, prefs.getStringSet(REMINDED_KEY, null).orEmpty(), alert || LocalTime.now(zone).hour >= BILL_REMINDER_HOUR)
         prefs.edit { putStringSet(REMINDED_KEY, reminder.reminded) }
         work.billsDue(reminder.count, reminder.post)
     }
@@ -852,7 +857,8 @@ class HouseholdSync @Inject constructor(
             val billUids = due.filter { it.kind == HouseholdOutboxKind.BILL }.map { it.recordUid }
             val bills = billUids.chunked(500).flatMap { dao.bills(it) }.filter { it.editedByMemberUid == me }.map { it.toRecord().signed(householdId, keys) }
             (billUids - bills.mapTo(HashSet()) { it.uid }).forEach { dao.deleteOutbox(householdId, HouseholdOutboxKind.BILL, it) }
-            val eventUids = due.filter { it.kind == HouseholdOutboxKind.EVENT }.map { it.recordUid }
+            // A payment is mine: held while paused, as entries are.
+            val eventUids = if (paused) emptyList() else due.filter { it.kind == HouseholdOutboxKind.EVENT }.map { it.recordUid }
             val events = eventUids.chunked(500).flatMap { dao.events(it) }.filter { it.authorMemberUid == me }.map { it.toRecord().signed(householdId, keys) }
             (eventUids - events.mapTo(HashSet()) { it.uid }).forEach { dao.deleteOutbox(householdId, HouseholdOutboxKind.EVENT, it) }
             // The categories they name that only this phone has made go first, so receivers can show the name.

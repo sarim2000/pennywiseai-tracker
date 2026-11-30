@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdAccount
+import com.pennywiseai.tracker.data.database.entity.HouseholdBillEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdBudgetEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryMapEntity
@@ -204,7 +205,8 @@ class HouseholdViewModel @Inject constructor(
                 myUid = hh.myMemberUid,
                 partnerUid = members.firstOrNull { it.uid != hh.myMemberUid && it.leftAt == null }?.uid,
                 members = members.associate { it.uid to it.displayName },
-                stale = hh.lastReceivedAt.let { it == null || System.currentTimeMillis() - it > STALE_AFTER_MS },
+                // Also while a catch-up is still arriving: a payment made in the gap isn't here yet.
+                stale = hh.catchupRequestId != null || hh.lastReceivedAt.let { it == null || System.currentTimeMillis() - it > STALE_AFTER_MS },
                 lastSynced = hh.lastReceivedAt,
                 zone = zone,
             )
@@ -472,16 +474,28 @@ class HouseholdViewModel @Inject constructor(
     // ---- shared bills ----
 
     /**
-     * Adds a bill ([uid] null) or changes one as stored now; an empty [amount] means it varies.
+     * Adds a bill ([old] null) or changes the fields that differ from [old], the bill as the form opened it,
+     * so a partner's change synced meanwhile (a hand-over, say) stands. An empty [amount] means it varies.
      * Returns false when [amount] isn't a positive amount.
      */
-    fun saveBill(uid: String?, name: String, amount: String, currency: String, firstDue: LocalDate, everyMonths: Int, assignee: String): Boolean {
+    fun saveBill(old: HouseholdBillEntity?, name: String, amount: String, currency: String, firstDue: LocalDate, everyMonths: Int, assignee: String): Boolean {
         val value = amount.takeIf { it.isNotBlank() }?.let { typedAmount(it) ?: return false }
         viewModelScope.launch(Dispatchers.IO) {
-            if (uid == null) {
+            if (old == null) {
                 sync.addBill(name, value, currency, firstDue, everyMonths, assignee)
-            } else {
-                sync.editBill(uid) { it.copy(name = name, amount = value, currency = currency, firstDue = firstDue, everyMonths = everyMonths, assigneeMemberUid = assignee) }
+                return@launch
+            }
+            val amountChanged = if (value == null || old.amount == null) value != old.amount else value.compareTo(old.amount) != 0
+            val scheduleChanged = firstDue != old.firstDue || everyMonths != old.everyMonths
+            sync.editBill(old.uid) { live ->
+                live.copy(
+                    name = if (name != old.name) name else live.name,
+                    amount = if (amountChanged) value else live.amount,
+                    currency = if (currency != old.currency) currency else live.currency,
+                    firstDue = if (scheduleChanged) firstDue else live.firstDue,
+                    everyMonths = if (scheduleChanged) everyMonths else live.everyMonths,
+                    assigneeMemberUid = if (assignee != old.assigneeMemberUid) assignee else live.assigneeMemberUid
+                )
             }
         }
         return true

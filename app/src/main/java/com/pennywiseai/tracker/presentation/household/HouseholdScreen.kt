@@ -452,7 +452,7 @@ private fun Active(state: HouseholdState, overview: HouseholdOverviewState, bill
 
     HouseholdMonthSection(overview, state.paused, viewModel)
 
-    HouseholdBillsSection(bills, overview.defaultCurrency, viewModel)
+    HouseholdBillsSection(bills, state.paused, overview.defaultCurrency, viewModel)
 
     SectionHeaderV2(title = stringResource(R.string.household_your_sharing), subtitle = stringResource(R.string.household_your_sharing_body))
     if (state.paused) {

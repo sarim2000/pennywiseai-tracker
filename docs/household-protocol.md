@@ -502,15 +502,16 @@ Differences from the routes this doc first sketched, and what the phone does ins
   sends nothing for it.
 - **Bills** are added, edited, reassigned and ended by either adult like budgets (outbox kind `BILL`, due now).
   Mark paid / skip writes the occurrence's `event` (outbox kind `EVENT`, due now) unless one is already stored;
-  one a partner's earlier mark replaced is not sent. Bills and marks go out while paused: they are no spending.
+  one a partner's earlier mark replaced is not sent. Bills go out while paused, like budgets; marks don't (a
+  payment is mine to share): none can be made, and one queued before waits for resume.
   The next due occurrence is the latest one up to today if nobody marked it (overdue when before today), else the
   next unmarked one; an older unmarked one is left behind. **Reminders:** each phone works out its own from the
   replicated rows; the daily 9 AM run (`BillReminderWorker`) posts one notification on the assignee's phone for
   its unmarked bills due tomorrow in the household time zone, naming no bill, amount, merchant or person. After
-  every fetch, and after a local mark or edit, the reminder is updated or removed, and from 9 AM it is posted for
+  every fetch, and after a local mark or edit, the reminder is updated or removed, and from 9 AM household time it is posted for
   an occurrence this phone hasn't reminded about yet (a hand-over), so once both phones synced a reassign leaves
   exactly one. Leaving, a restore or removing the household takes it away. A bill's name goes out with account
-  and reference numbers masked, as a merchant does. The bills say when the last complete fetch is over an hour old.
+  and reference numbers masked, as a merchant does. The bills say when the last complete fetch is over an hour old, or a catch-up is still arriving.
 - **Fixes on the Household screen:** "Add a missing charge" writes a household-only entry with no transaction
   behind it (`household_entry.manual`, local), sent now. "This is a duplicate" takes back one of my own entries
   like Mine. Of two entries suggested as duplicates (see [Joint accounts](#joint-accounts)) the later by

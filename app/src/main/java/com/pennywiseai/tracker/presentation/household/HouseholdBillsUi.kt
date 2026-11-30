@@ -40,6 +40,7 @@ import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
 import com.pennywiseai.tracker.ui.theme.Spacing
+import com.pennywiseai.tracker.ui.theme.warning
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.toUtcDate
@@ -61,7 +62,7 @@ private sealed interface BillSheet {
 }
 
 @Composable
-internal fun HouseholdBillsSection(state: HouseholdBillsState, defaultCurrency: String, viewModel: HouseholdViewModel) {
+internal fun HouseholdBillsSection(state: HouseholdBillsState, paused: Boolean, defaultCurrency: String, viewModel: HouseholdViewModel) {
     var sheet by remember { mutableStateOf<BillSheet?>(null) }
     SectionHeaderV2(
         title = stringResource(R.string.household_bills),
@@ -77,7 +78,7 @@ internal fun HouseholdBillsSection(state: HouseholdBillsState, defaultCurrency: 
             state.lastSynced?.let { stringResource(R.string.household_bills_stale, DateUtils.getRelativeTimeSpanString(it).toString()) }
                 ?: stringResource(R.string.household_bills_never_synced),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.tertiary
+            color = MaterialTheme.colorScheme.warning
         )
     }
     GroupedList {
@@ -96,7 +97,7 @@ internal fun HouseholdBillsSection(state: HouseholdBillsState, defaultCurrency: 
     when (val open = sheet) {
         null -> Unit
         is BillSheet.Actions -> state.bills.find { it.bill.uid == open.uid }?.let { status ->
-            BillActionsSheet(status, state, viewModel, onDismiss = { sheet = null }, onEdit = { sheet = BillSheet.Edit(open.uid) })
+            BillActionsSheet(status, state, paused, viewModel, onDismiss = { sheet = null }, onEdit = { sheet = BillSheet.Edit(open.uid) })
         }
         is BillSheet.Edit -> if (open.uid == null) {
             BillEditSheet(null, state, defaultCurrency, viewModel, onDismiss = { sheet = null })
@@ -135,14 +136,15 @@ private fun HouseholdBillsState.summary(status: BillStatus): String {
 }
 
 @Composable
-private fun BillActionsSheet(status: BillStatus, state: HouseholdBillsState, viewModel: HouseholdViewModel, onDismiss: () -> Unit, onEdit: () -> Unit) {
+private fun BillActionsSheet(status: BillStatus, state: HouseholdBillsState, paused: Boolean, viewModel: HouseholdViewModel, onDismiss: () -> Unit, onEdit: () -> Unit) {
     var confirmEnd by remember { mutableStateOf(false) }
     val bill = status.bill
     Sheet(onDismiss) {
         Text(bill.name, style = MaterialTheme.typography.headlineSmall)
         Text(status.amountText(), style = MaterialTheme.typography.titleMedium)
         Text(state.summary(status), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End), modifier = Modifier.fillMaxWidth()) {
+        // Paused: a payment is mine to share, so none goes out (as with a missing charge).
+        if (!paused) FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = {
                 viewModel.markBill(status, skipped = true)
                 onDismiss()
@@ -180,15 +182,18 @@ private fun BillActionsSheet(status: BillStatus, state: HouseholdBillsState, vie
     }
 }
 
-/** A new bill, or an existing one as stored (its schedule moves only if the date or period is changed). */
+/**
+ * A new bill, or an existing one as it was when opened. Save changes only the fields edited here, so a
+ * partner's hand-over or paid mark synced meanwhile stands (its schedule moves only if the date or period is changed).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BillEditSheet(status: BillStatus?, state: HouseholdBillsState, defaultCurrency: String, viewModel: HouseholdViewModel, onDismiss: () -> Unit) {
-    val bill = status?.bill
+    val bill = remember { status?.bill }
     val name = rememberTextFieldState(bill?.name.orEmpty())
     val amount = rememberTextFieldState(bill?.amount?.toPlainString().orEmpty())
     var currency by rememberSaveable { mutableStateOf(bill?.currency ?: defaultCurrency) }
-    val shownDue = status?.due ?: LocalDate.now(state.zone)
+    val shownDue = remember { status?.due ?: LocalDate.now(state.zone) }
     var due by rememberSaveable { mutableStateOf(shownDue) }
     var every by rememberSaveable { mutableIntStateOf(bill?.everyMonths ?: 1) }
     var assignee by rememberSaveable { mutableStateOf(bill?.assigneeMemberUid ?: state.myUid) }
@@ -238,7 +243,7 @@ private fun BillEditSheet(status: BillStatus?, state: HouseholdBillsState, defau
             onClick = {
                 // Unchanged, the bill keeps its own schedule (31 Jan stays the month's end); a new date or period starts on the date shown.
                 val firstDue = if (bill != null && due == shownDue && every == bill.everyMonths) bill.firstDue else due
-                if (viewModel.saveBill(bill?.uid, name.text.toString(), amount.text.toString(), currency, firstDue, every, assignee)) onDismiss() else invalid = true
+                if (viewModel.saveBill(bill, name.text.toString(), amount.text.toString(), currency, firstDue, every, assignee)) onDismiss() else invalid = true
             },
             enabled = name.text.isNotBlank(),
             modifier = Modifier.align(Alignment.End),

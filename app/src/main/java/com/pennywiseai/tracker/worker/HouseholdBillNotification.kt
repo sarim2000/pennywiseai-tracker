@@ -48,7 +48,8 @@ object HouseholdBillNotification {
                 .setContentText(res.resources.getQuantityString(R.plurals.household_bill_reminder_text, due, due))
                 .setContentIntent(PendingIntent.getActivity(context, ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
                 .setAutoCancel(true)
-                .setOnlyAlertOnce(true)
+                // A bill newly handed over alerts even with one showing; a count update doesn't.
+                .setOnlyAlertOnce(!alert)
                 .build()
         )
     }

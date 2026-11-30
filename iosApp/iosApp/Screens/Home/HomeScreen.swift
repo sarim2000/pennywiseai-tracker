@@ -59,6 +59,13 @@ struct HomeScreen: View {
                             .offset(y: appeared ? 0 : 15)
                     }
 
+                    // Upcoming Bills: only when something is due
+                    if let upcoming = viewModel.upcomingBills, !upcoming.bills.isEmpty {
+                        UpcomingBillsCard(upcoming: upcoming)
+                            .opacity(appeared ? 1 : 0)
+                            .offset(y: appeared ? 0 : 15)
+                    }
+
                     // Recent Transactions
                     recentTransactionsSection
                         .opacity(appeared ? 1 : 0)

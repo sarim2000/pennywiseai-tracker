@@ -11,6 +11,8 @@ class HomeViewModel: ObservableObject {
     @Published var subscriptionCount: Int = 0
     /// Active subscriptions' monthly cost, one entry per currency.
     @Published var subscriptionTotals: [CurrencyTotal] = []
+    /// Active subscriptions due in the next 30 days (and overdue ones), per currency.
+    @Published var upcomingBills: UpcomingBills?
     @Published var budgetCount: Int = 0
     @Published var accountCount: Int = 0
     /// This month's totals in the display currency; currencies without a
@@ -30,6 +32,10 @@ class HomeViewModel: ObservableObject {
         accounts = facade.getAllAccounts()
         let subs = facade.getAllSubscriptions()
         subscriptionTotals = MoneyTotals.shared.activeSubscriptionTotals(subscriptions: subs)
+        upcomingBills = UpcomingBills.companion.from(
+            subscriptions: subs,
+            window: SpendingPeriod.days(UpcomingBillsCard.windowDays)
+        )
     }
 
     func addTransaction(

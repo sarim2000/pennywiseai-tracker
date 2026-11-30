@@ -36,6 +36,7 @@
 		DD0016002D39B001007A8A11 /* AddEditTransactionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0003002D39B001007A8A11 /* AddEditTransactionView.swift */; };
 		DD0017002D39B001007A8A11 /* CsvExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0004002D39B001007A8A11 /* CsvExporter.swift */; };
 		VV0001002D39B001007A8A11 /* TransactionTotalsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = VV0002002D39B001007A8A11 /* TransactionTotalsCard.swift */; };
+		5E5B00A02E9A0001007A8A11 /* UpcomingBillsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00A12E9A0001007A8A11 /* UpcomingBillsCard.swift */; };
 		SK0001002D39B001007A8A11 /* TransactionRowSkeleton.swift in Sources */ = {isa = PBXBuildFile; fileRef = SK0002002D39B001007A8A11 /* TransactionRowSkeleton.swift */; };
 		EE0004002D39B001007A8A11 /* AppColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE0001002D39B001007A8A11 /* AppColors.swift */; };
 		EE0005002D39B001007A8A11 /* AppTypography.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE0002002D39B001007A8A11 /* AppTypography.swift */; };
@@ -88,6 +89,7 @@
 		5E5B00072E9A0001007A8A11 /* AiSmsReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00082E9A0001007A8A11 /* AiSmsReaderTests.swift */; };
 		5E5B00702E9A0001007A8A11 /* MoneyEntryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00712E9A0001007A8A11 /* MoneyEntryTests.swift */; };
 		5E5B00922E9A0001007A8A11 /* SplitDraftTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00932E9A0001007A8A11 /* SplitDraftTests.swift */; };
+		5E5B00A22E9A0001007A8A11 /* UpcomingBillsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00A32E9A0001007A8A11 /* UpcomingBillsTests.swift */; };
 		5E5B00822E9A0001007A8A11 /* UnrecognizedSmsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00832E9A0001007A8A11 /* UnrecognizedSmsTests.swift */; };
 		5E5B01102E9A0001007A8A11 /* PeriodSpendingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B01112E9A0001007A8A11 /* PeriodSpendingTests.swift */; };
 		5E5B00F12E9A0001007A8A11 /* AmountPrivacyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00F22E9A0001007A8A11 /* AmountPrivacyTests.swift */; };
@@ -164,6 +166,7 @@
 		TT0001002D39B001007A8A11 /* BudgetCarousel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BudgetCarousel.swift; sourceTree = "<group>"; };
 		TT0003002D39B001007A8A11 /* AccountCarousel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountCarousel.swift; sourceTree = "<group>"; };
 		VV0002002D39B001007A8A11 /* TransactionTotalsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionTotalsCard.swift; sourceTree = "<group>"; };
+		5E5B00A12E9A0001007A8A11 /* UpcomingBillsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpcomingBillsCard.swift; sourceTree = "<group>"; };
 		SK0002002D39B001007A8A11 /* TransactionRowSkeleton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionRowSkeleton.swift; sourceTree = "<group>"; };
 		UU0002002D39B001007A8A11 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		SS0001002D39B001007A8A11 /* RulesScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RulesScreen.swift; sourceTree = "<group>"; };
@@ -178,6 +181,7 @@
 		5E5B00082E9A0001007A8A11 /* AiSmsReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AiSmsReaderTests.swift; sourceTree = "<group>"; };
 		5E5B00712E9A0001007A8A11 /* MoneyEntryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyEntryTests.swift; sourceTree = "<group>"; };
 		5E5B00932E9A0001007A8A11 /* SplitDraftTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitDraftTests.swift; sourceTree = "<group>"; };
+		5E5B00A32E9A0001007A8A11 /* UpcomingBillsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpcomingBillsTests.swift; sourceTree = "<group>"; };
 		5E5B00832E9A0001007A8A11 /* UnrecognizedSmsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnrecognizedSmsTests.swift; sourceTree = "<group>"; };
 		5E5B01112E9A0001007A8A11 /* PeriodSpendingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeriodSpendingTests.swift; sourceTree = "<group>"; };
 		5E5B00F22E9A0001007A8A11 /* AmountPrivacyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmountPrivacyTests.swift; sourceTree = "<group>"; };
@@ -356,6 +360,7 @@
 				TT0001002D39B001007A8A11 /* BudgetCarousel.swift */,
 				TT0003002D39B001007A8A11 /* AccountCarousel.swift */,
 				VV0002002D39B001007A8A11 /* TransactionTotalsCard.swift */,
+				5E5B00A12E9A0001007A8A11 /* UpcomingBillsCard.swift */,
 				SK0002002D39B001007A8A11 /* TransactionRowSkeleton.swift */,
 			);
 			path = Components;
@@ -435,6 +440,7 @@
 				5E5B00082E9A0001007A8A11 /* AiSmsReaderTests.swift */,
 				5E5B00712E9A0001007A8A11 /* MoneyEntryTests.swift */,
 				5E5B00932E9A0001007A8A11 /* SplitDraftTests.swift */,
+				5E5B00A32E9A0001007A8A11 /* UpcomingBillsTests.swift */,
 				5E5B00832E9A0001007A8A11 /* UnrecognizedSmsTests.swift */,
 				5E5B00F22E9A0001007A8A11 /* AmountPrivacyTests.swift */,
 				5E5B01022E9A0001007A8A11 /* BackupReaderTests.swift */,
@@ -644,6 +650,7 @@
 				SS0005002D39B001007A8A11 /* AddEditRuleScreen.swift in Sources */,
 				SS0006002D39B001007A8A11 /* RulesViewModel.swift in Sources */,
 				VV0001002D39B001007A8A11 /* TransactionTotalsCard.swift in Sources */,
+				5E5B00A02E9A0001007A8A11 /* UpcomingBillsCard.swift in Sources */,
 				SK0001002D39B001007A8A11 /* TransactionRowSkeleton.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -655,6 +662,7 @@
 				5E5B00072E9A0001007A8A11 /* AiSmsReaderTests.swift in Sources */,
 				5E5B00702E9A0001007A8A11 /* MoneyEntryTests.swift in Sources */,
 				5E5B00922E9A0001007A8A11 /* SplitDraftTests.swift in Sources */,
+				5E5B00A22E9A0001007A8A11 /* UpcomingBillsTests.swift in Sources */,
 				5E5B00822E9A0001007A8A11 /* UnrecognizedSmsTests.swift in Sources */,
 				5E5B01102E9A0001007A8A11 /* PeriodSpendingTests.swift in Sources */,
 				5E5B00F12E9A0001007A8A11 /* AmountPrivacyTests.swift in Sources */,

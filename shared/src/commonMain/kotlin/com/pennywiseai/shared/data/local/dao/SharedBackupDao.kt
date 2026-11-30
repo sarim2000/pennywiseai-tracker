@@ -10,23 +10,30 @@ import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
+import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
+import com.pennywiseai.shared.data.model.SharedTransactionSplit
+import com.pennywiseai.shared.domain.money.InvalidSplitException
+import com.pennywiseai.shared.domain.money.TransactionSplits
 
 // Under SQLite's oldest bound-parameter limit (999).
 private const val HASH_CHUNK = 500
 
-/** Reads and replaces the four backed-up collections, each in one transaction. */
+/** Reads and replaces the four backed-up collections (transactions with their split parts), each in one transaction. */
 @Dao
 abstract class SharedBackupDao {
     /** One consistent read, so an SMS landing mid-export can't leave the file half old, half new. */
     @Transaction
     internal open suspend fun read(): SharedBackupTables {
         val limits = budgetCategories().groupBy { it.budgetId }
+        val transactions = transactions()
+        val parts = liveSplits().groupBy { it.transactionId }
         return SharedBackupTables(
             categories = categories(),
             // The latest row's opening says whether the account is manual (SharedLedgerDao), so it goes as is.
             accounts = latestBalances(),
             budgets = budgets().map { it to limits[it.id].orEmpty() },
-            transactions = transactions()
+            transactions = transactions,
+            transactionSplits = transactions.map { parts[it.id].orEmpty() }
         )
     }
 
@@ -36,6 +43,14 @@ abstract class SharedBackupDao {
      */
     @Transaction
     internal open suspend fun replace(tables: SharedBackupTables) {
+        // A split that doesn't add up to its row is a damaged file: refuse it before writing anything.
+        tables.transactions.forEachIndexed { i, row ->
+            val parts = tables.transactionSplits.getOrNull(i).orEmpty().map { SharedTransactionSplit(it.category, it.amountMinor) }
+            TransactionSplits.problem(row.amountMinor, parts)?.let { throw InvalidSplitException(it) }
+        }
+        // Every part hangs off a transaction this replaces (or off a deleted marker, which has none
+        // to count). Removed here, not left to the cascade.
+        deleteSplits()
         deleteLiveTransactions()
         // A deleted SMS row stays as a marker, so the same SMS isn't imported again. The backup
         // wins where it brings that row back.
@@ -50,7 +65,10 @@ abstract class SharedBackupDao {
             val budgetId = insertBudget(budget)
             insertBudgetCategories(limits.map { it.copy(budgetId = budgetId) })
         }
-        insertTransactions(tables.transactions)
+        val ids = insertTransactions(tables.transactions)
+        tables.transactionSplits.forEachIndexed { i, parts ->
+            if (parts.isNotEmpty()) insertSplits(parts.map { it.copy(id = 0, transactionId = ids[i]) })
+        }
     }
 
     @Query("SELECT * FROM shared_categories ORDER BY display_order ASC, name ASC")
@@ -77,6 +95,19 @@ abstract class SharedBackupDao {
 
     @Query("SELECT * FROM shared_transactions WHERE is_deleted = 0 ORDER BY occurred_at_epoch_millis DESC")
     protected abstract suspend fun transactions(): List<SharedTransactionEntity>
+
+    @Query(
+        """
+        SELECT s.* FROM shared_transaction_splits s
+        INNER JOIN shared_transactions t ON t.id = s.transaction_id
+        WHERE t.is_deleted = 0
+        ORDER BY s.id
+    """
+    )
+    protected abstract suspend fun liveSplits(): List<SharedTransactionSplitEntity>
+
+    @Query("DELETE FROM shared_transaction_splits")
+    protected abstract suspend fun deleteSplits()
 
     // Soft-deleted rows with a hash stay: SMS and statement import read them as "the user removed this".
     @Query("DELETE FROM shared_transactions WHERE is_deleted = 0 OR transaction_hash IS NULL")
@@ -111,5 +142,8 @@ abstract class SharedBackupDao {
     protected abstract suspend fun insertBudgetCategories(rows: List<SharedBudgetCategoryEntity>)
 
     @Insert
-    protected abstract suspend fun insertTransactions(rows: List<SharedTransactionEntity>)
+    protected abstract suspend fun insertTransactions(rows: List<SharedTransactionEntity>): List<Long>
+
+    @Insert
+    protected abstract suspend fun insertSplits(rows: List<SharedTransactionSplitEntity>)
 }

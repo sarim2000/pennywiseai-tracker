@@ -5,12 +5,14 @@ import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
+import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
+import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.model.SharedTransactionType
 
 /**
- * The four collections an iOS backup holds, in today's minor units. Restore writes them as they
- * are (no manual-add path, so no balance or rule side effects) and replaces what the database
- * holds for these four, all in one Room transaction. Subscriptions, rules and cards are not part
+ * The four collections an iOS backup holds, in today's minor units, each transaction with its
+ * split parts. Restore writes them as they are (no manual-add path, so no balance or rule side
+ * effects) and replaces what the database holds for these four, all in one Room transaction. Subscriptions, rules and cards are not part
  * of a backup and are left alone.
  */
 data class SharedBackupSnapshot(
@@ -63,7 +65,8 @@ data class SharedBackupBudgetCategory(
  * [transactionHash] and [reference] keep a restored SMS row from being imported again.
  * [balanceAfterMinor] is the account balance the SMS reported, in this row's [currency].
  * [isRefund] and [excludedFromAnalytics] are how the row counts in the figures; a backup
- * written before they existed has neither.
+ * written before they existed has neither. [splits] are its parts by category, in its currency
+ * and adding up to its amount; empty when it isn't split, and in any backup made before splits.
  */
 data class SharedBackupTransaction(
     val merchantName: String,
@@ -79,7 +82,8 @@ data class SharedBackupTransaction(
     val reference: String?,
     val balanceAfterMinor: Long?,
     val isRefund: Boolean = false,
-    val excludedFromAnalytics: Boolean = false
+    val excludedFromAnalytics: Boolean = false,
+    val splits: List<SharedTransactionSplit> = emptyList()
 )
 
 /** What a restore wrote, or why it wrote nothing. */
@@ -91,12 +95,17 @@ data class SharedBackupRestoreResult(
     val error: String?
 )
 
-/** Rows for one restore. Budget ids are assigned on insert, so each budget carries its own limits. */
+/**
+ * Rows for one restore. Budget ids are assigned on insert, so each budget carries its own limits.
+ * [transactionSplits] runs alongside [transactions]: entry i holds row i's parts (empty when it
+ * isn't split), whose transaction id is filled in once the row exists.
+ */
 internal data class SharedBackupTables(
     val categories: List<SharedCategoryEntity>,
     val accounts: List<SharedAccountBalanceEntity>,
     val budgets: List<Pair<SharedBudgetEntity, List<SharedBudgetCategoryEntity>>>,
-    val transactions: List<SharedTransactionEntity>
+    val transactions: List<SharedTransactionEntity>,
+    val transactionSplits: List<List<SharedTransactionSplitEntity>> = emptyList()
 )
 
 /** [value] in any case. A type this build doesn't know refuses the file rather than restoring the row as an expense. */
@@ -165,6 +174,9 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             isRefund = it.isRefund && SharedTransactionType.fromStorage(it.transactionType.uppercase()) == SharedTransactionType.INCOME,
             excludedFromAnalytics = it.excludedFromAnalytics
         )
+    },
+    transactionSplits = transactions.map { tx ->
+        tx.splits.map { SharedTransactionSplitEntity(transactionId = 0, category = it.category, amountMinor = it.amountMinor, createdAtEpochMillis = nowEpochMillis) }
     }
 )
 
@@ -197,7 +209,7 @@ internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBacku
             categoryLimits = limits.map { SharedBackupBudgetCategory(it.categoryName, it.budgetAmountMinor) }
         )
     },
-    transactions = transactions.map {
+    transactions = transactions.mapIndexed { index, it ->
         SharedBackupTransaction(
             merchantName = it.merchantName,
             category = it.category,
@@ -212,7 +224,8 @@ internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBacku
             reference = it.reference,
             balanceAfterMinor = it.balanceAfterMinor,
             isRefund = it.isRefund,
-            excludedFromAnalytics = it.excludedFromAnalytics
+            excludedFromAnalytics = it.excludedFromAnalytics,
+            splits = transactionSplits.getOrNull(index).orEmpty().map { part -> SharedTransactionSplit(part.category, part.amountMinor) }
         )
     }
 )

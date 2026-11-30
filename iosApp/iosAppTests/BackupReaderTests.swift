@@ -62,7 +62,7 @@ final class BackupReaderTests: XCTestCase {
                 merchantName: "Test Shop", category: "Shopping", amountMinor: 10_005, currency: "JOD",
                 transactionType: type, occurredAtEpochMillis: 1_781_481_600_000, note: nil,
                 bankName: nil, accountLast4: nil, transactionHash: hash, reference: nil, balanceAfterMinor: nil,
-                isRefund: refund, excludedFromAnalytics: excluded
+                isRefund: refund, excludedFromAnalytics: excluded, splits: []
             )
         }
         let exported = SharedBackupSnapshot(
@@ -72,10 +72,33 @@ final class BackupReaderTests: XCTestCase {
         let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
 
         let payload = try BackupReader.read(data).get()
-        XCTAssertEqual(payload.version, 3)
+        XCTAssertEqual(payload.version, BackupPayload.currentVersion)
         let read = try payload.snapshot().get().transactions
         XCTAssertEqual(read.map(\.isRefund), [true, false])
         XCTAssertEqual(read.map(\.excludedFromAnalytics), [false, true])
+    }
+
+    func testASplitSurvivesExportAndReadInThreeDecimals() throws {
+        let parts = [
+            SharedTransactionSplit(category: "Groceries", amountMinor: 3_001),
+            SharedTransactionSplit(category: "Household", amountMinor: 7_004),
+        ]
+        let split = SharedBackupTransaction(
+            merchantName: "Test Market", category: "Shopping", amountMinor: 10_005, currency: "JOD",
+            transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
+            bankName: nil, accountLast4: nil, transactionHash: "h-1", reference: nil, balanceAfterMinor: nil,
+            isRefund: false, excludedFromAnalytics: false, splits: parts
+        )
+        let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [split])
+        let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
+
+        let read = try XCTUnwrap(BackupReader.read(data).get().snapshot().get().transactions.first)
+        XCTAssertEqual(read.splits, parts)
+    }
+
+    func testAnOlderBackupHasNoSplits() throws {
+        let tx = try XCTUnwrap(BackupReader.read(json(version: 3)).get().snapshot().get().transactions.first)
+        XCTAssertTrue(tx.splits.isEmpty)
     }
 
     func testThisBuildReadsWhatItWrites() throws {
@@ -233,7 +256,7 @@ final class BackupReaderTests: XCTestCase {
             merchantName: "Test Merchant", category: "Food", amountMinor: 10_005, currency: "JOD",
             transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
             bankName: "Test Bank", accountLast4: "0001", transactionHash: "test-hash", reference: "test-ref",
-            balanceAfterMinor: KotlinLong(value: 115_000), isRefund: false, excludedFromAnalytics: false
+            balanceAfterMinor: KotlinLong(value: 115_000), isRefund: false, excludedFromAnalytics: false, splits: []
         )
         let snapshot = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [tx])
         let data = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: midJune))
@@ -310,7 +333,7 @@ final class BackupReaderTests: XCTestCase {
                 merchantName: "Test Merchant", category: "Food", amountMinor: 1000, currency: "JOD",
                 transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
                 bankName: nil, accountLast4: nil, transactionHash: hash, reference: nil, balanceAfterMinor: nil,
-                isRefund: false, excludedFromAnalytics: false
+                isRefund: false, excludedFromAnalytics: false, splits: []
             )
         }
         // Every row is valid on its own; the last repeats a hash, so its insert fails after the rest went in.

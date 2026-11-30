@@ -6,6 +6,8 @@ import com.pennywiseai.shared.data.local.SharedDatabase
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
+import com.pennywiseai.shared.data.model.SharedTransactionSplit
+import com.pennywiseai.shared.domain.money.InvalidSplitException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -205,5 +207,35 @@ class SharedBackupRestoreTest {
         assertEquals(true, read["hash-4"]?.excludedFromAnalytics)
         assertEquals(false, read["hash-4"]?.isRefund)
         assertEquals(false, read["hash-5"]?.isRefund)
+    }
+
+    private val parts = listOf(SharedTransactionSplit("Food", 3_001), SharedTransactionSplit("Household", 7_004))
+
+    @Test
+    fun aSplitRoundTripsWithItsRowAndReplacesTheOldOnes() = runTest {
+        // A split already on this phone, on a row the restore replaces.
+        dao.replace(snapshot(listOf(tx("Old Market", "hash-old").copy(splits = parts))).toTables(nowEpochMillis = june1))
+
+        val split = tx("Test Market", "hash-3").copy(splits = parts)
+        dao.replace(snapshot(listOf(split, tx("Test Cafe", "hash-4"))).toTables(nowEpochMillis = july1))
+
+        val read = dao.read().toSnapshot().transactions.associateBy { it.transactionHash }
+        assertEquals(parts, read["hash-3"]?.splits)
+        assertEquals(emptyList(), read["hash-4"]?.splits)
+        // Only the restored row's two parts are left: the old row's went with it.
+        assertEquals(2, db.transactionSplitDao().observeForTransaction(dao.read().transactions.single { it.transactionHash == "hash-3" }.id).first().size)
+        val all = dao.read().transactions.sumOf { db.transactionSplitDao().observeForTransaction(it.id).first().size }
+        assertEquals(2, all)
+    }
+
+    @Test
+    fun aSplitThatDoesntAddUpRefusesTheWholeRestore() = runTest {
+        dao.replace(snapshot().toTables(nowEpochMillis = july1))
+        val before = dao.read().toSnapshot()
+
+        val broken = tx("Test Market", "hash-3").copy(splits = listOf(SharedTransactionSplit("Food", 3_001), SharedTransactionSplit("Household", 7_003)))
+        assertFailsWith<InvalidSplitException> { dao.replace(snapshot(listOf(tx("Other Cafe", "hash-9"), broken)).toTables(nowEpochMillis = july1 + 1)) }
+
+        assertEquals(before, dao.read().toSnapshot())
     }
 }

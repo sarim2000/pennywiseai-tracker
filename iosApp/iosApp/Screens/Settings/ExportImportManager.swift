@@ -232,7 +232,9 @@ struct BackupPayload: Codable {
     /// property, so the older versions this build still reads keep decoding.
     /// v3: a transaction can be a refund or left out of the figures. An older build would
     /// drop both and count a refund as income, so it is told to update instead.
-    static let currentVersion = 3
+    /// v4: a transaction can be split across categories. An older build would drop the parts
+    /// and count the whole amount in one category.
+    static let currentVersion = 4
 
     let version: Int
     let exportDate: String
@@ -320,13 +322,22 @@ struct BackupPayload: Codable {
                 guard let converted = minor(raw, tx.currency) else { return .failure(.amountTooLarge) }
                 balanceAfter = KotlinLong(value: converted)
             }
+            // Parts are in the row's currency. Whether they add up to it is checked on restore,
+            // which refuses the whole file if one doesn't.
+            var splits: [SharedTransactionSplit] = []
+            for part in tx.splits ?? [] {
+                guard part.amountMinor > 0 else { return .failure(.unreadable) }
+                guard let partAmount = minor(part.amountMinor, tx.currency) else { return .failure(.amountTooLarge) }
+                splits.append(SharedTransactionSplit(category: part.category, amountMinor: partAmount))
+            }
             restoredTransactions.append(SharedBackupTransaction(
                 merchantName: tx.merchantName, category: tx.category, amountMinor: amount,
                 currency: tx.currency, transactionType: tx.transactionType,
                 occurredAtEpochMillis: tx.occurredAtEpochMillis, note: tx.note,
                 bankName: tx.bankName, accountLast4: tx.accountLast4,
                 transactionHash: tx.transactionHash, reference: tx.reference, balanceAfterMinor: balanceAfter,
-                isRefund: tx.isRefund ?? false, excludedFromAnalytics: tx.excludedFromAnalytics ?? false
+                isRefund: tx.isRefund ?? false, excludedFromAnalytics: tx.excludedFromAnalytics ?? false,
+                splits: splits
             ))
         }
 
@@ -362,6 +373,9 @@ struct TransactionBackup: Codable {
     /// How the row counts in the figures (v3). Absent in older files: an ordinary, counted row.
     let isRefund: Bool?
     let excludedFromAnalytics: Bool?
+    /// The categories the amount is split across, in its currency (v4). Absent when it isn't
+    /// split, and in older files.
+    let splits: [SplitBackup]?
 
     init(_ item: SharedBackupTransaction) {
         merchantName = item.merchantName
@@ -378,6 +392,17 @@ struct TransactionBackup: Codable {
         balanceAfterMinor = item.balanceAfterMinor?.int64Value
         isRefund = item.isRefund
         excludedFromAnalytics = item.excludedFromAnalytics
+        splits = item.splits.isEmpty ? nil : item.splits.map(SplitBackup.init)
+    }
+}
+
+struct SplitBackup: Codable {
+    let category: String
+    let amountMinor: Int64
+
+    init(_ item: SharedTransactionSplit) {
+        category = item.category
+        amountMinor = item.amountMinor
     }
 }
 

@@ -36,8 +36,8 @@ struct ReimbursementsScreen: View {
                     Section {
                         owedSummary
                     } footer: {
-                        Text("These still count as spending. Marking one paid back adds no income: "
-                            + "the money you get back is its own transaction.")
+                        Text("Marking an expense doesn't change how it counts, and marking it paid back adds no "
+                            + "income: the money you get back is its own transaction.")
                     }
                 }
 

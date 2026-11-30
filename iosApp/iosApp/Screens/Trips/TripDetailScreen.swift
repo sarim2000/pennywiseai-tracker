@@ -84,8 +84,8 @@ struct TripDetailScreen: View {
             }
             Button("Cancel", role: .cancel) { markingCount = nil }
         } message: {
-            Text("They'll wait in Reimbursements until you mark them paid back, and still count as spending. "
-                + "Income and expenses already marked stay as they are.")
+            Text("They'll wait in Reimbursements until you mark them paid back. How they count doesn't change, "
+                + "and income and expenses already marked stay as they are.")
         }
         .alert("Delete Trip?", isPresented: $showingDelete) {
             Button("Delete", role: .destructive) {

@@ -286,7 +286,7 @@ struct TransactionDetailView: View {
                 Label("Reimbursable", systemImage: "clock.arrow.circlepath")
             }
         } footer: {
-            Text("For money someone pays you back, like a work expense. It still counts as spending; "
+            Text("For money someone pays you back, like a work expense. Marking it doesn't change how it counts; "
                 + "see what you're owed in Settings › Reimbursements.")
         }
     }

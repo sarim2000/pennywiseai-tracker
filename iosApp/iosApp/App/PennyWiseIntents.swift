@@ -125,6 +125,8 @@ enum BankSmsImport {
         let savedTransactionId: Int64?
         /// What is shown or spoken: [message], without the figure while amounts are hidden.
         var dialog: String
+        /// The message couldn't be held for review: a retry queue keeps it rather than dropping it.
+        var keepForRetry = false
 
         init(message: String, alert: String?, savedTransactionId: Int64?, dialog: String? = nil) {
             self.message = message
@@ -132,6 +134,12 @@ enum BankSmsImport {
             self.savedTransactionId = savedTransactionId
             self.dialog = dialog ?? message
         }
+    }
+
+    /// A known bank's text no parser read, now waiting in Settings. Only a newly held one alerts.
+    static func heldOutcome(bankName: String, isNew: Bool) -> Outcome {
+        let line = "Couldn't read this \(bankName) message. Add it from Settings › Unrecognized bank messages in PennyWise."
+        return Outcome(message: line, alert: isNew ? line : nil, savedTransactionId: nil)
     }
 
     /// The wording for a newly saved transaction. [amount] is the formatted real figure.
@@ -154,8 +162,12 @@ enum BankSmsImport {
 
     /// A message no parser reads goes to the on-device model (iOS 26+, Apple Intelligence on).
     /// If the model can't run right now, the message waits for the next app open
-    /// ([allowQueue]) — the background budget is rate-limited.
-    static func run(sender: String?, body: String, receivedAt: Int64? = nil, allowQueue: Bool = true) async -> Outcome {
+    /// ([allowQueue]) — the background budget is rate-limited. A known bank's text that still
+    /// reads like a transaction after all that is held for the user to add ([holdUnread]; off
+    /// for the setup screen's sample).
+    static func run(
+        sender: String?, body: String, receivedAt: Int64? = nil, allowQueue: Bool = true, holdUnread: Bool = true
+    ) async -> Outcome {
         let facade = PennyWiseSharedFacade.companion.shared
         let at = receivedAt ?? Int64(Date().timeIntervalSince1970 * 1000)
         var result: BankSmsImportResult
@@ -196,6 +208,15 @@ enum BankSmsImport {
             return Outcome(message: "Already saved", alert: nil, savedTransactionId: nil)
         case is BankSmsImportResult.BalanceOnly:
             return Outcome(message: "Balance updated, no transaction in this message", alert: nil, savedTransactionId: nil)
+        case let unparsed as BankSmsImportResult.Unparsed where unparsed.reviewable && holdUnread:
+            do {
+                let isNew = try facade.holdUnrecognizedSms(sender: sender, body: body, receivedAtEpochMillis: at)
+                return heldOutcome(bankName: unparsed.bankName, isNew: isNew)
+            } catch {
+                var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil)
+                outcome.keepForRetry = true
+                return outcome
+            }
         case let unparsed as BankSmsImportResult.Unparsed:
             return Outcome(message: "No transaction found in this \(unparsed.bankName) message", alert: nil, savedTransactionId: nil)
         default:

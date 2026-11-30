@@ -12,6 +12,7 @@ struct SettingsScreen: View {
     @Environment(\.isAmoledActive) private var isAmoled
     @Environment(\.scenePhase) private var scenePhase
     @State private var aiStatus = OnDeviceAI.status
+    @State private var unrecognizedCount = 0
 
     var body: some View {
         List {
@@ -208,18 +209,20 @@ struct SettingsScreen: View {
                 }
 
                 NavigationLink {
-                    BankSmsSetupScreen()
+                    UnrecognizedSmsScreen()
                 } label: {
                     Label {
                         VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                            Text("Auto-add bank SMS")
+                            Text("Unrecognized bank messages")
                                 .font(AppTypography.body)
-                            Text("Save bank texts with a Shortcuts automation")
+                            Text(unrecognizedCount == 0
+                                ? "Bank texts PennyWise couldn't read"
+                                : "\(unrecognizedCount) waiting to be added")
                                 .font(AppTypography.caption)
                                 .foregroundStyle(.secondary)
                         }
                     } icon: {
-                        Image(systemName: "message.fill")
+                        Image(systemName: "questionmark.bubble.fill")
                             .foregroundStyle(.green)
                     }
                 }
@@ -383,8 +386,13 @@ struct SettingsScreen: View {
         .background(isAmoled ? AppColors.amoledBackground : Color.clear)
         .navigationTitle("Settings")
         .onChange(of: scenePhase) { phase in
-            if phase == .active { aiStatus = OnDeviceAI.status }
+            if phase == .active {
+                aiStatus = OnDeviceAI.status
+                unrecognizedCount = Int(PennyWiseSharedFacade.companion.shared.countUnrecognizedSms())
+            }
         }
+        // Back from the list, or a Shortcut held one while the app was away.
+        .onAppear { unrecognizedCount = Int(PennyWiseSharedFacade.companion.shared.countUnrecognizedSms()) }
         .sheet(isPresented: $showingDocumentPicker) {
             DocumentPicker { url in
                 exportImportManager.importBackup(from: url)

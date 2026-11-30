@@ -7,6 +7,8 @@ struct AddEditTransactionView: View {
     var onSave: (() -> Void)?
     /// Set by callers that present this in a sheet (a pushed form has Back).
     var showsCancel = false
+    /// A bank text no parser read: the add starts from it, and saving removes it in the same write.
+    var reviewing: SharedUnrecognizedSmsItem? = nil
 
     @Environment(\.dismiss) private var dismiss
 
@@ -23,6 +25,8 @@ struct AddEditTransactionView: View {
     @State private var accounts: [SharedAccountItem] = []
     @State private var accountChoice: AccountChoice = .none
     @State private var errorMessage: String?
+    /// One save per form: a second tap while it closes must not try again.
+    @State private var saved = false
 
     private let transactionTypes = ["INCOME", "EXPENSE", "CREDIT", "TRANSFER", "INVESTMENT"]
     private let currencies = CurrencyPickerScreen.currencies.map(\.code)
@@ -93,6 +97,18 @@ struct AddEditTransactionView: View {
 
     var body: some View {
         Form {
+            if let reviewing {
+                Section {
+                    // Its figures are masked with every other amount while amounts are hidden.
+                    MaskedText(reviewing.body)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                } header: {
+                    Text(UnrecognizedSmsDraft.title(of: reviewing))
+                }
+            }
+
             Section {
                 HStack {
                     Picker("Currency", selection: $selectedCurrency) {
@@ -194,6 +210,8 @@ struct AddEditTransactionView: View {
             accounts = facade.getAllAccounts()
             if let editId = editingTransactionId {
                 loadExistingTransaction(editId)
+            } else if let reviewing {
+                startFrom(reviewing)
             }
         }
     }
@@ -227,14 +245,44 @@ struct AddEditTransactionView: View {
         }
     }
 
+    /// Fills in whatever reading the text again found; the rest stays as a new add starts.
+    private func startFrom(_ message: SharedUnrecognizedSmsItem) {
+        let draft = UnrecognizedSmsDraft(message, types: transactionTypes, categories: categories, accounts: accounts)
+        merchantName = draft.merchantName
+        if let type = draft.transactionType { selectedType = type }
+        if let category = draft.category { selectedCategory = category }
+        if let currency = draft.currency { selectedCurrency = currency }
+        if let amount = draft.amountMinor, let currency = draft.currency {
+            amountText = AmountFormatter.editText(minorUnits: amount, currency: currency)
+        }
+        selectedDate = draft.date
+        if let account = draft.account {
+            accountChoice = .account(bankName: account.bankName, last4: account.accountLast4)
+        }
+    }
+
     private func saveTransaction() {
-        guard isValid, let amountMinor else { return }
+        guard isValid, !saved, let amountMinor else { return }
         let (bankName, accountLast4) = savedAccount
         let epochMillis = Int64((selectedDate.timeIntervalSince1970 * 1000.0).rounded())
 
         if let editId = editingTransactionId {
             let snapshot = facade.updateTransactionAndLoadHome(
                 transactionId: editId,
+                merchantName: merchantName.trimmingCharacters(in: .whitespacesAndNewlines),
+                category: selectedCategory,
+                amountMinor: amountMinor,
+                note: noteText.isEmpty ? nil : noteText,
+                currency: selectedCurrency,
+                transactionType: selectedType,
+                occurredAtEpochMillis: epochMillis,
+                bankName: bankName,
+                accountLast4: accountLast4
+            )
+            errorMessage = snapshot.lastError
+        } else if let reviewing {
+            let snapshot = facade.addTransactionFromUnrecognizedSms(
+                unrecognizedSmsId: reviewing.id,
                 merchantName: merchantName.trimmingCharacters(in: .whitespacesAndNewlines),
                 category: selectedCategory,
                 amountMinor: amountMinor,
@@ -262,6 +310,7 @@ struct AddEditTransactionView: View {
         }
 
         if errorMessage == nil {
+            saved = true
             onSave?()
             dismiss()
         }

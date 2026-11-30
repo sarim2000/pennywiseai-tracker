@@ -44,8 +44,15 @@ negative entry only when the owner links it to the shared expense.
 | Content encryption | AES-256-GCM, 128-bit tag, random 96-bit nonce |
 | Hash | SHA-256 |
 
-P-256 on both keys keeps everything in the platform JCA on API 26, with no new dependency. If the API 26
-spike rules that out, the replacement is a protocol version bump, not a silent swap.
+P-256 on both keys keeps everything in the platform JCA on API 26, with no new dependency. **Chosen: platform
+JCA, no Tink.** `HouseholdKeystoreTest` (instrumented) runs Keystore ECDSA signing, the sealed software
+agreement key, HKDF, AES-GCM, an epoch key wrapped to three devices and a two-member log and batch round trip
+on the API 26 AVD. Changing a primitive is a protocol version bump, not a silent swap.
+
+Code: `data/household/` (`HouseholdCrypto`, `KeystoreDeviceKeys`, `MembershipLog`, `HouseholdEnvelope`,
+`HouseholdRecords`, `HouseholdApply`, `JointFingerprint`). The software agreement key's PKCS#8 bytes live in
+`noBackupFilesDir`, sealed under a Keystore AES-256-GCM key, so neither a backup nor a device transfer carries a
+usable identity.
 
 **Encodings.** Public keys are uncompressed SEC1 points (65 bytes). Every received public key (a member's keys,
 an ephemeral wrap key) must be exactly 65 bytes, start with `0x04`, lie on P-256 and not be the point at
@@ -83,6 +90,7 @@ Everything that is hashed or signed is built with one encoding, so two phones al
 | `category` | `category` record signature |
 | `household` | `household` record signature |
 | `profile` | `member_profile` record signature |
+| `fingerprint` | Joint-account fingerprint key (HKDF info) and HMAC input |
 
 The tag makes a signature for one purpose useless for any other.
 
@@ -146,6 +154,7 @@ u64(epoch) || u64(created_at) || bytes(wraps)
 
 - `prev_hash` is the 32-byte SHA-256 of the previous body, empty for `seq = 0`. Stored hex-encoded as
   `household_membership_log.hash` / `prev_hash`.
+- `subject_member_uid` is `""` for `EPOCH`, which has no subject.
 - `subject_sign` / `subject_agree` are empty when the kind carries no key, and 65 bytes otherwise.
 - `epoch` is the epoch the entry belongs to: the new number for `EPOCH`, otherwise the current one (0 before
   the first `EPOCH`).
@@ -210,8 +219,11 @@ Log envelopes are plaintext because a joining or replaced phone needs them befor
 
 **Wire layout:** `u8(version = 1) || u8(kind) || str(household_id) || u64(epoch) || str(author_member_uid) ||
 str(batch_id) || bytes(nonce) || bytes(payload) || bytes(signature)`. For a log envelope `nonce` is empty and
-`payload` is the log entries (`u32(count)`, then `bytes(body) || bytes(signatures)` each). For records,
-`payload` is the GCM ciphertext with its tag.
+`payload` is the log entries (`u32(count)`, then `bytes(body) || bytes(signatures)` each), `epoch` is the
+author's current epoch before them, and the receiver checks the signature against the author's keys as the log
+stands after them (genesis pins the author; a `LEAVE` retires its own author). A log envelope is applied all or
+nothing, and one with a `REPLACE` must end with an `EPOCH`. For records, `payload` is the GCM ciphertext with its
+tag.
 
 **Signature:** `sig_author(tag(batch) || u8(version) || u8(kind) || str(household_id) || u64(epoch) ||
 str(author_member_uid) || str(batch_id) || bytes(h))`, where `h = SHA-256(bytes(nonce) || bytes(payload))`
@@ -220,7 +232,8 @@ over those two length-prefixed wire fields and nothing else. For records the GCM
 
 **Plaintext** of a records envelope: `u32(len(json)) || json || zero padding`, padded so the whole plaintext is
 the smallest of 1, 4, 16, 64 or 256 KiB that fits. Larger content splits across envelopes. The JSON is
-`{"v":1,"records":[…]}`, each record tagged by `type`:
+`{"v":1,"records":[…]}`, each record tagged by `type`. Byte fields (`sig`) are base64url without padding; an
+absent optional field is `""`.
 
 | `type` | Fields |
 |---|---|
@@ -236,8 +249,8 @@ vouching for it:
 
 - `entry`: `tag(entry) || str(household_id) || str(uid) || str(author) || u64(revision) || u8(tombstone) ||
   str(amount) || str(currency) || str(merchant) || str(category) || u64(occurred_at) || str(paid_by) ||
-  str(split_rule) || str(fingerprint)`. `category` is the `household_category` uid. `fingerprint` stays absent
-  until the joint-account rules define its key (never the epoch key) and input.
+  str(split_rule) || str(fingerprint)`. `category` is the `household_category` uid. `fingerprint` is `""` unless
+  the entry comes from a joint account (see [Joint accounts](#joint-accounts)).
 - `category`: `tag(category) || str(household_id) || str(uid) || str(name) || u64(lamport) || str(edited_by) ||
   u8(tombstone)`.
 - `household`: `tag(household) || str(household_id) || str(name) || str(time_zone) || u64(lamport) ||
@@ -263,7 +276,9 @@ Unknown record types and fields are ignored, so later layers can add their own.
 - Every record names its writer (`author`, `edited_by`, `member_uid`), its `sig` must verify against a signing
   key the log has pinned for that writer, and outside a `snapshot_part` the writer must equal the envelope
   author.
-- `entry` is owner-only. A uid first seen with one author never changes author. A higher `revision` replaces
+- `entry` is owner-only. A uid first seen with one author never changes author. A member learns a uid only
+  from its author's batch, so in mailbox order the author is always first; a copy of the uid under another
+  author is ignored on every phone. A higher `revision` replaces
   the wire fields (local-only columns such as `origin_transaction_id` stay), an equal one is a no-op, a lower
   one is ignored. Deletes are tombstone revisions. So duplicate, replayed and out-of-order delivery all
   converge.
@@ -273,6 +288,29 @@ Unknown record types and fields are ignored, so later layers can add their own.
 - `member_profile`: owner-only; a higher `revision` wins, and the first is 1.
 - Applying never touches personal tables. A partner's entry never enters my totals, budgets, analytics, AI
   context or the MCP relay.
+
+## Joint accounts
+
+Bank SMS for a joint account can reach one phone, or both minutes apart. One member publishes each joint account;
+the fingerprint is the safety net when both did, or one SMS came in two wordings.
+
+- **Key:** `fk = HKDF(epoch_key, salt = 32 zero bytes, info = tag(fingerprint) || str(household_id), 32)`,
+  from the epoch key current when the entry is first published, never the epoch key itself.
+- **Value:** lowercase hex `HMAC-SHA256(fk, tag(fingerprint) || str(lowercase(trim(bank))) || str(last4) ||
+  str(amount) || str(currency) || str(direction))`, where `amount` is the parsed amount with trailing zeros
+  stripped (so `Rs.500` and `Rs.500.00` match), `currency` is upper case and `direction` is the parsed
+  transaction type (`EXPENSE`, `CREDIT`). It travels only inside the ciphertext, signed with the entry, and is
+  computed once: later revisions repeat it.
+- **Match:** two live entries by *different* members with the same fingerprint and `occurred_at` (the parsed
+  time) within 60 minutes are a *suggested duplicate*. Nothing is merged automatically, and one member's own
+  entries are never paired: their phone has already de-duplicated its SMS, so two of them are two purchases.
+- The time window is checked on `occurred_at`, not hashed into buckets, so two reports straddling a bucket edge
+  still match. Entries first published under different epochs don't match; rotations happen only at a leave or
+  re-pair, so that only costs a suggestion.
+
+`JointFingerprintTest` runs the synthetic fixture through the real parsers: the same SMS on both phones minutes
+apart and two wordings of one debit are suggested; two identical purchases and a missing SMS are not; nothing is
+merged.
 
 ## Publishing
 

@@ -32,5 +32,10 @@
             android:name="com.pennywiseai.tracker.debug.BillReminderProbeReceiver"
             android:exported="true"
             android:permission="android.permission.DUMP" />
+        <!-- Debug-only household pairing/sync trigger until the pairing UI; see HouseholdProbeReceiver. -->
+        <receiver
+            android:name="com.pennywiseai.tracker.debug.HouseholdProbeReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 </manifest>

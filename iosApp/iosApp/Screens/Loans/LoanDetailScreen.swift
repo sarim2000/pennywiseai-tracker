@@ -59,7 +59,11 @@ struct LoanDetailScreen: View {
         .sheet(isPresented: $showingEdit) {
             if let loan = viewModel.loan {
                 NavigationStack {
-                    AddEditLoanScreen(viewModel: viewModel, editing: loan) { viewModel.loadLoan(id: loanId) }
+                    AddEditLoanScreen(
+                        viewModel: viewModel,
+                        editing: loan,
+                        firstPayment: viewModel.payments.map(\.occurredAtEpochMillis).min().map { Date(epochMillis: $0) }
+                    ) { viewModel.loadLoan(id: loanId) }
                 }
             }
         }

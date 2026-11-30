@@ -18,6 +18,12 @@ struct RecordLoanPaymentSheet: View {
         _draft = State(initialValue: LoanPaymentDraft(currency: loan.currency, remainingMinor: loan.remainingMinor))
     }
 
+    /// From the day the loan was made to today: money can't be paid back before it changed hands.
+    private var dateRange: ClosedRange<Date> {
+        let now = Date()
+        return min(Calendar.current.startOfDay(for: Date(epochMillis: loan.occurredAtEpochMillis)), now)...now
+    }
+
     var body: some View {
         Form {
             Section {
@@ -46,7 +52,7 @@ struct RecordLoanPaymentSheet: View {
             }
 
             Section {
-                DatePicker("Date", selection: $draft.date, in: ...Date(), displayedComponents: .date)
+                DatePicker("Date", selection: $draft.date, in: dateRange, displayedComponents: .date)
                 TextField("Note", text: $draft.note)
             }
         }

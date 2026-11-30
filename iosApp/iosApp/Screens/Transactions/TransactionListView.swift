@@ -119,6 +119,8 @@ struct TransactionListView: View {
     @State private var selectedTag: SharedTagItem? = nil
     /// The rows carrying [selectedTag], read when it is picked and on every reload.
     @State private var taggedIds: Set<Int64> = []
+    /// Tag names are free text, so their numbers are masked while amounts are hidden.
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @State private var showDeleteConfirmation = false
     @State private var transactionToDelete: SharedRecentTransactionItem? = nil
     @State private var editingTransactionId: Int64? = nil
@@ -443,16 +445,17 @@ struct TransactionListView: View {
                                 generator.impactOccurred()
                                 selectTag(tag)
                             } label: {
+                                let name = AmountPrivacy.maskAmounts(in: tag.name, hidden: amountsHidden)
                                 if selectedTag?.id == tag.id {
-                                    Label(tag.name, systemImage: "checkmark")
+                                    Label(name, systemImage: "checkmark")
                                 } else {
-                                    Text(tag.name)
+                                    Text(name)
                                 }
                             }
                         }
                     } label: {
                         FilterMenuChipLabel(
-                            label: selectedTag?.name ?? "Tag",
+                            label: selectedTag.map { AmountPrivacy.maskAmounts(in: $0.name, hidden: amountsHidden) } ?? "Tag",
                             icon: "number",
                             isActive: selectedTag != nil
                         )
@@ -590,7 +593,7 @@ struct TransactionListView: View {
             return "No transactions in this category."
         }
         if let selectedTag {
-            return "No transactions tagged \(selectedTag.name)."
+            return "No transactions tagged \(AmountPrivacy.maskAmounts(in: selectedTag.name, hidden: amountsHidden))."
         }
         return "Add your first transaction to start tracking your finances."
     }

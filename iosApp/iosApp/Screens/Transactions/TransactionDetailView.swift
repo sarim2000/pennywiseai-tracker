@@ -205,7 +205,12 @@ struct TransactionDetailView: View {
     private var tagSection: some View {
         Section {
             ForEach(tags, id: \.self) { name in
-                Label(name, systemImage: "number")
+                // A tag can carry an amount ("Hotel 120"): masked while amounts are hidden, like a note.
+                Label {
+                    MaskedText(name)
+                } icon: {
+                    Image(systemName: "number")
+                }
             }
             Button {
                 showTagSheet = true

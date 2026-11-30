@@ -72,6 +72,16 @@ object ReceiptExtractor {
         """\b(?:sub\s*-?\s*total|tax|vat|gst|tip|change|cash|tendered|discount|savings?|round(?:ing)?)\b|الفرعي|ضريبة"""
     )
 
+    // "incl. VAT", "VAT included": the tax is inside this figure, so it's no tax line.
+    private val TAX_INCLUDED = Regex(
+        """\b(?:incl?|including|inclusive|with)\b\.?\s*(?:of\s+)?(?:all\s+)?(?:tax(?:es)?|vat|gst)\b|\b(?:tax(?:es)?|vat|gst)\s+incl(?:uded|usive)?\b\.?"""
+    )
+
+    // "before tax", "excl. VAT", "pre-tax": the bill without its tax, never what was paid.
+    private val PRE_TAX = Regex(
+        """\b(?:before|excl?|excluding|exclusive|pre|without|w/o)\b[.\s-]*(?:of\s+)?(?:tax(?:es)?|vat|gst)\b"""
+    )
+
     // A count or weight printed by a total ("TOTAL ITEMS 12", "TOTAL (2 ITEMS) 9.45", "Total
     // weight 1.25 kg"): not money. It's taken out of the line, and a line left with no figure
     // isn't a total. A count never starts inside a figure ("TOTAL 9.45 ITEMS 2" keeps 9.45).
@@ -112,8 +122,9 @@ object ReceiptExtractor {
         // Per labeled line: its rank and what it reads, null when it can't be read.
         val found = mutableListOf<Pair<Int, Pair<BigDecimal, Set<String>>?>>()
         lines.forEachIndexed { i, line ->
-            val lower = line.lowercase()
+            val lower = TAX_INCLUDED.replace(line.lowercase(), " ")
             val rank = when {
+                PRE_TAX.containsMatchIn(lower) -> 0
                 PAID_TOTAL.any { it in lower } -> 3
                 STRONG_TOTAL.any { it in lower } -> 2
                 BALANCE.any { it in lower } -> 1

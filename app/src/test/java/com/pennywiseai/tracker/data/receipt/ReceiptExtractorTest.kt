@@ -39,6 +39,16 @@ class ReceiptExtractorTest {
     }
 
     @Test
+    fun `a total that includes its tax is the bill, and an amount before tax never is`() {
+        assertEquals(BigDecimal("9.45"), amount("Bread 3.20", "TOTAL incl. VAT 9.45"))
+        assertEquals(BigDecimal("9.45"), amount("Bread 3.20", "Total VAT included 9.45"))
+        assertEquals(BigDecimal("9.45"), amount("Bread 3.20", "Total (inclusive of all taxes) 9.45"))
+        assertEquals(BigDecimal("118.00"), amount("Net amount before tax 100.00", "VAT 18.00", "TOTAL 118.00"))
+        assertEquals(BigDecimal("118.00"), amount("Total excl. VAT 100.00", "TOTAL 118.00"))
+        assertEquals(BigDecimal("118.00"), amount("Pre-tax total 100.00", "Amount due 118.00"))
+    }
+
+    @Test
     fun `the whole bill or what was paid beats what's still due, and nothing due isn't a total`() {
         assertEquals(BigDecimal("75.00"), amount("Grand Total AED 75.00", "Balance Due AED 0.00"))
         assertEquals(BigDecimal("60.00"), amount("Amount paid 60.00", "Balance due 40.00"))

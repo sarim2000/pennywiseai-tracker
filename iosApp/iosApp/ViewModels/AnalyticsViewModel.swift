@@ -172,8 +172,10 @@ class AnalyticsViewModel: ObservableObject {
         return converter.totalsOf(period: previous).spent.amountMinor
     }
 
+    /// A split row shows as its part in this category, the amount the category's figure counts.
     func transactions(inCategory category: String) -> [SharedRecentTransactionItem] {
-        periodTransactions.filter { ($0.category.isEmpty ? "Others" : $0.category) == category }
+        PeriodSpending.shared.categoryRows(rows: periodTransactions)
+            .filter { ($0.category.isEmpty ? "Others" : $0.category) == category }
     }
 
     func transactions(forMerchant merchant: String) -> [SharedRecentTransactionItem] {
@@ -236,10 +238,14 @@ class AnalyticsViewModel: ObservableObject {
             return converter.convert(amountMinor: signed, currency: txn.currency).map { (txn, $0.int64Value) }
         }
 
-        // Category breakdown (follows the chip selection)
+        // Category breakdown (follows the chip selection). A split row counts each part in its
+        // own category; the parts add up to the row, so the slices still add up to the total.
         var categoryTotals: [String: (total: Int64, count: Int)] = [:]
-        for (txn, minor) in charted {
-            let cat = txn.category.isEmpty ? "Others" : txn.category
+        for part in PeriodSpending.shared.categoryRows(rows: transactions) {
+            guard let signed = filter.signedMinor(part),
+                  let minor = converter.convert(amountMinor: signed, currency: part.currency)?.int64Value
+            else { continue }
+            let cat = part.category.isEmpty ? "Others" : part.category
             let existing = categoryTotals[cat] ?? (total: 0, count: 0)
             categoryTotals[cat] = (total: existing.total + minor, count: existing.count + 1)
         }

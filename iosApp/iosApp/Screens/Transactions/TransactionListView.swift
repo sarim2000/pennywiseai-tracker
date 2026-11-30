@@ -169,8 +169,9 @@ struct TransactionListView: View {
             result = result.filter { selectedTypeFilter.matches($0) }
         }
 
+        // A split row shows as its part in this category, so the totals above count only that part.
         if let category = selectedCategory {
-            result = result.filter { $0.category == category }
+            result = PeriodSpending.shared.categoryRows(rows: result).filter { $0.category == category }
         }
 
         switch sortOrder {

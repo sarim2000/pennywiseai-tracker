@@ -191,7 +191,10 @@ class HouseholdPairing @Inject constructor(
     }
 
     /** A after scanning QR2: the code both people compare. */
-    class Accepted internal constructor(val invitation: Invitation, internal val reply: PairingReply, val code: String)
+    class Accepted internal constructor(val invitation: Invitation, internal val reply: PairingReply, val code: String) {
+        /** The genesis log and its envelope, built once: a retry after a lost response must upload the same bytes, not a rival log. */
+        internal var genesis: Pair<List<SignedLogEntry>, ByteArray>? = null
+    }
 
     /** B after scanning QR1: QR2 to show and the code both people compare. */
     class Joining internal constructor(internal val invite: PairingInvite, internal val memberUid: String, internal val token: String, reply: PairingReply, val code: String) {
@@ -224,14 +227,19 @@ class HouseholdPairing @Inject constructor(
         return Joining(invite, me, token, reply, code)
     }
 
-    /** A: the codes matched. Registers the household, uploads the genesis log and stores the household. */
+    /**
+     * A: the codes matched. Registers the household, uploads the genesis log and stores the household.
+     * Safe to retry within the 5 minutes: the mailbox takes the same roster again.
+     */
     suspend fun confirm(accepted: Accepted, name: String, timeZone: String, displayName: String) {
         val invite = accepted.invitation.invite
         val reply = accepted.reply
         val now = System.currentTimeMillis()
         // The mailbox's challenge runs out on the same clock.
         if (now - invite.issuedAt > Pairing.EXPIRY_MS) throw PairingException(PairingException.Reason.EXPIRED)
-        val genesis = Pairing.genesisLog(invite, reply, keys, now)
+        val (genesis, envelope) = accepted.genesis ?: Pairing.genesisLog(invite, reply, keys, now)
+            .let { it to Envelope.log(invite.householdId, 0, invite.memberUid, keys, it).encode() }
+            .also { accepted.genesis = it }
         val roster = Pairing.roster(invite, reply.signingKey, reply.tokenHash)
         mailbox.create(
             invite.householdId,
@@ -242,19 +250,23 @@ class HouseholdPairing @Inject constructor(
             )
         )
         val token = accepted.invitation.token
-        mailbox.put(invite.householdId, token, 0, Envelope.log(invite.householdId, 0, invite.memberUid, keys, genesis).encode())
+        mailbox.put(invite.householdId, token, 0, envelope)
         sync.adopt(HouseholdEntity(id = invite.householdId, name = name, myMemberUid = invite.memberUid, epoch = 0, timeZone = timeZone, createdAt = now), token, genesis, displayName)
     }
 
-    /** B: the codes matched. Stores the household; the first sync waits for A to register it and fetches the log. */
+    /**
+     * B: the codes matched. Stores the household; the first sync waits for A to register it and fetches the log,
+     * which must open with the entries 0 and 1 B computed from the code it confirmed.
+     */
     suspend fun confirm(joining: Joining, displayName: String) {
         val invite = joining.invite
+        val (create, add) = Pairing.genesis(invite, joining.memberUid, keys.signingPublic, keys.agreementPublic)
         // Name and time zone arrive in A's first batch; until then the local zone stands in.
         val household = HouseholdEntity(
             id = invite.householdId, name = "", myMemberUid = joining.memberUid, epoch = 0,
             timeZone = java.util.TimeZone.getDefault().id, createdAt = System.currentTimeMillis()
         )
-        sync.adopt(household, joining.token, emptyList(), displayName)
+        sync.adopt(household, joining.token, emptyList(), displayName, expectedGenesis = listOf(create.body, add.body).map(HouseholdCrypto::sha256))
     }
 
     private fun tokenHash(token: String) = HouseholdMailbox.tokenHash(token).hexToBytes()

@@ -19,6 +19,7 @@ import com.pennywiseai.tracker.data.database.entity.HouseholdOutboxEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdOutboxKind
 import com.pennywiseai.tracker.data.database.entity.HouseholdPreviewRow
 import com.pennywiseai.tracker.data.database.entity.HouseholdShareDelay
+import com.pennywiseai.tracker.data.database.entity.HouseholdSharingMode
 import com.pennywiseai.tracker.data.database.entity.HouseholdSyncStop
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import kotlinx.coroutines.flow.Flow
@@ -81,6 +82,9 @@ interface HouseholdDao {
 
     @Query("UPDATE household SET epoch = :epoch WHERE id = :id")
     suspend fun setEpoch(id: String, epoch: Long)
+
+    @Query("UPDATE household SET sharing_mode = :mode WHERE id = :id")
+    suspend fun setSharingMode(id: String, mode: HouseholdSharingMode)
 
     @Query("UPDATE household SET catchup_request_id = :requestId, catchup_progress = :progress WHERE id = :id")
     suspend fun setCatchup(id: String, requestId: String?, progress: String?)
@@ -247,7 +251,7 @@ interface HouseholdDao {
 
     /**
      * A new delay for what the account hasn't sent yet, counted from when it was queued: "ask me"
-     * ([delayMillis] null) holds it for a tap, "now" releases what "ask me" held.
+     * ([delayMillis] null) holds it for a tap. Not called when leaving "ask me": what it held waits for its tap.
      */
     @Query(
         """

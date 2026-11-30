@@ -98,7 +98,8 @@ class HouseholdSync @Inject constructor(
 
     /**
      * Turning sharing on starts from now: nothing older is published. Turning it off unqueues what the
-     * account still has waiting (edits included); a new delay applies to what hasn't gone out yet.
+     * account still has waiting (edits included); a new delay applies to what hasn't gone out yet, except
+     * that what "ask me" held stays held: each of those waits for its own tap.
      */
     suspend fun setShare(bankName: String, accountLast4: String, shared: Boolean, delay: HouseholdShareDelay) = db.withTransaction {
         val old = dao.share(bankName, accountLast4)
@@ -106,7 +107,7 @@ class HouseholdSync @Inject constructor(
         dao.upsertShare(HouseholdAccountShareEntity(bankName, accountLast4, shared, delay, since))
         if (!shared) {
             dao.unqueueAccount(bankName, accountLast4)
-        } else if (old?.delay != delay) {
+        } else if (old?.delay != delay && old?.delay != HouseholdShareDelay.ASK) {
             dao.rescheduleAccount(bankName, accountLast4, delay.millis)
         }
     }
@@ -153,9 +154,11 @@ class HouseholdSync @Inject constructor(
     /**
      * Stores a household this phone just created or joined (pairing), with whatever log it already has.
      * It replaces an ended one (V1 keeps one household). Every account starts off: consent given to an
-     * earlier household doesn't carry over. My [displayName] goes out in my first batch.
+     * earlier household doesn't carry over. My [displayName] goes out in my first batch. A joiner passes the
+     * hashes of the genesis entries it confirmed ([expectedGenesis]); a log that opens otherwise stops syncing.
      */
-    internal suspend fun adopt(household: HouseholdEntity, token: String, log: List<SignedLogEntry>, displayName: String) {
+    internal suspend fun adopt(household: HouseholdEntity, token: String, log: List<SignedLogEntry>, displayName: String, expectedGenesis: List<ByteArray> = emptyList()) {
+        if (expectedGenesis.isNotEmpty()) prefs.edit { putString(genesisKey(household.id), expectedGenesis.joinToString(" ") { it.toHex() }) }
         db.withTransaction {
             dao.deleteHouseholds()
             dao.clearShares()
@@ -178,21 +181,29 @@ class HouseholdSync @Inject constructor(
      */
     suspend fun pause() {
         val hh = dao.household() ?: return
-        val shared = dao.shares().filter { it.shared }
+        // All off in one transaction, and only then marked paused: a crash in between leaves less shared, never more.
+        val shared = db.withTransaction {
+            dao.shares().filter { it.shared }.onEach { setShare(it.bankName, it.accountLast4, false, it.delay) }
+        }
         val list = JSONArray().apply { shared.forEach { put(JSONArray().put(it.bankName).put(it.accountLast4)) } }
-        prefs.edit { putString(pauseKey(hh.id), list.toString()) }
-        shared.forEach { setShare(it.bankName, it.accountLast4, false, it.delay) }
+        prefs.edit(commit = true) { putString(pauseKey(hh.id), list.toString()) }
+        // Abandons an upload already in flight, as leave does.
+        work.restart()
     }
 
     /** Turns the paused accounts back on; nothing from the paused time is sent. */
     suspend fun resume() {
         val hh = dao.household() ?: return
-        val shares = dao.shares()
-        pausedAccounts(hh.id).forEach { a ->
-            val delay = shares.find { it.bankName == a.bankName && it.accountLast4 == a.accountLast4 }?.delay ?: HouseholdShareDelay.ASK
-            setShare(a.bankName, a.accountLast4, true, delay)
+        val paused = pausedAccounts(hh.id)
+        // Unmarked first, so a crash in between leaves the accounts off rather than shared behind a "Paused" screen.
+        prefs.edit(commit = true) { remove(pauseKey(hh.id)) }
+        db.withTransaction {
+            val shares = dao.shares()
+            paused.forEach { a ->
+                val delay = shares.find { it.bankName == a.bankName && it.accountLast4 == a.accountLast4 }?.delay ?: HouseholdShareDelay.ASK
+                setShare(a.bankName, a.accountLast4, true, delay)
+            }
         }
-        prefs.edit { remove(pauseKey(hh.id)) }
     }
 
     /** The accounts [resume] turns back on. */
@@ -204,9 +215,9 @@ class HouseholdSync @Inject constructor(
     fun isPaused(householdId: String) = prefs.contains(pauseKey(householdId))
 
     /** My own mode; never published. One pot turns every account on, each keeping its delay. */
-    suspend fun setMode(mode: HouseholdSharingMode, accounts: List<HouseholdAccount>) {
-        val hh = dao.household() ?: return
-        dao.updateHousehold(hh.copy(sharingMode = mode))
+    suspend fun setMode(mode: HouseholdSharingMode, accounts: List<HouseholdAccount>) = db.withTransaction {
+        val hh = dao.household() ?: return@withTransaction
+        dao.setSharingMode(hh.id, mode)
         if (mode == HouseholdSharingMode.ONE_POT) {
             val shares = dao.shares()
             accounts.forEach { a ->
@@ -228,7 +239,7 @@ class HouseholdSync @Inject constructor(
             if (token != null) runCatching { mailbox.leave(hh.id, token) }
         }
         dao.deleteHouseholds()
-        prefs.edit { remove(pauseKey(hh.id)) }
+        prefs.edit { remove(pauseKey(hh.id)).remove(genesisKey(hh.id)) }
     }
 
     /** The latest of my spending that sharing [account] (null: every account) would send, as it would go out. */
@@ -237,6 +248,8 @@ class HouseholdSync @Inject constructor(
             .map { it.copy(merchantName = HouseholdPublisher.wireMerchant(it.merchantName)) }
 
     private fun pauseKey(householdId: String) = "paused:$householdId"
+
+    private fun genesisKey(householdId: String) = "genesis:$householdId"
 
     // ---- publishing ----
 
@@ -383,6 +396,11 @@ class HouseholdSync @Inject constructor(
             try {
                 when (val r = receiveEnvelope(row.envelope, state) { epochKey(householdId, state, me, it) }) {
                     is Received.Log -> {
+                        // A joiner's first log must open with the entries it confirmed in person.
+                        val expected = prefs.getString(genesisKey(householdId), null)?.split(' ')
+                        if (expected != null && r.entries.any { it.entry.seq < expected.size && it.hash.toHex() != expected[it.entry.seq.toInt()] }) {
+                            throw HouseholdForkException()
+                        }
                         val next = r.state
                         db.withTransaction {
                             storeLog(householdId, r.entries, next)
@@ -490,7 +508,8 @@ class HouseholdSync @Inject constructor(
         if (records.isEmpty()) return
         seal(householdId, token, state, records)
         db.withTransaction {
-            profile?.let { dao.upsertMember(me.copy(profileRevision = 1, profileSignature = unb64(it.sig))) }
+            // Re-read: a leave while the upload ran must keep its left_at.
+            profile?.let { p -> dao.members(householdId).find { it.uid == me.uid }?.let { dao.upsertMember(it.copy(profileRevision = 1, profileSignature = unb64(p.sig))) } }
             name?.let { r -> dao.household()?.let { dao.updateHousehold(it.copy(nameLamport = 1, nameEditedBy = me.uid, nameSignature = unb64(r.sig))) } }
         }
     }

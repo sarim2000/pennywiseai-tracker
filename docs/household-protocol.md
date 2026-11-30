@@ -439,15 +439,20 @@ Differences from the routes this doc first sketched, and what the phone does ins
   transactions table changes, instead of hooking each write path (`HouseholdPublisher`). An edit to a published
   entry goes out at once; a delete, or a change to a type that never publishes, is a tombstone. Turning an
   account off drops what it still holds (pending edits included) and recalls nothing; a new delay applies to what
-  hasn't gone out yet, counted from when it was queued (`ASK` holds it, `NOW` releases what `ASK` held). Pairing a
+  hasn't gone out yet, counted from when it was queued (`ASK` holds it; what `ASK` held stays held after a switch
+  to a shorter delay, each waiting for its own tap). Pairing a
   new household starts every account off. A merchant goes out with every word of 4+ digits masked, so a reference
   or account number in a narration doesn't leave the phone. An entry keeps its signature only once the mailbox
   took that revision, so catch-up never relays one that didn't go out. The Play build shares only rows that came
   from no SMS or bank notification until Play allows more; F-Droid and debug builds share both. CSV imports and
   recurring posts pass that gate too, so a positive manual-entry mark is needed before a Play pilot.
-- **Pause** (local, quiet): every shared account is turned off as above, and the list is kept on the phone
-  (keyed by household) so resume turns the same accounts back on from then; nothing from the paused time is
-  sent. A mode of "one pot" turns every account on, each keeping its delay; it is never published either.
+- **Pause** (local, quiet): every shared account is turned off as above in one transaction, the running upload
+  is abandoned, and only then is the list kept on the phone (keyed by household) so resume turns the same
+  accounts back on from then; nothing from the paused time is sent. A crash midway leaves less shared, never
+  more. A mode of "one pot" turns every account on, each keeping its delay; an account first seen later starts
+  off like any other. The mode is never published either.
+- **Joiner's first log:** B keeps the hashes of entries 0 and 1 it computed at pairing; a log that opens with
+  anything else stops syncing as a fork (step 5 of [Pairing](#pairing-in-person)).
 - **Setup records:** the first sync after pairing sends my `member_profile` (revision 1), and the inviter's
   `household` record (name and time zone, lamport 1), once each.
 - **When:** a sync as soon as something is due (expedited on Android 12+, ordinary work below), one at a delayed entry's due time (which starts the

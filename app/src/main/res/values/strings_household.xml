@@ -72,7 +72,7 @@
     <string name="household_mode_selected">Selected accounts</string>
     <string name="household_mode_one_pot">One pot</string>
     <string name="household_mode_selected_body">Only the accounts you turn on below.</string>
-    <string name="household_mode_one_pot_body">Every account below is shared.</string>
+    <string name="household_mode_one_pot_body">Every account is turned on. A new account starts off until you turn it on.</string>
     <string name="household_no_accounts">No accounts with spending yet.</string>
     <string name="household_cash_account">Cash and manual entries</string>
     <string name="household_delay_now">Now</string>
@@ -92,7 +92,9 @@
     <string name="household_leave_confirm_body">Nothing more of yours is shared from now. What your partner already received stays with them: shared data can\'t be recalled.</string>
 
     <!-- Consent and preview, shown before anything shares more -->
-    <string name="household_consent_title">Share with your partner?</string>
+    <string name="household_consent_title_account">Share %1$s with your partner?</string>
+    <string name="household_consent_title_all">Share every account with your partner?</string>
+    <string name="household_consent_title_resume">Resume sharing with your partner?</string>
     <string name="household_consent_fields">For each expense, your partner sees:</string>
     <string name="household_consent_field_amount">Amount and currency</string>
     <string name="household_consent_field_merchant">Merchant, with long numbers hidden</string>
@@ -100,8 +102,8 @@
     <string name="household_consent_never">Never: balances, account numbers, SMS text, notes, income or transfers.</string>
     <string name="household_consent_from_now">Only spending from now on. Nothing from before is shared.</string>
     <string name="household_consent_recall">Shared data can\'t be recalled. Turning sharing off or leaving stops what\'s next; your partner keeps what they already received.</string>
-    <string name="household_preview_title">Your latest spending would show as</string>
-    <string name="household_preview_empty">No recent spending here to preview.</string>
+    <string name="household_preview_title">How your spending will look to your partner</string>
+    <string name="household_preview_empty">No recent spending here to show as an example.</string>
     <string name="household_consent_confirm">Share</string>
     <string name="household_reauth_title">Confirm it\'s you</string>
     <string name="household_reauth_subtitle">To share more with your household</string>

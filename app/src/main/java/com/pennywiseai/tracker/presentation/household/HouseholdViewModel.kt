@@ -127,13 +127,14 @@ class HouseholdViewModel @Inject constructor(
     private data class Form(val name: String, val timeZone: String, val displayName: String)
 
     init {
-        // Opening the Household screen fetches; while a joiner waits for the inviter's log, keep asking for a while.
+        // Opening the Household screen fetches; right after pairing, keep asking for a while, until the inviter's
+        // log and its name and time zone have arrived.
         viewModelScope.launch(Dispatchers.IO) {
             sync.onOpen()
             repeat(WAIT_POLLS) {
                 delay(5_000)
                 val hh = state.value.household
-                if (hh != null && hh.epoch == 0L && hh.syncStopped == null) sync.onOpen()
+                if (hh != null && (hh.epoch == 0L || hh.nameEditedBy == null) && hh.syncStopped == null) sync.onOpen()
             }
         }
     }
@@ -183,8 +184,14 @@ class HouseholdViewModel @Inject constructor(
 
     /** Both people saw the same code. */
     fun codesMatch() = work {
-        accepted?.let { pairing.confirm(it, form.name, form.timeZone, form.displayName) }
-            ?: joining?.let { pairing.confirm(it, form.displayName) }
+        try {
+            accepted?.let { pairing.confirm(it, form.name, form.timeZone, form.displayName) }
+                ?: joining?.let { pairing.confirm(it, form.displayName) }
+        } catch (e: PairingException) {
+            // Too late to confirm: back to the expired invite, which offers a new code.
+            if (e.reason == PairingException.Reason.EXPIRED) invitation?.let { _step.value = PairingStep.ShowInvite(it.text, it.expiresAt) }
+            throw e
+        }
         cancelPairing()
     }
 

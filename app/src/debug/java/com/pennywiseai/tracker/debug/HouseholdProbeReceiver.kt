@@ -92,7 +92,7 @@ class HouseholdProbeReceiver : BroadcastReceiver() {
                 val entries = dao.entries(hh.id)
                 Log.i(
                     TAG,
-                    "STATUS name=${hh.name} tz=${hh.timeZone} epoch=${hh.epoch} stopped=${hh.syncStopped} cursor=${hh.mailboxCursor} members=${members.size} " +
+                    "STATUS named=${hh.name.isNotEmpty()} tz=${hh.timeZone} epoch=${hh.epoch} stopped=${hh.syncStopped} cursor=${hh.mailboxCursor} members=${members.size} " +
                         "left=${members.count { it.leftAt != null }} mine=${entries.count { it.authorMemberUid == hh.myMemberUid && !it.tombstone }} " +
                         "partner=${entries.count { it.authorMemberUid != hh.myMemberUid && !it.tombstone }} tombstones=${entries.count { it.tombstone }} " +
                         "outbox=${dao.outbox(hh.id).size} log=${dao.log(hh.id).size} catchup=${hh.catchupRequestId != null} " +

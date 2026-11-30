@@ -114,8 +114,10 @@ fun HouseholdScreen(onNavigateBack: () -> Unit, viewModel: HouseholdViewModel = 
     val error by viewModel.error.collectAsStateWithLifecycle()
     val prompt by viewModel.prompt.collectAsStateWithLifecycle()
     val back = if (step != PairingStep.None) viewModel::cancelPairing else onNavigateBack
+    // Once the codes are confirmed the household is being registered and stored: going back can't undo that.
+    val confirming = busy && (step is PairingStep.ShowReply || step is PairingStep.CompareCode)
 
-    androidx.activity.compose.BackHandler(enabled = step != PairingStep.None) { viewModel.cancelPairing() }
+    androidx.activity.compose.BackHandler(enabled = step != PairingStep.None) { if (!confirming) viewModel.cancelPairing() }
 
     // Errors show at the top, but a pasted code is sent from the bottom of a long page.
     val scroll = rememberScrollState()
@@ -125,7 +127,7 @@ fun HouseholdScreen(onNavigateBack: () -> Unit, viewModel: HouseholdViewModel = 
         title = stringResource(R.string.household_title),
         revealAmountsAction = false,
         navigationIcon = {
-            IconButton(onClick = back, shapes = IconButtonDefaults.shapes()) {
+            IconButton(onClick = back, enabled = !confirming, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.household_back))
             }
         }
@@ -522,7 +524,15 @@ private fun ConsentSheet(prompt: BroadeningPrompt, onDismiss: () -> Unit, onConf
                 .padding(bottom = Dimensions.Padding.dialog),
             verticalArrangement = Arrangement.spacedBy(Spacing.smd)
         ) {
-            Text(stringResource(R.string.household_consent_title), style = MaterialTheme.typography.headlineSmall)
+            val title = when (val change = prompt.change) {
+                is Broadening.Share -> stringResource(
+                    R.string.household_consent_title_account,
+                    AccountBalanceEntity.accountLabel(change.account.bankName.ifEmpty { stringResource(R.string.household_cash_account) }, change.account.accountLast4)
+                )
+                Broadening.OnePot -> stringResource(R.string.household_consent_title_all)
+                Broadening.Resume -> stringResource(R.string.household_consent_title_resume)
+            }
+            Text(title, style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(R.string.household_consent_fields), style = MaterialTheme.typography.bodyLarge)
             listOf(R.string.household_consent_field_amount, R.string.household_consent_field_merchant, R.string.household_consent_field_time).forEach {
                 Text("•  " + stringResource(it), style = MaterialTheme.typography.bodyLarge)

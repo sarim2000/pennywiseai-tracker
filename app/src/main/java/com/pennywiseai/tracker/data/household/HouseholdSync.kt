@@ -16,6 +16,7 @@ import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEventEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEventKind
+import com.pennywiseai.tracker.data.database.entity.HouseholdGoalEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdInboxEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMemberEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind
@@ -122,6 +123,8 @@ class HouseholdSync @Inject constructor(
     fun observeBills(householdId: String) = dao.observeBills(householdId)
 
     fun observeEvents(householdId: String) = dao.observeEvents(householdId)
+
+    fun observeGoals(householdId: String) = dao.observeGoals(householdId)
 
     fun observeCategoryMap() = dao.observeCategoryMap()
 
@@ -289,7 +292,7 @@ class HouseholdSync @Inject constructor(
                     b.copy(
                         householdId = hh.id,
                         // Shared as typed, less any account or reference number.
-                        name = HouseholdPublisher.wireMerchant(b.name.trim()).take(MAX_BILL_NAME),
+                        name = HouseholdPublisher.wireMerchant(b.name.trim()).take(MAX_NAME),
                         amount = b.amount?.let { BigDecimal(HouseholdPublisher.wireAmount(it)) },
                         lamport = (dao.maxLamport(hh.id) ?: 0) + 1,
                         editedByMemberUid = hh.myMemberUid,
@@ -350,6 +353,64 @@ class HouseholdSync @Inject constructor(
         }
         if (written) work.syncNow()
         return written
+    }
+
+    /** Adds a shared goal. Household-owned: either adult may change or remove it afterwards. */
+    suspend fun addGoal(name: String, target: BigDecimal, currency: String, deadline: LocalDate?) {
+        putGoal { hh -> HouseholdGoalEntity(UUID.randomUUID().toString(), hh.id, name, target, currency, deadline, 0, hh.myMemberUid) }
+    }
+
+    /** Changes a live goal as stored now (edit or remove); the latest edit wins everywhere. */
+    suspend fun editGoal(uid: String, change: (HouseholdGoalEntity) -> HouseholdGoalEntity) {
+        putGoal { dao.goal(uid)?.takeIf { !it.tombstone }?.let(change) }
+    }
+
+    private suspend fun putGoal(build: suspend (HouseholdEntity) -> HouseholdGoalEntity?) {
+        val hh = dao.household() ?: return
+        lock.withLock {
+            db.withTransaction {
+                val g = build(hh) ?: return@withTransaction
+                if (g.name.isBlank() || !CURRENCY.matches(g.currency) || g.target.signum() <= 0) return@withTransaction
+                dao.upsertGoal(
+                    g.copy(
+                        householdId = hh.id,
+                        // Shared as typed, less any account or reference number.
+                        name = HouseholdPublisher.wireMerchant(g.name.trim()).take(MAX_NAME),
+                        target = BigDecimal(HouseholdPublisher.wireAmount(g.target)),
+                        lamport = (dao.maxLamport(hh.id) ?: 0) + 1,
+                        editedByMemberUid = hh.myMemberUid,
+                        signature = null
+                    )
+                )
+                queue(hh.id, HouseholdOutboxKind.GOAL, g.uid, System.currentTimeMillis())
+            }
+        }
+        work.syncNow()
+    }
+
+    /**
+     * Records that I put [amount] toward a goal, in its currency. One made in another currency passes what was
+     * put in as [original]/[originalCurrency]; [amount] is then its conversion, frozen here so every phone shows
+     * the same saved figure. Only recorded, never moved. Returns whether it was stored.
+     */
+    suspend fun contribute(goalUid: String, amount: BigDecimal, original: BigDecimal? = null, originalCurrency: String? = null): Boolean {
+        if ((original == null) != (originalCurrency == null) || (original != null && original.signum() <= 0)) return false
+        return addEvent { hh, now ->
+            val goal = dao.goal(goalUid)?.takeIf { !it.tombstone } ?: return@addEvent null
+            if (!HouseholdSettle.payable(amount, goal.currency) || originalCurrency == goal.currency || (originalCurrency != null && !CURRENCY.matches(originalCurrency))) {
+                return@addEvent null
+            }
+            HouseholdEventEntity(
+                HouseholdGoals.contributionUid(goal.uid), hh.id, HouseholdEventKind.CONTRIBUTION, hh.myMemberUid,
+                amount = BigDecimal(HouseholdPublisher.wireAmount(amount)), currency = goal.currency, at = now,
+                originalAmount = original?.let { BigDecimal(HouseholdPublisher.wireAmount(it)) }, originalCurrency = originalCurrency
+            )
+        }
+    }
+
+    /** Takes a contribution back; if both phones do, they converge on one reversal. */
+    suspend fun undoContribution(contributionUid: String) {
+        addEvent { hh, now -> HouseholdEventEntity(HouseholdSettle.reversalUid(contributionUid), hh.id, HouseholdEventKind.REVERSAL, hh.myMemberUid, at = now) }
     }
 
     /**
@@ -806,6 +867,7 @@ class HouseholdSync @Inject constructor(
             is BudgetRecord -> HouseholdApply.budget(dao.budget(rec.uid), rec, householdId)?.let { dao.upsertBudget(it) }
             is BillRecord -> HouseholdApply.bill(dao.bill(rec.uid), rec, householdId)?.let { dao.upsertBill(it) }
             is EventRecord -> HouseholdApply.event(dao.event(rec.uid), rec, householdId)?.let { dao.upsertEvent(it) }
+            is GoalRecord -> HouseholdApply.goal(dao.goal(rec.uid), rec, householdId)?.let { dao.upsertGoal(it) }
             is HouseholdNameRecord -> dao.household()?.let { HouseholdApply.household(it, rec) }?.let { dao.updateHousehold(it) }
             is ProfileRecord -> dao.members(householdId).find { it.uid == rec.memberUid }?.let { HouseholdApply.profile(it, rec) }?.let { dao.upsertMember(it) }
             is CatchupRequest -> requests += author to rec.requestId
@@ -901,9 +963,10 @@ class HouseholdSync @Inject constructor(
         val budgets = dao.budgets(householdId)
         val bills = dao.bills(householdId)
         val events = dao.events(householdId)
+        val goals = dao.goals(householdId)
         for ((requester, requestId) in requests.distinct()) {
             if (requester == me || !state.isActive(requester)) continue
-            val records = HouseholdSnapshot.records(requester, HouseholdSnapshot.fullScope(log, requester), hh, members, entries, categories, held, budgets, bills, events)
+            val records = HouseholdSnapshot.records(requester, HouseholdSnapshot.fullScope(log, requester), hh, members, entries, categories, held, budgets, bills, events, goals)
             HouseholdSnapshot.parts(requestId, requester, records).forEach { seal(householdId, token, state, listOf(it)) }
         }
     }
@@ -941,6 +1004,9 @@ class HouseholdSync @Inject constructor(
             val billUids = due.filter { it.kind == HouseholdOutboxKind.BILL }.map { it.recordUid }
             val bills = billUids.chunked(500).flatMap { dao.bills(it) }.filter { it.editedByMemberUid == me }.map { it.toRecord().signed(householdId, keys) }
             (billUids - bills.mapTo(HashSet()) { it.uid }).forEach { dao.deleteOutbox(householdId, HouseholdOutboxKind.BILL, it) }
+            val goalUids = due.filter { it.kind == HouseholdOutboxKind.GOAL }.map { it.recordUid }
+            val goals = goalUids.chunked(500).flatMap { dao.goals(it) }.filter { it.editedByMemberUid == me }.map { it.toRecord().signed(householdId, keys) }
+            (goalUids - goals.mapTo(HashSet()) { it.uid }).forEach { dao.deleteOutbox(householdId, HouseholdOutboxKind.GOAL, it) }
             // A payment is mine: held while paused, as entries are.
             val eventUids = if (paused) emptyList() else due.filter { it.kind == HouseholdOutboxKind.EVENT }.map { it.recordUid }
             val events = eventUids.chunked(500).flatMap { dao.events(it) }.filter { it.authorMemberUid == me }.map { it.toRecord().signed(householdId, keys) }
@@ -958,7 +1024,7 @@ class HouseholdSync @Inject constructor(
                 .mapNotNull { dao.category(it) }
                 .filter { it.signature == null && it.editedByMemberUid == me }
                 .map { CategoryRecord(it.uid, it.name, it.lamport, it.editedByMemberUid, it.tombstone).signed(householdId, keys) }
-            HouseholdSnapshot.chunks<HouseholdRecord>(entries + budgets + bills + events + household).map { chunk ->
+            HouseholdSnapshot.chunks<HouseholdRecord>(entries + budgets + bills + goals + events + household).map { chunk ->
                 UUID.randomUUID().toString().also { id -> dao.stampOutbox(chunk.mapNotNull { rowIds[it.uidOf(householdId)] }, id) } to chunk
             }
         }
@@ -979,6 +1045,7 @@ class HouseholdSync @Inject constructor(
                         is BudgetRecord -> dao.setBudgetSignature(it.uid, it.lamport, unb64(it.sig))
                         is BillRecord -> dao.setBillSignature(it.uid, it.lamport, unb64(it.sig))
                         is EventRecord -> dao.setEventSignature(it.uid, it.author, unb64(it.sig))
+                        is GoalRecord -> dao.setGoalSignature(it.uid, it.lamport, unb64(it.sig))
                         is HouseholdNameRecord -> dao.setNameSignature(householdId, it.lamport, unb64(it.sig))
                         else -> Unit
                     }
@@ -994,6 +1061,7 @@ class HouseholdSync @Inject constructor(
         is BudgetRecord -> uid
         is BillRecord -> uid
         is EventRecord -> uid
+        is GoalRecord -> uid
         is HouseholdNameRecord -> householdId
         else -> null
     }
@@ -1059,7 +1127,7 @@ class HouseholdSync @Inject constructor(
         const val TAG = "HouseholdSync"
         const val EXPIRY_MARGIN_MS = 44L * 24 * 60 * 60 * 1000
         val CURRENCY = Regex("[A-Z]{3}")
-        const val MAX_BILL_NAME = 80
+        const val MAX_NAME = 80
 
         /** As [com.pennywiseai.tracker.worker.BillReminderWorker]'s morning run: no new reminder before it. */
         const val BILL_REMINDER_HOUR = 9

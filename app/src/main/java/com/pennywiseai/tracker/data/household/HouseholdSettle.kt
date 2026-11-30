@@ -35,7 +35,7 @@ object HouseholdSettle {
 
     private const val UID = "[0-9a-f-]{36}"
     private val SETTLEMENT = Regex("settle:($UID):($UID):$UID")
-    private val REVERSAL = Regex("reversal:(settle:$UID:$UID:$UID)")
+    private val REVERSAL = Regex("reversal:((?:settle:$UID|goal):$UID:$UID)")
     private val DEFAULT = Regex("($UID):(100|[1-9]?[0-9])")
     private val HUNDRED = BigDecimal(100)
 
@@ -45,15 +45,15 @@ object HouseholdSettle {
     /** Whether [amount] can be recorded as paid in [currency]: positive and whole in its minor unit, so both phones keep it as is. */
     fun payable(amount: BigDecimal, currency: String) = amount.signum() > 0 && amount.stripTrailingZeros().scale() <= SplitRules.fractionDigits(currency)
 
-    /** Keyed by the settlement it takes back, so two phones undoing one converge on one reversal. */
+    /** Keyed by the settlement (or contribution) it takes back, so two phones undoing one converge on one reversal. */
     fun reversalUid(settlementUid: String) = "reversal:$settlementUid"
 
     /** (from, to) of a settlement uid; null when it isn't one or names one member twice. */
     fun parties(uid: String): Pair<String, String>? =
         SETTLEMENT.matchEntire(uid)?.let { it.groupValues[1] to it.groupValues[2] }?.takeIf { it.first != it.second }
 
-    /** The settlement a reversal uid takes back. */
-    fun reversed(uid: String): String? = REVERSAL.matchEntire(uid)?.groupValues?.get(1)?.takeIf { parties(it) != null }
+    /** The settlement or goal contribution a reversal uid takes back. */
+    fun reversed(uid: String): String? = REVERSAL.matchEntire(uid)?.groupValues?.get(1)?.takeIf { parties(it) != null || HouseholdGoals.goalOf(it) != null }
 
     /** (member, percent they bear) of a household default split. */
     fun parseDefault(split: String): Pair<String, Int>? = DEFAULT.matchEntire(split)?.let { it.groupValues[1] to it.groupValues[2].toInt() }

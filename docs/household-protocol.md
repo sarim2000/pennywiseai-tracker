@@ -24,7 +24,8 @@ Local tables (`data/database/entity/HouseholdEntities.kt`, schema v74):
 | `household_choice` | My Mine/Ours choice per transaction, over its account's setting (v76; never published) |
 | `household_category_map` | Which household category one of my local categories feeds, when not the one of its name (v76; never published) |
 | `household_bill` | Household-owned shared bills: name, amount (or varies) and currency, due rule, assignee (v77) |
-| `household_event` | Append-only events keyed by occurrence; `BILL_PAID` marks a bill's occurrence paid or skipped (v77); `SETTLEMENT` and `REVERSAL` record money moved between members and take it back |
+| `household_event` | Append-only events keyed by occurrence; `BILL_PAID` marks a bill's occurrence paid or skipped (v77); `SETTLEMENT` and `REVERSAL` record money moved between members and take it back; `CONTRIBUTION` puts money toward a goal, with the original amount when converted (v79) |
+| `household_goal` | Household-owned shared goals: name, target and currency, optional deadline (v79) |
 
 None of these enter the JSON backup (`HouseholdBackupExclusionTest`). Deleting the `household` row cascades to
 the rest; that is only the explicit "delete household" action, never a leave.
@@ -100,6 +101,7 @@ Everything that is hashed or signed is built with one encoding, so two phones al
 | `profile` | `member_profile` record signature |
 | `bill` | `bill` record signature |
 | `event` | `event` record signature |
+| `goal` | `goal` record signature |
 | `fingerprint` | Joint-account fingerprint key (HKDF info) and HMAC input |
 
 The tag makes a signature for one purpose useless for any other.
@@ -268,7 +270,8 @@ absent optional field is `""`.
 | `member_profile` | `member_uid, display_name, revision, sig` |
 | `budget` | `uid, category, currency, amount, lamport, edited_by, tombstone, sig` (household-owned) |
 | `bill` | `uid, name, amount, currency, first_due, every_months, assignee, lamport, edited_by, tombstone, sig` (household-owned) |
-| `event` | `uid, kind, author, skipped, amount, currency, at, sig` (append-only, keyed by occurrence) |
+| `event` | `uid, kind, author, skipped, amount, currency, at, sig, original_amount, original_currency` (append-only, keyed by occurrence); typed `event_fx` when the original isn't `""` |
+| `goal` | `uid, name, amount, currency, deadline, lamport, edited_by, tombstone, sig` (household-owned) |
 | `catchup_request` | `request_id` |
 | `snapshot_part` | `request_id, snapshot_id, for, part, of, records` (full catch-up) |
 
@@ -298,14 +301,23 @@ vouching for it:
   bill is due then and every `every_months` months after (a day past a short month's end falls on its last day:
   31 Jan, 28 Feb, 31 Mar). `assignee` is the member uid whose phone reminds.
 - `event`: `tag(event) || str(household_id) || str(uid) || str(kind) || str(author) || u8(skipped) || str(amount) ||
-  str(currency) || u64(at)`. `uid` names the occurrence and depends on `kind` (later layers add theirs):
+  str(currency) || u64(at) [|| str(original_amount) || str(original_currency)]`. The original pair is in the signed
+  bytes only when either isn't `""`, so an event signed before goals still verifies, and such a record goes as type
+  `event_fx`, which builds from before goals skip as unknown instead of failing its signature and dropping the
+  batch. `uid` names the occurrence and depends on `kind` (later layers add theirs):
   - `BILL_PAID`: `bill:{bill uid}:{due date}`. The bill's amount when fixed; a skip has `skipped` set and `amount`
     and `currency` empty.
   - `SETTLEMENT`: `settle:{from member uid}:{to member uid}:{random uuid}`, "from paid to" a positive `amount` in
     `currency`, whole in its minor unit (no fraction of a fil or cent), money that already moved in the bank or
     as cash. Either member may record it.
-  - `REVERSAL`: `reversal:{settlement uid}`, no amount; it takes that settlement back. Keyed by it, so two phones
-    undoing one settlement converge on one reversal.
+  - `REVERSAL`: `reversal:{settlement or contribution uid}`, no amount; it takes that event back. Keyed by it, so
+    two phones undoing one converge on one reversal.
+  - `CONTRIBUTION`: `goal:{goal uid}:{random uuid}`, a positive `amount` in the goal's `currency`, whole in its
+    minor unit, that its author put toward the goal. One made in another currency carries what was put in as
+    `original_amount` and `original_currency`; `amount` is then its conversion, made and frozen by the author's
+    phone, so every phone shows the same saved figure.
+- `goal`: `tag(goal) || str(household_id) || str(uid) || str(name) || str(amount) || str(currency) || str(deadline) ||
+  u64(lamport) || str(edited_by) || u8(tombstone)`. `amount` is the target; `deadline` an ISO date or `""`.
 
   An event carries an amount only, never a transaction, merchant or account.
 
@@ -354,12 +366,16 @@ Unknown record types and fields are ignored, so later layers can add their own.
   bill is a tombstone; its events stay.
 - `event`: append-only. Of two records for one occurrence (both phones marked it offline) a payment beats a skip,
   then the earliest `at` wins, then the lower author uid, then the higher signature, so every phone keeps the same
-  one. A `SETTLEMENT` is the exception: only its author mints its random uid, so the first one stored stands and
-  any later record for that uid is ignored (undoing it is a `REVERSAL`). Ignored when `kind` is unknown, `uid` doesn't fit the kind (above; a settlement naming one member twice
+  one. A `SETTLEMENT` or `CONTRIBUTION` is the exception: only its author mints its random uid, so the first one
+  stored stands and any later record for that uid is ignored (undoing it is a `REVERSAL`). Only a `CONTRIBUTION`
+  may carry an original amount: a positive canonical decimal in another three-letter currency than `currency`. Ignored when `kind` is unknown, `uid` doesn't fit the kind (above; a settlement naming one member twice
   doesn't), the amount and currency don't come together (none for a skip or a reversal; a positive one, whole in
   its currency's minor unit, for a settlement), or `at` is before 2026-01-01T00:00Z (a clock that never set would
   win forever).
 - `household`'s `split`, when not `""`, must be `{uuid}:{0–100}`, or the record is ignored.
+- `goal`: household-owned, as `bill`. Ignored unless its name is 1–80 characters, `amount` a canonical positive
+  plain decimal, `currency` three letters and `deadline` `""` or an ISO date as a bill's `first_due`. Removing a
+  goal is a tombstone; its contributions stay.
 
 **Derived uids.** A category a phone creates from one of its own category names has
 `uid = UUID v3("pennywise-household/category/" || lowercase(trim(name)))`, so two phones that both share
@@ -429,6 +445,15 @@ Who owes whom, per currency, from the household tables alone, so both phones agr
   an entry's amount, currency, payer or split after it had left its author's phone. An entry dated before the
   latest settlement in its currency and changed after it is shown as "changed after settling"; a later
   settlement clears that.
+
+## Shared goals
+
+- A goal's saved amount is the sum of its `CONTRIBUTION` events that aren't reversed and are in the goal's
+  currency; one in any other currency (only a malformed peer sends one) is left out, never converted or summed.
+  The same sum per author is what each member put in, shown to every adult.
+- Conversion happens once, on the contributing phone, with the app's exchange rate at that moment, rounded to the
+  goal currency's minor unit. No phone converts a contribution it received.
+- The goal's currency is chosen when it is made; the edit screen keeps it, so contributions keep counting.
 
 ## Leave
 
@@ -551,6 +576,9 @@ Differences from the routes this doc first sketched, and what the phone does ins
   re-sends the `household` record with a new lamport (outbox kind `HOUSEHOLD`), as an edit of a budget would. A
   joiner can't change it before the inviter's name arrived, which a record with an empty name would blank. Whether
   this phone shows settle-up is my own choice, kept on the phone: on by default, off when my mode is one pot.
+- **Goals** are added, edited and removed by either adult like bills (outbox kind `GOAL`, due now; they go out
+  while paused). A contribution or its undo is an `event` (outbox kind `EVENT`, due now, held while paused like a
+  bill mark: it is mine to share).
 - **Fixes on the Household screen:** "Add a missing charge" writes a household-only entry with no transaction
   behind it (`household_entry.manual`, local), sent now. "This is a duplicate" takes back one of my own entries
   like Mine. Of two entries suggested as duplicates (see [Joint accounts](#joint-accounts)) the later by

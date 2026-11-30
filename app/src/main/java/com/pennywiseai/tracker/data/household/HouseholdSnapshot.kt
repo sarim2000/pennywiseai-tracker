@@ -6,6 +6,7 @@ import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEventEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdGoalEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMemberEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind
 import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipLogEntity
@@ -72,7 +73,8 @@ internal object HouseholdSnapshot {
         held: Set<String>,
         budgets: List<HouseholdBudgetEntity> = emptyList(),
         bills: List<HouseholdBillEntity> = emptyList(),
-        events: List<HouseholdEventEntity> = emptyList()
+        events: List<HouseholdEventEntity> = emptyList(),
+        goals: List<HouseholdGoalEntity> = emptyList()
     ): List<HouseholdRecord> {
         val out = mutableListOf<HouseholdRecord>()
         val nameSig = household.nameSignature
@@ -84,6 +86,7 @@ internal object HouseholdSnapshot {
         categories.forEach { c -> c.signature?.let { out += CategoryRecord(c.uid, c.name, c.lamport, c.editedByMemberUid, c.tombstone, b64(it)) } }
         budgets.filter { it.signature != null }.forEach { out += it.toRecord() }
         bills.filter { it.signature != null }.forEach { out += it.toRecord() }
+        goals.filter { it.signature != null }.forEach { out += it.toRecord() }
         events.filter { it.signature != null }.forEach { out += it.toRecord() }
         entries.filter { it.signature != null && it.uid !in held && (full || it.authorMemberUid == requester) }.forEach { out += it.toRecord() }
         return out

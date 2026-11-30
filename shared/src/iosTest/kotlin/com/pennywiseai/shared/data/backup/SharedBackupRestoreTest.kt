@@ -130,4 +130,39 @@ class SharedBackupRestoreTest {
         assertEquals(listOf(99_000L), read.accounts.map { it.balanceMinor })
         assertEquals(setOf("Test Cafe", "Test Shop"), read.transactions.map { it.merchantName }.toSet())
     }
+
+    @Test
+    fun aDeletedSmsRowStaysDeletedAcrossARestore() = runTest {
+        val transactions = db.transactionDao()
+        val id = transactions.insert(
+            SharedTransactionEntity(
+                amountMinor = 2_000, merchantName = "Removed", category = "Food", transactionType = "EXPENSE",
+                occurredAtEpochMillis = june1, transactionHash = "hash-removed"
+            )
+        )
+        transactions.softDelete(id, updatedAtEpochMillis = july1)
+
+        dao.replace(snapshot().toTables(nowEpochMillis = july1))
+
+        // The marker survives, so the same SMS arriving again is still a duplicate, and it stays hidden.
+        assertEquals(true, transactions.getByHash("hash-removed")?.isDeleted)
+        assertEquals(setOf("Test Cafe", "Test Shop"), dao.read().transactions.map { it.merchantName }.toSet())
+    }
+
+    @Test
+    fun aBackupThatHoldsADeletedRowBringsItBack() = runTest {
+        val transactions = db.transactionDao()
+        val id = transactions.insert(
+            SharedTransactionEntity(
+                amountMinor = 10_005, merchantName = "Test Cafe", category = "Food", transactionType = "EXPENSE",
+                occurredAtEpochMillis = june1, transactionHash = "hash-1"
+            )
+        )
+        transactions.softDelete(id, updatedAtEpochMillis = july1)
+
+        dao.replace(snapshot().toTables(nowEpochMillis = july1))
+
+        assertEquals(false, transactions.getByHash("hash-1")?.isDeleted)
+        assertEquals(2, dao.read().transactions.size)
+    }
 }

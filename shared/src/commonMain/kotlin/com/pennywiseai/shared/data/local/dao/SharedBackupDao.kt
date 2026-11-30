@@ -11,6 +11,9 @@ import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 
+// Under SQLite's oldest bound-parameter limit (999).
+private const val HASH_CHUNK = 500
+
 /** Reads and replaces the four backed-up collections, each in one transaction. */
 @Dao
 abstract class SharedBackupDao {
@@ -32,7 +35,10 @@ abstract class SharedBackupDao {
      */
     @Transaction
     internal open suspend fun replace(tables: SharedBackupTables) {
-        deleteTransactions()
+        deleteLiveTransactions()
+        // A deleted SMS row stays as a marker, so the same SMS isn't imported again. The backup
+        // wins where it brings that row back.
+        tables.transactions.mapNotNull { it.transactionHash }.chunked(HASH_CHUNK).forEach { deleteDeletedWithHash(it) }
         deleteBudgetCategories()
         deleteBudgets()
         deleteBalances()
@@ -72,9 +78,12 @@ abstract class SharedBackupDao {
     @Query("SELECT * FROM shared_transactions WHERE is_deleted = 0 ORDER BY occurred_at_epoch_millis DESC")
     protected abstract suspend fun transactions(): List<SharedTransactionEntity>
 
-    // Soft-deleted rows go too: the backup is the whole ledger, and a stale hash would block a restored one.
-    @Query("DELETE FROM shared_transactions")
-    protected abstract suspend fun deleteTransactions()
+    // Soft-deleted rows with a hash stay: SMS and statement import read them as "the user removed this".
+    @Query("DELETE FROM shared_transactions WHERE is_deleted = 0 OR transaction_hash IS NULL")
+    protected abstract suspend fun deleteLiveTransactions()
+
+    @Query("DELETE FROM shared_transactions WHERE is_deleted = 1 AND transaction_hash IN (:hashes)")
+    protected abstract suspend fun deleteDeletedWithHash(hashes: List<String>)
 
     @Query("DELETE FROM shared_budget_categories")
     protected abstract suspend fun deleteBudgetCategories()

@@ -20,12 +20,54 @@ struct AddEditTransactionView: View {
     @State private var accountLast4 = ""
     @State private var noteText = ""
     @State private var categories: [String] = []
+    @State private var accounts: [SharedAccountItem] = []
+    @State private var accountChoice: AccountChoice = .none
     @State private var errorMessage: String?
 
     private let transactionTypes = ["INCOME", "EXPENSE", "CREDIT", "TRANSFER", "INVESTMENT"]
     private let currencies = CurrencyPickerScreen.currencies.map(\.code)
 
     private var isEditing: Bool { editingTransactionId != nil }
+
+    /// Which account the row is on: one the app already knows, none, or typed in (an SMS row's
+    /// bank and last four that no balance names yet stay editable as text).
+    enum AccountChoice: Hashable {
+        case none
+        case account(bankName: String, last4: String)
+        case other
+    }
+
+    /// Bank and last four to save, from whichever control is showing.
+    private var savedAccount: (bankName: String?, last4: String?) {
+        switch accountChoice {
+        case .none where !accounts.isEmpty:
+            return (nil, nil)
+        case let .account(bank, last4):
+            return (bank, last4.isEmpty ? nil : last4)
+        default:
+            return (bankName.isEmpty ? nil : bankName, accountLast4.isEmpty ? nil : accountLast4)
+        }
+    }
+
+    /// Picking an account brings its currency along; the row's own currency is left alone
+    /// otherwise (a card's foreign-currency purchase keeps it through an edit).
+    private var accountChoiceBinding: Binding<AccountChoice> {
+        Binding(
+            get: { accountChoice },
+            set: { choice in
+                accountChoice = choice
+                if case let .account(bank, last4) = choice,
+                   let account = accounts.first(where: { $0.bankName == bank && $0.accountLast4 == last4 }) {
+                    selectedCurrency = account.currency
+                }
+            }
+        )
+    }
+
+    private func accountLabel(_ account: SharedAccountItem) -> String {
+        let name = account.accountLast4.isEmpty ? account.bankName : "\(account.bankName) ••\(account.accountLast4)"
+        return "\(name) · \(account.currency)"
+    }
 
     private var isValid: Bool {
         !merchantName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
@@ -80,15 +122,27 @@ struct AddEditTransactionView: View {
             }
 
             Section("Optional") {
-                // Labelled, so a filled value still says what it is.
-                LabeledContent("Bank") {
-                    TextField("Bank name", text: $bankName)
-                        .multilineTextAlignment(.trailing)
+                if !accounts.isEmpty {
+                    Picker("Account", selection: accountChoiceBinding) {
+                        Text("None").tag(AccountChoice.none)
+                        ForEach(accounts, id: \.self) { account in
+                            Text(accountLabel(account))
+                                .tag(AccountChoice.account(bankName: account.bankName, last4: account.accountLast4))
+                        }
+                        Text("Other…").tag(AccountChoice.other)
+                    }
                 }
-                LabeledContent("Account") {
-                    TextField("Last 4 digits", text: $accountLast4)
-                        .keyboardType(.numberPad)
-                        .multilineTextAlignment(.trailing)
+                if accounts.isEmpty || accountChoice == .other {
+                    // Labelled, so a filled value still says what it is.
+                    LabeledContent("Bank") {
+                        TextField("Bank name", text: $bankName)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    LabeledContent("Last 4") {
+                        TextField("Last 4 digits", text: $accountLast4)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                    }
                 }
                 VStack(alignment: .leading, spacing: AppSpacing.xs) {
                     Text("Note")
@@ -97,6 +151,7 @@ struct AddEditTransactionView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+
         }
         .navigationTitle(isEditing ? "Edit Transaction" : "Add Transaction")
         .navigationBarTitleDisplayMode(.inline)
@@ -124,6 +179,7 @@ struct AddEditTransactionView: View {
         }
         .onAppear {
             loadCategories()
+            accounts = facade.getAllAccounts()
             if let editId = editingTransactionId {
                 loadExistingTransaction(editId)
             }
@@ -150,10 +206,16 @@ struct AddEditTransactionView: View {
         bankName = txn.bankName ?? ""
         accountLast4 = txn.accountLast4 ?? ""
         noteText = txn.note ?? ""
+        if let bank = txn.bankName {
+            let last4 = txn.accountLast4 ?? ""
+            let known = accounts.contains { $0.bankName == bank && $0.accountLast4 == last4 }
+            accountChoice = known ? .account(bankName: bank, last4: last4) : .other
+        }
     }
 
     private func saveTransaction() {
         guard isValid, let amountMinor else { return }
+        let (bankName, accountLast4) = savedAccount
         let epochMillis = Int64((selectedDate.timeIntervalSince1970 * 1000.0).rounded())
 
         if let editId = editingTransactionId {
@@ -166,8 +228,8 @@ struct AddEditTransactionView: View {
                 currency: selectedCurrency,
                 transactionType: selectedType,
                 occurredAtEpochMillis: epochMillis,
-                bankName: bankName.isEmpty ? nil : bankName,
-                accountLast4: accountLast4.isEmpty ? nil : accountLast4
+                bankName: bankName,
+                accountLast4: accountLast4
             )
             errorMessage = snapshot.lastError
         } else {
@@ -179,8 +241,8 @@ struct AddEditTransactionView: View {
                 currency: selectedCurrency,
                 transactionType: selectedType,
                 occurredAtEpochMillis: epochMillis,
-                bankName: bankName.isEmpty ? nil : bankName,
-                accountLast4: accountLast4.isEmpty ? nil : accountLast4
+                bankName: bankName,
+                accountLast4: accountLast4
             )
             errorMessage = snapshot.lastError
         }

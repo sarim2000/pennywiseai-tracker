@@ -5,6 +5,7 @@ import SwiftUI
 /// below, one figure per currency, and opens that day's transactions.
 struct SpendingCalendarScreen: View {
     @StateObject private var viewModel = SpendingCalendarViewModel()
+    @ObservedObject private var themeManager = ThemeManager.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private let calendar = Calendar.current
 
@@ -116,9 +117,9 @@ struct SpendingCalendarScreen: View {
                     .fontWeight(isToday || isSelected ? .semibold : .regular)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                    .foregroundStyle(isSelected ? Color.white : (isToday ? Color.accentColor : Color.primary))
+                    .foregroundStyle(isSelected ? themeManager.onAccentColor : (isToday ? themeManager.accentColor : Color.primary))
                     .frame(width: 36, height: 36)
-                    .background(Circle().fill(isSelected ? Color.accentColor : Color.clear))
+                    .background(Circle().fill(isSelected ? themeManager.accentColor : Color.clear))
                 Circle()
                     .fill(day.hasSpending ? AppColors.expense : Color.clear)
                     .frame(width: 6, height: 6)

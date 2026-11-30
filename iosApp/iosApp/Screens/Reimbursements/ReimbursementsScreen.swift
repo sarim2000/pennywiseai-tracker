@@ -9,7 +9,14 @@ struct ReimbursementsScreen: View {
 
     var body: some View {
         List {
-            if viewModel.loaded && viewModel.waiting.isEmpty && viewModel.paidBack.isEmpty {
+            if viewModel.loadFailed && !viewModel.loaded {
+                EmptyStateView(
+                    title: "Couldn't Load Reimbursements",
+                    systemImage: "exclamationmark.triangle",
+                    message: "Pull down to try again."
+                )
+                .listRowBackground(Color.clear)
+            } else if viewModel.loaded && viewModel.waiting.isEmpty && viewModel.paidBack.isEmpty {
                 EmptyStateView(
                     title: "No Reimbursements",
                     systemImage: "clock.arrow.circlepath",
@@ -17,6 +24,14 @@ struct ReimbursementsScreen: View {
                 )
                 .listRowBackground(Color.clear)
             } else {
+                if viewModel.loadFailed {
+                    Section {
+                        Label("Couldn't refresh. Pull down to try again.", systemImage: "exclamationmark.triangle")
+                            .font(AppTypography.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 if !viewModel.owed.isEmpty {
                     Section {
                         owedSummary

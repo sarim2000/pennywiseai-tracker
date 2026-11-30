@@ -158,6 +158,22 @@ class ReimbursementStoreTest {
     }
 
     @Test
+    fun theReimbursementsReadHasOnlyLiveRowsWithAStatus() = runTest {
+        openAccount("0001", 100_000)
+        val hotel = add(10_005, merchant = "Test Hotel")
+        val taxi = add(2_500, merchant = "Test Taxi")
+        val gone = add(1_000, merchant = "Test Gone")
+        add(9_000, merchant = "Test Elsewhere")
+        dao.setReimbursement(hotel, Reimbursements.PENDING, 2L)
+        dao.setReimbursement(taxi, Reimbursements.REIMBURSED, 2L)
+        dao.setReimbursement(gone, Reimbursements.PENDING, 2L)
+        transactions.softDelete(gone, 3L)
+
+        val read = dao.getReimbursable().map { it.transaction.id to it.transaction.reimbursementStatus }.toSet()
+        assertEquals(setOf(hotel to Reimbursements.PENDING, taxi to Reimbursements.REIMBURSED), read)
+    }
+
+    @Test
     fun statusesRoundTripThroughABackupAndAFileCantMarkIncome() = runTest {
         openAccount("0001", 100_000)
         val hotel = add(10_005, merchant = "Test Hotel")

@@ -17,6 +17,7 @@ import com.pennywiseai.shared.data.local.entity.SharedTripEntity
 import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
+import com.pennywiseai.shared.data.repository.mapper.toDomain
 import com.pennywiseai.shared.data.statement.SharedStatementImportResult
 import com.pennywiseai.shared.data.util.currentTimeMillis
 import com.pennywiseai.shared.domain.chat.ChatAssistant
@@ -1496,13 +1497,14 @@ class PennyWiseSharedFacade {
     // ── Reimbursable expenses ([Reimbursements]) ─────────────
     // A label on money out. Nothing here adds income, changes how a row counts, or moves a balance.
 
-    /** Every live reimbursable expense, waiting or paid back, newest first. */
-    fun getReimbursements(): List<SharedRecentTransactionItem> = try {
-        runBlocking {
-            graph.transactionRepository.observeTransactions().first().map { it.toItem() }.filter { it.reimbursementStatus != null }
-        }
+    /**
+     * Every live reimbursable expense, waiting or paid back, newest first. Reads only those rows,
+     * not the whole ledger. Null when the read failed, so a failure never reads as "none".
+     */
+    fun getReimbursements(): List<SharedRecentTransactionItem>? = try {
+        runBlocking { graph.database.transactionDao().getReimbursable().map { it.toDomain().toItem() } }
     } catch (_: Throwable) {
-        emptyList()
+        null
     }
 
     /**

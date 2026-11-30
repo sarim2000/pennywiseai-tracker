@@ -17,6 +17,14 @@ interface SharedTransactionDao {
     @Query("SELECT * FROM shared_transactions WHERE is_deleted = 0 ORDER BY occurred_at_epoch_millis DESC")
     fun observeTransactions(): Flow<List<SharedTransactionWithSplits>>
 
+    /** Live reimbursable expenses, waiting or paid back, newest first, with their split parts. */
+    @Transaction
+    @Query(
+        "SELECT * FROM shared_transactions WHERE is_deleted = 0 AND reimbursement_status IS NOT NULL " +
+            "ORDER BY occurred_at_epoch_millis DESC"
+    )
+    suspend fun getReimbursable(): List<SharedTransactionWithSplits>
+
     @Query("SELECT * FROM shared_transactions WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): SharedTransactionEntity?
 

@@ -13,13 +13,19 @@ final class ReimbursementsViewModel: ObservableObject {
     /// What is still owed, one line per currency, never added across them.
     @Published var owed: [CurrencyTotal] = []
     @Published var loaded = false
+    /// The last read failed. What was shown before stays, so a failure never reads as "none".
+    @Published var loadFailed = false
 
     func load() {
-        let rows = facade.getReimbursements()
+        guard let rows = facade.getReimbursements() else {
+            loadFailed = true
+            return
+        }
         waiting = rows.filter { ReimbursementState($0) == .pending }
         paidBack = rows.filter { ReimbursementState($0) == .reimbursed }
         owed = Reimbursements.shared.pending(rows: rows)
         loaded = true
+        loadFailed = false
     }
 
     /// Nil when saved, else why not.

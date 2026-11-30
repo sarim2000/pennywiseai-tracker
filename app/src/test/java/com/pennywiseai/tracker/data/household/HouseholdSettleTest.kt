@@ -106,6 +106,8 @@ class HouseholdSettleTest {
         assertNull(HouseholdApply.event(null, event(HouseholdSettle.settlementUid(a, b), "SETTLEMENT", a, keysA, "0", "AED", t0), hh))
         assertNull(HouseholdApply.event(null, event("settle:$a:$b", "SETTLEMENT", a, keysA, "5", "AED", t0), hh))
         assertNull(HouseholdApply.event(null, event(HouseholdSettle.reversalUid(settlement), "REVERSAL", a, keysA, "5", "AED", t0), hh))
+        // Nor is a fraction of the currency's minor unit, which the recording phone wouldn't keep as is.
+        assertNull(HouseholdApply.event(null, event(HouseholdSettle.settlementUid(a, b), "SETTLEMENT", a, keysA, "0.001", "AED", t0), hh))
     }
 
     @Test
@@ -122,6 +124,10 @@ class HouseholdSettleTest {
         assertEquals(40, HouseholdSettle.shareOf(applied.defaultSplit, b))
         assertEquals(listOf(record), RecordsJson.decode(RecordsJson.encode(listOf(record))))
         assertNull(HouseholdApply.household(stored, record.copy(split = "$a:160").signed(hh, keysB)))
+
+        // A name signed before the split existed still verifies, so catch-up can carry it.
+        val legacy = keysB.sign(canonical { tag("household").str(hh).str("Home").str("Asia/Dubai").u64(2).str(b) })
+        assertTrue(HouseholdCrypto.verify(keysB.signingPublic, HouseholdNameRecord("Home", "Asia/Dubai", 2, b).signedBytes(hh), legacy))
     }
 
     private fun balances(vararg pairs: Pair<String, String>) = pairs.associate { (c, v) -> c to Money(BigDecimal(v), c) }

@@ -42,6 +42,9 @@ object HouseholdSettle {
     /** A new settlement: [from] paid [to]. */
     fun settlementUid(from: String, to: String) = "settle:$from:$to:${UUID.randomUUID()}"
 
+    /** Whether [amount] can be recorded as paid in [currency]: positive and whole in its minor unit, so both phones keep it as is. */
+    fun payable(amount: BigDecimal, currency: String) = amount.signum() > 0 && amount.stripTrailingZeros().scale() <= SplitRules.fractionDigits(currency)
+
     /** Keyed by the settlement it takes back, so two phones undoing one converge on one reversal. */
     fun reversalUid(settlementUid: String) = "reversal:$settlementUid"
 

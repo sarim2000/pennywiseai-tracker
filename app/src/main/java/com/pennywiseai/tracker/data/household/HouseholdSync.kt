@@ -318,7 +318,7 @@ class HouseholdSync @Inject constructor(
 
     /** "Mark as settled": [from] paid [to] [amount] in the bank or as cash. Only recorded, never moved. */
     suspend fun settle(from: String, to: String, amount: BigDecimal, currency: String) {
-        if (!CURRENCY.matches(currency) || amount.signum() <= 0) return
+        if (!CURRENCY.matches(currency) || !HouseholdSettle.payable(amount, currency)) return
         addEvent { hh, now ->
             HouseholdEventEntity(HouseholdSettle.settlementUid(from, to), hh.id, HouseholdEventKind.SETTLEMENT, hh.myMemberUid, amount = BigDecimal(HouseholdPublisher.wireAmount(amount)), currency = currency, at = now)
         }

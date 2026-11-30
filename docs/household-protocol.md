@@ -284,8 +284,9 @@ vouching for it:
 - `category`: `tag(category) || str(household_id) || str(uid) || str(name) || u64(lamport) || str(edited_by) ||
   u8(tombstone)`.
 - `household`: `tag(household) || str(household_id) || str(name) || str(time_zone) || u64(lamport) ||
-  str(edited_by) || str(split)`. `split` is the household's default split, `{member uid}:{percent}` that member
-  bears (`0`–`100`, no leading zeros), or `""` for half each.
+  str(edited_by) [|| str(split)]`. `split` is the household's default split, `{member uid}:{percent}` that member
+  bears (`0`–`100`, no leading zeros), or `""` for half each; `""` is left out of the signed bytes, so a name
+  signed before the split existed still verifies.
 - `member_profile`: `tag(profile) || str(household_id) || str(member_uid) || str(display_name) || u64(revision)`.
 - `budget`: `tag(budget) || str(household_id) || str(uid) || str(category) || str(currency) || str(amount) ||
   u64(lamport) || str(edited_by) || u8(tombstone)`. `category` is the `household_category` uid; `amount` is the
@@ -300,7 +301,8 @@ vouching for it:
   - `BILL_PAID`: `bill:{bill uid}:{due date}`. The bill's amount when fixed; a skip has `skipped` set and `amount`
     and `currency` empty.
   - `SETTLEMENT`: `settle:{from member uid}:{to member uid}:{random uuid}`, "from paid to" a positive `amount` in
-    `currency`, money that already moved in the bank or as cash. Either member may record it.
+    `currency`, whole in its minor unit (no fraction of a fil or cent), money that already moved in the bank or
+    as cash. Either member may record it.
   - `REVERSAL`: `reversal:{settlement uid}`, no amount; it takes that settlement back. Keyed by it, so two phones
     undoing one settlement converge on one reversal.
 
@@ -352,8 +354,9 @@ Unknown record types and fields are ignored, so later layers can add their own.
 - `event`: append-only. Of two records for one occurrence (both phones marked it offline) a payment beats a skip,
   then the earliest `at` wins, then the lower author uid, then the higher signature, so every phone keeps the same
   one. Ignored when `kind` is unknown, `uid` doesn't fit the kind (above; a settlement naming one member twice
-  doesn't), the amount and currency don't come together (none for a skip or a reversal; a positive one for a
-  settlement), or `at` is before 2026-01-01T00:00Z (a clock that never set would win forever).
+  doesn't), the amount and currency don't come together (none for a skip or a reversal; a positive one, whole in
+  its currency's minor unit, for a settlement), or `at` is before 2026-01-01T00:00Z (a clock that never set would
+  win forever).
 - `household`'s `split`, when not `""`, must be `{uuid}:{0–100}`, or the record is ignored.
 
 **Derived uids.** A category a phone creates from one of its own category names has

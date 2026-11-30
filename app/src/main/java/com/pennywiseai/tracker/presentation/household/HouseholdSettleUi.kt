@@ -28,6 +28,7 @@ import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.Money
@@ -41,7 +42,8 @@ import kotlin.math.roundToInt
  */
 
 private sealed interface SettleSheet {
-    data class Settle(val currency: String) : SettleSheet
+    /** [owedToMe]: the direction shown when it opened. */
+    data class Settle(val currency: String, val owedToMe: Boolean) : SettleSheet
     data object Split : SettleSheet
     data object History : SettleSheet
 }
@@ -73,7 +75,7 @@ internal fun HouseholdSettleSection(state: HouseholdSettleState, paused: Boolean
     GroupedList {
         balances.forEachIndexed { i, balance ->
             // Paused: a settlement is mine to share, so none is recorded (as with a bill payment).
-            GroupedRow(position = ListItemPosition.from(i, balances.size), onClick = if (paused) null else ({ sheet = SettleSheet.Settle(balance.currency) })) {
+            GroupedRow(position = ListItemPosition.from(i, balances.size), onClick = if (paused) null else ({ sheet = SettleSheet.Settle(balance.currency, balance.amount.signum() > 0) })) {
                 RowLabels(
                     title = stringResource(if (balance.amount.signum() > 0) R.string.household_settle_they_owe else R.string.household_settle_you_owe, partner),
                     subtitle = if (paused) null else stringResource(R.string.household_settle_tap)
@@ -112,8 +114,8 @@ internal fun HouseholdSettleSection(state: HouseholdSettleState, paused: Boolean
 
     when (val open = sheet) {
         null -> Unit
-        // Settled meanwhile (a partner's record arrived): the sheet goes.
-        is SettleSheet.Settle -> settle.balances[open.currency]?.let { balance ->
+        // Settled or turned the other way meanwhile (a partner's record arrived): the sheet goes.
+        is SettleSheet.Settle -> settle.balances[open.currency]?.takeIf { (it.amount.signum() > 0) == open.owedToMe }?.let { balance ->
             SettleAmountSheet(balance, partner, viewModel, onDismiss = { sheet = null })
         }
         SettleSheet.Split -> SplitSheet(state, partner, viewModel, onDismiss = { sheet = null })
@@ -124,10 +126,10 @@ internal fun HouseholdSettleSection(state: HouseholdSettleState, paused: Boolean
 @Composable
 private fun HouseholdSettleState.partnerLabel() = partnerName.ifBlank { stringResource(R.string.household_partner_fallback) }
 
-/** The amount owed, ready to record whole; changed, it records part of it. */
+/** The amount owed, ready to record whole (blank while amounts are hidden); changed, it records part of it. */
 @Composable
 private fun SettleAmountSheet(balance: Money, partner: String, viewModel: HouseholdViewModel, onDismiss: () -> Unit) {
-    val amount = rememberTextFieldState(balance.amount.abs().toPlainString())
+    val amount = rememberTextFieldState(if (AmountPrivacy.hidden) "" else balance.amount.abs().toPlainString())
     var invalid by remember { mutableStateOf(false) }
     Sheet(onDismiss) {
         Text(stringResource(R.string.household_settle_title), style = MaterialTheme.typography.headlineSmall)

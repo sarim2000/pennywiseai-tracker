@@ -173,7 +173,11 @@ data class HouseholdNameRecord(
 ) : HouseholdRecord {
     override val writer get() = editedBy
     override fun signedBytes(householdId: String) =
-        canonical { tag("household").str(householdId).str(name).str(timeZone).u64(lamport).str(editedBy).str(split) }
+        canonical {
+            tag("household").str(householdId).str(name).str(timeZone).u64(lamport).str(editedBy)
+            // Only when set, so a name signed before the split existed still verifies.
+            if (split.isNotEmpty()) str(split)
+        }
     fun signed(householdId: String, keys: HouseholdDeviceKeys) = copy(sig = b64(keys.sign(signedBytes(householdId))))
 }
 

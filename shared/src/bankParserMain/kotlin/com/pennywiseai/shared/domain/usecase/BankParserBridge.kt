@@ -137,7 +137,7 @@ internal actual fun readUnrecognizedSms(sender: String?, body: String, receivedA
 
 private fun genericReading(sender: String?, bankName: String?, body: String): UnrecognizedSmsReading {
     val read = genericRead(sender, bankName, body) ?: return UnrecognizedSmsReading(bankName = bankName)
-    val currency = read.currency
+    val currency = sameSignCurrency(read.currency, bankName, body)
     return UnrecognizedSmsReading(
         bankName = bankName,
         amountMinor = MinorUnits.fromPlain(
@@ -150,6 +150,22 @@ private fun genericReading(sender: String?, bankName: String?, body: String): Un
         accountLast4 = read.accountLast4
     )
 }
+
+/**
+ * The extractor reads a bare "Rs" as INR and "$" as USD. A bank that keeps its accounts in
+ * another rupee or dollar (a Nepali bank's "Rs 500") means its own, unless the text spells
+ * the code out.
+ */
+private fun sameSignCurrency(read: String, bankName: String?, body: String): String {
+    val own = bankName?.let { BankParserFactory.getParserByName(it) }?.getCurrency() ?: return read
+    val shareSign = SAME_SIGN[read]?.contains(own) == true
+    return if (shareSign && !Regex("""\b$read\b""").containsMatchIn(body)) own else read
+}
+
+private val SAME_SIGN = mapOf(
+    "INR" to setOf("NPR", "PKR", "LKR", "MUR", "SCR"),
+    "USD" to setOf("CAD", "AUD", "NZD", "SGD", "HKD", "MXN", "COP", "CLP", "ARS")
+)
 
 /** The extractor's sender only rules out a person's number; a Shortcut may give none, so the bank stands in. */
 private fun genericRead(sender: String?, bankName: String?, body: String) = runCatching {

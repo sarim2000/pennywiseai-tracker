@@ -53,6 +53,14 @@ class UnrecognizedSmsReviewTest {
     }
 
     @Test
+    fun aBareRupeeSignTakesTheBanksOwnRupee() {
+        // "Rs" from a Nepali bank is NPR, not INR; a code spelled out is taken as written.
+        assertEquals("NPR", readUnrecognizedSms("NABIL", "Nabil Bank: Rs 500.00 sent towards TESTSHOP.", AT).currency)
+        assertEquals("INR", readUnrecognizedSms("NABIL", "Nabil Bank: INR 500.00 sent towards TESTSHOP.", AT).currency)
+        assertEquals("INR", readUnrecognizedSms("AX-HDFCBK-S", UNREAD_SPEND, AT).currency)
+    }
+
+    @Test
     fun readingAgainLeavesOutWhatItCantFind() {
         val charge = readUnrecognizedSms("ENBD", UNREAD_CHARGE, AT)
         assertEquals(4_500L, charge.amountMinor)

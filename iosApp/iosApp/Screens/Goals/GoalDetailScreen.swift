@@ -109,7 +109,7 @@ struct GoalDetailScreen: View {
                 }
                 ForEach(viewModel.contributions) { contribution in
                     contributionRow(contribution)
-                        .swipeActions(edge: .trailing) {
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) {
                                 error = viewModel.deleteContribution(contribution)
                             } label: {
@@ -201,7 +201,8 @@ struct GoalDetailScreen: View {
                 }
             }
             Spacer(minLength: AppSpacing.sm)
-            MoneyText(minorUnits: abs(amountMinor), currency: currency, prefix: amountMinor < 0 ? "\u{2212} " : "+ ")
+            // magnitude, not abs: abs(Int64.min) would trap on a damaged restored row.
+            MoneyText(minorUnits: Int64(clamping: amountMinor.magnitude), currency: currency, prefix: amountMinor < 0 ? "\u{2212} " : "+ ")
                 .font(AppTypography.amountSmall)
                 .fixedSize()
         }

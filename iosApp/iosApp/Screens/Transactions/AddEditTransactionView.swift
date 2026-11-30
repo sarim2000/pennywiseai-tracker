@@ -1,6 +1,28 @@
 import Shared
 import SwiftUI
 
+/// "Between my accounts": the two accounts a transfer moves money between, and why it can't be
+/// saved yet. Saved as two linked rows, each moving only its own account.
+struct TransferDraft {
+    var from: SharedAccountItem?
+    var to: SharedAccountItem?
+
+    /// The accounts a transfer can use: the user's own, not cards (a card's balance is what's owed).
+    static func eligible(_ accounts: [SharedAccountItem]) -> [SharedAccountItem] {
+        accounts.filter { !$0.isCreditCard }
+    }
+
+    /// Why Save is off, or nil. Money only moves within one currency.
+    var problem: String? {
+        guard let from, let to else { return "Pick the account the money leaves and the one it goes to." }
+        if from.bankName == to.bankName && from.accountLast4 == to.accountLast4 { return "Pick two different accounts." }
+        if from.currency != to.currency {
+            return "Both accounts need to be in the same currency. This one goes from \(from.currency) to \(to.currency)."
+        }
+        return nil
+    }
+}
+
 struct AddEditTransactionView: View {
     let facade: PennyWiseSharedFacade
     var editingTransactionId: Int64? = nil
@@ -31,6 +53,13 @@ struct AddEditTransactionView: View {
     @State private var readCurrency: String?
     /// The row is split across categories: its parts fix the amount, currency and categories.
     @State private var isSplit = false
+    /// A transfer added as "Between my accounts" (on by default when the user has two accounts).
+    @State private var betweenAccounts = true
+    @State private var transfer = TransferDraft()
+    /// The row being edited is one side of a transfer: both sides are edited together.
+    @State private var editingTransfer = false
+    /// Made once per form, so a second save of the same transfer adds nothing.
+    @State private var transferPairId = UUID().uuidString
 
     private let transactionTypes = ["INCOME", "EXPENSE", "CREDIT", "TRANSFER", "INVESTMENT"]
     private let currencies = CurrencyPickerScreen.currencies.map(\.code)
@@ -89,9 +118,33 @@ struct AddEditTransactionView: View {
         return "\(name) · \(account.currency)"
     }
 
+    private var transferAccounts: [SharedAccountItem] { TransferDraft.eligible(accounts) }
+
+    /// A new transfer can be between two accounts once there are two to pick from.
+    private var offersBetweenAccounts: Bool {
+        !isEditing && reviewing == nil && selectedType == "TRANSFER" && transferAccounts.count >= 2
+    }
+
+    /// The form moves money between two of the user's accounts instead of saving one row.
+    private var isTransferForm: Bool {
+        editingTransfer || (offersBetweenAccounts && betweenAccounts)
+    }
+
     private var isValid: Bool {
-        !merchantName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-            (amountMinor ?? 0) > 0
+        guard (amountMinor ?? 0) > 0 else { return false }
+        if isTransferForm { return transfer.problem == nil }
+        return !merchantName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func transferBinding(_ keyPath: WritableKeyPath<TransferDraft, SharedAccountItem?>) -> Binding<SharedAccountItem?> {
+        Binding(
+            get: { transfer[keyPath: keyPath] },
+            set: { account in
+                transfer[keyPath: keyPath] = account
+                // The money is in the account it leaves.
+                if keyPath == \TransferDraft.from, let account { selectedCurrency = account.currency }
+            }
+        )
     }
 
     /// Nil when the typed amount can't be stored (Save stays off and says so).
@@ -120,6 +173,8 @@ struct AddEditTransactionView: View {
                     }
                     .labelsHidden()
                     .fixedSize()
+                    // A transfer is in its accounts' currency.
+                    .disabled(isTransferForm)
 
                     TextField("0.00", text: $amountText)
                         .keyboardType(.decimalPad)
@@ -138,50 +193,15 @@ struct AddEditTransactionView: View {
                 }
             }
 
-            Section("Details") {
-                TextField("Merchant name", text: $merchantName)
-
-                Picker("Type", selection: $selectedType) {
-                    ForEach(transactionTypes, id: \.self) { type in
-                        Text(type.capitalized).tag(type)
-                    }
-                }
-
-                if isSplit {
-                    LabeledContent("Category", value: "Split")
-                } else {
-                    Picker("Category", selection: $selectedCategory) {
-                        ForEach(categories, id: \.self) { category in
-                            Text(category).tag(category)
-                        }
-                    }
-                }
-
-                DatePicker("Date", selection: $selectedDate, displayedComponents: [.date, .hourAndMinute])
+            if isTransferForm {
+                transferSection
+            } else {
+                detailsSection
             }
 
             Section("Optional") {
-                if !accounts.isEmpty {
-                    Picker("Account", selection: accountChoiceBinding) {
-                        Text("None").tag(AccountChoice.none)
-                        ForEach(accounts, id: \.self) { account in
-                            Text(accountLabel(account))
-                                .tag(AccountChoice.account(bankName: account.bankName, last4: account.accountLast4))
-                        }
-                        Text("Other…").tag(AccountChoice.other)
-                    }
-                }
-                if accounts.isEmpty || accountChoice == .other {
-                    // Labelled, so a filled value still says what it is.
-                    LabeledContent("Bank") {
-                        TextField("Bank name", text: $bankName)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    LabeledContent("Last 4") {
-                        TextField("Last 4 digits", text: $accountLast4)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                    }
+                if !isTransferForm {
+                    accountRows
                 }
                 VStack(alignment: .leading, spacing: AppSpacing.xs) {
                     Text("Note")
@@ -190,9 +210,8 @@ struct AddEditTransactionView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-
         }
-        .navigationTitle(isEditing ? "Edit Transaction" : "Add Transaction")
+        .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if showsCancel {
@@ -227,6 +246,104 @@ struct AddEditTransactionView: View {
         }
     }
 
+    private var navigationTitle: String {
+        if editingTransfer { return "Edit Transfer" }
+        return isEditing ? "Edit Transaction" : "Add Transaction"
+    }
+
+    private var typePicker: some View {
+        Picker("Type", selection: $selectedType) {
+            ForEach(transactionTypes, id: \.self) { type in
+                Text(type.capitalized).tag(type)
+            }
+        }
+    }
+
+    /// From, To and the date. Merchant and category are the transfer's own ("Transfer to …").
+    private var transferSection: some View {
+        Section {
+            if editingTransfer {
+                LabeledContent("Type", value: "Transfer")
+            } else {
+                typePicker
+                Toggle("Between my accounts", isOn: $betweenAccounts)
+            }
+            Picker("From", selection: transferBinding(\.from)) {
+                Text("Choose").tag(SharedAccountItem?.none)
+                ForEach(transferAccounts, id: \.self) { account in
+                    Text(accountLabel(account)).tag(Optional(account))
+                }
+            }
+            Picker("To", selection: transferBinding(\.to)) {
+                Text("Choose").tag(SharedAccountItem?.none)
+                ForEach(transferAccounts, id: \.self) { account in
+                    Text(accountLabel(account)).tag(Optional(account))
+                }
+            }
+            DatePicker("Date", selection: $selectedDate, displayedComponents: [.date, .hourAndMinute])
+        } header: {
+            Text("Details")
+        } footer: {
+            // Says what's wrong once both are picked; until then, what a transfer does.
+            if transfer.from != nil, transfer.to != nil, let problem = transfer.problem {
+                Text(problem)
+                    .foregroundStyle(.red)
+            } else {
+                Text("Takes the amount out of one account and adds it to the other. It doesn't count as spending or income.")
+            }
+        }
+    }
+
+    private var detailsSection: some View {
+        Section("Details") {
+            TextField("Merchant name", text: $merchantName)
+
+            typePicker
+
+            if offersBetweenAccounts {
+                Toggle("Between my accounts", isOn: $betweenAccounts)
+            }
+
+            if isSplit {
+                LabeledContent("Category", value: "Split")
+            } else {
+                Picker("Category", selection: $selectedCategory) {
+                    ForEach(categories, id: \.self) { category in
+                        Text(category).tag(category)
+                    }
+                }
+            }
+
+            DatePicker("Date", selection: $selectedDate, displayedComponents: [.date, .hourAndMinute])
+        }
+    }
+
+    @ViewBuilder
+    private var accountRows: some View {
+        if !accounts.isEmpty {
+            Picker("Account", selection: accountChoiceBinding) {
+                Text("None").tag(AccountChoice.none)
+                ForEach(accounts, id: \.self) { account in
+                    Text(accountLabel(account))
+                        .tag(AccountChoice.account(bankName: account.bankName, last4: account.accountLast4))
+                }
+                Text("Other…").tag(AccountChoice.other)
+            }
+        }
+        if accounts.isEmpty || accountChoice == .other {
+            // Labelled, so a filled value still says what it is.
+            LabeledContent("Bank") {
+                TextField("Bank name", text: $bankName)
+                    .multilineTextAlignment(.trailing)
+            }
+            LabeledContent("Last 4") {
+                TextField("Last 4 digits", text: $accountLast4)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.trailing)
+            }
+        }
+    }
+
     private func loadCategories() {
         let snapshot = facade.initializeAndLoadHome()
         let snapshotCategories = snapshot.categories
@@ -254,6 +371,15 @@ struct AddEditTransactionView: View {
             let bank = txn.bankName ?? "", last4 = txn.accountLast4 ?? ""
             let known = accounts.contains { $0.bankName == bank && $0.accountLast4 == last4 }
             accountChoice = known ? .account(bankName: bank, last4: last4) : .other
+        }
+        // One side of a transfer opens as the whole transfer (an incomplete one edits as a plain row).
+        if txn.transferPairId != nil, let pair = facade.getTransfer(transactionId: id) {
+            editingTransfer = true
+            amountText = AmountFormatter.editText(minorUnits: pair.amountMinor, currency: pair.currency)
+            selectedCurrency = pair.currency
+            noteText = pair.note ?? ""
+            transfer.from = transferAccounts.first { $0.bankName == pair.fromBankName && $0.accountLast4 == pair.fromAccountLast4 }
+            transfer.to = transferAccounts.first { $0.bankName == pair.toBankName && $0.accountLast4 == pair.toAccountLast4 }
         }
     }
 
@@ -284,7 +410,24 @@ struct AddEditTransactionView: View {
         let (bankName, accountLast4) = savedAccount
         let epochMillis = Int64((selectedDate.timeIntervalSince1970 * 1000.0).rounded())
 
-        if let editId = editingTransactionId {
+        if isTransferForm, let from = transfer.from, let to = transfer.to {
+            let note = noteText.isEmpty ? nil : noteText
+            if let editId = editingTransactionId {
+                errorMessage = facade.updateTransfer(
+                    transactionId: editId, amountMinor: amountMinor, currency: from.currency,
+                    occurredAtEpochMillis: epochMillis, note: note,
+                    fromBankName: from.bankName, fromAccountLast4: from.accountLast4,
+                    toBankName: to.bankName, toAccountLast4: to.accountLast4
+                )
+            } else {
+                errorMessage = facade.addTransfer(
+                    pairId: transferPairId, amountMinor: amountMinor, currency: from.currency,
+                    occurredAtEpochMillis: epochMillis, note: note,
+                    fromBankName: from.bankName, fromAccountLast4: from.accountLast4,
+                    toBankName: to.bankName, toAccountLast4: to.accountLast4
+                )
+            }
+        } else if let editId = editingTransactionId {
             let snapshot = facade.updateTransactionAndLoadHome(
                 transactionId: editId,
                 merchantName: merchantName.trimmingCharacters(in: .whitespacesAndNewlines),

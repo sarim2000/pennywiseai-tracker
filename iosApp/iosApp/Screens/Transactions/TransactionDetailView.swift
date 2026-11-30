@@ -11,6 +11,8 @@ struct TransactionDetailView: View {
     @State private var showDeleteConfirmation = false
     @State private var errorMessage: String?
     @State private var showSplitSheet = false
+    /// Set when this row is one side of a transfer between the user's accounts.
+    @State private var transfer: SharedTransferItem?
 
     var body: some View {
         Group {
@@ -41,13 +43,15 @@ struct TransactionDetailView: View {
                 }
             }
         }
-        .alert("Delete Transaction", isPresented: $showDeleteConfirmation) {
+        .alert(transfer == nil ? "Delete Transaction" : "Delete Transfer", isPresented: $showDeleteConfirmation) {
             Button("Delete", role: .destructive) {
                 deleteTransaction()
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This transaction will be removed. This action cannot be undone.")
+            Text(transfer == nil
+                ? "This transaction will be removed. This action cannot be undone."
+                : "Both sides of this transfer will be removed. This action cannot be undone.")
         }
         .alert("Can't Save", isPresented: Binding(
             get: { errorMessage != nil },
@@ -107,11 +111,16 @@ struct TransactionDetailView: View {
                     detailRow("Category", txn.category, icon: "tag")
                 }
                 detailRow("Date", Date(epochMillis: txn.occurredAtEpochMillis).formatted(as: "dd MMM yyyy, hh:mm a"), icon: "calendar")
-                if let bank = txn.bankName, !bank.isEmpty {
-                    detailRow("Bank", bank, icon: "building.columns")
-                }
-                if let account = txn.accountLast4, !account.isEmpty {
-                    detailRow("Account", "••\(account)", icon: "creditcard")
+                if let transfer {
+                    detailRow("From", Self.label(transfer.fromBankName, transfer.fromAccountLast4), icon: "arrow.up.right")
+                    detailRow("To", Self.label(transfer.toBankName, transfer.toAccountLast4), icon: "arrow.down.left")
+                } else {
+                    if let bank = txn.bankName, !bank.isEmpty {
+                        detailRow("Bank", bank, icon: "building.columns")
+                    }
+                    if let account = txn.accountLast4, !account.isEmpty {
+                        detailRow("Account", "••\(account)", icon: "creditcard")
+                    }
                 }
                 if let note = txn.note, !note.isEmpty {
                     // A typed note can carry an amount: masked while amounts are hidden.
@@ -121,7 +130,10 @@ struct TransactionDetailView: View {
 
             splitSection(txn)
 
-            countingSection(txn)
+            // A transfer counts in no figure, so there is nothing to switch.
+            if transfer == nil {
+                countingSection(txn)
+            }
 
             Section {
                 Button(role: .destructive) {
@@ -129,7 +141,7 @@ struct TransactionDetailView: View {
                 } label: {
                     HStack {
                         Spacer()
-                        Label("Delete Transaction", systemImage: "trash")
+                        Label(transfer == nil ? "Delete Transaction" : "Delete Transfer", systemImage: "trash")
                         Spacer()
                     }
                 }
@@ -245,6 +257,12 @@ struct TransactionDetailView: View {
 
     private func loadTransaction() {
         transaction = facade.getTransactionById(transactionId: transactionId)
+        transfer = transaction?.transferPairId == nil ? nil : facade.getTransfer(transactionId: transactionId)
+    }
+
+    /// "Bank ••1234", or the bank alone for an account with no last four.
+    private static func label(_ bank: String, _ last4: String) -> String {
+        last4.isEmpty ? bank : "\(bank) ••\(last4)"
     }
 
     private func deleteTransaction() {

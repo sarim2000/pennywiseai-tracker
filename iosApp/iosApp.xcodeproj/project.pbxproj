@@ -90,6 +90,7 @@
 		5E5B00702E9A0001007A8A11 /* MoneyEntryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00712E9A0001007A8A11 /* MoneyEntryTests.swift */; };
 		5E5B00922E9A0001007A8A11 /* SplitDraftTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00932E9A0001007A8A11 /* SplitDraftTests.swift */; };
 		5E5B00A22E9A0001007A8A11 /* UpcomingBillsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00A32E9A0001007A8A11 /* UpcomingBillsTests.swift */; };
+		5E5B00B22E9A0001007A8A11 /* TransferDraftTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00B32E9A0001007A8A11 /* TransferDraftTests.swift */; };
 		5E5B00822E9A0001007A8A11 /* UnrecognizedSmsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00832E9A0001007A8A11 /* UnrecognizedSmsTests.swift */; };
 		5E5B01102E9A0001007A8A11 /* PeriodSpendingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B01112E9A0001007A8A11 /* PeriodSpendingTests.swift */; };
 		5E5B00F12E9A0001007A8A11 /* AmountPrivacyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00F22E9A0001007A8A11 /* AmountPrivacyTests.swift */; };
@@ -182,6 +183,7 @@
 		5E5B00712E9A0001007A8A11 /* MoneyEntryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyEntryTests.swift; sourceTree = "<group>"; };
 		5E5B00932E9A0001007A8A11 /* SplitDraftTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitDraftTests.swift; sourceTree = "<group>"; };
 		5E5B00A32E9A0001007A8A11 /* UpcomingBillsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpcomingBillsTests.swift; sourceTree = "<group>"; };
+		5E5B00B32E9A0001007A8A11 /* TransferDraftTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferDraftTests.swift; sourceTree = "<group>"; };
 		5E5B00832E9A0001007A8A11 /* UnrecognizedSmsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnrecognizedSmsTests.swift; sourceTree = "<group>"; };
 		5E5B01112E9A0001007A8A11 /* PeriodSpendingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeriodSpendingTests.swift; sourceTree = "<group>"; };
 		5E5B00F22E9A0001007A8A11 /* AmountPrivacyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmountPrivacyTests.swift; sourceTree = "<group>"; };
@@ -441,6 +443,7 @@
 				5E5B00712E9A0001007A8A11 /* MoneyEntryTests.swift */,
 				5E5B00932E9A0001007A8A11 /* SplitDraftTests.swift */,
 				5E5B00A32E9A0001007A8A11 /* UpcomingBillsTests.swift */,
+				5E5B00B32E9A0001007A8A11 /* TransferDraftTests.swift */,
 				5E5B00832E9A0001007A8A11 /* UnrecognizedSmsTests.swift */,
 				5E5B00F22E9A0001007A8A11 /* AmountPrivacyTests.swift */,
 				5E5B01022E9A0001007A8A11 /* BackupReaderTests.swift */,
@@ -663,6 +666,7 @@
 				5E5B00702E9A0001007A8A11 /* MoneyEntryTests.swift in Sources */,
 				5E5B00922E9A0001007A8A11 /* SplitDraftTests.swift in Sources */,
 				5E5B00A22E9A0001007A8A11 /* UpcomingBillsTests.swift in Sources */,
+				5E5B00B22E9A0001007A8A11 /* TransferDraftTests.swift in Sources */,
 				5E5B00822E9A0001007A8A11 /* UnrecognizedSmsTests.swift in Sources */,
 				5E5B01102E9A0001007A8A11 /* PeriodSpendingTests.swift in Sources */,
 				5E5B00F12E9A0001007A8A11 /* AmountPrivacyTests.swift in Sources */,

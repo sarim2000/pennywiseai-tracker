@@ -3,6 +3,9 @@ import Shared
 
 /// A trip as it's being typed. Its dates are optional and both days are included; they only
 /// suggest transactions to add, so changing them never moves one in or out.
+///
+/// A day is stored as midnight UTC of that date, not as an instant in this time zone: a trip is
+/// what someone takes across time zones, and 12 March has to read 12 March on landing as well.
 struct TripDraft {
     var name = ""
     var note = ""
@@ -10,8 +13,6 @@ struct TripDraft {
     var firstDay: Date
     var lastDay: Date
     var calendar: Calendar
-    /// The stored days as loaded, so saving an edit that leaves them alone writes them back as is.
-    private var stored: (first: Date, last: Date)?
 
     init(today: Date = Date(), calendar: Calendar = .current) {
         self.calendar = calendar
@@ -26,9 +27,8 @@ struct TripDraft {
         note = trip.note ?? ""
         if let start = trip.startEpochMillis?.int64Value, let end = trip.endEpochMillis?.int64Value {
             hasDates = true
-            firstDay = Date(epochMillis: start)
-            lastDay = Date(epochMillis: end)
-            stored = (firstDay, lastDay)
+            firstDay = Self.localDay(stored: start, calendar: calendar)
+            lastDay = Self.localDay(stored: end, calendar: calendar)
         }
     }
 
@@ -41,23 +41,22 @@ struct TripDraft {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && datesProblem == nil
     }
 
-    /// The first instants of the first and last days in the device calendar, or nil without dates.
-    /// Untouched dates keep their stored instants.
+    /// The first and last days as stored (midnight UTC of each date), or nil without dates.
     var days: (first: Int64, last: Int64)? {
         guard hasDates else { return nil }
-        if let stored, stored.first == firstDay, stored.last == lastDay {
-            return (stored.first.epochMillis, stored.last.epochMillis)
-        }
-        return (calendar.startOfDay(for: firstDay).epochMillis, calendar.startOfDay(for: lastDay).epochMillis)
+        return (Self.stored(day: firstDay, calendar: calendar), Self.stored(day: lastDay, calendar: calendar))
     }
 
     /// A trip's days as a span to look for transactions in: from the start of its first day up to
-    /// (not including) the start of the day after its last. Nil when it has no dates.
+    /// (not including) the start of the day after its last, in this time zone. Nil when it has no dates.
     static func period(of trip: SharedTripItem, calendar: Calendar = .current) -> SpendingPeriod? {
         guard let start = trip.startEpochMillis?.int64Value, let end = trip.endEpochMillis?.int64Value else { return nil }
-        let first = calendar.startOfDay(for: Date(epochMillis: start))
-        guard let after = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date(epochMillis: end))),
-              after > first else { return nil }
+        let first = localDay(stored: start, calendar: calendar)
+        // Start of day again: where a clock change skips midnight, a day can start at 01:00, and
+        // a day added to that would take in the first hour of the day after.
+        guard let next = calendar.date(byAdding: .day, value: 1, to: localDay(stored: end, calendar: calendar)) else { return nil }
+        let after = calendar.startOfDay(for: next)
+        guard after > first else { return nil }
         return SpendingPeriod(startEpochMillis: first.epochMillis, endEpochMillis: after.epochMillis)
     }
 
@@ -66,12 +65,32 @@ struct TripDraft {
         guard let start = trip.startEpochMillis?.int64Value, let end = trip.endEpochMillis?.int64Value else { return nil }
         let formatter = DateIntervalFormatter()
         formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
         formatter.locale = locale
         formatter.dateStyle = .medium
         formatter.timeStyle = .none
-        let first = Date(epochMillis: start)
-        let last = max(first, Date(epochMillis: end))
+        let first = localDay(stored: start, calendar: calendar)
+        let last = max(first, localDay(stored: end, calendar: calendar))
         return formatter.string(from: first, to: last)
+    }
+
+    /// The date [day] falls on here, as midnight UTC of that date.
+    static func stored(day: Date, calendar: Calendar) -> Int64 {
+        let date = calendar.dateComponents([.era, .year, .month, .day], from: day)
+        return (utc(calendar).date(from: date) ?? calendar.startOfDay(for: day)).epochMillis
+    }
+
+    /// The start of the stored date in this time zone.
+    static func localDay(stored millis: Int64, calendar: Calendar) -> Date {
+        let date = utc(calendar).dateComponents([.era, .year, .month, .day], from: Date(epochMillis: millis))
+        return calendar.startOfDay(for: calendar.date(from: date) ?? Date(epochMillis: millis))
+    }
+
+    /// The same calendar (Gregorian, Buddhist…) in UTC, so a date's components carry over as they are.
+    private static func utc(_ calendar: Calendar) -> Calendar {
+        var utc = calendar
+        utc.timeZone = TimeZone(identifier: "UTC") ?? TimeZone(secondsFromGMT: 0)!
+        return utc
     }
 }
 

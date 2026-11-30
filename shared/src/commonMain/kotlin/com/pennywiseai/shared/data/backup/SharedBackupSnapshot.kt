@@ -35,7 +35,7 @@ data class SharedBackupSnapshot(
 
 /**
  * A trip, without its rows: each transaction names the trip it is in ([SharedBackupTransaction.tripUid]).
- * Its days are the first instants of its first and last days, or both null. Uids are kept through a restore.
+ * Its first and last days are midnight UTC of each date, or both null. Uids are kept through a restore.
  */
 data class SharedBackupTrip(
     val uid: String,

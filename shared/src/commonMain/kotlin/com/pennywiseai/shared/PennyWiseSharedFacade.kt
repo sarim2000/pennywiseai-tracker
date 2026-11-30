@@ -177,8 +177,9 @@ data class SharedTagItem(
 
 /**
  * A trip and what it cost: [spent] has one line per currency, never added across them ([Trips]).
- * [startEpochMillis] and [endEpochMillis] are the first instants of its first and last days
- * (both included), or both null when it has no dates.
+ * [startEpochMillis] and [endEpochMillis] are its first and last days (both included) as
+ * midnight UTC of each date, so they name the same days in any time zone; both null when it has
+ * no dates.
  */
 data class SharedTripItem(
     val id: Long,

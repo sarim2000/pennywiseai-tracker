@@ -682,8 +682,8 @@ struct LoanPaymentBackup: Codable {
     }
 }
 
-/// A trip, without its transactions (each names the trip it is in). Its days are the first
-/// instants of its first and last days, both included, or both absent.
+/// A trip, without its transactions (each names the trip it is in). Its first and last days,
+/// both included, are midnight UTC of each date, or both absent.
 struct TripBackup: Codable {
     let uid: String
     let name: String

@@ -10,7 +10,8 @@ import androidx.room3.PrimaryKey
  * A trip: a named group of transactions with its own spending figure. Which rows are in it is
  * only ever what the user put there ([SharedTripMemberEntity]). Its dates are optional, and only
  * suggest rows to add: changing them never adds or removes one. [startEpochMillis] and
- * [endEpochMillis] are the first instants of its first and last days, both days included.
+ * [endEpochMillis] are its first and last days, both included, as midnight UTC of each date: a
+ * trip crosses time zones, and its days must read the same wherever the phone is.
  * [uid] stays the same through a backup, and makes a repeated save add nothing.
  */
 @Entity(tableName = "shared_transaction_groups", indices = [Index(value = ["uid"], unique = true)])

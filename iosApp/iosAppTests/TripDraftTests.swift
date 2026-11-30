@@ -14,11 +14,18 @@ final class TripDraftTests: XCTestCase {
         calendar.date(from: DateComponents(year: y, month: m, day: d, hour: hour))!
     }
 
+    private func utcMidnight(_ y: Int, _ m: Int, _ d: Int) -> Int64 {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        return utc.date(from: DateComponents(year: y, month: m, day: d))!.epochMillis
+    }
+
+    /// A trip whose days were picked in [calendar]'s time zone.
     private func trip(start: Date?, end: Date?) -> SharedTripItem {
         SharedTripItem(
             id: 1, uid: "trip-1", name: "Test Trip", note: nil,
-            startEpochMillis: start.map { KotlinLong(value: $0.epochMillis) },
-            endEpochMillis: end.map { KotlinLong(value: $0.epochMillis) },
+            startEpochMillis: start.map { KotlinLong(value: TripDraft.stored(day: $0, calendar: calendar)) },
+            endEpochMillis: end.map { KotlinLong(value: TripDraft.stored(day: $0, calendar: calendar)) },
             transactionCount: 0, spent: []
         )
     }
@@ -41,14 +48,15 @@ final class TripDraftTests: XCTestCase {
         XCTAssertNil(draft.days)
     }
 
-    func testTheDaysAreStoredAsTheirFirstInstantsAndTheLastCantComeFirst() {
+    func testTheDaysAreStoredAsTheirDatesAndTheLastCantComeFirst() {
         var draft = TripDraft(today: day(2027, 3, 12), calendar: calendar)
         draft.name = "Test Trip"
         draft.hasDates = true
         draft.firstDay = day(2027, 3, 12, hour: 15)
         draft.lastDay = day(2027, 3, 15, hour: 9)
-        XCTAssertEqual(draft.days?.first, day(2027, 3, 12).epochMillis)
-        XCTAssertEqual(draft.days?.last, day(2027, 3, 15).epochMillis)
+        // Midnight UTC of each date, whatever the time zone they were picked in.
+        XCTAssertEqual(draft.days?.first, utcMidnight(2027, 3, 12))
+        XCTAssertEqual(draft.days?.last, utcMidnight(2027, 3, 15))
 
         // A one-day trip is fine; a last day before the first isn't.
         draft.lastDay = day(2027, 3, 12, hour: 1)
@@ -62,7 +70,10 @@ final class TripDraftTests: XCTestCase {
         let stored = trip(start: day(2027, 3, 12), end: day(2027, 3, 15))
         var draft = TripDraft(trip: stored, calendar: calendar)
         XCTAssertTrue(draft.hasDates)
+        XCTAssertEqual(draft.firstDay, day(2027, 3, 12))
+        XCTAssertEqual(draft.lastDay, day(2027, 3, 15))
         XCTAssertEqual(draft.days?.first, stored.startEpochMillis?.int64Value)
+        XCTAssertEqual(draft.days?.last, stored.endEpochMillis?.int64Value)
         draft.hasDates = false
         XCTAssertNil(draft.days)
     }
@@ -74,6 +85,44 @@ final class TripDraftTests: XCTestCase {
         XCTAssertFalse(period.contains(epochMillis: day(2027, 3, 16).epochMillis))
         XCTAssertFalse(period.contains(epochMillis: day(2027, 3, 11, hour: 23).epochMillis))
         XCTAssertNil(TripDraft.period(of: trip(start: nil, end: nil), calendar: calendar))
+    }
+
+    func testATripKeepsItsDaysInAnotherTimeZone() throws {
+        // Picked in Amman, read in Los Angeles: still 12 to 15 March, and the span is those days there.
+        let stored = trip(start: day(2027, 3, 12), end: day(2027, 3, 15))
+        var la = Calendar(identifier: .gregorian)
+        la.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let laDay = { (d: Int, hour: Int) in la.date(from: DateComponents(year: 2027, month: 3, day: d, hour: hour))! }
+        let draft = TripDraft(trip: stored, calendar: la)
+        XCTAssertEqual(draft.firstDay, laDay(12, 0))
+        XCTAssertEqual(draft.lastDay, laDay(15, 0))
+        let period = try XCTUnwrap(TripDraft.period(of: stored, calendar: la))
+        XCTAssertTrue(period.contains(epochMillis: laDay(12, 0).epochMillis))
+        XCTAssertTrue(period.contains(epochMillis: laDay(15, 23).epochMillis))
+        XCTAssertFalse(period.contains(epochMillis: laDay(11, 23).epochMillis))
+        XCTAssertFalse(period.contains(epochMillis: laDay(16, 0).epochMillis))
+        XCTAssertEqual(
+            TripDraft.datesLabel(of: stored, calendar: la, locale: Locale(identifier: "en_US")),
+            TripDraft.datesLabel(of: stored, calendar: calendar, locale: Locale(identifier: "en_US"))
+        )
+    }
+
+    func testTheSpanEndsAtMidnightWhenTheLastDayStartsLate() throws {
+        // In Santiago the clocks went forward at midnight on 7 September 2025, so that day began at
+        // 01:00. The day after still begins at 00:00, and its first hour isn't in the trip.
+        var santiago = Calendar(identifier: .gregorian)
+        santiago.timeZone = TimeZone(identifier: "America/Santiago")!
+        let first = santiago.startOfDay(for: santiago.date(from: DateComponents(year: 2025, month: 9, day: 7, hour: 12))!)
+        let item = SharedTripItem(
+            id: 1, uid: "trip-1", name: "Test Trip", note: nil,
+            startEpochMillis: KotlinLong(value: TripDraft.stored(day: first, calendar: santiago)),
+            endEpochMillis: KotlinLong(value: TripDraft.stored(day: first, calendar: santiago)),
+            transactionCount: 0, spent: []
+        )
+        let period = try XCTUnwrap(TripDraft.period(of: item, calendar: santiago))
+        let nextMidnight = santiago.date(from: DateComponents(year: 2025, month: 9, day: 8, hour: 0, minute: 30))!
+        XCTAssertTrue(period.contains(epochMillis: first.epochMillis))
+        XCTAssertFalse(period.contains(epochMillis: nextMidnight.epochMillis))
     }
 
     func testSpendingAndRefundsStartTickedAndOtherIncomeDoesnt() {

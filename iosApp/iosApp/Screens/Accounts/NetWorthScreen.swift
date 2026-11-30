@@ -38,7 +38,7 @@ struct NetWorthScreen: View {
                             systemImage: "building.columns.fill",
                             tint: .blue,
                             amountMinor: account.balanceMinor,
-                            currency: account.currency
+                            currency: section.currency
                         )
                     }
                     ForEach(section.loans) { loan in
@@ -48,7 +48,7 @@ struct NetWorthScreen: View {
                             systemImage: loan.isLent ? "arrow.down.left.circle.fill" : "arrow.up.right.circle.fill",
                             tint: loan.isLent ? AppColors.income : AppColors.expense,
                             amountMinor: NetWorth.shared.signedLoanMinor(loan: loan),
-                            currency: loan.currency
+                            currency: section.currency
                         )
                     }
                     ForEach(Array(section.cards.enumerated()), id: \.offset) { _, card in
@@ -58,7 +58,7 @@ struct NetWorthScreen: View {
                             systemImage: "creditcard.fill",
                             tint: .orange,
                             amountMinor: card.balanceMinor,
-                            currency: card.currency,
+                            currency: section.currency,
                             isMuted: true
                         )
                     }

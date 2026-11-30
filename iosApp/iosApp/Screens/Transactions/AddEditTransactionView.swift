@@ -293,7 +293,7 @@ struct AddEditTransactionView: View {
                 Text(problem)
                     .foregroundStyle(.red)
             } else {
-                Text("Takes the amount out of one account and adds it to the other. It doesn't count as spending or income.")
+                Text("Takes the amount out of one account and adds it to the other. An account updated from bank texts keeps the balance its bank reports. It doesn't count as spending or income.")
             }
         }
     }

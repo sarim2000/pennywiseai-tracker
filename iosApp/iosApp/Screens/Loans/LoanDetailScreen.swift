@@ -128,9 +128,12 @@ struct LoanDetailScreen: View {
                     .foregroundStyle(.secondary)
                 MoneyText(minorUnits: loan.remainingMinor, currency: loan.currency)
                     .font(AppTypography.amountLarge)
-                MoneyText(minorUnits: loan.amountMinor, currency: loan.currency, prefix: "of ")
-                    .font(AppTypography.body)
-                    .foregroundStyle(.secondary)
+                // Until something is paid back, what's left is the whole amount.
+                if loan.paidMinor > 0 {
+                    MoneyText(minorUnits: loan.amountMinor, currency: loan.currency, prefix: "of ")
+                        .font(AppTypography.body)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             if loan.isSettled {

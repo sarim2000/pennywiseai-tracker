@@ -17,6 +17,8 @@ struct AddEditSubscriptionScreen: View {
     @State private var selectedCurrency = CurrencyManager.shared.displayCurrency
     @State private var hasNextPayment = false
     @State private var nextPayment = Calendar.current.startOfDay(for: Date())
+    /// The stored date as loaded, so saving an edit that leaves it alone writes it back as is.
+    @State private var storedNextPayment: Date?
 
     private var isEditing: Bool { editingSubscription != nil }
 
@@ -48,6 +50,7 @@ struct AddEditSubscriptionScreen: View {
                 if let millis = subscription.nextPaymentEpochMillis {
                     hasNextPayment = true
                     nextPayment = Date(epochMillis: millis.int64Value)
+                    storedNextPayment = nextPayment
                 }
             }
         }
@@ -142,8 +145,12 @@ struct AddEditSubscriptionScreen: View {
     }
 
     /// The chosen day's first instant in the device calendar, so a bill due today counts as today.
+    /// An untouched date keeps its stored instant: re-deriving it in another time zone would move it
+    /// a day.
     private var nextPaymentDay: Date? {
-        hasNextPayment ? Calendar.current.startOfDay(for: nextPayment) : nil
+        guard hasNextPayment else { return nil }
+        if let storedNextPayment, storedNextPayment == nextPayment { return storedNextPayment }
+        return Calendar.current.startOfDay(for: nextPayment)
     }
 
     private func save() {

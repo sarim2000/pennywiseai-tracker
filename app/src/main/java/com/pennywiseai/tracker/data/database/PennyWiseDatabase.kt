@@ -85,7 +85,7 @@ import com.pennywiseai.tracker.data.database.entity.WebhookProfileEntity
  * that needs to record the version it was exported against. Bump this in lock-
  * step with any schema change.
  */
-const val SCHEMA_VERSION = 77
+const val SCHEMA_VERSION = 78
 
 /**
  * The PennyWise Room database.
@@ -170,7 +170,9 @@ const val SCHEMA_VERSION = 77
         // household_entry.manual (M2 Household screen): CREATE TABLEs and an ADD COLUMN.
         AutoMigration(from = 75, to = 76),
         // 76→77 adds household_bill and household_event (M3 shared bills): CREATE TABLEs only.
-        AutoMigration(from = 76, to = 77)
+        AutoMigration(from = 76, to = 77),
+        // 77→78 adds household.default_split and household_entry.edited_at (M4 settle-up): ADD COLUMNs only.
+        AutoMigration(from = 77, to = 78)
         // 67→68 adds transactions.transfer_pair_id and links existing pairs: manual.
         // 68→69 adds the card bill columns to account_balances: manual.
         // 69→70 adds the rollover setting to budgets: manual.

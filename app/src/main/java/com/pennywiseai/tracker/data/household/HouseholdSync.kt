@@ -73,8 +73,8 @@ class HouseholdSync @Inject constructor(
     private val remindLock = Mutex()
     private val epochKeys = HashMap<String, ByteArray>()
 
-    /** Bumped by [pause] and [resume], which live outside Room. */
-    private val pauseChanges = MutableStateFlow(0)
+    /** Bumped by [pause], [resume] and [setSettleUp], which live outside Room. */
+    private val localChanges = MutableStateFlow(0)
 
     /** The last cursor the mailbox confirmed this process; a failed ack is sent again on the next sync. */
     private var acked: String? = null
@@ -129,7 +129,10 @@ class HouseholdSync @Inject constructor(
 
     fun observeUnsent(householdId: String) = dao.observeUnsent(householdId)
 
-    fun observePaused(householdId: String) = pauseChanges.map { isPaused(householdId) }
+    fun observePaused(householdId: String) = localChanges.map { isPaused(householdId) }
+
+    /** Whether this phone keeps track of who owes whom; my own choice, never published. */
+    fun observeSettleUp(household: HouseholdEntity) = localChanges.map { isSettleUpOn(household) }
 
     fun observeTransactionStatus(transactionId: Long) = dao.observeTransactionStatus(transactionId)
 
@@ -221,6 +224,7 @@ class HouseholdSync @Inject constructor(
                     merchant = HouseholdPublisher.wireMerchant(merchant.trim()),
                     householdCategoryUid = categoryUid,
                     occurredAt = now,
+                    splitRule = HouseholdSettle.ruleFor(hh.defaultSplit, hh.myMemberUid),
                     manual = true
                 )
                 dao.upsertEntry(entry)
@@ -302,26 +306,100 @@ class HouseholdSync @Inject constructor(
     /**
      * Marks the occurrence of a bill due on [due] paid (with the bill's amount when it's fixed: an amount
      * only, never a transaction) or skipped. Sent now; if both phones mark it, the earlier mark stands on both.
-     * Not while paused: like a missing charge, it would share something of mine.
      */
     suspend fun markBill(billUid: String, due: LocalDate, skipped: Boolean) {
+        val sent = addEvent { hh, now ->
+            val bill = dao.bill(billUid) ?: return@addEvent null
+            val amount = bill.amount.takeIf { !skipped }
+            HouseholdEventEntity(HouseholdBills.occurrenceUid(bill.uid, due), hh.id, HouseholdEventKind.BILL_PAID, hh.myMemberUid, skipped, amount, amount?.let { bill.currency }, now)
+        }
+        if (sent) remindBills(alert = false)
+    }
+
+    /** "Mark as settled": [from] paid [to] [amount] in the bank or as cash. Only recorded, never moved. */
+    suspend fun settle(from: String, to: String, amount: BigDecimal, currency: String) {
+        if (!CURRENCY.matches(currency) || amount.signum() <= 0) return
+        addEvent { hh, now ->
+            HouseholdEventEntity(HouseholdSettle.settlementUid(from, to), hh.id, HouseholdEventKind.SETTLEMENT, hh.myMemberUid, amount = BigDecimal(HouseholdPublisher.wireAmount(amount)), currency = currency, at = now)
+        }
+    }
+
+    /** Takes a settlement back; if both phones do, they converge on one reversal. */
+    suspend fun undoSettlement(settlementUid: String) {
+        addEvent { hh, now -> HouseholdEventEntity(HouseholdSettle.reversalUid(settlementUid), hh.id, HouseholdEventKind.REVERSAL, hh.myMemberUid, at = now) }
+    }
+
+    /**
+     * Writes one of my events and sends it now, unless one is already stored for its occurrence. Not while
+     * paused: like a missing charge, a payment would share something of mine. Returns whether it was written.
+     */
+    private suspend fun addEvent(build: suspend (HouseholdEntity, Long) -> HouseholdEventEntity?): Boolean {
+        val hh = dao.household() ?: return false
+        if (isPaused(hh.id)) return false
+        val written = lock.withLock {
+            db.withTransaction {
+                val now = System.currentTimeMillis()
+                // A clock that never set: the partner would ignore it.
+                if (now < HouseholdApply.MIN_AT) return@withTransaction false
+                val event = build(hh, now) ?: return@withTransaction false
+                if (dao.event(event.uid) != null) return@withTransaction false
+                dao.upsertEvent(event)
+                queue(hh.id, HouseholdOutboxKind.EVENT, event.uid, now)
+                true
+            }
+        }
+        if (written) work.syncNow()
+        return written
+    }
+
+    /**
+     * The split of one of my entries: [rule] is the payer's share in percent, [HouseholdSettle.JOINT], or null
+     * for half each. Owner-only like the rest of the entry; one that already left goes again now.
+     */
+    suspend fun setSplit(entryUid: String, rule: String?) {
         val hh = dao.household() ?: return
-        if (isPaused(hh.id)) return
         lock.withLock {
             db.withTransaction {
-                val bill = dao.bill(billUid) ?: return@withTransaction
-                val uid = HouseholdBills.occurrenceUid(bill.uid, due)
-                if (dao.event(uid) != null) return@withTransaction
-                val amount = bill.amount.takeIf { !skipped }
-                val now = System.currentTimeMillis()
-                // A clock that never set: the partner would ignore the mark.
-                if (now < HouseholdApply.MIN_AT) return@withTransaction
-                dao.upsertEvent(HouseholdEventEntity(uid, hh.id, HouseholdEventKind.BILL_PAID, hh.myMemberUid, skipped, amount, amount?.let { bill.currency }, now))
-                queue(hh.id, HouseholdOutboxKind.EVENT, uid, now)
+                val old = dao.entry(entryUid)?.takeIf { it.authorMemberUid == hh.myMemberUid && !it.tombstone } ?: return@withTransaction
+                if (old.splitRule == rule) return@withTransaction
+                dao.upsertEntry(HouseholdSettle.edited(old, old.copy(splitRule = rule, signature = null), System.currentTimeMillis()))
+                // Still waiting (a delay, an "ask me" tap or an edit): it goes with that row.
+                if (old.revision > 0 && dao.outbox(hh.id).none { it.kind == HouseholdOutboxKind.ENTRY && it.recordUid == entryUid }) {
+                    queue(hh.id, HouseholdOutboxKind.ENTRY, entryUid, System.currentTimeMillis())
+                }
             }
         }
         work.syncNow()
-        remindBills(alert = false)
+    }
+
+    /**
+     * How we split what either of us pays from now on: [myShare] percent mine. Household-owned with the name,
+     * so either adult may change it and the latest change wins; entries already made keep their split.
+     */
+    suspend fun setDefaultSplit(myShare: Int) {
+        if (myShare !in 0..100) return
+        lock.withLock {
+            db.withTransaction {
+                val hh = dao.household() ?: return@withTransaction
+                // A joiner before the inviter's name arrived: a record now would blank the name on both phones.
+                if (hh.name.isEmpty()) return@withTransaction
+                val split = HouseholdSettle.defaultSplit(hh.myMemberUid, myShare)
+                if (split == hh.defaultSplit) return@withTransaction
+                dao.updateHousehold(
+                    hh.copy(defaultSplit = split, nameLamport = (dao.maxLamport(hh.id) ?: 0) + 1, nameEditedBy = hh.myMemberUid, nameSignature = null)
+                )
+                queue(hh.id, HouseholdOutboxKind.HOUSEHOLD, hh.id, System.currentTimeMillis())
+            }
+        }
+        work.syncNow()
+    }
+
+    /** On unless I chose otherwise; off by default when I share everything as one pot. */
+    fun isSettleUpOn(household: HouseholdEntity) = prefs.getBoolean(settleKey(household.id), household.sharingMode != HouseholdSharingMode.ONE_POT)
+
+    fun setSettleUp(householdId: String, on: Boolean) {
+        prefs.edit { putBoolean(settleKey(householdId), on) }
+        localChanges.update { it + 1 }
     }
 
     /**
@@ -439,7 +517,7 @@ class HouseholdSync @Inject constructor(
         }
         val list = JSONArray().apply { shared.forEach { put(JSONArray().put(it.bankName).put(it.accountLast4)) } }
         prefs.edit(commit = true) { putString(pauseKey(hh.id), list.toString()) }
-        pauseChanges.update { it + 1 }
+        localChanges.update { it + 1 }
         // Abandons an upload already in flight, as leave does.
         work.restart()
     }
@@ -450,7 +528,7 @@ class HouseholdSync @Inject constructor(
         val paused = pausedAccounts(hh.id)
         // Unmarked first, so a crash in between leaves the accounts off rather than shared behind a "Paused" screen.
         prefs.edit(commit = true) { remove(pauseKey(hh.id)) }
-        pauseChanges.update { it + 1 }
+        localChanges.update { it + 1 }
         db.withTransaction {
             val shares = dao.shares()
             paused.forEach { a ->
@@ -493,7 +571,7 @@ class HouseholdSync @Inject constructor(
             if (token != null) runCatching { mailbox.leave(hh.id, token) }
         }
         dao.deleteHouseholds()
-        prefs.edit { remove(pauseKey(hh.id)).remove(genesisKey(hh.id)) }
+        prefs.edit { remove(pauseKey(hh.id)).remove(genesisKey(hh.id)).remove(settleKey(hh.id)) }
         remindBills(alert = false)
     }
 
@@ -505,6 +583,8 @@ class HouseholdSync @Inject constructor(
     private fun pauseKey(householdId: String) = "paused:$householdId"
 
     private fun genesisKey(householdId: String) = "genesis:$householdId"
+
+    private fun settleKey(householdId: String) = "settle:$householdId"
 
     // ---- publishing ----
 
@@ -568,7 +648,8 @@ class HouseholdSync @Inject constructor(
         val mine = dao.myLiveEntries(hh.id, hh.myMemberUid)
             .map { HouseholdPublisher.Mine(it.entry, HouseholdPublisher.originGone(it.originDeleted, it.originType, it.originChoice)) }
         val queued = dao.outbox(hh.id).associateBy { it.recordUid }
-        val ops = HouseholdPublisher.plan(hh.id, hh.myMemberUid, wanted, mine, now)
+        val ops = HouseholdPublisher.plan(hh.id, hh.myMemberUid, wanted, mine, now, HouseholdSettle.ruleFor(hh.defaultSplit, hh.myMemberUid))
+        val before = mine.associateBy { it.entry.uid }
         for (op in ops) {
             when (op) {
                 is HouseholdPublisher.Op.Drop -> {
@@ -577,7 +658,7 @@ class HouseholdSync @Inject constructor(
                 }
                 is HouseholdPublisher.Op.Queue -> {
                     // The old signature doesn't cover the new body; it gets one when the mailbox takes it.
-                    dao.upsertEntry(op.entry.copy(signature = null))
+                    dao.upsertEntry(HouseholdSettle.edited(before[op.entry.uid]?.entry, op.entry.copy(signature = null), now))
                     val old = queued[op.entry.uid]
                     val notBefore = if (op.keepQueuedTime && old != null) old.notBefore else op.notBefore
                     queue(hh.id, HouseholdOutboxKind.ENTRY, op.entry.uid, notBefore, now)
@@ -717,7 +798,9 @@ class HouseholdSync @Inject constructor(
 
     private suspend fun applyRecord(householdId: String, me: String, author: String, rec: BatchRecord, requests: MutableList<Pair<String, String>>) {
         when (rec) {
-            is EntryRecord -> HouseholdApply.entry(dao.entry(rec.uid), rec, householdId)?.let { dao.upsertEntry(it) }
+            is EntryRecord -> dao.entry(rec.uid).let { old ->
+                HouseholdApply.entry(old, rec, householdId)?.let { dao.upsertEntry(HouseholdSettle.edited(old, it, System.currentTimeMillis())) }
+            }
             is CategoryRecord -> HouseholdApply.category(dao.category(rec.uid), rec, householdId)?.let { dao.upsertCategory(it) }
             is BudgetRecord -> HouseholdApply.budget(dao.budget(rec.uid), rec, householdId)?.let { dao.upsertBudget(it) }
             is BillRecord -> HouseholdApply.bill(dao.bill(rec.uid), rec, householdId)?.let { dao.upsertBill(it) }
@@ -861,13 +944,21 @@ class HouseholdSync @Inject constructor(
             val eventUids = if (paused) emptyList() else due.filter { it.kind == HouseholdOutboxKind.EVENT }.map { it.recordUid }
             val events = eventUids.chunked(500).flatMap { dao.events(it) }.filter { it.authorMemberUid == me }.map { it.toRecord().signed(householdId, keys) }
             (eventUids - events.mapTo(HashSet()) { it.uid }).forEach { dao.deleteOutbox(householdId, HouseholdOutboxKind.EVENT, it) }
+            // My change to the household's name or split, unless a partner's later one replaced it.
+            val household = if (due.none { it.kind == HouseholdOutboxKind.HOUSEHOLD }) {
+                emptyList()
+            } else {
+                val hh = dao.household()?.takeIf { it.nameEditedBy == me && it.nameSignature == null }
+                if (hh == null) dao.deleteOutbox(householdId, HouseholdOutboxKind.HOUSEHOLD, householdId)
+                listOfNotNull(hh?.let { HouseholdNameRecord(it.name, it.timeZone, it.nameLamport, me, split = it.defaultSplit.orEmpty()).signed(householdId, keys) })
+            }
             // The categories they name that only this phone has made go first, so receivers can show the name.
             categories = (entries.map { it.category } + budgets.map { it.category }).filter { it.isNotEmpty() }.distinct()
                 .mapNotNull { dao.category(it) }
                 .filter { it.signature == null && it.editedByMemberUid == me }
                 .map { CategoryRecord(it.uid, it.name, it.lamport, it.editedByMemberUid, it.tombstone).signed(householdId, keys) }
-            HouseholdSnapshot.chunks<HouseholdRecord>(entries + budgets + bills + events).map { chunk ->
-                UUID.randomUUID().toString().also { id -> dao.stampOutbox(chunk.mapNotNull { rowIds[it.uidOf()] }, id) } to chunk
+            HouseholdSnapshot.chunks<HouseholdRecord>(entries + budgets + bills + events + household).map { chunk ->
+                UUID.randomUUID().toString().also { id -> dao.stampOutbox(chunk.mapNotNull { rowIds[it.uidOf(householdId)] }, id) } to chunk
             }
         }
         // Checked before the categories go too: an entry marked Mine since sealing must not send its new category.
@@ -887,6 +978,7 @@ class HouseholdSync @Inject constructor(
                         is BudgetRecord -> dao.setBudgetSignature(it.uid, it.lamport, unb64(it.sig))
                         is BillRecord -> dao.setBillSignature(it.uid, it.lamport, unb64(it.sig))
                         is EventRecord -> dao.setEventSignature(it.uid, it.author, unb64(it.sig))
+                        is HouseholdNameRecord -> dao.setNameSignature(householdId, it.lamport, unb64(it.sig))
                         else -> Unit
                     }
                 }
@@ -896,11 +988,12 @@ class HouseholdSync @Inject constructor(
         }
     }
 
-    private fun HouseholdRecord.uidOf(): String? = when (this) {
+    private fun HouseholdRecord.uidOf(householdId: String): String? = when (this) {
         is EntryRecord -> uid
         is BudgetRecord -> uid
         is BillRecord -> uid
         is EventRecord -> uid
+        is HouseholdNameRecord -> householdId
         else -> null
     }
 

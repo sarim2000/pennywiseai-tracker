@@ -52,7 +52,8 @@ internal object HouseholdPublisher {
     fun originGone(deleted: Boolean?, type: TransactionType?, choice: Boolean? = null) =
         deleted != false || (type != TransactionType.EXPENSE && type != TransactionType.CREDIT) || choice == false
 
-    fun plan(householdId: String, me: String, candidates: List<Candidate>, mine: List<Mine>, now: Long): List<Op> {
+    /** [split] is the rule a new entry starts with (the household default); an edit keeps the entry's own. */
+    fun plan(householdId: String, me: String, candidates: List<Candidate>, mine: List<Mine>, now: Long, split: String? = null): List<Op> {
         val ops = mutableListOf<Op>()
         val byOrigin = mine.filter { it.entry.originTransactionId != null }.associateBy { it.entry.originTransactionId }
         val wanted = HashSet<Long>()
@@ -70,6 +71,7 @@ internal object HouseholdPublisher {
                     merchant = c.merchant,
                     occurredAt = c.occurredAt,
                     householdCategoryUid = c.category,
+                    splitRule = split,
                     originTransactionId = c.transactionId
                 )
                 ops += Op.Queue(entry, c.delay.millis?.let { now + it }, keepQueuedTime = false)

@@ -78,7 +78,7 @@ internal object HouseholdSnapshot {
         val nameSig = household.nameSignature
         val nameEditor = household.nameEditedBy
         if (nameSig != null && nameEditor != null) {
-            out += HouseholdNameRecord(household.name, household.timeZone, household.nameLamport, nameEditor, b64(nameSig))
+            out += HouseholdNameRecord(household.name, household.timeZone, household.nameLamport, nameEditor, split = household.defaultSplit.orEmpty(), sig = b64(nameSig))
         }
         members.forEach { m -> m.profileSignature?.let { out += ProfileRecord(m.uid, m.displayName, m.profileRevision, b64(it)) } }
         categories.forEach { c -> c.signature?.let { out += CategoryRecord(c.uid, c.name, c.lamport, c.editedByMemberUid, c.tombstone, b64(it)) } }

@@ -108,6 +108,10 @@ interface HouseholdDao {
     @Query("UPDATE household SET catchup_request_id = :requestId, catchup_progress = :progress WHERE id = :id")
     suspend fun setCatchup(id: String, requestId: String?, progress: String?)
 
+    /** The mailbox took my name or split change at this lamport: now catch-up may relay it. */
+    @Query("UPDATE household SET name_signature = :signature WHERE id = :id AND name_lamport = :lamport AND name_signature IS NULL")
+    suspend fun setNameSignature(id: String, lamport: Long, signature: ByteArray)
+
     @Query("UPDATE household SET mailbox_token = NULL WHERE id = :id")
     suspend fun clearToken(id: String)
 

@@ -137,8 +137,9 @@ data class BillRecord(
 }
 
 /**
- * An append-only event keyed by its occurrence ([uid] = `bill:{bill uid}:{due date}`). Any member writes
- * one; of two for one occurrence the earliest [at] wins everywhere. An amount only, never transaction details.
+ * An append-only event keyed by its occurrence ([uid] = `bill:{bill uid}:{due date}`, `settle:{from}:{to}:{nonce}`
+ * or `reversal:{settlement uid}`). Any member writes one; of two for one occurrence the earliest [at] wins
+ * everywhere. An amount only, never transaction details.
  */
 @Serializable
 data class EventRecord(
@@ -159,18 +160,20 @@ data class EventRecord(
     fun signed(householdId: String, keys: HouseholdDeviceKeys) = copy(sig = b64(keys.sign(signedBytes(householdId))))
 }
 
-/** Household-owned name; the time zone is fixed by the creator's first one. */
+/** Household-owned name and default split; the time zone is fixed by the creator's first one. */
 @Serializable
 data class HouseholdNameRecord(
     val name: String,
     @SerialName("time_zone") val timeZone: String,
     val lamport: Long,
     @SerialName("edited_by") val editedBy: String,
+    /** How we split what either of us pays: `{member uid}:{percent}` that member bears, or "" for half each. */
+    val split: String = "",
     override val sig: String = ""
 ) : HouseholdRecord {
     override val writer get() = editedBy
     override fun signedBytes(householdId: String) =
-        canonical { tag("household").str(householdId).str(name).str(timeZone).u64(lamport).str(editedBy) }
+        canonical { tag("household").str(householdId).str(name).str(timeZone).u64(lamport).str(editedBy).str(split) }
     fun signed(householdId: String, keys: HouseholdDeviceKeys) = copy(sig = b64(keys.sign(signedBytes(householdId))))
 }
 

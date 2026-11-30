@@ -19,6 +19,7 @@ struct HomeScreen: View {
     @State private var importResult: String?
     @State private var pendingDelete: SharedRecentTransactionItem?
     @Environment(\.isAmoledActive) private var isAmoled
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -97,6 +98,10 @@ struct HomeScreen: View {
             withAnimation(.easeOut(duration: 0.5).delay(0.1)) {
                 appeared = true
             }
+        }
+        // Back from the background, possibly on a later day: re-place the bills due.
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { viewModel.loadHome() }
         }
         .sheet(isPresented: $showAddTransaction) {
             NavigationStack {

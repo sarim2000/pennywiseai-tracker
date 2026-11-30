@@ -42,6 +42,9 @@ android {
         // can move to a new phone. Empty = "Move to this device" hidden.
         val licenseMoveUrl = localProperties.getProperty("LICENSE_MOVE_URL", "")
         buildConfigField("String", "LICENSE_MOVE_URL", "\"$licenseMoveUrl\"")
+        // Household mailbox (household-relay/). None deployed yet, so release builds have no
+        // default; debug builds talk to `npx wrangler dev` on the host through the emulator's 10.0.2.2.
+        buildConfigField("String", "HOUSEHOLD_RELAY_URL", "\"\"")
     }
 
     signingConfigs {
@@ -108,6 +111,7 @@ android {
             // en-XA / ar-XB pseudo-locales: untranslated (hardcoded) text stands
             // out as plain English, and RTL layout bugs show up without a translation.
             isPseudoLocalesEnabled = true
+            buildConfigField("String", "HOUSEHOLD_RELAY_URL", "\"http://10.0.2.2:8787\"")
         }
         release {
             isMinifyEnabled = true

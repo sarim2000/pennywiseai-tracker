@@ -40,15 +40,16 @@ class SimulatedPhone(val householdId: String, val uid: String, val keys: Househo
         }
     }
 
-    private fun merge(r: HouseholdRecord) {
+    private fun merge(r: BatchRecord) {
         when (r) {
+            is SnapshotPart -> if (r.forMember == uid) r.records.forEach(::merge)
             is EntryRecord -> HouseholdApply.entry(entries[r.uid], r, householdId)?.let { entries[r.uid] = it }
             is CategoryRecord -> HouseholdApply.category(categories[r.uid], r, householdId)?.let { categories[r.uid] = it }
             else -> Unit
         }
     }
 
-    fun publish(vararg records: HouseholdRecord): ByteArray =
+    fun publish(vararg records: BatchRecord): ByteArray =
         Envelope.sealRecords(state, epochKey(state.epoch)!!, uid, keys, records.toList()).encode()
 
     /** Seals under any epoch, as a misbehaving client would. */

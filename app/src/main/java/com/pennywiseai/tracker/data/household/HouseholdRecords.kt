@@ -22,8 +22,11 @@ import java.util.Base64
  * and an absent optional field is "".
  */
 
-/** A record type inside a records batch. */
-sealed interface HouseholdRecord {
+/** Anything inside a records batch. */
+sealed interface BatchRecord
+
+/** A record carrying its writer's signature, so a full catch-up can relay it unchanged. */
+sealed interface HouseholdRecord : BatchRecord {
     /** The member whose signature it carries and who alone may write it outside a catch-up. */
     val writer: String
     val sig: String
@@ -111,37 +114,77 @@ data class ProfileRecord(
     fun signed(householdId: String, keys: HouseholdDeviceKeys) = copy(sig = b64(keys.sign(signedBytes(householdId))))
 }
 
+/** "Send me everything": a phone that was re-paired or offline past expiry asks for a full catch-up. */
+@Serializable
+data class CatchupRequest(@SerialName("request_id") val requestId: String) : BatchRecord
+
+/**
+ * One part of a full catch-up for the member [forMember], sent by an answering
+ * peer. Unsigned itself (the envelope signature covers it); every record inside
+ * carries its own writer's signature and is checked against it.
+ */
+data class SnapshotPart(
+    val requestId: String,
+    val snapshotId: String,
+    val forMember: String,
+    val part: Int,
+    val of: Int,
+    val records: List<HouseholdRecord>
+) : BatchRecord
+
 internal object RecordsJson {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    fun encode(records: List<HouseholdRecord>): ByteArray {
-        val array = records.map { r ->
-            val (type, obj) = when (r) {
-                is EntryRecord -> "entry" to json.encodeToJsonElement(r)
-                is CategoryRecord -> "category" to json.encodeToJsonElement(r)
-                is HouseholdNameRecord -> "household" to json.encodeToJsonElement(r)
-                is ProfileRecord -> "member_profile" to json.encodeToJsonElement(r)
-            }
-            JsonObject(obj.jsonObject + ("type" to JsonPrimitive(type)))
+    fun encode(records: List<BatchRecord>): ByteArray =
+        JsonObject(mapOf("v" to JsonPrimitive(1), "records" to JsonArray(records.map(::encodeOne)))).toString().toByteArray(Charsets.UTF_8)
+
+    private fun encodeOne(r: BatchRecord): JsonObject {
+        val (type, obj) = when (r) {
+            is EntryRecord -> "entry" to json.encodeToJsonElement(r)
+            is CategoryRecord -> "category" to json.encodeToJsonElement(r)
+            is HouseholdNameRecord -> "household" to json.encodeToJsonElement(r)
+            is ProfileRecord -> "member_profile" to json.encodeToJsonElement(r)
+            is CatchupRequest -> "catchup_request" to json.encodeToJsonElement(r)
+            is SnapshotPart -> "snapshot_part" to JsonObject(
+                mapOf(
+                    "request_id" to JsonPrimitive(r.requestId),
+                    "snapshot_id" to JsonPrimitive(r.snapshotId),
+                    "for" to JsonPrimitive(r.forMember),
+                    "part" to JsonPrimitive(r.part),
+                    "of" to JsonPrimitive(r.of),
+                    "records" to JsonArray(r.records.map(::encodeOne))
+                )
+            )
         }
-        return JsonObject(mapOf("v" to JsonPrimitive(1), "records" to JsonArray(array))).toString().toByteArray(Charsets.UTF_8)
+        return JsonObject(obj.jsonObject + ("type" to JsonPrimitive(type)))
     }
 
     /** Unknown record types and fields are skipped, so later layers can add their own. */
-    fun decode(bytes: ByteArray): List<HouseholdRecord> = try {
+    fun decode(bytes: ByteArray): List<BatchRecord> = try {
         val root = json.parseToJsonElement(String(bytes, Charsets.UTF_8)).jsonObject
         if (root["v"]?.jsonPrimitive?.int != 1) reject("unknown records version")
-        (root["records"] ?: reject("no records")).jsonArray.mapNotNull { element ->
-            val obj = element.jsonObject
-            when (obj["type"]?.jsonPrimitive?.contentOrNull) {
-                "entry" -> json.decodeFromJsonElement<EntryRecord>(obj)
-                "category" -> json.decodeFromJsonElement<CategoryRecord>(obj)
-                "household" -> json.decodeFromJsonElement<HouseholdNameRecord>(obj)
-                "member_profile" -> json.decodeFromJsonElement<ProfileRecord>(obj)
-                else -> null
-            }
-        }
+        (root["records"] ?: reject("no records")).jsonArray.mapNotNull { decodeOne(it.jsonObject, nested = false) }
     } catch (e: IllegalArgumentException) { // kotlinx.serialization's errors are IllegalArgumentExceptions
         reject("bad records json")
     }
+
+    private fun decodeOne(obj: JsonObject, nested: Boolean): BatchRecord? = when (obj["type"]?.jsonPrimitive?.contentOrNull) {
+        "entry" -> json.decodeFromJsonElement<EntryRecord>(obj)
+        "category" -> json.decodeFromJsonElement<CategoryRecord>(obj)
+        "household" -> json.decodeFromJsonElement<HouseholdNameRecord>(obj)
+        "member_profile" -> json.decodeFromJsonElement<ProfileRecord>(obj)
+        // Only signed records may sit inside a snapshot.
+        "catchup_request" -> if (nested) null else json.decodeFromJsonElement<CatchupRequest>(obj)
+        "snapshot_part" -> if (nested) null else SnapshotPart(
+            requestId = obj.string("request_id"),
+            snapshotId = obj.string("snapshot_id"),
+            forMember = obj.string("for"),
+            part = obj["part"]?.jsonPrimitive?.int ?: reject("no part"),
+            of = obj["of"]?.jsonPrimitive?.int ?: reject("no part count"),
+            records = (obj["records"] ?: reject("no records")).jsonArray.mapNotNull { decodeOne(it.jsonObject, nested = true) as HouseholdRecord? }
+        )
+        else -> null
+    }
+
+    private fun JsonObject.string(key: String) = this[key]?.jsonPrimitive?.contentOrNull ?: reject("no $key")
 }

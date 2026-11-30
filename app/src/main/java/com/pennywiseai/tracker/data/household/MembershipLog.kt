@@ -125,6 +125,10 @@ class Member(
 ) {
     /** Verifies with the current signing key only, so a key rotated away can't sign anything new. */
     fun signedBy(data: ByteArray, signature: ByteArray) = HouseholdCrypto.verify(signingKey, data, signature)
+
+    /** For records a catch-up relays as they were signed: also keys rotated away by `KEY_CHANGE`. */
+    fun signedByAnyKey(data: ByteArray, signature: ByteArray) =
+        signedBy(data, signature) || pastSigningKeys.any { HouseholdCrypto.verify(it, data, signature) }
 }
 
 /**

@@ -96,8 +96,16 @@ internal fun HouseholdMonthSection(overview: HouseholdOverviewState, paused: Boo
             if (figure.isEmpty()) {
                 Text(stringResource(R.string.household_nothing_yet), style = MaterialTheme.typography.bodyLarge)
             } else {
-                // Signed: a line over its budget is money short, not money left.
-                Text(CurrencyFormatter.formatByCurrency(figure, keepSign = budgeted), style = MaterialTheme.typography.headlineMedium)
+                // Signed: a line over its budget is money short, not money left. One currency at a time, so a
+                // budget spent to exactly 0 still shows; one mask for all, which doesn't say how many there are.
+                val text = if (AmountPrivacy.hidden) {
+                    AmountPrivacy.MASK
+                } else {
+                    figure.values.sortedByDescending { it.amount.abs() }.joinToString(" · ") {
+                        CurrencyFormatter.formatByCurrency(mapOf(it.currency to it), maskIfHidden = false, keepSign = budgeted)
+                    }
+                }
+                Text(text, style = MaterialTheme.typography.headlineMedium)
             }
         }
     }

@@ -87,8 +87,21 @@ sealed interface Broadening {
 
 data class BroadeningPrompt(val change: Broadening, val preview: List<HouseholdPreviewRow>)
 
-/** A typed amount the partner's phone accepts too: locale separators read, positive, at most 18 whole digits. */
-private fun typedAmount(text: String): BigDecimal? = parseAmount(text)?.takeIf { it.precision() - it.scale() <= 18 }
+/**
+ * A typed amount the partner's phone accepts too: locale separators read (Arabic "١٬٢٣٤٫٥" included),
+ * positive, at most 18 whole digits.
+ */
+private fun typedAmount(text: String): BigDecimal? {
+    val western = text.map { c ->
+        when {
+            c == '٫' -> '.'
+            c == '٬' -> ','
+            Character.isDigit(c) -> '0' + Character.digit(c, 10)
+            else -> c
+        }
+    }.joinToString("")
+    return parseAmount(western)?.takeIf { it.precision() - it.scale() <= 18 }
+}
 
 /** A household category to pick for a budget or a missing charge: one that exists, or one of mine not made yet. */
 data class CategoryOption(val uid: String, val name: String)

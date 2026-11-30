@@ -165,7 +165,7 @@
     <string name="household_txn_title">Household</string>
     <string name="household_txn_mine">Mine</string>
     <string name="household_txn_ours">Ours</string>
-    <string name="household_txn_mine_body">Only you see this.</string>
+    <string name="household_txn_mine_body">Kept out of your household\'s totals.</string>
     <string name="household_txn_ours_body">Shared with your household.</string>
     <string name="household_txn_pending_body">Not sent yet. Tap Mine to keep it to yourself.</string>
     <string name="household_txn_waiting_body">Waiting for your choice. Not shared yet.</string>

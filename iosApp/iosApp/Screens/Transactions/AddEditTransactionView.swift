@@ -39,17 +39,25 @@ struct AddEditTransactionView: View {
 
     var body: some View {
         Form {
-            Section("Amount") {
+            Section {
                 HStack {
                     Picker("Currency", selection: $selectedCurrency) {
                         ForEach(currencies, id: \.self) { Text($0).tag($0) }
                     }
                     .labelsHidden()
-                    .frame(width: 80)
+                    .fixedSize()
 
                     TextField("0.00", text: $amountText)
                         .keyboardType(.decimalPad)
                         .font(.title2.bold())
+                }
+            } header: {
+                Text("Amount")
+            } footer: {
+                // Right under the field, so it shows while typing.
+                if let problem = AmountFormatter.entryProblem(field: amountText, currency: selectedCurrency) {
+                    Text(problem)
+                        .foregroundStyle(.red)
                 }
             }
 
@@ -89,14 +97,6 @@ struct AddEditTransactionView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-
-            if let error = errorMessage ?? (amountMinor == nil ? AmountFormatter.invalidAmountMessage : nil) {
-                Section {
-                    Text(error)
-                        .foregroundStyle(.red)
-                        .font(.footnote)
-                }
-            }
         }
         .navigationTitle(isEditing ? "Edit Transaction" : "Add Transaction")
         .navigationBarTitleDisplayMode(.inline)
@@ -110,6 +110,16 @@ struct AddEditTransactionView: View {
                 Button("Save") { saveTransaction() }
                     .bold()
                     .disabled(!isValid)
+            }
+        }
+        .alert("Can't Save", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK") { errorMessage = nil }
+        } message: {
+            if let errorMessage {
+                Text(errorMessage)
             }
         }
         .onAppear {
@@ -132,7 +142,7 @@ struct AddEditTransactionView: View {
     private func loadExistingTransaction(_ id: Int64) {
         guard let txn = facade.getTransactionById(transactionId: id) else { return }
         merchantName = txn.merchantName
-        amountText = AmountFormatter.plain(minorUnits: txn.amountMinor, currency: txn.currency)
+        amountText = AmountFormatter.editText(minorUnits: txn.amountMinor, currency: txn.currency)
         selectedType = txn.transactionType
         selectedCategory = txn.category
         selectedCurrency = txn.currency

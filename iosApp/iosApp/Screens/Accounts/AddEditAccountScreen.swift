@@ -45,8 +45,8 @@ struct AddEditAccountScreen: View {
             Section {
                 TextField(isEditing ? "Current Balance" : "Initial Balance", text: $balanceText)
                     .keyboardType(.decimalPad)
-                if balanceMinor == nil {
-                    Text(AmountFormatter.invalidAmountMessage)
+                if let problem = AmountFormatter.entryProblem(field: balanceText, currency: currency) {
+                    Text(problem)
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }
@@ -85,7 +85,7 @@ struct AddEditAccountScreen: View {
                 accountLast4 = account.accountLast4
                 accountType = account.accountType ?? "SAVINGS"
                 currency = account.currency
-                balanceText = AmountFormatter.plain(minorUnits: account.balanceMinor, currency: account.currency)
+                balanceText = AmountFormatter.editText(minorUnits: account.balanceMinor, currency: account.currency)
             }
         }
     }

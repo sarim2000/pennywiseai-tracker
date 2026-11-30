@@ -98,9 +98,10 @@ abstract class SharedLedgerDao {
     }
 
     /**
-     * Only a write the user made moves "Last updated" to [now]. An SMS import stores its reported
-     * balance (stamped with the message time) right after its transaction, so stamping the derived
-     * row with the import time would hide the bank's figure behind it.
+     * Only a write the user made that changes the figure moves "Last updated" to [now]. An SMS
+     * import stores its reported balance (stamped with the message time) right after its
+     * transaction, so stamping the derived row with the import time, or with a note edit, would
+     * hide the bank's figure behind it.
      */
     private suspend fun rederive(bankName: String?, accountLast4: String?, now: Long, userWrite: Boolean) {
         val bank = bankName ?: return
@@ -108,8 +109,10 @@ abstract class SharedLedgerDao {
         val account = latestBalance(bank, last4) ?: return
         val opening = account.openingBalanceMinor ?: return
         if (account.isCreditCard) return
+        val balance = opening.plusExact(signedSum(bank, last4, account.currency))
+        if (balance == account.balanceMinor) return
         val timestamp = if (userWrite) maxOf(account.timestampEpochMillis, now) else account.timestampEpochMillis
-        setBalance(account.id, opening.plusExact(signedSum(bank, last4, account.currency)), timestamp)
+        setBalance(account.id, balance, timestamp)
     }
 
     // A figure that can't be stored fails the write (and rolls it back) rather than wrapping.

@@ -181,6 +181,16 @@ class ManualAccountBalanceTest {
     }
 
     @Test
+    fun anEditThatKeepsTheAmountLeavesLastUpdatedAlone() = runTest {
+        openAccount("Test Wallet", "0001", 100_000) // set at t=1
+        add(input(1_000))
+        val stamped = balances.getLatest("Test Wallet", "0001")!!.timestampEpochMillis
+        val id = transactions.getById(1L)!!.id
+        update.execute(id, input(1_000).copy(merchantName = "Test Shop 2"))
+        assertEquals(stamped, balances.getLatest("Test Wallet", "0001")!!.timestampEpochMillis)
+    }
+
+    @Test
     fun switchingToCreditAndBackResumesFollowing() = runTest {
         openAccount("Test Wallet", "0001", 100_000)
         add(input(10_000))

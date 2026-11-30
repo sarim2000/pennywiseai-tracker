@@ -153,6 +153,23 @@ struct SettingsScreen: View {
                             .foregroundStyle(.orange)
                     }
                 }
+
+                NavigationLink {
+                    TripsScreen()
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                            Text("Trips")
+                                .font(AppTypography.body)
+                            Text("What a trip cost, per currency")
+                                .font(AppTypography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "airplane")
+                            .foregroundStyle(.cyan)
+                    }
+                }
             }
 
             // MARK: - Data Management

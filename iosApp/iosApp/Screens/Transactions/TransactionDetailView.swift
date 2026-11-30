@@ -13,6 +13,10 @@ struct TransactionDetailView: View {
     @State private var showSplitSheet = false
     @State private var showTagSheet = false
     @State private var tags: [String] = []
+    @State private var showTripSheet = false
+    /// The trip the row is in, if any.
+    @State private var trip: SharedTripRef?
+    @AppStorage(AmountPrivacy.storageKey) private var hidden = false
     /// Set when this row is one side of a transfer between the user's accounts.
     @State private var transfer: SharedTransferItem?
 
@@ -82,6 +86,12 @@ struct TransactionDetailView: View {
                 onUpdate?()
             }
         }
+        .sheet(isPresented: $showTripSheet) {
+            TripPickerSheet(transactionId: transactionId, currentTripId: trip?.id, facade: facade) {
+                loadTransaction()
+                onUpdate?()
+            }
+        }
         .onAppear { loadTransaction() }
     }
 
@@ -140,6 +150,11 @@ struct TransactionDetailView: View {
             }
 
             tagSection
+
+            // A transfer isn't spending, so it can't be in a trip.
+            if transfer == nil, Trips.shared.canJoin(transactionType: txn.transactionType) {
+                tripSection
+            }
 
             splitSection(txn)
 
@@ -222,6 +237,33 @@ struct TransactionDetailView: View {
         }
     }
 
+    /// The trip the row is in, and the way to put it in one or move it.
+    @ViewBuilder
+    private var tripSection: some View {
+        Section {
+            Button {
+                showTripSheet = true
+            } label: {
+                if let trip {
+                    // The name reads as text, not a link; the symbol keeps the tint.
+                    Label {
+                        HStack {
+                            Text(TripLabels.name(trip.name, hidden: hidden)).foregroundStyle(Color.primary)
+                            Spacer()
+                            Text("Change").foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "airplane")
+                    }
+                } else {
+                    Label("Add to Trip", systemImage: "airplane")
+                }
+            }
+        } header: {
+            if trip != nil { Text("Trip") }
+        }
+    }
+
     private static let splittableTypes: Set<String> = ["EXPENSE", "CREDIT"]
 
     /// How the row counts in spending and income. Each switch saves at once; neither moves a balance.
@@ -294,6 +336,7 @@ struct TransactionDetailView: View {
         transaction = facade.getTransactionById(transactionId: transactionId)
         transfer = transaction?.transferPairId == nil ? nil : facade.getTransfer(transactionId: transactionId)
         tags = transaction == nil ? [] : facade.getTransactionTags(transactionId: transactionId) ?? []
+        trip = transaction == nil ? nil : facade.getTransactionTrip(transactionId: transactionId)
     }
 
     /// "Bank ••1234", or the bank alone for an account with no last four.

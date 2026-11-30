@@ -168,6 +168,14 @@ final class BackupReaderTests: XCTestCase {
         XCTAssertEqual(refusal, .amountTooLarge)
     }
 
+    func testAZeroOrNegativeAmountRefusesTheWholeFile() throws {
+        for amount: Int64 in [0, -1250, Int64.min] {
+            let payload = try BackupReader.read(json(version: BackupPayload.currentVersion, amountMinor: amount, filled: true)).get()
+            guard case .failure(let refusal) = payload.snapshot() else { return XCTFail("restored amount \(amount)") }
+            XCTAssertEqual(refusal, .unreadable)
+        }
+    }
+
     func testAnExportedBudgetWithAPlaceholderPeriodIsWrittenWithoutDates() throws {
         let placeholder = SharedBackupBudget(
             name: "Test Budget", limitMinor: 5000, periodType: "monthly", groupType: "LIMIT", currency: "JOD",

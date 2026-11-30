@@ -293,6 +293,8 @@ struct BackupPayload: Codable {
 
         var restoredTransactions: [SharedBackupTransaction] = []
         for tx in transactions {
+            // The app only stores positive amounts (the sign is the type); anything else is a damaged file.
+            guard tx.amountMinor > 0 else { return .failure(.unreadable) }
             guard let amount = minor(tx.amountMinor, tx.currency) else { return .failure(.amountTooLarge) }
             var balanceAfter: KotlinLong?
             if let raw = tx.balanceAfterMinor {

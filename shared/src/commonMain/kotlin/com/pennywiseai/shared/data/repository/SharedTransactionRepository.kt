@@ -14,7 +14,9 @@ interface SharedTransactionRepository {
     // Writes keep each manual account's balance in step with its transactions, in the same
     // database transaction (SharedLedgerDao). [opensAccount]: a manual add or edit, so an account
     // the row names that has no balance yet is opened as a manual one at 0.
-    suspend fun insert(transaction: SharedTransaction, opensAccount: Boolean = false): Long
+    // [resolvesUnrecognizedSmsId]: the waiting bank text the row was added from, removed in the
+    // same write; UnrecognizedSmsGoneException (and nothing saved) if it's already gone.
+    suspend fun insert(transaction: SharedTransaction, opensAccount: Boolean = false, resolvesUnrecognizedSmsId: Long? = null): Long
     suspend fun insertAll(transactions: List<SharedTransaction>)
     suspend fun update(transaction: SharedTransaction, opensAccount: Boolean = false)
     suspend fun softDelete(id: Long, updatedAtEpochMillis: Long)

@@ -32,8 +32,8 @@ class RoomSharedTransactionRepository(
         endEpochMillis: Long
     ): List<SharedTransaction> = dao.getByAmountAndDate(amountMinor, currency, startEpochMillis, endEpochMillis).map { it.toDomain() }
 
-    override suspend fun insert(transaction: SharedTransaction, opensAccount: Boolean): Long =
-        ledger.insert(transaction.toEntity(), opensAccount, currentTimeMillis())
+    override suspend fun insert(transaction: SharedTransaction, opensAccount: Boolean, resolvesUnrecognizedSmsId: Long?): Long =
+        ledger.insert(transaction.toEntity(), opensAccount, currentTimeMillis(), resolvesUnrecognizedSmsId)
 
     override suspend fun insertAll(transactions: List<SharedTransaction>) {
         ledger.insertAll(transactions.map { it.toEntity() }, currentTimeMillis())

@@ -8,6 +8,7 @@ import com.pennywiseai.shared.data.backup.toTables
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
+import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.statement.SharedStatementImportResult
@@ -16,6 +17,7 @@ import com.pennywiseai.shared.data.util.monthStartEpochMillisIST
 import com.pennywiseai.shared.domain.chat.ChatAssistant
 import com.pennywiseai.shared.domain.chat.ChatToolResult
 import com.pennywiseai.shared.domain.chat.PendingChatAction
+import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
 import com.pennywiseai.shared.domain.money.CurrencyConverter
 import com.pennywiseai.shared.domain.money.MoneyTotals
 import com.pennywiseai.shared.domain.usecase.AiSmsReading
@@ -26,6 +28,7 @@ import com.pennywiseai.shared.domain.usecase.ImportStatementUseCase
 import com.pennywiseai.shared.domain.usecase.ManualTransactionInput
 import com.pennywiseai.shared.domain.usecase.TransactionMutationResult
 import com.pennywiseai.shared.domain.usecase.UpdateManualTransactionUseCase
+import com.pennywiseai.shared.domain.usecase.readUnrecognizedSms
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
@@ -136,6 +139,25 @@ data class SharedRecentTransactionItem(
     val accountLast4: String?
 )
 
+/**
+ * A bank text no parser could read, waiting for the user to add or dismiss it. The fields after
+ * [receivedAtEpochMillis] are what reading it again found, to start the Add with; any can be null.
+ */
+data class SharedUnrecognizedSmsItem(
+    val id: Long,
+    /** As the Shortcut gave it; empty when it gave none. */
+    val sender: String,
+    val body: String,
+    val receivedAtEpochMillis: Long,
+    val bankName: String?,
+    val amountMinor: Long?,
+    val currency: String?,
+    val transactionType: String?,
+    val merchantName: String?,
+    val category: String?,
+    val accountLast4: String?
+)
+
 class PennyWiseSharedFacade {
     companion object {
         val shared: PennyWiseSharedFacade by lazy { PennyWiseSharedFacade() }
@@ -173,6 +195,107 @@ class PennyWiseSharedFacade {
             graph.initialize()
             importBankSmsUseCase.executeAiReading(body, receivedAtEpochMillis, reading, knownBank)
         }
+
+    // ── Bank texts no parser could read ──────────────────────
+
+    /**
+     * Holds a bank text the Shortcut couldn't save for the user to review. False when the same
+     * text is already waiting. Throws when it couldn't be stored, so a caller holding it
+     * elsewhere keeps it. The sender is optional in Shortcuts; none is stored as "".
+     */
+    @Throws(Exception::class)
+    fun holdUnrecognizedSms(sender: String?, body: String, receivedAtEpochMillis: Long): Boolean = runBlocking {
+        graph.database.unrecognizedSmsDao().insertIfNew(
+            SharedUnrecognizedSmsEntity(
+                sender = sender?.trim().orEmpty(),
+                smsBody = body,
+                receivedAtEpochMillis = receivedAtEpochMillis,
+                createdAtEpochMillis = currentTimeMillis()
+            )
+        )
+    }
+
+    /** Newest first, each read again to start its Add. Empty if the read failed. */
+    fun getUnrecognizedSms(): List<SharedUnrecognizedSmsItem> = try {
+        runBlocking { graph.database.unrecognizedSmsDao().getVisible() }.map { row ->
+            val reading = readUnrecognizedSms(row.sender.takeIf { it.isNotEmpty() }, row.smsBody, row.receivedAtEpochMillis)
+            SharedUnrecognizedSmsItem(
+                id = row.id,
+                sender = row.sender,
+                body = row.smsBody,
+                receivedAtEpochMillis = row.receivedAtEpochMillis,
+                bankName = reading.bankName?.takeIf { it.isNotBlank() },
+                amountMinor = reading.amountMinor,
+                currency = reading.currency,
+                transactionType = reading.transactionType,
+                merchantName = reading.merchantName,
+                category = reading.merchantName?.let { merchant ->
+                    SharedCategoryMapping.determineCategory(merchant, reading.transactionType ?: "EXPENSE")
+                },
+                accountLast4 = reading.accountLast4
+            )
+        }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    fun countUnrecognizedSms(): Int = try {
+        runBlocking { graph.database.unrecognizedSmsDao().countVisible() }
+    } catch (_: Throwable) {
+        0
+    }
+
+    /** Dismisses one waiting text for good. Dismissing it twice is harmless. */
+    fun deleteUnrecognizedSms(id: Long): Boolean = try {
+        runBlocking { graph.database.unrecognizedSmsDao().delete(id) }
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
+    fun deleteAllUnrecognizedSms(): Boolean = try {
+        runBlocking { graph.database.unrecognizedSmsDao().deleteAll() }
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
+    /**
+     * The manual add, from waiting text [unrecognizedSmsId]: the row is saved and the text
+     * removed in one write. If the text was already added or dismissed, nothing is saved and
+     * lastError says so, so a second tap can't add it twice.
+     */
+    fun addTransactionFromUnrecognizedSms(
+        unrecognizedSmsId: Long,
+        merchantName: String,
+        category: String,
+        amountMinor: Long,
+        note: String? = null,
+        currency: String,
+        transactionType: String,
+        occurredAtEpochMillis: Long,
+        bankName: String? = null,
+        accountLast4: String? = null
+    ): SharedHomeSnapshot = safeSnapshot {
+        runBlocking {
+            val input = ManualTransactionInput(
+                amountMinor = amountMinor,
+                merchantName = merchantName,
+                category = category,
+                note = note,
+                currency = currency,
+                transactionType = parseType(transactionType),
+                occurredAtEpochMillis = occurredAtEpochMillis,
+                bankName = bankName,
+                accountLast4 = accountLast4
+            )
+            when (val result = createUseCase.execute(input, resolvesUnrecognizedSmsId = unrecognizedSmsId)) {
+                is TransactionMutationResult.Success -> loadHomeSnapshot()
+                is TransactionMutationResult.ValidationError -> loadHomeSnapshot(result.message)
+                is TransactionMutationResult.NotFound -> loadHomeSnapshot(result.message)
+            }
+        }
+    }
 
     // The iOS chat (Foundation Models). Lookups answer directly; adds, updates and deletes
     // only return a PendingChatAction, and nothing is written until chatConfirm.

@@ -1,6 +1,7 @@
 package com.pennywiseai.shared.domain.usecase
 
 import com.pennywiseai.shared.data.local.dao.AccountCurrencyMismatchException
+import com.pennywiseai.shared.data.local.dao.UnrecognizedSmsGoneException
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.repository.SharedTransactionRepository
 import com.pennywiseai.shared.data.util.currentTimeMillis
@@ -8,7 +9,8 @@ import com.pennywiseai.shared.data.util.currentTimeMillis
 class CreateManualTransactionUseCase(
     private val transactionRepository: SharedTransactionRepository
 ) {
-    suspend fun execute(input: ManualTransactionInput): TransactionMutationResult {
+    /** [resolvesUnrecognizedSmsId]: the waiting bank text this row is added from, removed in the same write. */
+    suspend fun execute(input: ManualTransactionInput, resolvesUnrecognizedSmsId: Long? = null): TransactionMutationResult {
         input.validationError()?.let { return TransactionMutationResult.ValidationError(it) }
 
         val now = currentTimeMillis()
@@ -32,10 +34,13 @@ class CreateManualTransactionUseCase(
                     createdAtEpochMillis = now,
                     updatedAtEpochMillis = now
                 ),
-                opensAccount = true
+                opensAccount = true,
+                resolvesUnrecognizedSmsId = resolvesUnrecognizedSmsId
             )
         } catch (e: AccountCurrencyMismatchException) {
             return e.toValidationError()
+        } catch (e: UnrecognizedSmsGoneException) {
+            return TransactionMutationResult.NotFound(e.message.orEmpty())
         }
 
         return TransactionMutationResult.Success(id)

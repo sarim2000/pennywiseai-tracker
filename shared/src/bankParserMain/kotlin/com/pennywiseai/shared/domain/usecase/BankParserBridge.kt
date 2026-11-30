@@ -1,5 +1,6 @@
 package com.pennywiseai.shared.domain.usecase
 
+import com.pennywiseai.parser.core.GenericTransactionExtractor
 import com.pennywiseai.parser.core.bank.BankParser
 import com.pennywiseai.parser.core.bank.BankParserFactory
 import com.pennywiseai.shared.domain.money.MinorUnits
@@ -113,3 +114,44 @@ private fun toParsedBankSms(
         isMobileWallet = parsed.isMobileWallet
     )
 }
+
+internal actual fun looksLikeTransaction(sender: String?, bankName: String, body: String): Boolean =
+    genericRead(sender, bankName, body) != null
+
+internal actual fun readUnrecognizedSms(sender: String?, body: String, receivedAt: Long): UnrecognizedSmsReading =
+    when (val attempt = parseBankSms(sender, body, receivedAt)) {
+        // A parser added since the text arrived may read it now.
+        is BankParseAttempt.Parsed -> attempt.sms.takeIf { it.type != "BALANCE_UPDATE" }?.let { sms ->
+            UnrecognizedSmsReading(
+                bankName = sms.bankName,
+                amountMinor = MinorUnits.fromPlain(sms.amount, sms.currency),
+                currency = sms.currency,
+                transactionType = sms.type,
+                merchantName = sms.merchant?.let(ImportBankSmsUseCase::normalizeMerchantName),
+                accountLast4 = sms.accountLast4
+            )
+        } ?: UnrecognizedSmsReading(bankName = attempt.sms.bankName)
+        is BankParseAttempt.NoTransaction -> genericReading(sender, attempt.bankName, body)
+        BankParseAttempt.NoParser -> genericReading(sender, null, body)
+    }
+
+private fun genericReading(sender: String?, bankName: String?, body: String): UnrecognizedSmsReading {
+    val read = genericRead(sender, bankName, body) ?: return UnrecognizedSmsReading(bankName = bankName)
+    val currency = read.currency
+    return UnrecognizedSmsReading(
+        bankName = bankName,
+        amountMinor = MinorUnits.fromPlain(
+            read.amount.setScale(MinorUnits.digits(currency), RoundingMode.HALF_UP).toPlainString(),
+            currency
+        ),
+        currency = currency,
+        transactionType = read.type.name,
+        merchantName = read.merchant?.let(ImportBankSmsUseCase::normalizeMerchantName),
+        accountLast4 = read.accountLast4
+    )
+}
+
+/** The extractor's sender only rules out a person's number; a Shortcut may give none, so the bank stands in. */
+private fun genericRead(sender: String?, bankName: String?, body: String) = runCatching {
+    GenericTransactionExtractor.extract(sender?.trim()?.takeIf { it.isNotEmpty() } ?: bankName.orEmpty(), body)
+}.getOrNull()?.transaction

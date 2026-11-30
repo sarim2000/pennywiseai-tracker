@@ -23,8 +23,11 @@ sealed class BankSmsImportResult {
     data object NotATransaction : BankSmsImportResult()
     /** A balance-only alert: the account's balance was recorded, no transaction. */
     data object BalanceOnly : BankSmsImportResult()
-    /** From a known bank, but no transaction in it: an OTP, a promo, or a format the parser misses. */
-    data class Unparsed(val bankName: String) : BankSmsImportResult()
+    /**
+     * From a known bank, but no transaction in it: an OTP, a promo, or a format the parser misses.
+     * [reviewable]: it still reads like money moving, so it's worth holding for the user to add.
+     */
+    data class Unparsed(val bankName: String, val reviewable: Boolean = false) : BankSmsImportResult()
 }
 
 /**
@@ -46,7 +49,8 @@ class ImportBankSmsUseCase(
     suspend fun execute(sender: String?, body: String, receivedAtEpochMillis: Long): BankSmsImportResult {
         val parsed = when (val attempt = parseBankSms(sender, body, receivedAtEpochMillis)) {
             BankParseAttempt.NoParser -> return BankSmsImportResult.NotATransaction
-            is BankParseAttempt.NoTransaction -> return BankSmsImportResult.Unparsed(attempt.bankName)
+            is BankParseAttempt.NoTransaction ->
+                return BankSmsImportResult.Unparsed(attempt.bankName, looksLikeTransaction(sender, attempt.bankName, body))
             is BankParseAttempt.Parsed -> attempt.sms
         }
 

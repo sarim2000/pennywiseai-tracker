@@ -24,9 +24,21 @@ import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
  */
 @Dao
 abstract class SharedLedgerDao {
-    /** [opensAccount]: a manual add, so an account named on the row that has no balance yet opens at 0. */
+    /**
+     * [opensAccount]: a manual add, so an account named on the row that has no balance yet opens at 0.
+     * [resolvesUnrecognizedSmsId]: the waiting bank text this row was added from, removed in the
+     * same write. If it's already gone (added or dismissed a moment ago), nothing is saved.
+     */
     @Transaction
-    internal open suspend fun insert(row: SharedTransactionEntity, opensAccount: Boolean, now: Long): Long {
+    internal open suspend fun insert(
+        row: SharedTransactionEntity,
+        opensAccount: Boolean,
+        now: Long,
+        resolvesUnrecognizedSmsId: Long?
+    ): Long {
+        if (resolvesUnrecognizedSmsId != null && deleteUnrecognizedSms(resolvesUnrecognizedSmsId) == 0) {
+            throw UnrecognizedSmsGoneException()
+        }
         if (opensAccount) requireAccountCurrency(row)
         if (opensAccount) openIfMissing(row, now)
         val id = insertRow(row)
@@ -158,6 +170,9 @@ abstract class SharedLedgerDao {
         return result
     }
 
+    @Query("DELETE FROM shared_unrecognized_sms WHERE id = :id")
+    protected abstract suspend fun deleteUnrecognizedSms(id: Long): Int
+
     @Query("SELECT * FROM shared_transactions WHERE id = :id LIMIT 1")
     protected abstract suspend fun byId(id: Long): SharedTransactionEntity?
 
@@ -209,3 +224,6 @@ abstract class SharedLedgerDao {
 /** A manual write named an account the user keeps in [accountCurrency], in another currency. */
 class AccountCurrencyMismatchException(val accountCurrency: String) :
     IllegalArgumentException("This account is in $accountCurrency")
+
+/** The bank text a row was being added from was already added or dismissed. */
+class UnrecognizedSmsGoneException : IllegalStateException("This message was already added or dismissed")

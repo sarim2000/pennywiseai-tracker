@@ -27,7 +27,7 @@ export default {
 			return json({ householdId, challenge, expiresIn: CHALLENGE_TTL_MS / 1000 }, 201);
 		}
 
-		const mailbox = pathname.match(/^\/hh\/([0-9a-f]{32})\/(batch|ack|device)$/);
+		const mailbox = pathname.match(/^\/hh\/([0-9a-f]{32})(\/batch|\/ack|\/device)?$/);
 		if (mailbox) {
 			if (!(await env.API_LIMIT.limit({ key: ip })).success) return json({ error: "rate_limited" }, 429);
 			// Refuse oversized bodies before anything buffers them.
@@ -67,7 +67,7 @@ async function create(request: Request, env: Env, cap: number): Promise<Response
 		if (!(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, sig, message))) return json({ error: "bad_signature" }, 401);
 	}
 
-	const spent = await env.REGISTRY.getByName("global").consume(householdId, challenge, cap);
+	const spent = await env.REGISTRY.getByName("global").consume(householdId, challenge, await sha256Hex(roster.join("\n")), cap);
 	if (spent !== "ok") return json({ error: spent }, spent === "capacity" ? 503 : 401);
 	await env.HOUSEHOLD.getByName(householdId).create(registrations);
 	return json({ householdId, devices: registrations.map((r) => r.deviceId) }, 201);

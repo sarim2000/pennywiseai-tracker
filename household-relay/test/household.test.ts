@@ -130,6 +130,17 @@ describe("household mailbox", () => {
 		expect(await storedBatches(id)).toBe(1);
 	});
 
+	it("never lets a fetch skip past a batch the device hasn't been sent", async () => {
+		const { householdId: id, a, b } = await newHousehold();
+		const skipped = await seqOf(await upload(id, a));
+		const own = await seqOf(await upload(id, b));
+		const later = await seqOf(await upload(id, a));
+		// B pages from its own upload's seq: the server starts from what B was actually sent.
+		expect((await fetchBatches(id, b, own)).batches.map((x) => x.seq)).toEqual([skipped, later]);
+		await ack(id, b, later);
+		expect(await storedBatches(id)).toBe(1);
+	});
+
 	it("refuses forged, replayed and unauthenticated registrations", async () => {
 		const [alice, bob, mallory] = [await newPhone(), await newPhone(), await newPhone()];
 		const pair = [alice, bob];
@@ -155,10 +166,12 @@ describe("household mailbox", () => {
 		expect(await create([await registration(alice, householdId, c, [alice])])).toBe(400);
 		expect(await create([await registration(alice, householdId, c, pair), await registration(alice, householdId, c, pair)])).toBe(400);
 
-		// The challenge survived the failures above, works once, then is spent.
+		// The challenge survived the failures above and works. Resending it (a lost response) is safe; another roster isn't.
 		const valid = [await registration(alice, householdId, c, pair), await registration(bob, householdId, c, pair)];
 		expect(await create(valid)).toBe(201);
-		expect(await create(valid)).toBe(401);
+		expect(await create(valid)).toBe(201);
+		expect(await create([await registration(alice, householdId, c, swapped), await registration(mallory, householdId, c, swapped)])).toBe(401);
+		expect((await call(`/hh/${householdId}/batch`, { headers: { Authorization: `Bearer ${alice.token}` } })).status).toBe(200);
 
 		// A token that isn't registered there gets nothing.
 		expect((await call(`/hh/${householdId}/batch`, { headers: { Authorization: `Bearer ${mallory.token}` } })).status).toBe(401);
@@ -228,8 +241,10 @@ describe("household mailbox", () => {
 		await runInDurableObject(stub, (_, state) => {
 			state.storage.sql.exec("UPDATE batch SET created_at = ? WHERE seq = (SELECT MIN(seq) FROM batch)", Date.now() - BATCH_TTL_MS - 1);
 		});
-		expect(await runDurableObjectAlarm(stub)).toBe(true);
+		// Not served once expired, even before the alarm runs.
 		expect((await fetchBatches(id, b)).batches).toHaveLength(1);
+		expect(await runDurableObjectAlarm(stub)).toBe(true);
+		expect(await storedBatches(id)).toBe(1);
 		// The survivor keeps an alarm for its own expiry.
 		expect(await runInDurableObject(stub, (_, state) => state.storage.getAlarm())).not.toBeNull();
 	});
@@ -248,6 +263,14 @@ describe("household mailbox", () => {
 			state.storage.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'device'").toArray(),
 		);
 		expect(tables).toEqual([]);
+	});
+
+	it("lets a device delete the household so a lost phone's token stops working", async () => {
+		const { householdId: id, a, b } = await newHousehold();
+		await upload(id, b);
+		expect((await call(`/hh/${id}`, { method: "DELETE", headers: b.auth })).status).toBe(204);
+		expect((await call(`/hh/${id}/batch`, { headers: a.auth })).status).toBe(401);
+		expect((await call(`/hh/${id}/batch`, { headers: b.auth })).status).toBe(401);
 	});
 
 	it("drops an upload whose device left while the body was arriving", async () => {

@@ -2,11 +2,11 @@
 
 Cloudflare Worker that carries end-to-end encrypted batches between the phones of one household. It is separate from the AI relay in `relay/` and has its own credentials. Each phone encrypts and signs before upload, and the server never sees a content key.
 
-What it stores, per household (one SQLite-backed Durable Object): a SHA-256 hash of each device's token, how far each device has read, the highest epoch number seen, and the ciphertext batches until every other device has acknowledged them, or for at most 45 days. A second object, `Registry`, holds open registration challenges (5 minutes) and a count of households created today. Those limits apply to the live mailbox: Cloudflare's point-in-time recovery can restore a Durable Object's storage from any moment in the previous 30 days, so a deleted batch can outlive its deletion by up to 30 days in Cloudflare's recovery history.
+What it stores, per household (one SQLite-backed Durable Object): a SHA-256 hash of each device's token, how far each device has read, the highest epoch number seen, and the ciphertext batches until every other device has acknowledged them, or for at most 45 days (never served after that; the physical delete runs from a Durable Object alarm, which Cloudflare can deliver late). A second object, `Registry`, holds open registration challenges (5 minutes) and a count of households created today. Those limits apply to the live mailbox: Cloudflare's point-in-time recovery can restore a Durable Object's storage from any moment in the previous 30 days, so a deleted batch can outlive its deletion by up to 30 days in Cloudflare's recovery history.
 
 What Cloudflare still sees: IP addresses, household ids, request timing and batch sizes. Invocation, request and Logpush logs are off in `wrangler.jsonc`.
 
-- `npm test`: end-to-end tests with simulated phones (registration forgery, cursors, acknowledgement and expiry deletes, quotas, leaving).
+- `npm test`: end-to-end tests with simulated phones (registration forgery and retries, cursors, acknowledgement and expiry deletes, quotas, leaving).
 - `npm run dev`: local run on :8787.
 - `npm run deploy`: deploys the Worker.
 
@@ -36,7 +36,7 @@ Pairing happens in person. One phone asks for a challenge, the phones swap the c
    { "householdId": "…", "challenge": "…",
      "devices": [{ "publicKey": "<X.509 SubjectPublicKeyInfo>", "tokenHash": "<hex>", "signature": "<DER>" }, …] }
    ```
-   with 2 to 8 distinct devices → `201 { householdId, devices: [deviceId, …] }`, in request order. A bad signature, a signature over a different roster, or a challenge that is unknown, expired or spent, gets `401`. When today's global creation cap is reached, or too many challenges are open, the response is `503 capacity`.
+   with 2 to 8 distinct devices → `201 { householdId, devices: [deviceId, …] }`, in request order. A bad signature, a signature over a different roster, or a challenge that is unknown, expired or spent on another roster, gets `401`. Resending the same request before the challenge expires is safe (a lost response can be retried) and creates nothing new. When today's global creation cap is reached, the response is `503 capacity`.
 
 A valid registration shows that the devices' keys signed a fresh challenge. It doesn't show that the caller is honest, so creation is also rate limited per IP and capped globally per day.
 
@@ -47,12 +47,13 @@ Every request needs `Authorization: Bearer <token>`. An unknown token, or a hous
 | Route | Purpose |
 |---|---|
 | `PUT /hh/:id/batch` | Upload one batch. Body: the raw ciphertext (`application/octet-stream`), padded to exactly 1, 4, 16, 64 or 256 KiB. Header `X-Epoch: <n>` is the epoch the batch is encrypted under → `201 { seq }`. `Content-Length` must equal the bucket size |
-| `GET /hh/:id/batch?after=<seq>` | Other devices' batches with `seq > after`, oldest first, about 1 MiB per page → `{ epoch, batches: [{ seq, author, epoch, data }], more }`. `epoch` is the highest epoch seen so far; `author` is a device id. A device never gets its own batches back |
+| `GET /hh/:id/batch?after=<seq>` | Other devices' batches with `seq > after`, oldest first, about 1 MiB per page → `{ epoch, batches: [{ seq, author, epoch, data }], more }`. `epoch` is the highest epoch seen so far; `author` is a device id. A device never gets its own batches back. An `after` past the last `seq` this device was sent counts as that `seq` |
 | `POST /hh/:id/ack` | Body `{ "cursor": <seq> }`: this device has everything up to `seq`. The cursor never moves back and can't pass the last `seq` this device was sent by `GET` → `204` |
-| `DELETE /hh/:id/device` | The calling device leaves, and its token stops working. It never counts against the request quota. When the last device leaves, the household is deleted → `204` |
+| `DELETE /hh/:id/device` | The calling device leaves, and its token stops working. It never counts against the request quota. When the last device leaves, the household is deleted → `204`. Fetch and upload the leave batch first: after this, the device's uploads get `401` |
+| `DELETE /hh/:id` | Deletes the household and every token in it, e.g. so a lost phone's token stops working after the survivor re-paired. Never counts against the request quota → `204` |
 
-- `seq` increases and is never reused, so it is the cursor. Page with `after` = the last `seq` received while `more` is true, then ack it.
-- A batch is deleted as soon as every device except its author has acked it. A Durable Object alarm deletes anything older than 45 days, read or not. Gaps in `seq` are normal (a device never gets its own batches), so a phone can't spot an expired batch from the sequence. Instead: if its last complete fetch (`more` false) was 44 or more days ago, it may have missed batches and needs a full catch-up from its partner. Anything it missed was uploaded after that fetch, so a phone that fetched more recently has lost nothing.
+- `seq` increases and is never reused. The cursor is the last `seq` a `GET` returned, never the `seq` from a `PUT`. Page with `after` = the last `seq` received while `more` is true, then ack it.
+- A batch is deleted as soon as every device except its author has acked it, and isn't served once it's 45 days old, read or not. Gaps in `seq` are normal (a device never gets its own batches), so a phone can't spot an expired batch from the sequence. Instead, before recording a new fetch: if its previous complete fetch (`more` false) was 44 or more days ago, it may have missed batches and needs a full catch-up from its partner. Anything it missed was uploaded after that previous fetch.
 - The server can't verify epochs. It stores each batch's `X-Epoch` and reports the highest seen; the phones verify every epoch and batch signature and reject stale or unproven epochs themselves.
 - Other errors: `400 bad_size` (body not a bucket size), `400 bad_epoch` / `bad_cursor`, `413 too_large`, `429 rate_limited` (per IP), `429 request_quota` (2,000 requests per household per UTC day), `429 storage_quota` (32 MiB of unacknowledged batches per household).
 

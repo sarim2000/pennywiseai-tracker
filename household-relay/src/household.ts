@@ -19,26 +19,31 @@ export class Household extends DurableObject<Env> {
 		return this.ctx.storage.sql.exec<T>(query, ...args);
 	}
 
-	/** Called once, after the Worker checked every device's signature and spent the challenge. */
+	/** Called after the Worker checked every device's signature and spent the challenge. */
 	create(devices: Registration[]): void {
+		// A retry of the same registration (the Registry lets only the same roster through) finds it done.
+		if (this.sql("SELECT 1 FROM sqlite_master WHERE name = 'device'").toArray().length > 0) return;
 		// Tables appear only here, so a request for an id nobody registered writes nothing.
 		// `sent` is the last seq handed to the device; `cursor` (its ack) can't pass it.
 		this.sql("CREATE TABLE device (device_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, cursor INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0)");
 		this.sql("CREATE TABLE batch (seq INTEGER PRIMARY KEY AUTOINCREMENT, author TEXT NOT NULL, epoch INTEGER NOT NULL, data BLOB NOT NULL, created_at INTEGER NOT NULL)");
-		this.sql("CREATE TABLE meta (epoch INTEGER NOT NULL, day TEXT NOT NULL, requests INTEGER NOT NULL)");
+		// `bytes` is kept by triggers, so the storage quota never has to scan the queue.
+		this.sql("CREATE TABLE meta (epoch INTEGER NOT NULL, day TEXT NOT NULL, requests INTEGER NOT NULL, bytes INTEGER NOT NULL DEFAULT 0)");
+		this.sql("CREATE TRIGGER batch_in AFTER INSERT ON batch BEGIN UPDATE meta SET bytes = bytes + length(NEW.data); END");
+		this.sql("CREATE TRIGGER batch_out AFTER DELETE ON batch BEGIN UPDATE meta SET bytes = bytes - length(OLD.data); END");
 		this.sql("INSERT INTO meta (epoch, day, requests) VALUES (0, '', 0)");
 		for (const d of devices) this.sql("INSERT INTO device (device_id, token_hash) VALUES (?, ?)", d.deviceId, d.tokenHash);
 	}
 
 	async fetch(request: Request): Promise<Response> {
 		const { pathname, searchParams } = new URL(request.url);
-		const route = `${request.method} ${pathname.slice(pathname.lastIndexOf("/"))}`;
-		if (!["PUT /batch", "GET /batch", "POST /ack", "DELETE /device"].includes(route)) return json({ error: "not_found" }, 404);
+		const route = `${request.method} /${pathname.split("/")[3] ?? ""}`;
+		if (!["PUT /batch", "GET /batch", "POST /ack", "DELETE /device", "DELETE /"].includes(route)) return json({ error: "not_found" }, 404);
 
 		const deviceId = await this.authenticate(request);
 		if (!deviceId) return json({ error: "unauthorized" }, 401);
 		// Leaving never hits the quota: a partner can't use it up to keep the other's token alive.
-		if (route !== "DELETE /device" && !this.countRequest()) return json({ error: "request_quota" }, 429);
+		if (request.method !== "DELETE" && !this.countRequest()) return json({ error: "request_quota" }, 429);
 
 		switch (route) {
 			case "PUT /batch":
@@ -47,8 +52,10 @@ export class Household extends DurableObject<Env> {
 				return this.list(searchParams.get("after") ?? "0", deviceId);
 			case "POST /ack":
 				return this.ack(request, deviceId);
-			default:
+			case "DELETE /device":
 				return this.leave(deviceId);
+			default:
+				return this.end();
 		}
 	}
 
@@ -62,7 +69,7 @@ export class Household extends DurableObject<Env> {
 
 		// The server can't verify epochs, so it only records the highest; phones reject stale ones.
 		const epoch = Number(epochHeader);
-		const stored = this.sql<{ n: number }>("SELECT COALESCE(SUM(length(data)), 0) AS n FROM batch").one().n;
+		const stored = this.sql<{ n: number }>("SELECT bytes AS n FROM meta").one().n;
 		if (stored + data.byteLength > MAX_STORED_BYTES) return json({ error: "storage_quota" }, 429);
 
 		this.sql("UPDATE meta SET epoch = MAX(epoch, ?)", epoch);
@@ -73,20 +80,24 @@ export class Household extends DurableObject<Env> {
 			data,
 			Date.now(),
 		).one();
-		if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + BATCH_TTL_MS);
+		// No alarm (first upload, or Cloudflare dropped one): expire what's due and schedule the next.
+		if ((await this.ctx.storage.getAlarm()) === null) await this.alarm();
 		return json({ seq }, 201);
 	}
 
-	/** Other devices' batches after the cursor, oldest first, about 1 MiB at a time. */
+	/** Other devices' batches after the cursor, oldest first, about 1 MiB at a time. Nothing past 45 days, even if the alarm is late. */
 	private list(after: string, deviceId: string): Response {
 		if (!/^\d{1,15}$/.test(after)) return json({ error: "bad_cursor" }, 400);
+		// Never start past what this device was handed, so `sent` (the ack ceiling) can't skip an unread batch.
+		const { sent } = this.sql<{ sent: number }>("SELECT sent FROM device WHERE device_id = ?", deviceId).one();
 		const batches: { seq: number; author: string; epoch: number; data: string }[] = [];
 		let bytes = 0;
 		let more = false;
 		const rows = this.sql<{ seq: number; author: string; epoch: number; data: ArrayBuffer }>(
-			"SELECT seq, author, epoch, data FROM batch WHERE seq > ? AND author <> ? ORDER BY seq",
-			Number(after),
+			"SELECT seq, author, epoch, data FROM batch WHERE seq > ? AND author <> ? AND created_at > ? ORDER BY seq",
+			Math.min(Number(after), sent),
 			deviceId,
+			Date.now() - BATCH_TTL_MS,
 		);
 		for (const row of rows) {
 			if (batches.length > 0 && bytes + row.data.byteLength > MAX_RESPONSE_BYTES) {
@@ -105,24 +116,28 @@ export class Household extends DurableObject<Env> {
 	private async ack(request: Request, deviceId: string): Promise<Response> {
 		const cursor = ((await request.json().catch(() => null)) as { cursor?: unknown } | null)?.cursor;
 		if (typeof cursor !== "number" || !Number.isSafeInteger(cursor) || cursor < 0) return json({ error: "bad_cursor" }, 400);
-		this.sql(
-			"UPDATE device SET cursor = MAX(cursor, MIN(?, sent)) WHERE device_id = ?",
-			cursor,
-			deviceId,
-		);
-		this.prune();
+		if (!this.isMember(deviceId)) return json({ error: "unauthorized" }, 401); // Left while the body was arriving.
+		const old = this.sql<{ cursor: number; sent: number }>("SELECT cursor, sent FROM device WHERE device_id = ?", deviceId).one();
+		const next = Math.max(old.cursor, Math.min(cursor, old.sent));
+		this.sql("UPDATE device SET cursor = ? WHERE device_id = ?", next, deviceId);
+		// Only batches this ack just covered can have become deletable.
+		this.prune(old.cursor, next);
 		return new Response(null, { status: 204 });
 	}
 
 	/** Revokes the calling device. The last one out takes the whole household with it. */
 	private async leave(deviceId: string): Promise<Response> {
+		// Checked before the row goes, so a failed wipe leaves a token that can retry it.
+		if (this.sql<{ n: number }>("SELECT COUNT(*) AS n FROM device").one().n <= 1) return this.end();
 		this.sql("DELETE FROM device WHERE device_id = ?", deviceId);
-		if (this.sql<{ n: number }>("SELECT COUNT(*) AS n FROM device").one().n === 0) {
-			await this.ctx.storage.deleteAlarm();
-			await this.ctx.storage.deleteAll();
-		} else {
-			this.prune();
-		}
+		this.prune();
+		return new Response(null, { status: 204 });
+	}
+
+	/** Deletes the household for every device, e.g. so a lost phone's token stops working. */
+	private async end(): Promise<Response> {
+		await this.ctx.storage.deleteAlarm();
+		await this.ctx.storage.deleteAll();
 		return new Response(null, { status: 204 });
 	}
 
@@ -134,8 +149,12 @@ export class Household extends DurableObject<Env> {
 	}
 
 	/** A batch is gone once every device except its author has acknowledged it. */
-	private prune(): void {
-		this.sql("DELETE FROM batch WHERE NOT EXISTS (SELECT 1 FROM device WHERE device_id <> batch.author AND cursor < batch.seq)");
+	private prune(after = 0, upTo = Number.MAX_SAFE_INTEGER): void {
+		this.sql(
+			"DELETE FROM batch WHERE seq > ? AND seq <= ? AND NOT EXISTS (SELECT 1 FROM device WHERE device_id <> batch.author AND cursor < batch.seq)",
+			after,
+			upTo,
+		);
 	}
 
 	private async authenticate(request: Request): Promise<string | null> {

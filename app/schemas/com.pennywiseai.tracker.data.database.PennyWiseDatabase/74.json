@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 74,
-    "identityHash": "7c598734beab29ab055b94812d344b4a",
+    "identityHash": "ad9f31f2161caaeec11e124ac5836d0c",
     "entities": [
       {
         "tableName": "transactions",
@@ -2812,7 +2812,7 @@
       },
       {
         "tableName": "household",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `my_member_uid` TEXT NOT NULL, `epoch` INTEGER NOT NULL, `time_zone` TEXT NOT NULL, `mailbox_cursor` TEXT, `last_sent_at` INTEGER, `last_received_at` INTEGER, `created_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `name_lamport` INTEGER NOT NULL, `name_edited_by` TEXT, `my_member_uid` TEXT NOT NULL, `sharing_mode` TEXT NOT NULL, `epoch` INTEGER NOT NULL, `time_zone` TEXT NOT NULL, `mailbox_cursor` TEXT, `last_sent_at` INTEGER, `last_received_at` INTEGER, `created_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -2827,8 +2827,25 @@
             "notNull": true
           },
           {
+            "fieldPath": "nameLamport",
+            "columnName": "name_lamport",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nameEditedBy",
+            "columnName": "name_edited_by",
+            "affinity": "TEXT"
+          },
+          {
             "fieldPath": "myMemberUid",
             "columnName": "my_member_uid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sharingMode",
+            "columnName": "sharing_mode",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -2875,7 +2892,7 @@
       },
       {
         "tableName": "household_member",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`household_id` TEXT NOT NULL, `uid` TEXT NOT NULL, `display_name` TEXT NOT NULL, `role` TEXT NOT NULL, `sharing_mode` TEXT NOT NULL, `signing_key` BLOB NOT NULL, `agreement_key` BLOB NOT NULL, `joined_at` INTEGER NOT NULL, `left_at` INTEGER, PRIMARY KEY(`household_id`, `uid`), FOREIGN KEY(`household_id`) REFERENCES `household`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`household_id` TEXT NOT NULL, `uid` TEXT NOT NULL, `display_name` TEXT NOT NULL, `profile_revision` INTEGER NOT NULL, `role` TEXT NOT NULL, `signing_key` BLOB NOT NULL, `agreement_key` BLOB NOT NULL, `joined_at` INTEGER NOT NULL, `left_at` INTEGER, PRIMARY KEY(`household_id`, `uid`), FOREIGN KEY(`household_id`) REFERENCES `household`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "householdId",
@@ -2896,14 +2913,14 @@
             "notNull": true
           },
           {
-            "fieldPath": "role",
-            "columnName": "role",
-            "affinity": "TEXT",
+            "fieldPath": "profileRevision",
+            "columnName": "profile_revision",
+            "affinity": "INTEGER",
             "notNull": true
           },
           {
-            "fieldPath": "sharingMode",
-            "columnName": "sharing_mode",
+            "fieldPath": "role",
+            "columnName": "role",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -3044,7 +3061,7 @@
       },
       {
         "tableName": "household_entry",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uid` TEXT NOT NULL, `household_id` TEXT NOT NULL, `author_member_uid` TEXT NOT NULL, `revision` INTEGER NOT NULL, `tombstone` INTEGER NOT NULL, `amount` TEXT NOT NULL, `currency` TEXT NOT NULL, `merchant` TEXT NOT NULL, `household_category_uid` TEXT, `occurred_at` INTEGER NOT NULL, `paid_by_member_uid` TEXT, `split_rule` TEXT, `joint_fingerprint` TEXT, `origin_transaction_id` INTEGER, PRIMARY KEY(`uid`), FOREIGN KEY(`household_id`) REFERENCES `household`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`origin_transaction_id`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uid` TEXT NOT NULL, `household_id` TEXT NOT NULL, `author_member_uid` TEXT NOT NULL, `revision` INTEGER NOT NULL, `tombstone` INTEGER NOT NULL, `amount` TEXT NOT NULL, `currency` TEXT NOT NULL, `merchant` TEXT NOT NULL, `household_category_uid` TEXT, `occurred_at` INTEGER NOT NULL, `paid_by_member_uid` TEXT, `split_rule` TEXT, `joint_fingerprint` TEXT, `signature` BLOB, `origin_transaction_id` INTEGER, PRIMARY KEY(`uid`), FOREIGN KEY(`household_id`) REFERENCES `household`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`origin_transaction_id`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
         "fields": [
           {
             "fieldPath": "uid",
@@ -3119,6 +3136,11 @@
             "fieldPath": "jointFingerprint",
             "columnName": "joint_fingerprint",
             "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "signature",
+            "columnName": "signature",
+            "affinity": "BLOB"
           },
           {
             "fieldPath": "originTransactionId",
@@ -3372,13 +3394,13 @@
         "indices": [
           {
             "name": "index_household_inbox_household_id_server_seq",
-            "unique": false,
+            "unique": true,
             "columnNames": [
               "household_id",
               "server_seq"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_household_inbox_household_id_server_seq` ON `${TABLE_NAME}` (`household_id`, `server_seq`)"
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_household_inbox_household_id_server_seq` ON `${TABLE_NAME}` (`household_id`, `server_seq`)"
           }
         ],
         "foreignKeys": [
@@ -3398,7 +3420,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7c598734beab29ab055b94812d344b4a')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ad9f31f2161caaeec11e124ac5836d0c')"
     ]
   }
 }

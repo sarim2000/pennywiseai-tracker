@@ -13,8 +13,9 @@ import java.math.BigDecimal
  * None of these are @Serializable and none may enter the JSON backup: a backup is
  * plaintext people keep in Drive, and a restore must never quietly rejoin a
  * household (`HouseholdBackupExclusionTest`). Times are UTC epoch millis because
- * they travel between phones in different zones. Deleting the household row
- * cascades to everything else, which is how leaving wipes local state.
+ * they travel between phones in different zones. Leaving keeps these rows (my
+ * member row gets left_at); deleting the household row, which cascades to
+ * everything else, is only the explicit "delete household" action.
  */
 
 /** The household this phone belongs to (one at most in V1). */
@@ -23,7 +24,12 @@ data class HouseholdEntity(
     /** Random id chosen at pairing; also the mailbox id. */
     @PrimaryKey val id: String,
     val name: String,
+    /** Winning version of [name]: highest (lamport, editor uid) wins. */
+    @ColumnInfo(name = "name_lamport") val nameLamport: Long = 0,
+    @ColumnInfo(name = "name_edited_by") val nameEditedBy: String? = null,
     @ColumnInfo(name = "my_member_uid") val myMemberUid: String,
+    /** My own sharing mode. Never published: each person's mode is theirs. */
+    @ColumnInfo(name = "sharing_mode") val sharingMode: HouseholdSharingMode = HouseholdSharingMode.SELECTED,
     /** Current epoch number; the epoch key itself is unwrapped from the membership log on demand. */
     val epoch: Long,
     /** IANA zone id fixed at creation; household months follow it. */
@@ -45,9 +51,9 @@ data class HouseholdMemberEntity(
     /** Stable across a replacement phone; only the pinned keys change. */
     val uid: String,
     @ColumnInfo(name = "display_name") val displayName: String,
+    /** Revision of the member's last applied member_profile record; an older one is ignored. */
+    @ColumnInfo(name = "profile_revision") val profileRevision: Long = 0,
     val role: HouseholdRole = HouseholdRole.ADULT,
-    /** Meaningful on my own row only. Never published: each person's mode is theirs. */
-    @ColumnInfo(name = "sharing_mode") val sharingMode: HouseholdSharingMode = HouseholdSharingMode.SELECTED,
     /** Pinned P-256 public keys, uncompressed SEC1 (65 bytes). Changed only by a membership log entry. */
     @ColumnInfo(name = "signing_key") val signingKey: ByteArray,
     @ColumnInfo(name = "agreement_key") val agreementKey: ByteArray,
@@ -62,7 +68,7 @@ data class HouseholdMemberEntity(
     indices = [Index(value = ["household_id", "seq"], unique = true)]
 )
 data class HouseholdMembershipLogEntity(
-    /** Hex SHA-256 of [body]. */
+    /** Lowercase hex SHA-256 of [body]. */
     @PrimaryKey val hash: String,
     @ColumnInfo(name = "household_id") val householdId: String,
     val seq: Long,
@@ -104,9 +110,11 @@ data class HouseholdEntryEntity(
     @ColumnInfo(name = "occurred_at") val occurredAt: Long,
     @ColumnInfo(name = "paid_by_member_uid") val paidByMemberUid: String? = null,
     @ColumnInfo(name = "split_rule") val splitRule: String? = null,
-    /** HMAC under the household key for suggested-duplicate checks on joint accounts. */
+    /** Suggested-duplicate check for joint accounts; key and input are defined with the joint-account rules. */
     @ColumnInfo(name = "joint_fingerprint") val jointFingerprint: String? = null,
-    /** Local-only: my transaction this entry came from. Never published. */
+    /** Author's signature over the entry's canonical bytes, kept so a full catch-up can relay it. */
+    val signature: ByteArray? = null,
+    /** Local-only: my transaction this entry came from. Never published, never overwritten by an apply. */
     @ColumnInfo(name = "origin_transaction_id") val originTransactionId: Long? = null
 )
 
@@ -128,7 +136,8 @@ data class HouseholdCategoryEntity(
 /**
  * A record waiting to be published. The batch is built from the record's current
  * state at upload time, so one row per record is enough; [batchId] is set when a
- * batch is sealed so a retry resends the same batch id.
+ * batch is sealed so a retry resends the same batch id. A later edit replaces the
+ * row with [batchId] cleared, so a stale ack never deletes it.
  */
 @Entity(
     tableName = "household_outbox",
@@ -151,7 +160,7 @@ data class HouseholdOutboxEntity(
 @Entity(
     tableName = "household_inbox",
     foreignKeys = [ForeignKey(entity = HouseholdEntity::class, parentColumns = ["id"], childColumns = ["household_id"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index(value = ["household_id", "server_seq"])]
+    indices = [Index(value = ["household_id", "server_seq"], unique = true)]
 )
 data class HouseholdInboxEntity(
     @PrimaryKey @ColumnInfo(name = "batch_id") val batchId: String,

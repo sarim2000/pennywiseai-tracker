@@ -133,8 +133,15 @@ struct TransactionListView: View {
     @State private var converter: CurrencyConverter?
     @Environment(\.isAmoledActive) private var isAmoled
 
-    init(facade: PennyWiseSharedFacade) {
+    /// [day]: open on that one device-calendar day (the spending calendar's tap-through)
+    /// instead of all time.
+    init(facade: PennyWiseSharedFacade, day: Date? = nil) {
         self.facade = facade
+        if let day {
+            _selectedDatePeriod = State(initialValue: .custom)
+            _customDateFrom = State(initialValue: day)
+            _customDateTo = State(initialValue: day)
+        }
     }
 
     private var hasActiveFilters: Bool {
@@ -470,6 +477,9 @@ struct TransactionListView: View {
     private var customDateLabel: String {
         let formatter = DateFormatter()
         formatter.dateFormat = "dd MMM"
+        if Calendar.current.isDate(customDateFrom, inSameDayAs: customDateTo) {
+            return formatter.string(from: customDateFrom)
+        }
         return "\(formatter.string(from: customDateFrom)) - \(formatter.string(from: customDateTo))"
     }
 

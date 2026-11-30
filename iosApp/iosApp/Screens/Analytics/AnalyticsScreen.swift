@@ -62,6 +62,16 @@ struct AnalyticsScreen: View {
             .padding(.bottom, AppSpacing.xl)
         }
         .navigationTitle("Analytics")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    SpendingCalendarScreen()
+                } label: {
+                    Image(systemName: "calendar")
+                }
+                .accessibilityLabel("Spending Calendar")
+            }
+        }
         .onAppear {
             viewModel.loadAnalytics()
         }

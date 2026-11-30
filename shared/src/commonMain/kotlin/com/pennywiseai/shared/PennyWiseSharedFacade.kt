@@ -1,6 +1,10 @@
 package com.pennywiseai.shared
 
 import com.pennywiseai.shared.data.SharedDataGraph
+import com.pennywiseai.shared.data.backup.SharedBackupRestoreResult
+import com.pennywiseai.shared.data.backup.SharedBackupSnapshot
+import com.pennywiseai.shared.data.backup.toSnapshot
+import com.pennywiseai.shared.data.backup.toTables
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
@@ -689,6 +693,36 @@ class PennyWiseSharedFacade {
             }
         } catch (_: Throwable) {
             false
+        }
+    }
+
+    // ── Backup methods ───────────────────────────────────────
+
+    /** The four backed-up collections, read in one transaction. Null if the read failed. */
+    fun exportBackupSnapshot(): SharedBackupSnapshot? {
+        return try {
+            runBlocking { graph.database.backupDao().read().toSnapshot() }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * Replaces categories, accounts, budgets and transactions with [snapshot] in one transaction.
+     * Rows are written as they are, not replayed through manual add. On any failure nothing changes.
+     */
+    fun restoreBackup(snapshot: SharedBackupSnapshot): SharedBackupRestoreResult {
+        return try {
+            runBlocking { graph.database.backupDao().replace(snapshot.toTables(currentTimeMillis())) }
+            SharedBackupRestoreResult(
+                transactions = snapshot.transactions.size,
+                categories = snapshot.categories.size,
+                budgets = snapshot.budgets.size,
+                accounts = snapshot.accounts.size,
+                error = null
+            )
+        } catch (t: Throwable) {
+            SharedBackupRestoreResult(0, 0, 0, 0, error = t.message ?: "Unknown error")
         }
     }
 

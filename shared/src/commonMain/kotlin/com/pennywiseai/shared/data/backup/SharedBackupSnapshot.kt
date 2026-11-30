@@ -1,0 +1,194 @@
+package com.pennywiseai.shared.data.backup
+
+import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
+import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
+import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
+import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
+import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
+import com.pennywiseai.shared.data.model.SharedTransactionType
+
+/**
+ * The four collections an iOS backup holds, in today's minor units. Restore writes them as they
+ * are (no manual-add path, so no balance or rule side effects) and replaces what the database
+ * holds for these four, all in one Room transaction. Subscriptions, rules and cards are not part
+ * of a backup and are left alone.
+ */
+data class SharedBackupSnapshot(
+    val categories: List<SharedBackupCategory>,
+    val accounts: List<SharedBackupAccount>,
+    val budgets: List<SharedBackupBudget>,
+    val transactions: List<SharedBackupTransaction>
+)
+
+data class SharedBackupCategory(
+    val name: String,
+    val colorHex: String,
+    val isIncome: Boolean,
+    val isSystem: Boolean,
+    val displayOrder: Int
+)
+
+/** The account's latest balance, restored as one balance snapshot taken at [updatedAtEpochMillis]. */
+data class SharedBackupAccount(
+    val bankName: String,
+    val accountLast4: String,
+    val balanceMinor: Long,
+    val currency: String,
+    val accountType: String?,
+    val isCreditCard: Boolean,
+    val updatedAtEpochMillis: Long
+)
+
+/** [startEpochMillis] inclusive, [endEpochMillis] exclusive, as the budget editor writes them. */
+data class SharedBackupBudget(
+    val name: String,
+    val limitMinor: Long,
+    val periodType: String,
+    val groupType: String,
+    val currency: String,
+    val isActive: Boolean,
+    val startEpochMillis: Long,
+    val endEpochMillis: Long,
+    val categoryLimits: List<SharedBackupBudgetCategory>
+)
+
+data class SharedBackupBudgetCategory(
+    val categoryName: String,
+    val limitMinor: Long
+)
+
+/** [transactionHash] and [reference] keep a restored SMS row from being imported again. */
+data class SharedBackupTransaction(
+    val merchantName: String,
+    val category: String,
+    val amountMinor: Long,
+    val currency: String,
+    val transactionType: String,
+    val occurredAtEpochMillis: Long,
+    val note: String?,
+    val bankName: String?,
+    val accountLast4: String?,
+    val transactionHash: String?,
+    val reference: String?
+)
+
+/** What a restore wrote, or why it wrote nothing. */
+data class SharedBackupRestoreResult(
+    val transactions: Int,
+    val categories: Int,
+    val budgets: Int,
+    val accounts: Int,
+    val error: String?
+)
+
+/** Rows for one restore. Budget ids are assigned on insert, so each budget carries its own limits. */
+internal data class SharedBackupTables(
+    val categories: List<SharedCategoryEntity>,
+    val accounts: List<SharedAccountBalanceEntity>,
+    val budgets: List<Pair<SharedBudgetEntity, List<SharedBudgetCategoryEntity>>>,
+    val transactions: List<SharedTransactionEntity>
+)
+
+internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTables = SharedBackupTables(
+    categories = categories.map {
+        SharedCategoryEntity(
+            name = it.name,
+            colorHex = it.colorHex,
+            isSystem = it.isSystem,
+            isIncome = it.isIncome,
+            displayOrder = it.displayOrder,
+            createdAtEpochMillis = nowEpochMillis,
+            updatedAtEpochMillis = nowEpochMillis
+        )
+    },
+    accounts = accounts.map {
+        SharedAccountBalanceEntity(
+            bankName = it.bankName,
+            accountLast4 = it.accountLast4,
+            timestampEpochMillis = it.updatedAtEpochMillis,
+            balanceMinor = it.balanceMinor,
+            isCreditCard = it.isCreditCard,
+            accountType = it.accountType,
+            currency = it.currency,
+            createdAtEpochMillis = nowEpochMillis
+        )
+    },
+    budgets = budgets.mapIndexed { index, budget ->
+        SharedBudgetEntity(
+            name = budget.name,
+            limitMinor = budget.limitMinor,
+            periodType = budget.periodType,
+            startEpochMillis = budget.startEpochMillis,
+            endEpochMillis = budget.endEpochMillis,
+            isActive = budget.isActive,
+            groupType = budget.groupType,
+            currency = budget.currency,
+            createdAtEpochMillis = nowEpochMillis,
+            // The list sorts newest first; one millisecond apart keeps the backup's order.
+            updatedAtEpochMillis = nowEpochMillis - index
+        ) to budget.categoryLimits.map {
+            // budgetId is filled in once the budget row exists.
+            SharedBudgetCategoryEntity(budgetId = 0, categoryName = it.categoryName, budgetAmountMinor = it.limitMinor)
+        }
+    },
+    transactions = transactions.map {
+        SharedTransactionEntity(
+            amountMinor = it.amountMinor,
+            merchantName = it.merchantName,
+            category = it.category,
+            transactionType = SharedTransactionType.fromStorage(it.transactionType.uppercase()).name,
+            occurredAtEpochMillis = it.occurredAtEpochMillis,
+            note = it.note,
+            currency = it.currency,
+            transactionHash = it.transactionHash,
+            reference = it.reference,
+            bankName = it.bankName,
+            accountLast4 = it.accountLast4
+        )
+    }
+)
+
+internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBackupSnapshot(
+    categories = categories.map {
+        SharedBackupCategory(it.name, it.colorHex, it.isIncome, it.isSystem, it.displayOrder)
+    },
+    accounts = accounts.map {
+        SharedBackupAccount(
+            bankName = it.bankName,
+            accountLast4 = it.accountLast4,
+            balanceMinor = it.balanceMinor,
+            currency = it.currency,
+            accountType = it.accountType,
+            isCreditCard = it.isCreditCard,
+            updatedAtEpochMillis = it.timestampEpochMillis
+        )
+    },
+    budgets = budgets.map { (budget, limits) ->
+        SharedBackupBudget(
+            name = budget.name,
+            limitMinor = budget.limitMinor,
+            periodType = budget.periodType,
+            groupType = budget.groupType,
+            currency = budget.currency,
+            isActive = budget.isActive,
+            startEpochMillis = budget.startEpochMillis,
+            endEpochMillis = budget.endEpochMillis,
+            categoryLimits = limits.map { SharedBackupBudgetCategory(it.categoryName, it.budgetAmountMinor) }
+        )
+    },
+    transactions = transactions.map {
+        SharedBackupTransaction(
+            merchantName = it.merchantName,
+            category = it.category,
+            amountMinor = it.amountMinor,
+            currency = it.currency,
+            transactionType = it.transactionType,
+            occurredAtEpochMillis = it.occurredAtEpochMillis,
+            note = it.note,
+            bankName = it.bankName,
+            accountLast4 = it.accountLast4,
+            transactionHash = it.transactionHash,
+            reference = it.reference
+        )
+    }
+)

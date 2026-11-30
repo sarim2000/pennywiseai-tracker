@@ -57,7 +57,10 @@ data class SharedBackupBudgetCategory(
     val limitMinor: Long
 )
 
-/** [transactionHash] and [reference] keep a restored SMS row from being imported again. */
+/**
+ * [transactionHash] and [reference] keep a restored SMS row from being imported again.
+ * [balanceAfterMinor] is the account balance the SMS reported, in this row's [currency].
+ */
 data class SharedBackupTransaction(
     val merchantName: String,
     val category: String,
@@ -69,7 +72,8 @@ data class SharedBackupTransaction(
     val bankName: String?,
     val accountLast4: String?,
     val transactionHash: String?,
-    val reference: String?
+    val reference: String?,
+    val balanceAfterMinor: Long?
 )
 
 /** What a restore wrote, or why it wrote nothing. */
@@ -143,7 +147,8 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             transactionHash = it.transactionHash,
             reference = it.reference,
             bankName = it.bankName,
-            accountLast4 = it.accountLast4
+            accountLast4 = it.accountLast4,
+            balanceAfterMinor = it.balanceAfterMinor
         )
     }
 )
@@ -188,7 +193,8 @@ internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBacku
             bankName = it.bankName,
             accountLast4 = it.accountLast4,
             transactionHash = it.transactionHash,
-            reference = it.reference
+            reference = it.reference,
+            balanceAfterMinor = it.balanceAfterMinor
         )
     }
 )

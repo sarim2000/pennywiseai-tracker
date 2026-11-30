@@ -180,6 +180,21 @@ final class BackupReaderTests: XCTestCase {
         XCTAssertNil(budget.endEpochMillis)
     }
 
+    func testATransactionKeepsItsSmsIdentityAndBalanceThroughAFile() throws {
+        let tx = SharedBackupTransaction(
+            merchantName: "Test Merchant", category: "Food", amountMinor: 10_005, currency: "JOD",
+            transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
+            bankName: "Test Bank", accountLast4: "0001", transactionHash: "test-hash", reference: "test-ref",
+            balanceAfterMinor: KotlinLong(value: 115_000)
+        )
+        let snapshot = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [tx])
+        let data = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: midJune))
+        let restored = try XCTUnwrap(BackupReader.read(data).get().snapshot().get().transactions.first)
+        XCTAssertEqual(restored.transactionHash, "test-hash")
+        XCTAssertEqual(restored.reference, "test-ref")
+        XCTAssertEqual(restored.balanceAfterMinor?.int64Value, 115_000)
+    }
+
     func testAReadableBackupWaitsForConfirmationBeforeWriting() throws {
         let facade = PennyWiseSharedFacade.companion.shared
         let before = facade.getAllTransactions().count
@@ -209,7 +224,7 @@ final class BackupReaderTests: XCTestCase {
             SharedBackupTransaction(
                 merchantName: "Test Merchant", category: "Food", amountMinor: 1000, currency: "JOD",
                 transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
-                bankName: nil, accountLast4: nil, transactionHash: hash, reference: nil
+                bankName: nil, accountLast4: nil, transactionHash: hash, reference: nil, balanceAfterMinor: nil
             )
         }
         // Every row is valid on its own; the last repeats a hash, so its insert fails after the rest went in.

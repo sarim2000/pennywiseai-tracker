@@ -61,7 +61,8 @@ class SharedBackupRestoreTest {
         bankName = "Test Bank",
         accountLast4 = "0001",
         transactionHash = hash,
-        reference = null
+        reference = null,
+        balanceAfterMinor = 115_000
     )
 
     @Test

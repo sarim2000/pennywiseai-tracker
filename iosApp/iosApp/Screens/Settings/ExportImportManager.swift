@@ -294,12 +294,17 @@ struct BackupPayload: Codable {
         var restoredTransactions: [SharedBackupTransaction] = []
         for tx in transactions {
             guard let amount = minor(tx.amountMinor, tx.currency) else { return .failure(.amountTooLarge) }
+            var balanceAfter: KotlinLong?
+            if let raw = tx.balanceAfterMinor {
+                guard let converted = minor(raw, tx.currency) else { return .failure(.amountTooLarge) }
+                balanceAfter = KotlinLong(value: converted)
+            }
             restoredTransactions.append(SharedBackupTransaction(
                 merchantName: tx.merchantName, category: tx.category, amountMinor: amount,
                 currency: tx.currency, transactionType: tx.transactionType,
                 occurredAtEpochMillis: tx.occurredAtEpochMillis, note: tx.note,
                 bankName: tx.bankName, accountLast4: tx.accountLast4,
-                transactionHash: tx.transactionHash, reference: tx.reference
+                transactionHash: tx.transactionHash, reference: tx.reference, balanceAfterMinor: balanceAfter
             ))
         }
 
@@ -330,6 +335,8 @@ struct TransactionBackup: Codable {
     /// SMS identity, so a restored SMS row isn't imported again. Absent before this was written.
     let transactionHash: String?
     let reference: String?
+    /// The account balance the SMS reported, in this row's currency. Absent before this was written.
+    let balanceAfterMinor: Int64?
 
     init(_ item: SharedBackupTransaction) {
         merchantName = item.merchantName
@@ -343,6 +350,7 @@ struct TransactionBackup: Codable {
         accountLast4 = item.accountLast4
         transactionHash = item.transactionHash
         reference = item.reference
+        balanceAfterMinor = item.balanceAfterMinor?.int64Value
     }
 }
 

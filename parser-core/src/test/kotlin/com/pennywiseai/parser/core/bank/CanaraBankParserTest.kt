@@ -132,6 +132,20 @@ class CanaraBankParserTest {
                     merchant = "M. K. STORES",
                     balance = BigDecimal("3669.50")
                 )
+            ),
+            ParserTestCase(
+                name = "Compact IMPS credit ('Cr INR ... from X; IMPS:')",
+                message = "A/c XX123 Cr INR 1,00,000.00 on 30/11/26 from TEST PAYER; IMPS: 123456789012; Bal INR 1,05,000.00-CanaraBank",
+                sender = "JD-CANBNK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("100000.00"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "TEST PAYER",
+                    reference = "123456789012",
+                    accountLast4 = "123",
+                    balance = BigDecimal("105000.00")
+                )
             )
         )
 

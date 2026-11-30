@@ -13,6 +13,12 @@ class CanaraBankParser : BaseIndianBankParser() {
             """\bDr\.?\s*(?:INR|Rs\.?|₹)\s*([\d,]+(?:\.\d{2})?)\b""",
             RegexOption.IGNORE_CASE
         )
+
+        // Compact credit form: "A/c XX1234 Cr INR 1,00,000.00 on 30/11/26 from ACME CORP; IMPS: 123456789012; Bal INR ..."
+        val COMPACT_CREDIT_PATTERN = Regex(
+            """\bCr\.?\s*(?:INR|Rs\.?|₹)\s*([\d,]+(?:\.\d{2})?)\b""",
+            RegexOption.IGNORE_CASE
+        )
     }
 
     override fun getBankName() = "Canara Bank"
@@ -20,11 +26,14 @@ class CanaraBankParser : BaseIndianBankParser() {
     override fun canHandle(sender: String): Boolean {
         val normalizedSender = sender.uppercase()
         return normalizedSender.contains("CANBNK") ||
-                normalizedSender.contains("CANARA")
+            normalizedSender.contains("CANARA")
     }
 
     override fun extractAmount(message: String): BigDecimal? {
         COMPACT_DEBIT_PATTERN.find(message)?.let { match ->
+            return match.groupValues[1].replace(",", "").toBigDecimalOrNull()
+        }
+        COMPACT_CREDIT_PATTERN.find(message)?.let { match ->
             return match.groupValues[1].replace(",", "").toBigDecimalOrNull()
         }
 
@@ -78,7 +87,7 @@ class CanaraBankParser : BaseIndianBankParser() {
         // and "credited with INR 1,000.00 on … from TEST PAYEE; UPI:…". The name runs to the ";"
         // (it may contain dots: "M. K. STORES"); a VPA payee shows its handle.
         val upiCounterpartyPattern = Regex(
-            """\b(?:to|from)\s+([^;]+?)\s*;\s*UPI""",
+            """\b(?:to|from)\s+([^;]+?)\s*;\s*(?:UPI|IMPS|NEFT|RTGS)""",
             RegexOption.IGNORE_CASE
         )
         upiCounterpartyPattern.find(message)?.let { match ->
@@ -152,6 +161,11 @@ class CanaraBankParser : BaseIndianBankParser() {
             return match.groupValues[1]
         }
 
+        // Pattern: "; IMPS: 123456789012;" on compact credits
+        Regex("""\b(?:IMPS|NEFT|RTGS)\s*:\s*(\w+)""", RegexOption.IGNORE_CASE).find(message)?.let { match ->
+            return match.groupValues[1]
+        }
+
         return super.extractReference(message)
     }
 
@@ -175,7 +189,7 @@ class CanaraBankParser : BaseIndianBankParser() {
         // The compact debit form ("Dr. INR 500") carries no standard keyword, so
         // the base class drops it. Accept it here — but not when it appears
         // inside an OTP / promotional body that merely quotes a "Dr. INR" figure.
-        if (COMPACT_DEBIT_PATTERN.containsMatchIn(message)) {
+        if (COMPACT_DEBIT_PATTERN.containsMatchIn(message) || COMPACT_CREDIT_PATTERN.containsMatchIn(message)) {
             val looksNonTransactional = lowerMessage.contains("otp") ||
                 lowerMessage.contains("one time password") ||
                 lowerMessage.contains("verification code") ||
@@ -201,6 +215,10 @@ class CanaraBankParser : BaseIndianBankParser() {
 
         if (COMPACT_DEBIT_PATTERN.containsMatchIn(message)) {
             return TransactionType.EXPENSE
+        }
+
+        if (COMPACT_CREDIT_PATTERN.containsMatchIn(message)) {
+            return TransactionType.INCOME
         }
 
         // Fall back to base class

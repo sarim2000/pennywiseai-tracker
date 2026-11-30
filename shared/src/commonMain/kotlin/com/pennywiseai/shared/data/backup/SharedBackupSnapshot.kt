@@ -175,8 +175,9 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             excludedFromAnalytics = it.excludedFromAnalytics
         )
     },
+    // Trimmed as replaceSplits stores them, so a part still matches its budget line by name.
     transactionSplits = transactions.map { tx ->
-        tx.splits.map { SharedTransactionSplitEntity(transactionId = 0, category = it.category, amountMinor = it.amountMinor, createdAtEpochMillis = nowEpochMillis) }
+        tx.splits.map { SharedTransactionSplitEntity(transactionId = 0, category = it.category.trim(), amountMinor = it.amountMinor, createdAtEpochMillis = nowEpochMillis) }
     }
 )
 

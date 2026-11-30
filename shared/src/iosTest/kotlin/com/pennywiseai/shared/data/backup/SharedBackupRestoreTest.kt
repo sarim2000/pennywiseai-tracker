@@ -229,6 +229,14 @@ class SharedBackupRestoreTest {
     }
 
     @Test
+    fun aRestoredPartsCategoryIsTrimmedLikeASavedOne() = runTest {
+        val padded = listOf(SharedTransactionSplit(" Food ", 3_001), SharedTransactionSplit("Household", 7_004))
+        dao.replace(snapshot(listOf(tx("Test Market", "hash-3").copy(splits = padded))).toTables(nowEpochMillis = july1))
+
+        assertEquals(parts, dao.read().toSnapshot().transactions.single().splits)
+    }
+
+    @Test
     fun aSplitThatDoesntAddUpRefusesTheWholeRestore() = runTest {
         dao.replace(snapshot().toTables(nowEpochMillis = july1))
         val before = dao.read().toSnapshot()

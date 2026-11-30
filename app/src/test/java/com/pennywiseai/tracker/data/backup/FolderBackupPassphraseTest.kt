@@ -13,11 +13,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -191,6 +193,22 @@ class FolderBackupPassphraseTest {
         assertEquals(FolderBackupPassphrase.Status.ON, store.status.first())
         store.clear()
         assertEquals(FolderBackupPassphrase.Status.OFF, store.status.first())
+    }
+
+    @Test
+    fun `a status already showing locked clears once a backup unlocks the passphrase`() = runBlocking {
+        val store = FolderBackupPassphrase(disk)
+        store.save("synthetic phrase".toCharArray())
+        every { DeviceSecretBox.open(any(), any()) } throws GeneralSecurityException("keystore busy")
+        val shown = MutableStateFlow<FolderBackupPassphrase.Status?>(null)
+        val settings = launch(Dispatchers.IO) { store.status.collect { shown.value = it } }
+        withTimeout(5_000) { shown.first { it == FolderBackupPassphrase.Status.LOCKED } }
+
+        every { DeviceSecretBox.open(any(), any()) } returns "synthetic phrase"
+        store.load()
+
+        withTimeout(5_000) { shown.first { it == FolderBackupPassphrase.Status.ON } }
+        settings.cancel()
     }
 
     @Test

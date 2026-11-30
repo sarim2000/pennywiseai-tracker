@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import java.io.IOException
 import java.security.GeneralSecurityException
@@ -66,25 +65,26 @@ class FolderBackupPassphrase internal constructor(
     // A backup that couldn't unlock it since: a later one that can, or a new passphrase, clears it.
     private val unlockFailed = MutableStateFlow(false)
 
+    // Bumped by each unlock that works, so a status that read "locked" checks again.
+    private val unlocked = MutableStateFlow(0L)
+
     /**
-     * Opening the saved passphrase is tried each time this is read, so a key lost while the
-     * app wasn't running (an earlier failure isn't kept on disk) shows as locked too.
+     * Opening the saved passphrase is tried each time this is read, and again after a backup
+     * unlocks it, so a key lost while the app wasn't running (an earlier failure isn't kept on
+     * disk) shows as locked too, and a failure that has passed stops showing.
      */
-    val status: Flow<Status> = combine(
-        store.data.map { prefs ->
-            when {
-                !isRequired(prefs) -> Status.OFF
-                !opens(prefs) -> Status.LOCKED
-                else -> Status.ON
-            }
-        }.flowOn(Dispatchers.IO).retryWhen { _, _ ->
-            // An unreadable setting shows as locked meanwhile; a read that works again shows it.
-            emit(Status.LOCKED)
-            delay(statusRetryDelayMs)
-            true
-        },
-        unlockFailed
-    ) { stored, failed -> if (stored == Status.ON && failed) Status.LOCKED else stored }
+    val status: Flow<Status> = combine(store.data, unlockFailed, unlocked) { prefs, failed, _ ->
+        when {
+            !isRequired(prefs) -> Status.OFF
+            failed || !opens(prefs) -> Status.LOCKED
+            else -> Status.ON
+        }
+    }.flowOn(Dispatchers.IO).retryWhen { _, _ ->
+        // An unreadable setting shows as locked meanwhile; a read that works again shows it.
+        emit(Status.LOCKED)
+        delay(statusRetryDelayMs)
+        true
+    }
 
     /**
      * Encrypts folder backups from now on with [passphrase]; the caller clears the array.
@@ -146,6 +146,7 @@ class FolderBackupPassphrase internal constructor(
             throw LockedException(e)
         }
         unlockFailed.value = false
+        unlocked.value++
         return passphrase
     }
 

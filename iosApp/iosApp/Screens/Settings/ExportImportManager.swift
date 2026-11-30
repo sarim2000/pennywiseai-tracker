@@ -10,6 +10,27 @@ final class ExportImportManager: ObservableObject {
     @Published var statusMessage: String?
     /// Why the picked file was not imported. Shown as an alert; nothing was written.
     @Published var importRefusal: String?
+    /// A readable backup waiting for the user to confirm it replaces what's on this iPhone.
+    @Published var pendingRestore: PendingRestore?
+
+    struct PendingRestore {
+        let snapshot: SharedBackupSnapshot
+
+        /// "12 transactions, 3 categories, 1 budget and 2 accounts"
+        var summary: String {
+            let parts = [
+                Self.count(snapshot.transactions.count, "transaction"),
+                Self.count(snapshot.categories.count, "category", plural: "categories"),
+                Self.count(snapshot.budgets.count, "budget"),
+                Self.count(snapshot.accounts.count, "account"),
+            ]
+            return ListFormatter.localizedString(byJoining: parts)
+        }
+
+        static func count(_ n: Int, _ singular: String, plural: String? = nil) -> String {
+            "\(n) \(n == 1 ? singular : (plural ?? singular + "s"))"
+        }
+    }
 
     // MARK: - Export
 
@@ -17,19 +38,12 @@ final class ExportImportManager: ObservableObject {
         isExporting = true
         statusMessage = nil
 
-        let transactions = facade.getAllTransactions()
-        let categories = facade.getAllCategories()
-        let budgets = facade.getAllBudgets()
-        let accounts = facade.getAllAccounts()
-
-        let backup = BackupPayload(
-            version: BackupPayload.currentVersion,
-            exportDate: ISO8601DateFormatter().string(from: Date()),
-            transactions: transactions.map { TransactionBackup(from: $0) },
-            categories: categories.map { CategoryBackup(from: $0) },
-            budgets: budgets.map { BudgetBackup(from: $0) },
-            accounts: accounts.map { AccountBackup(from: $0) }
-        )
+        guard let snapshot = facade.exportBackupSnapshot() else {
+            isExporting = false
+            statusMessage = "Export failed: couldn't read your data"
+            return
+        }
+        let backup = BackupPayload(exporting: snapshot, exportDate: Date())
 
         do {
             let encoder = JSONEncoder()
@@ -50,105 +64,51 @@ final class ExportImportManager: ObservableObject {
 
     // MARK: - Import
 
+    /// Reads and checks the picked file. Nothing is written until the user confirms `pendingRestore`.
     func importBackup(from url: URL) {
         isImporting = true
         statusMessage = nil
         importRefusal = nil
+        pendingRestore = nil
+        defer { isImporting = false }
 
         let accessing = url.startAccessingSecurityScopedResource()
         defer {
             if accessing { url.stopAccessingSecurityScopedResource() }
         }
 
+        let data: Data
         do {
-            let data = try Data(contentsOf: url)
-            // Decide what the file is before writing anything: a refusal leaves the data untouched.
-            let backup: BackupPayload
-            switch BackupReader.read(data) {
-            case .success(let payload):
-                backup = payload
-            case .failure(let refusal):
-                isImporting = false
-                importRefusal = refusal.message
-                return
-            }
-            let minor = { (amount: Int64, currency: String) in
-                BackupPayload.minorUnits(amount, currency: currency, version: backup.version)
-            }
-
-            var skipped = 0
-            var txImported = 0
-            var catImported = 0
-            var budImported = 0
-            var accImported = 0
-
-            for cat in backup.categories {
-                let ok = facade.createCategory(
-                    name: cat.name,
-                    colorHex: cat.colorHex,
-                    isIncome: cat.isIncome
-                )
-                if ok { catImported += 1 }
-            }
-
-            for acc in backup.accounts {
-                guard let balanceMinor = minor(acc.balanceMinor, acc.currency) else { skipped += 1; continue }
-                let ok = facade.createAccount(
-                    bankName: acc.bankName,
-                    accountLast4: acc.accountLast4,
-                    accountType: acc.accountType ?? "SAVINGS",
-                    balanceMinor: balanceMinor,
-                    currency: acc.currency
-                )
-                if ok { accImported += 1 }
-            }
-
-            for bud in backup.budgets {
-                let catMinors = bud.categoryBreakdowns.map { minor($0.limitMinor, bud.currency) }
-                guard let limitMinor = minor(bud.limitMinor, bud.currency), !catMinors.contains(nil) else {
-                    skipped += 1
-                    continue
-                }
-                let catLimits = zip(bud.categoryBreakdowns, catMinors).map { cb, limit in
-                    SharedBudgetCategoryBreakdown(categoryName: cb.categoryName, limitMinor: limit!, spentMinor: 0)
-                }
-                let id = facade.createBudget(
-                    name: bud.name,
-                    limitMinor: limitMinor,
-                    periodType: bud.periodType,
-                    startEpochMillis: 0,
-                    endEpochMillis: Int64.max,
-                    groupType: bud.groupType,
-                    currency: bud.currency,
-                    categoryLimits: catLimits
-                )
-                if id > 0 { budImported += 1 }
-            }
-
-            for tx in backup.transactions {
-                guard let amountMinor = minor(tx.amountMinor, tx.currency) else { skipped += 1; continue }
-                let snapshot = facade.addTransactionAndLoadHome(
-                    merchantName: tx.merchantName,
-                    category: tx.category,
-                    amountMinor: amountMinor,
-                    note: tx.note,
-                    currency: tx.currency,
-                    transactionType: tx.transactionType,
-                    occurredAtEpochMillis: tx.occurredAtEpochMillis,
-                    bankName: tx.bankName,
-                    accountLast4: tx.accountLast4
-                )
-                if snapshot.lastError == nil { txImported += 1 }
-            }
-
-            isImporting = false
-            AppColors.reloadCategoryColors()
-            statusMessage = "Imported \(txImported) transactions, \(catImported) categories, \(budImported) budgets, \(accImported) accounts"
-                + (skipped > 0 ? "; skipped \(skipped) with an amount too large to convert" : "")
+            data = try Data(contentsOf: url)
         } catch {
-            isImporting = false
             statusMessage = "Import failed: \(error.localizedDescription)"
+            return
         }
+        // Decide what the file is, and convert every row, before anything is written.
+        switch BackupReader.read(data).flatMap({ $0.snapshot() }) {
+        case .success(let snapshot):
+            pendingRestore = PendingRestore(snapshot: snapshot)
+        case .failure(let refusal):
+            importRefusal = refusal.message
+        }
+    }
+
+    /// Replaces this iPhone's transactions, categories, budgets and accounts with the backup, all at once.
+    func confirmRestore() {
+        guard let pending = pendingRestore else { return }
+        pendingRestore = nil
+        let result = facade.restoreBackup(snapshot: pending.snapshot)
+        if let error = result.error {
+            statusMessage = "Restore failed, nothing was changed: \(error)"
+            return
+        }
+        AppColors.reloadCategoryColors()
+        statusMessage = "Restored " + ListFormatter.localizedString(byJoining: [
+            PendingRestore.count(Int(result.transactions), "transaction"),
+            PendingRestore.count(Int(result.categories), "category", plural: "categories"),
+            PendingRestore.count(Int(result.budgets), "budget"),
+            PendingRestore.count(Int(result.accounts), "account"),
+        ])
     }
 
     // MARK: - Helpers
@@ -201,6 +161,7 @@ enum BackupReader {
         case encryptedAndroid
         case android
         case newerVersion(Int)
+        case amountTooLarge
         case unreadable
 
         var message: String {
@@ -214,6 +175,8 @@ enum BackupReader {
             case .newerVersion:
                 return "This backup was made by a newer version of PennyWise. "
                     + "Update the app, then import it again. Nothing was imported."
+            case .amountTooLarge:
+                return "An amount in this backup is too large to restore. Nothing was imported."
             case .unreadable:
                 return "This file isn't a PennyWise backup, or it's damaged. Nothing was imported."
             }
@@ -269,11 +232,88 @@ struct BackupPayload: Codable {
 
     /// A backed-up amount in today's minor units. v1 held every amount as value × 100; v2 holds
     /// 3-decimal currencies (JOD, KWD…) as value × 1000 (shared MinorUnits), so a v1 amount in
-    /// one is × 10. Nil when that would overflow: the row is skipped, never trapped on.
+    /// one is × 10. Nil when that would overflow, and then the whole file is refused.
     static func minorUnits(_ amount: Int64, currency: String, version: Int) -> Int64? {
         guard version == 1 else { return amount }
         let (scaled, overflow) = amount.multipliedReportingOverflow(by: MinorUnits.shared.factor(currency: currency) / 100)
         return overflow ? nil : scaled
+    }
+
+    init(exporting snapshot: SharedBackupSnapshot, exportDate: Date) {
+        version = Self.currentVersion
+        self.exportDate = ISO8601DateFormatter().string(from: exportDate)
+        transactions = snapshot.transactions.map(TransactionBackup.init)
+        categories = snapshot.categories.map(CategoryBackup.init)
+        budgets = snapshot.budgets.map(BudgetBackup.init)
+        accounts = snapshot.accounts.map(AccountBackup.init)
+    }
+
+    /// Every row in today's units, ready to restore, or a refusal if any row can't be converted:
+    /// a restore writes the whole file or nothing. Files written before budgets and accounts
+    /// carried dates get this month (device calendar) and `now`.
+    func snapshot(now: Date = Date(), calendar: Calendar = .current) -> Result<SharedBackupSnapshot, BackupReader.Refusal> {
+        let minor = { (amount: Int64, currency: String) in
+            Self.minorUnits(amount, currency: currency, version: version)
+        }
+        let nowMillis = Int64(now.timeIntervalSince1970 * 1000)
+        guard let month = calendar.dateInterval(of: .month, for: now) else { return .failure(.unreadable) }
+        let thisMonth = (Int64(month.start.timeIntervalSince1970 * 1000), Int64(month.end.timeIntervalSince1970 * 1000))
+
+        var restoredBudgets: [SharedBackupBudget] = []
+        for bud in budgets {
+            guard let limit = minor(bud.limitMinor, bud.currency) else { return .failure(.amountTooLarge) }
+            var limits: [SharedBackupBudgetCategory] = []
+            for cb in bud.categoryBreakdowns {
+                guard let catLimit = minor(cb.limitMinor, bud.currency) else { return .failure(.amountTooLarge) }
+                limits.append(SharedBackupBudgetCategory(categoryName: cb.categoryName, limitMinor: catLimit))
+            }
+            let window: (Int64, Int64)
+            if let start = bud.startEpochMillis, let end = bud.endEpochMillis, end > start {
+                window = (start, end)
+            } else {
+                window = thisMonth
+            }
+            restoredBudgets.append(SharedBackupBudget(
+                name: bud.name, limitMinor: limit, periodType: bud.periodType, groupType: bud.groupType,
+                currency: bud.currency, isActive: bud.isActive,
+                startEpochMillis: window.0, endEpochMillis: window.1, categoryLimits: limits
+            ))
+        }
+
+        var restoredAccounts: [SharedBackupAccount] = []
+        for acc in accounts {
+            guard let balance = minor(acc.balanceMinor, acc.currency) else { return .failure(.amountTooLarge) }
+            let type = acc.accountType ?? "SAVINGS"
+            restoredAccounts.append(SharedBackupAccount(
+                bankName: acc.bankName, accountLast4: acc.accountLast4, balanceMinor: balance,
+                currency: acc.currency, accountType: type, isCreditCard: acc.isCreditCard,
+                updatedAtEpochMillis: acc.lastUpdatedEpochMillis ?? nowMillis
+            ))
+        }
+
+        var restoredTransactions: [SharedBackupTransaction] = []
+        for tx in transactions {
+            guard let amount = minor(tx.amountMinor, tx.currency) else { return .failure(.amountTooLarge) }
+            restoredTransactions.append(SharedBackupTransaction(
+                merchantName: tx.merchantName, category: tx.category, amountMinor: amount,
+                currency: tx.currency, transactionType: tx.transactionType,
+                occurredAtEpochMillis: tx.occurredAtEpochMillis, note: tx.note,
+                bankName: tx.bankName, accountLast4: tx.accountLast4,
+                transactionHash: tx.transactionHash, reference: tx.reference
+            ))
+        }
+
+        return .success(SharedBackupSnapshot(
+            categories: categories.map {
+                SharedBackupCategory(
+                    name: $0.name, colorHex: $0.colorHex, isIncome: $0.isIncome,
+                    isSystem: $0.isSystem, displayOrder: $0.displayOrder
+                )
+            },
+            accounts: restoredAccounts,
+            budgets: restoredBudgets,
+            transactions: restoredTransactions
+        ))
     }
 }
 
@@ -287,8 +327,11 @@ struct TransactionBackup: Codable {
     let note: String?
     let bankName: String?
     let accountLast4: String?
+    /// SMS identity, so a restored SMS row isn't imported again. Absent before this was written.
+    let transactionHash: String?
+    let reference: String?
 
-    init(from item: SharedRecentTransactionItem) {
+    init(_ item: SharedBackupTransaction) {
         merchantName = item.merchantName
         category = item.category
         amountMinor = item.amountMinor
@@ -298,6 +341,8 @@ struct TransactionBackup: Codable {
         note = item.note
         bankName = item.bankName
         accountLast4 = item.accountLast4
+        transactionHash = item.transactionHash
+        reference = item.reference
     }
 }
 
@@ -308,7 +353,7 @@ struct CategoryBackup: Codable {
     let isSystem: Bool
     let displayOrder: Int32
 
-    init(from item: SharedCategoryItem) {
+    init(_ item: SharedBackupCategory) {
         name = item.name
         colorHex = item.colorHex
         isIncome = item.isIncome
@@ -325,15 +370,23 @@ struct BudgetBackup: Codable {
     let currency: String
     let isActive: Bool
     let categoryBreakdowns: [BudgetCategoryBackup]
+    /// The budget's period, start inclusive and end exclusive. Absent in files written before
+    /// they were kept, and for a budget whose stored period is a placeholder.
+    let startEpochMillis: Int64?
+    let endEpochMillis: Int64?
 
-    init(from item: SharedBudgetItem) {
+    init(_ item: SharedBackupBudget) {
         name = item.name
         limitMinor = item.limitMinor
         periodType = item.periodType
         groupType = item.groupType
         currency = item.currency
         isActive = item.isActive
-        categoryBreakdowns = item.categoryBreakdowns.map { BudgetCategoryBackup(from: $0) }
+        categoryBreakdowns = item.categoryLimits.map(BudgetCategoryBackup.init)
+        // Older restores stored 0…Int64.max; writing that would pin the budget to all time.
+        let real = item.startEpochMillis > 0 && item.endEpochMillis != Int64.max && item.endEpochMillis > item.startEpochMillis
+        startEpochMillis = real ? item.startEpochMillis : nil
+        endEpochMillis = real ? item.endEpochMillis : nil
     }
 }
 
@@ -341,7 +394,7 @@ struct BudgetCategoryBackup: Codable {
     let categoryName: String
     let limitMinor: Int64
 
-    init(from item: SharedBudgetCategoryBreakdown) {
+    init(_ item: SharedBackupBudgetCategory) {
         categoryName = item.categoryName
         limitMinor = item.limitMinor
     }
@@ -354,13 +407,16 @@ struct AccountBackup: Codable {
     let currency: String
     let accountType: String?
     let isCreditCard: Bool
+    /// When this balance was recorded. Absent in files written before it was kept.
+    let lastUpdatedEpochMillis: Int64?
 
-    init(from item: SharedAccountItem) {
+    init(_ item: SharedBackupAccount) {
         bankName = item.bankName
         accountLast4 = item.accountLast4
         balanceMinor = item.balanceMinor
         currency = item.currency
         accountType = item.accountType
         isCreditCard = item.isCreditCard
+        lastUpdatedEpochMillis = item.updatedAtEpochMillis
     }
 }

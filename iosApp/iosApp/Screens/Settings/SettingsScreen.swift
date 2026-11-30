@@ -415,6 +415,18 @@ struct SettingsScreen: View {
                 Text(refusal)
             }
         }
+        .alert("Replace Your Data?", isPresented: Binding(
+            get: { exportImportManager.pendingRestore != nil },
+            set: { if !$0 { exportImportManager.pendingRestore = nil } }
+        )) {
+            Button("Replace", role: .destructive) { exportImportManager.confirmRestore() }
+            Button("Cancel", role: .cancel) { exportImportManager.pendingRestore = nil }
+        } message: {
+            if let pending = exportImportManager.pendingRestore {
+                Text("This backup has \(pending.summary). They replace the transactions, categories, "
+                    + "budgets and accounts on this iPhone. Subscriptions, rules and cards stay as they are.")
+            }
+        }
         .overlay {
             if let message = exportImportManager.statusMessage {
                 VStack {

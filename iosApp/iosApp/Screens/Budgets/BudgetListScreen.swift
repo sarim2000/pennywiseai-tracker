@@ -146,8 +146,8 @@ struct BudgetProgressBar: View {
 
 /// "October · 9 days left" for a monthly budget. Uses the budget's own period
 /// (end is exclusive: the start of the next month) while today is inside it;
-/// nil for other periods or a budget from another month. Restored budgets
-/// carry placeholder dates (0 / Int64.max), so they get today's month.
+/// nil for other periods or a budget from another month. Budgets restored
+/// by older builds carry placeholder dates (0 / Int64.max), so they get today's month.
 func budgetPeriodNote(periodType: String, startEpochMillis: Int64, endEpochMillis: Int64, now: Date = Date()) -> String? {
     guard periodType.lowercased() == "monthly" else { return nil }
     let calendar = Calendar.current

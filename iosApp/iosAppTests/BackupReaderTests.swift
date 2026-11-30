@@ -85,7 +85,7 @@ final class BackupReaderTests: XCTestCase {
     }
 
     func testEveryRefusalSaysNothingWasImported() {
-        let all: [BackupReader.Refusal] = [.encryptedAndroid, .android, .newerVersion(9), .unreadable]
+        let all: [BackupReader.Refusal] = [.encryptedAndroid, .android, .newerVersion(9), .amountTooLarge, .unreadable]
         for refusal in all {
             XCTAssertTrue(refusal.message.contains("Nothing was imported"), refusal.message)
         }
@@ -115,9 +115,115 @@ final class BackupReaderTests: XCTestCase {
             defer { try? FileManager.default.removeItem(at: url) }
             manager.importBackup(from: url)
             XCTAssertNotNil(manager.importRefusal)
+            XCTAssertNil(manager.pendingRestore)
             XCTAssertNil(manager.statusMessage)
             XCTAssertFalse(manager.isImporting)
         }
+        XCTAssertEqual(counts(), before)
+    }
+
+    // MARK: - Restore
+
+    private let utc: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }()
+    /// 2026-06-15T00:00Z, inside June 2026 (UTC).
+    private let midJune = Date(timeIntervalSince1970: 1_781_481_600)
+
+    private func budgetJSON(dates: String) -> Data {
+        Data("""
+        {
+          "version": 2,
+          "exportDate": "2026-06-15T00:00:00Z",
+          "transactions": [],
+          "categories": [],
+          "budgets": [{"name": "Test Budget", "limitMinor": 5000, "periodType": "monthly", "groupType": "LIMIT",
+                       "currency": "JOD", "isActive": true, "categoryBreakdowns": [{"categoryName": "Food", "limitMinor": 2000}]\(dates)}],
+          "accounts": []
+        }
+        """.utf8)
+    }
+
+    func testABudgetKeepsTheDatesItWasBackedUpWith() throws {
+        // March 2026 (UTC): restoring in June must not move it to June, or to all time.
+        let data = budgetJSON(dates: #", "startEpochMillis": 1772323200000, "endEpochMillis": 1775001600000"#)
+        let budget = try XCTUnwrap(BackupReader.read(data).get().snapshot(now: midJune, calendar: utc).get().budgets.first)
+        XCTAssertEqual(budget.startEpochMillis, 1_772_323_200_000)
+        XCTAssertEqual(budget.endEpochMillis, 1_775_001_600_000)
+        XCTAssertEqual(budget.categoryLimits.map(\.limitMinor), [2000])
+    }
+
+    func testABudgetFromAnOlderFileGetsThisMonthNotAllTime() throws {
+        let budget = try XCTUnwrap(BackupReader.read(budgetJSON(dates: "")).get().snapshot(now: midJune, calendar: utc).get().budgets.first)
+        XCTAssertEqual(budget.startEpochMillis, 1_780_272_000_000) // 2026-06-01T00:00Z
+        XCTAssertEqual(budget.endEpochMillis, 1_782_864_000_000) // 2026-07-01T00:00Z, exclusive
+    }
+
+    func testAnAmountThatCantConvertRefusesTheWholeFile() throws {
+        // v1 JOD amounts take × 10; a last row past Int64.max / 10 can't, so nothing is restored.
+        let payload = try BackupReader.read(json(version: 1, amountMinor: Int64.max / 5, filled: true)).get()
+        guard case .failure(let refusal) = payload.snapshot() else { return XCTFail("restored a row it couldn't convert") }
+        XCTAssertEqual(refusal, .amountTooLarge)
+    }
+
+    func testAnExportedBudgetWithAPlaceholderPeriodIsWrittenWithoutDates() throws {
+        let placeholder = SharedBackupBudget(
+            name: "Test Budget", limitMinor: 5000, periodType: "monthly", groupType: "LIMIT", currency: "JOD",
+            isActive: true, startEpochMillis: 0, endEpochMillis: Int64.max, categoryLimits: []
+        )
+        let snapshot = SharedBackupSnapshot(categories: [], accounts: [], budgets: [placeholder], transactions: [])
+        let data = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: midJune))
+        let budget = try XCTUnwrap(BackupReader.read(data).get().budgets.first)
+        XCTAssertNil(budget.startEpochMillis)
+        XCTAssertNil(budget.endEpochMillis)
+    }
+
+    func testAReadableBackupWaitsForConfirmationBeforeWriting() throws {
+        let facade = PennyWiseSharedFacade.companion.shared
+        let before = facade.getAllTransactions().count
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("readable-\(UUID().uuidString).json")
+        try json(version: BackupPayload.currentVersion, filled: true).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let manager = ExportImportManager()
+        manager.importBackup(from: url)
+
+        XCTAssertNil(manager.importRefusal)
+        let summary = try XCTUnwrap(manager.pendingRestore?.summary)
+        for part in ["1 transaction", "1 category", "1 budget", "1 account"] {
+            XCTAssertTrue(summary.contains(part), summary)
+        }
+        XCTAssertEqual(facade.getAllTransactions().count, before)
+    }
+
+    func testARestoreThatFailsOnItsLastRowChangesNothing() {
+        let facade = PennyWiseSharedFacade.companion.shared
+        func counts() -> [Int] {
+            [facade.getAllTransactions().count, facade.getAllCategories().count,
+             facade.getAllBudgets().count, facade.getAllAccounts().count]
+        }
+        let before = counts()
+        func tx(_ hash: String) -> SharedBackupTransaction {
+            SharedBackupTransaction(
+                merchantName: "Test Merchant", category: "Food", amountMinor: 1000, currency: "JOD",
+                transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
+                bankName: nil, accountLast4: nil, transactionHash: hash, reference: nil
+            )
+        }
+        // Every row is valid on its own; the last repeats a hash, so its insert fails after the rest went in.
+        let snapshot = SharedBackupSnapshot(
+            categories: [SharedBackupCategory(name: "Test Category", colorHex: "#336699", isIncome: false, isSystem: false, displayOrder: 0)],
+            accounts: [],
+            budgets: [],
+            transactions: [tx("test-hash-1"), tx("test-hash-2"), tx("test-hash-2")]
+        )
+
+        let result = facade.restoreBackup(snapshot: snapshot)
+
+        XCTAssertNotNil(result.error)
+        XCTAssertEqual(result.transactions, 0)
         XCTAssertEqual(counts(), before)
     }
 

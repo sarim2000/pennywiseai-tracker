@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -66,6 +67,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.fragment.app.FragmentActivity
@@ -115,6 +117,10 @@ fun HouseholdScreen(onNavigateBack: () -> Unit, viewModel: HouseholdViewModel = 
 
     androidx.activity.compose.BackHandler(enabled = step != PairingStep.None) { viewModel.cancelPairing() }
 
+    // Errors show at the top, but a pasted code is sent from the bottom of a long page.
+    val scroll = rememberScrollState()
+    LaunchedEffect(error) { if (error != null) scroll.animateScrollTo(0) }
+
     PennyWiseScaffold(
         title = stringResource(R.string.household_title),
         revealAmountsAction = false,
@@ -129,7 +135,7 @@ fun HouseholdScreen(onNavigateBack: () -> Unit, viewModel: HouseholdViewModel = 
                 .fillMaxSize()
                 .padding(padding)
                 .imePadding()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = Spacing.Layout.screenHorizontal, vertical = Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
@@ -475,11 +481,16 @@ private fun Active(state: HouseholdState, viewModel: HouseholdViewModel) {
 private fun AccountRow(share: AccountShare, position: ListItemPosition, viewModel: HouseholdViewModel) {
     val label = share.account.bankName.ifEmpty { stringResource(R.string.household_cash_account) }
     GroupedColumn(position = position) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        // The whole row is the switch, so TalkBack reads the account with its state.
+        Row(
+            modifier = Modifier.toggleable(value = share.shared, role = Role.Switch) { viewModel.setShare(share, it, share.delay) },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+        ) {
             RowLabels(title = AccountBalanceEntity.accountLabel(label, share.account.accountLast4))
             Switch(
                 checked = share.shared,
-                onCheckedChange = { viewModel.setShare(share, it, share.delay) },
+                onCheckedChange = null,
                 thumbContent = {
                     Icon(if (share.shared) Icons.Default.Check else Icons.Default.Close, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize))
                 }

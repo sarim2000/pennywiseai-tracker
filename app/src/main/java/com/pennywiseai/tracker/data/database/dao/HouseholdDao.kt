@@ -9,12 +9,14 @@ import androidx.room3.Update
 import androidx.room3.Upsert
 import com.pennywiseai.tracker.data.database.entity.HouseholdAccount
 import com.pennywiseai.tracker.data.database.entity.HouseholdAccountShareEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdBillEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdBudgetEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryMapEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdChoiceEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdEventEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdInboxEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMemberEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipLogEntity
@@ -245,10 +247,49 @@ interface HouseholdDao {
         """
         SELECT MAX(m) FROM (SELECT MAX(lamport) AS m FROM household_budget WHERE household_id = :householdId
           UNION ALL SELECT MAX(lamport) FROM household_category WHERE household_id = :householdId
+          UNION ALL SELECT MAX(lamport) FROM household_bill WHERE household_id = :householdId
           UNION ALL SELECT name_lamport FROM household WHERE id = :householdId)
         """
     )
     suspend fun maxLamport(householdId: String): Long?
+
+    // bills and their paid / skipped events
+
+    @Query("SELECT * FROM household_bill WHERE household_id = :householdId")
+    suspend fun bills(householdId: String): List<HouseholdBillEntity>
+
+    @Query("SELECT * FROM household_bill WHERE household_id = :householdId")
+    fun observeBills(householdId: String): Flow<List<HouseholdBillEntity>>
+
+    @Query("SELECT * FROM household_bill WHERE uid IN (:uids)")
+    suspend fun bills(uids: List<String>): List<HouseholdBillEntity>
+
+    @Query("SELECT * FROM household_bill WHERE uid = :uid")
+    suspend fun bill(uid: String): HouseholdBillEntity?
+
+    @Upsert
+    suspend fun upsertBill(bill: HouseholdBillEntity)
+
+    @Query("UPDATE household_bill SET signature = :signature WHERE uid = :uid AND lamport = :lamport AND signature IS NULL")
+    suspend fun setBillSignature(uid: String, lamport: Long, signature: ByteArray)
+
+    @Query("SELECT * FROM household_event WHERE household_id = :householdId")
+    suspend fun events(householdId: String): List<HouseholdEventEntity>
+
+    @Query("SELECT * FROM household_event WHERE household_id = :householdId")
+    fun observeEvents(householdId: String): Flow<List<HouseholdEventEntity>>
+
+    @Query("SELECT * FROM household_event WHERE uid IN (:uids)")
+    suspend fun events(uids: List<String>): List<HouseholdEventEntity>
+
+    @Query("SELECT * FROM household_event WHERE uid = :uid")
+    suspend fun event(uid: String): HouseholdEventEntity?
+
+    @Upsert
+    suspend fun upsertEvent(event: HouseholdEventEntity)
+
+    @Query("UPDATE household_event SET signature = :signature WHERE uid = :uid AND author_member_uid = :author AND signature IS NULL")
+    suspend fun setEventSignature(uid: String, author: String, signature: ByteArray)
 
     // Mine / Ours
 

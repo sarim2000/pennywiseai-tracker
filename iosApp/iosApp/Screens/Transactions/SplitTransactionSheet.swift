@@ -175,7 +175,7 @@ struct SplitTransactionSheet: View {
             .confirmationDialog("Remove the split?", isPresented: $confirmingRemove, titleVisibility: .visible) {
                 Button("Remove Split", role: .destructive) { save([]) }
             } message: {
-                Text("The whole amount counts in \(transaction.category) again.")
+                Text("The whole amount goes back to \(transaction.category).")
             }
         }
         // Sheets don't inherit the TabView's tint.
@@ -192,7 +192,7 @@ struct SplitTransactionSheet: View {
                         .font(AppTypography.amountSmall)
                 }
             } footer: {
-                Text("Each part counts in its own category in budgets and analytics. Totals still count \(transaction.merchantName) once.")
+                Text("Each part counts in its own category. Totals still count \(transaction.merchantName) once.")
             }
 
             Section {
@@ -255,11 +255,13 @@ struct SplitTransactionSheet: View {
             }
             .labelsHidden()
             .pickerStyle(.menu)
-            .fixedSize()
+            // Its full name when there's room; a long one truncates before the amount gets squeezed.
+            .layoutPriority(1)
 
             Spacer(minLength: 0)
 
             TextField("0.00", text: part.amountText)
+                .frame(minWidth: 96)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
                 .font(AppTypography.amountSmall)

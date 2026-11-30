@@ -245,10 +245,14 @@ class SettingsViewModel @Inject constructor(
      */
     private suspend fun folderBackupPassphraseSaved(): Boolean = folderBackupPassphraseSave?.await() ?: true
 
+    // The app's scope, like saving one: it waits for a backup in progress, and leaving
+    // Settings meanwhile mustn't drop a change the user confirmed.
     fun turnOffFolderBackupEncryption() {
-        viewModelScope.launch {
+        applicationScope.launch(Dispatchers.Main.immediate) {
             try {
                 folderBackupRunner.clearEncryption()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("SettingsViewModel", "Failed to turn off folder backup encryption", e)
                 _importExportMessage.value = UiText.Res(R.string.settings_folder_backup_encryption_off_failed)

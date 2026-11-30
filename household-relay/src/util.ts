@@ -1,4 +1,4 @@
-export const json = (body: unknown, status = 200) => Response.json(body, { status });
+export const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 export const utcDay = () => new Date().toISOString().slice(0, 10);
 

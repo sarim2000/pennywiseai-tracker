@@ -7,6 +7,9 @@ export { Registry } from "./registry";
 
 export const MAX_DEVICES = 8;
 const HOUSEHOLD_ID = /^[0-9a-f]{32}$/;
+const MAX_JSON_BYTES = 8 * 1024;
+// A missing Content-Length counts as too big: every body here is small and sent in one piece.
+const contentLength = (request: Request) => Number(request.headers.get("Content-Length") ?? Infinity);
 
 export default {
 	async fetch(request: Request, env: Env): Promise<Response> {
@@ -17,7 +20,7 @@ export default {
 
 		if (request.method === "POST" && (pathname === "/hh/challenge" || pathname === "/hh")) {
 			if (!(await env.REGISTER_LIMIT.limit({ key: ip })).success) return json({ error: "rate_limited" }, 429);
-			if (pathname === "/hh") return create(request, env, cap);
+			if (pathname === "/hh") return contentLength(request) > MAX_JSON_BYTES ? json({ error: "too_large" }, 413) : create(request, env, cap);
 			const householdId = randomHex(16);
 			const challenge = b64url(crypto.getRandomValues(new Uint8Array(32)));
 			if (!(await registry.issue(householdId, challenge, cap))) return json({ error: "capacity" }, 503);
@@ -28,7 +31,8 @@ export default {
 		if (mailbox) {
 			if (!(await env.API_LIMIT.limit({ key: ip })).success) return json({ error: "rate_limited" }, 429);
 			// Refuse oversized bodies before anything buffers them.
-			if (request.method === "PUT" && !BUCKETS.includes(Number(request.headers.get("Content-Length")))) return json({ error: "bad_size" }, 400);
+			if (request.method === "PUT" && !BUCKETS.includes(contentLength(request))) return json({ error: "bad_size" }, 400);
+			if (request.method === "POST" && contentLength(request) > MAX_JSON_BYTES) return json({ error: "too_large" }, 413);
 			return env.HOUSEHOLD.getByName(mailbox[1]).fetch(request);
 		}
 
@@ -37,7 +41,7 @@ export default {
 	},
 } satisfies ExportedHandler<Env>;
 
-/** `POST /hh`: every device signed the issued challenge with its own key. See README for the bytes. */
+/** `POST /hh`: every device signed the same roster under the issued challenge. See README for the bytes. */
 async function create(request: Request, env: Env, cap: number): Promise<Response> {
 	const body = (await request.json().catch(() => null)) as { householdId?: unknown; challenge?: unknown; devices?: unknown } | null;
 	const { householdId, challenge, devices } = body ?? {};
@@ -46,14 +50,22 @@ async function create(request: Request, env: Env, cap: number): Promise<Response
 	}
 	if (!Array.isArray(devices) || devices.length < 2 || devices.length > MAX_DEVICES) return json({ error: "bad_request" }, 400);
 
-	const registrations: Registration[] = [];
+	const parsed: Parsed[] = [];
 	for (const device of devices) {
-		const reg = await verifyDevice(device, householdId, challenge);
-		if (!reg) return json({ error: "bad_signature" }, 401);
-		registrations.push(reg);
+		const p = await parseDevice(device);
+		if (!p) return json({ error: "bad_signature" }, 401);
+		parsed.push(p);
 	}
+	const registrations: Registration[] = parsed.map(({ deviceId, tokenHash }) => ({ deviceId, tokenHash }));
 	const distinct = (key: keyof Registration) => new Set(registrations.map((r) => r[key])).size === registrations.length;
 	if (!distinct("deviceId") || !distinct("tokenHash")) return json({ error: "bad_request" }, 400);
+
+	// Each signature covers the whole roster, so nobody can add, drop or swap a device after the others signed.
+	const roster = registrations.map((r) => `${r.deviceId} ${r.tokenHash}`).sort();
+	const message = new TextEncoder().encode(["pennywise-household-register-v1", householdId, challenge, ...roster].join("\n"));
+	for (const { key, sig } of parsed) {
+		if (!(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, sig, message))) return json({ error: "bad_signature" }, 401);
+	}
 
 	const spent = await env.REGISTRY.getByName("global").consume(householdId, challenge, cap);
 	if (spent !== "ok") return json({ error: spent }, spent === "capacity" ? 503 : 401);
@@ -61,7 +73,9 @@ async function create(request: Request, env: Env, cap: number): Promise<Response
 	return json({ householdId, devices: registrations.map((r) => r.deviceId) }, 201);
 }
 
-async function verifyDevice(device: unknown, householdId: string, challenge: string): Promise<Registration | null> {
+type Parsed = Registration & { key: CryptoKey; sig: Uint8Array };
+
+async function parseDevice(device: unknown): Promise<Parsed | null> {
 	if (typeof device !== "object" || device === null) return null;
 	const { publicKey, tokenHash, signature } = device as Record<string, unknown>;
 	if (typeof publicKey !== "string" || publicKey.length > 200 || typeof signature !== "string" || signature.length > 200) return null;
@@ -70,9 +84,8 @@ async function verifyDevice(device: unknown, householdId: string, challenge: str
 		const spki = fromB64url(publicKey);
 		const key = await crypto.subtle.importKey("spki", spki, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
 		const sig = derToRaw(fromB64url(signature));
-		const message = new TextEncoder().encode(`pennywise-household-register-v1\n${householdId}\n${challenge}\n${tokenHash}`);
-		if (!sig || !(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, sig, message))) return null;
-		return { deviceId: (await sha256Hex(spki)).slice(0, 32), publicKey, tokenHash };
+		if (!sig) return null;
+		return { deviceId: (await sha256Hex(spki)).slice(0, 32), tokenHash, key, sig };
 	} catch {
 		return null;
 	}

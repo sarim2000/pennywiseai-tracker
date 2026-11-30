@@ -8,11 +8,11 @@ export const MAX_DAILY_REQUESTS = 2000;
 export const BATCH_TTL_MS = 45 * 24 * 60 * 60 * 1000;
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 
-export type Registration = { deviceId: string; publicKey: string; tokenHash: string };
+export type Registration = { deviceId: string; tokenHash: string };
 
 /**
- * One per household. Holds the member devices (token hashes and signing keys), the current epoch,
- * the encrypted batches and how far each device has read. It can't read a batch.
+ * One per household. Holds the member devices (token hashes), the highest epoch seen, the encrypted
+ * batches and how far each device has read. It can't read a batch.
  */
 export class Household extends DurableObject<Env> {
 	private sql<T extends Record<string, SqlStorageValue>>(query: string, ...args: SqlStorageValue[]) {
@@ -22,11 +22,12 @@ export class Household extends DurableObject<Env> {
 	/** Called once, after the Worker checked every device's signature and spent the challenge. */
 	create(devices: Registration[]): void {
 		// Tables appear only here, so a request for an id nobody registered writes nothing.
-		this.sql("CREATE TABLE device (device_id TEXT PRIMARY KEY, public_key TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, cursor INTEGER NOT NULL DEFAULT 0)");
+		// `sent` is the last seq handed to the device; `cursor` (its ack) can't pass it.
+		this.sql("CREATE TABLE device (device_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, cursor INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0)");
 		this.sql("CREATE TABLE batch (seq INTEGER PRIMARY KEY AUTOINCREMENT, author TEXT NOT NULL, epoch INTEGER NOT NULL, data BLOB NOT NULL, created_at INTEGER NOT NULL)");
 		this.sql("CREATE TABLE meta (epoch INTEGER NOT NULL, day TEXT NOT NULL, requests INTEGER NOT NULL)");
 		this.sql("INSERT INTO meta (epoch, day, requests) VALUES (0, '', 0)");
-		for (const d of devices) this.sql("INSERT INTO device (device_id, public_key, token_hash) VALUES (?, ?, ?)", d.deviceId, d.publicKey, d.tokenHash);
+		for (const d of devices) this.sql("INSERT INTO device (device_id, token_hash) VALUES (?, ?)", d.deviceId, d.tokenHash);
 	}
 
 	async fetch(request: Request): Promise<Response> {
@@ -36,7 +37,8 @@ export class Household extends DurableObject<Env> {
 
 		const deviceId = await this.authenticate(request);
 		if (!deviceId) return json({ error: "unauthorized" }, 401);
-		if (!this.countRequest()) return json({ error: "request_quota" }, 429);
+		// Leaving never hits the quota: a partner can't use it up to keep the other's token alive.
+		if (route !== "DELETE /device" && !this.countRequest()) return json({ error: "request_quota" }, 429);
 
 		switch (route) {
 			case "PUT /batch":
@@ -55,15 +57,15 @@ export class Household extends DurableObject<Env> {
 		if (!/^\d{1,15}$/.test(epochHeader)) return json({ error: "bad_epoch" }, 400);
 		const data = await request.arrayBuffer();
 		if (!BUCKETS.includes(data.byteLength)) return json({ error: "bad_size" }, 400);
+		// The device may have left while the body was arriving; nothing from it lands after that.
+		if (!this.isMember(deviceId)) return json({ error: "unauthorized" }, 401);
 
+		// The server can't verify epochs, so it only records the highest; phones reject stale ones.
 		const epoch = Number(epochHeader);
-		const current = this.epoch();
-		// The phone must fetch the newer epoch key first; the server can't check epochs, only order them.
-		if (epoch < current) return json({ error: "stale_epoch", epoch: current }, 409);
 		const stored = this.sql<{ n: number }>("SELECT COALESCE(SUM(length(data)), 0) AS n FROM batch").one().n;
 		if (stored + data.byteLength > MAX_STORED_BYTES) return json({ error: "storage_quota" }, 429);
 
-		if (epoch > current) this.sql("UPDATE meta SET epoch = ?", epoch);
+		this.sql("UPDATE meta SET epoch = MAX(epoch, ?)", epoch);
 		const { seq } = this.sql<{ seq: number }>(
 			"INSERT INTO batch (author, epoch, data, created_at) VALUES (?, ?, ?, ?) RETURNING seq",
 			deviceId,
@@ -89,20 +91,22 @@ export class Household extends DurableObject<Env> {
 		for (const row of rows) {
 			if (batches.length > 0 && bytes + row.data.byteLength > MAX_RESPONSE_BYTES) {
 				more = true;
+				rows.close();
 				break;
 			}
 			bytes += row.data.byteLength;
 			batches.push({ seq: row.seq, author: row.author, epoch: row.epoch, data: b64url(new Uint8Array(row.data)) });
 		}
+		if (batches.length > 0) this.sql("UPDATE device SET sent = MAX(sent, ?) WHERE device_id = ?", batches[batches.length - 1].seq, deviceId);
 		return json({ epoch: this.epoch(), batches, more });
 	}
 
-	/** "I have everything up to `cursor`." Never moves back, never past the last batch handed out. */
+	/** "I have everything up to `cursor`." Never moves back, never past the last batch handed to this device. */
 	private async ack(request: Request, deviceId: string): Promise<Response> {
 		const cursor = ((await request.json().catch(() => null)) as { cursor?: unknown } | null)?.cursor;
 		if (typeof cursor !== "number" || !Number.isSafeInteger(cursor) || cursor < 0) return json({ error: "bad_cursor" }, 400);
 		this.sql(
-			"UPDATE device SET cursor = MAX(cursor, MIN(?, (SELECT COALESCE(MAX(seq), 0) FROM sqlite_sequence WHERE name = 'batch'))) WHERE device_id = ?",
+			"UPDATE device SET cursor = MAX(cursor, MIN(?, sent)) WHERE device_id = ?",
 			cursor,
 			deviceId,
 		);
@@ -140,8 +144,18 @@ export class Household extends DurableObject<Env> {
 		try {
 			const row = this.sql<{ device_id: string }>("SELECT device_id FROM device WHERE token_hash = ?", await sha256Hex(token)).toArray()[0];
 			return row?.device_id ?? null;
+		} catch (e) {
+			// No tables: never registered, or everyone left. Don't keep the empty database the query opened.
+			if (String(e).includes("no such table")) await this.ctx.storage.deleteAll();
+			return null;
+		}
+	}
+
+	private isMember(deviceId: string): boolean {
+		try {
+			return this.sql("SELECT 1 FROM device WHERE device_id = ?", deviceId).toArray().length > 0;
 		} catch {
-			return null; // No tables: never registered, or everyone left.
+			return false; // The last device left and took the tables with it.
 		}
 	}
 

@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { utcDay } from "./util";
 
 export const CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const MAX_OPEN_CHALLENGES = 1000;
 
 /**
  * A single instance. Issues registration challenges and enforces the global cap on new households
@@ -12,15 +13,17 @@ export class Registry extends DurableObject<Env> {
 		super(ctx, env);
 		ctx.blockConcurrencyWhile(async () => {
 			ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS challenge (household_id TEXT PRIMARY KEY, challenge TEXT NOT NULL, expires_at INTEGER NOT NULL)");
+			ctx.storage.sql.exec("CREATE INDEX IF NOT EXISTS challenge_expiry ON challenge (expires_at)");
 			ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS created (day TEXT PRIMARY KEY, n INTEGER NOT NULL)");
 		});
 	}
 
-	/** False when today's cap is reached: no point pairing for a household that can't be created. */
+	/** False when today's cap is reached (no point pairing for a household that can't be created) or too many challenges are open. */
 	issue(householdId: string, challenge: string, cap: number): boolean {
 		const now = Date.now();
 		this.ctx.storage.sql.exec("DELETE FROM challenge WHERE expires_at <= ?", now);
 		if (this.createdToday() >= cap) return false;
+		if (this.ctx.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM challenge").one().n >= MAX_OPEN_CHALLENGES) return false;
 		this.ctx.storage.sql.exec("INSERT INTO challenge (household_id, challenge, expires_at) VALUES (?, ?, ?)", householdId, challenge, now + CHALLENGE_TTL_MS);
 		return true;
 	}

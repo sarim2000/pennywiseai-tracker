@@ -631,11 +631,14 @@ class PennyWiseSharedFacade {
         emptyList()
     }
 
-    /** The names of the tags the row carries, by name. */
-    fun getTransactionTags(transactionId: Long): List<String> = try {
+    /**
+     * The names of the tags the row carries, by name. Null when they couldn't be read, so an
+     * editor doesn't take a failed read for "no tags" and save over the real ones.
+     */
+    fun getTransactionTags(transactionId: Long): List<String>? = try {
         runBlocking { graph.database.tagDao().tagsOf(transactionId).map { it.name } }
     } catch (_: Throwable) {
-        emptyList()
+        null
     }
 
     /** The live rows carrying the tag [tagId]. */

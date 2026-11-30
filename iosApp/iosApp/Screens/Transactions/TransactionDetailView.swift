@@ -288,7 +288,7 @@ struct TransactionDetailView: View {
     private func loadTransaction() {
         transaction = facade.getTransactionById(transactionId: transactionId)
         transfer = transaction?.transferPairId == nil ? nil : facade.getTransfer(transactionId: transactionId)
-        tags = transaction == nil ? [] : facade.getTransactionTags(transactionId: transactionId)
+        tags = transaction == nil ? [] : facade.getTransactionTags(transactionId: transactionId) ?? []
     }
 
     /// "Bank ••1234", or the bank alone for an account with no last four.

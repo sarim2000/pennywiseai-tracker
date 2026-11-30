@@ -64,12 +64,21 @@ struct TagPickerSheet: View {
     @State private var newName = ""
     @State private var errorMessage: String?
     @State private var loaded = false
+    /// The row's tags couldn't be read: saving now would replace them with a guess.
+    @State private var loadFailed = false
     /// One write per sheet: a second tap while it closes must not try again.
     @State private var saved = false
 
     var body: some View {
         NavigationStack {
             List {
+                if loadFailed {
+                    Section {
+                        Label("Couldn't read this transaction's tags. Close and try again.", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 Section {
                     HStack {
                         TextField("New Tag", text: $newName)
@@ -147,10 +156,12 @@ struct TagPickerSheet: View {
 
     private func load() {
         guard !loaded else { return }
-        draft = TagDraft(
-            existing: facade.getTags().map(\.name),
-            current: facade.getTransactionTags(transactionId: transactionId)
-        )
+        guard let current = facade.getTransactionTags(transactionId: transactionId) else {
+            loadFailed = true
+            return
+        }
+        draft = TagDraft(existing: facade.getTags().map(\.name), current: current)
+        loadFailed = false
         loaded = true
     }
 

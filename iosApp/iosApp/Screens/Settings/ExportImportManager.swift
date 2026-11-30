@@ -229,10 +229,12 @@ enum BackupReader {
     private struct Header: Decodable {
         let format: String?
         let version: Int?
+        let exportDate: String?
 
         enum CodingKeys: String, CodingKey {
             case format = "_format"
             case version
+            case exportDate
         }
     }
 
@@ -243,7 +245,8 @@ enum BackupReader {
         if let format = header.format {
             return .failure(format.hasPrefix(androidFormatPrefix) ? .android : .unreadable)
         }
-        guard let version = header.version, version >= 1 else { return .failure(.unreadable) }
+        // Every iOS backup carries both; another app's JSON with a `version` key is not one.
+        guard let version = header.version, version >= 1, header.exportDate != nil else { return .failure(.unreadable) }
         // A newer build may have added sections this one would silently skip.
         guard version <= BackupPayload.currentVersion else { return .failure(.newerVersion(version)) }
         guard let payload = try? decoder.decode(BackupPayload.self, from: data) else { return .failure(.unreadable) }
@@ -253,7 +256,8 @@ enum BackupReader {
 
 struct BackupPayload: Codable {
     /// The newest format this build writes and reads. Bump it with every new section, and
-    /// teach `BackupReader` that version in the same change.
+    /// teach `BackupReader` that version in the same change. Add the section as an optional
+    /// property, so the older versions this build still reads keep decoding.
     static let currentVersion = 2
 
     let version: Int

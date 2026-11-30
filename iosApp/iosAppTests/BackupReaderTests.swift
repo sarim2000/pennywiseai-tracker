@@ -66,6 +66,8 @@ final class BackupReaderTests: XCTestCase {
         XCTAssertEqual(refusal(Data()), .unreadable)
         XCTAssertEqual(refusal(Data("not json".utf8)), .unreadable)
         XCTAssertEqual(refusal(Data(#"{"name": "something else"}"#.utf8)), .unreadable)
+        // Another app's JSON with a high `version` is not a newer PennyWise backup.
+        XCTAssertEqual(refusal(Data(#"{"version": 3, "name": "something else"}"#.utf8)), .unreadable)
         XCTAssertEqual(refusal(Data(#"{"_format": "Another App Export"}"#.utf8)), .unreadable)
         XCTAssertEqual(refusal(json(version: 0)), .unreadable)
         // The right version but a missing section is damaged, not empty.

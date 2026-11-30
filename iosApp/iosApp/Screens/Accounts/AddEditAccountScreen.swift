@@ -42,8 +42,8 @@ struct AddEditAccountScreen: View {
                 }
             }
 
-            Section("Balance") {
-                TextField("Initial Balance", text: $balanceText)
+            Section {
+                TextField(isEditing ? "Current Balance" : "Initial Balance", text: $balanceText)
                     .keyboardType(.decimalPad)
                 if balanceMinor == nil {
                     Text(AmountFormatter.invalidAmountMessage)
@@ -55,6 +55,13 @@ struct AddEditAccountScreen: View {
                     ForEach(currencies, id: \.self) { curr in
                         Text(curr).tag(curr)
                     }
+                }
+            } header: {
+                Text("Balance")
+            } footer: {
+                // A card's balance is what's owed, so it isn't moved by what you add.
+                if !isEditing && accountType != "CREDIT" {
+                    Text("Transactions you add to this account move its balance.")
                 }
             }
         }

@@ -33,6 +33,7 @@ struct AccountDetailScreen: View {
             }
         }
         .onAppear {
+            viewModel.loadAccounts()
             viewModel.loadAccountTransactions(
                 bankName: bankName,
                 accountLast4: accountLast4
@@ -60,6 +61,8 @@ struct AccountDetailScreen: View {
         }
         .sheet(item: $selectedTransaction) { item in
             TransactionDetailSheet(item: item, onUpdate: {
+                // A manual account's balance follows its transactions, so reload it too.
+                viewModel.loadAccounts()
                 viewModel.loadAccountTransactions(bankName: bankName, accountLast4: accountLast4)
             })
         }

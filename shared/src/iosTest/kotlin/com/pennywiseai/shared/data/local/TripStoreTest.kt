@@ -210,9 +210,11 @@ class TripStoreTest {
     fun aRowInATripTheBackupDoesntHaveRefusesTheWholeFile() = runTest {
         val hotel = row("Test Hotel", 10_005, "JOD")
         trips.addAll(trip("trip-1"), listOf(hotel))
-        val damaged = db.backupDao().read().toSnapshot().let { it.copy(trips = emptyList()) }
+        val snapshot = db.backupDao().read().toSnapshot()
 
-        assertFailsWith<InvalidTripException> { db.backupDao().replace(damaged.toTables(nowEpochMillis = 5L)) }
+        // Whether its trips list is empty or missing altogether.
+        assertFailsWith<InvalidTripException> { db.backupDao().replace(snapshot.copy(trips = emptyList()).toTables(nowEpochMillis = 5L)) }
+        assertFailsWith<InvalidTripException> { db.backupDao().replace(snapshot.copy(trips = null).toTables(nowEpochMillis = 5L)) }
         assertEquals(listOf(hotel), trips.members().map { it.transactionId })
     }
 

@@ -99,11 +99,10 @@ abstract class SharedBackupDao {
             Loans.remainingProblem(Loans.remainingMinor(loan.amountMinor, payments.map { it.amountMinor }))?.let { throw InvalidLoanException(it) }
         }
         // And a trip that couldn't be saved as it is, or a row in a trip the file doesn't have.
-        tables.trips?.let { trips ->
-            trips.forEach { Trips.tripProblem(it.name, it.startEpochMillis, it.endEpochMillis)?.let { problem -> throw InvalidTripException(problem) } }
-            val uids = trips.map { it.uid }.toSet()
-            if (tables.transactionTrips.any { it != null && it !in uids }) throw InvalidTripException("A transaction in this backup is in a trip it doesn't have")
-        }
+        // A file with no trips list at all can't name a trip either.
+        tables.trips.orEmpty().forEach { Trips.tripProblem(it.name, it.startEpochMillis, it.endEpochMillis)?.let { problem -> throw InvalidTripException(problem) } }
+        val tripUids = tables.trips.orEmpty().map { it.uid }.toSet()
+        if (tables.transactionTrips.any { it != null && it !in tripUids }) throw InvalidTripException("A transaction in this backup is in a trip it doesn't have")
         // Every part, tag link and trip link hangs off a transaction this replaces (or off a
         // deleted marker, which has none to count). Removed here, not left to the cascade. Tags go
         // with their rows.

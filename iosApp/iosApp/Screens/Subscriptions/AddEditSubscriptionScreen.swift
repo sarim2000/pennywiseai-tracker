@@ -15,12 +15,15 @@ struct AddEditSubscriptionScreen: View {
     // Starts at the display currency for a new subscription; an edit loads
     // the subscription's own currency so saving never re-tags it.
     @State private var selectedCurrency = CurrencyManager.shared.displayCurrency
+    @State private var hasNextPayment = false
+    @State private var nextPayment = Calendar.current.startOfDay(for: Date())
 
     private var isEditing: Bool { editingSubscription != nil }
 
     var body: some View {
         Form {
             subscriptionInfoSection
+            nextPaymentSection
             categorySection
         }
         .navigationTitle(isEditing ? "Edit Subscription" : "New Subscription")
@@ -42,6 +45,10 @@ struct AddEditSubscriptionScreen: View {
                 amountText = AmountFormatter.plain(minorUnits: subscription.amountMinor, currency: subscription.currency)
                 selectedCategory = subscription.category
                 selectedCurrency = subscription.currency
+                if let millis = subscription.nextPaymentEpochMillis {
+                    hasNextPayment = true
+                    nextPayment = Date(epochMillis: millis.int64Value)
+                }
             }
         }
     }
@@ -65,6 +72,17 @@ struct AddEditSubscriptionScreen: View {
                     .font(.footnote)
                     .foregroundStyle(.red)
             }
+        }
+    }
+
+    private var nextPaymentSection: some View {
+        Section {
+            Toggle("Next Payment", isOn: $hasNextPayment.animation())
+            if hasNextPayment {
+                DatePicker("Due", selection: $nextPayment, displayedComponents: .date)
+            }
+        } footer: {
+            Text("A payment due in the next 30 days shows on Home.")
         }
     }
 
@@ -123,6 +141,11 @@ struct AddEditSubscriptionScreen: View {
         return AmountFormatter.minorUnits(value, currency: selectedCurrency)
     }
 
+    /// The chosen day's first instant in the device calendar, so a bill due today counts as today.
+    private var nextPaymentDay: Date? {
+        hasNextPayment ? Calendar.current.startOfDay(for: nextPayment) : nil
+    }
+
     private func save() {
         let currency = selectedCurrency
         guard isValid, let amountMinor else { return }
@@ -133,14 +156,16 @@ struct AddEditSubscriptionScreen: View {
                 merchantName: merchantName.trimmingCharacters(in: .whitespaces),
                 amountMinor: amountMinor,
                 category: selectedCategory,
-                currency: currency
+                currency: currency,
+                nextPayment: nextPaymentDay
             )
         } else {
             _ = viewModel.createSubscription(
                 merchantName: merchantName.trimmingCharacters(in: .whitespaces),
                 amountMinor: amountMinor,
                 category: selectedCategory,
-                currency: currency
+                currency: currency,
+                nextPayment: nextPaymentDay
             )
         }
         onSave()

@@ -136,6 +136,13 @@ private struct SubscriptionRow: View {
                     }
 
                     stateBadge
+
+                    if let millis = subscription.nextPaymentEpochMillis {
+                        Text("Next \(Date(epochMillis: millis.int64Value).formatted(date: .abbreviated, time: .omitted))")
+                            .font(AppTypography.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
             }
 

@@ -986,7 +986,8 @@ class PennyWiseSharedFacade {
         merchantName: String,
         amountMinor: Long,
         category: String? = null,
-        currency: String = "INR"
+        currency: String = "INR",
+        nextPaymentEpochMillis: Long? = null
     ): Boolean {
         return try {
             runBlocking {
@@ -997,6 +998,7 @@ class PennyWiseSharedFacade {
                         amountMinor = amountMinor,
                         category = category,
                         currency = currency,
+                        nextPaymentEpochMillis = nextPaymentEpochMillis,
                         createdAtEpochMillis = now,
                         updatedAtEpochMillis = now
                     )
@@ -1013,12 +1015,14 @@ class PennyWiseSharedFacade {
         merchantName: String,
         amountMinor: Long,
         category: String? = null,
-        currency: String = "INR"
+        currency: String = "INR",
+        nextPaymentEpochMillis: Long? = null
     ): Boolean {
         return try {
             runBlocking {
                 // Copy the stored row so an edit keeps what the form doesn't
-                // show (state, next payment, bank, created date).
+                // show (state, bank, created date). The next payment date is on
+                // the form, so null here clears it.
                 val existing = graph.subscriptionRepository.observeAll().first()
                     .firstOrNull { it.id == id } ?: return@runBlocking false
                 graph.subscriptionRepository.upsert(
@@ -1027,6 +1031,7 @@ class PennyWiseSharedFacade {
                         amountMinor = amountMinor,
                         category = category,
                         currency = currency,
+                        nextPaymentEpochMillis = nextPaymentEpochMillis,
                         updatedAtEpochMillis = currentTimeMillis()
                     )
                 )

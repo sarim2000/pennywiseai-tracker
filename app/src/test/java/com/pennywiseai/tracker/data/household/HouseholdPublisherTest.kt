@@ -91,5 +91,7 @@ class HouseholdPublisherTest {
         assertEquals("Corner Market", HouseholdPublisher.wireMerchant("Corner Market"))
         assertEquals("Ref XXXX at Cafe 101", HouseholdPublisher.wireMerchant("Ref AB12CD34EF at Cafe 101"))
         assertEquals("Card XXXX XXXX", HouseholdPublisher.wireMerchant("Card 4000 0012"))
+        assertEquals("Ref XXXX Corner Market", HouseholdPublisher.wireMerchant("Ref 12 34-56 Corner Market"))
+        assertEquals("Cafe 24 7", HouseholdPublisher.wireMerchant("Cafe 24 7"))
     }
 }

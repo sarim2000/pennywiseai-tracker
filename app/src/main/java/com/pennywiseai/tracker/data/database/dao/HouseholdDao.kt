@@ -251,11 +251,12 @@ interface HouseholdDao {
 
     /**
      * A new delay for what the account hasn't sent yet, counted from when it was queued: "ask me"
-     * ([delayMillis] null) holds it for a tap. Not called when leaving "ask me": what it held waits for its tap.
+     * ([delayMillis] null) holds it for a tap. What "ask me" held (no send time) waits for its own tap, so a later
+     * change never releases it; not called when leaving "ask me".
      */
     @Query(
         """
-        UPDATE household_outbox SET not_before = created_at + :delayMillis WHERE kind = 'ENTRY' AND record_uid IN (
+        UPDATE household_outbox SET not_before = created_at + :delayMillis WHERE kind = 'ENTRY' AND not_before IS NOT NULL AND record_uid IN (
           SELECT e.uid FROM household_entry e JOIN transactions t ON t.id = e.origin_transaction_id
           WHERE e.revision = 0 AND IFNULL(t.bank_name, '') = :bankName AND IFNULL(t.account_number, '') = :accountLast4)
         """

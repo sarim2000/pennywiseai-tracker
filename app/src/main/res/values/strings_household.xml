@@ -112,7 +112,7 @@
     <string name="household_error_network">Couldn\'t reach the household server. Check the connection and try again.</string>
     <string name="household_error_not_a_code">That isn\'t a household pairing code from your partner\'s phone.</string>
     <string name="household_error_wrong_invite">That code is from another pairing. Ask your partner to scan your current code.</string>
-    <string name="household_error_expired">This code expired. Show a new one.</string>
+    <string name="household_error_expired">This code expired. Start again with a new one.</string>
     <string name="household_error_bad_signature">That code doesn\'t check out. Start the pairing again.</string>
     <string name="household_error_auth">Couldn\'t confirm it\'s you. Nothing changed.</string>
 </resources>

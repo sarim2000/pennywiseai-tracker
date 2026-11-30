@@ -88,11 +88,15 @@ internal object HouseholdPublisher {
 
     /**
      * A merchant as it leaves the phone: any word with 4+ digits (a reference, card or account number in a
-     * narration, alphanumeric or grouped) masked.
+     * narration, alphanumeric or grouped), and any run of short digit groups with 4+ digits in all, masked.
      */
-    fun wireMerchant(merchant: String): String = merchant.replace(WORD) { if (it.value.count(Char::isDigit) >= 4) "XXXX" else it.value }
+    fun wireMerchant(merchant: String): String = merchant
+        .replace(WORD) { if (it.value.count(Char::isDigit) >= 4) "XXXX" else it.value }
+        .replace(DIGIT_GROUPS) { if (it.value.count(Char::isDigit) >= 4) "XXXX" else it.value }
 
     private val WORD = Regex("[\\p{L}\\p{Nd}]+")
+
+    private val DIGIT_GROUPS = Regex("\\p{Nd}+(?:[\\s./-]+\\p{Nd}+)+")
 
     /**
      * An amount as the wire carries it: a plain decimal of at most 8 fraction

@@ -330,8 +330,10 @@ private fun CodeInput(enabled: Boolean, onCode: (String) -> Unit) {
 /** A QR (black on white whatever the theme, so scanners read it) and its text to copy. */
 @Composable
 private fun ColumnScope.Qr(text: String) {
-    val bitmap = remember(text) { UpiQr.encode(text) }
+    // The full 4-module quiet zone: around it is the theme's surface, dark at night.
+    val bitmap = remember(text) { UpiQr.encode(text, margin = 4) }
     val clipboard = LocalClipboard.current
+    val clipLabel = stringResource(R.string.household_title)
     val scope = rememberCoroutineScope()
     var copied by remember(text) { mutableStateOf(false) }
     Image(
@@ -341,7 +343,7 @@ private fun ColumnScope.Qr(text: String) {
     )
     OutlinedButton(
         onClick = {
-            scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("PennyWise household", text))) }
+            scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, text))) }
             copied = true
         },
         modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -485,7 +487,8 @@ private fun AccountRow(share: AccountShare, position: ListItemPosition, viewMode
     GroupedColumn(position = position) {
         // The whole row is the switch, so TalkBack reads the account with its state.
         Row(
-            modifier = Modifier.toggleable(value = share.shared, role = Role.Switch) { viewModel.setShare(share, it, share.delay) },
+            // Turned on, an account starts at "ask me" again, as it did the first time; the consent sheet says so.
+            modifier = Modifier.toggleable(value = share.shared, role = Role.Switch) { viewModel.setShare(share, it, HouseholdShareDelay.ASK) },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
@@ -533,6 +536,7 @@ private fun ConsentSheet(prompt: BroadeningPrompt, onDismiss: () -> Unit, onConf
                 Broadening.Resume -> stringResource(R.string.household_consent_title_resume)
             }
             Text(title, style = MaterialTheme.typography.headlineSmall)
+            (prompt.change as? Broadening.Share)?.let { Text(stringResource(it.delay.body), style = MaterialTheme.typography.bodyLarge) }
             Text(stringResource(R.string.household_consent_fields), style = MaterialTheme.typography.bodyLarge)
             listOf(R.string.household_consent_field_amount, R.string.household_consent_field_merchant, R.string.household_consent_field_time).forEach {
                 Text("•  " + stringResource(it), style = MaterialTheme.typography.bodyLarge)

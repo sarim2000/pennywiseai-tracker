@@ -15,10 +15,12 @@ import com.pennywiseai.tracker.data.household.HouseholdMailbox
 import com.pennywiseai.tracker.data.household.HouseholdPairing
 import com.pennywiseai.tracker.data.household.HouseholdSync
 import com.pennywiseai.tracker.data.household.PairingException
+import com.pennywiseai.tracker.data.household.width
 import com.pennywiseai.tracker.ui.security.BiometricAuthManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -122,6 +124,7 @@ class HouseholdViewModel @Inject constructor(
     private var invitation: HouseholdPairing.Invitation? = null
     private var accepted: HouseholdPairing.Accepted? = null
     private var joining: HouseholdPairing.Joining? = null
+    private var inviteJob: Job? = null
     private var form = Form("", "", "")
 
     private data class Form(val name: String, val timeZone: String, val displayName: String)
@@ -150,6 +153,8 @@ class HouseholdViewModel @Inject constructor(
     fun startJoin() = _step.update { PairingStep.JoinForm }
 
     fun cancelPairing() {
+        // A mailbox request still running must not bring the QR back.
+        inviteJob?.cancel()
         invitation = null
         accepted = null
         joining = null
@@ -157,11 +162,13 @@ class HouseholdViewModel @Inject constructor(
     }
 
     /** A: shows a fresh QR1. Also used for "new code" after one expired. */
-    fun createInvite(name: String, timeZone: String, displayName: String) = work {
-        form = Form(name, timeZone, displayName)
-        val inv = pairing.invite()
-        invitation = inv
-        _step.value = PairingStep.ShowInvite(inv.text, inv.expiresAt)
+    fun createInvite(name: String, timeZone: String, displayName: String) {
+        inviteJob = work {
+            form = Form(name, timeZone, displayName)
+            val inv = pairing.invite()
+            invitation = inv
+            _step.value = PairingStep.ShowInvite(inv.text, inv.expiresAt)
+        }
     }
 
     fun newInvite() = createInvite(form.name, form.timeZone, form.displayName)
@@ -199,13 +206,14 @@ class HouseholdViewModel @Inject constructor(
 
     /** Turning an account off or giving it a longer delay narrows sharing: no prompt. Anything wider asks first. */
     fun setShare(share: AccountShare, shared: Boolean, delay: HouseholdShareDelay) {
-        val wider = (shared && !share.shared) || (shared && delay.ordinalWidth > share.delay.ordinalWidth)
+        val wider = (shared && !share.shared) || (shared && delay.width > share.delay.width)
         if (wider) {
             ask(Broadening.Share(share.account, delay))
             return
         }
         viewModelScope.launch {
-            sync.setShare(share.account.bankName, share.account.accountLast4, shared, delay)
+            // Checked again against what is stored: this screen's state may lag a change still being written.
+            sync.setShare(share.account.bankName, share.account.accountLast4, shared, delay, narrowOnly = true)
             // Turning one off leaves "one pot".
             if (!shared && state.value.household?.sharingMode == HouseholdSharingMode.ONE_POT) {
                 sync.setMode(HouseholdSharingMode.SELECTED, emptyList())
@@ -280,32 +288,29 @@ class HouseholdViewModel @Inject constructor(
 
     fun remove() = work { sync.remove() }
 
-    private fun work(block: suspend () -> Unit) = viewModelScope.launch {
+    /** One step at a time: a second tap before the screen shows "busy" is dropped, not run alongside. */
+    private fun work(block: suspend () -> Unit): Job? {
+        if (_busy.value) return null
         _busy.value = true
         _error.value = null
-        try {
-            withContext(Dispatchers.IO) { block() }
-        } catch (e: PairingException) {
-            _error.value = e.reason.message
-        } catch (e: HouseholdMailbox.MailboxException) {
-            _error.value = R.string.household_error_network
-        } catch (e: IOException) {
-            _error.value = R.string.household_error_network
-        } finally {
-            _busy.value = false
+        return viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { block() }
+            } catch (e: PairingException) {
+                _error.value = e.reason.message
+            } catch (e: HouseholdMailbox.MailboxException) {
+                _error.value = R.string.household_error_network
+            } catch (e: IOException) {
+                _error.value = R.string.household_error_network
+            } finally {
+                _busy.value = false
+            }
         }
     }
 
     private companion object {
         /** About the 5 minutes a joiner may wait for the inviter to register. */
         const val WAIT_POLLS = 60
-
-        /** How much sooner a delay sends: "ask me" least, "now" most. */
-        val HouseholdShareDelay.ordinalWidth get() = when (this) {
-            HouseholdShareDelay.ASK -> 0
-            HouseholdShareDelay.DELAY_15 -> 1
-            HouseholdShareDelay.NOW -> 2
-        }
 
         @get:StringRes
         val PairingException.Reason.message get() = when (this) {

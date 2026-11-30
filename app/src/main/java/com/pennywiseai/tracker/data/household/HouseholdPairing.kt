@@ -107,6 +107,11 @@ internal object Pairing {
 
     fun parse(text: String): ByteArray = unb64(text.filterNot(Char::isWhitespace))
 
+    /** Both phones hold QR1 to its 5 minutes: the mailbox's challenge runs out on the same clock. */
+    fun checkFresh(invite: PairingInvite, now: Long) {
+        if (now - invite.issuedAt > EXPIRY_MS) throw PairingException(PairingException.Reason.EXPIRED)
+    }
+
     /** Six digits from `SHA-256(tag(sas) || T)`, where T binds QR1 and B's identity. */
     fun code(invite: PairingInvite, uid: String, signingKey: ByteArray, agreementKey: ByteArray): String {
         val t = canonical { tag("pair").bytes(invite.bytes).str(uid).bytes(signingKey).bytes(agreementKey) }
@@ -149,7 +154,7 @@ internal object Pairing {
 
     /** A: checks QR2 against its own open [invite]; returns the code to compare. */
     fun check(invite: PairingInvite, reply: PairingReply, now: Long): String {
-        if (now - invite.issuedAt > EXPIRY_MS) throw PairingException(PairingException.Reason.EXPIRED)
+        checkFresh(invite, now)
         if (!reply.inviteId.contentEquals(invite.inviteId)) throw PairingException(PairingException.Reason.WRONG_INVITE)
         val (_, add) = genesis(invite, reply.memberUid, reply.signingKey, reply.agreementKey)
         val roster = roster(invite, reply.signingKey, reply.tokenHash)
@@ -221,6 +226,8 @@ class HouseholdPairing @Inject constructor(
     /** B: QR1 scanned or pasted. Nothing is stored until B confirms the code. */
     fun join(text: String): Joining {
         val invite = decode { PairingInvite.decode(Pairing.parse(text)) }
+        // A dead invite would leave this phone waiting for a household nobody registers.
+        Pairing.checkFresh(invite, System.currentTimeMillis())
         val me = UUID.randomUUID().toString()
         val token = HouseholdMailbox.newToken()
         val (reply, code) = Pairing.reply(invite, me, keys, tokenHash(token))
@@ -235,8 +242,7 @@ class HouseholdPairing @Inject constructor(
         val invite = accepted.invitation.invite
         val reply = accepted.reply
         val now = System.currentTimeMillis()
-        // The mailbox's challenge runs out on the same clock.
-        if (now - invite.issuedAt > Pairing.EXPIRY_MS) throw PairingException(PairingException.Reason.EXPIRED)
+        Pairing.checkFresh(invite, now)
         val (genesis, envelope) = accepted.genesis ?: Pairing.genesisLog(invite, reply, keys, now)
             .let { it to Envelope.log(invite.householdId, 0, invite.memberUid, keys, it).encode() }
             .also { accepted.genesis = it }
@@ -260,6 +266,7 @@ class HouseholdPairing @Inject constructor(
      */
     suspend fun confirm(joining: Joining, displayName: String) {
         val invite = joining.invite
+        Pairing.checkFresh(invite, System.currentTimeMillis())
         val (create, add) = Pairing.genesis(invite, joining.memberUid, keys.signingPublic, keys.agreementPublic)
         // Name and time zone arrive in A's first batch; until then the local zone stands in.
         val household = HouseholdEntity(

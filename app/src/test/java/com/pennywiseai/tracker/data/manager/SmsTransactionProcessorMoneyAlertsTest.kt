@@ -12,6 +12,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.events.TransactionEvent
 import com.pennywiseai.tracker.data.events.TransactionEvents
 import com.pennywiseai.tracker.data.events.TransactionOrigin
+import com.pennywiseai.tracker.data.notification.BankNotificationConfig
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.CardRepository
@@ -261,6 +262,35 @@ class SmsTransactionProcessorMoneyAlertsTest {
 
         assertTrue(result.reason, result.success)
         assertEquals(BigDecimal("1050"), saved.captured.balance)
+    }
+
+    @Test
+    fun `a charge whose other channel's copy a rule moved is booked once`() = runBlocking {
+        val notifyBank = BankNotificationConfig.notificationBankNames.first()
+        val moved = "9876"
+        coEvery { rules.getActiveRulesByType(any()) } returns listOf(
+            TransactionRule(
+                name = "Move juice",
+                conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Juice")),
+                actions = listOf(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "$notifyBank||$moved"))
+            )
+        )
+        val sms = parsed(balance = null).copy(bankName = notifyBank)
+        // The app notification came first, and the same rule moved it.
+        val twin = TransactionEntity(
+            id = 7, amount = sms.amount, merchantName = sms.merchant!!, category = "Others",
+            transactionType = SavedType.EXPENSE, dateTime = LocalDateTime.now(), transactionHash = "twin",
+            bankName = notifyBank, accountNumber = moved, currency = "INR",
+            smsSender = BankNotificationConfig.notificationAliases.first(),
+        )
+        coEvery { transactions.getTransactionByAmountAndDate(any(), any(), any()) } returns listOf(twin)
+        coEvery { transactions.getAnyBySmsAround(any(), any(), any(), any()) } returns null
+
+        val result = processor.saveParsedTransaction(sms, BODY)
+
+        assertFalse(result.success)
+        assertEquals("Duplicate transaction", result.reason)
+        coVerify(exactly = 0) { transactions.insertTransaction(any()) }
     }
 
     @Test

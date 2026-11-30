@@ -213,14 +213,18 @@ class SmsTransactionProcessor @Inject constructor(
 
             // Same charge already booked from the bank's other channel (SMS vs app
             // notification). Runs under saveLock, together with the insert below.
-            if (entity.bankName in BankNotificationConfig.notificationBankNames) {
-                val nearby = transactionRepository.getTransactionByAmountAndDate(
+            val otherChannel = if (entity.bankName in BankNotificationConfig.notificationBankNames) {
+                transactionRepository.getTransactionByAmountAndDate(
                     entity.amount,
                     entity.dateTime.minusMinutes(2),
                     entity.dateTime.plusMinutes(2)
                 )
+            } else {
+                emptyList()
+            }
+            if (otherChannel.isNotEmpty()) {
                 if (TransactionDeduplication.isBookedByOtherChannel(
-                        entity, nearby, BankNotificationConfig.notificationAliases
+                        entity, otherChannel, BankNotificationConfig.notificationAliases
                     )
                 ) {
                     Log.d(TAG, "Already booked from the other channel: ${entity.transactionHash}")
@@ -270,6 +274,17 @@ class SmsTransactionProcessor @Inject constructor(
 
             if (ruleApplications.isNotEmpty()) {
                 Log.d(TAG, "Applied ${ruleApplications.size} rules to transaction")
+            }
+
+            // The other channel's copy went through the same rules: one that moved the
+            // account is matched where it moved the row, or the charge is booked twice.
+            if (otherChannel.isNotEmpty() && entityWithRules.movedFrom(entity) &&
+                TransactionDeduplication.isBookedByOtherChannel(
+                    entityWithRules, otherChannel, BankNotificationConfig.notificationAliases
+                )
+            ) {
+                Log.d(TAG, "Already booked from the other channel, on the account a rule moved it to")
+                return ProcessingResult(false, reason = "Duplicate transaction")
             }
 
             // Check if this transaction matches an active subscription. One due

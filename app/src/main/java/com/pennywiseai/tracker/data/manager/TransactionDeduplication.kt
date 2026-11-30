@@ -5,6 +5,10 @@ import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
 import com.pennywiseai.tracker.data.ledger.ledgerType
 import java.time.Duration
 
+/** Whether a rule (or routing) put this row on another account than [parsed] named. */
+internal fun TransactionEntity.movedFrom(parsed: TransactionEntity): Boolean =
+    bankName != parsed.bankName || accountNumber != parsed.accountNumber
+
 object TransactionDeduplication {
     /** A credit-limit figure in the SMS: "Avl Limit: INR 57888.3", "Available Limit: INR 3,30,022.99". */
     private val limitFigure = Regex(

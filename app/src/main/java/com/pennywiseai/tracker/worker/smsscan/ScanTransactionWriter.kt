@@ -14,6 +14,7 @@ import com.pennywiseai.tracker.data.ledger.BalanceCalculator
 import com.pennywiseai.tracker.data.ledger.routeAtmToCashWallet
 import com.pennywiseai.tracker.data.ledger.walletLeg
 import com.pennywiseai.tracker.data.manager.TransactionDeduplication
+import com.pennywiseai.tracker.data.manager.movedFrom
 import com.pennywiseai.tracker.data.mapper.DeferredBalanceInput
 import com.pennywiseai.tracker.data.mapper.atEnqueuedAccount
 import com.pennywiseai.tracker.data.mapper.movedOntoManualAccount
@@ -196,20 +197,22 @@ internal class ScanTransactionWriter(
 
                 // Same charge already booked from the bank's app notification. Only
                 // banks that can arrive by notification pay for the lookup.
-                if (entity.bankName in BankNotificationConfig.notificationBankNames) {
-                    // Deleted rows count too: a charge the user deleted after
-                    // its notification booked it must not return via the SMS.
-                    val nearby = transactionRepository.getTransactionByAmountAndDateIncludingDeleted(
+                // Deleted rows count too: a charge the user deleted after
+                // its notification booked it must not return via the SMS.
+                val otherChannel = if (entity.bankName in BankNotificationConfig.notificationBankNames) {
+                    transactionRepository.getTransactionByAmountAndDateIncludingDeleted(
                         entity.amount,
                         entity.dateTime.minusMinutes(2),
                         entity.dateTime.plusMinutes(2)
                     )
-                    if (TransactionDeduplication.isBookedByOtherChannel(
-                            entity, nearby, BankNotificationConfig.notificationAliases
-                        )
-                    ) {
-                        return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
-                    }
+                } else {
+                    emptyList()
+                }
+                if (TransactionDeduplication.isBookedByOtherChannel(
+                        entity, otherChannel, BankNotificationConfig.notificationAliases
+                    )
+                ) {
+                    return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
                 }
 
                 // The raw SMS is the stable identity: the hash includes the parsed
@@ -232,6 +235,15 @@ internal class ScanTransactionWriter(
                 }
 
                 val (withRules, ruleApps) = ruleEngine.evaluateRules(mapped, sms.body, activeRules)
+                // The other channel's copy went through the same rules: one that moved the
+                // account is matched where it moved the row, or the charge is booked twice.
+                if (withRules.movedFrom(entity) &&
+                    TransactionDeduplication.isBookedByOtherChannel(
+                        withRules, otherChannel, BankNotificationConfig.notificationAliases
+                    )
+                ) {
+                    return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
+                }
 
                 val matchedSub = subscriptionRepository.matchTransactionToSubscription(withRules)
                 // The schedule advances only once the row commits (below) — a skipped

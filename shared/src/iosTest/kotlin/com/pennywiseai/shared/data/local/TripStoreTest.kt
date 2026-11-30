@@ -3,6 +3,8 @@ package com.pennywiseai.shared.data.local
 import androidx.room3.Room
 import androidx.room3.useReaderConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.pennywiseai.shared.data.backup.toSnapshot
+import com.pennywiseai.shared.data.backup.toTables
 import com.pennywiseai.shared.data.local.dao.TransactionGoneException
 import com.pennywiseai.shared.data.local.entity.SharedTripEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
@@ -164,6 +166,54 @@ class TripStoreTest {
         assertEquals(listOf("Test Trip"), trips.trips().map { it.name })
         assertFailsWith<InvalidTripException> { trip("trip-2", name = " ") }
         assertFailsWith<InvalidTripException> { trip("trip-3", start = 100L) }
+    }
+
+    @Test
+    fun tripsRoundTripThroughABackupAndRestoringTwiceLeavesOneCopy() = runTest {
+        val hotel = row("Test Hotel", 10_005, "JOD")
+        val taxi = row("Test Taxi", 2_500, "USD")
+        row("Test Market", 500, "JOD")
+        val id = trip("trip-1", start = 100L, end = 200L)
+        trip("trip-2", name = "Test Empty Trip")
+        trips.addAll(id, listOf(hotel, taxi))
+        val exported = db.backupDao().read().toSnapshot()
+        assertEquals("trip-1", exported.transactions.single { it.merchantName == "Test Hotel" }.tripUid)
+
+        trips.delete(id)
+        db.backupDao().replace(exported.toTables(nowEpochMillis = 5L))
+        db.backupDao().replace(exported.toTables(nowEpochMillis = 6L))
+
+        val restored = trips.trips()
+        assertEquals(setOf("trip-1", "trip-2"), restored.map { it.uid }.toSet())
+        val back = restored.single { it.uid == "trip-1" }
+        assertEquals(100L to 200L, back.startEpochMillis to back.endEpochMillis)
+        assertEquals(listOf(CurrencyTotal("JOD", 10_005), CurrencyTotal("USD", 2_500)), spent(back.id))
+        assertNull(db.backupDao().read().toSnapshot().transactions.single { it.merchantName == "Test Market" }.tripUid)
+    }
+
+    @Test
+    fun aBackupMadeBeforeTripsKeepsTheTripsButNotTheirRows() = runTest {
+        val hotel = row("Test Hotel", 10_005, "JOD")
+        val id = trip("trip-1")
+        trips.addAll(id, listOf(hotel))
+        val old = db.backupDao().read().toSnapshot().let { snapshot ->
+            snapshot.copy(trips = null, transactions = snapshot.transactions.map { it.copy(tripUid = null) })
+        }
+
+        db.backupDao().replace(old.toTables(nowEpochMillis = 5L))
+
+        assertEquals(listOf("trip-1"), trips.trips().map { it.uid })
+        assertTrue(trips.members().isEmpty())
+    }
+
+    @Test
+    fun aRowInATripTheBackupDoesntHaveRefusesTheWholeFile() = runTest {
+        val hotel = row("Test Hotel", 10_005, "JOD")
+        trips.addAll(trip("trip-1"), listOf(hotel))
+        val damaged = db.backupDao().read().toSnapshot().let { it.copy(trips = emptyList()) }
+
+        assertFailsWith<InvalidTripException> { db.backupDao().replace(damaged.toTables(nowEpochMillis = 5L)) }
+        assertEquals(listOf(hotel), trips.members().map { it.transactionId })
     }
 
     @Test

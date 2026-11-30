@@ -10,6 +10,7 @@ import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
+import com.pennywiseai.shared.data.local.entity.SharedTripEntity
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.domain.tags.Tags
@@ -20,7 +21,7 @@ import com.pennywiseai.shared.domain.tags.Tags
  * effects) and replaces what the database holds for each, all in one Room transaction. Subscriptions, rules and cards are not part
  * of a backup and are left alone. [goals] is null for a backup made before goals were kept: the
  * goals on this device then stay as they are. [loans] is null the same way for a backup made
- * before loans were kept.
+ * before loans were kept, and [trips] for one made before trips (whose rows come back in no trip).
  */
 data class SharedBackupSnapshot(
     val categories: List<SharedBackupCategory>,
@@ -28,7 +29,21 @@ data class SharedBackupSnapshot(
     val budgets: List<SharedBackupBudget>,
     val transactions: List<SharedBackupTransaction>,
     val goals: List<SharedBackupGoal>? = null,
-    val loans: List<SharedBackupLoan>? = null
+    val loans: List<SharedBackupLoan>? = null,
+    val trips: List<SharedBackupTrip>? = null
+)
+
+/**
+ * A trip, without its rows: each transaction names the trip it is in ([SharedBackupTransaction.tripUid]).
+ * Its days are the first instants of its first and last days, or both null. Uids are kept through a restore.
+ */
+data class SharedBackupTrip(
+    val uid: String,
+    val name: String,
+    val note: String?,
+    val startEpochMillis: Long?,
+    val endEpochMillis: Long?,
+    val createdAtEpochMillis: Long
 )
 
 /**
@@ -124,6 +139,7 @@ data class SharedBackupBudgetCategory(
  * [transferPairId] links the two legs of a transfer between the user's accounts ([isTransferIn]
  * on the side the money arrives); null on any other row, and in any backup made before transfers.
  * [tags] are the names of the tags it carries; empty in any backup made before tags.
+ * [tripUid] is the trip it is in; null when it is in none, and in any backup made before trips.
  */
 data class SharedBackupTransaction(
     val merchantName: String,
@@ -143,7 +159,8 @@ data class SharedBackupTransaction(
     val splits: List<SharedTransactionSplit> = emptyList(),
     val transferPairId: String? = null,
     val isTransferIn: Boolean = false,
-    val tags: List<String> = emptyList()
+    val tags: List<String> = emptyList(),
+    val tripUid: String? = null
 )
 
 /** What a restore wrote, or why it wrote nothing. */
@@ -154,7 +171,8 @@ data class SharedBackupRestoreResult(
     val accounts: Int,
     val error: String?,
     val goals: Int = 0,
-    val loans: Int = 0
+    val loans: Int = 0,
+    val trips: Int = 0
 )
 
 /**
@@ -173,7 +191,11 @@ internal data class SharedBackupTables(
     /** Null leaves the stored goals alone. Goal ids are assigned on insert, so each goal carries its contributions. */
     val goals: List<Pair<SharedGoalEntity, List<SharedGoalContributionEntity>>>? = null,
     /** Null leaves the stored loans alone. Loan ids are assigned on insert, so each loan carries its payments. */
-    val loans: List<Pair<SharedLoanEntity, List<SharedLoanPaymentEntity>>>? = null
+    val loans: List<Pair<SharedLoanEntity, List<SharedLoanPaymentEntity>>>? = null,
+    /** Null leaves the stored trips alone (their rows are replaced, so they are left with none). */
+    val trips: List<SharedTripEntity>? = null,
+    /** Alongside [transactions] the same way: entry i is the uid of the trip row i is in, or null. */
+    val transactionTrips: List<String?> = emptyList()
 )
 
 /** [value] in any case. A type this build doesn't know refuses the file rather than restoring the row as an expense. */
@@ -254,6 +276,18 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
     },
     // Normalized as a tag edit stores them, each tag once per row.
     transactionTags = transactions.map { Tags.distinct(it.tags) },
+    transactionTrips = transactions.map { it.tripUid },
+    trips = trips?.map {
+        SharedTripEntity(
+            uid = it.uid,
+            name = it.name.trim(),
+            note = it.note?.trim()?.takeIf { note -> note.isNotEmpty() },
+            startEpochMillis = it.startEpochMillis,
+            endEpochMillis = it.endEpochMillis,
+            createdAtEpochMillis = it.createdAtEpochMillis,
+            updatedAtEpochMillis = nowEpochMillis
+        )
+    },
     goals = goals?.map { goal ->
         SharedGoalEntity(
             uid = goal.uid,
@@ -350,7 +384,8 @@ internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBacku
             transferPairId = it.transferPairId,
             isTransferIn = it.isTransferIn,
             splits = transactionSplits.getOrNull(index).orEmpty().map { part -> SharedTransactionSplit(part.category, part.amountMinor) },
-            tags = transactionTags.getOrNull(index).orEmpty()
+            tags = transactionTags.getOrNull(index).orEmpty(),
+            tripUid = transactionTrips.getOrNull(index)
         )
     },
     goals = goals?.map { (goal, contributions) ->
@@ -378,5 +413,6 @@ internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBacku
             createdAtEpochMillis = loan.createdAtEpochMillis,
             payments = payments.map { SharedBackupLoanPayment(it.uid, it.amountMinor, it.occurredAtEpochMillis, it.note) }
         )
-    }
+    },
+    trips = trips?.map { SharedBackupTrip(it.uid, it.name, it.note, it.startEpochMillis, it.endEpochMillis, it.createdAtEpochMillis) }
 )

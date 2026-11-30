@@ -18,6 +18,9 @@ import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionTagEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionTagName
+import com.pennywiseai.shared.data.local.entity.SharedTripEntity
+import com.pennywiseai.shared.data.local.entity.SharedTripMemberEntity
+import com.pennywiseai.shared.data.local.entity.SharedTripMemberUid
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.domain.goals.InvalidGoalException
 import com.pennywiseai.shared.domain.goals.SavingsGoals
@@ -26,11 +29,13 @@ import com.pennywiseai.shared.domain.loans.Loans
 import com.pennywiseai.shared.domain.money.InvalidSplitException
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.tags.Tags
+import com.pennywiseai.shared.domain.trips.InvalidTripException
+import com.pennywiseai.shared.domain.trips.Trips
 
 // Under SQLite's oldest bound-parameter limit (999).
 private const val HASH_CHUNK = 500
 
-/** Reads and replaces the backed-up collections (transactions with their split parts and tags, goals with their contributions, loans with their payments), each in one transaction. */
+/** Reads and replaces the backed-up collections (transactions with their split parts, tags and trip, goals with their contributions, loans with their payments, trips), each in one transaction. */
 @Dao
 abstract class SharedBackupDao {
     /** One consistent read, so an SMS landing mid-export can't leave the file half old, half new. */
@@ -40,6 +45,7 @@ abstract class SharedBackupDao {
         val transactions = transactions()
         val parts = liveSplits().groupBy { it.transactionId }
         val tags = tagNames().groupBy({ it.transactionId }, { it.name })
+        val tripOf = tripMemberUids().associate { it.transactionId to it.uid }
         val contributions = goalContributions().groupBy { it.goalId }
         val payments = loanPayments().groupBy { it.loanId }
         return SharedBackupTables(
@@ -50,6 +56,8 @@ abstract class SharedBackupDao {
             transactions = transactions,
             transactionSplits = transactions.map { parts[it.id].orEmpty() },
             transactionTags = transactions.map { tags[it.id].orEmpty() },
+            transactionTrips = transactions.map { tripOf[it.id] },
+            trips = trips(),
             goals = goals().map { it to contributions[it.id].orEmpty() },
             loans = loans().map { it to payments[it.id].orEmpty() }
         )
@@ -57,7 +65,7 @@ abstract class SharedBackupDao {
 
     /**
      * Replaces categories, account balances, budgets, transactions and (when [tables] has them)
-     * goals and loans with [tables]. Any failing
+     * goals, loans and trips with [tables]. Any failing
      * row throws and rolls the whole restore back, so the database is either the backup or as it was.
      */
     @Transaction
@@ -90,11 +98,19 @@ abstract class SharedBackupDao {
             if (payments.any { it.amountMinor <= 0L }) throw InvalidLoanException("A loan in this backup has an empty payment")
             Loans.remainingProblem(Loans.remainingMinor(loan.amountMinor, payments.map { it.amountMinor }))?.let { throw InvalidLoanException(it) }
         }
-        // Every part and tag link hangs off a transaction this replaces (or off a deleted marker,
-        // which has none to count). Removed here, not left to the cascade. Tags go with their rows.
+        // And a trip that couldn't be saved as it is, or a row in a trip the file doesn't have.
+        tables.trips?.let { trips ->
+            trips.forEach { Trips.tripProblem(it.name, it.startEpochMillis, it.endEpochMillis)?.let { problem -> throw InvalidTripException(problem) } }
+            val uids = trips.map { it.uid }.toSet()
+            if (tables.transactionTrips.any { it != null && it !in uids }) throw InvalidTripException("A transaction in this backup is in a trip it doesn't have")
+        }
+        // Every part, tag link and trip link hangs off a transaction this replaces (or off a
+        // deleted marker, which has none to count). Removed here, not left to the cascade. Tags go
+        // with their rows.
         deleteSplits()
         deleteTagLinks()
         deleteTags()
+        deleteTripMembers()
         deleteLiveTransactions()
         // A deleted SMS row stays as a marker, so the same SMS isn't imported again. The backup
         // wins where it brings that row back.
@@ -120,6 +136,16 @@ abstract class SharedBackupDao {
                 val key = Tags.key(name) ?: return@forEach
                 val tagId = tagIds.getOrPut(key) { insertTag(SharedTagEntity(name = name, nameKey = key, createdAtEpochMillis = tables.transactions[i].createdAtEpochMillis)) }
                 insertTagLink(SharedTransactionTagEntity(transactionId = ids[i], tagId = tagId))
+            }
+        }
+        // A backup made before trips has none to say: the trips here stay, with no rows.
+        tables.trips?.let { trips ->
+            deleteTrips()
+            val tripIds = trips.associate { it.uid to insertTrip(it.copy(id = 0)) }
+            tables.transactionTrips.forEachIndexed { i, uid ->
+                val tripId = uid?.let { tripIds[it] } ?: return@forEachIndexed
+                // A transfer isn't spending, so it is in no trip.
+                if (Trips.canJoin(tables.transactions[i].transactionType)) insertTripMember(SharedTripMemberEntity(ids[i], tripId))
             }
         }
         // A backup made before goals has none to say: the goals here stay.
@@ -238,6 +264,29 @@ abstract class SharedBackupDao {
 
     @Insert
     protected abstract suspend fun insertTagLink(row: SharedTransactionTagEntity)
+
+    @Query("SELECT * FROM shared_transaction_groups ORDER BY created_at_epoch_millis DESC, id DESC")
+    protected abstract suspend fun trips(): List<SharedTripEntity>
+
+    @Query(
+        """
+        SELECT m.transaction_id AS transaction_id, g.uid AS uid FROM shared_transaction_group_members m
+        INNER JOIN shared_transaction_groups g ON g.id = m.group_id
+    """
+    )
+    protected abstract suspend fun tripMemberUids(): List<SharedTripMemberUid>
+
+    @Query("DELETE FROM shared_transaction_group_members")
+    protected abstract suspend fun deleteTripMembers()
+
+    @Query("DELETE FROM shared_transaction_groups")
+    protected abstract suspend fun deleteTrips()
+
+    @Insert
+    protected abstract suspend fun insertTrip(row: SharedTripEntity): Long
+
+    @Insert
+    protected abstract suspend fun insertTripMember(row: SharedTripMemberEntity)
 
     // Soft-deleted rows with a hash stay: SMS and statement import read them as "the user removed this".
     @Query("DELETE FROM shared_transactions WHERE is_deleted = 0 OR transaction_hash IS NULL")

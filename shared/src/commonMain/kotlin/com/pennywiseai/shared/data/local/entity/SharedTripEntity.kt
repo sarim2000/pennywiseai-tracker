@@ -63,3 +63,11 @@ data class SharedTripMemberEntity(
     @ColumnInfo(name = "group_id")
     val groupId: Long
 )
+
+/** A transaction and the uid of the trip it is in, for a backup. */
+data class SharedTripMemberUid(
+    @ColumnInfo(name = "transaction_id")
+    val transactionId: Long,
+    @ColumnInfo(name = "uid")
+    val uid: String
+)

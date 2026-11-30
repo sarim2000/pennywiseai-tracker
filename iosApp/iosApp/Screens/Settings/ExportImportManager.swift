@@ -18,7 +18,7 @@ final class ExportImportManager: ObservableObject {
         /// When the backup was made, so the user can tell which file they picked.
         var madeOn: Date?
 
-        /// "12 transactions, 3 categories, 1 budget, 2 accounts, 1 savings goal and 2 loans"
+        /// "12 transactions, 3 categories, 1 budget, 2 accounts, 1 savings goal, 2 loans and 1 trip"
         var summary: String {
             var parts = [
                 Self.count(snapshot.transactions.count, "transaction"),
@@ -28,19 +28,23 @@ final class ExportImportManager: ObservableObject {
             ]
             if let goals = snapshot.goals { parts.append(Self.count(goals.count, "savings goal")) }
             if let loans = snapshot.loans { parts.append(Self.count(loans.count, "loan")) }
+            if let trips = snapshot.trips { parts.append(Self.count(trips.count, "trip")) }
             return ListFormatter.localizedString(byJoining: parts)
         }
 
-        /// The confirm alert's message. A backup made before goals (or loans) were kept leaves this
-        /// iPhone's goals (or loans) alone.
+        /// The confirm alert's message. A backup made before goals (or loans, or trips) were kept
+        /// leaves this iPhone's goals (or loans, or trips) alone. Trips it leaves lose their
+        /// transactions all the same, since those are replaced.
         var message: String {
             let made = madeOn.map { " from \($0.formatted(date: .abbreviated, time: .omitted))" } ?? ""
             var replaced = ["transactions", "categories", "budgets", "accounts"]
             var kept = ["Subscriptions", "rules", "cards"]
             if snapshot.goals != nil { replaced.append("savings goals") } else { kept.append("savings goals") }
             if snapshot.loans != nil { replaced.append("loans") } else { kept.append("loans") }
+            if snapshot.trips != nil { replaced.append("trips") }
+            let tripsNote = snapshot.trips == nil ? " Trips stay, without their transactions." : ""
             return "This backup\(made) has \(summary). They replace the \(Self.join(replaced)) on this iPhone. "
-                + "\(Self.join(kept)) stay as they are."
+                + "\(Self.join(kept)) stay as they are.\(tripsNote)"
         }
 
         /// "a, b and c"
@@ -115,7 +119,7 @@ final class ExportImportManager: ObservableObject {
         }
     }
 
-    /// Replaces this iPhone's transactions, categories, budgets, accounts and (when the backup has them) goals and loans, all at once.
+    /// Replaces this iPhone's transactions, categories, budgets, accounts and (when the backup has them) goals, loans and trips, all at once.
     func confirmRestore() {
         guard let pending = pendingRestore else { return }
         pendingRestore = nil
@@ -133,6 +137,7 @@ final class ExportImportManager: ObservableObject {
         ]
         if pending.snapshot.goals != nil { restored.append(PendingRestore.count(Int(result.goals), "savings goal")) }
         if pending.snapshot.loans != nil { restored.append(PendingRestore.count(Int(result.loans), "loan")) }
+        if pending.snapshot.trips != nil { restored.append(PendingRestore.count(Int(result.trips), "trip")) }
         statusMessage = "Restored " + ListFormatter.localizedString(byJoining: restored)
     }
 
@@ -255,7 +260,8 @@ struct BackupPayload: Codable {
     /// v6: savings goals and their contributions. An older build would drop them.
     /// v7: loans and their payments. An older build would drop them.
     /// v8: a transaction's tags. An older build would drop them.
-    static let currentVersion = 8
+    /// v9: trips, and which trip each transaction is in. An older build would drop them.
+    static let currentVersion = 9
 
     let version: Int
     let exportDate: String
@@ -269,6 +275,9 @@ struct BackupPayload: Codable {
     /// Money lent or borrowed with its payments (v7). Absent in older files, which then leave the
     /// loans on this iPhone as they are; an empty list replaces them with none.
     let loans: [LoanBackup]?
+    /// Trips (v9); each transaction names the one it is in. Absent in older files, which then
+    /// leave the trips on this iPhone (with no transactions); an empty list replaces them with none.
+    let trips: [TripBackup]?
 
     /// A backed-up amount in today's minor units. v1 held every amount as value × 100; v2 holds
     /// 3-decimal currencies (JOD, KWD…) as value × 1000 (shared MinorUnits), so a v1 amount in
@@ -288,6 +297,7 @@ struct BackupPayload: Codable {
         accounts = snapshot.accounts.map(AccountBackup.init)
         goals = (snapshot.goals ?? []).map(GoalBackup.init)
         loans = (snapshot.loans ?? []).map(LoanBackup.init)
+        trips = (snapshot.trips ?? []).map(TripBackup.init)
     }
 
     /// Every row in today's units, ready to restore, or a refusal if any row can't be converted:
@@ -370,7 +380,9 @@ struct BackupPayload: Codable {
                 // Whether both sides are there is checked on restore, which refuses the file if not.
                 transferPairId: tx.transferPairId, isTransferIn: tx.isTransferIn ?? false,
                 // Normalized on restore, each tag once per row.
-                tags: tx.tags ?? []
+                tags: tx.tags ?? [],
+                // Whether the file has that trip is checked on restore, which refuses the file if not.
+                tripUid: tx.tripUid
             ))
         }
 
@@ -431,7 +443,15 @@ struct BackupPayload: Codable {
             budgets: restoredBudgets,
             transactions: restoredTransactions,
             goals: restoredGoals,
-            loans: restoredLoans
+            loans: restoredLoans,
+            trips: trips?.map {
+                SharedBackupTrip(
+                    uid: $0.uid, name: $0.name, note: $0.note,
+                    startEpochMillis: $0.startEpochMillis.map { KotlinLong(value: $0) },
+                    endEpochMillis: $0.endEpochMillis.map { KotlinLong(value: $0) },
+                    createdAtEpochMillis: $0.createdAtEpochMillis ?? nowMillis
+                )
+            }
         ))
     }
 }
@@ -463,6 +483,8 @@ struct TransactionBackup: Codable {
     let isTransferIn: Bool?
     /// The names of the tags the row carries (v8). Absent when it has none, and in older files.
     let tags: [String]?
+    /// The uid of the trip the row is in (v9). Absent when it is in none, and in older files.
+    let tripUid: String?
 
     init(_ item: SharedBackupTransaction) {
         merchantName = item.merchantName
@@ -483,6 +505,7 @@ struct TransactionBackup: Codable {
         transferPairId = item.transferPairId
         isTransferIn = item.transferPairId == nil ? nil : item.isTransferIn
         tags = item.tags.isEmpty ? nil : item.tags
+        tripUid = item.tripUid
     }
 }
 
@@ -656,5 +679,25 @@ struct LoanPaymentBackup: Codable {
         amountMinor = item.amountMinor
         occurredAtEpochMillis = item.occurredAtEpochMillis
         note = item.note
+    }
+}
+
+/// A trip, without its transactions (each names the trip it is in). Its days are the first
+/// instants of its first and last days, both included, or both absent.
+struct TripBackup: Codable {
+    let uid: String
+    let name: String
+    let note: String?
+    let startEpochMillis: Int64?
+    let endEpochMillis: Int64?
+    let createdAtEpochMillis: Int64?
+
+    init(_ item: SharedBackupTrip) {
+        uid = item.uid
+        name = item.name
+        note = item.note
+        startEpochMillis = item.startEpochMillis?.int64Value
+        endEpochMillis = item.endEpochMillis?.int64Value
+        createdAtEpochMillis = item.createdAtEpochMillis
     }
 }

@@ -1,0 +1,168 @@
+package com.pennywiseai.tracker.data.database.entity
+
+import androidx.room3.ColumnInfo
+import androidx.room3.Entity
+import androidx.room3.ForeignKey
+import androidx.room3.Index
+import androidx.room3.PrimaryKey
+import java.math.BigDecimal
+
+/*
+ * Household tables (M1). The wire format they mirror is docs/household-protocol.md.
+ *
+ * None of these are @Serializable and none may enter the JSON backup: a backup is
+ * plaintext people keep in Drive, and a restore must never quietly rejoin a
+ * household (`HouseholdBackupExclusionTest`). Times are UTC epoch millis because
+ * they travel between phones in different zones. Deleting the household row
+ * cascades to everything else, which is how leaving wipes local state.
+ */
+
+/** The household this phone belongs to (one at most in V1). */
+@Entity(tableName = "household")
+data class HouseholdEntity(
+    /** Random id chosen at pairing; also the mailbox id. */
+    @PrimaryKey val id: String,
+    val name: String,
+    @ColumnInfo(name = "my_member_uid") val myMemberUid: String,
+    /** Current epoch number; the epoch key itself is unwrapped from the membership log on demand. */
+    val epoch: Long,
+    /** IANA zone id fixed at creation; household months follow it. */
+    @ColumnInfo(name = "time_zone") val timeZone: String,
+    /** Last mailbox cursor this phone has fetched past. */
+    @ColumnInfo(name = "mailbox_cursor") val mailboxCursor: String? = null,
+    @ColumnInfo(name = "last_sent_at") val lastSentAt: Long? = null,
+    @ColumnInfo(name = "last_received_at") val lastReceivedAt: Long? = null,
+    @ColumnInfo(name = "created_at") val createdAt: Long
+)
+
+@Entity(
+    tableName = "household_member",
+    primaryKeys = ["household_id", "uid"],
+    foreignKeys = [ForeignKey(entity = HouseholdEntity::class, parentColumns = ["id"], childColumns = ["household_id"], onDelete = ForeignKey.CASCADE)]
+)
+data class HouseholdMemberEntity(
+    @ColumnInfo(name = "household_id") val householdId: String,
+    /** Stable across a replacement phone; only the pinned keys change. */
+    val uid: String,
+    @ColumnInfo(name = "display_name") val displayName: String,
+    val role: HouseholdRole = HouseholdRole.ADULT,
+    /** Meaningful on my own row only. Never published: each person's mode is theirs. */
+    @ColumnInfo(name = "sharing_mode") val sharingMode: HouseholdSharingMode = HouseholdSharingMode.SELECTED,
+    /** Pinned P-256 public keys, uncompressed SEC1 (65 bytes). Changed only by a membership log entry. */
+    @ColumnInfo(name = "signing_key") val signingKey: ByteArray,
+    @ColumnInfo(name = "agreement_key") val agreementKey: ByteArray,
+    @ColumnInfo(name = "joined_at") val joinedAt: Long,
+    @ColumnInfo(name = "left_at") val leftAt: Long? = null
+)
+
+/** One signed, append-only membership log entry, stored exactly as received. */
+@Entity(
+    tableName = "household_membership_log",
+    foreignKeys = [ForeignKey(entity = HouseholdEntity::class, parentColumns = ["id"], childColumns = ["household_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["household_id", "seq"], unique = true)]
+)
+data class HouseholdMembershipLogEntity(
+    /** Hex SHA-256 of [body]. */
+    @PrimaryKey val hash: String,
+    @ColumnInfo(name = "household_id") val householdId: String,
+    val seq: Long,
+    /** Null only for the genesis entry. */
+    @ColumnInfo(name = "prev_hash") val prevHash: String?,
+    val kind: HouseholdMembershipKind,
+    @ColumnInfo(name = "subject_member_uid") val subjectMemberUid: String,
+    val epoch: Long,
+    /** Canonical bytes, the thing that is hashed and signed. */
+    val body: ByteArray,
+    /** Encoded signature list (signer uid + DER signature per signer). */
+    val signatures: ByteArray
+)
+
+/**
+ * A shared expense, mine or a partner's. Owner-only: only [authorMemberUid]
+ * publishes a higher [revision]; a delete is a tombstone revision.
+ */
+@Entity(
+    tableName = "household_entry",
+    foreignKeys = [
+        ForeignKey(entity = HouseholdEntity::class, parentColumns = ["id"], childColumns = ["household_id"], onDelete = ForeignKey.CASCADE),
+        // A deleted or restored-over transaction must not leave a link pointing at a reused id.
+        ForeignKey(entity = TransactionEntity::class, parentColumns = ["id"], childColumns = ["origin_transaction_id"], onDelete = ForeignKey.SET_NULL)
+    ],
+    indices = [Index("household_id"), Index("origin_transaction_id")]
+)
+data class HouseholdEntryEntity(
+    @PrimaryKey val uid: String,
+    @ColumnInfo(name = "household_id") val householdId: String,
+    @ColumnInfo(name = "author_member_uid") val authorMemberUid: String,
+    val revision: Long,
+    val tombstone: Boolean = false,
+    /** Positive spend; a linked refund is negative. Always read with [currency]. */
+    val amount: BigDecimal,
+    val currency: String,
+    val merchant: String,
+    @ColumnInfo(name = "household_category_uid") val householdCategoryUid: String? = null,
+    @ColumnInfo(name = "occurred_at") val occurredAt: Long,
+    @ColumnInfo(name = "paid_by_member_uid") val paidByMemberUid: String? = null,
+    @ColumnInfo(name = "split_rule") val splitRule: String? = null,
+    /** HMAC under the household key for suggested-duplicate checks on joint accounts. */
+    @ColumnInfo(name = "joint_fingerprint") val jointFingerprint: String? = null,
+    /** Local-only: my transaction this entry came from. Never published. */
+    @ColumnInfo(name = "origin_transaction_id") val originTransactionId: Long? = null
+)
+
+/** Household-owned: any adult edits it; highest (lamport, editor uid) wins. */
+@Entity(
+    tableName = "household_category",
+    foreignKeys = [ForeignKey(entity = HouseholdEntity::class, parentColumns = ["id"], childColumns = ["household_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("household_id")]
+)
+data class HouseholdCategoryEntity(
+    @PrimaryKey val uid: String,
+    @ColumnInfo(name = "household_id") val householdId: String,
+    val name: String,
+    val lamport: Long,
+    @ColumnInfo(name = "edited_by_member_uid") val editedByMemberUid: String,
+    val tombstone: Boolean = false
+)
+
+/**
+ * A record waiting to be published. The batch is built from the record's current
+ * state at upload time, so one row per record is enough; [batchId] is set when a
+ * batch is sealed so a retry resends the same batch id.
+ */
+@Entity(
+    tableName = "household_outbox",
+    foreignKeys = [ForeignKey(entity = HouseholdEntity::class, parentColumns = ["id"], childColumns = ["household_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["household_id", "kind", "record_uid"], unique = true)]
+)
+data class HouseholdOutboxEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "household_id") val householdId: String,
+    val kind: HouseholdOutboxKind,
+    /** Entry or category uid, or a membership log hash. */
+    @ColumnInfo(name = "record_uid") val recordUid: String,
+    /** Earliest upload time: the owner's per-account delay. */
+    @ColumnInfo(name = "not_before") val notBefore: Long,
+    @ColumnInfo(name = "batch_id") val batchId: String? = null,
+    @ColumnInfo(name = "created_at") val createdAt: Long
+)
+
+/** A fetched envelope not yet applied (e.g. its epoch or author isn't known yet). */
+@Entity(
+    tableName = "household_inbox",
+    foreignKeys = [ForeignKey(entity = HouseholdEntity::class, parentColumns = ["id"], childColumns = ["household_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["household_id", "server_seq"])]
+)
+data class HouseholdInboxEntity(
+    @PrimaryKey @ColumnInfo(name = "batch_id") val batchId: String,
+    @ColumnInfo(name = "household_id") val householdId: String,
+    /** Mailbox order; envelopes are applied in it. */
+    @ColumnInfo(name = "server_seq") val serverSeq: Long,
+    val envelope: ByteArray,
+    @ColumnInfo(name = "received_at") val receivedAt: Long
+)
+
+enum class HouseholdRole { ADULT, CHILD }
+enum class HouseholdSharingMode { SELECTED, ONE_POT }
+enum class HouseholdMembershipKind { CREATE, ADD, EPOCH, KEY_CHANGE, REPLACE, LEAVE, REMOVE }
+enum class HouseholdOutboxKind { ENTRY, CATEGORY, MEMBERSHIP }

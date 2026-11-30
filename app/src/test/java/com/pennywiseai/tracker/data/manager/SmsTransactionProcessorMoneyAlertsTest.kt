@@ -246,6 +246,24 @@ class SmsTransactionProcessorMoneyAlertsTest {
     }
 
     @Test
+    fun `a deposit a parser sends as CREDIT and a rule saves as income adds to an account`() = runBlocking {
+        coEvery { rules.getActiveRulesByType(any()) } returns listOf(
+            TransactionRule(
+                name = "Deposits are income",
+                conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Juice")),
+                actions = listOf(RuleAction(TransactionField.TYPE, ActionType.SET, "INCOME"))
+            )
+        )
+        coEvery { rules.saveRuleApplications(any()) } returns Unit
+        val saved = stubBalanceWrite(before = BigDecimal("1000"))
+
+        val result = processor.saveParsedTransaction(parsed(balance = null).copy(type = TransactionType.CREDIT), BODY)
+
+        assertTrue(result.reason, result.success)
+        assertEquals(BigDecimal("1050"), saved.captured.balance)
+    }
+
+    @Test
     fun `a rule's move onto a manual account recomputes it and writes no SMS balance`() = runBlocking {
         val wallet = "Home 2026"
         coEvery { rules.getActiveRulesByType(any()) } returns listOf(

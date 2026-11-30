@@ -438,7 +438,9 @@ class SmsTransactionProcessor @Inject constructor(
         }
 
         if (targetAccountLast4 != null) {
-            val isCreditCard = (smsType.toEntityType() == TransactionType.CREDIT) ||
+            // The saved type: a rule's INCOME on a deposit some parsers send as CREDIT
+            // isn't a card charge. A card made as credit above still counts as one.
+            val isCreditCard = (parsedTransaction.type.toEntityType() == TransactionType.CREDIT) ||
                 parsedTransaction.accountLast4?.let {
                     cardRepository.getCard(parsedTransaction.bankName, it)?.cardType
                 } == CardType.CREDIT

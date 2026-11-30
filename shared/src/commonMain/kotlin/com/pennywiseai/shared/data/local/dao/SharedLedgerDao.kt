@@ -27,6 +27,7 @@ abstract class SharedLedgerDao {
     /** [opensAccount]: a manual add, so an account named on the row that has no balance yet opens at 0. */
     @Transaction
     internal open suspend fun insert(row: SharedTransactionEntity, opensAccount: Boolean, now: Long): Long {
+        if (opensAccount) requireAccountCurrency(row)
         if (opensAccount) openIfMissing(row, now)
         val id = insertRow(row)
         rederive(row.bankName, row.accountLast4, now, userWrite = opensAccount)
@@ -45,6 +46,8 @@ abstract class SharedLedgerDao {
         val old = byId(row.id)
         // Only a move opens an account: editing an SMS row in place must not add a zero one beside it.
         val moved = old == null || old.bankName != row.bankName || old.accountLast4.orEmpty() != row.accountLast4.orEmpty()
+        // An unrelated edit keeps what it had: an SMS row in a foreign currency stays on its card.
+        if (opensAccount && (moved || !row.currency.equals(old?.currency, ignoreCase = true))) requireAccountCurrency(row)
         if (opensAccount && moved) openIfMissing(row, now)
         updateRow(row)
         if (old != null && moved) rederive(old.bankName, old.accountLast4, now, userWrite = opensAccount)
@@ -88,6 +91,17 @@ abstract class SharedLedgerDao {
                 )
             )
         }
+    }
+
+    /**
+     * A manual account's balance only follows rows in its own currency, so a manual write that
+     * would put a row in another currency on one is refused rather than silently left out.
+     */
+    private suspend fun requireAccountCurrency(row: SharedTransactionEntity) {
+        val bank = row.bankName ?: return
+        val account = latestBalance(bank, row.accountLast4.orEmpty()) ?: return
+        if (account.openingBalanceMinor == null) return
+        if (!account.currency.equals(row.currency, ignoreCase = true)) throw AccountCurrencyMismatchException(account.currency)
     }
 
     /**
@@ -190,3 +204,7 @@ abstract class SharedLedgerDao {
     @Update
     protected abstract suspend fun updateBalance(row: SharedAccountBalanceEntity)
 }
+
+/** A manual write named an account the user keeps in [accountCurrency], in another currency. */
+class AccountCurrencyMismatchException(val accountCurrency: String) :
+    IllegalArgumentException("This account is in $accountCurrency")

@@ -253,7 +253,16 @@ class ManualAccountBalanceTest {
     @Test
     fun anotherCurrencyATransferOrACardDoesNotMoveIt() = runTest {
         openAccount("Test Wallet", "0001", 100_000)
-        add(input(1_000, currency = "USD"))
+        // A manual add in another currency is refused (it could never count); one stored by the
+        // SMS import is kept but left out.
+        assertIs<TransactionMutationResult.ValidationError>(create.execute(input(1_000, currency = "USD")))
+        transactions.insert(
+            SharedTransaction(
+                amountMinor = 1_000, merchantName = "Test Shop", category = "Food", transactionType = SharedTransactionType.EXPENSE,
+                occurredAtEpochMillis = 1_000L, currency = "USD", bankName = "Test Wallet", accountLast4 = "0001"
+            ),
+            opensAccount = false
+        )
         add(input(1_000, type = SharedTransactionType.TRANSFER))
         assertEquals(100_000L, balance())
 
@@ -324,6 +333,46 @@ class ManualAccountBalanceTest {
         assertEquals(90_000L, balance())
         transactions.softDelete(db.backupDao().read().transactions.single { it.bankName == "Test Wallet" }.id, 6_000L)
         assertEquals(100_000L, balance())
+    }
+
+    @Test
+    fun aManualAccountRefusesARowInAnotherCurrency() = runTest {
+        openAccount("Test Wallet", "0001", 100_000) // JOD
+
+        assertIs<TransactionMutationResult.ValidationError>(create.execute(input(1_000, currency = "USD")))
+        val id = add(input(10_005))
+        // Switching the row to USD would drop it out of the balance: refused, nothing moves.
+        assertIs<TransactionMutationResult.ValidationError>(update.execute(id, input(10_005, currency = "USD")))
+
+        assertEquals(1, db.backupDao().read().transactions.size)
+        assertEquals("JOD", db.backupDao().read().transactions.single().currency)
+        assertEquals(89_995L, balance())
+    }
+
+    @Test
+    fun anSmsRowInAForeignCurrencyKeepsItsAccountThroughAnEdit() = runTest {
+        // A reported JOD balance and a USD purchase on the same card, as the SMS import stores them.
+        balances.insert(
+            SharedAccountBalanceEntity(
+                bankName = "Test Bank", accountLast4 = "1234", timestampEpochMillis = 1L, balanceMinor = 50_000,
+                currency = "JOD", createdAtEpochMillis = 1L
+            )
+        )
+        val id = transactions.insert(
+            SharedTransaction(
+                amountMinor = 1_250, merchantName = "Test Shop", category = "Food", transactionType = SharedTransactionType.EXPENSE,
+                occurredAtEpochMillis = 1_000L, currency = "USD", bankName = "Test Bank", accountLast4 = "1234",
+                createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L
+            ),
+            opensAccount = false
+        )
+
+        val edited = input(1_250, bank = "Test Bank", last4 = "1234", currency = "USD").copy(category = "Travel")
+        assertIs<TransactionMutationResult.Success>(update.execute(id, edited))
+
+        val row = db.backupDao().read().transactions.single()
+        assertEquals(listOf("Test Bank", "1234", "USD", "Travel"), listOf(row.bankName, row.accountLast4, row.currency, row.category))
+        assertEquals(listOf(50_000L), balances.observeAll().first().map { it.balanceMinor })
     }
 
     @Test

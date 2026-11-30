@@ -258,7 +258,8 @@ Then frames until the one marked last:
 - **Automatic folder backups** (*Encrypt Automatic Backups*) use the same
   envelope. The switch and the passphrase are kept on the device in their
   own Preferences DataStore (`data/backup/FolderBackupPassphrase.kt`), which
-  no backup file or Android backup carries; the passphrase is sealed with an
+  no backup file carries; Android backup is off (`allowBackup="false"`) and
+  `data_extraction_rules.xml` excludes it from device-to-device transfer. The passphrase is sealed with an
   Android Keystore key under a fresh alias each time it's entered, stored
   beside it. A backup is written plain only when that store reads "off": a
   read error, or a passphrase the Keystore can't unlock (opening never

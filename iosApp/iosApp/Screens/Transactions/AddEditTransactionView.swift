@@ -27,6 +27,16 @@ struct AddEditTransactionView: View {
     private let transactionTypes = ["INCOME", "EXPENSE", "CREDIT", "TRANSFER", "INVESTMENT"]
     private let currencies = CurrencyPickerScreen.currencies.map(\.code)
 
+    /// The settings list plus any code an account or this row is in (JOD isn't in that list), so
+    /// the menu always shows the selection and the currency an account asks for.
+    private var currencyOptions: [String] {
+        var codes = currencies
+        for code in [selectedCurrency] + accounts.map(\.currency) where !codes.contains(code) {
+            codes.append(code)
+        }
+        return codes
+    }
+
     private var isEditing: Bool { editingTransactionId != nil }
 
     /// Which account the row is on: one the app already knows, none, or typed in (an SMS row's
@@ -49,14 +59,15 @@ struct AddEditTransactionView: View {
         }
     }
 
-    /// Picking an account brings its currency along; the row's own currency is left alone
-    /// otherwise (a card's foreign-currency purchase keeps it through an edit).
+    /// Picking an account for a new row brings its currency along. A saved row keeps its own
+    /// currency (a card's foreign-currency purchase stays one, and a typed amount is never
+    /// retagged); a manual account in another currency is refused on save and says why.
     private var accountChoiceBinding: Binding<AccountChoice> {
         Binding(
             get: { accountChoice },
             set: { choice in
                 accountChoice = choice
-                if case let .account(bank, last4) = choice,
+                if !isEditing, case let .account(bank, last4) = choice,
                    let account = accounts.first(where: { $0.bankName == bank && $0.accountLast4 == last4 }) {
                     selectedCurrency = account.currency
                 }
@@ -84,7 +95,7 @@ struct AddEditTransactionView: View {
             Section {
                 HStack {
                     Picker("Currency", selection: $selectedCurrency) {
-                        ForEach(currencies, id: \.self) { Text($0).tag($0) }
+                        ForEach(currencyOptions, id: \.self) { Text($0).tag($0) }
                     }
                     .labelsHidden()
                     .fixedSize()
@@ -206,8 +217,10 @@ struct AddEditTransactionView: View {
         bankName = txn.bankName ?? ""
         accountLast4 = txn.accountLast4 ?? ""
         noteText = txn.note ?? ""
-        if let bank = txn.bankName {
-            let last4 = txn.accountLast4 ?? ""
+        // A known account opens selected; anything else on the row (an SMS card no balance names
+        // yet, or a last four with no bank) opens as typed text, so saving keeps it.
+        if txn.bankName != nil || txn.accountLast4 != nil {
+            let bank = txn.bankName ?? "", last4 = txn.accountLast4 ?? ""
             let known = accounts.contains { $0.bankName == bank && $0.accountLast4 == last4 }
             accountChoice = known ? .account(bankName: bank, last4: last4) : .other
         }

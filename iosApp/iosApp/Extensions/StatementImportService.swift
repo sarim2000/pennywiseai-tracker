@@ -31,19 +31,30 @@ enum StatementImportService {
             return "No text found in PDF"
         }
 
-        // PDFKit concatenates table columns without separators.
-        // Split concatenated amounts: "395.0012,345.00" → "395.00\n12,345.00"
-        // Also handles currency symbol junctions: "395.00₹12,345.00" → "395.00\n₹12,345.00"
-        fullText = fullText
-            .replacingOccurrences(of: #"(\.\d{2})(\d)"#, with: "$1\n$2", options: .regularExpression)
-            .replacingOccurrences(of: #"(\.\d{2})([₹R])"#, with: "$1\n$2", options: .regularExpression)
-
-        let snapshot = PennyWiseSharedFacade.companion.shared.importStatementTextAndLoadHome(statementText: fullText)
+        let snapshot = PennyWiseSharedFacade.companion.shared.importStatementTextAndLoadHome(
+            statementText: separatingGluedAmounts(fullText)
+        )
         if snapshot.lastImportParsed > 0 {
             return "\(snapshot.lastImportImported) transactions imported, \(snapshot.lastImportSkipped) skipped"
         } else if let error = snapshot.lastError {
             return error
         }
         return "No transactions found in this statement"
+    }
+
+    /// PDFKit concatenates table columns without separators, so the amount
+    /// and balance columns can arrive as one token. This puts each amount on
+    /// its own line:
+    /// - `395.0012,345.00` → `395.00` / `12,345.00`
+    /// - `395.00₹12,345.00` → `395.00` / `₹12,345.00`
+    ///
+    /// A digit after `.dd` only starts a new amount when more of a number
+    /// follows it. A lone third decimal (`10.005`, `10.005.` at the end of a
+    /// sentence) belongs to its token and stays, so a three-decimal amount is
+    /// never cut to two decimals.
+    static func separatingGluedAmounts(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: #"(\.\d{2})(?=\d[,./]?\d)"#, with: "$1\n", options: .regularExpression)
+            .replacingOccurrences(of: #"(\.\d{2,3})(?=[₹R])"#, with: "$1\n", options: .regularExpression)
     }
 }

@@ -127,6 +127,7 @@
 		7A2000012F00000000000001 /* SpendingCalendarViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2000022F00000000000001 /* SpendingCalendarViewModel.swift */; };
 		7A2000032F00000000000001 /* SpendingCalendarScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2000042F00000000000001 /* SpendingCalendarScreen.swift */; };
 		7A2000052F00000000000001 /* SpendingCalendarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2000062F00000000000001 /* SpendingCalendarTests.swift */; };
+		7A2100012F00000000000001 /* StatementTextCleanupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2100022F00000000000001 /* StatementTextCleanupTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -253,6 +254,7 @@
 		7A2000022F00000000000001 /* SpendingCalendarViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingCalendarViewModel.swift; sourceTree = "<group>"; };
 		7A2000042F00000000000001 /* SpendingCalendarScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingCalendarScreen.swift; sourceTree = "<group>"; };
 		7A2000062F00000000000001 /* SpendingCalendarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingCalendarTests.swift; sourceTree = "<group>"; };
+		7A2100022F00000000000001 /* StatementTextCleanupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatementTextCleanupTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -569,6 +571,7 @@
 				7A1900082F00000000000001 /* ReimbursementStateTests.swift */,
 				5E5B00A32E9A0001007A8A11 /* UpcomingBillsTests.swift */,
 				7A2000062F00000000000001 /* SpendingCalendarTests.swift */,
+				7A2100022F00000000000001 /* StatementTextCleanupTests.swift */,
 				5E5B00B32E9A0001007A8A11 /* TransferDraftTests.swift */,
 				5E5B00CF2E9A0001007A8A11 /* GoalDraftTests.swift */,
 				5E5B00DF2E9A0001007A8A11 /* LoanDraftTests.swift */,
@@ -824,6 +827,7 @@
 				7A1900072F00000000000001 /* ReimbursementStateTests.swift in Sources */,
 				5E5B00A22E9A0001007A8A11 /* UpcomingBillsTests.swift in Sources */,
 				7A2000052F00000000000001 /* SpendingCalendarTests.swift in Sources */,
+				7A2100012F00000000000001 /* StatementTextCleanupTests.swift in Sources */,
 				5E5B00CE2E9A0001007A8A11 /* GoalDraftTests.swift in Sources */,
 				5E5B00DE2E9A0001007A8A11 /* LoanDraftTests.swift in Sources */,
 				5E5B00B22E9A0001007A8A11 /* TransferDraftTests.swift in Sources */,

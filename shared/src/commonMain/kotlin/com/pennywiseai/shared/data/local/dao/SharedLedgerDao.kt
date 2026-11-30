@@ -72,7 +72,7 @@ abstract class SharedLedgerDao {
             insertBalance(row.copy(openingBalanceMinor = null))
             return
         }
-        val opening = row.balanceMinor - signedSum(row.bankName, row.accountLast4, row.currency)
+        val opening = row.balanceMinor.minusExact(signedSum(row.bankName, row.accountLast4, row.currency))
         if (existing == null) {
             insertBalance(row.copy(openingBalanceMinor = opening))
         } else {
@@ -109,7 +109,20 @@ abstract class SharedLedgerDao {
         val opening = account.openingBalanceMinor ?: return
         if (account.isCreditCard) return
         val timestamp = if (userWrite) maxOf(account.timestampEpochMillis, now) else account.timestampEpochMillis
-        setBalance(account.id, opening + signedSum(bank, last4, account.currency), timestamp)
+        setBalance(account.id, opening.plusExact(signedSum(bank, last4, account.currency)), timestamp)
+    }
+
+    // A figure that can't be stored fails the write (and rolls it back) rather than wrapping.
+    private fun Long.plusExact(other: Long): Long {
+        val result = this + other
+        if ((this xor result) and (other xor result) < 0) throw ArithmeticException("Balance out of range")
+        return result
+    }
+
+    private fun Long.minusExact(other: Long): Long {
+        val result = this - other
+        if ((this xor other) and (this xor result) < 0) throw ArithmeticException("Balance out of range")
+        return result
     }
 
     @Query("SELECT * FROM shared_transactions WHERE id = :id LIMIT 1")

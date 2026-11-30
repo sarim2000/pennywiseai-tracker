@@ -194,6 +194,14 @@ class ManualAccountBalanceTest {
     }
 
     @Test
+    fun aBalanceThatWouldWrapFailsTheWrite() = runTest {
+        openAccount("Test Wallet", "0001", Long.MAX_VALUE - 1_000)
+        assertFails { create.execute(input(2_000, type = SharedTransactionType.INCOME)) }
+        assertEquals(0, db.backupDao().read().transactions.size)
+        assertEquals(Long.MAX_VALUE - 1_000, balance())
+    }
+
+    @Test
     fun anotherCurrencyATransferOrACardDoesNotMoveIt() = runTest {
         openAccount("Test Wallet", "0001", 100_000)
         add(input(1_000, currency = "USD"))

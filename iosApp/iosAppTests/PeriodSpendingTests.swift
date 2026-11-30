@@ -72,6 +72,28 @@ final class PeriodSpendingTests: XCTestCase {
         XCTAssertEqual(AnalyticsTypeFilter.expense.signedMinor(split), 10_005)
     }
 
+    func testASplitRowsConvertedAmountIsSharedOutSoTheSlicesAddUpToIt() {
+        let parts = [
+            SharedTransactionSplit(category: "Groceries", amountMinor: 3),
+            SharedTransactionSplit(category: "Household", amountMinor: 3),
+        ]
+        // 0.006 JOD converts to 1 minor unit: converting each 0.003 part would give 0 + 0.
+        let shares = AnalyticsViewModel.categoryShares(of: row("EXPENSE", 6, splits: parts), convertedMinor: 1)
+        XCTAssertEqual(shares.map(\.0), ["Groceries", "Household"])
+        XCTAssertEqual(shares.map(\.1).reduce(0, +), 1)
+
+        // Unconverted, each part keeps its exact amount; a refund gives each part back.
+        let exact = [
+            SharedTransactionSplit(category: "Groceries", amountMinor: 3_001),
+            SharedTransactionSplit(category: "Household", amountMinor: 7_004),
+        ]
+        XCTAssertEqual(AnalyticsViewModel.categoryShares(of: row("EXPENSE", 10_005, splits: exact), convertedMinor: 10_005).map(\.1), [3_001, 7_004])
+        XCTAssertEqual(AnalyticsViewModel.categoryShares(of: row("INCOME", 10_005, refund: true, splits: exact), convertedMinor: -10_005).map(\.1), [-3_001, -7_004])
+
+        // An unsplit row is one slice in its own category.
+        XCTAssertEqual(AnalyticsViewModel.categoryShares(of: row("EXPENSE", 500), convertedMinor: 400).map(\.1), [400])
+    }
+
     func testExpenseChipIsTheSharedSpend_spendingAddsCardSpend() {
         XCTAssertEqual(AnalyticsTypeFilter.allCases.first, .expense)
         XCTAssertTrue(AnalyticsTypeFilter.expense.includes(row("EXPENSE")))

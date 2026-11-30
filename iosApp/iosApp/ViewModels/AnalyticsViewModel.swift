@@ -196,6 +196,36 @@ class AnalyticsViewModel: ObservableObject {
     /// One per pie slice; the rest share the grey of the pie's "Others" slice.
     private static let slicePalette: [Color] = [.blue, .orange, .green, .pink, .purple, .teal, .yellow]
 
+    /// `txn`'s figure in each category it counts in: the whole of `convertedMinor` in its own
+    /// category, or, when it's split, `convertedMinor` shared out in proportion to the parts.
+    /// The shares are cut at running totals, so they always add up to `convertedMinor` exactly:
+    /// converting each part on its own could round the slices a minor unit away from the row.
+    nonisolated static func categoryShares(of txn: SharedRecentTransactionItem, convertedMinor: Int64) -> [(String, Int64)] {
+        let name = { (category: String) in category.isEmpty ? "Others" : category }
+        let total = txn.amountMinor
+        // Stored splits always add up to the row (TransactionSplits); anything else counts as unsplit.
+        var sum: Int64 = 0
+        for part in txn.splits {
+            guard part.amountMinor > 0 else { return [(name(txn.category), convertedMinor)] }
+            let (next, overflow) = sum.addingReportingOverflow(part.amountMinor)
+            guard !overflow else { return [(name(txn.category), convertedMinor)] }
+            sum = next
+        }
+        guard !txn.splits.isEmpty, total > 0, sum == total else { return [(name(txn.category), convertedMinor)] }
+
+        var shares: [(String, Int64)] = []
+        var runningParts: Int64 = 0
+        var allocated: Int64 = 0
+        for part in txn.splits {
+            runningParts += part.amountMinor
+            // convertedMinor × runningParts ÷ total, in 128 bits; at most |convertedMinor| since runningParts ≤ total.
+            let upTo = total.dividingFullWidth(convertedMinor.multipliedFullWidth(by: runningParts)).quotient
+            shares.append((name(part.category), upTo - allocated))
+            allocated = upTo
+        }
+        return shares
+    }
+
     private func computeAnalytics(
         converter: CurrencyConverter,
         totals: PeriodTotals,
@@ -239,15 +269,14 @@ class AnalyticsViewModel: ObservableObject {
         }
 
         // Category breakdown (follows the chip selection). A split row counts each part in its
-        // own category; the parts add up to the row, so the slices still add up to the total.
+        // own category, shared out of the row's one converted amount, so the slices add up to
+        // the same figure as the summary and the trends.
         var categoryTotals: [String: (total: Int64, count: Int)] = [:]
-        for part in PeriodSpending.shared.categoryRows(rows: transactions) {
-            guard let signed = filter.signedMinor(part),
-                  let minor = converter.convert(amountMinor: signed, currency: part.currency)?.int64Value
-            else { continue }
-            let cat = part.category.isEmpty ? "Others" : part.category
-            let existing = categoryTotals[cat] ?? (total: 0, count: 0)
-            categoryTotals[cat] = (total: existing.total + minor, count: existing.count + 1)
+        for (txn, minor) in charted {
+            for (cat, share) in Self.categoryShares(of: txn, convertedMinor: minor) {
+                let existing = categoryTotals[cat] ?? (total: 0, count: 0)
+                categoryTotals[cat] = (total: existing.total + share, count: existing.count + 1)
+            }
         }
 
         // Shares are of the categories above zero only: a refund-heavy category can't

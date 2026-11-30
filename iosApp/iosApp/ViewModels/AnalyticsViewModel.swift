@@ -218,7 +218,8 @@ class AnalyticsViewModel: ObservableObject {
         ).spent.amountMinor
         let calendar = Calendar.current
         let daysBetween = max(1, calendar.dateComponents([.day], from: startDate, to: elapsedEnd).day ?? 1)
-        let dailyAvg = elapsedSpendMinor > 0 ? elapsedSpendMinor / Int64(daysBetween) : 0
+        // Signed like the spend it averages: days of refunds alone average below zero.
+        let dailyAvg = elapsedSpendMinor / Int64(daysBetween)
 
         let trendPct: Int? = previousSpendMinor.flatMap { prev in
             guard prev > 0 else { return nil }

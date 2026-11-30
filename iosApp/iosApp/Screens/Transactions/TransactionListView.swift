@@ -39,6 +39,18 @@ enum TransactionTypeFilter: String, CaseIterable {
         case .investment: return "chart.line.uptrend.xyaxis.circle.fill"
         }
     }
+
+    /// Whether `row` is listed under this filter. A refund lowers spending, so it is listed
+    /// under Expense and not Income, as in Analytics and the totals card.
+    func matches(_ row: SharedRecentTransactionItem) -> Bool {
+        let isRefund = PeriodSpending.shared.isRefund(row: row)
+        switch self {
+        case .all: return true
+        case .income: return row.transactionType == rawValue && !isRefund
+        case .expense: return row.transactionType == rawValue || isRefund
+        default: return row.transactionType == rawValue
+        }
+    }
 }
 
 enum DatePeriodFilter: String, CaseIterable {
@@ -154,7 +166,7 @@ struct TransactionListView: View {
         }
 
         if selectedTypeFilter != .all {
-            result = result.filter { $0.transactionType == selectedTypeFilter.rawValue }
+            result = result.filter { selectedTypeFilter.matches($0) }
         }
 
         if let category = selectedCategory {

@@ -172,7 +172,9 @@ struct AnalyticsDrillDownSheet: View {
                                 .font(AppTypography.body)
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
-                            Text(Date(epochMillis: item.occurredAtEpochMillis), style: .date)
+                            // A refund says so: it is what brings the category's figure down.
+                            (Text(Date(epochMillis: item.occurredAtEpochMillis), style: .date)
+                                + Text(PeriodSpending.shared.isRefund(row: item) ? " \u{00B7} Refund" : ""))
                                 .font(AppTypography.caption2)
                                 .foregroundStyle(.secondary)
                         }

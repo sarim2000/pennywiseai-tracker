@@ -170,6 +170,18 @@ final class PeriodSpendingTests: XCTestCase {
         XCTAssertEqual(budget.spentMinor, 100_000)
     }
 
+    func testTheListFiltersARefundUnderExpenseNotIncome() {
+        let refund = row("INCOME", 2_000, refund: true)
+        XCTAssertTrue(TransactionTypeFilter.expense.matches(refund))
+        XCTAssertFalse(TransactionTypeFilter.income.matches(refund))
+        XCTAssertTrue(TransactionTypeFilter.all.matches(refund))
+        XCTAssertTrue(TransactionTypeFilter.income.matches(row("INCOME")))
+        XCTAssertFalse(TransactionTypeFilter.expense.matches(row("INCOME")))
+        // The Expense filter's totals then match Home: the refund comes off the expense.
+        let listed = [row("EXPENSE", 5_000), refund, row("INCOME", 9_000)].filter { TransactionTypeFilter.expense.matches($0) }
+        XCTAssertEqual(PeriodSpending.shared.totals(rows: listed).spent, [CurrencyTotal(currency: "JOD", amountMinor: 3_000)])
+    }
+
     func testHomeAnalyticsBudgetAndChatAgreeOnTheMonth() throws {
         let cal = calendar("UTC")
         let month = SpendingPeriod.month(containing: cal.date(from: DateComponents(year: 2001, month: 1, day: 10))!, calendar: cal)

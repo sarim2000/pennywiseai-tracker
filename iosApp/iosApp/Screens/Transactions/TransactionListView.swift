@@ -458,12 +458,16 @@ struct TransactionListView: View {
                 .frame(maxHeight: .infinity)
         } else {
             let groups = groupedByMonth
+            // Filtered to a category, a split row shows as its part there: say it's a part.
+            let splitIds = selectedCategory == nil
+                ? Set<Int64>()
+                : Set(transactions.filter { !$0.splits.isEmpty }.map(\.transactionId))
             List {
                 ForEach(groups, id: \.key) { group in
                     Section {
                         ForEach(group.items, id: \.transactionId) { item in
                             NavigationLink(destination: TransactionDetailView(transactionId: item.transactionId, facade: facade, onUpdate: reloadTransactions)) {
-                                TransactionRow(item: item, isCard: false)
+                                TransactionRow(item: item, isCard: false, isSplitPart: splitIds.contains(item.transactionId))
                             }
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 Button(role: .destructive) {

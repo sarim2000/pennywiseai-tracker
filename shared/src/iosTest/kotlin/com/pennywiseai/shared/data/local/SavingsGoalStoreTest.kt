@@ -61,6 +61,10 @@ class SavingsGoalStoreTest {
         assertEquals(1, goals.goals().size)
         assertEquals(3, goals.contributions(id).size)
         assertEquals(17_510L, saved(id))
+        // The list and detail reads return each goal with its own contributions.
+        assertEquals(listOf("c-3", "c-2", "c-1").sorted(), goals.goalsWithContributions().single().second.map { it.uid }.sorted())
+        assertEquals(3, goals.goalWithContributions(id)?.second?.size)
+        assertNull(goals.goalWithContributions(id + 1))
     }
 
     @Test

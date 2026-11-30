@@ -1031,31 +1031,23 @@ class PennyWiseSharedFacade {
 
     /** Every goal, open ones first, newest first. */
     fun getGoals(): List<SharedGoalItem> = try {
-        runBlocking {
-            val dao = graph.database.goalDao()
-            val byGoal = dao.allContributions().groupBy { it.goalId }
-            dao.goals().map { it.toGoalItem(byGoal[it.id].orEmpty()) }
-        }
+        runBlocking { graph.database.goalDao().goalsWithContributions().map { (goal, contributions) -> goal.toGoalItem(contributions) } }
     } catch (_: Throwable) {
         emptyList()
     }
 
     fun getGoal(id: Long): SharedGoalItem? = try {
-        runBlocking {
-            val dao = graph.database.goalDao()
-            dao.goal(id)?.let { it.toGoalItem(dao.contributions(id)) }
-        }
+        runBlocking { graph.database.goalDao().goalWithContributions(id)?.let { (goal, contributions) -> goal.toGoalItem(contributions) } }
     } catch (_: Throwable) {
         null
     }
 
-    /** The goal's contributions, newest first. */
+    /** The goal's contributions, newest first, each labelled with the goal's currency as read with them. */
     fun getGoalContributions(goalId: Long): List<SharedGoalContributionItem> = try {
         runBlocking {
-            val dao = graph.database.goalDao()
-            val currency = dao.goal(goalId)?.currency ?: return@runBlocking emptyList()
-            dao.contributions(goalId).map {
-                SharedGoalContributionItem(it.id, it.goalId, it.amountMinor, currency, it.occurredAtEpochMillis, it.note)
+            val (goal, contributions) = graph.database.goalDao().goalWithContributions(goalId) ?: return@runBlocking emptyList()
+            contributions.map {
+                SharedGoalContributionItem(it.id, it.goalId, it.amountMinor, goal.currency, it.occurredAtEpochMillis, it.note)
             }
         }
     } catch (_: Throwable) {

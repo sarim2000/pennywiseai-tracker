@@ -29,6 +29,20 @@ abstract class SharedGoalDao {
     @Query("SELECT * FROM shared_goal_contributions WHERE goal_id = :goalId ORDER BY occurred_at_epoch_millis DESC, id DESC")
     abstract suspend fun contributions(goalId: Long): List<SharedGoalContributionEntity>
 
+    /** Every goal with its contributions, newest first, read together so each sum is in its goal's currency. */
+    @Transaction
+    internal open suspend fun goalsWithContributions(): List<Pair<SharedGoalEntity, List<SharedGoalContributionEntity>>> {
+        val byGoal = allContributions().groupBy { it.goalId }
+        return goals().map { it to byGoal[it.id].orEmpty() }
+    }
+
+    /** One goal with its contributions, newest first, read together. Null when the goal is gone. */
+    @Transaction
+    internal open suspend fun goalWithContributions(id: Long): Pair<SharedGoalEntity, List<SharedGoalContributionEntity>>? {
+        val goal = goal(id) ?: return null
+        return goal to contributions(id)
+    }
+
     /** A new goal's id. A [SharedGoalEntity.uid] saved before is not saved again: its goal's id comes back. */
     @Transaction
     internal open suspend fun create(goal: SharedGoalEntity): Long {

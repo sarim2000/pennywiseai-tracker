@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * The joint-account fixture (synthetic SMS, parsed by the real parsers): the same
  * SMS on both phones minutes apart, two wordings of one debit, two genuine
- * identical purchases and a missing SMS. Every entry is kept, and only the first
+ * identical purchases by one member and a missing SMS. Every entry is kept, and only the first
  * two cases come back as suggested duplicates for a person to confirm.
  */
 class JointFingerprintTest {

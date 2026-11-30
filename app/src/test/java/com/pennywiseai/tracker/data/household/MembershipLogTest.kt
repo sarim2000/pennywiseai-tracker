@@ -4,6 +4,7 @@ import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind.ADD
 import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind.KEY_CHANGE
 import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind.LEAVE
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,8 +39,22 @@ class MembershipLogTest {
         val after = state.apply(SignedLogEntry.of(change, change.sign(b.uid, 0, b.keys), change.sign(b.uid, 1, next)))
         val member = after.members.getValue(b.uid)
         assertTrue(member.signingKey.contentEquals(next.signingPublic))
-        // What B signed with the old key still verifies.
-        assertTrue(member.signedBy(byteArrayOf(1), b.keys.sign(byteArrayOf(1))))
+        assertTrue(member.pastSigningKeys.single().contentEquals(b.keys.signingPublic))
+        assertFalse(member.signedBy(byteArrayOf(1), b.keys.sign(byteArrayOf(1))))
+    }
+
+    @Test
+    fun `a key rotated away signs no new batch, and a key change needs a new epoch`() {
+        val next = SoftwareKeys()
+        val change = state.next(KEY_CHANGE, b.uid, t, next.signingPublic, next.agreementPublic)
+        val signed = SignedLogEntry.of(change, change.sign(b.uid, 0, b.keys), change.sign(b.uid, 1, next))
+        val after = state.apply(signed)
+        val key = state.epochKey(1, a.uid, a.keys)!!
+        val oldKeyBatch = Envelope.sealRecords(hh, 1, key, b.uid, b.keys, listOf(b.entry("e0000000-0000-4000-8000-000000000001", 1, "1.00", "USD", "Kiosk"))).encode()
+        // Before the change in mailbox order it verifies; after it, the old key is refused.
+        assertTrue(receiveEnvelope(oldKeyBatch, state) { key } is Received.Records)
+        assertThrows(HouseholdRejectedException::class.java) { receiveEnvelope(oldKeyBatch, after) { key } }
+        assertThrows(HouseholdRejectedException::class.java) { receiveEnvelope(Envelope.log(hh, 1, b.uid, next, listOf(signed)).encode(), state) { key } }
     }
 
     @Test
@@ -52,11 +67,25 @@ class MembershipLogTest {
     @Test
     fun `an epoch must wrap to exactly the current members`() {
         val (full, _) = state.nextEpoch(t)
-        val dropsB = LogEntry(hh, full.seq, full.prevHash, full.kind, "", epoch = full.epoch, createdAt = t, wraps = full.wraps - b.uid)
+        val dropsB = LogEntry(hh, full.seq, full.prevHash, full.kind, "", epoch = full.epoch, createdAt = t, wraps = full.wraps - b.uid, keyHash = full.keyHash)
         rejects(SignedLogEntry.of(dropsB, dropsB.sign(a.uid, 0, a.keys)))
         // Signed by someone outside the household.
         rejects(SignedLogEntry.of(full, full.sign(a.uid, 0, SoftwareKeys())))
         assertEquals(2L, state.apply(SignedLogEntry.of(full, full.sign(b.uid, 0, b.keys))).epoch)
+    }
+
+    @Test
+    fun `every wrap of an epoch must carry the one committed key`() {
+        val (full, _) = state.nextEpoch(t)
+        fun withWrapForB(wrap: ByteArray) =
+            LogEntry(hh, full.seq, full.prevHash, full.kind, "", epoch = full.epoch, createdAt = t, wraps = full.wraps + (b.uid to wrap), keyHash = full.keyHash)
+        rejects(withWrapForB(ByteArray(10)).let { SignedLogEntry.of(it, it.sign(a.uid, 0, a.keys)) })
+
+        // A well-formed wrap of a different key lands in the log, but B refuses the key instead of using it.
+        val split = withWrapForB(HouseholdCrypto.wrapEpochKey(HouseholdCrypto.randomBytes(32), hh, full.epoch, b.uid, b.keys.agreementPublic))
+        val after = state.apply(SignedLogEntry.of(split, split.sign(a.uid, 0, a.keys)))
+        assertTrue(after.epochKey(2, a.uid, a.keys) != null)
+        assertThrows(HouseholdRejectedException::class.java) { after.epochKey(2, b.uid, b.keys) }
     }
 
     @Test
@@ -71,6 +100,8 @@ class MembershipLogTest {
         val (epoch, _) = state.nextEpoch(t)
         val other = LogEntry(hh, 2, genesis[1].hash, epoch.kind, "", epoch = 1, createdAt = t + 1, wraps = genesis[2].entry.wraps)
         assertThrows(HouseholdForkException::class.java) { state.apply(SignedLogEntry.of(other, other.sign(a.uid, 0, a.keys))) }
+        // One no member signed is junk, not a fork, so it can't stop the household syncing.
+        rejects(SignedLogEntry.of(other, other.sign(a.uid, 0, SoftwareKeys())))
         assertThrows(HouseholdWaitException::class.java) {
             val ahead = LogEntry(hh, 9, state.headHash, epoch.kind, "", epoch = 2, createdAt = t, wraps = epoch.wraps)
             state.apply(SignedLogEntry.of(ahead, ahead.sign(a.uid, 0, a.keys)))

@@ -29,6 +29,9 @@ object HouseholdCrypto {
     const val NONCE_BYTES = 12
     const val POINT_BYTES = 65
 
+    /** A wrapped epoch key: ephemeral point, nonce, 32-byte key and 16-byte tag. */
+    const val WRAP_BYTES = POINT_BYTES + NONCE_BYTES + KEY_BYTES + 16
+
     private val random = SecureRandom()
 
     fun randomBytes(n: Int): ByteArray = ByteArray(n).also { random.nextBytes(it) }
@@ -63,11 +66,13 @@ object HouseholdCrypto {
             reject("decryption failed")
         }
 
-    private fun gcm(mode: Int, key: ByteArray, nonce: ByteArray, aad: ByteArray): Cipher =
-        Cipher.getInstance("AES/GCM/NoPadding").apply {
+    private fun gcm(mode: Int, key: ByteArray, nonce: ByteArray, aad: ByteArray): Cipher {
+        if (nonce.size != NONCE_BYTES) reject("bad nonce")
+        return Cipher.getInstance("AES/GCM/NoPadding").apply {
             init(mode, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
             updateAAD(aad)
         }
+    }
 
     fun generateP256(): KeyPair =
         KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1"), random) }.generateKeyPair()
@@ -133,7 +138,7 @@ object HouseholdCrypto {
     }
 
     fun unwrapEpochKey(wrapped: ByteArray, householdId: String, epoch: Long, myUid: String, keys: HouseholdDeviceKeys): ByteArray {
-        if (wrapped.size <= POINT_BYTES + NONCE_BYTES) reject("bad wrapped key")
+        if (wrapped.size != WRAP_BYTES) reject("bad wrapped key")
         val info = wrapInfo(householdId, epoch, myUid)
         val kek = hkdf(keys.agree(wrapped.copyOfRange(0, POINT_BYTES)), ByteArray(32), info, KEY_BYTES)
         val nonce = wrapped.copyOfRange(POINT_BYTES, POINT_BYTES + NONCE_BYTES)

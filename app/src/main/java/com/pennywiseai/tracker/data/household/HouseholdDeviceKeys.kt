@@ -34,7 +34,8 @@ interface HouseholdDeviceKeys {
  * Device keys held by the Android Keystore. The signing key never leaves it. The
  * agreement key does too on API 31+ (`PURPOSE_AGREE_KEY`); below that it is a
  * software P-256 key whose PKCS#8 bytes are kept in no-backup storage, sealed
- * under a Keystore AES-GCM key. Keystore keys never travel in a backup or a
+ * under a Keystore AES-GCM key, and it stays the key after an upgrade to API 31,
+ * because the log pins it. Keystore keys never travel in a backup or a
  * device transfer, so a restored phone gets a new identity, as re-pair expects.
  */
 class KeystoreDeviceKeys(context: Context, private val alias: String = "pennywise_household") : HouseholdDeviceKeys {
@@ -57,8 +58,10 @@ class KeystoreDeviceKeys(context: Context, private val alias: String = "pennywis
         return HouseholdCrypto.sign(keyStore.getKey(signAlias, null) as PrivateKey, data)
     }
 
+    private val keystoreAgreement = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !softwareAgreeFile.exists()
+
     private val agreement: Pair<ByteArray, PrivateKey> by lazy {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (keystoreAgreement) {
             if (!keyStore.containsAlias(agreeAlias)) generateKeystoreEc(agreeAlias, KeyProperties.PURPOSE_AGREE_KEY)
             HouseholdCrypto.encodePoint(keyStore.getCertificate(agreeAlias).publicKey as ECPublicKey) to
                 keyStore.getKey(agreeAlias, null) as PrivateKey
@@ -70,7 +73,7 @@ class KeystoreDeviceKeys(context: Context, private val alias: String = "pennywis
     override val agreementPublic: ByteArray get() = agreement.first
 
     override fun agree(peerPublic: ByteArray): ByteArray =
-        HouseholdCrypto.ecdh(agreement.second, peerPublic, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ANDROID_KEYSTORE else null)
+        HouseholdCrypto.ecdh(agreement.second, peerPublic, if (keystoreAgreement) ANDROID_KEYSTORE else null)
 
     /** Deletes this identity; the next use creates a new one. */
     fun delete() {
@@ -83,25 +86,25 @@ class KeystoreDeviceKeys(context: Context, private val alias: String = "pennywis
             initialize(
                 KeyGenParameterSpec.Builder(name, purposes)
                     .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
-                    .setDigests(KeyProperties.DIGEST_SHA256)
+                    .apply { if (purposes and KeyProperties.PURPOSE_SIGN != 0) setDigests(KeyProperties.DIGEST_SHA256) }
                     .build()
             )
         }.generateKeyPair()
     }
 
-    /** File: bytes(public) || bytes(nonce) || bytes(sealed PKCS#8). */
+    /** File: bytes(public) || bytes(nonce) || bytes(sealed PKCS#8), the public key bound as the AAD. */
     private fun softwareAgreement(): Pair<ByteArray, PrivateKey> {
         if (softwareAgreeFile.exists() && keyStore.containsAlias(sealAlias)) {
             val r = CanonicalReader(softwareAgreeFile.readBytes())
             val public = r.bytes()
             val nonce = r.bytes()
             val sealed = r.bytes()
-            val pkcs8 = Cipher.getInstance(AES_GCM).apply { init(Cipher.DECRYPT_MODE, sealKey(), GCMParameterSpec(128, nonce)) }.doFinal(sealed)
+            val pkcs8 = Cipher.getInstance(AES_GCM).apply { init(Cipher.DECRYPT_MODE, sealKey(), GCMParameterSpec(128, nonce)); updateAAD(public) }.doFinal(sealed)
             return public to KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(pkcs8))
         }
         val pair = HouseholdCrypto.generateP256()
         val public = HouseholdCrypto.encodePoint(pair.public as ECPublicKey)
-        val cipher = Cipher.getInstance(AES_GCM).apply { init(Cipher.ENCRYPT_MODE, sealKey()) }
+        val cipher = Cipher.getInstance(AES_GCM).apply { init(Cipher.ENCRYPT_MODE, sealKey()); updateAAD(public) }
         val sealed = cipher.doFinal(pair.private.encoded)
         val tmp = File(softwareAgreeFile.path + ".tmp")
         tmp.writeBytes(canonical { bytes(public).bytes(cipher.iv).bytes(sealed) })

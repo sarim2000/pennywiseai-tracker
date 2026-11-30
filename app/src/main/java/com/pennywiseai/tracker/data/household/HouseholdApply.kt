@@ -17,9 +17,11 @@ object HouseholdApply {
     /** Owner-only: a uid never changes author; a higher revision wins, equal or lower is a no-op. */
     fun entry(existing: HouseholdEntryEntity?, r: EntryRecord, householdId: String): HouseholdEntryEntity? {
         if (existing != null && (existing.authorMemberUid != r.author || existing.revision >= r.revision)) return null
-        if (r.revision < 1) return null
-        val amount = r.amount.toBigDecimalOrNull() ?: return null
-        if (r.currency.isBlank()) return null
+        if (r.revision < 1 || r.occurredAt < 0) return null
+        // The stored row must re-encode to the signed bytes, so only canonical plain decimals and ISO 4217 codes.
+        if (!AMOUNT.matches(r.amount) || !CURRENCY.matches(r.currency)) return null
+        val amount = r.amount.toBigDecimal()
+        if (amount.toPlainString() != r.amount) return null
         return HouseholdEntryEntity(
             uid = r.uid,
             householdId = householdId,
@@ -46,14 +48,12 @@ object HouseholdApply {
     }
 
     /**
-     * Household name: highest (lamport, edited_by) wins. The time zone comes from
-     * the creator's first record; every later one must repeat it or is ignored.
+     * Household name and time zone: highest (lamport, edited_by) wins, whatever the
+     * arrival order. The time zone is set at creation and every later record repeats it.
      */
-    fun household(existing: HouseholdEntity, r: HouseholdNameRecord, creatorUid: String): HouseholdEntity? {
-        val first = existing.nameEditedBy == null
-        if (first && r.editedBy != creatorUid) return null
-        if (!first && r.timeZone != existing.timeZone) return null
-        if (!first && !wins(r.lamport, r.editedBy, existing.nameLamport, existing.nameEditedBy!!)) return null
+    fun household(existing: HouseholdEntity, r: HouseholdNameRecord): HouseholdEntity? {
+        val editor = existing.nameEditedBy
+        if (editor != null && !wins(r.lamport, r.editedBy, existing.nameLamport, editor)) return null
         return existing.copy(name = r.name, timeZone = r.timeZone, nameLamport = r.lamport, nameEditedBy = r.editedBy, nameSignature = unb64(r.sig))
     }
 
@@ -62,6 +62,9 @@ object HouseholdApply {
         if (existing.uid != r.memberUid || r.revision <= existing.profileRevision) return null
         return existing.copy(displayName = r.displayName, profileRevision = r.revision, profileSignature = unb64(r.sig))
     }
+
+    private val AMOUNT = Regex("-?\\d{1,18}(\\.\\d{1,8})?")
+    private val CURRENCY = Regex("[A-Z]{3}")
 
     private fun wins(lamport: Long, editor: String, oldLamport: Long, oldEditor: String) =
         lamport > oldLamport || (lamport == oldLamport && UidOrder.compare(editor, oldEditor) > 0)

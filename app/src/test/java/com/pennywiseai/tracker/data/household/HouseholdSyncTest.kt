@@ -61,7 +61,8 @@ class HouseholdSyncTest {
         assertEquals(2, a.rejected.size)
         assertEquals("45.00", a.entries.getValue(groceries).amount.toPlainString())
 
-        // Stale epoch: C joins, publishes, leaves; the epoch rotates; C's later batch under the old epoch is refused.
+        // C joins, publishes, leaves; the epoch rotates; C's later batch under the old epoch is refused because C left
+        // (an active member's batch under a past epoch is the mailbox's to refuse: it was uploaded after the rotation).
         val c = SimulatedPhone(hh, "00000000-0000-4000-8000-00000000000c")
         c.receive(*mailbox.toTypedArray())
         val add = a.state.next(ADD, c.uid, t, c.keys.signingPublic, c.keys.agreementPublic)

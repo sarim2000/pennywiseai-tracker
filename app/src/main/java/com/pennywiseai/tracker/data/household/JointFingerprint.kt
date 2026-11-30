@@ -7,7 +7,9 @@ import kotlin.math.abs
 /**
  * The joint-account safety net (docs/household-protocol.md, "Joint accounts"). A
  * keyed hash of what the bank SMS said, so a partner can tell two entries are
- * the same debit without learning the bank or the last 4 digits. A match only
+ * the same debit. It hides the bank and last 4 from the mailbox, not from members:
+ * anyone holding the epoch key can test guesses, which is why it is set only for
+ * a joint account, whose details its owners already share. A match only
  * *suggests* a duplicate; nothing is ever merged automatically, because two
  * identical coffees are legitimate.
  */

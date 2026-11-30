@@ -1,6 +1,9 @@
 package com.pennywiseai.tracker.data.household
 
-import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind
+import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind.ADD
+import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind.EPOCH
+import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind.KEY_CHANGE
+import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind.REPLACE
 import java.util.UUID
 
 /**
@@ -86,6 +89,8 @@ class Envelope(
         if (nonce.isNotEmpty()) reject("log envelope with a nonce")
         val r = CanonicalReader(payload)
         val count = r.u32()
+        // Each entry takes at least two length prefixes, so a count the payload can't hold is a lie.
+        if (count == 0 || count > payload.size / 8) reject("bad log entry count")
         return List(count) { SignedLogEntry.decode(r.bytes(), r.bytes()) }.also { r.end() }
     }
 
@@ -118,8 +123,12 @@ fun receiveEnvelope(bytes: ByteArray, state: MembershipState, epochKey: (Long) -
     return when (env.kind) {
         Envelope.LOG -> {
             val entries = env.logEntries()
-            if (entries.any { it.entry.kind == HouseholdMembershipKind.REPLACE } && entries.last().entry.kind != HouseholdMembershipKind.EPOCH) {
-                reject("REPLACE must be followed by a new epoch in the same envelope")
+            val kinds = entries.map { it.entry.kind }
+            kinds.forEachIndexed { i, k ->
+                if (k == REPLACE && kinds.getOrNull(i - 1) != ADD) reject("REPLACE must directly follow its ADD in the same envelope")
+            }
+            if ((REPLACE in kinds || KEY_CHANGE in kinds) && kinds.last() != EPOCH) {
+                reject("REPLACE and KEY_CHANGE must be followed by a new epoch in the same envelope")
             }
             val after = entries.fold(state) { s, e -> s.apply(e) }
             // The log may introduce the author (genesis) or retire it (its own LEAVE), so check against the result.

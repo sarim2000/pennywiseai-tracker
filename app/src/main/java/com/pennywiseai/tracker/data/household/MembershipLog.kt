@@ -22,7 +22,9 @@ class LogEntry(
     val epoch: Long,
     val createdAt: Long,
     /** `EPOCH` only: recipient uid → wrapped epoch key. */
-    val wraps: Map<String, ByteArray> = emptyMap()
+    val wraps: Map<String, ByteArray> = emptyMap(),
+    /** `EPOCH` only: SHA-256 of the epoch key, so every recipient can tell it got the same key. */
+    val keyHash: ByteArray = ByteArray(0)
 ) {
     val body: ByteArray by lazy {
         canonical {
@@ -33,7 +35,7 @@ class LogEntry(
     }
 
     private fun encodeWraps() = canonical {
-        u32(wraps.size)
+        bytes(keyHash).u32(wraps.size)
         wraps.toSortedMap(UidOrder).forEach { (uid, wrapped) -> str(uid).bytes(wrapped) }
     }
 
@@ -57,8 +59,10 @@ class LogEntry(
             val wrapBytes = r.bytes()
             r.end()
             val wraps = LinkedHashMap<String, ByteArray>()
+            var keyHash = ByteArray(0)
             if (kind == EPOCH) {
                 val w = CanonicalReader(wrapBytes)
+                keyHash = w.bytes()
                 repeat(w.u32()) {
                     val uid = w.str()
                     if (wraps.put(uid, w.bytes()) != null) reject("duplicate wrap")
@@ -68,7 +72,7 @@ class LogEntry(
             } else if (wrapBytes.isNotEmpty()) {
                 reject("wraps on a non-epoch entry")
             }
-            return LogEntry(householdId, seq, prevHash, kind, subject, subjectSign, subjectAgree, epoch, createdAt, wraps)
+            return LogEntry(householdId, seq, prevHash, kind, subject, subjectSign, subjectAgree, epoch, createdAt, wraps, keyHash)
                 .also { if (!it.body.contentEquals(body)) reject("non-canonical log entry") }
         }
     }
@@ -92,7 +96,9 @@ class SignedLogEntry(val body: ByteArray, val signatures: List<LogSignature>) {
 
         fun decode(body: ByteArray, signatures: ByteArray): SignedLogEntry {
             val r = CanonicalReader(signatures)
-            val list = List(r.u32().coerceAtMost(16)) { LogSignature(r.str(), r.u8(), r.bytes()) }
+            val count = r.u32()
+            if (count > 16) reject("too many signatures")
+            val list = List(count) { LogSignature(r.str(), r.u8(), r.bytes()) }
             r.end()
             return SignedLogEntry(body, list)
         }
@@ -104,13 +110,16 @@ class Member(
     val uid: String,
     val signingKey: ByteArray,
     val agreementKey: ByteArray,
-    /** Signing keys rotated away by `KEY_CHANGE`; still valid for what was signed before. */
+    /**
+     * Signing keys rotated away by `KEY_CHANGE`. Never valid for a live envelope or record; kept for
+     * telling a real fork from junk and for records a catch-up snapshot relays as they were signed.
+     */
     val pastSigningKeys: List<ByteArray> = emptyList(),
     /** Set by `LEAVE` or `REPLACE`: no longer a member, keys unpinned. */
     val retired: Boolean = false
 ) {
-    fun signedBy(data: ByteArray, signature: ByteArray) =
-        (pastSigningKeys + signingKey).any { HouseholdCrypto.verify(it, data, signature) }
+    /** Verifies with the current signing key only, so a key rotated away can't sign anything new. */
+    fun signedBy(data: ByteArray, signature: ByteArray) = HouseholdCrypto.verify(signingKey, data, signature)
 }
 
 /**
@@ -125,8 +134,8 @@ class MembershipState private constructor(
     /** Hash of each applied entry, by seq. */
     private val hashes: List<ByteArray>,
     val epoch: Long,
-    /** epoch → (member uid → wrapped epoch key). */
-    private val wraps: Map<Long, Map<String, ByteArray>>,
+    /** epoch → the `EPOCH` entry that carries its wraps and key hash. */
+    private val epochs: Map<Long, LogEntry>,
     private val last: Pair<HouseholdMembershipKind, String?>?
 ) {
     constructor(householdId: String) : this(householdId, emptyMap(), emptyList(), 0, emptyMap(), null)
@@ -135,16 +144,18 @@ class MembershipState private constructor(
     val headHash: ByteArray get() = hashes.lastOrNull() ?: ByteArray(0)
     val active: List<Member> get() = members.values.filter { !it.retired }
 
-    /** The `CREATE` subject: [members] keeps log order and genesis pins the creator first. */
-    val creator: String? get() = members.keys.firstOrNull()
-
     fun isActive(uid: String) = members[uid]?.retired == false
 
-    fun hasEpoch(epoch: Long) = epoch in wraps
+    fun hasEpoch(epoch: Long) = epoch in epochs
 
-    /** My epoch key for [epoch], or null when it wasn't wrapped to me. */
-    fun epochKey(epoch: Long, myUid: String, keys: HouseholdDeviceKeys): ByteArray? =
-        wraps[epoch]?.get(myUid)?.let { HouseholdCrypto.unwrapEpochKey(it, householdId, epoch, myUid, keys) }
+    /** My epoch key for [epoch], or null when it wasn't wrapped to me. Rejects a key that isn't the one the entry committed to. */
+    fun epochKey(epoch: Long, myUid: String, keys: HouseholdDeviceKeys): ByteArray? {
+        val entry = epochs[epoch] ?: return null
+        val wrapped = entry.wraps[myUid] ?: return null
+        return HouseholdCrypto.unwrapEpochKey(wrapped, householdId, epoch, myUid, keys).also {
+            if (!HouseholdCrypto.sha256(it).contentEquals(entry.keyHash)) reject("epoch key doesn't match its hash")
+        }
+    }
 
     /** The next entry's frame: seq, prev hash and epoch filled in. */
     fun next(
@@ -153,20 +164,21 @@ class MembershipState private constructor(
         createdAt: Long,
         subjectSign: ByteArray = ByteArray(0),
         subjectAgree: ByteArray = ByteArray(0),
-        wraps: Map<String, ByteArray> = emptyMap()
-    ) = LogEntry(householdId, headSeq + 1, headHash, kind, subject, subjectSign, subjectAgree, if (kind == EPOCH) epoch + 1 else epoch, createdAt, wraps)
+        wraps: Map<String, ByteArray> = emptyMap(),
+        keyHash: ByteArray = ByteArray(0)
+    ) = LogEntry(householdId, headSeq + 1, headHash, kind, subject, subjectSign, subjectAgree, if (kind == EPOCH) epoch + 1 else epoch, createdAt, wraps, keyHash)
 
     /** A new random epoch key wrapped to every current member, and the `EPOCH` entry carrying it. */
     fun nextEpoch(createdAt: Long): Pair<LogEntry, ByteArray> {
         val key = HouseholdCrypto.randomBytes(HouseholdCrypto.KEY_BYTES)
         val wrapped = active.associate { it.uid to HouseholdCrypto.wrapEpochKey(key, householdId, epoch + 1, it.uid, it.agreementKey) }
-        return next(EPOCH, "", createdAt, wraps = wrapped) to key
+        return next(EPOCH, "", createdAt, wraps = wrapped, keyHash = HouseholdCrypto.sha256(key)) to key
     }
 
     /**
      * Verifies [signed] against the log so far and returns the state after it.
      * Throws [HouseholdRejectedException] for an entry that breaks a rule,
-     * [HouseholdForkException] for a different entry at an applied seq, and
+     * [HouseholdForkException] for a different, member-signed entry at an applied seq, and
      * [HouseholdWaitException] for one past the head.
      */
     fun apply(signed: SignedLogEntry): MembershipState {
@@ -174,6 +186,12 @@ class MembershipState private constructor(
         if (e.householdId != householdId) reject("log entry for another household")
         if (e.seq <= headSeq) {
             if (hashes[e.seq.toInt()].contentEquals(signed.hash)) return this
+            // Only a member's signature makes it a fork; anything else is junk and must not stop syncing.
+            val byMember = signed.signatures.any { s ->
+                val m = members[s.signer]
+                s.key == 0 && m != null && (m.pastSigningKeys + m.signingKey).any { HouseholdCrypto.verify(it, e.body, s.der) }
+            }
+            if (!byMember) reject("conflicting log entry without a member's signature")
             throw HouseholdForkException()
         }
         if (e.seq > headSeq + 1) throw HouseholdWaitException()
@@ -204,7 +222,7 @@ class MembershipState private constructor(
         val subjectIsMember = isActive(e.subject)
 
         val updated = members.toMutableMap()
-        var newWraps = wraps
+        var newEpochs = epochs
         when (e.kind) {
             CREATE -> {
                 if (1 !in bySubject) reject("CREATE needs the creator's signature")
@@ -219,7 +237,12 @@ class MembershipState private constructor(
                 if (e.subject.isNotEmpty()) reject("EPOCH has no subject")
                 if (sigs.none { it.key == 0 }) reject("EPOCH needs a member's signature")
                 if (e.wraps.keys != active.map { it.uid }.toSet()) reject("EPOCH must wrap to exactly the current members")
-                newWraps = wraps + (e.epoch to e.wraps)
+                if (e.keyHash.size != 32) reject("EPOCH needs its key hash")
+                e.wraps.values.forEach {
+                    if (it.size != HouseholdCrypto.WRAP_BYTES) reject("bad wrapped key")
+                    HouseholdCrypto.decodePoint(it.copyOf(HouseholdCrypto.POINT_BYTES))
+                }
+                newEpochs = epochs + (e.epoch to e)
             }
             KEY_CHANGE -> {
                 if (!subjectIsMember) reject("KEY_CHANGE of a non-member")
@@ -238,7 +261,7 @@ class MembershipState private constructor(
             }
             REMOVE -> reject("REMOVE is reserved")
         }
-        return MembershipState(householdId, updated, hashes + signed.hash, e.epoch, newWraps, e.kind to otherSigner)
+        return MembershipState(householdId, updated, hashes + signed.hash, e.epoch, newEpochs, e.kind to otherSigner)
     }
 
     private fun Member.retire() = Member(uid, signingKey, agreementKey, pastSigningKeys, retired = true)

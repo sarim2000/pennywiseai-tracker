@@ -8,6 +8,8 @@ import com.pennywiseai.shared.data.backup.toTables
 import com.pennywiseai.shared.data.local.dao.TransactionGoneException
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
+import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
+import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
@@ -17,6 +19,8 @@ import com.pennywiseai.shared.data.util.currentTimeMillis
 import com.pennywiseai.shared.domain.chat.ChatAssistant
 import com.pennywiseai.shared.domain.chat.ChatToolResult
 import com.pennywiseai.shared.domain.chat.PendingChatAction
+import com.pennywiseai.shared.domain.goals.InvalidGoalException
+import com.pennywiseai.shared.domain.goals.SavingsGoals
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
 import com.pennywiseai.shared.domain.money.CurrencyConverter
 import com.pennywiseai.shared.domain.money.InvalidSplitException
@@ -185,6 +189,35 @@ data class SharedUnrecognizedSmsItem(
     val merchantName: String?,
     val category: String?,
     val accountLast4: String?
+)
+
+/**
+ * A savings goal, in its one [currency]. [savedMinor] is [alreadySavedMinor] plus every
+ * contribution; [progress] is how far that is toward [targetMinor], from 0 to 1.
+ */
+data class SharedGoalItem(
+    val id: Long,
+    val uid: String,
+    val name: String,
+    val targetMinor: Long,
+    val currency: String,
+    val alreadySavedMinor: Long,
+    val savedMinor: Long,
+    val progress: Double,
+    val dueEpochMillis: Long?,
+    val isArchived: Boolean,
+    val contributionCount: Int,
+    val createdAtEpochMillis: Long
+)
+
+/** Money put toward a goal (positive) or taken out (negative), in the goal's [currency]. */
+data class SharedGoalContributionItem(
+    val id: Long,
+    val goalId: Long,
+    val amountMinor: Long,
+    val currency: String,
+    val occurredAtEpochMillis: Long,
+    val note: String?
 )
 
 class PennyWiseSharedFacade {
@@ -991,6 +1024,135 @@ class PennyWiseSharedFacade {
         } catch (_: Throwable) {
             false
         }
+    }
+
+    // ── Savings goals ────────────────────────────────────────
+    // Goal tracking only: nothing here writes a transaction or moves an account balance.
+
+    /** Every goal, open ones first, newest first. */
+    fun getGoals(): List<SharedGoalItem> = try {
+        runBlocking {
+            val dao = graph.database.goalDao()
+            val byGoal = dao.allContributions().groupBy { it.goalId }
+            dao.goals().map { it.toGoalItem(byGoal[it.id].orEmpty()) }
+        }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    fun getGoal(id: Long): SharedGoalItem? = try {
+        runBlocking {
+            val dao = graph.database.goalDao()
+            dao.goal(id)?.let { it.toGoalItem(dao.contributions(id)) }
+        }
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** The goal's contributions, newest first. */
+    fun getGoalContributions(goalId: Long): List<SharedGoalContributionItem> = try {
+        runBlocking {
+            val dao = graph.database.goalDao()
+            val currency = dao.goal(goalId)?.currency ?: return@runBlocking emptyList()
+            dao.contributions(goalId).map {
+                SharedGoalContributionItem(it.id, it.goalId, it.amountMinor, currency, it.occurredAtEpochMillis, it.note)
+            }
+        }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    /**
+     * Saves a new goal. [uid] is made once per form, so a repeated save adds nothing.
+     * Null when saved, else why not.
+     */
+    fun createGoal(
+        uid: String,
+        name: String,
+        targetMinor: Long,
+        currency: String,
+        alreadySavedMinor: Long,
+        dueEpochMillis: Long?
+    ): String? = goalResult {
+        val now = currentTimeMillis()
+        graph.database.goalDao().create(
+            SharedGoalEntity(
+                uid = uid, name = name, targetMinor = targetMinor, currency = currency,
+                alreadySavedMinor = alreadySavedMinor, dueEpochMillis = dueEpochMillis,
+                createdAtEpochMillis = now, updatedAtEpochMillis = now
+            )
+        )
+    }
+
+    /** Rewrites the goal's own fields. Its currency can't change once money was put toward it. */
+    fun updateGoal(
+        id: Long,
+        name: String,
+        targetMinor: Long,
+        currency: String,
+        alreadySavedMinor: Long,
+        dueEpochMillis: Long?
+    ): String? = goalResult {
+        graph.database.goalDao().update(id, name, targetMinor, currency, alreadySavedMinor, dueEpochMillis, currentTimeMillis())
+    }
+
+    /** An archived goal is kept, with its money, but takes no more. False when the goal is gone. */
+    fun setGoalArchived(id: Long, archived: Boolean): Boolean = try {
+        runBlocking { graph.database.goalDao().setArchived(id, archived, currentTimeMillis()) } > 0
+    } catch (_: Throwable) {
+        false
+    }
+
+    /** Deletes the goal and its contributions. Deleting it again changes nothing. */
+    fun deleteGoal(id: Long): Boolean = try {
+        runBlocking { graph.database.goalDao().delete(id) }
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
+    /**
+     * Puts [amountMinor] in [currency] toward the goal (negative takes it back out). Refused in
+     * any currency but the goal's. [uid] is made once per form. Null when saved, else why not.
+     */
+    fun addGoalContribution(
+        uid: String,
+        goalId: Long,
+        amountMinor: Long,
+        currency: String,
+        occurredAtEpochMillis: Long,
+        note: String?
+    ): String? = goalResult {
+        graph.database.goalDao().addContribution(
+            SharedGoalContributionEntity(
+                uid = uid, goalId = goalId, amountMinor = amountMinor, occurredAtEpochMillis = occurredAtEpochMillis,
+                note = note?.trim()?.takeIf { it.isNotEmpty() }, createdAtEpochMillis = currentTimeMillis()
+            ),
+            currency
+        )
+    }
+
+    /** Null when removed (or already gone), else why not. */
+    fun deleteGoalContribution(id: Long): String? = goalResult { graph.database.goalDao().deleteContribution(id) }
+
+    private fun goalResult(write: suspend () -> Unit): String? = try {
+        runBlocking { write() }
+        null
+    } catch (e: InvalidGoalException) {
+        e.message
+    } catch (t: Throwable) {
+        "Couldn't save the goal: ${t.message ?: "Unknown error"}"
+    }
+
+    private fun SharedGoalEntity.toGoalItem(contributions: List<SharedGoalContributionEntity>): SharedGoalItem {
+        // Every write checks the sum, so it can't overflow here; 0 only guards a damaged row.
+        val saved = SavingsGoals.savedMinor(alreadySavedMinor, contributions.map { it.amountMinor }) ?: 0L
+        return SharedGoalItem(
+            id = id, uid = uid, name = name, targetMinor = targetMinor, currency = currency,
+            alreadySavedMinor = alreadySavedMinor, savedMinor = saved, progress = SavingsGoals.fraction(saved, targetMinor),
+            dueEpochMillis = dueEpochMillis, isArchived = isArchived, contributionCount = contributions.size,
+            createdAtEpochMillis = createdAtEpochMillis
+        )
     }
 
     // ── Backup methods ───────────────────────────────────────

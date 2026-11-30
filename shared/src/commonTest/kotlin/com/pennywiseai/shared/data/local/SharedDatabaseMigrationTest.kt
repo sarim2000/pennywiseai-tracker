@@ -6,6 +6,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 
 /** Each upgrade on a real SQLite: Room's own DDL for the version before, synthetic rows. */
 class SharedDatabaseMigrationTest {
@@ -130,6 +131,48 @@ class SharedDatabaseMigrationTest {
         // No backfill: an old TRANSFER is in no pair, so it still moves no balance.
         assertEquals(listOf(null, null), column("shared_transactions", "transfer_pair_id"))
         assertEquals(listOf(0L, 0L), column("shared_transactions", "is_transfer_in"))
+    }
+
+    @Test
+    fun goalTablesArriveEmptyAndLeaveTheLedgerAlone() = runTest {
+        // shared_transactions as v6 left it.
+        connection.execSQL(V2_TABLES.single { it.startsWith("CREATE TABLE IF NOT EXISTS `shared_transactions`") })
+        SharedDatabase.MIGRATION_4_5.migrate(connection)
+        SharedDatabase.MIGRATION_5_6.migrate(connection)
+        connection.execSQL(
+            "INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type, " +
+                "occurred_at_epoch_millis, currency, created_at_epoch_millis, updated_at_epoch_millis) VALUES " +
+                "(1, 10005, 'Test Cafe', 'Food', 'EXPENSE', 0, 'JOD', 0, 0)"
+        )
+
+        SharedDatabase.MIGRATION_6_7.migrate(connection)
+
+        assertEquals(listOf(10005L), column("shared_transactions", "amount_minor"))
+        assertEquals(emptyList(), column("shared_goals", "id"))
+        connection.execSQL("PRAGMA foreign_keys = ON")
+        connection.execSQL(
+            "INSERT INTO shared_goals (id, uid, name, target_minor, currency, already_saved_minor, due_epoch_millis, is_archived, " +
+                "created_at_epoch_millis, updated_at_epoch_millis) VALUES (1, 'goal-1', 'Test Goal', 500000, 'JOD', 10005, NULL, 0, 0, 0)"
+        )
+        connection.execSQL(
+            "INSERT INTO shared_goal_contributions (id, uid, goal_id, amount_minor, occurred_at_epoch_millis, note, created_at_epoch_millis) " +
+                "VALUES (1, 'contribution-1', 1, 2500, 0, NULL, 0)"
+        )
+        assertEquals(listOf(10005L), column("shared_goals", "already_saved_minor"))
+        assertEquals(listOf(2500L), column("shared_goal_contributions", "amount_minor"))
+        // A uid is one goal or one contribution, and a contribution needs its goal.
+        assertFails {
+            connection.execSQL(
+                "INSERT INTO shared_goals (uid, name, target_minor, currency, already_saved_minor, is_archived, " +
+                    "created_at_epoch_millis, updated_at_epoch_millis) VALUES ('goal-1', 'Test Copy', 1, 'JOD', 0, 0, 0, 0)"
+            )
+        }
+        assertFails {
+            connection.execSQL(
+                "INSERT INTO shared_goal_contributions (uid, goal_id, amount_minor, occurred_at_epoch_millis, created_at_epoch_millis) " +
+                    "VALUES ('contribution-2', 99, 100, 0, 0)"
+            )
+        }
     }
 
     private fun column(table: String, column: String): List<Long?> {

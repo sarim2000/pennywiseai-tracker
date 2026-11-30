@@ -14,6 +14,7 @@ import com.pennywiseai.shared.data.local.dao.SharedCardDao
 import com.pennywiseai.shared.data.local.dao.SharedCategoryBudgetLimitDao
 import com.pennywiseai.shared.data.local.dao.SharedCategoryDao
 import com.pennywiseai.shared.data.local.dao.SharedExchangeRateDao
+import com.pennywiseai.shared.data.local.dao.SharedGoalDao
 import com.pennywiseai.shared.data.local.dao.SharedLedgerDao
 import com.pennywiseai.shared.data.local.dao.SharedMerchantMappingDao
 import com.pennywiseai.shared.data.local.dao.SharedRuleApplicationDao
@@ -29,6 +30,8 @@ import com.pennywiseai.shared.data.local.entity.SharedCardEntity
 import com.pennywiseai.shared.data.local.entity.SharedCategoryBudgetLimitEntity
 import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedExchangeRateEntity
+import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
+import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
 import com.pennywiseai.shared.data.local.entity.SharedMerchantMappingEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleApplicationEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
@@ -52,9 +55,11 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
         SharedBudgetEntity::class,
         SharedBudgetCategoryEntity::class,
         SharedCategoryBudgetLimitEntity::class,
-        SharedUnrecognizedSmsEntity::class
+        SharedUnrecognizedSmsEntity::class,
+        SharedGoalEntity::class,
+        SharedGoalContributionEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 @ConstructedBy(SharedDatabaseConstructor::class)
@@ -74,6 +79,7 @@ abstract class SharedDatabase : RoomDatabase() {
     abstract fun unrecognizedSmsDao(): SharedUnrecognizedSmsDao
     abstract fun backupDao(): SharedBackupDao
     abstract fun ledgerDao(): SharedLedgerDao
+    abstract fun goalDao(): SharedGoalDao
 
     companion object {
         const val DATABASE_NAME: String = "pennywise_shared.db"
@@ -140,6 +146,31 @@ abstract class SharedDatabase : RoomDatabase() {
                 connection.execSQL("ALTER TABLE shared_transactions ADD COLUMN is_transfer_in INTEGER NOT NULL DEFAULT 0")
             }
         }
+
+        /**
+         * Savings goals and what was put toward them: two new tables, nothing else changes. The DDL
+         * is Room's own for [SharedGoalEntity] and [SharedGoalContributionEntity], so the opened
+         * schema matches what Room expects.
+         */
+        val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                GOAL_TABLES.forEach { connection.execSQL(it) }
+            }
+        }
+
+        internal val GOAL_TABLES = listOf(
+            "CREATE TABLE IF NOT EXISTS `shared_goals` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uid` TEXT NOT NULL, " +
+                "`name` TEXT NOT NULL, `target_minor` INTEGER NOT NULL, `currency` TEXT NOT NULL, `already_saved_minor` INTEGER NOT NULL, " +
+                "`due_epoch_millis` INTEGER, `is_archived` INTEGER NOT NULL, `created_at_epoch_millis` INTEGER NOT NULL, " +
+                "`updated_at_epoch_millis` INTEGER NOT NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_shared_goals_uid` ON `shared_goals` (`uid`)",
+            "CREATE TABLE IF NOT EXISTS `shared_goal_contributions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uid` TEXT NOT NULL, " +
+                "`goal_id` INTEGER NOT NULL, `amount_minor` INTEGER NOT NULL, `occurred_at_epoch_millis` INTEGER NOT NULL, `note` TEXT, " +
+                "`created_at_epoch_millis` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`goal_id`) REFERENCES `shared_goals`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            "CREATE INDEX IF NOT EXISTS `index_shared_goal_contributions_goal_id` ON `shared_goal_contributions` (`goal_id`)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_shared_goal_contributions_uid` ON `shared_goal_contributions` (`uid`)"
+        )
     }
 }
 

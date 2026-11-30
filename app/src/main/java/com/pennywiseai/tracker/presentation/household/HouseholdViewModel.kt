@@ -5,17 +5,26 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdAccount
+import com.pennywiseai.tracker.data.database.entity.HouseholdBudgetEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryMapEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMemberEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdPreviewRow
 import com.pennywiseai.tracker.data.database.entity.HouseholdShareDelay
 import com.pennywiseai.tracker.data.database.entity.HouseholdSharingMode
+import com.pennywiseai.tracker.data.household.HouseholdCategories
 import com.pennywiseai.tracker.data.household.HouseholdMailbox
+import com.pennywiseai.tracker.data.household.HouseholdMonth
+import com.pennywiseai.tracker.data.household.HouseholdOverview
 import com.pennywiseai.tracker.data.household.HouseholdPairing
 import com.pennywiseai.tracker.data.household.HouseholdSync
 import com.pennywiseai.tracker.data.household.PairingException
 import com.pennywiseai.tracker.data.household.width
+import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.ui.security.BiometricAuthManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -29,11 +38,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.time.ZoneId
 import javax.inject.Inject
 
 /** One of my accounts with its share setting (off when it has no row yet). */
@@ -74,12 +85,34 @@ sealed interface Broadening {
 
 data class BroadeningPrompt(val change: Broadening, val preview: List<HouseholdPreviewRow>)
 
+/** A household category to pick for a budget or a missing charge: one that exists, or one of mine not made yet. */
+data class CategoryOption(val uid: String, val name: String)
+
+/** The household month and what the Household screen edits it with. Empty until a household is active. */
+data class HouseholdOverviewState(
+    val month: HouseholdMonth? = null,
+    /** Household category uid → name. */
+    val names: Map<String, String> = emptyMap(),
+    /** My entries "ask me" holds for a tap, newest first. */
+    val held: List<HouseholdEntryEntity> = emptyList(),
+    /** Budget and missing-charge choices: household categories, then mine that would make a new one. */
+    val options: List<CategoryOption> = emptyList(),
+    /** My categories with the household category each feeds. */
+    val mapping: List<Pair<String, String>> = emptyList(),
+    val myUid: String = "",
+    /** Member uid → display name, for "Set by". */
+    val members: Map<String, String> = emptyMap(),
+    /** For a new budget or missing charge: what the household already uses, else my own. */
+    val defaultCurrency: String = "INR",
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HouseholdViewModel @Inject constructor(
     private val sync: HouseholdSync,
     private val pairing: HouseholdPairing,
     private val biometric: BiometricAuthManager,
+    preferences: UserPreferencesRepository,
 ) : ViewModel() {
 
     /** Bumped after pause/resume, which live outside Room. */
@@ -104,6 +137,50 @@ class HouseholdViewModel @Inject constructor(
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HouseholdState())
+
+    val overview: StateFlow<HouseholdOverviewState> = sync.observeHousehold().flatMapLatest { hh ->
+        if (hh == null || hh.epoch == 0L) return@flatMapLatest flowOf(HouseholdOverviewState())
+        val records = combine(sync.observeEntries(hh.id), sync.observeBudgets(hh.id), sync.observeCategories(hh.id), sync.observeHeld(hh.id), ::Records)
+        val mine = combine(sync.observeLocalCategories(), sync.observeCategoryMap(), sync.observeMembers(hh.id), preferences.baseCurrency, ::Mine)
+        combine(records, mine) { r, m -> overviewOf(hh, r, m) }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HouseholdOverviewState())
+
+    private data class Records(
+        val entries: List<HouseholdEntryEntity>,
+        val budgets: List<HouseholdBudgetEntity>,
+        val categories: List<HouseholdCategoryEntity>,
+        val held: List<HouseholdEntryEntity>,
+    )
+
+    private data class Mine(
+        val local: List<CategoryEntity>,
+        val map: List<HouseholdCategoryMapEntity>,
+        val members: List<HouseholdMemberEntity>,
+        val baseCurrency: String,
+    )
+
+    private fun overviewOf(hh: HouseholdEntity, r: Records, m: Mine): HouseholdOverviewState {
+        val zone = runCatching { ZoneId.of(hh.timeZone) }.getOrDefault(ZoneId.systemDefault())
+        val live = r.categories.filter { !it.tombstone }
+        val names = live.associate { it.uid to it.name }
+        val mapped = m.map.associate { it.localCategory to it.householdCategoryUid }
+        val target = m.local.associate { it.name to (mapped[it.name] ?: HouseholdCategories.uidFor(it.name)) }
+        val newOnes = m.local.filter { it.name !in mapped }.map { CategoryOption(HouseholdCategories.uidFor(it.name), it.name) }
+        val used = (r.entries.filter { !it.tombstone } + r.held).map { it.currency } + r.budgets.map { it.currency }
+        return HouseholdOverviewState(
+            month = HouseholdOverview.month(r.entries, r.budgets, zone, System.currentTimeMillis()),
+            names = names,
+            held = r.held,
+            options = (live.map { CategoryOption(it.uid, it.name) } + newOnes).distinctBy { it.uid }.sortedBy { it.name.lowercase() },
+            mapping = m.local.map { it.name to (names[target.getValue(it.name)] ?: it.name) },
+            myUid = hh.myMemberUid,
+            members = m.members.associate { it.uid to it.displayName },
+            defaultCurrency = used.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: m.baseCurrency,
+        )
+    }
+
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
     private val _step = MutableStateFlow<PairingStep>(PairingStep.None)
     val step: StateFlow<PairingStep> = _step.asStateFlow()
@@ -280,6 +357,49 @@ class HouseholdViewModel @Inject constructor(
                 pauseTick.update { it + 1 }
             }
         }
+    }
+
+    // ---- the household month ----
+
+    /** Pull to refresh: one sync now, waited for. */
+    fun refresh() {
+        if (_refreshing.value) return
+        _refreshing.value = true
+        viewModelScope.launch {
+            try {
+                if (withContext(Dispatchers.IO) { sync.sync() }) _error.value = R.string.household_error_network
+            } finally {
+                _refreshing.value = false
+            }
+        }
+    }
+
+    fun share(entryUid: String) = viewModelScope.launch(Dispatchers.IO) { sync.release(entryUid) }
+
+    /** "Keep mine" on a held entry, or "This is a duplicate" on one of mine: it's taken back. */
+    fun withdraw(entryUid: String) = viewModelScope.launch(Dispatchers.IO) { sync.withdraw(entryUid) }
+
+    /** Saves a budget line; an empty or zero [amount] removes it. Returns false when [amount] isn't a number. */
+    fun setBudget(category: CategoryOption, currency: String, amount: String): Boolean {
+        val value = amount.trim().takeIf { it.isNotEmpty() }?.let { it.toBigDecimalOrNull() ?: return false }
+        if (value != null && value.signum() < 0) return false
+        viewModelScope.launch(Dispatchers.IO) { sync.setBudget(category.uid, category.name, currency, value?.takeIf { it.signum() > 0 }) }
+        return true
+    }
+
+    /** Returns false when [amount] isn't a positive number. */
+    fun addMissing(amount: String, currency: String, description: String, category: CategoryOption?): Boolean {
+        val value = amount.trim().toBigDecimalOrNull()?.takeIf { it.signum() > 0 } ?: return false
+        viewModelScope.launch(Dispatchers.IO) {
+            if (category != null) sync.setCategoryIfMissing(category.uid, category.name)
+            sync.addMissing(value, currency, description, category?.uid)
+        }
+        return true
+    }
+
+    fun mapCategory(localCategory: String, householdCategory: CategoryOption?) = viewModelScope.launch(Dispatchers.IO) {
+        if (householdCategory != null) sync.setCategoryIfMissing(householdCategory.uid, householdCategory.name)
+        sync.mapCategory(localCategory, householdCategory?.uid)
     }
 
     // ---- leave and remove ----

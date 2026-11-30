@@ -7,7 +7,9 @@ import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
 import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind
 import com.pennywiseai.tracker.data.database.entity.HouseholdOutboxKind
 import com.pennywiseai.tracker.data.database.entity.HouseholdRole
+import com.pennywiseai.tracker.data.database.entity.HouseholdShareDelay
 import com.pennywiseai.tracker.data.database.entity.HouseholdSharingMode
+import com.pennywiseai.tracker.data.database.entity.HouseholdSyncStop
 import com.pennywiseai.tracker.data.database.entity.LoanDirection
 import com.pennywiseai.tracker.data.database.entity.LoanStatus
 import com.pennywiseai.tracker.data.database.entity.ReimbursementStatus
@@ -180,4 +182,8 @@ class Converters {
     @ColumnTypeConverter fun toHouseholdMembershipKind(value: String): HouseholdMembershipKind = HouseholdMembershipKind.valueOf(value)
     @ColumnTypeConverter fun fromHouseholdOutboxKind(value: HouseholdOutboxKind): String = value.name
     @ColumnTypeConverter fun toHouseholdOutboxKind(value: String): HouseholdOutboxKind = HouseholdOutboxKind.valueOf(value)
+    @ColumnTypeConverter fun fromHouseholdShareDelay(value: HouseholdShareDelay): String = value.name
+    @ColumnTypeConverter fun toHouseholdShareDelay(value: String): HouseholdShareDelay = HouseholdShareDelay.valueOf(value)
+    @ColumnTypeConverter fun fromHouseholdSyncStop(value: HouseholdSyncStop?): String? = value?.name
+    @ColumnTypeConverter fun toHouseholdSyncStop(value: String?): HouseholdSyncStop? = value?.let(HouseholdSyncStop::valueOf)
 }

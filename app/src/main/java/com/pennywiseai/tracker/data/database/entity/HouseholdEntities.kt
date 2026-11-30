@@ -39,8 +39,17 @@ data class HouseholdEntity(
     /** Last mailbox cursor this phone has fetched past. */
     @ColumnInfo(name = "mailbox_cursor") val mailboxCursor: String? = null,
     @ColumnInfo(name = "last_sent_at") val lastSentAt: Long? = null,
+    /** Last complete fetch (nothing more to page). A gap of 44+ days means batches may have expired. */
     @ColumnInfo(name = "last_received_at") val lastReceivedAt: Long? = null,
-    @ColumnInfo(name = "created_at") val createdAt: Long
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    /** Why syncing stopped; null while it runs. Only a re-pair starts it again. */
+    @ColumnInfo(name = "sync_stopped") val syncStopped: HouseholdSyncStop? = null,
+    /** This device's mailbox bearer token, sealed under a Keystore key; never in a backup or a transfer. */
+    @ColumnInfo(name = "mailbox_token") val mailboxToken: String? = null,
+    /** An open full catch-up request, re-sent on each sync until one snapshot for it is applied. */
+    @ColumnInfo(name = "catchup_request_id") val catchupRequestId: String? = null,
+    /** `snapshot_id:next part` of the snapshot being applied for [catchupRequestId]. */
+    @ColumnInfo(name = "catchup_progress") val catchupProgress: String? = null
 )
 
 @Entity(
@@ -177,6 +186,41 @@ data class HouseholdInboxEntity(
     val envelope: ByteArray,
     @ColumnInfo(name = "received_at") val receivedAt: Long
 )
+
+/**
+ * Which of my accounts feed the household, and after what delay. Local only:
+ * never published, never in the backup, invisible to the partner. A row exists
+ * once the owner touched the account; no row means not shared.
+ */
+@Entity(tableName = "household_account_share", primaryKeys = ["bank_name", "account_last4"])
+data class HouseholdAccountShareEntity(
+    /** As on the transaction; "" for transactions without one (cash, manual). */
+    @ColumnInfo(name = "bank_name") val bankName: String,
+    @ColumnInfo(name = "account_last4") val accountLast4: String,
+    val shared: Boolean = false,
+    val delay: HouseholdShareDelay = HouseholdShareDelay.ASK,
+    /** When sharing was last turned on; nothing created before it is published (no history backfill). */
+    @ColumnInfo(name = "shared_since") val sharedSince: Long? = null
+)
+
+/** How long after a transaction lands it goes to the household. */
+enum class HouseholdShareDelay(val millis: Long?) {
+    NOW(0),
+    DELAY_15(15 * 60_000L),
+    /** Held until the owner taps. */
+    ASK(null)
+}
+
+enum class HouseholdSyncStop {
+    /** A backup was restored in place; only a re-pair resumes. */
+    RESTORE,
+    /** The mailbox showed phones different chains, or an epoch handed out different keys. */
+    FORK,
+    /** This phone's keys aren't the ones the log pins (a device transfer or a wiped Keystore). */
+    IDENTITY,
+    /** I was replaced, or I'm the last member: the household is over for this phone. */
+    ENDED
+}
 
 enum class HouseholdRole { ADULT, CHILD }
 enum class HouseholdSharingMode { SELECTED, ONE_POT }

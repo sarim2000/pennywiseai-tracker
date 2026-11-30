@@ -16,6 +16,7 @@ import com.pennywiseai.shared.data.local.dao.SharedCategoryDao
 import com.pennywiseai.shared.data.local.dao.SharedExchangeRateDao
 import com.pennywiseai.shared.data.local.dao.SharedGoalDao
 import com.pennywiseai.shared.data.local.dao.SharedLedgerDao
+import com.pennywiseai.shared.data.local.dao.SharedLoanDao
 import com.pennywiseai.shared.data.local.dao.SharedMerchantMappingDao
 import com.pennywiseai.shared.data.local.dao.SharedRuleApplicationDao
 import com.pennywiseai.shared.data.local.dao.SharedRuleDao
@@ -32,6 +33,8 @@ import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedExchangeRateEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
+import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
+import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
 import com.pennywiseai.shared.data.local.entity.SharedMerchantMappingEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleApplicationEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
@@ -57,9 +60,11 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
         SharedCategoryBudgetLimitEntity::class,
         SharedUnrecognizedSmsEntity::class,
         SharedGoalEntity::class,
-        SharedGoalContributionEntity::class
+        SharedGoalContributionEntity::class,
+        SharedLoanEntity::class,
+        SharedLoanPaymentEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 @ConstructedBy(SharedDatabaseConstructor::class)
@@ -80,6 +85,7 @@ abstract class SharedDatabase : RoomDatabase() {
     abstract fun backupDao(): SharedBackupDao
     abstract fun ledgerDao(): SharedLedgerDao
     abstract fun goalDao(): SharedGoalDao
+    abstract fun loanDao(): SharedLoanDao
 
     companion object {
         const val DATABASE_NAME: String = "pennywise_shared.db"
@@ -157,6 +163,31 @@ abstract class SharedDatabase : RoomDatabase() {
                 GOAL_TABLES.forEach { connection.execSQL(it) }
             }
         }
+
+        /**
+         * Money lent or borrowed and what was paid back: two new tables, nothing else changes. The
+         * DDL is Room's own for [SharedLoanEntity] and [SharedLoanPaymentEntity], so the opened
+         * schema matches what Room expects.
+         */
+        val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                LOAN_TABLES.forEach { connection.execSQL(it) }
+            }
+        }
+
+        internal val LOAN_TABLES = listOf(
+            "CREATE TABLE IF NOT EXISTS `shared_loans` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uid` TEXT NOT NULL, " +
+                "`person_name` TEXT NOT NULL, `direction` TEXT NOT NULL, `amount_minor` INTEGER NOT NULL, `currency` TEXT NOT NULL, " +
+                "`note` TEXT, `occurred_at_epoch_millis` INTEGER NOT NULL, `created_at_epoch_millis` INTEGER NOT NULL, " +
+                "`updated_at_epoch_millis` INTEGER NOT NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_shared_loans_uid` ON `shared_loans` (`uid`)",
+            "CREATE TABLE IF NOT EXISTS `shared_loan_payments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uid` TEXT NOT NULL, " +
+                "`loan_id` INTEGER NOT NULL, `amount_minor` INTEGER NOT NULL, `occurred_at_epoch_millis` INTEGER NOT NULL, `note` TEXT, " +
+                "`created_at_epoch_millis` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`loan_id`) REFERENCES `shared_loans`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            "CREATE INDEX IF NOT EXISTS `index_shared_loan_payments_loan_id` ON `shared_loan_payments` (`loan_id`)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_shared_loan_payments_uid` ON `shared_loan_payments` (`uid`)"
+        )
 
         internal val GOAL_TABLES = listOf(
             "CREATE TABLE IF NOT EXISTS `shared_goals` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uid` TEXT NOT NULL, " +

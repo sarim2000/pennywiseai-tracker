@@ -10,6 +10,8 @@ import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
+import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
+import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
@@ -21,6 +23,8 @@ import com.pennywiseai.shared.domain.chat.ChatToolResult
 import com.pennywiseai.shared.domain.chat.PendingChatAction
 import com.pennywiseai.shared.domain.goals.InvalidGoalException
 import com.pennywiseai.shared.domain.goals.SavingsGoals
+import com.pennywiseai.shared.domain.loans.InvalidLoanException
+import com.pennywiseai.shared.domain.loans.Loans
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
 import com.pennywiseai.shared.domain.money.CurrencyConverter
 import com.pennywiseai.shared.domain.money.InvalidSplitException
@@ -214,6 +218,37 @@ data class SharedGoalItem(
 data class SharedGoalContributionItem(
     val id: Long,
     val goalId: Long,
+    val amountMinor: Long,
+    val currency: String,
+    val occurredAtEpochMillis: Long,
+    val note: String?
+)
+
+/**
+ * Money lent ([isLent]: owed to me) or borrowed (I owe), in its one [currency]. [remainingMinor]
+ * is [amountMinor] minus every payment; the loan [isSettled] when nothing is left.
+ */
+data class SharedLoanItem(
+    val id: Long,
+    val uid: String,
+    val personName: String,
+    val isLent: Boolean,
+    val amountMinor: Long,
+    val currency: String,
+    val paidMinor: Long,
+    val remainingMinor: Long,
+    val isSettled: Boolean,
+    val note: String?,
+    val occurredAtEpochMillis: Long,
+    val paymentCount: Int,
+    /** When the last payment was made, or null before any. */
+    val lastPaymentEpochMillis: Long?
+)
+
+/** Money paid back on a loan, above zero and in the loan's [currency]. */
+data class SharedLoanPaymentItem(
+    val id: Long,
+    val loanId: Long,
     val amountMinor: Long,
     val currency: String,
     val occurredAtEpochMillis: Long,
@@ -1144,6 +1179,123 @@ class PennyWiseSharedFacade {
             alreadySavedMinor = alreadySavedMinor, savedMinor = saved, progress = SavingsGoals.fraction(saved, targetMinor),
             dueEpochMillis = dueEpochMillis, isArchived = isArchived, contributionCount = contributions.size,
             createdAtEpochMillis = createdAtEpochMillis
+        )
+    }
+
+    // ── Loans ────────────────────────────────────────────────
+    // Loan tracking only: nothing here writes a transaction or moves an account balance.
+
+    /** Every loan, newest first. */
+    fun getLoans(): List<SharedLoanItem> = try {
+        runBlocking { graph.database.loanDao().loansWithPayments().map { (loan, payments) -> loan.toLoanItem(payments) } }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    fun getLoan(id: Long): SharedLoanItem? = try {
+        runBlocking { graph.database.loanDao().loanWithPayments(id)?.let { (loan, payments) -> loan.toLoanItem(payments) } }
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** The loan's payments, newest first, each labelled with the loan's currency as read with them. */
+    fun getLoanPayments(loanId: Long): List<SharedLoanPaymentItem> = try {
+        runBlocking {
+            val (loan, payments) = graph.database.loanDao().loanWithPayments(loanId) ?: return@runBlocking emptyList()
+            payments.map { SharedLoanPaymentItem(it.id, it.loanId, it.amountMinor, loan.currency, it.occurredAtEpochMillis, it.note) }
+        }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    /**
+     * Saves a new loan: [isLent] when the money is owed to the user, else they owe it. [uid] is
+     * made once per form, so a repeated save adds nothing. Null when saved, else why not.
+     */
+    fun createLoan(
+        uid: String,
+        personName: String,
+        isLent: Boolean,
+        amountMinor: Long,
+        currency: String,
+        note: String?,
+        occurredAtEpochMillis: Long
+    ): String? = loanResult {
+        val now = currentTimeMillis()
+        graph.database.loanDao().create(
+            SharedLoanEntity(
+                uid = uid, personName = personName, direction = if (isLent) Loans.LENT else Loans.BORROWED,
+                amountMinor = amountMinor, currency = currency, note = note?.trim()?.takeIf { it.isNotEmpty() },
+                occurredAtEpochMillis = occurredAtEpochMillis, createdAtEpochMillis = now, updatedAtEpochMillis = now
+            )
+        )
+    }
+
+    /** Rewrites the loan's own fields. Its currency can't change once there are payments, nor its amount drop below them. */
+    fun updateLoan(
+        id: Long,
+        personName: String,
+        isLent: Boolean,
+        amountMinor: Long,
+        currency: String,
+        note: String?,
+        occurredAtEpochMillis: Long
+    ): String? = loanResult {
+        graph.database.loanDao().update(
+            id, personName, if (isLent) Loans.LENT else Loans.BORROWED, amountMinor, currency,
+            note?.trim()?.takeIf { it.isNotEmpty() }, occurredAtEpochMillis, currentTimeMillis()
+        )
+    }
+
+    /** Deletes the loan and its payments. Deleting it again changes nothing. */
+    fun deleteLoan(id: Long): Boolean = try {
+        runBlocking { graph.database.loanDao().delete(id) }
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
+    /**
+     * Records [amountMinor] in [currency] as paid back on the loan. Refused in any currency but
+     * the loan's, or past what is left. [uid] is made once per form. Null when saved, else why not.
+     */
+    fun addLoanPayment(
+        uid: String,
+        loanId: Long,
+        amountMinor: Long,
+        currency: String,
+        occurredAtEpochMillis: Long,
+        note: String?
+    ): String? = loanResult {
+        graph.database.loanDao().addPayment(
+            SharedLoanPaymentEntity(
+                uid = uid, loanId = loanId, amountMinor = amountMinor, occurredAtEpochMillis = occurredAtEpochMillis,
+                note = note?.trim()?.takeIf { it.isNotEmpty() }, createdAtEpochMillis = currentTimeMillis()
+            ),
+            currency
+        )
+    }
+
+    /** Null when removed (or already gone), else why not. */
+    fun deleteLoanPayment(id: Long): String? = loanResult { graph.database.loanDao().deletePayment(id) }
+
+    private fun loanResult(write: suspend () -> Unit): String? = try {
+        runBlocking { write() }
+        null
+    } catch (e: InvalidLoanException) {
+        e.message
+    } catch (t: Throwable) {
+        "Couldn't save the loan: ${t.message ?: "Unknown error"}"
+    }
+
+    private fun SharedLoanEntity.toLoanItem(payments: List<SharedLoanPaymentEntity>): SharedLoanItem {
+        // Every write checks the sum, so it can't overflow here; the full amount only guards a damaged row.
+        val left = Loans.remainingMinor(amountMinor, payments.map { it.amountMinor }) ?: amountMinor
+        return SharedLoanItem(
+            id = id, uid = uid, personName = personName, isLent = direction == Loans.LENT, amountMinor = amountMinor,
+            currency = currency, paidMinor = amountMinor - left, remainingMinor = left, isSettled = left <= 0L, note = note,
+            occurredAtEpochMillis = occurredAtEpochMillis, paymentCount = payments.size,
+            lastPaymentEpochMillis = payments.maxOfOrNull { it.occurredAtEpochMillis }
         )
     }
 

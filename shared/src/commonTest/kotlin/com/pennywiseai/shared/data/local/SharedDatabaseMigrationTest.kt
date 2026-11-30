@@ -175,6 +175,54 @@ class SharedDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun loanTablesArriveEmptyAndLeaveGoalsAndTheLedgerAlone() = runTest {
+        // shared_transactions and the goal tables as v7 left them.
+        connection.execSQL(V2_TABLES.single { it.startsWith("CREATE TABLE IF NOT EXISTS `shared_transactions`") })
+        SharedDatabase.MIGRATION_4_5.migrate(connection)
+        SharedDatabase.MIGRATION_5_6.migrate(connection)
+        SharedDatabase.MIGRATION_6_7.migrate(connection)
+        connection.execSQL(
+            "INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type, " +
+                "occurred_at_epoch_millis, currency, created_at_epoch_millis, updated_at_epoch_millis) VALUES " +
+                "(1, 10005, 'Test Cafe', 'Food', 'EXPENSE', 0, 'JOD', 0, 0)"
+        )
+        connection.execSQL(
+            "INSERT INTO shared_goals (id, uid, name, target_minor, currency, already_saved_minor, due_epoch_millis, is_archived, " +
+                "created_at_epoch_millis, updated_at_epoch_millis) VALUES (1, 'goal-1', 'Test Goal', 500000, 'JOD', 10005, NULL, 0, 0, 0)"
+        )
+
+        SharedDatabase.MIGRATION_7_8.migrate(connection)
+
+        assertEquals(listOf(10005L), column("shared_transactions", "amount_minor"))
+        assertEquals(listOf(10005L), column("shared_goals", "already_saved_minor"))
+        assertEquals(emptyList(), column("shared_loans", "id"))
+        connection.execSQL("PRAGMA foreign_keys = ON")
+        connection.execSQL(
+            "INSERT INTO shared_loans (id, uid, person_name, direction, amount_minor, currency, note, occurred_at_epoch_millis, " +
+                "created_at_epoch_millis, updated_at_epoch_millis) VALUES (1, 'loan-1', 'Test Person', 'LENT', 50000, 'JOD', NULL, 0, 0, 0)"
+        )
+        connection.execSQL(
+            "INSERT INTO shared_loan_payments (id, uid, loan_id, amount_minor, occurred_at_epoch_millis, note, created_at_epoch_millis) " +
+                "VALUES (1, 'payment-1', 1, 20000, 0, NULL, 0)"
+        )
+        assertEquals(listOf(50000L), column("shared_loans", "amount_minor"))
+        assertEquals(listOf(20000L), column("shared_loan_payments", "amount_minor"))
+        // A uid is one loan or one payment, and a payment needs its loan.
+        assertFails {
+            connection.execSQL(
+                "INSERT INTO shared_loans (uid, person_name, direction, amount_minor, currency, occurred_at_epoch_millis, " +
+                    "created_at_epoch_millis, updated_at_epoch_millis) VALUES ('loan-1', 'Test Copy', 'LENT', 1, 'JOD', 0, 0, 0)"
+            )
+        }
+        assertFails {
+            connection.execSQL(
+                "INSERT INTO shared_loan_payments (uid, loan_id, amount_minor, occurred_at_epoch_millis, created_at_epoch_millis) " +
+                    "VALUES ('payment-2', 99, 100, 0, 0)"
+            )
+        }
+    }
+
     private fun column(table: String, column: String): List<Long?> {
         val statement = connection.prepare("SELECT $column FROM $table ORDER BY id")
         try {

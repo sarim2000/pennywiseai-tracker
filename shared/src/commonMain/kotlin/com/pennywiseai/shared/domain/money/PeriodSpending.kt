@@ -54,6 +54,8 @@ data class ConvertedPeriodTotals(
  * - TRANSFER moves money between the user's own accounts and INVESTMENT is its own
  *   thing: neither is spend nor income. A transfer saved as two legs (one per account,
  *   sharing a pair id) is still no spend and no income, so it counts once: as nothing.
+ * - Savings-goal contributions and loan payments are not transactions, so nothing here sees
+ *   them: getting 20 back on a loan is not income, and paying one back is not spending.
  */
 object PeriodSpending {
 

@@ -67,7 +67,7 @@ class HouseholdSync @Inject constructor(
             .collectLatest { (id, shares) ->
                 if (id == null) return@collectLatest
                 work.ensurePeriodic()
-                if (shares.none { it.shared }) return@collectLatest publishChanges()
+                // Even with every account off: a delete of an already published entry still sends its tombstone.
                 db.invalidationTracker.createFlow("transactions").debounce(1_000).collect { publishChanges() }
             }
     }
@@ -82,7 +82,7 @@ class HouseholdSync @Inject constructor(
 
     /**
      * Turning sharing on starts from now: nothing older is published. Turning it off unqueues what the
-     * account still has waiting (edits included); switching to "ask me" holds what hasn't gone out yet.
+     * account still has waiting (edits included); a new delay applies to what hasn't gone out yet.
      */
     suspend fun setShare(bankName: String, accountLast4: String, shared: Boolean, delay: HouseholdShareDelay) = db.withTransaction {
         val old = dao.share(bankName, accountLast4)
@@ -90,8 +90,8 @@ class HouseholdSync @Inject constructor(
         dao.upsertShare(HouseholdAccountShareEntity(bankName, accountLast4, shared, delay, since))
         if (!shared) {
             dao.unqueueAccount(bankName, accountLast4)
-        } else if (delay == HouseholdShareDelay.ASK && old?.delay != HouseholdShareDelay.ASK) {
-            dao.holdAccount(bankName, accountLast4)
+        } else if (old?.delay != delay) {
+            dao.rescheduleAccount(bankName, accountLast4, delay.millis)
         }
     }
 
@@ -186,7 +186,8 @@ class HouseholdSync @Inject constructor(
                     dao.deleteEntry(op.uid)
                 }
                 is HouseholdPublisher.Op.Queue -> {
-                    dao.upsertEntry(op.entry)
+                    // The old signature doesn't cover the new body; it gets one when the mailbox takes it.
+                    dao.upsertEntry(op.entry.copy(signature = null))
                     val old = queued[op.entry.uid]
                     val notBefore = if (op.keepQueuedTime && old != null) old.notBefore else op.notBefore
                     // A fresh row (batch_id cleared), so a stale ack of an earlier batch can't delete it.
@@ -216,12 +217,13 @@ class HouseholdSync @Inject constructor(
         }
         try {
             val leaving = dao.members(hh.id).find { it.uid == hh.myMemberUid }?.leftAt != null
-            if (!leaving) reconcile()
             val requests = mutableListOf<Pair<String, String>>()
             state = fetch(hh.id, token, state, requests, leaving) ?: return false
             if (leaving) return finishLeave(hh.id, token, state)
             state = afterLog(hh.id, token, state) ?: return false
             if (!state.canSeal(hh.myMemberUid)) return false
+            // After the fetch, so a delete or edit made while it ran is what goes up.
+            reconcile()
             sendCatchup(hh.id, token, state, requests)
             upload(hh.id, token, state)
             dao.earliestNotBefore(hh.id)?.let { if (it > System.currentTimeMillis()) work.syncAt(it) }
@@ -355,6 +357,8 @@ class HouseholdSync @Inject constructor(
 
     private suspend fun finishLeave(householdId: String, token: String, state: MembershipState): Boolean {
         val me = dao.household()?.myMemberUid ?: return false
+        // Registered but the inviter's log hasn't arrived: keep the token until a signed LEAVE can go up.
+        if (state.headSeq < 0) return false
         if (state.isActive(me)) {
             // Dated when I left, so a retry after a lost response is the same entry (same hash), not a rival one.
             val leftAt = dao.members(householdId).find { it.uid == me }?.leftAt ?: return false
@@ -378,7 +382,7 @@ class HouseholdSync @Inject constructor(
     private suspend fun appendLog(householdId: String, token: String, state: MembershipState, signed: SignedLogEntry): MembershipState {
         val me = dao.household()?.myMemberUid ?: return state
         val next = state.apply(signed)
-        mailbox.put(householdId, token, next.epoch, Envelope.log(householdId, state.epoch, me, keys, listOf(signed)).encode())
+        mailbox.put(householdId, token, state.epoch, Envelope.log(householdId, state.epoch, me, keys, listOf(signed)).encode())
         db.withTransaction { storeLog(householdId, listOf(signed), next) }
         return next
     }
@@ -400,18 +404,19 @@ class HouseholdSync @Inject constructor(
         }
     }
 
-    /** Seals what's due into batches and uploads them; acked rows go, failed ones are sealed afresh next time. */
+    /**
+     * Seals what's due into batches and uploads them; acked rows go, failed ones are sealed afresh next time.
+     * An entry keeps a signature only once the mailbox took it, so catch-up never relays a revision that didn't go out.
+     */
     private suspend fun upload(householdId: String, token: String, state: MembershipState) {
-        val me = dao.household()?.myMemberUid ?: return
         val now = System.currentTimeMillis()
-        val due = dao.outbox(householdId).filter { it.kind == HouseholdOutboxKind.ENTRY && it.notBefore != null && it.notBefore <= now }
-        if (due.isEmpty()) return
         val batches = db.withTransaction {
+            val due = dao.outbox(householdId).filter { it.kind == HouseholdOutboxKind.ENTRY && it.notBefore != null && it.notBefore <= now }
             val rowIds = due.associate { it.recordUid to it.id }
             val records = due.map { it.recordUid }.chunked(500).flatMap { dao.entries(it) }.map { e ->
                 // Each attempt is a new revision, re-signed, so the receivers' order holds whatever landed before.
                 val rec = e.toRecord().copy(revision = e.revision + 1).signed(householdId, keys)
-                dao.upsertEntry(e.copy(revision = rec.revision, signature = unb64(rec.sig)))
+                dao.upsertEntry(e.copy(revision = rec.revision, signature = null))
                 rec
             }
             HouseholdSnapshot.chunks(records).map { chunk ->
@@ -419,9 +424,14 @@ class HouseholdSync @Inject constructor(
             }
         }
         for ((batchId, records) in batches) {
+            // Turned off or switched to "ask me" since sealing: send nothing stale; the next run seals afresh.
+            if (dao.dueInBatch(batchId) != records.size) throw IOException("household queue changed")
             seal(householdId, token, state, records, batchId)
-            dao.deleteSent(batchId)
-            dao.setSent(householdId, System.currentTimeMillis())
+            db.withTransaction {
+                records.forEach { dao.setSignature(it.uid, it.revision, unb64(it.sig)) }
+                dao.deleteSent(batchId)
+                dao.setSent(householdId, System.currentTimeMillis())
+            }
         }
     }
 

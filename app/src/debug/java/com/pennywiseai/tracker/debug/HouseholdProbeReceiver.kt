@@ -126,7 +126,7 @@ class HouseholdProbeReceiver : BroadcastReceiver() {
                     )
                 )
                 val genesis = listOf(e0, e1, e2)
-                mailbox.put(hh, token, 1, Envelope.log(hh, 0, me, keys, genesis).encode())
+                mailbox.put(hh, token, 0, Envelope.log(hh, 0, me, keys, genesis).encode())
                 sync.adopt(HouseholdEntity(id = hh, name = "", myMemberUid = me, epoch = 0, timeZone = TimeZone.getDefault().id, createdAt = System.currentTimeMillis()), token, genesis)
                 prefs.edit { remove("invite") }
                 Log.i(TAG, "CONFIRMED $hh")

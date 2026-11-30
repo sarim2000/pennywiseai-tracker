@@ -120,6 +120,10 @@ interface HouseholdDao {
     @Query("DELETE FROM household_entry WHERE uid = :uid")
     suspend fun deleteEntry(uid: String)
 
+    /** The mailbox took this revision: now catch-up may relay it. */
+    @Query("UPDATE household_entry SET signature = :signature WHERE uid = :uid AND revision = :revision")
+    suspend fun setSignature(uid: String, revision: Long, signature: ByteArray)
+
     @Query(
         """
         SELECT e.*, t.is_deleted AS origin_deleted, t.transaction_type AS origin_type
@@ -158,6 +162,10 @@ interface HouseholdDao {
 
     @Query("DELETE FROM household_outbox WHERE batch_id = :batchId")
     suspend fun deleteSent(batchId: String)
+
+    /** Rows of a sealed batch still queued to go, so one turned off or held since isn't sent. */
+    @Query("SELECT COUNT(*) FROM household_outbox WHERE batch_id = :batchId AND not_before IS NOT NULL")
+    suspend fun dueInBatch(batchId: String): Int
 
     @Query("DELETE FROM household_outbox")
     suspend fun wipeOutbox()
@@ -207,15 +215,18 @@ interface HouseholdDao {
     )
     suspend fun unqueueAccount(bankName: String, accountLast4: String)
 
-    /** Switching an account to "ask me": what hasn't gone out yet waits for a tap instead of its old deadline. */
+    /**
+     * A new delay for what the account hasn't sent yet, counted from when it was queued: "ask me"
+     * ([delayMillis] null) holds it for a tap, "now" releases what "ask me" held.
+     */
     @Query(
         """
-        UPDATE household_outbox SET not_before = NULL WHERE kind = 'ENTRY' AND record_uid IN (
+        UPDATE household_outbox SET not_before = created_at + :delayMillis WHERE kind = 'ENTRY' AND record_uid IN (
           SELECT e.uid FROM household_entry e JOIN transactions t ON t.id = e.origin_transaction_id
           WHERE e.revision = 0 AND IFNULL(t.bank_name, '') = :bankName AND IFNULL(t.account_number, '') = :accountLast4)
         """
     )
-    suspend fun holdAccount(bankName: String, accountLast4: String)
+    suspend fun rescheduleAccount(bankName: String, accountLast4: String, delayMillis: Long?)
 
     /**
      * EXPENSE and CREDIT transactions of shared accounts created since [since]

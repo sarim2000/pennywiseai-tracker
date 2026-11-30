@@ -116,12 +116,12 @@ class HouseholdMailbox @Inject constructor(@ApplicationContext context: Context)
         val DEFAULT_URL: String = BuildConfig.HOUSEHOLD_RELAY_URL
         private const val KEY_URL = "mailbox_url"
 
-        /** `scheme://host[:port][/path]` without a trailing slash; https only, plus http when [allowHttp]. */
+        /** `scheme://host[:port][/path]` without a trailing slash or credentials; https only, plus http when [allowHttp]. */
         fun normalizeUrl(input: String, allowHttp: Boolean): String? {
             val u = input.trim().removeSuffix("/")
             val uri = runCatching { java.net.URI(u) }.getOrNull() ?: return null
             val okScheme = uri.scheme == "https" || (allowHttp && uri.scheme == "http")
-            return u.takeIf { okScheme && !uri.host.isNullOrBlank() }
+            return u.takeIf { okScheme && !uri.host.isNullOrBlank() && uri.rawUserInfo == null }
         }
 
         /** A fresh bearer token: 32 random bytes, base64url (43 characters). */

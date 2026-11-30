@@ -86,10 +86,13 @@ internal object HouseholdPublisher {
         return ops
     }
 
-    /** A merchant as it leaves the phone: runs of 4+ digits (references, card or account numbers in a narration) masked. */
-    fun wireMerchant(merchant: String): String = merchant.replace(LONG_DIGITS, "XXXX")
+    /**
+     * A merchant as it leaves the phone: any word with 4+ digits (a reference, card or account number in a
+     * narration, alphanumeric or grouped) masked.
+     */
+    fun wireMerchant(merchant: String): String = merchant.replace(WORD) { if (it.value.count(Char::isDigit) >= 4) "XXXX" else it.value }
 
-    private val LONG_DIGITS = Regex("\\p{Nd}{4,}")
+    private val WORD = Regex("[\\p{L}\\p{Nd}]+")
 
     /**
      * An amount as the wire carries it: a plain decimal of at most 8 fraction

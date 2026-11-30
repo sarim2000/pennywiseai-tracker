@@ -24,12 +24,15 @@ import com.pennywiseai.tracker.data.household.HouseholdMailbox
 import com.pennywiseai.tracker.data.household.HouseholdMonth
 import com.pennywiseai.tracker.data.household.HouseholdOverview
 import com.pennywiseai.tracker.data.household.HouseholdPairing
+import com.pennywiseai.tracker.data.household.HouseholdSettle
 import com.pennywiseai.tracker.data.household.HouseholdSync
 import com.pennywiseai.tracker.data.household.PairingException
+import com.pennywiseai.tracker.data.household.SettleUp
 import com.pennywiseai.tracker.data.household.width
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.presentation.subscriptions.parseAmount
 import com.pennywiseai.tracker.ui.security.BiometricAuthManager
+import com.pennywiseai.tracker.utils.Money
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -146,6 +149,18 @@ data class HouseholdBillsState(
     val zone: ZoneId = ZoneId.systemDefault(),
 )
 
+/** Who owes whom, when this phone keeps track. Empty until a household with a partner is active. */
+data class HouseholdSettleState(
+    val on: Boolean = false,
+    val settle: SettleUp? = null,
+    val myUid: String = "",
+    val partnerUid: String? = null,
+    val partnerName: String = "",
+    /** My share, in percent, of what either of us pays by the household default. */
+    val myShare: Int = HouseholdSettle.HALF,
+    val zone: ZoneId = ZoneId.systemDefault(),
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HouseholdViewModel @Inject constructor(
@@ -212,6 +227,22 @@ class HouseholdViewModel @Inject constructor(
             )
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HouseholdBillsState())
+
+    val settle: StateFlow<HouseholdSettleState> = sync.observeHousehold().flatMapLatest { hh ->
+        if (hh == null || hh.epoch == 0L) return@flatMapLatest flowOf(HouseholdSettleState())
+        combine(sync.observeEntries(hh.id), sync.observeEvents(hh.id), sync.observeMembers(hh.id), sync.observeUnsent(hh.id), sync.observeSettleUp(hh)) { entries, events, members, unsent, on ->
+            val partner = members.firstOrNull { it.uid != hh.myMemberUid && it.leftAt == null }
+            HouseholdSettleState(
+                on = on,
+                settle = partner?.let { HouseholdSettle.of(entries, events, hh.myMemberUid, it.uid, unsent.toSet()) },
+                myUid = hh.myMemberUid,
+                partnerUid = partner?.uid,
+                partnerName = partner?.displayName.orEmpty(),
+                myShare = HouseholdSettle.shareOf(hh.defaultSplit, hh.myMemberUid),
+                zone = runCatching { ZoneId.of(hh.timeZone) }.getOrDefault(ZoneId.systemDefault()),
+            )
+        }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HouseholdSettleState())
 
     private data class Records(
         val entries: List<HouseholdEntryEntity>,
@@ -507,6 +538,29 @@ class HouseholdViewModel @Inject constructor(
     fun reassignBill(uid: String, assignee: String) = viewModelScope.launch(Dispatchers.IO) { sync.editBill(uid) { it.copy(assigneeMemberUid = assignee) } }
 
     fun endBill(uid: String) = viewModelScope.launch(Dispatchers.IO) { sync.editBill(uid) { it.copy(tombstone = true) } }
+
+    // ---- settle-up ----
+
+    fun setSettleUp(on: Boolean) {
+        state.value.household?.let { sync.setSettleUp(it.id, on) }
+    }
+
+    fun setDefaultSplit(myShare: Int) = viewModelScope.launch(Dispatchers.IO) { sync.setDefaultSplit(myShare) }
+
+    /** The split of one of my entries: the payer's share in percent, [HouseholdSettle.JOINT], or null for half each. */
+    fun setSplit(entryUid: String, rule: String?) = viewModelScope.launch(Dispatchers.IO) { sync.setSplit(entryUid, rule) }
+
+    /** Records [amount] of [balance] as paid, from whoever owes it. Returns false when [amount] isn't a positive amount. */
+    fun settle(balance: Money, amount: String): Boolean {
+        val value = typedAmount(amount) ?: return false
+        val s = settle.value
+        val partner = s.partnerUid ?: return true
+        val (from, to) = if (balance.amount.signum() > 0) partner to s.myUid else s.myUid to partner
+        viewModelScope.launch(Dispatchers.IO) { sync.settle(from, to, value, balance.currency) }
+        return true
+    }
+
+    fun undoSettlement(uid: String) = viewModelScope.launch(Dispatchers.IO) { sync.undoSettlement(uid) }
 
     // ---- leave and remove ----
 

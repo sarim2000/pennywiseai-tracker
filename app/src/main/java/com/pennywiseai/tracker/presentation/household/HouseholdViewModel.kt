@@ -16,6 +16,8 @@ import com.pennywiseai.tracker.data.database.entity.HouseholdMemberEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdPreviewRow
 import com.pennywiseai.tracker.data.database.entity.HouseholdShareDelay
 import com.pennywiseai.tracker.data.database.entity.HouseholdSharingMode
+import com.pennywiseai.tracker.data.household.BillStatus
+import com.pennywiseai.tracker.data.household.HouseholdBills
 import com.pennywiseai.tracker.data.household.HouseholdCategories
 import com.pennywiseai.tracker.data.household.HouseholdMailbox
 import com.pennywiseai.tracker.data.household.HouseholdMonth
@@ -46,6 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
 
@@ -126,6 +129,21 @@ data class HouseholdOverviewState(
     val zone: ZoneId = ZoneId.systemDefault(),
 )
 
+/** The shared bills, soonest due first, and who can handle them. */
+data class HouseholdBillsState(
+    val bills: List<BillStatus> = emptyList(),
+    val myUid: String = "",
+    /** The other adult, to hand a bill to. */
+    val partnerUid: String? = null,
+    /** Member uid → display name. */
+    val members: Map<String, String> = emptyMap(),
+    /** The last complete fetch is old (or never happened): a partner's payment may not show yet. */
+    val stale: Boolean = false,
+    val lastSynced: Long? = null,
+    /** The household time zone: due dates and marks follow it. */
+    val zone: ZoneId = ZoneId.systemDefault(),
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HouseholdViewModel @Inject constructor(
@@ -166,6 +184,24 @@ class HouseholdViewModel @Inject constructor(
         val mine = combine(sync.observeLocalCategories(), sync.observeCategoryMap(), sync.observeMembers(hh.id), preferences.baseCurrency, ::Mine)
         combine(records, mine) { r, m -> overviewOf(hh, r, m) }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HouseholdOverviewState())
+
+    val bills: StateFlow<HouseholdBillsState> = sync.observeHousehold().flatMapLatest { hh ->
+        if (hh == null || hh.epoch == 0L) return@flatMapLatest flowOf(HouseholdBillsState())
+        combine(sync.observeBills(hh.id), sync.observeEvents(hh.id), sync.observeMembers(hh.id)) { bills, events, members ->
+            val zone = runCatching { ZoneId.of(hh.timeZone) }.getOrDefault(ZoneId.systemDefault())
+            val byUid = events.associateBy { it.uid }
+            val today = LocalDate.now(zone)
+            HouseholdBillsState(
+                bills = bills.filter { !it.tombstone }.map { HouseholdBills.status(it, byUid, today) }.sortedWith(compareBy({ it.due }, { it.bill.name })),
+                myUid = hh.myMemberUid,
+                partnerUid = members.firstOrNull { it.uid != hh.myMemberUid && it.leftAt == null }?.uid,
+                members = members.associate { it.uid to it.displayName },
+                stale = hh.lastReceivedAt.let { it == null || System.currentTimeMillis() - it > STALE_AFTER_MS },
+                lastSynced = hh.lastReceivedAt,
+                zone = zone,
+            )
+        }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HouseholdBillsState())
 
     private data class Records(
         val entries: List<HouseholdEntryEntity>,
@@ -425,6 +461,31 @@ class HouseholdViewModel @Inject constructor(
         sync.mapCategory(localCategory, householdCategory?.uid)
     }
 
+    // ---- shared bills ----
+
+    /**
+     * Adds a bill ([uid] null) or changes one as stored now; an empty [amount] means it varies.
+     * Returns false when [amount] isn't a positive amount.
+     */
+    fun saveBill(uid: String?, name: String, amount: String, currency: String, firstDue: LocalDate, everyMonths: Int, assignee: String): Boolean {
+        val value = amount.takeIf { it.isNotBlank() }?.let { typedAmount(it) ?: return false }
+        viewModelScope.launch(Dispatchers.IO) {
+            if (uid == null) {
+                sync.addBill(name, value, currency, firstDue, everyMonths, assignee)
+            } else {
+                sync.editBill(uid) { it.copy(name = name, amount = value, currency = currency, firstDue = firstDue, everyMonths = everyMonths, assigneeMemberUid = assignee) }
+            }
+        }
+        return true
+    }
+
+    /** Paid (with the bill's amount when fixed) or skipped, for the occurrence the screen shows. */
+    fun markBill(status: BillStatus, skipped: Boolean) = viewModelScope.launch(Dispatchers.IO) { sync.markBill(status.bill.uid, status.due, skipped) }
+
+    fun reassignBill(uid: String, assignee: String) = viewModelScope.launch(Dispatchers.IO) { sync.editBill(uid) { it.copy(assigneeMemberUid = assignee) } }
+
+    fun endBill(uid: String) = viewModelScope.launch(Dispatchers.IO) { sync.editBill(uid) { it.copy(tombstone = true) } }
+
     // ---- leave and remove ----
 
     fun leave() = viewModelScope.launch(Dispatchers.IO) { sync.leave() }
@@ -454,6 +515,9 @@ class HouseholdViewModel @Inject constructor(
     private companion object {
         /** About the 5 minutes a joiner may wait for the inviter to register. */
         const val WAIT_POLLS = 60
+
+        /** A fetch older than this may be missing a partner's payment: the bills say so. */
+        const val STALE_AFTER_MS = 60 * 60 * 1000L
 
         @get:StringRes
         val PairingException.Reason.message get() = when (this) {

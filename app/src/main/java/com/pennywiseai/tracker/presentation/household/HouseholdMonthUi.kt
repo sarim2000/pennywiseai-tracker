@@ -222,7 +222,7 @@ private fun EntryLine(entry: HouseholdEntryEntity, zone: ZoneId, subtitleExtra: 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Sheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun Sheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             modifier = Modifier
@@ -363,7 +363,7 @@ private fun CategoriesSheet(overview: HouseholdOverviewState, onDismiss: () -> U
 }
 
 @Composable
-private fun AmountField(state: androidx.compose.foundation.text.input.TextFieldState, label: Int, invalid: Boolean) {
+internal fun AmountField(state: androidx.compose.foundation.text.input.TextFieldState, label: Int, invalid: Boolean) {
     OutlinedTextField(
         state = state,
         label = { Text(stringResource(label)) },

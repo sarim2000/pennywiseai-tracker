@@ -147,15 +147,28 @@ class FolderBackupWriterTest {
     }
 
     @Test
-    fun `without rename a suffixed backup file is a failure, not a second file`() {
+    fun `without rename a suffixed backup file is kept as the newest backup, its name unconfirmed`() {
         tree.put(final, "old")
         tree.renameSupported = false
         tree.lyingDeletes += final
 
         val result = writer.writeBackup("tree", backup("new"))
 
-        assertTrue(result is FolderBackupWriter.Result.Failure)
-        assertTrue("no \"name (1)\" copy", tree.contents().keys.none { it.startsWith("$final (") })
+        assertEquals(FolderBackupWriter.Result.NameUnconfirmed, result)
+        assertEquals(mapOf(final to "old", "$final (1)" to "new"), tree.contents())
+    }
+
+    @Test
+    fun `a refused delete and overwrite without rename still leaves this backup in the folder`() {
+        tree.put(final, "old")
+        tree.renameSupported = false
+        tree.undeletable += final
+        tree.unwritable += final
+
+        val result = writer.writeBackup("tree", backup("new"))
+
+        assertEquals(FolderBackupWriter.Result.NameUnconfirmed, result)
+        assertEquals(mapOf(final to "old", "$final (1)" to "new"), tree.contents())
     }
 
     @Test

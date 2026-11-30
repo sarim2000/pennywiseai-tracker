@@ -79,17 +79,19 @@ class FolderBackupWriter @Inject constructor(
             "application/octet-stream",
             ScheduledFolderBackupConstants.BACKUP_FILE_NAME
         ) ?: return Result.Failure("Could not finalize backup file")
-        if (finalFile.name != ScheduledFolderBackupConstants.BACKUP_FILE_NAME) {
-            finalFile.delete()
-            return Result.Failure("Could not finalize backup file")
-        }
 
         val finalError = copyFile(file, finalFile.uri)
         if (finalError != null) {
             return Result.Failure(finalError)
         }
         tempFile.delete()
-        return Result.Success
+        // A suffixed or unreadable name is kept, as after a rename: a backup under a second
+        // name beats none, and the old file may be the one the provider wouldn't replace.
+        return if (finalFile.name == ScheduledFolderBackupConstants.BACKUP_FILE_NAME) {
+            Result.Success
+        } else {
+            Result.NameUnconfirmed
+        }
     }
 
     /** Copies [file] to [uri], truncating. Returns null on success or an error message. */

@@ -12,6 +12,7 @@ import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.model.SharedTransactionType
+import com.pennywiseai.shared.domain.tags.Tags
 
 /**
  * The collections an iOS backup holds, in today's minor units, each transaction with its
@@ -122,6 +123,7 @@ data class SharedBackupBudgetCategory(
  * and adding up to its amount; empty when it isn't split, and in any backup made before splits.
  * [transferPairId] links the two legs of a transfer between the user's accounts ([isTransferIn]
  * on the side the money arrives); null on any other row, and in any backup made before transfers.
+ * [tags] are the names of the tags it carries; empty in any backup made before tags.
  */
 data class SharedBackupTransaction(
     val merchantName: String,
@@ -140,7 +142,8 @@ data class SharedBackupTransaction(
     val excludedFromAnalytics: Boolean = false,
     val splits: List<SharedTransactionSplit> = emptyList(),
     val transferPairId: String? = null,
-    val isTransferIn: Boolean = false
+    val isTransferIn: Boolean = false,
+    val tags: List<String> = emptyList()
 )
 
 /** What a restore wrote, or why it wrote nothing. */
@@ -165,6 +168,8 @@ internal data class SharedBackupTables(
     val budgets: List<Pair<SharedBudgetEntity, List<SharedBudgetCategoryEntity>>>,
     val transactions: List<SharedTransactionEntity>,
     val transactionSplits: List<List<SharedTransactionSplitEntity>> = emptyList(),
+    /** Alongside [transactions] the same way: entry i holds the tag names row i carries. */
+    val transactionTags: List<List<String>> = emptyList(),
     /** Null leaves the stored goals alone. Goal ids are assigned on insert, so each goal carries its contributions. */
     val goals: List<Pair<SharedGoalEntity, List<SharedGoalContributionEntity>>>? = null,
     /** Null leaves the stored loans alone. Loan ids are assigned on insert, so each loan carries its payments. */
@@ -247,6 +252,8 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
     transactionSplits = transactions.map { tx ->
         tx.splits.map { SharedTransactionSplitEntity(transactionId = 0, category = it.category.trim(), amountMinor = it.amountMinor, createdAtEpochMillis = nowEpochMillis) }
     },
+    // Normalized as a tag edit stores them, each tag once per row.
+    transactionTags = transactions.map { Tags.distinct(it.tags) },
     goals = goals?.map { goal ->
         SharedGoalEntity(
             uid = goal.uid,
@@ -342,7 +349,8 @@ internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBacku
             excludedFromAnalytics = it.excludedFromAnalytics,
             transferPairId = it.transferPairId,
             isTransferIn = it.isTransferIn,
-            splits = transactionSplits.getOrNull(index).orEmpty().map { part -> SharedTransactionSplit(part.category, part.amountMinor) }
+            splits = transactionSplits.getOrNull(index).orEmpty().map { part -> SharedTransactionSplit(part.category, part.amountMinor) },
+            tags = transactionTags.getOrNull(index).orEmpty()
         )
     },
     goals = goals?.map { (goal, contributions) ->

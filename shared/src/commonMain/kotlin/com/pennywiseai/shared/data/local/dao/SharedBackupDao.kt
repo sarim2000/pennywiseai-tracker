@@ -13,8 +13,11 @@ import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
+import com.pennywiseai.shared.data.local.entity.SharedTagEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
+import com.pennywiseai.shared.data.local.entity.SharedTransactionTagEntity
+import com.pennywiseai.shared.data.local.entity.SharedTransactionTagName
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.domain.goals.InvalidGoalException
 import com.pennywiseai.shared.domain.goals.SavingsGoals
@@ -22,11 +25,12 @@ import com.pennywiseai.shared.domain.loans.InvalidLoanException
 import com.pennywiseai.shared.domain.loans.Loans
 import com.pennywiseai.shared.domain.money.InvalidSplitException
 import com.pennywiseai.shared.domain.money.TransactionSplits
+import com.pennywiseai.shared.domain.tags.Tags
 
 // Under SQLite's oldest bound-parameter limit (999).
 private const val HASH_CHUNK = 500
 
-/** Reads and replaces the backed-up collections (transactions with their split parts, goals with their contributions, loans with their payments), each in one transaction. */
+/** Reads and replaces the backed-up collections (transactions with their split parts and tags, goals with their contributions, loans with their payments), each in one transaction. */
 @Dao
 abstract class SharedBackupDao {
     /** One consistent read, so an SMS landing mid-export can't leave the file half old, half new. */
@@ -35,6 +39,7 @@ abstract class SharedBackupDao {
         val limits = budgetCategories().groupBy { it.budgetId }
         val transactions = transactions()
         val parts = liveSplits().groupBy { it.transactionId }
+        val tags = tagNames().groupBy({ it.transactionId }, { it.name })
         val contributions = goalContributions().groupBy { it.goalId }
         val payments = loanPayments().groupBy { it.loanId }
         return SharedBackupTables(
@@ -44,6 +49,7 @@ abstract class SharedBackupDao {
             budgets = budgets().map { it to limits[it.id].orEmpty() },
             transactions = transactions,
             transactionSplits = transactions.map { parts[it.id].orEmpty() },
+            transactionTags = transactions.map { tags[it.id].orEmpty() },
             goals = goals().map { it to contributions[it.id].orEmpty() },
             loans = loans().map { it to payments[it.id].orEmpty() }
         )
@@ -84,9 +90,11 @@ abstract class SharedBackupDao {
             if (payments.any { it.amountMinor <= 0L }) throw InvalidLoanException("A loan in this backup has an empty payment")
             Loans.remainingProblem(Loans.remainingMinor(loan.amountMinor, payments.map { it.amountMinor }))?.let { throw InvalidLoanException(it) }
         }
-        // Every part hangs off a transaction this replaces (or off a deleted marker, which has none
-        // to count). Removed here, not left to the cascade.
+        // Every part and tag link hangs off a transaction this replaces (or off a deleted marker,
+        // which has none to count). Removed here, not left to the cascade. Tags go with their rows.
         deleteSplits()
+        deleteTagLinks()
+        deleteTags()
         deleteLiveTransactions()
         // A deleted SMS row stays as a marker, so the same SMS isn't imported again. The backup
         // wins where it brings that row back.
@@ -104,6 +112,15 @@ abstract class SharedBackupDao {
         val ids = insertTransactions(tables.transactions)
         tables.transactionSplits.forEachIndexed { i, parts ->
             if (parts.isNotEmpty()) insertSplits(parts.map { it.copy(id = 0, transactionId = ids[i]) })
+        }
+        // One tag per name across the file, the first spelling kept.
+        val tagIds = mutableMapOf<String, Long>()
+        tables.transactionTags.forEachIndexed { i, names ->
+            Tags.distinct(names).forEach { name ->
+                val key = Tags.key(name) ?: return@forEach
+                val tagId = tagIds.getOrPut(key) { insertTag(SharedTagEntity(name = name, nameKey = key, createdAtEpochMillis = tables.transactions[i].createdAtEpochMillis)) }
+                insertTagLink(SharedTransactionTagEntity(transactionId = ids[i], tagId = tagId))
+            }
         }
         // A backup made before goals has none to say: the goals here stay.
         tables.goals?.let { goals ->
@@ -200,6 +217,27 @@ abstract class SharedBackupDao {
 
     @Query("DELETE FROM shared_transaction_splits")
     protected abstract suspend fun deleteSplits()
+
+    @Query(
+        """
+        SELECT x.transaction_id AS transaction_id, t.name AS name FROM shared_transaction_tags x
+        INNER JOIN shared_tags t ON t.id = x.tag_id
+        ORDER BY t.name_key
+    """
+    )
+    protected abstract suspend fun tagNames(): List<SharedTransactionTagName>
+
+    @Query("DELETE FROM shared_transaction_tags")
+    protected abstract suspend fun deleteTagLinks()
+
+    @Query("DELETE FROM shared_tags")
+    protected abstract suspend fun deleteTags()
+
+    @Insert
+    protected abstract suspend fun insertTag(row: SharedTagEntity): Long
+
+    @Insert
+    protected abstract suspend fun insertTagLink(row: SharedTransactionTagEntity)
 
     // Soft-deleted rows with a hash stay: SMS and statement import read them as "the user removed this".
     @Query("DELETE FROM shared_transactions WHERE is_deleted = 0 OR transaction_hash IS NULL")

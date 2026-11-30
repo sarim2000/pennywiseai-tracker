@@ -3,6 +3,9 @@ package com.pennywiseai.shared.data.local
 import androidx.room3.Room
 import androidx.room3.useReaderConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.pennywiseai.shared.data.backup.SharedBackupTables
+import com.pennywiseai.shared.data.backup.toSnapshot
+import com.pennywiseai.shared.data.backup.toTables
 import com.pennywiseai.shared.data.local.dao.TransactionGoneException
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
@@ -88,6 +91,39 @@ class TagStoreTest {
         assertEquals(mapOf("Trip" to 1), inUse())
         assertFailsWith<TransactionGoneException> { tags.setTags(hotel, listOf("Trip"), 4L) }
         assertEquals(mapOf("Trip" to 1), inUse())
+    }
+
+    @Test
+    fun tagsRoundTripThroughABackupAndRestoringTwiceLeavesOneCopy() = runTest {
+        val hotel = row("Test Hotel", 10_005, "JOD")
+        row("Test Market", 500, "JOD")
+        tags.setTags(hotel, listOf("Trip", "Work"), 1L)
+        val exported = db.backupDao().read().toSnapshot()
+        assertEquals(listOf("Trip", "Work"), exported.transactions.single { it.merchantName == "Test Hotel" }.tags)
+
+        tags.setTags(hotel, listOf("Other"), 2L)
+        db.backupDao().replace(exported.toTables(nowEpochMillis = 5L))
+        db.backupDao().replace(exported.toTables(nowEpochMillis = 6L))
+
+        val restored = db.backupDao().read().toSnapshot().transactions
+        assertEquals(listOf("Trip", "Work"), restored.single { it.merchantName == "Test Hotel" }.tags)
+        assertEquals(emptyList(), restored.single { it.merchantName == "Test Market" }.tags)
+        assertEquals(mapOf("Trip" to 1, "Work" to 1), inUse())
+    }
+
+    @Test
+    fun aBackupMadeBeforeTagsRestoresRowsWithNone() = runTest {
+        val hotel = row("Test Hotel", 10_005, "JOD")
+        tags.setTags(hotel, listOf("Trip"), 1L)
+        val old = db.backupDao().read().toSnapshot().let { snapshot ->
+            snapshot.copy(transactions = snapshot.transactions.map { it.copy(tags = emptyList()) })
+        }
+
+        db.backupDao().replace(old.toTables(nowEpochMillis = 5L))
+
+        assertTrue(inUse().isEmpty())
+        db.backupDao().replace(SharedBackupTables(emptyList(), emptyList(), emptyList(), emptyList()))
+        assertTrue(inUse().isEmpty())
     }
 
     @Test

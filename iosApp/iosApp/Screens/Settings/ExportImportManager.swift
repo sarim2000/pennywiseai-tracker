@@ -254,7 +254,8 @@ struct BackupPayload: Codable {
     /// the link, so neither row would move its account any more.
     /// v6: savings goals and their contributions. An older build would drop them.
     /// v7: loans and their payments. An older build would drop them.
-    static let currentVersion = 7
+    /// v8: a transaction's tags. An older build would drop them.
+    static let currentVersion = 8
 
     let version: Int
     let exportDate: String
@@ -367,7 +368,9 @@ struct BackupPayload: Codable {
                 isRefund: tx.isRefund ?? false, excludedFromAnalytics: tx.excludedFromAnalytics ?? false,
                 splits: splits,
                 // Whether both sides are there is checked on restore, which refuses the file if not.
-                transferPairId: tx.transferPairId, isTransferIn: tx.isTransferIn ?? false
+                transferPairId: tx.transferPairId, isTransferIn: tx.isTransferIn ?? false,
+                // Normalized on restore, each tag once per row.
+                tags: tx.tags ?? []
             ))
         }
 
@@ -458,6 +461,8 @@ struct TransactionBackup: Codable {
     /// side the money arrives on. Absent on any other row, and in older files.
     let transferPairId: String?
     let isTransferIn: Bool?
+    /// The names of the tags the row carries (v8). Absent when it has none, and in older files.
+    let tags: [String]?
 
     init(_ item: SharedBackupTransaction) {
         merchantName = item.merchantName
@@ -477,6 +482,7 @@ struct TransactionBackup: Codable {
         splits = item.splits.isEmpty ? nil : item.splits.map(SplitBackup.init)
         transferPairId = item.transferPairId
         isTransferIn = item.transferPairId == nil ? nil : item.isTransferIn
+        tags = item.tags.isEmpty ? nil : item.tags
     }
 }
 

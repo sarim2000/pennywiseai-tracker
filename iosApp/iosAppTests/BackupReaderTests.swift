@@ -63,7 +63,7 @@ final class BackupReaderTests: XCTestCase {
                 transactionType: type, occurredAtEpochMillis: 1_781_481_600_000, note: nil,
                 bankName: nil, accountLast4: nil, transactionHash: hash, reference: nil, balanceAfterMinor: nil,
                 isRefund: refund, excludedFromAnalytics: excluded, splits: [],
-                transferPairId: nil, isTransferIn: false
+                transferPairId: nil, isTransferIn: false, tags: []
             )
         }
         let exported = SharedBackupSnapshot(
@@ -90,7 +90,7 @@ final class BackupReaderTests: XCTestCase {
             transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
             bankName: nil, accountLast4: nil, transactionHash: "h-1", reference: nil, balanceAfterMinor: nil,
             isRefund: false, excludedFromAnalytics: false, splits: parts,
-            transferPairId: nil, isTransferIn: false
+            transferPairId: nil, isTransferIn: false, tags: []
         )
         let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [split], goals: nil, loans: nil)
         let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
@@ -106,7 +106,7 @@ final class BackupReaderTests: XCTestCase {
                 transactionType: "TRANSFER", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
                 bankName: bank, accountLast4: nil, transactionHash: nil, reference: nil, balanceAfterMinor: nil,
                 isRefund: false, excludedFromAnalytics: false, splits: [],
-                transferPairId: "pair-1", isTransferIn: isIn
+                transferPairId: "pair-1", isTransferIn: isIn, tags: []
             )
         }
         let exported = SharedBackupSnapshot(
@@ -130,6 +130,26 @@ final class BackupReaderTests: XCTestCase {
     func testAnOlderBackupHasNoSplits() throws {
         let tx = try XCTUnwrap(BackupReader.read(json(version: 3)).get().snapshot().get().transactions.first)
         XCTAssertTrue(tx.splits.isEmpty)
+    }
+
+    func testATransactionsTagsSurviveExportAndRead() throws {
+        let tagged = SharedBackupTransaction(
+            merchantName: "Test Hotel", category: "Travel", amountMinor: 10_005, currency: "JOD",
+            transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
+            bankName: nil, accountLast4: nil, transactionHash: nil, reference: nil, balanceAfterMinor: nil,
+            isRefund: false, excludedFromAnalytics: false, splits: [],
+            transferPairId: nil, isTransferIn: false, tags: ["Trip", "Work"]
+        )
+        let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [tagged], goals: nil, loans: nil)
+        let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
+
+        let read = try XCTUnwrap(BackupReader.read(data).get().snapshot().get().transactions.first)
+        XCTAssertEqual(read.tags, ["Trip", "Work"])
+    }
+
+    func testAnOlderBackupHasNoTags() throws {
+        let tx = try XCTUnwrap(BackupReader.read(json(version: 7)).get().snapshot().get().transactions.first)
+        XCTAssertTrue(tx.tags.isEmpty)
     }
 
     func testASavingsGoalSurvivesExportAndReadInThreeDecimals() throws {
@@ -344,7 +364,7 @@ final class BackupReaderTests: XCTestCase {
             transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
             bankName: "Test Bank", accountLast4: "0001", transactionHash: "test-hash", reference: "test-ref",
             balanceAfterMinor: KotlinLong(value: 115_000), isRefund: false, excludedFromAnalytics: false, splits: [],
-            transferPairId: nil, isTransferIn: false
+            transferPairId: nil, isTransferIn: false, tags: []
         )
         let snapshot = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [tx], goals: nil, loans: nil)
         let data = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: midJune))
@@ -422,7 +442,7 @@ final class BackupReaderTests: XCTestCase {
                 transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
                 bankName: nil, accountLast4: nil, transactionHash: hash, reference: nil, balanceAfterMinor: nil,
                 isRefund: false, excludedFromAnalytics: false, splits: [],
-                transferPairId: nil, isTransferIn: false
+                transferPairId: nil, isTransferIn: false, tags: []
             )
         }
         // Every row is valid on its own; the last repeats a hash, so its insert fails after the rest went in.

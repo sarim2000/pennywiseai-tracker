@@ -11,6 +11,7 @@ import com.pennywiseai.tracker.data.database.entity.*
 import com.pennywiseai.tracker.data.database.entity.builtinKey
 import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.ledger.findUnlinkedTransferPairs
+import com.pennywiseai.tracker.data.ledger.signedAccountSum
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
@@ -60,7 +61,7 @@ class BackupImporter @Inject constructor(
             // Plaintext an earlier restore left behind when the app died mid-restore.
             DecryptedBackupFiles.sweep(context.cacheDir)
             // Read and parse the backup file
-            val backup = readBackupFile(uri, passphrase)
+            val backup = readBackupFile(uri, passphrase).withCurrencyRebasedOpenings()
 
             // Validate backup version
             if (!isCompatibleVersion(backup)) {
@@ -1240,3 +1241,35 @@ internal fun reimbursementLinks(
     val payment = idMap[paymentId] ?: return@mapNotNull null
     (id to payment).takeIf { id != payment }
 }
+
+/**
+ * A backup from before schema 74 holds manual openings back-solved with rows in other
+ * currencies counted. MIGRATION_73_74 moved the live ones once; this moves the restored
+ * ones the same way, in memory before anything is written, so the balance the backup
+ * showed is the one shown after the restore. Same rows, same sum: each account's first
+ * opening, shifted by its live rows (and transfers naming it) in another currency.
+ */
+internal fun PennyWiseBackup.withCurrencyRebasedOpenings(): PennyWiseBackup {
+    if (metadata.databaseVersion >= CURRENCY_FILTERED_SCHEMA) return this
+    val live = database.transactions.filterNot { it.isDeleted }
+    val transfers = live.filter { it.transactionType == TransactionType.TRANSFER }
+    val firstOpenings = database.accountBalances
+        .filter { it.sourceType == "OPENING" }
+        .groupBy { it.bankName to it.accountLast4 }
+        .values.map { rows -> rows.minBy { it.timestamp } }
+    if (firstOpenings.isEmpty()) return this
+    val balances = database.accountBalances.map { row ->
+        if (firstOpenings.none { it === row }) return@map row
+        val foreign = signedAccountSum(
+            row.bankName,
+            row.accountLast4,
+            direct = live.filter { it.bankName == row.bankName && it.accountNumber == row.accountLast4 },
+            transfers = transfers.filter { it.fromAccount == row.accountLast4 || it.toAccount == row.accountLast4 }
+        ) { it.currency != row.currency }
+        if (foreign.signum() == 0) row else row.copy(balance = row.balance + foreign)
+    }
+    return copy(database = database.copy(accountBalances = balances))
+}
+
+/** The schema whose manual balances count only rows in the account's currency (MIGRATION_73_74). */
+private const val CURRENCY_FILTERED_SCHEMA = 74

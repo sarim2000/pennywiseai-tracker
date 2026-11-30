@@ -536,7 +536,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if [ -z \"$JAVA_HOME\" ]; then\n  if /usr/libexec/java_home -v 17 >/dev/null 2>&1; then\n    export JAVA_HOME=$(/usr/libexec/java_home -v 17)\n  elif [ -d \"/Applications/Android Studio.app/Contents/jbr/Contents/Home\" ]; then\n    export JAVA_HOME=\"/Applications/Android Studio.app/Contents/jbr/Contents/Home\"\n  fi\nfi\nexport PATH=\"$JAVA_HOME/bin:$PATH\"\ncd \"$SRCROOT/..\"\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
+			shellScript = "# Gradle needs JDK 21, like CI and ./init.sh. Xcode does not see a shell's\n# JAVA_HOME, so look for a 21: registered with macOS, downloaded by Gradle, or\n# Android Studio's JBR. JDK 17 is only a last resort.\nif [ -z \"$JAVA_HOME\" ]; then\n  for candidate in \\\n    \"$(/usr/libexec/java_home -F -v 21 2>/dev/null)\" \\\n    \"$HOME\"/.gradle/jdks/*21*/Contents/Home \\\n    \"$HOME\"/.gradle/jdks/*21*/*/Contents/Home \\\n    \"/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$candidate/bin/java\" ] && \"$candidate/bin/java\" -version 2>&1 | grep -q 'version \"21'; then\n      export JAVA_HOME=\"$candidate\"\n      break\n    fi\n  done\nfi\nif [ -z \"$JAVA_HOME\" ]; then\n  JAVA_HOME=\"$(/usr/libexec/java_home -F -v 17 2>/dev/null)\"\n  export JAVA_HOME\nfi\necho \"Build KMP Framework: JAVA_HOME=$JAVA_HOME\"\nexport PATH=\"$JAVA_HOME/bin:$PATH\"\ncd \"$SRCROOT/..\"\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

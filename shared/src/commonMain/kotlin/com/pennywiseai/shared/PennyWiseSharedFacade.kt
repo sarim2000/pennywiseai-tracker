@@ -13,6 +13,7 @@ import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
+import com.pennywiseai.shared.data.local.entity.SharedTripEntity
 import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
@@ -27,6 +28,7 @@ import com.pennywiseai.shared.domain.loans.InvalidLoanException
 import com.pennywiseai.shared.domain.loans.Loans
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
 import com.pennywiseai.shared.domain.money.CurrencyConverter
+import com.pennywiseai.shared.domain.money.CurrencyTotal
 import com.pennywiseai.shared.domain.money.InvalidSplitException
 import com.pennywiseai.shared.domain.money.MoneyTotals
 import com.pennywiseai.shared.domain.money.PeriodSpending
@@ -34,6 +36,8 @@ import com.pennywiseai.shared.domain.money.PeriodTotals
 import com.pennywiseai.shared.domain.money.SpendingPeriod
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.money.toItem
+import com.pennywiseai.shared.domain.trips.InvalidTripException
+import com.pennywiseai.shared.domain.trips.Trips
 import com.pennywiseai.shared.domain.usecase.AiSmsReading
 import com.pennywiseai.shared.domain.usecase.BankSmsImportResult
 import com.pennywiseai.shared.domain.usecase.CreateManualTransactionUseCase
@@ -170,6 +174,25 @@ data class SharedTagItem(
     val name: String,
     val transactionCount: Int
 )
+
+/**
+ * A trip and what it cost: [spent] has one line per currency, never added across them ([Trips]).
+ * [startEpochMillis] and [endEpochMillis] are the first instants of its first and last days
+ * (both included), or both null when it has no dates.
+ */
+data class SharedTripItem(
+    val id: Long,
+    val uid: String,
+    val name: String,
+    val note: String?,
+    val startEpochMillis: Long?,
+    val endEpochMillis: Long?,
+    val transactionCount: Int,
+    val spent: List<CurrencyTotal>
+)
+
+/** The trip a transaction is in, by name. */
+data class SharedTripRef(val id: Long, val name: String)
 
 /** A transfer between the user's own accounts, as its two legs record it. */
 data class SharedTransferItem(
@@ -1348,6 +1371,118 @@ class PennyWiseSharedFacade {
             lastPaymentEpochMillis = payments.maxOfOrNull { it.occurredAtEpochMillis }
         )
     }
+
+    // ── Trips ────────────────────────────────────────────────
+    // A trip groups the rows the user put in it ([Trips]). Nothing here changes a transaction,
+    // how it counts, or a balance.
+
+    /** Every trip with what it cost, newest first. */
+    fun getTrips(): List<SharedTripItem> = try {
+        runBlocking {
+            val (trips, members) = tripsWithMembers()
+            trips.map { it.toTripItem(members[it.id].orEmpty()) }
+        }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    fun getTrip(id: Long): SharedTripItem? = try {
+        runBlocking {
+            val trip = graph.database.tripDao().trip(id) ?: return@runBlocking null
+            trip.toTripItem(tripsWithMembers().second[id].orEmpty())
+        }
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** The rows in the trip, newest first. */
+    fun getTripTransactions(tripId: Long): List<SharedRecentTransactionItem> = try {
+        runBlocking { tripsWithMembers().second[tripId].orEmpty().sortedByDescending { it.occurredAtEpochMillis } }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    /**
+     * The rows in [period] (the trip's days, from the device calendar) that could be added: not
+     * transfers and not in any trip yet, newest first. [Trips.suggested] says which to tick.
+     */
+    fun getTripCandidates(period: SpendingPeriod): List<SharedRecentTransactionItem> = try {
+        runBlocking {
+            val rows = graph.transactionRepository.observeTransactions().first().map { it.toItem() }
+            val inATrip = graph.database.tripDao().members().map { it.transactionId }.toSet()
+            Trips.candidates(rows, period, inATrip)
+        }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    /** The trip the row is in, or null when it is in none (or couldn't be read). */
+    fun getTransactionTrip(transactionId: Long): SharedTripRef? = try {
+        runBlocking { graph.database.tripDao().tripOf(transactionId)?.let { SharedTripRef(it.id, it.name) } }
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** Saves a new trip. [uid] is made once per form, so a repeated save adds nothing. Null when saved, else why not. */
+    fun createTrip(uid: String, name: String, note: String?, startEpochMillis: Long?, endEpochMillis: Long?): String? = tripResult {
+        val now = currentTimeMillis()
+        graph.database.tripDao().create(
+            SharedTripEntity(
+                uid = uid, name = name, note = note, startEpochMillis = startEpochMillis, endEpochMillis = endEpochMillis,
+                createdAtEpochMillis = now, updatedAtEpochMillis = now
+            )
+        )
+    }
+
+    /** Rewrites the trip's name, note and dates. Which rows are in it doesn't change. */
+    fun updateTrip(id: Long, name: String, note: String?, startEpochMillis: Long?, endEpochMillis: Long?): String? = tripResult {
+        graph.database.tripDao().update(id, name, note, startEpochMillis, endEpochMillis, currentTimeMillis())
+    }
+
+    /** Deletes the trip; its transactions stay, in no trip. Deleting it again changes nothing. */
+    fun deleteTrip(id: Long): Boolean = try {
+        runBlocking { graph.database.tripDao().delete(id) }
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
+    /** Puts the row in trip [tripId] (moving it from any other), or in none when null. Null when saved, else why not. */
+    fun setTransactionTrip(transactionId: Long, tripId: Long?): String? = tripResult {
+        graph.database.tripDao().setTrip(transactionId, tripId)
+    }
+
+    /**
+     * Adds [transactionIds] to the trip in one write. Transfers, deleted rows and rows already in
+     * a trip are left as they are. Null when saved, else why not.
+     */
+    fun addTransactionsToTrip(tripId: Long, transactionIds: List<Long>): String? = tripResult {
+        graph.database.tripDao().addAll(tripId, transactionIds)
+    }
+
+    private suspend fun tripsWithMembers(): Pair<List<SharedTripEntity>, Map<Long, List<SharedRecentTransactionItem>>> {
+        val dao = graph.database.tripDao()
+        val trips = dao.trips()
+        val tripOf = dao.members().associate { it.transactionId to it.groupId }
+        val rows = graph.transactionRepository.observeTransactions().first().map { it.toItem() }
+        return trips to rows.mapNotNull { row -> tripOf[row.transactionId]?.let { it to row } }.groupBy({ it.first }, { it.second })
+    }
+
+    private fun tripResult(write: suspend () -> Unit): String? = try {
+        runBlocking { write() }
+        null
+    } catch (e: InvalidTripException) {
+        e.message
+    } catch (e: TransactionGoneException) {
+        e.message
+    } catch (t: Throwable) {
+        "Couldn't save the trip: ${t.message ?: "Unknown error"}"
+    }
+
+    private fun SharedTripEntity.toTripItem(members: List<SharedRecentTransactionItem>) = SharedTripItem(
+        id = id, uid = uid, name = name, note = note, startEpochMillis = startEpochMillis, endEpochMillis = endEpochMillis,
+        transactionCount = members.size, spent = Trips.spent(members)
+    )
 
     // ── Backup methods ───────────────────────────────────────
 

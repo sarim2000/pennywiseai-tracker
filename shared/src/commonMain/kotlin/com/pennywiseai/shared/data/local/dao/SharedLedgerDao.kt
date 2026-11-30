@@ -89,14 +89,16 @@ abstract class SharedLedgerDao {
             throw SplitParentChangeException()
         }
         updateRow(row)
+        // A transfer isn't spending, so it can't stay in a trip (Trips.canJoin).
+        if (row.transactionType == TRANSFER) deleteTripLink(row.id)
         if (old != null && moved) rederive(old.bankName, old.accountLast4, now, userWrite = opensAccount)
         rederive(row.bankName, row.accountLast4, now, userWrite = opensAccount)
     }
 
     /**
      * A second delete of the same row finds it already gone and changes nothing. The row stays (as
-     * a marker), so the ON DELETE CASCADE of splits and tags never runs: its parts and tag links
-     * are removed here, and a tag nothing else carries goes with them.
+     * a marker), so the ON DELETE CASCADE of splits, tags and trips never runs: its parts, tag links
+     * and trip link are removed here, and a tag nothing else carries goes with them.
      * Deleting either leg of a transfer deletes both, so no account is left with half of it.
      */
     @Transaction
@@ -107,6 +109,7 @@ abstract class SharedLedgerDao {
             markDeleted(it.id, now)
             deleteSplits(it.id)
             deleteTagLinks(it.id)
+            deleteTripLink(it.id)
         }
         deleteUnusedTags()
         rows.forEach { rederive(it.bankName, it.accountLast4, now, userWrite = true) }
@@ -326,6 +329,9 @@ abstract class SharedLedgerDao {
 
     @Query("DELETE FROM shared_tags WHERE id NOT IN (SELECT tag_id FROM shared_transaction_tags)")
     protected abstract suspend fun deleteUnusedTags()
+
+    @Query("DELETE FROM shared_transaction_group_members WHERE transaction_id = :id")
+    protected abstract suspend fun deleteTripLink(id: Long)
 
     @Query("SELECT COUNT(*) FROM shared_transaction_splits WHERE transaction_id = :id")
     protected abstract suspend fun splitCount(id: Long): Int

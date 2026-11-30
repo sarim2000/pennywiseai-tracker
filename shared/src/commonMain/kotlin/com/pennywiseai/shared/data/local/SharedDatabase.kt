@@ -24,6 +24,7 @@ import com.pennywiseai.shared.data.local.dao.SharedSubscriptionDao
 import com.pennywiseai.shared.data.local.dao.SharedTagDao
 import com.pennywiseai.shared.data.local.dao.SharedTransactionDao
 import com.pennywiseai.shared.data.local.dao.SharedTransactionSplitDao
+import com.pennywiseai.shared.data.local.dao.SharedTripDao
 import com.pennywiseai.shared.data.local.dao.SharedUnrecognizedSmsDao
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
@@ -44,6 +45,8 @@ import com.pennywiseai.shared.data.local.entity.SharedTagEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionTagEntity
+import com.pennywiseai.shared.data.local.entity.SharedTripEntity
+import com.pennywiseai.shared.data.local.entity.SharedTripMemberEntity
 import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
 
 @Database(
@@ -67,9 +70,11 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
         SharedLoanEntity::class,
         SharedLoanPaymentEntity::class,
         SharedTagEntity::class,
-        SharedTransactionTagEntity::class
+        SharedTransactionTagEntity::class,
+        SharedTripEntity::class,
+        SharedTripMemberEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 @ConstructedBy(SharedDatabaseConstructor::class)
@@ -92,6 +97,7 @@ abstract class SharedDatabase : RoomDatabase() {
     abstract fun goalDao(): SharedGoalDao
     abstract fun loanDao(): SharedLoanDao
     abstract fun tagDao(): SharedTagDao
+    abstract fun tripDao(): SharedTripDao
 
     companion object {
         const val DATABASE_NAME: String = "pennywise_shared.db"
@@ -191,6 +197,29 @@ abstract class SharedDatabase : RoomDatabase() {
                 TAG_TABLES.forEach { connection.execSQL(it) }
             }
         }
+
+        /**
+         * Trips and the transactions in them: two new tables, nothing else changes. Which trip a
+         * row is in lives beside it, not on it, so no edit of the row can drop it. The DDL is
+         * Room's own for [SharedTripEntity] and [SharedTripMemberEntity].
+         */
+        val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                TRIP_TABLES.forEach { connection.execSQL(it) }
+            }
+        }
+
+        internal val TRIP_TABLES = listOf(
+            "CREATE TABLE IF NOT EXISTS `shared_transaction_groups` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uid` TEXT NOT NULL, " +
+                "`name` TEXT NOT NULL, `note` TEXT, `start_epoch_millis` INTEGER, `end_epoch_millis` INTEGER, " +
+                "`created_at_epoch_millis` INTEGER NOT NULL, `updated_at_epoch_millis` INTEGER NOT NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_shared_transaction_groups_uid` ON `shared_transaction_groups` (`uid`)",
+            "CREATE TABLE IF NOT EXISTS `shared_transaction_group_members` (`transaction_id` INTEGER NOT NULL, `group_id` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`transaction_id`), " +
+                "FOREIGN KEY(`transaction_id`) REFERENCES `shared_transactions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                "FOREIGN KEY(`group_id`) REFERENCES `shared_transaction_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            "CREATE INDEX IF NOT EXISTS `index_shared_transaction_group_members_group_id` ON `shared_transaction_group_members` (`group_id`)"
+        )
 
         internal val TAG_TABLES = listOf(
             "CREATE TABLE IF NOT EXISTS `shared_tags` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +

@@ -251,6 +251,41 @@ class SharedDatabaseMigrationTest {
         assertFails { connection.execSQL("INSERT INTO shared_transaction_tags (transaction_id, tag_id) VALUES (99, 1)") }
     }
 
+    @Test
+    fun tripTablesArriveEmptyAndLeaveTheLedgerAlone() = runTest {
+        // shared_transactions as v9 left it.
+        connection.execSQL(V2_TABLES.single { it.startsWith("CREATE TABLE IF NOT EXISTS `shared_transactions`") })
+        SharedDatabase.MIGRATION_4_5.migrate(connection)
+        SharedDatabase.MIGRATION_5_6.migrate(connection)
+        connection.execSQL(
+            "INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type, " +
+                "occurred_at_epoch_millis, currency, created_at_epoch_millis, updated_at_epoch_millis) VALUES " +
+                "(1, 10005, 'Test Hotel', 'Travel', 'EXPENSE', 0, 'JOD', 0, 0), (2, 2500, 'Test Taxi', 'Travel', 'EXPENSE', 0, 'USD', 0, 0)"
+        )
+
+        SharedDatabase.MIGRATION_9_10.migrate(connection)
+
+        assertEquals(listOf(10005L, 2500L), column("shared_transactions", "amount_minor"))
+        assertEquals(emptyList(), column("shared_transaction_groups", "id"))
+        connection.execSQL("PRAGMA foreign_keys = ON")
+        // Dates are optional.
+        connection.execSQL(
+            "INSERT INTO shared_transaction_groups (id, uid, name, note, start_epoch_millis, end_epoch_millis, " +
+                "created_at_epoch_millis, updated_at_epoch_millis) VALUES (1, 'trip-1', 'Test Trip', NULL, NULL, NULL, 0, 0)"
+        )
+        connection.execSQL("INSERT INTO shared_transaction_group_members (transaction_id, group_id) VALUES (1, 1), (2, 1)")
+        assertEquals(listOf(1L), column("shared_transaction_groups", "id"))
+        // One trip per uid, one trip per transaction, and a link needs its transaction and its trip.
+        assertFails {
+            connection.execSQL(
+                "INSERT INTO shared_transaction_groups (uid, name, created_at_epoch_millis, updated_at_epoch_millis) VALUES ('trip-1', 'Other', 0, 0)"
+            )
+        }
+        assertFails { connection.execSQL("INSERT INTO shared_transaction_group_members (transaction_id, group_id) VALUES (1, 1)") }
+        assertFails { connection.execSQL("INSERT INTO shared_transaction_group_members (transaction_id, group_id) VALUES (99, 1)") }
+        assertFails { connection.execSQL("INSERT INTO shared_transaction_group_members (transaction_id, group_id) VALUES (2, 99)") }
+    }
+
     private fun column(table: String, column: String): List<Long?> {
         val statement = connection.prepare("SELECT $column FROM $table ORDER BY id")
         try {

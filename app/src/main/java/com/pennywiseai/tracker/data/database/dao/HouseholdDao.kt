@@ -35,6 +35,20 @@ data class HouseholdCandidate(
     @ColumnInfo(name = "shared_since") val sharedSince: Long
 )
 
+/** One of my accounts as the share settings key it ("" for transactions without one). */
+data class HouseholdAccount(
+    @ColumnInfo(name = "bank_name") val bankName: String,
+    @ColumnInfo(name = "account_last4") val accountLast4: String
+)
+
+/** A recent transaction as the setup preview shows it. */
+data class HouseholdPreviewRow(
+    @ColumnInfo(name = "amount") val amount: BigDecimal,
+    @ColumnInfo(name = "currency") val currency: String,
+    @ColumnInfo(name = "merchant_name") val merchantName: String,
+    @ColumnInfo(name = "date_time") val dateTime: LocalDateTime
+)
+
 /** One of my live entries and what became of the transaction it came from (null: hard-deleted). */
 data class HouseholdEntryOrigin(
     @Embedded val entry: HouseholdEntryEntity,
@@ -86,10 +100,17 @@ interface HouseholdDao {
     @Query("UPDATE household SET mailbox_token = NULL WHERE id = :id")
     suspend fun clearToken(id: String)
 
+    /** Removes every household and, by cascade, its rows. V1 keeps one: pairing again replaces an ended one. */
+    @Query("DELETE FROM household")
+    suspend fun deleteHouseholds()
+
     // members and log
 
     @Query("SELECT * FROM household_member WHERE household_id = :householdId")
     suspend fun members(householdId: String): List<HouseholdMemberEntity>
+
+    @Query("SELECT * FROM household_member WHERE household_id = :householdId")
+    fun observeMembers(householdId: String): Flow<List<HouseholdMemberEntity>>
 
     @Upsert
     suspend fun upsertMember(member: HouseholdMemberEntity)
@@ -204,6 +225,27 @@ interface HouseholdDao {
 
     @Query("DELETE FROM household_account_share")
     suspend fun clearShares()
+
+    /** Accounts with spending a household could see, for the share settings. */
+    @Query(
+        """
+        SELECT DISTINCT IFNULL(bank_name, '') AS bank_name, IFNULL(account_number, '') AS account_last4 FROM transactions
+        WHERE is_deleted = 0 AND transaction_type IN ('EXPENSE', 'CREDIT') ORDER BY bank_name, account_last4
+        """
+    )
+    fun observeAccounts(): Flow<List<HouseholdAccount>>
+
+    /** The latest spending of one account (or of all with [anyAccount]) that sharing would send, behind the same Play gate. */
+    @Query(
+        """
+        SELECT amount, currency, merchant_name, date_time FROM transactions
+        WHERE is_deleted = 0 AND transaction_type IN ('EXPENSE', 'CREDIT')
+          AND (:anyAccount OR (IFNULL(bank_name, '') = :bankName AND IFNULL(account_number, '') = :accountLast4))
+          AND (:allowMessageDerived OR (sms_body IS NULL AND sms_sender IS NULL))
+        ORDER BY date_time DESC LIMIT 3
+        """
+    )
+    suspend fun preview(anyAccount: Boolean, bankName: String, accountLast4: String, allowMessageDerived: Boolean): List<HouseholdPreviewRow>
 
     /** Turning an account off: nothing it queued goes out, edits to published entries included (tombstones still do). */
     @Query(

@@ -2,8 +2,11 @@ package com.pennywiseai.tracker.data.household
 
 import android.content.Context
 import android.util.Log
+import androidx.core.content.edit
 import com.pennywiseai.tracker.BuildConfig
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
+import com.pennywiseai.tracker.data.database.dao.HouseholdAccount
+import com.pennywiseai.tracker.data.database.dao.HouseholdPreviewRow
 import com.pennywiseai.tracker.data.database.entity.HouseholdAccountShareEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdInboxEntity
@@ -13,6 +16,7 @@ import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipLogEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdOutboxEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdOutboxKind
 import com.pennywiseai.tracker.data.database.entity.HouseholdShareDelay
+import com.pennywiseai.tracker.data.database.entity.HouseholdSharingMode
 import com.pennywiseai.tracker.data.database.entity.HouseholdSyncStop
 import com.pennywiseai.tracker.data.database.withTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -23,6 +27,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDateTime
@@ -47,6 +52,7 @@ class HouseholdSync @Inject constructor(
     private val work: HouseholdWork
 ) {
     private val dao = db.householdDao()
+    private val prefs = context.getSharedPreferences("household", Context.MODE_PRIVATE)
     internal val keys: KeystoreDeviceKeys by lazy { KeystoreDeviceKeys(context) }
     private val lock = Mutex()
     private val epochKeys = HashMap<String, ByteArray>()
@@ -136,16 +142,86 @@ class HouseholdSync @Inject constructor(
 
     /**
      * Stores a household this phone just created or joined (pairing), with whatever log it already has.
-     * Every account starts off: consent given to an earlier household doesn't carry over.
+     * It replaces an ended one (V1 keeps one household). Every account starts off: consent given to an
+     * earlier household doesn't carry over. My [displayName] goes out in my first batch.
      */
-    internal suspend fun adopt(household: HouseholdEntity, token: String, log: List<SignedLogEntry>) {
+    internal suspend fun adopt(household: HouseholdEntity, token: String, log: List<SignedLogEntry>, displayName: String) {
         db.withTransaction {
+            dao.deleteHouseholds()
             dao.clearShares()
             dao.insertHousehold(household.copy(mailboxToken = keys.sealSecret(token)))
+            // Before the log, so storing it keeps the name; a joiner's row waits here for the inviter's log.
+            dao.upsertMember(
+                HouseholdMemberEntity(
+                    household.id, household.myMemberUid, displayName.trim(),
+                    signingKey = keys.signingPublic, agreementKey = keys.agreementPublic, joinedAt = household.createdAt
+                )
+            )
             if (log.isNotEmpty()) storeLog(household.id, log, log.fold(MembershipState(household.id)) { s, e -> s.apply(e) })
         }
         work.syncNow()
     }
+
+    /**
+     * Pause, quiet and instant: every shared account stops as if turned off (what it still
+     * held is dropped), and is remembered so [resume] turns the same ones back on from then.
+     */
+    suspend fun pause() {
+        val hh = dao.household() ?: return
+        val shared = dao.shares().filter { it.shared }
+        val list = JSONArray().apply { shared.forEach { put(JSONArray().put(it.bankName).put(it.accountLast4)) } }
+        prefs.edit { putString(pauseKey(hh.id), list.toString()) }
+        shared.forEach { setShare(it.bankName, it.accountLast4, false, it.delay) }
+    }
+
+    /** Turns the paused accounts back on; nothing from the paused time is sent. */
+    suspend fun resume() {
+        val hh = dao.household() ?: return
+        val list = prefs.getString(pauseKey(hh.id), null)?.let(::JSONArray) ?: return
+        val shares = dao.shares()
+        for (i in 0 until list.length()) {
+            val (bank, last4) = list.getJSONArray(i).let { it.getString(0) to it.getString(1) }
+            setShare(bank, last4, true, shares.find { it.bankName == bank && it.accountLast4 == last4 }?.delay ?: HouseholdShareDelay.ASK)
+        }
+        prefs.edit { remove(pauseKey(hh.id)) }
+    }
+
+    fun isPaused(householdId: String) = prefs.contains(pauseKey(householdId))
+
+    /** My own mode; never published. One pot turns every account on, each keeping its delay. */
+    suspend fun setMode(mode: HouseholdSharingMode, accounts: List<HouseholdAccount>) {
+        val hh = dao.household() ?: return
+        dao.updateHousehold(hh.copy(sharingMode = mode))
+        if (mode == HouseholdSharingMode.ONE_POT) {
+            val shares = dao.shares()
+            accounts.forEach { a ->
+                val old = shares.find { it.bankName == a.bankName && it.accountLast4 == a.accountLast4 }
+                if (old?.shared != true) setShare(a.bankName, a.accountLast4, true, old?.delay ?: HouseholdShareDelay.ASK)
+            }
+        }
+    }
+
+    /**
+     * Removes an ended or never-finished household from this phone, with what it showed. While the mailbox
+     * still knows this device (I'm the last member, or the inviter never registered), it is told too.
+     */
+    suspend fun remove() {
+        val hh = dao.household() ?: return
+        work.cancelAll()
+        if (hh.syncStopped != HouseholdSyncStop.IDENTITY) {
+            val token = hh.mailboxToken?.let { runCatching { keys.openSecret(it) }.getOrNull() }
+            if (token != null) runCatching { mailbox.leave(hh.id, token) }
+        }
+        dao.deleteHouseholds()
+        prefs.edit { remove(pauseKey(hh.id)) }
+    }
+
+    /** The latest of my spending that sharing [account] (null: every account) would send, as it would go out. */
+    suspend fun preview(account: HouseholdAccount?): List<HouseholdPreviewRow> =
+        dao.preview(account == null, account?.bankName.orEmpty(), account?.accountLast4.orEmpty(), allowMessageDerived)
+            .map { it.copy(merchantName = HouseholdPublisher.wireMerchant(it.merchantName)) }
+
+    private fun pauseKey(householdId: String) = "paused:$householdId"
 
     // ---- publishing ----
 
@@ -222,6 +298,7 @@ class HouseholdSync @Inject constructor(
             if (leaving) return finishLeave(hh.id, token, state)
             state = afterLog(hh.id, token, state) ?: return false
             if (!state.canSeal(hh.myMemberUid)) return false
+            publishSetup(hh.id, token, state)
             // After the fetch, so a delete or edit made while it ran is what goes up.
             reconcile()
             sendCatchup(hh.id, token, state, requests)
@@ -385,6 +462,22 @@ class HouseholdSync @Inject constructor(
         mailbox.put(householdId, token, state.epoch, Envelope.log(householdId, state.epoch, me, keys, listOf(signed)).encode())
         db.withTransaction { storeLog(householdId, listOf(signed), next) }
         return next
+    }
+
+    /** My display name, and the household's name and time zone when I created it, go out once, in my first batch. */
+    private suspend fun publishSetup(householdId: String, token: String, state: MembershipState) {
+        val hh = dao.household() ?: return
+        val me = dao.members(householdId).find { it.uid == hh.myMemberUid } ?: return
+        val profile = ProfileRecord(me.uid, me.displayName, 1).signed(householdId, keys).takeIf { me.profileRevision == 0L && me.displayName.isNotBlank() }
+        // A joiner's name stays "" until the inviter's record arrives, so only the inviter sends one.
+        val name = HouseholdNameRecord(hh.name, hh.timeZone, 1, me.uid).signed(householdId, keys).takeIf { hh.nameEditedBy == null && hh.name.isNotEmpty() }
+        val records = listOfNotNull(profile, name)
+        if (records.isEmpty()) return
+        seal(householdId, token, state, records)
+        db.withTransaction {
+            profile?.let { dao.upsertMember(me.copy(profileRevision = 1, profileSignature = unb64(it.sig))) }
+            name?.let { r -> dao.household()?.let { dao.updateHousehold(it.copy(nameLamport = 1, nameEditedBy = me.uid, nameSignature = unb64(r.sig))) } }
+        }
     }
 
     private suspend fun sendCatchup(householdId: String, token: String, state: MembershipState, requests: List<Pair<String, String>>) {

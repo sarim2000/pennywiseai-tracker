@@ -1312,7 +1312,7 @@ class PennyWiseSharedFacade {
 
     /**
      * Replaces categories, accounts, budgets, transactions and (when [snapshot] has them) goals
-     * with [snapshot] in one transaction.
+     * and loans with [snapshot] in one transaction.
      * Rows are written as they are, not replayed through manual add. On any failure nothing changes.
      */
     fun restoreBackup(snapshot: SharedBackupSnapshot): SharedBackupRestoreResult {
@@ -1324,7 +1324,8 @@ class PennyWiseSharedFacade {
                 budgets = snapshot.budgets.size,
                 accounts = snapshot.accounts.size,
                 error = null,
-                goals = snapshot.goals?.size ?: 0
+                goals = snapshot.goals?.size ?: 0,
+                loans = snapshot.loans?.size ?: 0
             )
         } catch (t: Throwable) {
             SharedBackupRestoreResult(0, 0, 0, 0, error = t.message ?: "Unknown error")

@@ -69,7 +69,7 @@ final class BackupReaderTests: XCTestCase {
         let exported = SharedBackupSnapshot(
             categories: [], accounts: [], budgets: [],
             transactions: [row("h-1", "INCOME", refund: true, excluded: false), row("h-2", "EXPENSE", refund: false, excluded: true)],
-            goals: nil
+            goals: nil, loans: nil
         )
         let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
 
@@ -92,7 +92,7 @@ final class BackupReaderTests: XCTestCase {
             isRefund: false, excludedFromAnalytics: false, splits: parts,
             transferPairId: nil, isTransferIn: false
         )
-        let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [split], goals: nil)
+        let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [split], goals: nil, loans: nil)
         let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
 
         let read = try XCTUnwrap(BackupReader.read(data).get().snapshot().get().transactions.first)
@@ -112,7 +112,7 @@ final class BackupReaderTests: XCTestCase {
         let exported = SharedBackupSnapshot(
             categories: [], accounts: [], budgets: [],
             transactions: [leg("Transfer to Test Savings", "Test Wallet", isIn: false), leg("Transfer from Test Wallet", "Test Savings", isIn: true)],
-            goals: nil
+            goals: nil, loans: nil
         )
         let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
 
@@ -141,7 +141,7 @@ final class BackupReaderTests: XCTestCase {
                 SharedBackupGoalContribution(uid: "c-2", amountMinor: -1_000, occurredAtEpochMillis: 1_781_568_000_000, note: nil),
             ]
         )
-        let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [], goals: [goal])
+        let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [], goals: [goal], loans: nil)
         let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
 
         let read = try XCTUnwrap(BackupReader.read(data).get().snapshot().get().goals)
@@ -152,15 +152,40 @@ final class BackupReaderTests: XCTestCase {
         let pending = ExportImportManager.PendingRestore(snapshot: try BackupReader.read(json(version: 5)).get().snapshot().get())
         XCTAssertNil(pending.snapshot.goals)
         XCTAssertFalse(pending.summary.contains("goal"), pending.summary)
-        XCTAssertTrue(pending.message.contains("savings goals stay as they are"), pending.message)
+        XCTAssertTrue(pending.message.contains("cards, savings goals and loans stay as they are"), pending.message)
     }
 
     func testABackupWithGoalsSaysItReplacesThem() throws {
-        let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [], goals: [])
+        let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [], goals: [], loans: nil)
         let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
         let pending = ExportImportManager.PendingRestore(snapshot: try BackupReader.read(data).get().snapshot().get())
         XCTAssertTrue(pending.summary.contains("0 savings goals"), pending.summary)
-        XCTAssertTrue(pending.message.contains("accounts and savings goals on this iPhone"), pending.message)
+        XCTAssertTrue(pending.message.contains("accounts, savings goals and loans on this iPhone"), pending.message)
+        XCTAssertTrue(pending.message.contains("Subscriptions, rules and cards stay as they are."), pending.message)
+    }
+
+    func testALoanSurvivesExportAndReadInThreeDecimals() throws {
+        let loan = SharedBackupLoan(
+            uid: "loan-1", personName: "Test Person", direction: "LENT", amountMinor: 50_005, currency: "JOD",
+            note: "Test note", occurredAtEpochMillis: 1_781_481_600_000, createdAtEpochMillis: 1_781_481_600_000,
+            payments: [
+                SharedBackupLoanPayment(uid: "p-1", amountMinor: 20_001, occurredAtEpochMillis: 1_781_568_000_000, note: nil),
+            ]
+        )
+        let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [], goals: [], loans: [loan])
+        let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
+
+        let read = try XCTUnwrap(BackupReader.read(data).get().snapshot().get().loans)
+        XCTAssertEqual(read, [loan])
+        let pending = ExportImportManager.PendingRestore(snapshot: try BackupReader.read(data).get().snapshot().get())
+        XCTAssertTrue(pending.summary.contains("1 loan"), pending.summary)
+    }
+
+    func testABackupMadeBeforeLoansLeavesTheLoansOnThisIPhoneAlone() throws {
+        let pending = ExportImportManager.PendingRestore(snapshot: try BackupReader.read(json(version: 6)).get().snapshot().get())
+        XCTAssertNil(pending.snapshot.loans)
+        XCTAssertFalse(pending.summary.contains("loan"), pending.summary)
+        XCTAssertTrue(pending.message.contains("savings goals and loans stay as they are"), pending.message)
     }
 
     func testThisBuildReadsWhatItWrites() throws {
@@ -306,7 +331,7 @@ final class BackupReaderTests: XCTestCase {
             name: "Test Budget", limitMinor: 5000, periodType: "monthly", groupType: "LIMIT", currency: "JOD",
             isActive: true, startEpochMillis: 0, endEpochMillis: Int64.max, categoryLimits: []
         )
-        let snapshot = SharedBackupSnapshot(categories: [], accounts: [], budgets: [placeholder], transactions: [], goals: nil)
+        let snapshot = SharedBackupSnapshot(categories: [], accounts: [], budgets: [placeholder], transactions: [], goals: nil, loans: nil)
         let data = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: midJune))
         let budget = try XCTUnwrap(BackupReader.read(data).get().budgets.first)
         XCTAssertNil(budget.startEpochMillis)
@@ -321,7 +346,7 @@ final class BackupReaderTests: XCTestCase {
             balanceAfterMinor: KotlinLong(value: 115_000), isRefund: false, excludedFromAnalytics: false, splits: [],
             transferPairId: nil, isTransferIn: false
         )
-        let snapshot = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [tx], goals: nil)
+        let snapshot = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [tx], goals: nil, loans: nil)
         let data = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: midJune))
         let restored = try XCTUnwrap(BackupReader.read(data).get().snapshot().get().transactions.first)
         XCTAssertEqual(restored.transactionHash, "test-hash")
@@ -338,7 +363,7 @@ final class BackupReaderTests: XCTestCase {
             bankName: "Test Bank", accountLast4: "0002", balanceMinor: 5_000, currency: "JOD", accountType: "SAVINGS",
             isCreditCard: false, updatedAtEpochMillis: 1_781_481_600_000, openingBalanceMinor: nil
         )
-        let snapshot = SharedBackupSnapshot(categories: [], accounts: [manual, reported], budgets: [], transactions: [], goals: nil)
+        let snapshot = SharedBackupSnapshot(categories: [], accounts: [manual, reported], budgets: [], transactions: [], goals: nil, loans: nil)
         let data = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: midJune))
         let restored = try BackupReader.read(data).get().snapshot().get().accounts
         XCTAssertEqual(restored.map { $0.openingBalanceMinor?.int64Value }, [100_000, nil])
@@ -406,7 +431,7 @@ final class BackupReaderTests: XCTestCase {
             accounts: [],
             budgets: [],
             transactions: [tx("test-hash-1"), tx("test-hash-2"), tx("test-hash-2")],
-            goals: nil
+            goals: nil, loans: nil
         )
 
         let result = facade.restoreBackup(snapshot: snapshot)

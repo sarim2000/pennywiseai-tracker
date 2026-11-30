@@ -3,6 +3,10 @@ package com.pennywiseai.shared.data.local
 import androidx.room3.Room
 import androidx.room3.useReaderConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.pennywiseai.shared.data.backup.SharedBackupLoanPayment
+import com.pennywiseai.shared.data.backup.SharedBackupTables
+import com.pennywiseai.shared.data.backup.toSnapshot
+import com.pennywiseai.shared.data.backup.toTables
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
@@ -145,5 +149,44 @@ class LoanStoreTest {
         // SQLite keeps a CREATE as written, minus IF NOT EXISTS.
         val migrated = SharedDatabase.LOAN_TABLES.map { it.replace("IF NOT EXISTS ", "") }
         assertEquals(migrated.sorted(), stored.sorted())
+    }
+
+    @Test
+    fun loansRoundTripThroughABackupWithTheirUidsAndThreeDecimals() = runTest {
+        val id = newLoan(amountMinor = 10_005, direction = Loans.BORROWED)
+        pay(id, 3_001, "p-1")
+        val exported = db.backupDao().read().toSnapshot()
+
+        loans.delete(id)
+        newLoan(uid = "loan-other")
+        db.backupDao().replace(exported.toTables(nowEpochMillis = 5L))
+
+        val restored = loans.loans().single()
+        assertEquals("loan-1", restored.uid)
+        assertEquals(Loans.BORROWED, restored.direction)
+        assertEquals(listOf("p-1"), loans.payments(restored.id).map { it.uid })
+        assertEquals(7_004L, left(restored.id))
+        // Restoring the same file again leaves one copy.
+        db.backupDao().replace(exported.toTables(nowEpochMillis = 6L))
+        assertEquals(1, loans.loans().size)
+        assertEquals(1, loans.allPayments().size)
+    }
+
+    @Test
+    fun aBackupMadeBeforeLoansLeavesTheLoansHere() = runTest {
+        newLoan()
+        db.backupDao().replace(SharedBackupTables(emptyList(), emptyList(), emptyList(), emptyList()))
+        assertEquals(1, loans.loans().size)
+    }
+
+    @Test
+    fun aBackupLoanPaidPastItsAmountRefusesTheWholeRestore() = runTest {
+        newLoan()
+        val damaged = db.backupDao().read().toSnapshot().let { snapshot ->
+            snapshot.copy(loans = snapshot.loans!!.map { it.copy(payments = listOf(SharedBackupLoanPayment("p-1", 50_001, 0L, null))) })
+        }
+        assertFailsWith<InvalidLoanException> { db.backupDao().replace(damaged.toTables(5L)) }
+        assertEquals(1, loans.loans().size)
+        assertTrue(loans.allPayments().isEmpty())
     }
 }

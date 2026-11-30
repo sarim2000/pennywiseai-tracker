@@ -11,18 +11,22 @@ import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
+import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
+import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.domain.goals.InvalidGoalException
 import com.pennywiseai.shared.domain.goals.SavingsGoals
+import com.pennywiseai.shared.domain.loans.InvalidLoanException
+import com.pennywiseai.shared.domain.loans.Loans
 import com.pennywiseai.shared.domain.money.InvalidSplitException
 import com.pennywiseai.shared.domain.money.TransactionSplits
 
 // Under SQLite's oldest bound-parameter limit (999).
 private const val HASH_CHUNK = 500
 
-/** Reads and replaces the backed-up collections (transactions with their split parts, goals with their contributions), each in one transaction. */
+/** Reads and replaces the backed-up collections (transactions with their split parts, goals with their contributions, loans with their payments), each in one transaction. */
 @Dao
 abstract class SharedBackupDao {
     /** One consistent read, so an SMS landing mid-export can't leave the file half old, half new. */
@@ -32,6 +36,7 @@ abstract class SharedBackupDao {
         val transactions = transactions()
         val parts = liveSplits().groupBy { it.transactionId }
         val contributions = goalContributions().groupBy { it.goalId }
+        val payments = loanPayments().groupBy { it.loanId }
         return SharedBackupTables(
             categories = categories(),
             // The latest row's opening says whether the account is manual (SharedLedgerDao), so it goes as is.
@@ -39,13 +44,14 @@ abstract class SharedBackupDao {
             budgets = budgets().map { it to limits[it.id].orEmpty() },
             transactions = transactions,
             transactionSplits = transactions.map { parts[it.id].orEmpty() },
-            goals = goals().map { it to contributions[it.id].orEmpty() }
+            goals = goals().map { it to contributions[it.id].orEmpty() },
+            loans = loans().map { it to payments[it.id].orEmpty() }
         )
     }
 
     /**
      * Replaces categories, account balances, budgets, transactions and (when [tables] has them)
-     * goals with [tables]. Any failing
+     * goals and loans with [tables]. Any failing
      * row throws and rolls the whole restore back, so the database is either the backup or as it was.
      */
     @Transaction
@@ -71,6 +77,12 @@ abstract class SharedBackupDao {
             if (contributions.any { it.amountMinor == 0L }) throw InvalidGoalException("A goal in this backup has an empty contribution")
             val saved = SavingsGoals.savedMinor(goal.alreadySavedMinor, contributions.map { it.amountMinor })
             SavingsGoals.savedProblem(saved)?.let { throw InvalidGoalException(it) }
+        }
+        // And a loan that couldn't be saved as it is, or one paid back past its amount.
+        tables.loans?.forEach { (loan, payments) ->
+            Loans.loanProblem(loan.personName, loan.direction, loan.amountMinor, loan.currency)?.let { throw InvalidLoanException(it) }
+            if (payments.any { it.amountMinor <= 0L }) throw InvalidLoanException("A loan in this backup has an empty payment")
+            Loans.remainingProblem(Loans.remainingMinor(loan.amountMinor, payments.map { it.amountMinor }))?.let { throw InvalidLoanException(it) }
         }
         // Every part hangs off a transaction this replaces (or off a deleted marker, which has none
         // to count). Removed here, not left to the cascade.
@@ -101,6 +113,16 @@ abstract class SharedBackupDao {
             goals.forEach { (goal, contributions) ->
                 val goalId = insertGoal(goal.copy(id = 0))
                 if (contributions.isNotEmpty()) insertGoalContributions(contributions.map { it.copy(id = 0, goalId = goalId) })
+            }
+        }
+        // The same for loans.
+        tables.loans?.let { loans ->
+            // Payments first, not left to the cascade.
+            deleteLoanPayments()
+            deleteLoans()
+            loans.forEach { (loan, payments) ->
+                val loanId = insertLoan(loan.copy(id = 0))
+                if (payments.isNotEmpty()) insertLoanPayments(payments.map { it.copy(id = 0, loanId = loanId) })
             }
         }
     }
@@ -157,6 +179,24 @@ abstract class SharedBackupDao {
 
     @Insert
     protected abstract suspend fun insertGoalContributions(rows: List<SharedGoalContributionEntity>)
+
+    @Query("SELECT * FROM shared_loans ORDER BY created_at_epoch_millis DESC, id DESC")
+    protected abstract suspend fun loans(): List<SharedLoanEntity>
+
+    @Query("SELECT * FROM shared_loan_payments ORDER BY occurred_at_epoch_millis ASC, id ASC")
+    protected abstract suspend fun loanPayments(): List<SharedLoanPaymentEntity>
+
+    @Query("DELETE FROM shared_loan_payments")
+    protected abstract suspend fun deleteLoanPayments()
+
+    @Query("DELETE FROM shared_loans")
+    protected abstract suspend fun deleteLoans()
+
+    @Insert
+    protected abstract suspend fun insertLoan(row: SharedLoanEntity): Long
+
+    @Insert
+    protected abstract suspend fun insertLoanPayments(rows: List<SharedLoanPaymentEntity>)
 
     @Query("DELETE FROM shared_transaction_splits")
     protected abstract suspend fun deleteSplits()

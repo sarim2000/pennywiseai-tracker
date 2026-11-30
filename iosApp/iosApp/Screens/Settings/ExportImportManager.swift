@@ -18,7 +18,7 @@ final class ExportImportManager: ObservableObject {
         /// When the backup was made, so the user can tell which file they picked.
         var madeOn: Date?
 
-        /// "12 transactions, 3 categories, 1 budget, 2 accounts and 1 savings goal"
+        /// "12 transactions, 3 categories, 1 budget, 2 accounts, 1 savings goal and 2 loans"
         var summary: String {
             var parts = [
                 Self.count(snapshot.transactions.count, "transaction"),
@@ -27,18 +27,26 @@ final class ExportImportManager: ObservableObject {
                 Self.count(snapshot.accounts.count, "account"),
             ]
             if let goals = snapshot.goals { parts.append(Self.count(goals.count, "savings goal")) }
+            if let loans = snapshot.loans { parts.append(Self.count(loans.count, "loan")) }
             return ListFormatter.localizedString(byJoining: parts)
         }
 
-        /// The confirm alert's message. A backup made before goals were kept leaves this iPhone's goals alone.
+        /// The confirm alert's message. A backup made before goals (or loans) were kept leaves this
+        /// iPhone's goals (or loans) alone.
         var message: String {
             let made = madeOn.map { " from \($0.formatted(date: .abbreviated, time: .omitted))" } ?? ""
-            if snapshot.goals != nil {
-                return "This backup\(made) has \(summary). They replace the transactions, categories, "
-                    + "budgets, accounts and savings goals on this iPhone. Subscriptions, rules and cards stay as they are."
-            }
-            return "This backup\(made) has \(summary). They replace the transactions, categories, "
-                + "budgets and accounts on this iPhone. Subscriptions, rules, cards and savings goals stay as they are."
+            var replaced = ["transactions", "categories", "budgets", "accounts"]
+            var kept = ["Subscriptions", "rules", "cards"]
+            if snapshot.goals != nil { replaced.append("savings goals") } else { kept.append("savings goals") }
+            if snapshot.loans != nil { replaced.append("loans") } else { kept.append("loans") }
+            return "This backup\(made) has \(summary). They replace the \(Self.join(replaced)) on this iPhone. "
+                + "\(Self.join(kept)) stay as they are."
+        }
+
+        /// "a, b and c"
+        static func join(_ items: [String]) -> String {
+            guard let last = items.last, items.count > 1 else { return items.first ?? "" }
+            return items.dropLast().joined(separator: ", ") + " and " + last
         }
 
         static func count(_ n: Int, _ singular: String, plural: String? = nil) -> String {
@@ -107,7 +115,7 @@ final class ExportImportManager: ObservableObject {
         }
     }
 
-    /// Replaces this iPhone's transactions, categories, budgets and accounts with the backup, all at once.
+    /// Replaces this iPhone's transactions, categories, budgets, accounts and (when the backup has them) goals and loans, all at once.
     func confirmRestore() {
         guard let pending = pendingRestore else { return }
         pendingRestore = nil
@@ -124,6 +132,7 @@ final class ExportImportManager: ObservableObject {
             PendingRestore.count(Int(result.accounts), "account"),
         ]
         if pending.snapshot.goals != nil { restored.append(PendingRestore.count(Int(result.goals), "savings goal")) }
+        if pending.snapshot.loans != nil { restored.append(PendingRestore.count(Int(result.loans), "loan")) }
         statusMessage = "Restored " + ListFormatter.localizedString(byJoining: restored)
     }
 
@@ -244,7 +253,8 @@ struct BackupPayload: Codable {
     /// v5: a transfer between the user's accounts is two linked rows. An older build would drop
     /// the link, so neither row would move its account any more.
     /// v6: savings goals and their contributions. An older build would drop them.
-    static let currentVersion = 6
+    /// v7: loans and their payments. An older build would drop them.
+    static let currentVersion = 7
 
     let version: Int
     let exportDate: String
@@ -255,6 +265,9 @@ struct BackupPayload: Codable {
     /// Savings goals with their contributions (v6). Absent in older files, which then leave the
     /// goals on this iPhone as they are; an empty list replaces them with none.
     let goals: [GoalBackup]?
+    /// Money lent or borrowed with its payments (v7). Absent in older files, which then leave the
+    /// loans on this iPhone as they are; an empty list replaces them with none.
+    let loans: [LoanBackup]?
 
     /// A backed-up amount in today's minor units. v1 held every amount as value × 100; v2 holds
     /// 3-decimal currencies (JOD, KWD…) as value × 1000 (shared MinorUnits), so a v1 amount in
@@ -273,6 +286,7 @@ struct BackupPayload: Codable {
         budgets = snapshot.budgets.map(BudgetBackup.init)
         accounts = snapshot.accounts.map(AccountBackup.init)
         goals = (snapshot.goals ?? []).map(GoalBackup.init)
+        loans = (snapshot.loans ?? []).map(LoanBackup.init)
     }
 
     /// Every row in today's units, ready to restore, or a refusal if any row can't be converted:
@@ -381,6 +395,28 @@ struct BackupPayload: Codable {
             restoredGoals = converted
         }
 
+        var restoredLoans: [SharedBackupLoan]?
+        if let loans {
+            var converted: [SharedBackupLoan] = []
+            for loan in loans {
+                guard let amount = minor(loan.amountMinor, loan.currency) else { return .failure(.amountTooLarge) }
+                var payments: [SharedBackupLoanPayment] = []
+                for p in loan.payments {
+                    // Each is in the loan's currency. Whether the loan still adds up is checked on restore.
+                    guard let paid = minor(p.amountMinor, loan.currency) else { return .failure(.amountTooLarge) }
+                    payments.append(SharedBackupLoanPayment(
+                        uid: p.uid, amountMinor: paid, occurredAtEpochMillis: p.occurredAtEpochMillis, note: p.note
+                    ))
+                }
+                converted.append(SharedBackupLoan(
+                    uid: loan.uid, personName: loan.personName, direction: loan.direction, amountMinor: amount,
+                    currency: loan.currency, note: loan.note, occurredAtEpochMillis: loan.occurredAtEpochMillis,
+                    createdAtEpochMillis: loan.createdAtEpochMillis ?? nowMillis, payments: payments
+                ))
+            }
+            restoredLoans = converted
+        }
+
         return .success(SharedBackupSnapshot(
             categories: categories.map {
                 SharedBackupCategory(
@@ -391,7 +427,8 @@ struct BackupPayload: Codable {
             accounts: restoredAccounts,
             budgets: restoredBudgets,
             transactions: restoredTransactions,
-            goals: restoredGoals
+            goals: restoredGoals,
+            loans: restoredLoans
         ))
     }
 }
@@ -569,6 +606,46 @@ struct GoalContributionBackup: Codable {
     let note: String?
 
     init(_ item: SharedBackupGoalContribution) {
+        uid = item.uid
+        amountMinor = item.amountMinor
+        occurredAtEpochMillis = item.occurredAtEpochMillis
+        note = item.note
+    }
+}
+
+/// Money lent (`LENT`, owed to me) or borrowed (`BORROWED`, I owe), with what was paid back.
+struct LoanBackup: Codable {
+    let uid: String
+    let personName: String
+    let direction: String
+    let amountMinor: Int64
+    let currency: String
+    let note: String?
+    let occurredAtEpochMillis: Int64
+    let createdAtEpochMillis: Int64?
+    let payments: [LoanPaymentBackup]
+
+    init(_ item: SharedBackupLoan) {
+        uid = item.uid
+        personName = item.personName
+        direction = item.direction
+        amountMinor = item.amountMinor
+        currency = item.currency
+        note = item.note
+        occurredAtEpochMillis = item.occurredAtEpochMillis
+        createdAtEpochMillis = item.createdAtEpochMillis
+        payments = item.payments.map(LoanPaymentBackup.init)
+    }
+}
+
+/// Money paid back on a loan, above zero and in the loan's currency.
+struct LoanPaymentBackup: Codable {
+    let uid: String
+    let amountMinor: Int64
+    let occurredAtEpochMillis: Int64
+    let note: String?
+
+    init(_ item: SharedBackupLoanPayment) {
         uid = item.uid
         amountMinor = item.amountMinor
         occurredAtEpochMillis = item.occurredAtEpochMillis

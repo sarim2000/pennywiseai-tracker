@@ -6,6 +6,8 @@ import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
+import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
+import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
@@ -16,14 +18,40 @@ import com.pennywiseai.shared.data.model.SharedTransactionType
  * split parts. Restore writes them as they are (no manual-add path, so no balance or rule side
  * effects) and replaces what the database holds for each, all in one Room transaction. Subscriptions, rules and cards are not part
  * of a backup and are left alone. [goals] is null for a backup made before goals were kept: the
- * goals on this device then stay as they are.
+ * goals on this device then stay as they are. [loans] is null the same way for a backup made
+ * before loans were kept.
  */
 data class SharedBackupSnapshot(
     val categories: List<SharedBackupCategory>,
     val accounts: List<SharedBackupAccount>,
     val budgets: List<SharedBackupBudget>,
     val transactions: List<SharedBackupTransaction>,
-    val goals: List<SharedBackupGoal>? = null
+    val goals: List<SharedBackupGoal>? = null,
+    val loans: List<SharedBackupLoan>? = null
+)
+
+/**
+ * Money lent ([direction] `LENT`) or borrowed (`BORROWED`) with what was paid back, in its
+ * [currency]. Uids are kept through a restore.
+ */
+data class SharedBackupLoan(
+    val uid: String,
+    val personName: String,
+    val direction: String,
+    val amountMinor: Long,
+    val currency: String,
+    val note: String?,
+    val occurredAtEpochMillis: Long,
+    val createdAtEpochMillis: Long,
+    val payments: List<SharedBackupLoanPayment>
+)
+
+/** Money paid back on a loan, above zero and in the loan's currency. */
+data class SharedBackupLoanPayment(
+    val uid: String,
+    val amountMinor: Long,
+    val occurredAtEpochMillis: Long,
+    val note: String?
 )
 
 /** A savings goal with what was put toward it, in its [currency]. Uids are kept through a restore. */
@@ -122,7 +150,8 @@ data class SharedBackupRestoreResult(
     val budgets: Int,
     val accounts: Int,
     val error: String?,
-    val goals: Int = 0
+    val goals: Int = 0,
+    val loans: Int = 0
 )
 
 /**
@@ -137,7 +166,9 @@ internal data class SharedBackupTables(
     val transactions: List<SharedTransactionEntity>,
     val transactionSplits: List<List<SharedTransactionSplitEntity>> = emptyList(),
     /** Null leaves the stored goals alone. Goal ids are assigned on insert, so each goal carries its contributions. */
-    val goals: List<Pair<SharedGoalEntity, List<SharedGoalContributionEntity>>>? = null
+    val goals: List<Pair<SharedGoalEntity, List<SharedGoalContributionEntity>>>? = null,
+    /** Null leaves the stored loans alone. Loan ids are assigned on insert, so each loan carries its payments. */
+    val loans: List<Pair<SharedLoanEntity, List<SharedLoanPaymentEntity>>>? = null
 )
 
 /** [value] in any case. A type this build doesn't know refuses the file rather than restoring the row as an expense. */
@@ -238,6 +269,29 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
                 createdAtEpochMillis = nowEpochMillis
             )
         }
+    },
+    loans = loans?.map { loan ->
+        SharedLoanEntity(
+            uid = loan.uid,
+            personName = loan.personName.trim(),
+            direction = loan.direction,
+            amountMinor = loan.amountMinor,
+            currency = loan.currency.trim().uppercase(),
+            note = loan.note,
+            occurredAtEpochMillis = loan.occurredAtEpochMillis,
+            createdAtEpochMillis = loan.createdAtEpochMillis,
+            updatedAtEpochMillis = nowEpochMillis
+        ) to loan.payments.map {
+            // loanId is filled in once the loan row exists.
+            SharedLoanPaymentEntity(
+                uid = it.uid,
+                loanId = 0,
+                amountMinor = it.amountMinor,
+                occurredAtEpochMillis = it.occurredAtEpochMillis,
+                note = it.note,
+                createdAtEpochMillis = nowEpochMillis
+            )
+        }
     }
 )
 
@@ -302,6 +356,19 @@ internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBacku
             isArchived = goal.isArchived,
             createdAtEpochMillis = goal.createdAtEpochMillis,
             contributions = contributions.map { SharedBackupGoalContribution(it.uid, it.amountMinor, it.occurredAtEpochMillis, it.note) }
+        )
+    },
+    loans = loans?.map { (loan, payments) ->
+        SharedBackupLoan(
+            uid = loan.uid,
+            personName = loan.personName,
+            direction = loan.direction,
+            amountMinor = loan.amountMinor,
+            currency = loan.currency,
+            note = loan.note,
+            occurredAtEpochMillis = loan.occurredAtEpochMillis,
+            createdAtEpochMillis = loan.createdAtEpochMillis,
+            payments = payments.map { SharedBackupLoanPayment(it.uid, it.amountMinor, it.occurredAtEpochMillis, it.note) }
         )
     }
 )

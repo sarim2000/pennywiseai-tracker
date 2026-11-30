@@ -7,6 +7,7 @@ extension SharedUnrecognizedSmsItem: @retroactive Identifiable {}
 /// transaction or dismisses it. Both delete the text.
 struct UnrecognizedSmsScreen: View {
     private let facade = PennyWiseSharedFacade.companion.shared
+    @Environment(\.scenePhase) private var scenePhase
     @State private var messages: [SharedUnrecognizedSmsItem] = []
     @State private var reviewing: SharedUnrecognizedSmsItem?
     @State private var confirmingRemoveAll = false
@@ -38,7 +39,7 @@ struct UnrecognizedSmsScreen: View {
                         }
                     }
                 } footer: {
-                    Text("Tap a message to add it, or swipe to dismiss it. Messages stay on this iPhone, aren't backed up, and are deleted once added or dismissed.")
+                    Text("Tap a message to add it, or swipe to dismiss it. Messages aren't included in PennyWise backups, and each is deleted once added or dismissed.")
                 }
             }
         }
@@ -65,6 +66,10 @@ struct UnrecognizedSmsScreen: View {
             }
         }
         .onAppear(perform: load)
+        // A Shortcut may have held another one while the app was away.
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { load() }
+        }
     }
 
     private func load() {

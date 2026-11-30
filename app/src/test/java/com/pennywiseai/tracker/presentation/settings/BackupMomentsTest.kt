@@ -188,9 +188,9 @@ class BackupMomentsTest {
         var saved: CharArray? = null
         coEvery { passphrase.save(any()) } answers { saved = firstArg<CharArray>().copyOf() }
         coEvery { passphrase.load() } answers { saved?.copyOf() }
-        var exportedWithPassphrase: Boolean? = null
+        var exportedWithPassphrase: String? = null
         coEvery { exporter.exportBackup(any(), any(), any()) } answers {
-            exportedWithPassphrase = thirdArg<CharArray?>() != null
+            exportedWithPassphrase = thirdArg<CharArray?>()?.concatToString()
             ExportResult.Success(backupFile)
         }
         every { writer.writeBackup(any(), any()) } returns FolderBackupWriter.Result.Success
@@ -205,7 +205,7 @@ class BackupMomentsTest {
         awaitMessage()
 
         assertEquals(UiText.Res(R.string.settings_folder_backup_enabled), viewModel.importExportMessage.value)
-        assertEquals(true, exportedWithPassphrase)
+        assertEquals("synthetic phrase", exportedWithPassphrase)
     }
 
     @Test
@@ -217,9 +217,9 @@ class BackupMomentsTest {
             saved = firstArg<CharArray>().copyOf()
         }
         coEvery { passphrase.load() } answers { saved?.copyOf() }
-        var exportedWithPassphrase: Boolean? = null
+        var exportedWithPassphrase: String? = null
         coEvery { exporter.exportBackup(any(), any(), any()) } answers {
-            exportedWithPassphrase = thirdArg<CharArray?>() != null
+            exportedWithPassphrase = thirdArg<CharArray?>()?.concatToString()
             ExportResult.Success(backupFile)
         }
         every { writer.writeBackup(any(), any()) } returns FolderBackupWriter.Result.Success
@@ -234,7 +234,7 @@ class BackupMomentsTest {
         awaitMessage()
 
         assertEquals(UiText.Res(R.string.settings_folder_backup_enabled), viewModel.importExportMessage.value)
-        assertEquals(true, exportedWithPassphrase)
+        assertEquals("synthetic phrase", exportedWithPassphrase)
         runBlocking { withTimeout(5_000) { viewModel.savingFolderBackupPassphrase.first { !it } } }
     }
 
@@ -247,9 +247,9 @@ class BackupMomentsTest {
             saved = firstArg<CharArray>().copyOf()
         }
         coEvery { passphrase.load() } answers { saved?.copyOf() }
-        var exportedWithPassphrase: Boolean? = null
+        var exportedWithPassphrase: String? = null
         coEvery { exporter.exportBackup(any(), any(), any()) } answers {
-            exportedWithPassphrase = thirdArg<CharArray?>() != null
+            exportedWithPassphrase = thirdArg<CharArray?>()?.concatToString()
             ExportResult.Success(backupFile)
         }
         every { writer.writeBackup(any(), any()) } returns FolderBackupWriter.Result.Success
@@ -260,7 +260,7 @@ class BackupMomentsTest {
         stored.complete(Unit)
 
         verify(timeout = 5_000) { writer.writeBackup(any(), any()) }
-        assertEquals(true, exportedWithPassphrase)
+        assertEquals("synthetic phrase", exportedWithPassphrase)
     }
 
     @Test

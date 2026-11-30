@@ -104,6 +104,7 @@ object HouseholdApply {
             HouseholdEventKind.BILL_PAID -> OCCURRENCE.matchEntire(r.uid)?.let { isoDate(it.groupValues[1]) } != null
             HouseholdEventKind.SETTLEMENT -> HouseholdSettle.parties(r.uid) != null && amount != null && HouseholdSettle.payable(amount, r.currency)
             HouseholdEventKind.REVERSAL -> HouseholdSettle.reversed(r.uid) != null && amount == null && !r.skipped
+            HouseholdEventKind.CONTRIBUTION -> false
         }
         if (!fits) return null
         // Only its author's phone mints a settlement's random uid, so a second record for one is a rewrite: the first stands.

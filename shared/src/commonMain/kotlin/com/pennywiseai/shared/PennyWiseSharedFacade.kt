@@ -36,6 +36,7 @@ import com.pennywiseai.shared.domain.money.PeriodTotals
 import com.pennywiseai.shared.domain.money.SpendingPeriod
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.money.toItem
+import com.pennywiseai.shared.domain.reimbursements.Reimbursements
 import com.pennywiseai.shared.domain.trips.InvalidTripException
 import com.pennywiseai.shared.domain.trips.Trips
 import com.pennywiseai.shared.domain.usecase.AiSmsReading
@@ -165,7 +166,12 @@ data class SharedRecentTransactionItem(
     /** Shared by the two legs of a transfer between the user's accounts; null on any other row. */
     val transferPairId: String? = null,
     /** On a transfer leg: the side the money arrives on. */
-    val isTransferIn: Boolean = false
+    val isTransferIn: Boolean = false,
+    /**
+     * PENDING while someone still owes this back, REIMBURSED once they paid; null when it isn't a
+     * reimbursable expense ([com.pennywiseai.shared.domain.reimbursements.Reimbursements]).
+     */
+    val reimbursementStatus: String? = null
 )
 
 /** A tag and how many live transactions carry it. */
@@ -1486,6 +1492,45 @@ class PennyWiseSharedFacade {
         id = id, uid = uid, name = name, note = note, startEpochMillis = startEpochMillis, endEpochMillis = endEpochMillis,
         transactionCount = members.size, spent = Trips.spent(members)
     )
+
+    // ── Reimbursable expenses ([Reimbursements]) ─────────────
+    // A label on money out. Nothing here adds income, changes how a row counts, or moves a balance.
+
+    /** Every live reimbursable expense, waiting or paid back, newest first. */
+    fun getReimbursements(): List<SharedRecentTransactionItem> = try {
+        runBlocking {
+            graph.transactionRepository.observeTransactions().first().map { it.toItem() }.filter { it.reimbursementStatus != null }
+        }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    /**
+     * Marks the row [Reimbursements.PENDING] or [Reimbursements.REIMBURSED], or not a reimbursable
+     * expense when [status] is null. Only money out takes a status. False when the row is gone, can't
+     * take it, or [status] isn't one of those.
+     */
+    fun setReimbursementStatus(transactionId: Long, status: String?): Boolean = try {
+        val parsed = Reimbursements.parse(status)
+        if (status != null && parsed == null) {
+            false
+        } else {
+            runBlocking { graph.database.transactionDao().setReimbursement(transactionId, parsed, currentTimeMillis()) > 0 }
+        }
+    } catch (_: Throwable) {
+        false
+    }
+
+    /**
+     * Marks every row of the trip that can be one ([Reimbursements.canMark]) as waiting to be paid
+     * back, in one write. Null when saved (even if there was nothing to mark), else why not.
+     */
+    fun markTripReimbursable(tripId: Long): String? = try {
+        runBlocking { graph.database.tripDao().markReimbursable(tripId, currentTimeMillis()) }
+        null
+    } catch (t: Throwable) {
+        "Couldn't mark the trip's expenses: ${t.message ?: "Unknown error"}"
+    }
 
     // ── Backup methods ───────────────────────────────────────
 

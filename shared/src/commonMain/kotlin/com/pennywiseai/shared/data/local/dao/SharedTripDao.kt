@@ -104,6 +104,23 @@ abstract class SharedTripDao {
         return added
     }
 
+    /**
+     * Marks the trip's rows that can be reimbursable expenses as waiting to be paid back, in one
+     * statement: live money out (EXPENSE or CREDIT) with no status yet. Transfers, income and rows
+     * already pending or paid back are left as they are, so doing it again changes nothing. No
+     * income is added and nothing else on a row changes. How many it marked.
+     */
+    @Query(
+        """
+        UPDATE shared_transactions
+        SET reimbursement_status = 'PENDING', updated_at_epoch_millis = :now
+        WHERE id IN (SELECT transaction_id FROM shared_transaction_group_members WHERE group_id = :tripId)
+          AND is_deleted = 0 AND reimbursement_status IS NULL
+          AND transaction_type IN ('EXPENSE', 'CREDIT') AND transfer_pair_id IS NULL
+    """
+    )
+    abstract suspend fun markReimbursable(tripId: Long, now: Long): Int
+
     @Query("SELECT transaction_type FROM shared_transactions WHERE id = :id AND is_deleted = 0")
     protected abstract suspend fun liveType(id: Long): String?
 

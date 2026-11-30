@@ -13,6 +13,7 @@ import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.domain.money.InvalidSplitException
 import com.pennywiseai.shared.domain.money.SplitParentChangeException
 import com.pennywiseai.shared.domain.money.TransactionSplits
+import com.pennywiseai.shared.domain.reimbursements.Reimbursements
 
 private const val TRANSFER = "TRANSFER"
 
@@ -70,8 +71,14 @@ abstract class SharedLedgerDao {
         val old = byId(edited.id)
         // A copy read before a delete would bring the row back, and its amount into the balance.
         if (old?.isDeleted == true) throw TransactionGoneException()
-        // Pair fields are only ever written by the transfer writes.
-        val row = edited.copy(transferPairId = old?.transferPairId, isTransferIn = old?.isTransferIn ?: false)
+        // Pair fields are only ever written by the transfer writes, and the reimbursement status by
+        // its own write (a stale copy can't undo a "paid back"). A row edited into income or a
+        // transfer isn't money out anymore, so it stops being a reimbursable expense.
+        val row = edited.copy(
+            transferPairId = old?.transferPairId,
+            isTransferIn = old?.isTransferIn ?: false,
+            reimbursementStatus = old?.reimbursementStatus?.takeIf { Reimbursements.canCarry(edited.transactionType) }
+        )
         if (old?.transferPairId != null) {
             // A stale copy of a deleted side would bring back half a transfer.
             if (old.isDeleted) throw TransactionGoneException()

@@ -14,7 +14,7 @@ actual class SharedDatabaseFactory actual constructor() {
         // wipe the user's data. The schema was born at version 2; add each
         // migration here as the version grows.
         return Room.databaseBuilder<SharedDatabase>(name = dbPath)
-            .addMigrations(SharedDatabase.MIGRATION_2_3, SharedDatabase.MIGRATION_3_4, SharedDatabase.MIGRATION_4_5, SharedDatabase.MIGRATION_5_6, SharedDatabase.MIGRATION_6_7, SharedDatabase.MIGRATION_7_8, SharedDatabase.MIGRATION_8_9, SharedDatabase.MIGRATION_9_10)
+            .addMigrations(SharedDatabase.MIGRATION_2_3, SharedDatabase.MIGRATION_3_4, SharedDatabase.MIGRATION_4_5, SharedDatabase.MIGRATION_5_6, SharedDatabase.MIGRATION_6_7, SharedDatabase.MIGRATION_7_8, SharedDatabase.MIGRATION_8_9, SharedDatabase.MIGRATION_9_10, SharedDatabase.MIGRATION_10_11)
             .setDriver(BundledSQLiteDriver())
             .setQueryCoroutineContext(Dispatchers.Default)
             .build()

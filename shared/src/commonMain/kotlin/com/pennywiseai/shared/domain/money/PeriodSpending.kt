@@ -135,5 +135,6 @@ internal fun SharedTransaction.toItem(): SharedRecentTransactionItem =
         excludedFromAnalytics = excludedFromAnalytics,
         splits = splits,
         transferPairId = transferPairId,
-        isTransferIn = isTransferIn
+        isTransferIn = isTransferIn,
+        reimbursementStatus = reimbursementStatus
     )

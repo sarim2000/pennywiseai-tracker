@@ -288,6 +288,47 @@ class SharedDatabaseMigrationTest {
         assertFails { connection.execSQL("INSERT INTO shared_transaction_group_members (transaction_id, group_id) VALUES (3, 99)") }
     }
 
+    @Test
+    fun rowsStoredBeforeV11AreNotReimbursable() = runTest {
+        // shared_transactions as v10 left it.
+        connection.execSQL(V2_TABLES.single { it.startsWith("CREATE TABLE IF NOT EXISTS `shared_transactions`") })
+        SharedDatabase.MIGRATION_4_5.migrate(connection)
+        SharedDatabase.MIGRATION_5_6.migrate(connection)
+        connection.execSQL(
+            "INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type, " +
+                "occurred_at_epoch_millis, currency, created_at_epoch_millis, updated_at_epoch_millis) VALUES " +
+                "(1, 10005, 'Test Hotel', 'Travel', 'EXPENSE', 0, 'JOD', 0, 0), (2, 2500, 'Test Taxi', 'Travel', 'CREDIT', 0, 'USD', 0, 0)"
+        )
+
+        SharedDatabase.MIGRATION_10_11.migrate(connection)
+
+        assertEquals(listOf(10005L, 2500L), column("shared_transactions", "amount_minor"))
+        assertEquals(listOf(null, null), textColumn("shared_transactions", "reimbursement_status"))
+        // Nullable TEXT with no default, as Room declares it for a fresh install (ReimbursementStoreTest).
+        val info = connection.prepare("SELECT type, \"notnull\", dflt_value FROM pragma_table_info('shared_transactions') WHERE name = 'reimbursement_status'")
+        try {
+            assertEquals(true, info.step())
+            assertEquals("TEXT", info.getText(0))
+            assertEquals(0L, info.getLong(1))
+            assertEquals(true, info.isNull(2))
+        } finally {
+            info.close()
+        }
+        connection.execSQL("UPDATE shared_transactions SET reimbursement_status = 'PENDING' WHERE id = 1")
+        assertEquals(listOf("PENDING", null), textColumn("shared_transactions", "reimbursement_status"))
+    }
+
+    private fun textColumn(table: String, column: String): List<String?> {
+        val statement = connection.prepare("SELECT $column FROM $table ORDER BY id")
+        try {
+            val values = mutableListOf<String?>()
+            while (statement.step()) values += if (statement.isNull(0)) null else statement.getText(0)
+            return values
+        } finally {
+            statement.close()
+        }
+    }
+
     private fun column(table: String, column: String): List<Long?> {
         val statement = connection.prepare("SELECT $column FROM $table ORDER BY id")
         try {

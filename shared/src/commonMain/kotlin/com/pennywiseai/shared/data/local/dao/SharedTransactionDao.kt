@@ -72,6 +72,22 @@ interface SharedTransactionDao {
     )
     suspend fun setCounting(id: Long, isRefund: Boolean, excludedFromAnalytics: Boolean, updatedAtEpochMillis: Long): Int
 
+    /**
+     * Sets whether the live row is a reimbursable expense ([com.pennywiseai.shared.domain.reimbursements.Reimbursements]):
+     * PENDING, REIMBURSED, or null for not one. One statement, so it can't half-apply. Only money
+     * out (EXPENSE or CREDIT) takes a status; clearing one works on any row. Nothing else on the
+     * row changes, and no income is added. 0 when the row is gone or can't take it.
+     */
+    @Query(
+        """
+        UPDATE shared_transactions
+        SET reimbursement_status = :status, updated_at_epoch_millis = :updatedAtEpochMillis
+        WHERE id = :id AND is_deleted = 0
+          AND (:status IS NULL OR (transaction_type IN ('EXPENSE', 'CREDIT') AND transfer_pair_id IS NULL))
+    """
+    )
+    suspend fun setReimbursement(id: Long, status: String?, updatedAtEpochMillis: Long): Int
+
     @Query("DELETE FROM shared_transactions")
     suspend fun deleteAll()
 

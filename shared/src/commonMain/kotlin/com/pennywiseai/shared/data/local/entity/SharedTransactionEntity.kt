@@ -62,5 +62,12 @@ data class SharedTransactionEntity(
     val transferPairId: String? = null,
     /** On a transfer leg, true for the side the money arrives on, false for the side it leaves. */
     @ColumnInfo(name = "is_transfer_in", defaultValue = "0")
-    val isTransferIn: Boolean = false
+    val isTransferIn: Boolean = false,
+    /**
+     * Money out that someone pays back: PENDING until they do, REIMBURSED after, null when it
+     * isn't one ([com.pennywiseai.shared.domain.reimbursements.Reimbursements]). A label only:
+     * the row counts in every figure exactly as before.
+     */
+    @ColumnInfo(name = "reimbursement_status")
+    val reimbursementStatus: String? = null
 )

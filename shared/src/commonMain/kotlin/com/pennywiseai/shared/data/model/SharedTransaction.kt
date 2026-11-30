@@ -23,6 +23,8 @@ data class SharedTransaction(
     val transferPairId: String? = null,
     /** On a transfer leg: the side the money arrives on. */
     val isTransferIn: Boolean = false,
+    /** PENDING or REIMBURSED on money out someone pays back; null otherwise. Written only by the reimbursement writes. */
+    val reimbursementStatus: String? = null,
     /** The categories the amount is split across, in order; empty when it isn't split. Read only: written by replaceSplits. */
     val splits: List<SharedTransactionSplit> = emptyList()
 )

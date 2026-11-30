@@ -92,7 +92,7 @@ final class AmountPrivacyTests: XCTestCase {
             transactionId: 1, merchantName: "Corner Cafe", category: "Food & Dining", amountMinor: 10005,
             currency: "JOD", transactionType: "EXPENSE", occurredAtEpochMillis: 1_700_000_000_000,
             note: nil, bankName: nil, accountLast4: nil, isRefund: false, excludedFromAnalytics: false, splits: [],
-            transferPairId: nil, isTransferIn: false
+            transferPairId: nil, isTransferIn: false, reimbursementStatus: nil
         )
         let url = try XCTUnwrap(CsvExporter.generateCSV(from: [item]))
         defer { try? FileManager.default.removeItem(at: url) }

@@ -74,7 +74,7 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
         SharedTripEntity::class,
         SharedTripMemberEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 @ConstructedBy(SharedDatabaseConstructor::class)
@@ -206,6 +206,16 @@ abstract class SharedDatabase : RoomDatabase() {
         val MIGRATION_9_10: Migration = object : Migration(9, 10) {
             override suspend fun migrate(connection: SQLiteConnection) {
                 TRIP_TABLES.forEach { connection.execSQL(it) }
+            }
+        }
+
+        /**
+         * A row can be a reimbursable expense: waiting to be paid back, or paid back. One nullable
+         * column, so every row stored before is not one, and counts as it did.
+         */
+        val MIGRATION_10_11: Migration = object : Migration(10, 11) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE shared_transactions ADD COLUMN reimbursement_status TEXT")
             }
         }
 

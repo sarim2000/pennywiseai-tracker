@@ -34,7 +34,7 @@ final class TripDraftTests: XCTestCase {
         SharedRecentTransactionItem(
             transactionId: id, merchantName: "Test Shop", category: "Travel", amountMinor: 10_005, currency: "JOD",
             transactionType: type, occurredAtEpochMillis: 0, note: nil, bankName: nil, accountLast4: nil,
-            isRefund: refund, excludedFromAnalytics: false, splits: [], transferPairId: nil, isTransferIn: false
+            isRefund: refund, excludedFromAnalytics: false, splits: [], transferPairId: nil, isTransferIn: false, reimbursementStatus: nil
         )
     }
 

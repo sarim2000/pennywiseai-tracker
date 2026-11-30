@@ -62,6 +62,8 @@ data class SharedBackupBudgetCategory(
 /**
  * [transactionHash] and [reference] keep a restored SMS row from being imported again.
  * [balanceAfterMinor] is the account balance the SMS reported, in this row's [currency].
+ * [isRefund] and [excludedFromAnalytics] are how the row counts in the figures; a backup
+ * written before they existed has neither.
  */
 data class SharedBackupTransaction(
     val merchantName: String,
@@ -75,7 +77,9 @@ data class SharedBackupTransaction(
     val accountLast4: String?,
     val transactionHash: String?,
     val reference: String?,
-    val balanceAfterMinor: Long?
+    val balanceAfterMinor: Long?,
+    val isRefund: Boolean = false,
+    val excludedFromAnalytics: Boolean = false
 )
 
 /** What a restore wrote, or why it wrote nothing. */
@@ -156,7 +160,10 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             reference = it.reference,
             bankName = it.bankName,
             accountLast4 = it.accountLast4,
-            balanceAfterMinor = it.balanceAfterMinor
+            balanceAfterMinor = it.balanceAfterMinor,
+            // Only INCOME can be a refund, whatever the file says.
+            isRefund = it.isRefund && SharedTransactionType.fromStorage(it.transactionType.uppercase()) == SharedTransactionType.INCOME,
+            excludedFromAnalytics = it.excludedFromAnalytics
         )
     }
 )
@@ -203,7 +210,9 @@ internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBacku
             accountLast4 = it.accountLast4,
             transactionHash = it.transactionHash,
             reference = it.reference,
-            balanceAfterMinor = it.balanceAfterMinor
+            balanceAfterMinor = it.balanceAfterMinor,
+            isRefund = it.isRefund,
+            excludedFromAnalytics = it.excludedFromAnalytics
         )
     }
 )

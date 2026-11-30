@@ -190,4 +190,20 @@ class SharedBackupRestoreTest {
         assertEquals(false, transactions.getByHash("hash-1")?.isDeleted)
         assertEquals(2, dao.read().transactions.size)
     }
+
+    @Test
+    fun aRefundAndAnExcludedRowKeepHowTheyCountAcrossARestore() = runTest {
+        val refund = tx("Test Shop", "hash-3").copy(transactionType = "INCOME", isRefund = true)
+        val excluded = tx("Test Cafe", "hash-4").copy(excludedFromAnalytics = true)
+        // A file can't make an expense a refund.
+        val notARefund = tx("Other Shop", "hash-5").copy(isRefund = true)
+
+        dao.replace(snapshot(listOf(refund, excluded, notARefund)).toTables(nowEpochMillis = july1))
+
+        val read = dao.read().toSnapshot().transactions.associateBy { it.transactionHash }
+        assertEquals(true, read["hash-3"]?.isRefund)
+        assertEquals(true, read["hash-4"]?.excludedFromAnalytics)
+        assertEquals(false, read["hash-4"]?.isRefund)
+        assertEquals(false, read["hash-5"]?.isRefund)
+    }
 }

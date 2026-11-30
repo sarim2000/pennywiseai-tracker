@@ -49,6 +49,35 @@ final class BackupReaderTests: XCTestCase {
         XCTAssertEqual(BackupPayload.minorUnits(tx.amountMinor, currency: tx.currency, version: payload.version), 10_005)
     }
 
+    func testAnOlderBackupHasNoRefundsAndCountsEveryRow() throws {
+        let snapshot = try BackupReader.read(json(version: 2)).get().snapshot().get()
+        let tx = try XCTUnwrap(snapshot.transactions.first)
+        XCTAssertFalse(tx.isRefund)
+        XCTAssertFalse(tx.excludedFromAnalytics)
+    }
+
+    func testARefundAndAnExcludedRowSurviveExportAndRead() throws {
+        func row(_ hash: String, _ type: String, refund: Bool, excluded: Bool) -> SharedBackupTransaction {
+            SharedBackupTransaction(
+                merchantName: "Test Shop", category: "Shopping", amountMinor: 10_005, currency: "JOD",
+                transactionType: type, occurredAtEpochMillis: 1_781_481_600_000, note: nil,
+                bankName: nil, accountLast4: nil, transactionHash: hash, reference: nil, balanceAfterMinor: nil,
+                isRefund: refund, excludedFromAnalytics: excluded
+            )
+        }
+        let exported = SharedBackupSnapshot(
+            categories: [], accounts: [], budgets: [],
+            transactions: [row("h-1", "INCOME", refund: true, excluded: false), row("h-2", "EXPENSE", refund: false, excluded: true)]
+        )
+        let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
+
+        let payload = try BackupReader.read(data).get()
+        XCTAssertEqual(payload.version, 3)
+        let read = try payload.snapshot().get().transactions
+        XCTAssertEqual(read.map(\.isRefund), [true, false])
+        XCTAssertEqual(read.map(\.excludedFromAnalytics), [false, true])
+    }
+
     func testThisBuildReadsWhatItWrites() throws {
         XCTAssertEqual(try BackupReader.read(json(version: BackupPayload.currentVersion)).get().version, BackupPayload.currentVersion)
     }
@@ -204,7 +233,7 @@ final class BackupReaderTests: XCTestCase {
             merchantName: "Test Merchant", category: "Food", amountMinor: 10_005, currency: "JOD",
             transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
             bankName: "Test Bank", accountLast4: "0001", transactionHash: "test-hash", reference: "test-ref",
-            balanceAfterMinor: KotlinLong(value: 115_000)
+            balanceAfterMinor: KotlinLong(value: 115_000), isRefund: false, excludedFromAnalytics: false
         )
         let snapshot = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [tx])
         let data = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: midJune))
@@ -280,7 +309,8 @@ final class BackupReaderTests: XCTestCase {
             SharedBackupTransaction(
                 merchantName: "Test Merchant", category: "Food", amountMinor: 1000, currency: "JOD",
                 transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
-                bankName: nil, accountLast4: nil, transactionHash: hash, reference: nil, balanceAfterMinor: nil
+                bankName: nil, accountLast4: nil, transactionHash: hash, reference: nil, balanceAfterMinor: nil,
+                isRefund: false, excludedFromAnalytics: false
             )
         }
         // Every row is valid on its own; the last repeats a hash, so its insert fails after the rest went in.

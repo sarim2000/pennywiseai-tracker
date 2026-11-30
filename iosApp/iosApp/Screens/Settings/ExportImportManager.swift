@@ -230,7 +230,9 @@ struct BackupPayload: Codable {
     /// The newest format this build writes and reads. Bump it with every new section, and
     /// teach `BackupReader` that version in the same change. Add the section as an optional
     /// property, so the older versions this build still reads keep decoding.
-    static let currentVersion = 2
+    /// v3: a transaction can be a refund or left out of the figures. An older build would
+    /// drop both and count a refund as income, so it is told to update instead.
+    static let currentVersion = 3
 
     let version: Int
     let exportDate: String
@@ -323,7 +325,8 @@ struct BackupPayload: Codable {
                 currency: tx.currency, transactionType: tx.transactionType,
                 occurredAtEpochMillis: tx.occurredAtEpochMillis, note: tx.note,
                 bankName: tx.bankName, accountLast4: tx.accountLast4,
-                transactionHash: tx.transactionHash, reference: tx.reference, balanceAfterMinor: balanceAfter
+                transactionHash: tx.transactionHash, reference: tx.reference, balanceAfterMinor: balanceAfter,
+                isRefund: tx.isRefund ?? false, excludedFromAnalytics: tx.excludedFromAnalytics ?? false
             ))
         }
 
@@ -356,6 +359,9 @@ struct TransactionBackup: Codable {
     let reference: String?
     /// The account balance the SMS reported, in this row's currency. Absent before this was written.
     let balanceAfterMinor: Int64?
+    /// How the row counts in the figures (v3). Absent in older files: an ordinary, counted row.
+    let isRefund: Bool?
+    let excludedFromAnalytics: Bool?
 
     init(_ item: SharedBackupTransaction) {
         merchantName = item.merchantName
@@ -370,6 +376,8 @@ struct TransactionBackup: Codable {
         transactionHash = item.transactionHash
         reference = item.reference
         balanceAfterMinor = item.balanceAfterMinor?.int64Value
+        isRefund = item.isRefund
+        excludedFromAnalytics = item.excludedFromAnalytics
     }
 }
 

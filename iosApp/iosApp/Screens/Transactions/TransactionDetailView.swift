@@ -161,7 +161,8 @@ struct TransactionDetailView: View {
                     Label("Edit Split", systemImage: "arrow.triangle.branch")
                 }
             }
-        } else if Self.splittableTypes.contains(txn.transactionType) {
+        } else if Self.splittableTypes.contains(txn.transactionType),
+                  SplitDraft.canSplit(totalMinor: txn.amountMinor, currency: txn.currency) {
             Section {
                 Button {
                     showSplitSheet = true

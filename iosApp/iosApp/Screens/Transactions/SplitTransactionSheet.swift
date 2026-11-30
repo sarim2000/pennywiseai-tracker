@@ -37,11 +37,25 @@ struct SplitDraft {
         let first = category.isEmpty ? "Others" : category
         let others = categories.filter { $0.caseInsensitiveCompare(first) != .orderedSame }
         let second = others.first { $0 == "Others" } ?? others.first ?? ""
-        let half = totalMinor - totalMinor / 2
+        // Halve in the smallest amount a person can type: ¥101 is ¥51 and ¥50, never ¥50.50.
+        let step = Self.typableStep(currency: currency)
+        let units = totalMinor / step
+        let half = (units - units / 2) * step
         parts = [
             Part(category: first, amountText: AmountFormatter.editText(minorUnits: half, currency: currency, locale: locale)),
             Part(category: second, amountText: AmountFormatter.editText(minorUnits: totalMinor - half, currency: currency, locale: locale))
         ]
+    }
+
+    /// The smallest typable amount in minor units: one yen is 100 stored minor units, one fils is 1.
+    static func typableStep(currency: String) -> Int64 {
+        let code = currency.uppercased()
+        return CurrencyFormatter.zeroDecimalCurrencies.contains(code) ? MinorUnits.shared.factor(currency: code) : 1
+    }
+
+    /// Whether `totalMinor` can be shared into two parts above zero that a person can type.
+    static func canSplit(totalMinor: Int64, currency: String) -> Bool {
+        totalMinor / typableStep(currency: currency) >= 2
     }
 
     /// Each part in minor units, or nil while a field isn't a usable amount (an empty one is 0).

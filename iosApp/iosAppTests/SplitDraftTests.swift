@@ -19,6 +19,17 @@ final class SplitDraftTests: XCTestCase {
         XCTAssertNil(split.problem)
     }
 
+    func testAZeroDecimalAmountSplitsIntoWholeUnits() {
+        // ¥101 is stored as 10100 minor units but typed without decimals.
+        let split = draft(10100, "JPY")
+        XCTAssertEqual(split.parts.map(\.amountText), ["51", "50"])
+        XCTAssertNil(split.problem)
+        XCTAssertTrue(SplitDraft.canSplit(totalMinor: 200, currency: "JPY"))
+        XCTAssertFalse(SplitDraft.canSplit(totalMinor: 100, currency: "JPY"), "¥1 has no two parts above zero")
+        XCTAssertTrue(SplitDraft.canSplit(totalMinor: 2, currency: "USD"))
+        XCTAssertFalse(SplitDraft.canSplit(totalMinor: 1, currency: "USD"))
+    }
+
     func testSaveWaitsUntilThePartsAddUpInMinorUnits() {
         var split = draft(10005, "KWD")
         split.parts[0].category = "Groceries"

@@ -19,7 +19,7 @@ struct AnalyticsScreen: View {
                 if viewModel.isLoading {
                     ProgressView()
                         .frame(maxWidth: .infinity, minHeight: 200)
-                } else if let summary = viewModel.summary, summary.transactionCount > 0 {
+                } else if let summary = viewModel.summary, summary.periodHasRows {
                     // Summary card
                     AnalyticsSummaryCard(summary: summary)
 

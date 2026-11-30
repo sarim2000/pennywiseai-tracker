@@ -94,7 +94,11 @@ struct AnalyticsSummaryData {
     /// INCOME transactions only.
     let income: ConvertedTotal
     let net: ConvertedTotal
+    /// Rows the selected chip counts.
     let transactionCount: Int
+    /// Whether the period has any row at all: the summary shows even when the chip has
+    /// none (a month with only income still has income and net to show).
+    let periodHasRows: Bool
     let dailyAverageMinor: Int64
     let topCategoryName: String?
     let topCategoryIcon: String?
@@ -198,13 +202,19 @@ class AnalyticsViewModel: ObservableObject {
         let net = converted.net
         let count = transactions.count
 
+        // The average and the comparison use the spend of the days so far only, so an
+        // entry dated later this month doesn't inflate them (it still counts in the total).
+        let elapsed = SpendingPeriod(startEpochMillis: startDate.epochMillis, endEpochMillis: elapsedEnd.epochMillis)
+        let elapsedSpendMinor = converter.totalsOf(
+            period: PeriodSpending.shared.totals(rows: totals.rows, period: elapsed)
+        ).spent.amountMinor
         let calendar = Calendar.current
         let daysBetween = max(1, calendar.dateComponents([.day], from: startDate, to: elapsedEnd).day ?? 1)
-        let dailyAvg = spend.amountMinor > 0 ? spend.amountMinor / Int64(daysBetween) : 0
+        let dailyAvg = elapsedSpendMinor > 0 ? elapsedSpendMinor / Int64(daysBetween) : 0
 
         let trendPct: Int? = previousSpendMinor.flatMap { prev in
             guard prev > 0 else { return nil }
-            return Int((Double(spend.amountMinor - prev) / Double(prev) * 100.0).rounded())
+            return Int((Double(elapsedSpendMinor - prev) / Double(prev) * 100.0).rounded())
         }
 
         // Charts plot one currency: each amount converted to the display
@@ -241,6 +251,7 @@ class AnalyticsViewModel: ObservableObject {
             income: income,
             net: net,
             transactionCount: count,
+            periodHasRows: !totals.rows.isEmpty,
             dailyAverageMinor: dailyAvg,
             topCategoryName: topCategory?.key,
             topCategoryIcon: nil,
@@ -263,7 +274,10 @@ class AnalyticsViewModel: ObservableObject {
         let rangeStart = bucketStart(startDate)
         let effectiveStart = bucket == .day ? rangeStart : (bucketTotals.keys.min() ?? rangeStart)
         // elapsedEnd is never counted, so the last bucket holds the instant just before it.
-        let effectiveEnd = bucketStart(min(elapsedEnd.addingTimeInterval(-1), Date()))
+        // A row dated later in the period (a planned entry) is in the totals, so the chart
+        // runs on to its bucket instead of dropping it.
+        let todayBucket = bucketStart(min(elapsedEnd.addingTimeInterval(-1), Date()))
+        let effectiveEnd = max(todayBucket, bucketTotals.keys.max() ?? todayBucket)
         var current = effectiveStart
         var dailyItems: [DailySpendingItem] = []
         while current <= effectiveEnd {
@@ -274,7 +288,8 @@ class AnalyticsViewModel: ObservableObject {
             guard let next = calendar.date(byAdding: bucket, value: 1, to: current) else { break }
             current = next
         }
-        dailySpending = dailyItems
+        // No rows under the chip: no chart of empty bars under the summary.
+        dailySpending = charted.isEmpty ? [] : dailyItems
 
         // Merchant ranking
         var merchantTotals: [String: (total: Int64, count: Int)] = [:]

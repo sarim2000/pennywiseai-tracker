@@ -20,7 +20,7 @@ versions, and the rules you must follow when you change anything it touches.
 | `data/backup/BackupExporter.kt` | Reads the DB → builds `PennyWiseBackup` → `backupJson.encodeToString`. |
 | `data/backup/BackupImporter.kt` | `backupJson.decodeFromString` → inserts into the DB (MERGE or REPLACE_ALL), remapping foreign keys and skipping bad rows. |
 | `data/backup/BackupReceipts.kt` | Receipt photos: collect (export), path-safety check + restore (import). |
-| `data/database/entity/*.kt` | The Room entities are serialized **directly** (each is `@Serializable`). |
+| `data/database/entity/*.kt` | The Room entities are serialized **directly** (each is `@Serializable`), except `HouseholdEntities.kt`, which never enters the backup (`HouseholdBackupExclusionTest`). |
 | `test/.../backup/BackupModelsTest.kt` | Round-trip + backward/forward compatibility regression tests. |
 | `test/.../backup/BackupSchemaGuardTest.kt` | CI guard: every wrapper-model field has a default. |
 

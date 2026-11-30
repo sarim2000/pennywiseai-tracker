@@ -18,7 +18,7 @@ import java.math.BigDecimal
  * everything else, is only the explicit "delete household" action.
  */
 
-/** The household this phone belongs to (one at most in V1). */
+/** A household this phone belongs to. One active at most in V1; one I left stays readable. */
 @Entity(tableName = "household")
 data class HouseholdEntity(
     /** Random id chosen at pairing; also the mailbox id. */
@@ -27,6 +27,8 @@ data class HouseholdEntity(
     /** Winning version of [name]: highest (lamport, editor uid) wins. */
     @ColumnInfo(name = "name_lamport") val nameLamport: Long = 0,
     @ColumnInfo(name = "name_edited_by") val nameEditedBy: String? = null,
+    /** The winning `household` record's signature by its editor, kept so a full catch-up can relay it. */
+    @ColumnInfo(name = "name_signature") val nameSignature: ByteArray? = null,
     @ColumnInfo(name = "my_member_uid") val myMemberUid: String,
     /** My own sharing mode. Never published: each person's mode is theirs. */
     @ColumnInfo(name = "sharing_mode") val sharingMode: HouseholdSharingMode = HouseholdSharingMode.SELECTED,
@@ -48,11 +50,13 @@ data class HouseholdEntity(
 )
 data class HouseholdMemberEntity(
     @ColumnInfo(name = "household_id") val householdId: String,
-    /** Stable across a replacement phone; only the pinned keys change. */
+    /** One per device identity. A replacement phone joins under a new uid; the lost one is retired (left_at). */
     val uid: String,
     @ColumnInfo(name = "display_name") val displayName: String,
-    /** Revision of the member's last applied member_profile record; an older one is ignored. */
+    /** Revision of the last applied member_profile record: 0 means none yet, the first one is 1. */
     @ColumnInfo(name = "profile_revision") val profileRevision: Long = 0,
+    /** That record's signature by the member, kept so a full catch-up can relay it. */
+    @ColumnInfo(name = "profile_signature") val profileSignature: ByteArray? = null,
     val role: HouseholdRole = HouseholdRole.ADULT,
     /** Pinned P-256 public keys, uncompressed SEC1 (65 bytes). Changed only by a membership log entry. */
     @ColumnInfo(name = "signing_key") val signingKey: ByteArray,
@@ -79,7 +83,7 @@ data class HouseholdMembershipLogEntity(
     val epoch: Long,
     /** Canonical bytes, the thing that is hashed and signed. */
     val body: ByteArray,
-    /** Encoded signature list (signer uid + DER signature per signer). */
+    /** Signature list in the protocol encoding: u32(count), then str(uid) || u8(key) || bytes(der) each. */
     val signatures: ByteArray
 )
 
@@ -100,6 +104,7 @@ data class HouseholdEntryEntity(
     @PrimaryKey val uid: String,
     @ColumnInfo(name = "household_id") val householdId: String,
     @ColumnInfo(name = "author_member_uid") val authorMemberUid: String,
+    /** Bumped each time the entry is sealed into a batch; 0 means it never left this phone. */
     val revision: Long,
     val tombstone: Boolean = false,
     /** Positive spend; a linked refund is negative. Always read with [currency]. */
@@ -130,14 +135,16 @@ data class HouseholdCategoryEntity(
     val name: String,
     val lamport: Long,
     @ColumnInfo(name = "edited_by_member_uid") val editedByMemberUid: String,
-    val tombstone: Boolean = false
+    val tombstone: Boolean = false,
+    /** Editor's signature over the record, kept so a full catch-up can relay it. */
+    val signature: ByteArray? = null
 )
 
 /**
- * A record waiting to be published. The batch is built from the record's current
- * state at upload time, so one row per record is enough; [batchId] is set when a
- * batch is sealed so a retry resends the same batch id. A later edit replaces the
- * row with [batchId] cleared, so a stale ack never deletes it.
+ * A record waiting to be published. Each upload attempt seals a new batch from
+ * the records' current state and stamps its [batchId] on the rows it took; the
+ * ack deletes those rows. A later edit replaces the row with [batchId] cleared,
+ * so a stale ack never deletes it.
  */
 @Entity(
     tableName = "household_outbox",
@@ -150,8 +157,8 @@ data class HouseholdOutboxEntity(
     val kind: HouseholdOutboxKind,
     /** Entry or category uid, or a membership log hash. */
     @ColumnInfo(name = "record_uid") val recordUid: String,
-    /** Earliest upload time: the owner's per-account delay. */
-    @ColumnInfo(name = "not_before") val notBefore: Long,
+    /** Earliest upload time from the owner's per-account delay; null holds it until the owner taps. */
+    @ColumnInfo(name = "not_before") val notBefore: Long? = null,
     @ColumnInfo(name = "batch_id") val batchId: String? = null,
     @ColumnInfo(name = "created_at") val createdAt: Long
 )
@@ -160,13 +167,13 @@ data class HouseholdOutboxEntity(
 @Entity(
     tableName = "household_inbox",
     foreignKeys = [ForeignKey(entity = HouseholdEntity::class, parentColumns = ["id"], childColumns = ["household_id"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index(value = ["household_id", "server_seq"], unique = true)]
+    indices = [Index(value = ["household_id", "received_seq"], unique = true)]
 )
 data class HouseholdInboxEntity(
     @PrimaryKey @ColumnInfo(name = "batch_id") val batchId: String,
     @ColumnInfo(name = "household_id") val householdId: String,
-    /** Mailbox order; envelopes are applied in it. */
-    @ColumnInfo(name = "server_seq") val serverSeq: Long,
+    /** Allocated locally in fetch order, which is mailbox order; envelopes are applied in it. */
+    @ColumnInfo(name = "received_seq") val receivedSeq: Long,
     val envelope: ByteArray,
     @ColumnInfo(name = "received_at") val receivedAt: Long
 )

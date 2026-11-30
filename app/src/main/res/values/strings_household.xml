@@ -237,6 +237,36 @@
     <string name="household_split_share">Your share %1$d%%</string>
     <string name="household_split_joint_short">Joint money</string>
 
+    <!-- Shared goals -->
+    <string name="household_goals">Goals</string>
+    <string name="household_goals_body">Saving together. Each goal keeps one currency.</string>
+    <string name="household_add_goal">Add goal</string>
+    <string name="household_no_goals">No shared goals yet.</string>
+    <string name="household_goal_saved_of">%1$s of %2$s</string>
+    <string name="household_goal_by">By %1$s</string>
+    <string name="household_goal_nothing_yet">Nothing put in yet</string>
+    <string name="household_goal_you">You</string>
+    <string name="household_goal_member_put">%1$s %2$s</string>
+    <string name="household_goal_new">New goal</string>
+    <string name="household_goal_edit_title">Edit goal</string>
+    <string name="household_goal_name">Name</string>
+    <string name="household_goal_target">Target</string>
+    <string name="household_goal_currency_kept">Kept in %1$s</string>
+    <string name="household_goal_set_deadline">Set a deadline</string>
+    <string name="household_goal_no_deadline">No deadline</string>
+    <string name="household_goal_add_money">Add money</string>
+    <string name="household_goal_add_body">Record money you set aside for this goal. PennyWise doesn\'t move it.</string>
+    <string name="household_goal_amount">Amount</string>
+    <string name="household_goal_convert_hint">Converted to %1$s at today\'s rate when you add it.</string>
+    <string name="household_goal_no_rate">No exchange rate for that currency yet. Try again online, or add it in the goal\'s currency.</string>
+    <string name="household_goal_from">from %1$s</string>
+    <string name="household_goal_edit">Edit goal</string>
+    <string name="household_goal_remove">Remove goal</string>
+    <string name="household_goal_remove_title">Remove this goal?</string>
+    <string name="household_goal_remove_body">It goes from both phones. What you each put in stays recorded.</string>
+    <string name="household_goal_undo_title">Undo this contribution?</string>
+    <string name="household_goal_undo_body">It stops counting on both phones, as if it was never added.</string>
+
     <!-- Mine / Ours on a transaction -->
     <string name="household_txn_title">Household</string>
     <string name="household_txn_mine">Mine</string>

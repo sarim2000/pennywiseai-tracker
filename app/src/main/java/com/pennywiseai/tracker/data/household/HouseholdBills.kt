@@ -83,5 +83,17 @@ object HouseholdBills {
             }
         }
 
+    /**
+     * What the reminder does for the occurrences [due] now, given those [reminded] before: [Reminder.post] when
+     * one is new to this phone (a hand-over or a sync after the morning run) and [mayPost]; otherwise it only
+     * updates or removes one still showing, so a dismissed reminder doesn't come back on the next sync.
+     */
+    fun reminder(due: Set<String>, reminded: Set<String>, mayPost: Boolean): Reminder {
+        val post = mayPost && !reminded.containsAll(due)
+        return Reminder(due.size, post, if (post) due else reminded intersect due)
+    }
+
+    data class Reminder(val count: Int, val post: Boolean, val reminded: Set<String>)
+
     private const val MAX_AHEAD = 12
 }

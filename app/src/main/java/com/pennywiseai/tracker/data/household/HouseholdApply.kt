@@ -75,7 +75,7 @@ object HouseholdApply {
     /**
      * Household-owned bill: highest (lamport, edited_by) wins, so a reassign or an end settles the same way
      * everywhere. Its amount is "" (varies) or a canonical non-negative plain decimal, its first due date an
-     * ISO date and its period 1 to 12 months.
+     * ISO date with a four-digit year and its period 1 to 12 months.
      */
     fun bill(existing: HouseholdBillEntity?, r: BillRecord, householdId: String): HouseholdBillEntity? {
         if (r.lamport > MAX_LAMPORT || r.name.isBlank() || r.name.length > MAX_NAME || r.assignee.isBlank() || r.everyMonths !in 1..12) return null
@@ -87,17 +87,19 @@ object HouseholdApply {
     }
 
     /**
-     * Append-only event keyed by its occurrence: of two for one occurrence the earliest `at` wins (then the
-     * lower author uid), whatever the arrival order. Unknown kinds and malformed keys or amounts are ignored.
+     * Append-only event keyed by its occurrence: of two for one occurrence a payment beats a skip, then the
+     * earliest `at` wins (then the lower author uid), whatever the arrival order. Unknown kinds, malformed keys
+     * or amounts, and an `at` before [MIN_AT] (a clock that never set, which would otherwise win forever) are
+     * ignored.
      */
     fun event(existing: HouseholdEventEntity?, r: EventRecord, householdId: String): HouseholdEventEntity? {
         val kind = HouseholdEventKind.entries.find { it.name == r.kind } ?: return null
         val occurrence = OCCURRENCE.matchEntire(r.uid) ?: return null
-        if (isoDate(occurrence.groupValues[1]) == null || r.at < 0) return null
+        if (isoDate(occurrence.groupValues[1]) == null || r.at < MIN_AT) return null
         val amount = if (r.amount.isEmpty()) null else plainAmount(r.amount)?.takeIf { it.signum() >= 0 } ?: return null
         // An amount always has its currency, and a skip has neither.
         if ((amount == null) != r.currency.isEmpty() || (amount != null && (r.skipped || !CURRENCY.matches(r.currency)))) return null
-        if (existing != null && !earlier(r.at, r.author, r.sig, existing.at, existing.authorMemberUid, existing.signature)) return null
+        if (existing != null && !settles(r.skipped, r.at, r.author, r.sig, existing.skipped, existing.at, existing.authorMemberUid, existing.signature)) return null
         return HouseholdEventEntity(r.uid, householdId, kind, r.author, r.skipped, amount, r.currency.ifEmpty { null }, r.at, unb64(r.sig))
     }
 
@@ -126,11 +128,15 @@ object HouseholdApply {
 
     private const val MAX_NAME = 80
 
+    /** 2026-01-01T00:00Z: no mark is older than shared bills. */
+    const val MIN_AT = 1_767_225_600_000L
+
     /** A plain decimal that re-encodes to itself, so the stored row re-signs to the same bytes. */
     private fun plainAmount(s: String): BigDecimal? = if (AMOUNT.matches(s)) s.toBigDecimal().takeIf { it.toPlainString() == s } else null
 
+    /** Four-digit years only, so every due date stays in reach of an occurrence key and the date picker. */
     private fun isoDate(s: String): LocalDate? = try {
-        LocalDate.parse(s).takeIf { it.toString() == s }
+        LocalDate.parse(s).takeIf { s.length == 10 && it.toString() == s }
     } catch (e: DateTimeParseException) {
         null
     }
@@ -144,7 +150,8 @@ object HouseholdApply {
         return if (byEditor != 0) byEditor > 0 else higher(sig, oldSig)
     }
 
-    private fun earlier(at: Long, author: String, sig: String, oldAt: Long, oldAuthor: String, oldSig: ByteArray?): Boolean {
+    private fun settles(skipped: Boolean, at: Long, author: String, sig: String, oldSkipped: Boolean, oldAt: Long, oldAuthor: String, oldSig: ByteArray?): Boolean {
+        if (skipped != oldSkipped) return !skipped
         if (at != oldAt) return at < oldAt
         val byAuthor = UidOrder.compare(author, oldAuthor)
         return if (byAuthor != 0) byAuthor < 0 else higher(sig, oldSig)

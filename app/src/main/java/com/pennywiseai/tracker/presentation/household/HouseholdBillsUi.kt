@@ -70,7 +70,9 @@ internal fun HouseholdBillsSection(state: HouseholdBillsState, defaultCurrency: 
     )
     if (state.bills.isEmpty()) {
         Text(stringResource(R.string.household_no_bills), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    } else if (state.stale) {
+    }
+    // Also with no bills: a partner's new one may be what hasn't arrived.
+    if (state.stale) {
         Text(
             state.lastSynced?.let { stringResource(R.string.household_bills_stale, DateUtils.getRelativeTimeSpanString(it).toString()) }
                 ?: stringResource(R.string.household_bills_never_synced),
@@ -96,7 +98,12 @@ internal fun HouseholdBillsSection(state: HouseholdBillsState, defaultCurrency: 
         is BillSheet.Actions -> state.bills.find { it.bill.uid == open.uid }?.let { status ->
             BillActionsSheet(status, state, viewModel, onDismiss = { sheet = null }, onEdit = { sheet = BillSheet.Edit(open.uid) })
         }
-        is BillSheet.Edit -> BillEditSheet(state.bills.find { it.bill.uid == open.uid }, state, defaultCurrency, viewModel, onDismiss = { sheet = null })
+        is BillSheet.Edit -> if (open.uid == null) {
+            BillEditSheet(null, state, defaultCurrency, viewModel, onDismiss = { sheet = null })
+        } else {
+            // Ended meanwhile: the editor goes, rather than turning into a new bill.
+            state.bills.find { it.bill.uid == open.uid }?.let { BillEditSheet(it, state, defaultCurrency, viewModel, onDismiss = { sheet = null }) }
+        }
     }
 }
 
@@ -173,7 +180,7 @@ private fun BillActionsSheet(status: BillStatus, state: HouseholdBillsState, vie
     }
 }
 
-/** A new bill, or an existing one as stored (its schedule moves only if the date is changed). */
+/** A new bill, or an existing one as stored (its schedule moves only if the date or period is changed). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BillEditSheet(status: BillStatus?, state: HouseholdBillsState, defaultCurrency: String, viewModel: HouseholdViewModel, onDismiss: () -> Unit) {
@@ -229,8 +236,8 @@ private fun BillEditSheet(status: BillStatus?, state: HouseholdBillsState, defau
         }
         Button(
             onClick = {
-                // Unchanged, the date keeps the bill's own schedule (31 Jan stays the month's end).
-                val firstDue = if (bill != null && due == shownDue) bill.firstDue else due
+                // Unchanged, the bill keeps its own schedule (31 Jan stays the month's end); a new date or period starts on the date shown.
+                val firstDue = if (bill != null && due == shownDue && every == bill.everyMonths) bill.firstDue else due
                 if (viewModel.saveBill(bill?.uid, name.text.toString(), amount.text.toString(), currency, firstDue, every, assignee)) onDismiss() else invalid = true
             },
             enabled = name.text.isNotBlank(),

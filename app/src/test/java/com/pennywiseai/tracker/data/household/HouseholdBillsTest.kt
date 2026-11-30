@@ -22,7 +22,7 @@ class HouseholdBillsTest {
         BillRecord(rent, "Rent", "1200", "AED", firstDue, 1, assignee, lamport, editor).signed(hh, keys)
 
     private fun paid(due: String, author: String, at: Long, keys: HouseholdDeviceKeys, skipped: Boolean = false) =
-        EventRecord("bill:$rent:$due", "BILL_PAID", author, skipped, if (skipped) "" else "1200", if (skipped) "" else "AED", at).signed(hh, keys)
+        EventRecord("bill:$rent:$due", "BILL_PAID", author, skipped, if (skipped) "" else "1200", if (skipped) "" else "AED", HouseholdApply.MIN_AT + at).signed(hh, keys)
 
     /** What a phone stores after receiving [first] and then [second]. */
     private fun <R, E> merged(first: R, second: R, apply: (E?, R) -> E?): E? = apply(null, first).let { apply(it, second) ?: it }
@@ -42,14 +42,38 @@ class HouseholdBillsTest {
     }
 
     @Test
-    fun `one occurrence marked on both phones converges on the earlier mark`() {
+    fun `a bill handed over after the morning run reminds the new assignee once, and only them`() {
+        val occurrence = HouseholdBills.occurrenceUid(rent, LocalDate.parse("2026-03-31"))
+        // The old assignee had posted it this morning; the hand-over takes it away.
+        val old = HouseholdBills.reminder(emptySet(), setOf(occurrence), mayPost = true)
+        assertEquals(0, old.count)
+        assertTrue(old.reminded.isEmpty())
+        // The new one posts it on the sync that brings the hand-over, though nothing was showing.
+        val new = HouseholdBills.reminder(setOf(occurrence), emptySet(), mayPost = true)
+        assertTrue(new.post)
+        assertEquals(1, new.count)
+        // Dismissed, it doesn't come back on the next sync or the next morning run.
+        assertFalse(HouseholdBills.reminder(setOf(occurrence), new.reminded, mayPost = true).post)
+        // Before the reminder hour a sync leaves it to the morning run.
+        assertFalse(HouseholdBills.reminder(setOf(occurrence), emptySet(), mayPost = false).post)
+    }
+
+    @Test
+    fun `one occurrence marked on both phones converges on the earlier mark, a payment over a skip`() {
         val byA = paid("2026-03-31", a, at = 2_000, keys = keysA)
-        val byB = paid("2026-03-31", b, at = 1_000, keys = keysB, skipped = true)
+        val byB = paid("2026-03-31", b, at = 1_000, keys = keysB)
         val onA = merged(byA, byB) { e: HouseholdEventEntity?, r -> HouseholdApply.event(e, r, hh) }!!
         val onB = merged(byB, byA) { e: HouseholdEventEntity?, r -> HouseholdApply.event(e, r, hh) }!!
         assertEquals(b, onA.authorMemberUid)
         assertEquals(onA.authorMemberUid, onB.authorMemberUid)
-        assertTrue(onA.skipped)
+        // An earlier skip doesn't erase a payment.
+        val skip = paid("2026-03-31", b, at = 500, keys = keysB, skipped = true)
+        val paidOnA = merged(byA, skip) { e: HouseholdEventEntity?, r -> HouseholdApply.event(e, r, hh) }!!
+        val paidOnB = merged(skip, byA) { e: HouseholdEventEntity?, r -> HouseholdApply.event(e, r, hh) }!!
+        assertFalse(paidOnA.skipped)
+        assertEquals(a, paidOnB.authorMemberUid)
+        // A mark from a clock that never set doesn't win forever.
+        assertNull(HouseholdApply.event(null, byA.copy(at = 0).signed(hh, keysA), hh))
         // A replay is a no-op; an unknown kind, a bad key or an amount without currency is ignored.
         assertNull(HouseholdApply.event(onA, byB, hh))
         assertNull(HouseholdApply.event(null, byA.copy(kind = "TIP").signed(hh, keysA), hh))
@@ -90,5 +114,6 @@ class HouseholdBillsTest {
         assertTrue(HouseholdBills.mineDueOn(listOf(ended), emptyMap(), a, LocalDate.parse("2026-03-31")).isEmpty())
         // A malformed bill is ignored.
         assertNull(HouseholdApply.bill(null, bill(a, 1, a, keysA, firstDue = "2026-02-30"), hh))
+        assertNull(HouseholdApply.bill(null, bill(a, 1, a, keysA, firstDue = "+999999999-12-31"), hh))
     }
 }

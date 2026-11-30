@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
@@ -187,7 +188,14 @@ class HouseholdViewModel @Inject constructor(
 
     val bills: StateFlow<HouseholdBillsState> = sync.observeHousehold().flatMapLatest { hh ->
         if (hh == null || hh.epoch == 0L) return@flatMapLatest flowOf(HouseholdBillsState())
-        combine(sync.observeBills(hh.id), sync.observeEvents(hh.id), sync.observeMembers(hh.id)) { bills, events, members ->
+        // The minute tick moves the stale line and the due dates on while the screen stays open.
+        val ticks = flow {
+            while (true) {
+                emit(Unit)
+                delay(60_000)
+            }
+        }
+        combine(sync.observeBills(hh.id), sync.observeEvents(hh.id), sync.observeMembers(hh.id), ticks) { bills, events, members, _ ->
             val zone = runCatching { ZoneId.of(hh.timeZone) }.getOrDefault(ZoneId.systemDefault())
             val byUid = events.associateBy { it.uid }
             val today = LocalDate.now(zone)

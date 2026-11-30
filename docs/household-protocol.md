@@ -337,11 +337,13 @@ Unknown record types and fields are ignored, so later layers can add their own.
 
 - `bill`: household-owned, as `budget`, so a reassign or an end made offline settles to one assignee on every
   phone. Ignored unless its name is 1–80 characters, `amount` is `""` or a canonical non-negative plain decimal,
-  `currency` three letters, `first_due` an ISO date that re-encodes to itself and `every_months` 1–12. Ending a
+  `currency` three letters, `first_due` an ISO date with a four-digit year that re-encodes to itself and
+  `every_months` 1–12. Ending a
   bill is a tombstone; its events stay.
-- `event`: append-only. Of two records for one occurrence (both phones marked it offline) the earliest `at` wins,
-  then the lower author uid, then the higher signature, so every phone keeps the same one. Ignored when `kind` is
-  unknown, `uid` isn't `bill:{uuid}:{ISO date}`, or the amount and currency don't come together (none for a skip).
+- `event`: append-only. Of two records for one occurrence (both phones marked it offline) a payment beats a skip,
+  then the earliest `at` wins, then the lower author uid, then the higher signature, so every phone keeps the same
+  one. Ignored when `kind` is unknown, `uid` isn't `bill:{uuid}:{ISO date}`, the amount and currency don't come
+  together (none for a skip), or `at` is before 2026-01-01T00:00Z (a clock that never set would win forever).
 
 **Derived uids.** A category a phone creates from one of its own category names has
 `uid = UUID v3("pennywise-household/category/" || lowercase(trim(name)))`, so two phones that both share
@@ -505,8 +507,10 @@ Differences from the routes this doc first sketched, and what the phone does ins
   next unmarked one; an older unmarked one is left behind. **Reminders:** each phone works out its own from the
   replicated rows; the daily 9 AM run (`BillReminderWorker`) posts one notification on the assignee's phone for
   its unmarked bills due tomorrow in the household time zone, naming no bill, amount, merchant or person. After
-  every fetch, and after a local mark or edit, a reminder already showing is updated or removed, so once both
-  phones synced a reassign leaves exactly one. The bills say when the last complete fetch is over an hour old.
+  every fetch, and after a local mark or edit, the reminder is updated or removed, and from 9 AM it is posted for
+  an occurrence this phone hasn't reminded about yet (a hand-over), so once both phones synced a reassign leaves
+  exactly one. Leaving, a restore or removing the household takes it away. A bill's name goes out with account
+  and reference numbers masked, as a merchant does. The bills say when the last complete fetch is over an hour old.
 - **Fixes on the Household screen:** "Add a missing charge" writes a household-only entry with no transaction
   behind it (`household_entry.manual`, local), sent now. "This is a duplicate" takes back one of my own entries
   like Mine. Of two entries suggested as duplicates (see [Joint accounts](#joint-accounts)) the later by

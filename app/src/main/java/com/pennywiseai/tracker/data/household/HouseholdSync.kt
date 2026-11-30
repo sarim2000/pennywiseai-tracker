@@ -44,6 +44,7 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 import java.util.UUID
 import javax.inject.Inject
@@ -282,7 +283,8 @@ class HouseholdSync @Inject constructor(
                 dao.upsertBill(
                     b.copy(
                         householdId = hh.id,
-                        name = b.name.trim().take(MAX_BILL_NAME),
+                        // Shared as typed, less any account or reference number.
+                        name = HouseholdPublisher.wireMerchant(b.name.trim()).take(MAX_BILL_NAME),
                         amount = b.amount?.let { BigDecimal(HouseholdPublisher.wireAmount(it)) },
                         lamport = (dao.maxLamport(hh.id) ?: 0) + 1,
                         editedByMemberUid = hh.myMemberUid,
@@ -309,6 +311,8 @@ class HouseholdSync @Inject constructor(
                 if (dao.event(uid) != null) return@withTransaction
                 val amount = bill.amount.takeIf { !skipped }
                 val now = System.currentTimeMillis()
+                // A clock that never set: the partner would ignore the mark.
+                if (now < HouseholdApply.MIN_AT) return@withTransaction
                 dao.upsertEvent(HouseholdEventEntity(uid, hh.id, HouseholdEventKind.BILL_PAID, hh.myMemberUid, skipped, amount, amount?.let { bill.currency }, now))
                 queue(hh.id, HouseholdOutboxKind.EVENT, uid, now)
             }
@@ -319,19 +323,24 @@ class HouseholdSync @Inject constructor(
 
     /**
      * The reminder for my shared bills due tomorrow in the household's time zone, worked out from the
-     * replicated bills on this phone. With [alert] (the morning run) it posts; otherwise it only follows a
-     * pay, skip or reassign, so after a sync just the assignee's phone still shows one.
+     * replicated bills on this phone. It posts once per occurrence: on the morning run ([alert]), or from
+     * the reminder hour on, after a sync or a local edit made this phone the one that reminds. Otherwise it
+     * follows a pay, skip or reassign, so after a sync just the assignee's phone still shows one.
      */
     suspend fun remindBills(alert: Boolean) {
         val hh = dao.household()
         val active = hh != null && hh.syncStopped == null && hh.epoch != 0L && dao.members(hh.id).find { it.uid == hh.myMemberUid }?.leftAt == null
         val due = if (hh == null || !active) {
-            0
+            emptySet()
         } else {
             val zone = runCatching { ZoneId.of(hh.timeZone) }.getOrDefault(ZoneId.systemDefault())
-            HouseholdBills.mineDueOn(dao.bills(hh.id), dao.events(hh.id).associateBy { it.uid }, hh.myMemberUid, LocalDate.now(zone).plusDays(1)).size
+            val day = LocalDate.now(zone).plusDays(1)
+            HouseholdBills.mineDueOn(dao.bills(hh.id), dao.events(hh.id).associateBy { it.uid }, hh.myMemberUid, day)
+                .mapTo(HashSet()) { HouseholdBills.occurrenceUid(it.uid, day) }
         }
-        work.billsDue(due, alert)
+        val reminder = HouseholdBills.reminder(due, prefs.getStringSet(REMINDED_KEY, null).orEmpty(), alert || LocalTime.now().hour >= BILL_REMINDER_HOUR)
+        prefs.edit { putStringSet(REMINDED_KEY, reminder.reminded) }
+        work.billsDue(reminder.count, reminder.post)
     }
 
     /** A household category picked before any entry or budget of mine named it; it goes out with the first that does. */
@@ -367,6 +376,7 @@ class HouseholdSync @Inject constructor(
             dao.wipeOutbox()
         }
         work.restart()
+        remindBills(alert = false)
     }
 
     /**
@@ -382,6 +392,7 @@ class HouseholdSync @Inject constructor(
             dao.clearChoices()
         }
         work.cancelAll()
+        remindBills(alert = false)
     }
 
     /**
@@ -478,6 +489,7 @@ class HouseholdSync @Inject constructor(
         }
         dao.deleteHouseholds()
         prefs.edit { remove(pauseKey(hh.id)).remove(genesisKey(hh.id)) }
+        remindBills(alert = false)
     }
 
     /** The latest of my spending that sharing [account] (null: every account) would send, as it would go out. */
@@ -948,6 +960,10 @@ class HouseholdSync @Inject constructor(
         const val EXPIRY_MARGIN_MS = 44L * 24 * 60 * 60 * 1000
         val CURRENCY = Regex("[A-Z]{3}")
         const val MAX_BILL_NAME = 80
+
+        /** As [com.pennywiseai.tracker.worker.BillReminderWorker]'s morning run: no new reminder before it. */
+        const val BILL_REMINDER_HOUR = 9
+        const val REMINDED_KEY = "bills_reminded"
     }
 }
 

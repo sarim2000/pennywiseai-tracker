@@ -19,14 +19,17 @@ object HouseholdBillNotification {
     private const val CHANNEL_ID = "household_bills"
     private const val ID = 0x4842
 
+    /** Transaction alerts use their row id as the notification id: the tag keeps this one apart. */
+    private const val TAG = "household_bill"
+
     /** Posts the reminder for [due] bills; without [alert] it only updates or removes one still showing. */
     fun show(context: Context, due: Int, alert: Boolean) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (due <= 0) {
-            manager.cancel(ID)
+            manager.cancel(TAG, ID)
             return
         }
-        if (!alert && manager.activeNotifications.none { it.id == ID }) return
+        if (!alert && manager.activeNotifications.none { it.tag == TAG && it.id == ID }) return
         val res = context.inAppLanguage()
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, res.getString(R.string.household_bill_channel), NotificationManager.IMPORTANCE_DEFAULT)
@@ -37,6 +40,7 @@ object HouseholdBillNotification {
             putExtra(MainActivity.EXTRA_OPEN_HOUSEHOLD, true)
         }
         manager.notify(
+            TAG,
             ID,
             NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)

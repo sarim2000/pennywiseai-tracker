@@ -643,7 +643,8 @@ class PennyWiseSharedFacade {
         return try {
             runBlocking {
                 graph.transactionRepository.observeTransactions().first()
-                    .filter { it.bankName == bankName && it.accountLast4 == accountLast4 }
+                    // A row added with no last four belongs to the account stored with "".
+                    .filter { it.bankName == bankName && it.accountLast4.orEmpty() == accountLast4 }
                     .map { it.toItem() }
             }
         } catch (_: Throwable) {

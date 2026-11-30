@@ -46,6 +46,7 @@ struct UpcomingBillsCard: View {
     private static let maxRows = 5
 
     let upcoming: UpcomingBills
+    @State private var showsAll = false
     @Environment(\.isAmoledActive) private var isAmoled
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -69,15 +70,18 @@ struct UpcomingBillsCard: View {
             }
 
             VStack(spacing: AppSpacing.sm) {
-                ForEach(upcoming.bills.prefix(Self.maxRows), id: \.subscriptionId) { bill in
+                ForEach(upcoming.bills.prefix(showsAll ? upcoming.bills.count : Self.maxRows), id: \.subscriptionId) { bill in
                     row(bill)
                 }
+                // Overdue rows come first, so the rest of the list opens here rather than
+                // on Subscriptions, which isn't in due order.
                 let more = upcoming.bills.count - Self.maxRows
                 if more > 0 {
-                    Text("\(more) more")
-                        .font(AppTypography.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(showsAll ? "Show less" : "Show \(more) more") {
+                        withAnimation { showsAll.toggle() }
+                    }
+                    .font(AppTypography.caption)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 // One total line per currency, never one cross-currency sum.

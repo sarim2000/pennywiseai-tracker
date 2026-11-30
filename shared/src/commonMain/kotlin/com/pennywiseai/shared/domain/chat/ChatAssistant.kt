@@ -2,6 +2,7 @@
 
 package com.pennywiseai.shared.domain.chat
 
+import com.pennywiseai.shared.data.local.dao.TransactionGoneException
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.model.SharedCategory
 import com.pennywiseai.shared.data.model.SharedTransaction
@@ -202,14 +203,19 @@ class ChatAssistant(
             } else if (action.newCategory != null && current.splits.isNotEmpty()) {
                 "It is $SPLIT_CATEGORY"
             } else {
-                transactionRepository.update(
-                    current.copy(
-                        merchantName = action.newMerchant ?: current.merchantName,
-                        category = action.newCategory ?: current.category,
-                        updatedAtEpochMillis = now()
+                try {
+                    transactionRepository.update(
+                        current.copy(
+                            merchantName = action.newMerchant ?: current.merchantName,
+                            category = action.newCategory ?: current.category,
+                            updatedAtEpochMillis = now()
+                        )
                     )
-                )
-                null
+                    null
+                } catch (_: TransactionGoneException) {
+                    // Deleted (with the rest of its transfer) since it was read.
+                    "That transaction is gone"
+                }
             }
         }
     }

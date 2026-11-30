@@ -5,6 +5,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.pennywiseai.shared.data.backup.toSnapshot
 import com.pennywiseai.shared.data.backup.toTables
 import com.pennywiseai.shared.data.local.dao.InvalidTransferException
+import com.pennywiseai.shared.data.local.dao.TransactionGoneException
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
@@ -186,6 +187,29 @@ class TransferLedgerTest {
         assertEquals("Rent pot", transactions.getById(out.id)?.merchantName)
         assertEquals("pair-1", transactions.getById(out.id)?.transferPairId)
         assertEquals(90_000L, balance(wallet))
+    }
+
+    @Test
+    fun aStaleEditCantBringBackADeletedLeg() = runTest {
+        openAccount(wallet, 100_000)
+        openAccount(savings, 0)
+        transfers.add("pair-1", move(10_000))
+        val stale = live().single { it.isTransferIn }
+        transactions.softDelete(stale.id, 2_000L)
+
+        // Read before the delete, written after it (a Chat rename racing the delete).
+        assertFailsWith<TransactionGoneException> { transactions.update(stale.copy(merchantName = "Rent pot")) }
+        val update = UpdateManualTransactionUseCase(transactions)
+        val rename = ManualTransactionInput(
+            amountMinor = stale.amountMinor, merchantName = "Rent pot", category = stale.category, currency = "JOD",
+            transactionType = SharedTransactionType.TRANSFER, occurredAtEpochMillis = stale.occurredAtEpochMillis,
+            bankName = stale.bankName, accountLast4 = stale.accountLast4
+        )
+        assertIs<TransactionMutationResult.NotFound>(update.execute(stale.id, rename))
+
+        assertTrue(live().isEmpty())
+        assertEquals(100_000L, balance(wallet))
+        assertEquals(0L, balance(savings))
     }
 
     @Test

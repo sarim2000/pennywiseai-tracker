@@ -72,7 +72,11 @@ abstract class SharedLedgerDao {
         if (old?.isDeleted == true) throw TransactionGoneException()
         // Pair fields are only ever written by the transfer writes.
         val row = edited.copy(transferPairId = old?.transferPairId, isTransferIn = old?.isTransferIn ?: false)
-        if (old?.transferPairId != null && !old.isDeleted && !keepsLeg(old, row)) throw TransferPairChangeException()
+        if (old?.transferPairId != null) {
+            // A stale copy of a deleted side would bring back half a transfer.
+            if (old.isDeleted) throw TransactionGoneException()
+            if (!keepsLeg(old, row)) throw TransferPairChangeException()
+        }
         // Only a move opens an account: editing an SMS row in place must not add a zero one beside it.
         val moved = old == null || old.bankName != row.bankName || old.accountLast4.orEmpty() != row.accountLast4.orEmpty()
         // An unrelated edit keeps what it had: an SMS row in a foreign currency stays on its card.

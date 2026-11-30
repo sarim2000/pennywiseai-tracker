@@ -1,4 +1,4 @@
-Your bank already texts you every transaction. PennyWise reads those SMS on your phone and turns them into an automatic expense tracker — no manual entry, no sign-up, nothing uploaded.
+Your bank already texts you every transaction. PennyWise reads those SMS on your phone and turns them into an automatic expense tracker — no manual entry, no sign-up, nothing uploaded unless you choose to share it.
 
 ★ Why PennyWise asks for SMS permission
 Reading bank SMS is how the app works — it is the entire product. Everything happens on your device: no server ever receives a message, there is no account to create, and the complete source code is public (AGPL-3.0) so anyone can verify exactly what it does. Would rather not grant it? You can still add transactions by hand or import a PDF statement.
@@ -15,13 +15,16 @@ Reading bank SMS is how the app works — it is the entire product. Everything h
 • Automatic subscription detection — finds the recurring payments you forgot about
 • Smart rules to auto-categorize transactions your way
 
+★ Household (optional)
+Pair with your partner in person and see what's left of your shared budgets this month, per currency. Each of you picks, account by account, what's shared; everything else stays private. Shared expenses are end-to-end encrypted.
+
 ★ On-device AI assistant
 Ask "what did I spend on food last month?" and get a real answer. The AI model (Qwen 2.5) runs locally on your phone — no API calls, no cloud, works offline.
 
 ★ Private by design
 • No account, no login, no email required
 • No ads, no trackers, no analytics on your financial data
-• Nothing leaves your device
+• Nothing leaves your device unless you share it with your household, end-to-end encrypted
 • Open source (AGPL-3.0) — read the code yourself
 
 ★ Free, with an optional Pro upgrade

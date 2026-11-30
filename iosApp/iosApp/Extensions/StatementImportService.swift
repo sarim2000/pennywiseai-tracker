@@ -54,7 +54,7 @@ enum StatementImportService {
     /// - `10.0051,000.000` → `10.005` / `1,000.000`
     static func separatingGluedAmounts(_ text: String) -> String {
         splittingGluedNumberRuns(
-            text.replacingOccurrences(of: #"((?:₹|Rs\.?\s?)[\d,]*\d\.\d{2})(?=\d)"#, with: "$1\n", options: .regularExpression)
+            text.replacingOccurrences(of: #"((?:₹|Rs\.?\s*)[\d,]*\d\.\d{2})(?=\d)"#, with: "$1\n", options: .regularExpression)
         )
         // A run with one decimal point and a glued tail, like a date:
         // `395.0001/01/2026` → `395.00` / `01/01/2026`.
@@ -64,7 +64,7 @@ enum StatementImportService {
 
     private static let numberRun = try! NSRegularExpression(pattern: #"\d[\d,.]*\d"#)
     private static let amountPiece = [2, 3].map { decimals in
-        try! NSRegularExpression(pattern: #"(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)\.\d{\#(decimals)}"#)
+        try! NSRegularExpression(pattern: #"(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{2,3})*,\d{3})\.\d{\#(decimals)}"#)
     }
 
     /// Splits a run of digits holding two or more decimal points into whole

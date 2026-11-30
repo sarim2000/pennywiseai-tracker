@@ -29,6 +29,7 @@ final class StatementTextCleanupTests: XCTestCase {
         XCTAssertEqual(clean("10.0051,000.000"), "10.005\n1,000.000")
         XCTAssertEqual(clean("1.0002,000.0003.500"), "1.000\n2,000.000\n3.500")
         XCTAssertEqual(clean("1.0001.000"), "1.000\n1.000")
+        XCTAssertEqual(clean("10.0051,00,000.000"), "10.005\n1,00,000.000")
     }
 
     func testTwoDecimalColumnsWinWhenBothReadingsCouldWork() {
@@ -46,6 +47,7 @@ final class StatementTextCleanupTests: XCTestCase {
         XCTAssertEqual(clean("₹10.125"), "₹10.12\n5")
         XCTAssertEqual(clean("₹0.125 Jan 2026"), "₹0.12\n5 Jan 2026")
         XCTAssertEqual(clean("Rs. 1,250.501 Jan"), "Rs. 1,250.50\n1 Jan")
+        XCTAssertEqual(clean("Rs.  0.125"), "Rs.  0.12\n5")
         XCTAssertEqual(clean("-₹500.00₹9,501.23"), "-₹500.00\n₹9,501.23")
     }
 

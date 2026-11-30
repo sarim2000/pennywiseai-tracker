@@ -226,6 +226,12 @@ fun PennyWiseNavHost(
                         )
                     }
 
+                    entry<Household> { key ->
+                        com.pennywiseai.tracker.presentation.household.HouseholdScreen(
+                            onNavigateBack = { backStack.pop(key) }
+                        )
+                    }
+
                     entry<Webhooks> { key ->
                         com.pennywiseai.tracker.presentation.settings.webhooks.WebhooksScreen(
                             onNavigateBack = { backStack.pop(key) }

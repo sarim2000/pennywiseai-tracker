@@ -239,6 +239,8 @@ class SettingsSearchTest {
             // language, developer mode, a missing notification permission.
             "settings_main_account_title", "settings_budgets_title", "subscriptions_title", "conscience_title",
             "mascot_playground_title", "settings_notifications_permission_title",
+            // Shown only where a household mailbox is set (debug builds until one is deployed).
+            "household_title",
             // On the hub itself, above the search results' starting point; differs by flavor.
             "support_title",
             // Help links leave the app.

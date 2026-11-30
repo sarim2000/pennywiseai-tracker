@@ -95,7 +95,8 @@ abstract class SharedLedgerDao {
 
     /**
      * A second delete of the same row finds it already gone and changes nothing. The row stays (as
-     * a marker), so the split table's ON DELETE CASCADE never runs: its parts are removed here.
+     * a marker), so the ON DELETE CASCADE of splits and tags never runs: its parts and tag links
+     * are removed here, and a tag nothing else carries goes with them.
      * Deleting either leg of a transfer deletes both, so no account is left with half of it.
      */
     @Transaction
@@ -105,7 +106,9 @@ abstract class SharedLedgerDao {
         rows.forEach {
             markDeleted(it.id, now)
             deleteSplits(it.id)
+            deleteTagLinks(it.id)
         }
+        deleteUnusedTags()
         rows.forEach { rederive(it.bankName, it.accountLast4, now, userWrite = true) }
     }
 
@@ -317,6 +320,12 @@ abstract class SharedLedgerDao {
 
     @Insert
     protected abstract suspend fun insertSplits(rows: List<SharedTransactionSplitEntity>)
+
+    @Query("DELETE FROM shared_transaction_tags WHERE transaction_id = :id")
+    protected abstract suspend fun deleteTagLinks(id: Long)
+
+    @Query("DELETE FROM shared_tags WHERE id NOT IN (SELECT tag_id FROM shared_transaction_tags)")
+    protected abstract suspend fun deleteUnusedTags()
 
     @Query("SELECT COUNT(*) FROM shared_transaction_splits WHERE transaction_id = :id")
     protected abstract suspend fun splitCount(id: Long): Int

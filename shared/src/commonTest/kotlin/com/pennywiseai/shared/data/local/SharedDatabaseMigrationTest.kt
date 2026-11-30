@@ -223,6 +223,34 @@ class SharedDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun tagTablesArriveEmptyAndLeaveTheLedgerAlone() = runTest {
+        // shared_transactions as v8 left it.
+        connection.execSQL(V2_TABLES.single { it.startsWith("CREATE TABLE IF NOT EXISTS `shared_transactions`") })
+        SharedDatabase.MIGRATION_4_5.migrate(connection)
+        SharedDatabase.MIGRATION_5_6.migrate(connection)
+        connection.execSQL(
+            "INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type, " +
+                "occurred_at_epoch_millis, currency, created_at_epoch_millis, updated_at_epoch_millis) VALUES " +
+                "(1, 10005, 'Test Cafe', 'Food', 'EXPENSE', 0, 'JOD', 0, 0)"
+        )
+
+        SharedDatabase.MIGRATION_8_9.migrate(connection)
+
+        assertEquals(listOf(10005L), column("shared_transactions", "amount_minor"))
+        assertEquals(emptyList(), column("shared_tags", "id"))
+        connection.execSQL("PRAGMA foreign_keys = ON")
+        connection.execSQL("INSERT INTO shared_tags (id, name, name_key, created_at_epoch_millis) VALUES (1, 'Work', 'work', 0)")
+        connection.execSQL("INSERT INTO shared_transaction_tags (transaction_id, tag_id) VALUES (1, 1)")
+        assertEquals(listOf(1L), column("shared_tags", "id"))
+        // One tag per name, one link per pair, and a link needs its transaction.
+        assertFails {
+            connection.execSQL("INSERT INTO shared_tags (name, name_key, created_at_epoch_millis) VALUES ('WORK', 'work', 0)")
+        }
+        assertFails { connection.execSQL("INSERT INTO shared_transaction_tags (transaction_id, tag_id) VALUES (1, 1)") }
+        assertFails { connection.execSQL("INSERT INTO shared_transaction_tags (transaction_id, tag_id) VALUES (99, 1)") }
+    }
+
     private fun column(table: String, column: String): List<Long?> {
         val statement = connection.prepare("SELECT $column FROM $table ORDER BY id")
         try {

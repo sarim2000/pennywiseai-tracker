@@ -21,6 +21,7 @@ import com.pennywiseai.shared.data.local.dao.SharedMerchantMappingDao
 import com.pennywiseai.shared.data.local.dao.SharedRuleApplicationDao
 import com.pennywiseai.shared.data.local.dao.SharedRuleDao
 import com.pennywiseai.shared.data.local.dao.SharedSubscriptionDao
+import com.pennywiseai.shared.data.local.dao.SharedTagDao
 import com.pennywiseai.shared.data.local.dao.SharedTransactionDao
 import com.pennywiseai.shared.data.local.dao.SharedTransactionSplitDao
 import com.pennywiseai.shared.data.local.dao.SharedUnrecognizedSmsDao
@@ -39,8 +40,10 @@ import com.pennywiseai.shared.data.local.entity.SharedMerchantMappingEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleApplicationEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
+import com.pennywiseai.shared.data.local.entity.SharedTagEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
+import com.pennywiseai.shared.data.local.entity.SharedTransactionTagEntity
 import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
 
 @Database(
@@ -62,9 +65,11 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
         SharedGoalEntity::class,
         SharedGoalContributionEntity::class,
         SharedLoanEntity::class,
-        SharedLoanPaymentEntity::class
+        SharedLoanPaymentEntity::class,
+        SharedTagEntity::class,
+        SharedTransactionTagEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 @ConstructedBy(SharedDatabaseConstructor::class)
@@ -86,6 +91,7 @@ abstract class SharedDatabase : RoomDatabase() {
     abstract fun ledgerDao(): SharedLedgerDao
     abstract fun goalDao(): SharedGoalDao
     abstract fun loanDao(): SharedLoanDao
+    abstract fun tagDao(): SharedTagDao
 
     companion object {
         const val DATABASE_NAME: String = "pennywise_shared.db"
@@ -174,6 +180,28 @@ abstract class SharedDatabase : RoomDatabase() {
                 LOAN_TABLES.forEach { connection.execSQL(it) }
             }
         }
+
+        /**
+         * Tags and the transactions that carry them: two new tables, nothing else changes. The DDL
+         * is Room's own for [SharedTagEntity] and [SharedTransactionTagEntity], so the opened
+         * schema matches what Room expects.
+         */
+        val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                TAG_TABLES.forEach { connection.execSQL(it) }
+            }
+        }
+
+        internal val TAG_TABLES = listOf(
+            "CREATE TABLE IF NOT EXISTS `shared_tags` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                "`name_key` TEXT NOT NULL, `created_at_epoch_millis` INTEGER NOT NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_shared_tags_name_key` ON `shared_tags` (`name_key`)",
+            "CREATE TABLE IF NOT EXISTS `shared_transaction_tags` (`transaction_id` INTEGER NOT NULL, `tag_id` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`transaction_id`, `tag_id`), " +
+                "FOREIGN KEY(`transaction_id`) REFERENCES `shared_transactions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                "FOREIGN KEY(`tag_id`) REFERENCES `shared_tags`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            "CREATE INDEX IF NOT EXISTS `index_shared_transaction_tags_tag_id` ON `shared_transaction_tags` (`tag_id`)"
+        )
 
         internal val LOAN_TABLES = listOf(
             "CREATE TABLE IF NOT EXISTS `shared_loans` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uid` TEXT NOT NULL, " +

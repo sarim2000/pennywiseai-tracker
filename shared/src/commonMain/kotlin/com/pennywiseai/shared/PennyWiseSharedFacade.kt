@@ -164,6 +164,13 @@ data class SharedRecentTransactionItem(
     val isTransferIn: Boolean = false
 )
 
+/** A tag and how many live transactions carry it. */
+data class SharedTagItem(
+    val id: Long,
+    val name: String,
+    val transactionCount: Int
+)
+
 /** A transfer between the user's own accounts, as its two legs record it. */
 data class SharedTransferItem(
     val amountMinor: Long,
@@ -611,6 +618,46 @@ class PennyWiseSharedFacade {
             e.message
         } catch (t: Throwable) {
             "Couldn't save the split: ${t.message ?: "Unknown error"}"
+        }
+    }
+
+    // ── Tags ─────────────────────────────────────────────────
+    // Labels across categories. They don't change how a row counts or any balance.
+
+    /** Every tag a live transaction carries, by name. A tag nothing carries any more is gone. */
+    fun getTags(): List<SharedTagItem> = try {
+        runBlocking { graph.database.tagDao().tagsInUse().map { SharedTagItem(it.id, it.name, it.transactionCount) } }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    /** The names of the tags the row carries, by name. */
+    fun getTransactionTags(transactionId: Long): List<String> = try {
+        runBlocking { graph.database.tagDao().tagsOf(transactionId).map { it.name } }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    /** The live rows carrying the tag [tagId]. */
+    fun getTransactionIdsWithTag(tagId: Long): List<Long> = try {
+        runBlocking { graph.database.tagDao().transactionIdsWith(tagId) }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    /**
+     * Makes [names] the row's tags, in one write: a new name makes a tag, one differing only in
+     * case or spacing reuses it, and a tag left out is removed from the row. Saving the same set
+     * again changes nothing. Null when saved, else why nothing was saved.
+     */
+    fun setTransactionTags(transactionId: Long, names: List<String>): String? {
+        return try {
+            runBlocking { graph.database.tagDao().setTags(transactionId, names, currentTimeMillis()) }
+            null
+        } catch (e: TransactionGoneException) {
+            e.message
+        } catch (t: Throwable) {
+            "Couldn't save the tags: ${t.message ?: "Unknown error"}"
         }
     }
 

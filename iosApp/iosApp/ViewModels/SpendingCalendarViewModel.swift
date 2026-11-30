@@ -72,6 +72,8 @@ final class SpendingCalendarViewModel: ObservableObject {
     private let facade = PennyWiseSharedFacade.companion.shared
     private let calendar: Calendar
 
+    /// Every row, read once per visit: paging months filters these instead of reading again.
+    private var rows: [SharedRecentTransactionItem] = []
     @Published private(set) var month: SpendingCalendarMonth
     /// The selected day's start; nil until one is picked in a month other than this one.
     @Published var selectedDayStart: Int64?
@@ -96,8 +98,10 @@ final class SpendingCalendarViewModel: ObservableObject {
         month.period == SpendingPeriod.month(containing: Date(), calendar: calendar)
     }
 
+    /// Reads the rows again (on appear, and on the way back from a day's transactions).
     func load() {
-        month = SpendingCalendarMonth(period: month.period, rows: facade.getAllTransactions(), calendar: calendar)
+        rows = facade.getAllTransactions()
+        month = SpendingCalendarMonth(period: month.period, rows: rows, calendar: calendar)
     }
 
     /// Moves a month back ([offset] -1) or forward (+1). Today is picked again in this month.
@@ -107,7 +111,7 @@ final class SpendingCalendarViewModel: ObservableObject {
             : month.period.end
         month = SpendingCalendarMonth(
             period: .month(containing: target, calendar: calendar),
-            rows: facade.getAllTransactions(),
+            rows: rows,
             calendar: calendar
         )
         selectedDayStart = isShowingThisMonth

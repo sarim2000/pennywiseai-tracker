@@ -309,7 +309,10 @@ private fun splitLabel(entry: HouseholdEntryEntity, me: String): String? {
 private fun SplitPicker(entry: HouseholdEntryEntity, myShare: Int, onSplit: (String, String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     // The payer is me, so a rule is my share.
+    val current = HouseholdSettle.payerShare(entry.splitRule)
     val options = listOfNotNull(
+        // An earlier default it still carries, so it shows checked rather than repriced by a tap.
+        (entry.splitRule to stringResource(R.string.household_split_share, current ?: 0)).takeIf { current != null && current != myShare && current != HouseholdSettle.HALF },
         (myShare.toString() to stringResource(R.string.household_split_default, myShare)).takeIf { myShare != HouseholdSettle.HALF },
         null as String? to stringResource(R.string.household_split_half),
         HouseholdSettle.JOINT to stringResource(R.string.household_split_joint)

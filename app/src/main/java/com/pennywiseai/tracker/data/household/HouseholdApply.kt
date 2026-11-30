@@ -91,8 +91,8 @@ object HouseholdApply {
      * Append-only event keyed by its occurrence: of two for one occurrence a payment beats a skip, then the
      * earliest `at` wins (then the lower author uid), whatever the arrival order. Unknown kinds, keys that don't
      * fit the kind, malformed amounts, and an `at` before [MIN_AT] (a clock that never set, which would
-     * otherwise win forever) are ignored. A settlement moves a positive amount, whole in its currency's minor unit, between two different members;
-     * a reversal carries no amount.
+     * otherwise win forever) are ignored. A settlement moves a positive amount, whole in its currency's minor unit, between two different members,
+     * and never changes once stored; a reversal carries no amount.
      */
     fun event(existing: HouseholdEventEntity?, r: EventRecord, householdId: String): HouseholdEventEntity? {
         val kind = HouseholdEventKind.entries.find { it.name == r.kind } ?: return null
@@ -106,6 +106,8 @@ object HouseholdApply {
             HouseholdEventKind.REVERSAL -> HouseholdSettle.reversed(r.uid) != null && amount == null && !r.skipped
         }
         if (!fits) return null
+        // Only its author's phone mints a settlement's random uid, so a second record for one is a rewrite: the first stands.
+        if (existing != null && kind == HouseholdEventKind.SETTLEMENT) return null
         if (existing != null && !settles(r.skipped, r.at, r.author, r.sig, existing.skipped, existing.at, existing.authorMemberUid, existing.signature)) return null
         return HouseholdEventEntity(r.uid, householdId, kind, r.author, r.skipped, amount, r.currency.ifEmpty { null }, r.at, unb64(r.sig))
     }

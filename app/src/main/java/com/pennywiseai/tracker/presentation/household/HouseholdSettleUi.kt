@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.presentation.household
 
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -8,6 +9,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +30,7 @@ import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
+import com.pennywiseai.tracker.ui.theme.PennyWiseText
 import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
@@ -80,7 +83,7 @@ internal fun HouseholdSettleSection(state: HouseholdSettleState, paused: Boolean
                     title = stringResource(if (balance.amount.signum() > 0) R.string.household_settle_they_owe else R.string.household_settle_you_owe, partner),
                     subtitle = if (paused) null else stringResource(R.string.household_settle_tap)
                 )
-                Text(CurrencyFormatter.formatCurrency(balance.amount.abs(), balance.currency), style = MaterialTheme.typography.titleMedium)
+                Text(CurrencyFormatter.formatCurrency(balance.amount.abs(), balance.currency), style = PennyWiseText.amountRow)
             }
         }
     }
@@ -115,8 +118,9 @@ internal fun HouseholdSettleSection(state: HouseholdSettleState, paused: Boolean
     when (val open = sheet) {
         null -> Unit
         // Settled or turned the other way meanwhile (a partner's record arrived): the sheet goes.
-        is SettleSheet.Settle -> settle.balances[open.currency]?.takeIf { (it.amount.signum() > 0) == open.owedToMe }?.let { balance ->
-            SettleAmountSheet(balance, partner, viewModel, onDismiss = { sheet = null })
+        is SettleSheet.Settle -> when (val balance = settle.balances[open.currency]?.takeIf { (it.amount.signum() > 0) == open.owedToMe }) {
+            null -> LaunchedEffect(open) { sheet = null }
+            else -> SettleAmountSheet(balance, partner, viewModel, onDismiss = { sheet = null })
         }
         SettleSheet.Split -> SplitSheet(state, partner, viewModel, onDismiss = { sheet = null })
         SettleSheet.History -> HistorySheet(settle.settlements, state, paused, viewModel, onDismiss = { sheet = null })
@@ -131,18 +135,33 @@ private fun HouseholdSettleState.partnerLabel() = partnerName.ifBlank { stringRe
 private fun SettleAmountSheet(balance: Money, partner: String, viewModel: HouseholdViewModel, onDismiss: () -> Unit) {
     val amount = rememberTextFieldState(if (AmountPrivacy.hidden) "" else balance.amount.abs().toPlainString())
     var invalid by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    // Hidden while open (a shake): the figure goes with the rest.
+    LaunchedEffect(AmountPrivacy.hidden) { if (AmountPrivacy.hidden) amount.clearText() }
     Sheet(onDismiss) {
         Text(stringResource(R.string.household_settle_title), style = MaterialTheme.typography.headlineSmall)
         Text(
             stringResource(if (balance.amount.signum() > 0) R.string.household_settle_they_owe else R.string.household_settle_you_owe, partner),
             style = MaterialTheme.typography.titleMedium
         )
-        Text(CurrencyFormatter.formatCurrency(balance.amount.abs(), balance.currency), style = MaterialTheme.typography.headlineMedium)
+        Text(CurrencyFormatter.formatCurrency(balance.amount.abs(), balance.currency), style = PennyWiseText.amountLarge)
         Text(stringResource(R.string.household_settle_sheet_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         AmountField(amount, R.string.household_settle_amount, invalid)
+        if (failed) Text(stringResource(R.string.household_settle_failed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         Button(
-            onClick = { if (viewModel.settle(balance, amount.text.toString())) onDismiss() else invalid = true },
-            enabled = amount.text.isNotBlank(),
+            onClick = {
+                // One tap, one settlement: each records a new one.
+                busy = true
+                invalid = !viewModel.settle(balance, amount.text.toString()) { stored ->
+                    if (stored) onDismiss() else {
+                        busy = false
+                        failed = true
+                    }
+                }
+                if (invalid) busy = false
+            },
+            enabled = !busy && amount.text.isNotBlank(),
             modifier = Modifier.align(Alignment.End),
             shapes = ButtonDefaults.shapes()
         ) { Text(stringResource(R.string.household_settle_title)) }

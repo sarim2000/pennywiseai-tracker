@@ -93,6 +93,9 @@ class HouseholdSettleTest {
         val settlement = HouseholdSettle.settlementUid(b, a)
         phone.receive(rent, coffee, event(settlement, "SETTLEMENT", b, keysB, "15", "AED", t0))
         assertTrue(phone.settleUp(b).balances.isEmpty())
+        // A settlement never changes once stored: a record for its uid with an earlier time and another amount is ignored.
+        phone.receive(event(settlement, "SETTLEMENT", a, keysA, "1500", "AED", t0 - 1_000))
+        assertTrue(phone.settleUp(b).balances.isEmpty())
 
         val undoA = event(HouseholdSettle.reversalUid(settlement), "REVERSAL", a, keysA, at = t0 + 2_000)
         val undoB = event(HouseholdSettle.reversalUid(settlement), "REVERSAL", b, keysB, at = t0 + 1_000)
@@ -123,6 +126,9 @@ class HouseholdSettleTest {
         val applied = HouseholdApply.household(stored, record)!!
         assertEquals(40, HouseholdSettle.shareOf(applied.defaultSplit, b))
         assertEquals(listOf(record), RecordsJson.decode(RecordsJson.encode(listOf(record))))
+        // Under a type builds from before the split skip, so its signature can't sink the rest of their batch.
+        assertTrue(String(RecordsJson.encode(listOf(record))).contains("\"type\":\"household_split\""))
+        assertTrue(String(RecordsJson.encode(listOf(record.copy(split = "")))).contains("\"type\":\"household\""))
         assertNull(HouseholdApply.household(stored, record.copy(split = "$a:160").signed(hh, keysB)))
 
         // A name signed before the split existed still verifies, so catch-up can carry it.

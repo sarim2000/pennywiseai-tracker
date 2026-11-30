@@ -226,7 +226,8 @@ internal object RecordsJson {
             is BudgetRecord -> "budget" to json.encodeToJsonElement(r)
             is BillRecord -> "bill" to json.encodeToJsonElement(r)
             is EventRecord -> "event" to json.encodeToJsonElement(r)
-            is HouseholdNameRecord -> "household" to json.encodeToJsonElement(r)
+            // With a split it signs bytes older builds can't check: a type they skip, so it can't sink the rest of a batch.
+            is HouseholdNameRecord -> (if (r.split.isEmpty()) "household" else "household_split") to json.encodeToJsonElement(r)
             is ProfileRecord -> "member_profile" to json.encodeToJsonElement(r)
             is CatchupRequest -> "catchup_request" to json.encodeToJsonElement(r)
             is SnapshotPart -> "snapshot_part" to JsonObject(
@@ -258,7 +259,7 @@ internal object RecordsJson {
         "budget" -> json.decodeFromJsonElement<BudgetRecord>(obj)
         "bill" -> json.decodeFromJsonElement<BillRecord>(obj)
         "event" -> json.decodeFromJsonElement<EventRecord>(obj)
-        "household" -> json.decodeFromJsonElement<HouseholdNameRecord>(obj)
+        "household", "household_split" -> json.decodeFromJsonElement<HouseholdNameRecord>(obj)
         "member_profile" -> json.decodeFromJsonElement<ProfileRecord>(obj)
         // Only signed records may sit inside a snapshot.
         "catchup_request" -> if (nested) null else json.decodeFromJsonElement<CatchupRequest>(obj)

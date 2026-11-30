@@ -264,7 +264,7 @@ absent optional field is `""`.
 |---|---|
 | `entry` | `uid, author, revision, tombstone, amount, currency, merchant, category, occurred_at, paid_by, split_rule, fingerprint, sig` |
 | `category` | `uid, name, lamport, edited_by, tombstone, sig` |
-| `household` | `name, time_zone, lamport, edited_by, split, sig` (household-owned) |
+| `household` | `name, time_zone, lamport, edited_by, split, sig` (household-owned); typed `household_split` when `split` isn't `""` |
 | `member_profile` | `member_uid, display_name, revision, sig` |
 | `budget` | `uid, category, currency, amount, lamport, edited_by, tombstone, sig` (household-owned) |
 | `bill` | `uid, name, amount, currency, first_due, every_months, assignee, lamport, edited_by, tombstone, sig` (household-owned) |
@@ -286,7 +286,8 @@ vouching for it:
 - `household`: `tag(household) || str(household_id) || str(name) || str(time_zone) || u64(lamport) ||
   str(edited_by) [|| str(split)]`. `split` is the household's default split, `{member uid}:{percent}` that member
   bears (`0`–`100`, no leading zeros), or `""` for half each; `""` is left out of the signed bytes, so a name
-  signed before the split existed still verifies.
+  signed before the split existed still verifies. A record with a split goes as type `household_split`, which
+  builds from before the split skip as unknown instead of failing its signature and dropping the whole batch.
 - `member_profile`: `tag(profile) || str(household_id) || str(member_uid) || str(display_name) || u64(revision)`.
 - `budget`: `tag(budget) || str(household_id) || str(uid) || str(category) || str(currency) || str(amount) ||
   u64(lamport) || str(edited_by) || u8(tombstone)`. `category` is the `household_category` uid; `amount` is the
@@ -353,7 +354,8 @@ Unknown record types and fields are ignored, so later layers can add their own.
   bill is a tombstone; its events stay.
 - `event`: append-only. Of two records for one occurrence (both phones marked it offline) a payment beats a skip,
   then the earliest `at` wins, then the lower author uid, then the higher signature, so every phone keeps the same
-  one. Ignored when `kind` is unknown, `uid` doesn't fit the kind (above; a settlement naming one member twice
+  one. A `SETTLEMENT` is the exception: only its author mints its random uid, so the first one stored stands and
+  any later record for that uid is ignored (undoing it is a `REVERSAL`). Ignored when `kind` is unknown, `uid` doesn't fit the kind (above; a settlement naming one member twice
   doesn't), the amount and currency don't come together (none for a skip or a reversal; a positive one, whole in
   its currency's minor unit, for a settlement), or `at` is before 2026-01-01T00:00Z (a clock that never set would
   win forever).

@@ -317,9 +317,9 @@ class HouseholdSync @Inject constructor(
     }
 
     /** "Mark as settled": [from] paid [to] [amount] in the bank or as cash. Only recorded, never moved. */
-    suspend fun settle(from: String, to: String, amount: BigDecimal, currency: String) {
-        if (!CURRENCY.matches(currency) || !HouseholdSettle.payable(amount, currency)) return
-        addEvent { hh, now ->
+    suspend fun settle(from: String, to: String, amount: BigDecimal, currency: String): Boolean {
+        if (!CURRENCY.matches(currency) || !HouseholdSettle.payable(amount, currency)) return false
+        return addEvent { hh, now ->
             HouseholdEventEntity(HouseholdSettle.settlementUid(from, to), hh.id, HouseholdEventKind.SETTLEMENT, hh.myMemberUid, amount = BigDecimal(HouseholdPublisher.wireAmount(amount)), currency = currency, at = now)
         }
     }
@@ -354,7 +354,7 @@ class HouseholdSync @Inject constructor(
 
     /**
      * The split of one of my entries: [rule] is the payer's share in percent, [HouseholdSettle.JOINT], or null
-     * for half each. Owner-only like the rest of the entry; one that already left goes again now.
+     * for half each. Owner-only like the rest of the entry; one that already left goes again now, as it went.
      */
     suspend fun setSplit(entryUid: String, rule: String?) {
         val hh = dao.household() ?: return
@@ -362,11 +362,12 @@ class HouseholdSync @Inject constructor(
             db.withTransaction {
                 val old = dao.entry(entryUid)?.takeIf { it.authorMemberUid == hh.myMemberUid && !it.tombstone } ?: return@withTransaction
                 if (old.splitRule == rule) return@withTransaction
-                dao.upsertEntry(HouseholdSettle.edited(old, old.copy(splitRule = rule, signature = null), System.currentTimeMillis()))
                 // Still waiting (a delay, an "ask me" tap or an edit): it goes with that row.
-                if (old.revision > 0 && dao.outbox(hh.id).none { it.kind == HouseholdOutboxKind.ENTRY && it.recordUid == entryUid }) {
-                    queue(hh.id, HouseholdOutboxKind.ENTRY, entryUid, System.currentTimeMillis())
-                }
+                val queued = dao.outbox(hh.id).any { it.kind == HouseholdOutboxKind.ENTRY && it.recordUid == entryUid }
+                // Signed only as the mailbox took it. Otherwise its account was turned off with an edit unsent: resending would share it.
+                if (!queued && old.signature == null) return@withTransaction
+                dao.upsertEntry(HouseholdSettle.edited(old, old.copy(splitRule = rule, signature = null), System.currentTimeMillis()))
+                if (!queued) queue(hh.id, HouseholdOutboxKind.ENTRY, entryUid, System.currentTimeMillis())
             }
         }
         work.syncNow()

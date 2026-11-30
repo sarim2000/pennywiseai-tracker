@@ -224,6 +224,7 @@
     <string name="household_settle_title">Mark as settled</string>
     <string name="household_settle_sheet_body">Record money that already moved in the bank or as cash. Change the amount for part of it.</string>
     <string name="household_settle_amount">Amount</string>
+    <string name="household_settle_failed">Couldn\'t record it. Nothing changed.</string>
     <string name="household_settle_they_paid">%1$s paid you %2$s</string>
     <string name="household_settle_you_paid">You paid %1$s %2$s</string>
     <string name="household_settle_undo">Undo</string>

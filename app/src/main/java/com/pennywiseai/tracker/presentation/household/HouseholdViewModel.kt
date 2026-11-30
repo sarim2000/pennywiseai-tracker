@@ -550,13 +550,22 @@ class HouseholdViewModel @Inject constructor(
     /** The split of one of my entries: the payer's share in percent, [HouseholdSettle.JOINT], or null for half each. */
     fun setSplit(entryUid: String, rule: String?) = viewModelScope.launch(Dispatchers.IO) { sync.setSplit(entryUid, rule) }
 
-    /** Records [amount] of [balance] as paid, from whoever owes it. Returns false when [amount] can't be paid in its currency. */
-    fun settle(balance: Money, amount: String): Boolean {
-        val value = typedAmount(amount)?.takeIf { HouseholdSettle.payable(it, balance.currency) } ?: return false
+    /**
+     * Records [amount] of [balance] as paid, from whoever owes it, then tells [done] whether it was stored.
+     * Returns false when [amount] can't be paid in its currency or is more than is owed.
+     */
+    fun settle(balance: Money, amount: String, done: (Boolean) -> Unit): Boolean {
+        val value = typedAmount(amount)?.takeIf { HouseholdSettle.payable(it, balance.currency) && it <= balance.amount.abs() } ?: return false
         val s = settle.value
-        val partner = s.partnerUid ?: return true
-        val (from, to) = if (balance.amount.signum() > 0) partner to s.myUid else s.myUid to partner
-        viewModelScope.launch(Dispatchers.IO) { sync.settle(from, to, value, balance.currency) }
+        val partner = s.partnerUid
+        viewModelScope.launch {
+            done(
+                partner != null && withContext(Dispatchers.IO) {
+                    val (from, to) = if (balance.amount.signum() > 0) partner to s.myUid else s.myUid to partner
+                    sync.settle(from, to, value, balance.currency)
+                }
+            )
+        }
         return true
     }
 

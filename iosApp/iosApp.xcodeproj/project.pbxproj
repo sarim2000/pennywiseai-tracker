@@ -103,6 +103,13 @@
 		5E5B00CA2E9A0001007A8A11 /* GoalsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00CB2E9A0001007A8A11 /* GoalsViewModel.swift */; };
 		5E5B00CC2E9A0001007A8A11 /* GoalsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00CD2E9A0001007A8A11 /* GoalsCard.swift */; };
 		5E5B00CE2E9A0001007A8A11 /* GoalDraftTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00CF2E9A0001007A8A11 /* GoalDraftTests.swift */; };
+		5E5B00D22E9A0001007A8A11 /* LoanDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00D32E9A0001007A8A11 /* LoanDraft.swift */; };
+		5E5B00D42E9A0001007A8A11 /* LoansScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00D52E9A0001007A8A11 /* LoansScreen.swift */; };
+		5E5B00D62E9A0001007A8A11 /* AddEditLoanScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00D72E9A0001007A8A11 /* AddEditLoanScreen.swift */; };
+		5E5B00D82E9A0001007A8A11 /* RecordLoanPaymentSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00D92E9A0001007A8A11 /* RecordLoanPaymentSheet.swift */; };
+		5E5B00DA2E9A0001007A8A11 /* LoanDetailScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00DB2E9A0001007A8A11 /* LoanDetailScreen.swift */; };
+		5E5B00DC2E9A0001007A8A11 /* LoansViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00DD2E9A0001007A8A11 /* LoansViewModel.swift */; };
+		5E5B00DE2E9A0001007A8A11 /* LoanDraftTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00DF2E9A0001007A8A11 /* LoanDraftTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -205,6 +212,13 @@
 		5E5B00CB2E9A0001007A8A11 /* GoalsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalsViewModel.swift; sourceTree = "<group>"; };
 		5E5B00CD2E9A0001007A8A11 /* GoalsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalsCard.swift; sourceTree = "<group>"; };
 		5E5B00CF2E9A0001007A8A11 /* GoalDraftTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalDraftTests.swift; sourceTree = "<group>"; };
+		5E5B00D32E9A0001007A8A11 /* LoanDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoanDraft.swift; sourceTree = "<group>"; };
+		5E5B00D52E9A0001007A8A11 /* LoansScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoansScreen.swift; sourceTree = "<group>"; };
+		5E5B00D72E9A0001007A8A11 /* AddEditLoanScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddEditLoanScreen.swift; sourceTree = "<group>"; };
+		5E5B00D92E9A0001007A8A11 /* RecordLoanPaymentSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordLoanPaymentSheet.swift; sourceTree = "<group>"; };
+		5E5B00DB2E9A0001007A8A11 /* LoanDetailScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoanDetailScreen.swift; sourceTree = "<group>"; };
+		5E5B00DD2E9A0001007A8A11 /* LoansViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoansViewModel.swift; sourceTree = "<group>"; };
+		5E5B00DF2E9A0001007A8A11 /* LoanDraftTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoanDraftTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -283,6 +297,7 @@
 				DD0006002D39B001007A8A11 /* Settings */,
 				RR0007002D39B001007A8A11 /* Subscriptions */,
 				5E5B00D02E9A0001007A8A11 /* Goals */,
+				5E5B00E02E9A0001007A8A11 /* Loans */,
 				QQ0011002D39B001007A8A11 /* Onboarding */,
 				5E5B00092E9A0001007A8A11 /* Chat */,
 			);
@@ -396,6 +411,7 @@
 				KK0007002D39B001007A8A11 /* AnalyticsViewModel.swift */,
 				RR0003002D39B001007A8A11 /* SubscriptionsViewModel.swift */,
 				5E5B00CB2E9A0001007A8A11 /* GoalsViewModel.swift */,
+				5E5B00DD2E9A0001007A8A11 /* LoansViewModel.swift */,
 				QQ0005002D39B001007A8A11 /* OnboardingViewModel.swift */,
 				SS0003002D39B001007A8A11 /* RulesViewModel.swift */,
 			);
@@ -437,6 +453,18 @@
 			path = Onboarding;
 			sourceTree = "<group>";
 		};
+		5E5B00E02E9A0001007A8A11 /* Loans */ = {
+			isa = PBXGroup;
+			children = (
+				5E5B00D32E9A0001007A8A11 /* LoanDraft.swift */,
+				5E5B00D52E9A0001007A8A11 /* LoansScreen.swift */,
+				5E5B00D72E9A0001007A8A11 /* AddEditLoanScreen.swift */,
+				5E5B00D92E9A0001007A8A11 /* RecordLoanPaymentSheet.swift */,
+				5E5B00DB2E9A0001007A8A11 /* LoanDetailScreen.swift */,
+			);
+			path = Loans;
+			sourceTree = "<group>";
+		};
 		5E5B00D02E9A0001007A8A11 /* Goals */ = {
 			isa = PBXGroup;
 			children = (
@@ -476,6 +504,7 @@
 				5E5B00A32E9A0001007A8A11 /* UpcomingBillsTests.swift */,
 				5E5B00B32E9A0001007A8A11 /* TransferDraftTests.swift */,
 				5E5B00CF2E9A0001007A8A11 /* GoalDraftTests.swift */,
+				5E5B00DF2E9A0001007A8A11 /* LoanDraftTests.swift */,
 				5E5B00832E9A0001007A8A11 /* UnrecognizedSmsTests.swift */,
 				5E5B00F22E9A0001007A8A11 /* AmountPrivacyTests.swift */,
 				5E5B01022E9A0001007A8A11 /* BackupReaderTests.swift */,
@@ -692,6 +721,12 @@
 				5E5B00C62E9A0001007A8A11 /* AddGoalMoneySheet.swift in Sources */,
 				5E5B00C82E9A0001007A8A11 /* GoalDetailScreen.swift in Sources */,
 				5E5B00CA2E9A0001007A8A11 /* GoalsViewModel.swift in Sources */,
+				5E5B00D22E9A0001007A8A11 /* LoanDraft.swift in Sources */,
+				5E5B00D42E9A0001007A8A11 /* LoansScreen.swift in Sources */,
+				5E5B00D62E9A0001007A8A11 /* AddEditLoanScreen.swift in Sources */,
+				5E5B00D82E9A0001007A8A11 /* RecordLoanPaymentSheet.swift in Sources */,
+				5E5B00DA2E9A0001007A8A11 /* LoanDetailScreen.swift in Sources */,
+				5E5B00DC2E9A0001007A8A11 /* LoansViewModel.swift in Sources */,
 				5E5B00CC2E9A0001007A8A11 /* GoalsCard.swift in Sources */,
 				SK0001002D39B001007A8A11 /* TransactionRowSkeleton.swift in Sources */,
 			);
@@ -706,6 +741,7 @@
 				5E5B00922E9A0001007A8A11 /* SplitDraftTests.swift in Sources */,
 				5E5B00A22E9A0001007A8A11 /* UpcomingBillsTests.swift in Sources */,
 				5E5B00CE2E9A0001007A8A11 /* GoalDraftTests.swift in Sources */,
+				5E5B00DE2E9A0001007A8A11 /* LoanDraftTests.swift in Sources */,
 				5E5B00B22E9A0001007A8A11 /* TransferDraftTests.swift in Sources */,
 				5E5B00822E9A0001007A8A11 /* UnrecognizedSmsTests.swift in Sources */,
 				5E5B01102E9A0001007A8A11 /* PeriodSpendingTests.swift in Sources */,

@@ -136,6 +136,23 @@ struct SettingsScreen: View {
                             .foregroundStyle(.mint)
                     }
                 }
+
+                NavigationLink {
+                    LoansScreen()
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                            Text("Loans")
+                                .font(AppTypography.body)
+                            Text("Money you lent or borrowed")
+                                .font(AppTypography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "arrow.left.arrow.right")
+                            .foregroundStyle(.orange)
+                    }
+                }
             }
 
             // MARK: - Data Management

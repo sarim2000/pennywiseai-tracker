@@ -48,13 +48,58 @@ enum StatementImportService {
     /// - `395.0012,345.00` → `395.00` / `12,345.00`
     /// - `395.00₹12,345.00` → `395.00` / `₹12,345.00`
     ///
-    /// A digit after `.dd` only starts a new amount when more of a number
-    /// follows it. A lone third decimal (`10.005`, `10.005.` at the end of a
-    /// sentence) belongs to its token and stays, so a three-decimal amount is
-    /// never cut to two decimals.
+    /// Rupee amounts never have a third decimal, so a digit after `₹10.12`
+    /// always starts the next column. Elsewhere a third decimal is kept:
+    /// - `10.005`, `10.005.` at the end of a sentence stay whole
+    /// - `10.0051,000.000` → `10.005` / `1,000.000`
     static func separatingGluedAmounts(_ text: String) -> String {
-        text
-            .replacingOccurrences(of: #"(\.\d{2})(?=\d[,./]?\d)"#, with: "$1\n", options: .regularExpression)
-            .replacingOccurrences(of: #"(\.\d{2,3})(?=[₹R])"#, with: "$1\n", options: .regularExpression)
+        splittingGluedNumberRuns(
+            text.replacingOccurrences(of: #"((?:₹|Rs\.?\s?)[\d,]*\d\.\d{2})(?=\d)"#, with: "$1\n", options: .regularExpression)
+        )
+        // A run with one decimal point and a glued tail, like a date:
+        // `395.0001/01/2026` → `395.00` / `01/01/2026`.
+        .replacingOccurrences(of: #"(\.\d{2})(?=\d[,./]?\d)"#, with: "$1\n", options: .regularExpression)
+        .replacingOccurrences(of: #"(\.\d{2,3})(?=[₹R])"#, with: "$1\n", options: .regularExpression)
+    }
+
+    private static let numberRun = try! NSRegularExpression(pattern: #"\d[\d,.]*\d"#)
+    private static let amountPiece = [2, 3].map { decimals in
+        try! NSRegularExpression(pattern: #"(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)\.\d{\#(decimals)}"#)
+    }
+
+    /// Splits a run of digits holding two or more decimal points into whole
+    /// amounts that all have two decimals, or else all have three. A run that
+    /// splits neither way (a date like `31.12.2025`) is left alone.
+    private static func splittingGluedNumberRuns(_ text: String) -> String {
+        let result = NSMutableString(string: text)
+        let runs = numberRun.matches(in: text, range: NSRange(location: 0, length: result.length))
+        for run in runs.reversed() {
+            let token = result.substring(with: run.range)
+            guard token.filter({ $0 == "." }).count >= 2 else { continue }
+            for piece in amountPiece {
+                if let amounts = wholeAmounts(in: token, piece: piece) {
+                    result.replaceCharacters(in: run.range, with: amounts.joined(separator: "\n"))
+                    break
+                }
+            }
+        }
+        return result as String
+    }
+
+    /// The amounts `token` is made of, when every character belongs to one.
+    private static func wholeAmounts(in token: String, piece: NSRegularExpression) -> [String]? {
+        let ns = token as NSString
+        var amounts: [String] = []
+        var location = 0
+        while location < ns.length {
+            guard let match = piece.firstMatch(
+                in: token,
+                options: .anchored,
+                range: NSRange(location: location, length: ns.length - location)
+            ) else { return nil }
+            amounts.append(ns.substring(with: match.range))
+            location = NSMaxRange(match.range)
+        }
+        return amounts
     }
 }

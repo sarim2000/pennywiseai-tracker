@@ -24,6 +24,31 @@ final class StatementTextCleanupTests: XCTestCase {
         XCTAssertEqual(clean("1.001.002.00"), "1.00\n1.00\n2.00")
     }
 
+    func testGluedThreeDecimalColumnsKeepTheirThirdDecimal() {
+        XCTAssertEqual(clean("10.005123.456"), "10.005\n123.456")
+        XCTAssertEqual(clean("10.0051,000.000"), "10.005\n1,000.000")
+        XCTAssertEqual(clean("1.0002,000.0003.500"), "1.000\n2,000.000\n3.500")
+        XCTAssertEqual(clean("1.0001.000"), "1.000\n1.000")
+    }
+
+    func testTwoDecimalColumnsWinWhenBothReadingsCouldWork() {
+        XCTAssertEqual(clean("395.00123.456.00"), "395.00\n123.45\n6.00")
+        XCTAssertEqual(clean("395.000.50"), "395.00\n0.50")
+    }
+
+    func testRunsThatAreNotAmountListsKeepTheOldHandling() {
+        XCTAssertEqual(clean("Version 2.0.1"), "Version 2.0.1")
+        XCTAssertEqual(clean("395.0001/01/2026"), "395.00\n01/01/2026")
+    }
+
+    /// Rupee amounts have two decimals, so a digit after them is the next column.
+    func testRupeeAmountSplitsBeforeAnyGluedDigit() {
+        XCTAssertEqual(clean("₹10.125"), "₹10.12\n5")
+        XCTAssertEqual(clean("₹0.125 Jan 2026"), "₹0.12\n5 Jan 2026")
+        XCTAssertEqual(clean("Rs. 1,250.501 Jan"), "Rs. 1,250.50\n1 Jan")
+        XCTAssertEqual(clean("-₹500.00₹9,501.23"), "-₹500.00\n₹9,501.23")
+    }
+
     func testCurrencySymbolJunctionSplits() {
         XCTAssertEqual(clean("395.00₹12,345.00"), "395.00\n₹12,345.00")
         XCTAssertEqual(clean("10.005₹1.00"), "10.005\n₹1.00")

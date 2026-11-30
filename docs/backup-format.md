@@ -359,4 +359,7 @@ device; Android 13+), and FULL-only `tracked_notification_apps` and
   app language is applied last.
 - **Not backed up:** webhook profiles, logs and cursors (headers can hold
   credentials, and a restore would start posting data), AI relay pairing,
-  voice-input language/consent, GPU fallback, widget caches.
+  voice-input language/consent, GPU fallback, widget caches. The `household*`
+  tables (keys, membership log, shared entries, outbox) are never in the backup
+  either (`HouseholdBackupExclusionTest`, docs/household-protocol.md): a backup
+  is plaintext, and a restore must not rejoin a household.

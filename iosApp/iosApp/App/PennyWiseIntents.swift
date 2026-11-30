@@ -174,7 +174,9 @@ enum BankSmsImport {
         do {
             result = try facade.importBankSms(sender: sender, body: body, receivedAtEpochMillis: at)
         } catch {
-            return Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil)
+            var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil)
+            outcome.keepForRetry = true // a retry queue's entry is the only copy
+            return outcome
         }
 
         let knownBank = (result as? BankSmsImportResult.Unparsed)?.bankName
@@ -188,7 +190,11 @@ enum BankSmsImport {
                     if PendingAiSms.enqueue(sender: sender, body: body, receivedAtEpochMillis: at) {
                         return Outcome(message: "PennyWise AI will read this message when you next open the app", alert: nil, savedTransactionId: nil)
                     }
-                    return Outcome(message: "Couldn't read this message right now. Run the shortcut again later.", alert: nil, savedTransactionId: nil)
+                    // The queue is full or can't be written: a text held for review below isn't lost.
+                    let held = holdUnread && (result as? BankSmsImportResult.Unparsed)?.reviewable == true
+                    if !held {
+                        return Outcome(message: "Couldn't read this message right now. Run the shortcut again later.", alert: nil, savedTransactionId: nil)
+                    }
                 }
             }
         }

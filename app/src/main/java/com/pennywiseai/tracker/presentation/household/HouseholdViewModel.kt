@@ -25,6 +25,7 @@ import com.pennywiseai.tracker.data.household.HouseholdSync
 import com.pennywiseai.tracker.data.household.PairingException
 import com.pennywiseai.tracker.data.household.width
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
+import com.pennywiseai.tracker.presentation.subscriptions.parseAmount
 import com.pennywiseai.tracker.ui.security.BiometricAuthManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.math.BigDecimal
 import java.time.ZoneId
 import javax.inject.Inject
 
@@ -85,6 +87,9 @@ sealed interface Broadening {
 
 data class BroadeningPrompt(val change: Broadening, val preview: List<HouseholdPreviewRow>)
 
+/** A typed amount the partner's phone accepts too: locale separators read, positive, at most 18 whole digits. */
+private fun typedAmount(text: String): BigDecimal? = parseAmount(text)?.takeIf { it.precision() - it.scale() <= 18 }
+
 /** A household category to pick for a budget or a missing charge: one that exists, or one of mine not made yet. */
 data class CategoryOption(val uid: String, val name: String)
 
@@ -104,6 +109,8 @@ data class HouseholdOverviewState(
     val members: Map<String, String> = emptyMap(),
     /** For a new budget or missing charge: what the household already uses, else my own. */
     val defaultCurrency: String = "INR",
+    /** The household time zone: months and expense times follow it. */
+    val zone: ZoneId = ZoneId.systemDefault(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -140,7 +147,9 @@ class HouseholdViewModel @Inject constructor(
 
     val overview: StateFlow<HouseholdOverviewState> = sync.observeHousehold().flatMapLatest { hh ->
         if (hh == null || hh.epoch == 0L) return@flatMapLatest flowOf(HouseholdOverviewState())
-        val records = combine(sync.observeEntries(hh.id), sync.observeBudgets(hh.id), sync.observeCategories(hh.id), sync.observeHeld(hh.id), ::Records)
+        val records = combine(
+            sync.observeEntries(hh.id), sync.observeBudgets(hh.id), sync.observeCategories(hh.id), sync.observeHeld(hh.id), sync.observeUnsent(hh.id), ::Records
+        )
         val mine = combine(sync.observeLocalCategories(), sync.observeCategoryMap(), sync.observeMembers(hh.id), preferences.baseCurrency, ::Mine)
         combine(records, mine) { r, m -> overviewOf(hh, r, m) }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HouseholdOverviewState())
@@ -150,6 +159,7 @@ class HouseholdViewModel @Inject constructor(
         val budgets: List<HouseholdBudgetEntity>,
         val categories: List<HouseholdCategoryEntity>,
         val held: List<HouseholdEntryEntity>,
+        val unsent: List<String>,
     )
 
     private data class Mine(
@@ -168,7 +178,7 @@ class HouseholdViewModel @Inject constructor(
         val newOnes = m.local.filter { it.name !in mapped }.map { CategoryOption(HouseholdCategories.uidFor(it.name), it.name) }
         val used = (r.entries.filter { !it.tombstone } + r.held).map { it.currency } + r.budgets.map { it.currency }
         return HouseholdOverviewState(
-            month = HouseholdOverview.month(r.entries, r.budgets, zone, System.currentTimeMillis()),
+            month = HouseholdOverview.month(r.entries, r.budgets, zone, System.currentTimeMillis(), r.unsent.toSet()),
             names = names,
             held = r.held,
             options = (live.map { CategoryOption(it.uid, it.name) } + newOnes).distinctBy { it.uid }.sortedBy { it.name.lowercase() },
@@ -176,6 +186,7 @@ class HouseholdViewModel @Inject constructor(
             myUid = hh.myMemberUid,
             members = m.members.associate { it.uid to it.displayName },
             defaultCurrency = used.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: m.baseCurrency,
+            zone = zone,
         )
     }
 
@@ -379,17 +390,16 @@ class HouseholdViewModel @Inject constructor(
     /** "Keep mine" on a held entry, or "This is a duplicate" on one of mine: it's taken back. */
     fun withdraw(entryUid: String) = viewModelScope.launch(Dispatchers.IO) { sync.withdraw(entryUid) }
 
-    /** Saves a budget line; an empty or zero [amount] removes it. Returns false when [amount] isn't a number. */
+    /** Saves a budget line; an empty [amount] removes it. Returns false when [amount] isn't a positive amount. */
     fun setBudget(category: CategoryOption, currency: String, amount: String): Boolean {
-        val value = amount.trim().takeIf { it.isNotEmpty() }?.let { it.toBigDecimalOrNull() ?: return false }
-        if (value != null && value.signum() < 0) return false
-        viewModelScope.launch(Dispatchers.IO) { sync.setBudget(category.uid, category.name, currency, value?.takeIf { it.signum() > 0 }) }
+        val value = amount.takeIf { it.isNotBlank() }?.let { typedAmount(it) ?: return false }
+        viewModelScope.launch(Dispatchers.IO) { sync.setBudget(category.uid, category.name, currency, value) }
         return true
     }
 
-    /** Returns false when [amount] isn't a positive number. */
+    /** Returns false when [amount] isn't a positive amount. */
     fun addMissing(amount: String, currency: String, description: String, category: CategoryOption?): Boolean {
-        val value = amount.trim().toBigDecimalOrNull()?.takeIf { it.signum() > 0 } ?: return false
+        val value = typedAmount(amount) ?: return false
         viewModelScope.launch(Dispatchers.IO) {
             if (category != null) sync.setCategoryIfMissing(category.uid, category.name)
             sync.addMissing(value, currency, description, category?.uid)

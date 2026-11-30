@@ -365,7 +365,9 @@ nothing is merged.
   twice under two ids is harmless: applying is idempotent. A later edit replaces the row with `batch_id`
   cleared, so it goes in a later batch and a stale ack can't delete it.
 - An entry the owner takes back at `revision` 0 never left the phone and is deleted outright; after that it is
-  a tombstone, because an upload with an unknown result may have landed.
+  a tombstone, because an upload with an unknown result may have landed. A tombstone keeps only `uid`, `author`,
+  `revision` and `currency`: `amount` is `"0"`, `occurred_at` 0 and every other string empty, so one for an
+  upload that never landed discloses nothing.
 - Only the current epoch encrypts. Batches are sealed at upload time, so a rotation needs no resealing; a `409`
   for a retired epoch means sealing again.
 
@@ -478,6 +480,8 @@ Differences from the routes this doc first sketched, and what the phone does ins
   like Mine. Of two entries suggested as duplicates (see [Joint accounts](#joint-accounts)) the later by
   `(occurred_at, uid)` isn't counted in the month until one owner tombstones theirs or publishes a revision
   without the fingerprint. The month follows the household time zone; totals are per currency, never blended.
+  My entries that never left the phone (`revision` 0, still queued: held or waiting out a delay) aren't counted
+  either, so both phones show the same month and Mine can still take them back.
 - **Pause** (local, quiet): every shared account is turned off as above in one transaction, the running upload
   is abandoned, and only then is the list kept on the phone (keyed by household) so resume turns the same
   accounts back on from then; nothing from the paused time is sent. A crash midway leaves less shared, never

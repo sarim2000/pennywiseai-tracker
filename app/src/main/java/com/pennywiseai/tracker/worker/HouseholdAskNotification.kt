@@ -19,12 +19,14 @@ object HouseholdAskNotification {
     private const val CHANNEL_ID = "household_ask"
     private const val ID = 0x4855
 
-    fun show(context: Context, waiting: Int) {
+    /** Posts the prompt for [waiting] entries; without [alert] it only updates one still showing. */
+    fun show(context: Context, waiting: Int, alert: Boolean) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (waiting <= 0) {
             manager.cancel(ID)
             return
         }
+        if (!alert && manager.activeNotifications.none { it.id == ID }) return
         val res = context.inAppLanguage()
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, res.getString(R.string.household_ask_channel), NotificationManager.IMPORTANCE_DEFAULT)

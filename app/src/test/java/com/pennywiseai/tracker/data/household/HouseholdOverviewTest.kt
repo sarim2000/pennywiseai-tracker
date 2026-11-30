@@ -70,6 +70,24 @@ class HouseholdOverviewTest {
     }
 
     @Test
+    fun `an over-budget month reads as short, not left`() {
+        val month = HouseholdOverview.month(listOf(entry("o1", "1240", "AED", groceries)), listOf(budget(groceries, "AED", "1000")), utc, now)
+
+        assertEquals(BigDecimal("-240"), month.left.getValue("AED").amount)
+        val headline = CurrencyFormatter.formatByCurrency(month.left, maskIfHidden = false, keepSign = true)
+        assertTrue(headline, headline.startsWith("-"))
+    }
+
+    @Test
+    fun `my unsent entries aren't counted or listed until they go out`() {
+        val entries = listOf(entry("u1", "100", "AED", groceries), entry("u2", "40", "AED", groceries))
+        val month = HouseholdOverview.month(entries, listOf(budget(groceries, "AED", "500")), utc, now, unsent = setOf("u2"))
+
+        assertEquals(BigDecimal("400"), month.left.getValue("AED").amount)
+        assertEquals(listOf("u1"), month.lines.single().entries.map { it.uid })
+    }
+
+    @Test
     fun `months follow the household time zone`() {
         val lateOnTheLastDay = Instant.parse("2026-11-30T21:00:00Z").toEpochMilli() // 1 December in Dubai
         val inDecember = Instant.parse("2026-12-02T08:00:00Z").toEpochMilli()

@@ -48,14 +48,22 @@ data class HouseholdMonth(
 /**
  * "Ours left this month" from the household tables alone (never personal ones),
  * so it reads the same on every phone. Months follow the household time zone.
+ * My [unsent] entries (held for a tap, or waiting out a delay) aren't counted:
+ * the partner doesn't have them yet, and "Mine" can still take them back.
  */
 object HouseholdOverview {
 
-    fun month(entries: List<HouseholdEntryEntity>, budgets: List<HouseholdBudgetEntity>, zone: ZoneId, now: Long): HouseholdMonth {
+    fun month(
+        entries: List<HouseholdEntryEntity>,
+        budgets: List<HouseholdBudgetEntity>,
+        zone: ZoneId,
+        now: Long,
+        unsent: Set<String> = emptySet()
+    ): HouseholdMonth {
         val month = YearMonth.from(Instant.ofEpochMilli(now).atZone(zone))
         val start = month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
         val end = month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val live = entries.filter { !it.tombstone }
+        val live = entries.filter { !it.tombstone && it.uid !in unsent }
         // Of each suggested pair the later report waits; both phones pick the same one.
         val waiting = JointFingerprint.suggestedDuplicates(live).mapTo(HashSet()) { (a, b) ->
             val (x, y) = live.first { it.uid == a } to live.first { it.uid == b }

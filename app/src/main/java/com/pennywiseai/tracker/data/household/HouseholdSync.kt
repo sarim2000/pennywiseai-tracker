@@ -26,10 +26,13 @@ import com.pennywiseai.tracker.data.database.entity.HouseholdSyncStop
 import com.pennywiseai.tracker.data.database.withTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
@@ -63,6 +66,9 @@ class HouseholdSync @Inject constructor(
     private val lock = Mutex()
     private val pauseLock = Mutex()
     private val epochKeys = HashMap<String, ByteArray>()
+
+    /** Bumped by [pause] and [resume], which live outside Room. */
+    private val pauseChanges = MutableStateFlow(0)
 
     /** The last cursor the mailbox confirmed this process; a failed ack is sent again on the next sync. */
     private var acked: String? = null
@@ -111,6 +117,10 @@ class HouseholdSync @Inject constructor(
 
     fun observeHeld(householdId: String) = dao.observeHeld(householdId)
 
+    fun observeUnsent(householdId: String) = dao.observeUnsent(householdId)
+
+    fun observePaused(householdId: String) = pauseChanges.map { isPaused(householdId) }
+
     fun observeTransactionStatus(transactionId: Long) = dao.observeTransactionStatus(transactionId)
 
     /** My own categories, which feed the household category of the same name unless mapped elsewhere. */
@@ -154,7 +164,7 @@ class HouseholdSync @Inject constructor(
         val hh = dao.household() ?: return
         db.withTransaction {
             dao.upsertChoice(HouseholdChoiceEntity(transactionId, hh.id, ours))
-            if (ours) dao.releaseOrigin(transactionId, System.currentTimeMillis())
+            if (ours) dao.releaseOrigin(transactionId, System.currentTimeMillis()) else dao.unqueueOrigin(transactionId)
         }
         publishChanges()
     }
@@ -165,11 +175,12 @@ class HouseholdSync @Inject constructor(
      */
     suspend fun withdraw(entryUid: String) {
         val hh = dao.household() ?: return
-        val entry = dao.entry(entryUid)?.takeIf { it.authorMemberUid == hh.myMemberUid && !it.tombstone } ?: return
-        val origin = entry.originTransactionId
-        if (origin != null && !entry.manual) return setChoice(origin, false)
+        val origin = dao.entry(entryUid)?.takeIf { !it.manual }?.originTransactionId
+        if (origin != null) return setChoice(origin, false)
         lock.withLock {
             db.withTransaction {
+                // Read under the lock: a sync that just published it must leave a tombstone, not a local delete.
+                val entry = dao.entry(entryUid)?.takeIf { it.authorMemberUid == hh.myMemberUid && !it.tombstone } ?: return@withTransaction
                 if (entry.revision == 0L) {
                     dao.deleteOutbox(hh.id, HouseholdOutboxKind.ENTRY, entry.uid)
                     dao.deleteEntry(entry.uid)
@@ -330,6 +341,7 @@ class HouseholdSync @Inject constructor(
         }
         val list = JSONArray().apply { shared.forEach { put(JSONArray().put(it.bankName).put(it.accountLast4)) } }
         prefs.edit(commit = true) { putString(pauseKey(hh.id), list.toString()) }
+        pauseChanges.update { it + 1 }
         // Abandons an upload already in flight, as leave does.
         work.restart()
     }
@@ -340,6 +352,7 @@ class HouseholdSync @Inject constructor(
         val paused = pausedAccounts(hh.id)
         // Unmarked first, so a crash in between leaves the accounts off rather than shared behind a "Paused" screen.
         prefs.edit(commit = true) { remove(pauseKey(hh.id)) }
+        pauseChanges.update { it + 1 }
         db.withTransaction {
             val shares = dao.shares()
             paused.forEach { a ->
@@ -405,12 +418,11 @@ class HouseholdSync @Inject constructor(
     }
 
     /**
-     * The "ask me" prompt: says only that something waits (never an amount or merchant), when [newlyHeld]
-     * entries were just held; gone once nothing waits.
+     * The "ask me" prompt: says only that something waits (never an amount or merchant). It alerts when
+     * [newlyHeld] entries were just held; otherwise one already showing only follows the count, and goes once nothing waits.
      */
     private suspend fun promptHeld(householdId: String, newlyHeld: Int) {
-        val waiting = dao.heldCount(householdId)
-        if (waiting == 0 || newlyHeld > 0) work.askToShare(waiting)
+        work.askToShare(dao.heldCount(householdId), alert = newlyHeld > 0)
     }
 
     /** The household category a local one feeds, created here (unpublished until an entry or budget needs it). */
@@ -718,7 +730,12 @@ class HouseholdSync @Inject constructor(
         val batches = db.withTransaction {
             val due = dao.outbox(householdId).filter { it.notBefore != null && it.notBefore <= now }
             val rowIds = due.associate { it.recordUid to it.id }
-            val entries = due.filter { it.kind == HouseholdOutboxKind.ENTRY }.map { it.recordUid }.chunked(500).flatMap { dao.entries(it) }.map { e ->
+            val entries = due.filter { it.kind == HouseholdOutboxKind.ENTRY }.map { it.recordUid }.chunked(500).flatMap { dao.entries(it) }.map { stored ->
+                // A tombstone names nothing: one for an entry whose upload never landed must not disclose it.
+                val e = if (!stored.tombstone) stored else stored.copy(
+                    amount = BigDecimal.ZERO, merchant = "", householdCategoryUid = null, occurredAt = 0,
+                    paidByMemberUid = null, splitRule = null, jointFingerprint = null
+                )
                 // Each attempt is a new revision, re-signed, so the receivers' order holds whatever landed before.
                 val rec = e.toRecord().copy(revision = e.revision + 1).signed(householdId, keys)
                 dao.upsertEntry(e.copy(revision = rec.revision, signature = null))

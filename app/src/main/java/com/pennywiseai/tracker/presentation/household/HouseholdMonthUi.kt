@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -43,6 +45,7 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
 import com.pennywiseai.tracker.data.household.HouseholdLine
 import com.pennywiseai.tracker.presentation.transactions.CurrencyDropdown
+import com.pennywiseai.tracker.ui.components.HideableMeter
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.cards.GroupedColumn
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
@@ -53,6 +56,7 @@ import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import java.time.Instant
@@ -64,6 +68,8 @@ import java.time.ZoneId
  * tap, and the manual fixes. There is no per-member feed: an expense is only ever
  * seen behind the line it counts toward.
  */
+
+private const val MAX_DESCRIPTION = 80
 
 /** Which sheet is open; a line is keyed by category and currency so it stays current while open. */
 private sealed interface MonthSheet {
@@ -90,7 +96,8 @@ internal fun HouseholdMonthSection(overview: HouseholdOverviewState, paused: Boo
             if (figure.isEmpty()) {
                 Text(stringResource(R.string.household_nothing_yet), style = MaterialTheme.typography.bodyLarge)
             } else {
-                Text(CurrencyFormatter.formatByCurrency(figure), style = MaterialTheme.typography.headlineMedium)
+                // Signed: a line over its budget is money short, not money left.
+                Text(CurrencyFormatter.formatByCurrency(figure, keepSign = budgeted), style = MaterialTheme.typography.headlineMedium)
             }
         }
     }
@@ -100,7 +107,7 @@ internal fun HouseholdMonthSection(overview: HouseholdOverviewState, paused: Boo
         GroupedList {
             overview.held.forEachIndexed { i, entry ->
                 GroupedColumn(position = ListItemPosition.from(i, overview.held.size)) {
-                    EntryLine(entry)
+                    EntryLine(entry, overview.zone)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(onClick = { viewModel.withdraw(entry.uid) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.household_keep_mine)) }
                         FilledTonalButton(onClick = { viewModel.share(entry.uid) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.household_share_one)) }
@@ -185,7 +192,7 @@ private fun LineSummary(line: HouseholdLine, overview: HouseholdOverviewState) {
             else -> Text(stringResource(R.string.household_line_left, CurrencyFormatter.formatCurrency(left, line.currency)), style = MaterialTheme.typography.bodyLarge)
         }
     }
-    if (budget != null && budget.amount.signum() > 0) {
+    if (budget != null && budget.amount.signum() > 0) HideableMeter(hidden = AmountPrivacy.hidden) {
         val progress = line.spent.toFloat() / budget.amount.toFloat()
         LinearProgressIndicator(
             progress = { progress.coerceIn(0f, 1f) },
@@ -197,8 +204,8 @@ private fun LineSummary(line: HouseholdLine, overview: HouseholdOverviewState) {
 
 /** An entry as the Household screen shows it: merchant, when, amount. Never who, unless it's mine. */
 @Composable
-private fun EntryLine(entry: HouseholdEntryEntity, subtitleExtra: String? = null) {
-    val time = Instant.ofEpochMilli(entry.occurredAt).atZone(ZoneId.systemDefault()).toLocalDateTime().format(AppDates.dateTimeFormatter())
+private fun EntryLine(entry: HouseholdEntryEntity, zone: ZoneId, subtitleExtra: String? = null) {
+    val time = Instant.ofEpochMilli(entry.occurredAt).atZone(zone).toLocalDateTime().format(AppDates.dateTimeFormatter())
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
         RowLabels(title = entry.merchant, subtitle = listOfNotNull(time, subtitleExtra).joinToString(" · "))
         Text(CurrencyFormatter.formatCurrency(entry.amount, entry.currency), style = MaterialTheme.typography.bodyLarge)
@@ -246,7 +253,7 @@ private fun LineSheet(
             line.entries.forEachIndexed { i, entry ->
                 val mine = entry.authorMemberUid == overview.myUid
                 GroupedColumn(position = ListItemPosition.from(i, line.entries.size)) {
-                    EntryLine(entry, subtitleExtra = if (mine) stringResource(R.string.household_yours) else null)
+                    EntryLine(entry, overview.zone, subtitleExtra = if (mine) stringResource(R.string.household_yours) else null)
                     if (entry.uid in suggested) {
                         Text(stringResource(R.string.household_possible_duplicate), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
                     }
@@ -313,6 +320,8 @@ private fun MissingSheet(overview: HouseholdOverviewState, onDismiss: () -> Unit
         OutlinedTextField(
             state = description,
             label = { Text(stringResource(R.string.household_missing_description)) },
+            // Bounded, so one record can't outgrow a mailbox batch.
+            inputTransformation = InputTransformation.maxLength(MAX_DESCRIPTION),
             lineLimits = TextFieldLineLimits.SingleLine,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedField.shape

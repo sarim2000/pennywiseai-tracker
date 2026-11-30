@@ -19,6 +19,9 @@ interface HouseholdWork {
 
     fun cancelAll()
 
-    /** The "ask me" prompt for [waiting] held entries, without amount or merchant; 0 takes it away. */
-    fun askToShare(waiting: Int)
+    /**
+     * The "ask me" prompt for [waiting] held entries, without amount or merchant; 0 takes it away.
+     * Without [alert] it only updates one already showing.
+     */
+    fun askToShare(waiting: Int, alert: Boolean)
 }

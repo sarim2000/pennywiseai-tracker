@@ -47,6 +47,7 @@ object HouseholdApply {
 
     /** Household-owned: highest (lamport, edited_by) wins. */
     fun category(existing: HouseholdCategoryEntity?, r: CategoryRecord, householdId: String): HouseholdCategoryEntity? {
+        if (r.lamport > MAX_LAMPORT) return null
         if (existing != null && !wins(r.lamport, r.editedBy, r.sig, existing.lamport, existing.editedByMemberUid, existing.signature)) return null
         return HouseholdCategoryEntity(r.uid, householdId, r.name, r.lamport, r.editedBy, r.tombstone, unb64(r.sig))
     }
@@ -57,7 +58,7 @@ object HouseholdApply {
      * non-negative plain decimal.
      */
     fun budget(existing: HouseholdBudgetEntity?, r: BudgetRecord, householdId: String): HouseholdBudgetEntity? {
-        if (r.uid != HouseholdCategories.budgetUid(r.category, r.currency) || r.amount.startsWith("-")) return null
+        if (r.uid != HouseholdCategories.budgetUid(r.category, r.currency) || r.amount.startsWith("-") || r.lamport > MAX_LAMPORT) return null
         if (!AMOUNT.matches(r.amount) || !CURRENCY.matches(r.currency)) return null
         val amount = r.amount.toBigDecimal()
         if (amount.toPlainString() != r.amount) return null
@@ -71,6 +72,7 @@ object HouseholdApply {
      */
     fun household(existing: HouseholdEntity, r: HouseholdNameRecord): HouseholdEntity? {
         val editor = existing.nameEditedBy
+        if (r.lamport > MAX_LAMPORT) return null
         if (editor != null && !wins(r.lamport, r.editedBy, r.sig, existing.nameLamport, editor, existing.nameSignature)) return null
         return existing.copy(name = r.name, timeZone = r.timeZone, nameLamport = r.lamport, nameEditedBy = r.editedBy, nameSignature = unb64(r.sig))
     }
@@ -83,6 +85,9 @@ object HouseholdApply {
 
     private val AMOUNT = Regex("-?\\d{1,18}(\\.\\d{1,8})?")
     private val CURRENCY = Regex("[A-Z]{3}")
+
+    /** Far beyond any real edit count, so the next local edit (highest seen + 1) can't overflow and lose. */
+    private const val MAX_LAMPORT = 1L shl 53
 
     private fun wins(lamport: Long, editor: String, sig: String, oldLamport: Long, oldEditor: String, oldSig: ByteArray?): Boolean {
         if (lamport != oldLamport) return lamport > oldLamport

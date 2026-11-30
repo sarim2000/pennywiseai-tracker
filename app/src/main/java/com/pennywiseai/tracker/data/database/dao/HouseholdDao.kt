@@ -57,7 +57,9 @@ data class HouseholdTransactionStatus(
     /** A live entry of it exists: shared, or waiting for its delay or a tap. */
     @ColumnInfo(name = "shared") val shared: Boolean,
     /** That entry waits for my tap ("ask me"). */
-    @ColumnInfo(name = "held") val held: Boolean
+    @ColumnInfo(name = "held") val held: Boolean,
+    /** That entry is queued but has never left this phone (its delay hasn't run out). */
+    @ColumnInfo(name = "pending") val pending: Boolean = false
 )
 
 /**
@@ -177,6 +179,15 @@ interface HouseholdDao {
     @Query("SELECT COUNT(*) FROM household_outbox WHERE household_id = :householdId AND kind = 'ENTRY' AND not_before IS NULL")
     suspend fun heldCount(householdId: String): Int
 
+    /** My entries that never left this phone (held, or waiting out a delay): the household month doesn't count them yet. */
+    @Query(
+        """
+        SELECT e.uid FROM household_entry e JOIN household_outbox o ON o.kind = 'ENTRY' AND o.record_uid = e.uid
+        WHERE o.household_id = :householdId AND e.revision = 0 AND e.tombstone = 0
+        """
+    )
+    fun observeUnsent(householdId: String): Flow<List<String>>
+
     /** The restore rule: a restored database reuses row ids, so no link may survive it. */
     @Query("UPDATE household_entry SET origin_transaction_id = NULL")
     suspend fun clearOriginLinks()
@@ -252,7 +263,9 @@ interface HouseholdDao {
         SELECT (SELECT ours FROM household_choice WHERE transaction_id = :transactionId) AS choice,
           EXISTS(SELECT 1 FROM household_entry WHERE origin_transaction_id = :transactionId AND tombstone = 0) AS shared,
           EXISTS(SELECT 1 FROM household_entry e JOIN household_outbox o ON o.kind = 'ENTRY' AND o.record_uid = e.uid
-            WHERE e.origin_transaction_id = :transactionId AND e.tombstone = 0 AND o.not_before IS NULL) AS held
+            WHERE e.origin_transaction_id = :transactionId AND e.tombstone = 0 AND o.not_before IS NULL) AS held,
+          EXISTS(SELECT 1 FROM household_entry e JOIN household_outbox o ON o.kind = 'ENTRY' AND o.record_uid = e.uid
+            WHERE e.origin_transaction_id = :transactionId AND e.tombstone = 0 AND e.revision = 0 AND o.not_before IS NOT NULL) AS pending
         """
     )
     fun observeTransactionStatus(transactionId: Long): Flow<HouseholdTransactionStatus>
@@ -265,6 +278,10 @@ interface HouseholdDao {
         """
     )
     suspend fun releaseOrigin(transactionId: Long, at: Long)
+
+    /** "Mine": unqueued in the same transaction as the choice, so an upload already sealing it sees the queue changed. */
+    @Query("DELETE FROM household_outbox WHERE kind = 'ENTRY' AND record_uid IN (SELECT uid FROM household_entry WHERE origin_transaction_id = :transactionId)")
+    suspend fun unqueueOrigin(transactionId: Long)
 
     // outbox
 

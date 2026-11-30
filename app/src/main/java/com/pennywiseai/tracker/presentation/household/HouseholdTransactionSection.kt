@@ -35,8 +35,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** Where one of my transactions stands with the household. */
-enum class HouseholdChoice { MINE, OURS, WAITING }
+/** Where one of my transactions stands with the household; PENDING is Ours still waiting out its delay. */
+enum class HouseholdChoice { MINE, OURS, PENDING, WAITING }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -54,18 +54,18 @@ class HouseholdTransactionViewModel @Inject constructor(private val sync: Househ
      */
     val choice: StateFlow<HouseholdChoice?> = combine(sync.observeHousehold(), transaction) { hh, txn -> hh to txn }
         .flatMapLatest { (hh, txn) ->
-            if (hh == null || hh.syncStopped != null || hh.epoch == 0L || sync.isPaused(hh.id) || txn == null || txn.isDeleted ||
+            if (hh == null || hh.syncStopped != null || hh.epoch == 0L || txn == null || txn.isDeleted ||
                 (txn.transactionType != TransactionType.EXPENSE && txn.transactionType != TransactionType.CREDIT) || !sync.canShare(txn.smsBody, txn.smsSender)
             ) {
                 return@flatMapLatest flowOf(null)
             }
-            combine(sync.observeMembers(hh.id), sync.observeTransactionStatus(txn.id)) { members, s ->
+            combine(sync.observeMembers(hh.id), sync.observeTransactionStatus(txn.id), sync.observePaused(hh.id)) { members, s, paused ->
                 when {
-                    members.find { it.uid == hh.myMemberUid }?.leftAt != null -> null
+                    paused || members.find { it.uid == hh.myMemberUid }?.leftAt != null -> null
                     s.choice == false -> HouseholdChoice.MINE
-                    s.choice == true -> HouseholdChoice.OURS
                     s.held -> HouseholdChoice.WAITING
-                    s.shared -> HouseholdChoice.OURS
+                    s.pending -> HouseholdChoice.PENDING
+                    s.choice == true || s.shared -> HouseholdChoice.OURS
                     else -> HouseholdChoice.MINE
                 }
             }
@@ -93,7 +93,11 @@ fun HouseholdTransactionSection(viewModel: HouseholdTransactionViewModel, modifi
         // Waiting ("ask me") has neither selected: the tap is the choice.
         ConnectedChoiceRow<HouseholdChoice?>(
             options = listOf(HouseholdChoice.MINE, HouseholdChoice.OURS),
-            selected = current.takeIf { it != HouseholdChoice.WAITING },
+            selected = when (current) {
+                HouseholdChoice.WAITING -> null
+                HouseholdChoice.PENDING -> HouseholdChoice.OURS
+                else -> current
+            },
             onSelect = { viewModel.choose(it == HouseholdChoice.OURS) },
             label = { stringResource(if (it == HouseholdChoice.OURS) R.string.household_txn_ours else R.string.household_txn_mine) }
         )
@@ -102,6 +106,7 @@ fun HouseholdTransactionSection(viewModel: HouseholdTransactionViewModel, modifi
                 when (current) {
                     HouseholdChoice.MINE -> R.string.household_txn_mine_body
                     HouseholdChoice.OURS -> R.string.household_txn_ours_body
+                    HouseholdChoice.PENDING -> R.string.household_txn_pending_body
                     HouseholdChoice.WAITING -> R.string.household_txn_waiting_body
                 }
             ),

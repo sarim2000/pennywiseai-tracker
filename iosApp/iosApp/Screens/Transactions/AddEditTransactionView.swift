@@ -29,6 +29,8 @@ struct AddEditTransactionView: View {
     @State private var saved = false
     /// The amount came from a bank text in this currency: picking an account doesn't retag it.
     @State private var readCurrency: String?
+    /// The row is split across categories: its parts fix the amount, currency and categories.
+    @State private var isSplit = false
 
     private let transactionTypes = ["INCOME", "EXPENSE", "CREDIT", "TRANSFER", "INVESTMENT"]
     private let currencies = CurrencyPickerScreen.currencies.map(\.code)
@@ -123,6 +125,7 @@ struct AddEditTransactionView: View {
                         .keyboardType(.decimalPad)
                         .font(.title2.bold())
                 }
+                .disabled(isSplit)
             } header: {
                 Text("Amount")
             } footer: {
@@ -130,6 +133,8 @@ struct AddEditTransactionView: View {
                 if let problem = AmountFormatter.entryProblem(field: amountText, currency: selectedCurrency) {
                     Text(problem)
                         .foregroundStyle(.red)
+                } else if isSplit {
+                    Text("This transaction is split across categories. To change its amount or currency, remove the split from its details first.")
                 }
             }
 
@@ -142,9 +147,13 @@ struct AddEditTransactionView: View {
                     }
                 }
 
-                Picker("Category", selection: $selectedCategory) {
-                    ForEach(categories, id: \.self) { category in
-                        Text(category).tag(category)
+                if isSplit {
+                    LabeledContent("Category", value: "Split")
+                } else {
+                    Picker("Category", selection: $selectedCategory) {
+                        ForEach(categories, id: \.self) { category in
+                            Text(category).tag(category)
+                        }
                     }
                 }
 
@@ -238,6 +247,7 @@ struct AddEditTransactionView: View {
         bankName = txn.bankName ?? ""
         accountLast4 = txn.accountLast4 ?? ""
         noteText = txn.note ?? ""
+        isSplit = !txn.splits.isEmpty
         // A known account opens selected; anything else on the row (an SMS card no balance names
         // yet, or a last four with no bank) opens as typed text, so saving keeps it.
         if txn.bankName != nil || txn.accountLast4 != nil {

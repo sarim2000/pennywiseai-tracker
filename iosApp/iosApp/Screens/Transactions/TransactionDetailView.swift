@@ -10,6 +10,7 @@ struct TransactionDetailView: View {
     @State private var transaction: SharedRecentTransactionItem?
     @State private var showDeleteConfirmation = false
     @State private var errorMessage: String?
+    @State private var showSplitSheet = false
 
     var body: some View {
         Group {
@@ -58,6 +59,14 @@ struct TransactionDetailView: View {
                 Text(errorMessage)
             }
         }
+        .sheet(isPresented: $showSplitSheet) {
+            if let txn = transaction {
+                SplitTransactionSheet(transaction: txn, facade: facade) {
+                    loadTransaction()
+                    onUpdate?()
+                }
+            }
+        }
         .onAppear { loadTransaction() }
     }
 
@@ -93,7 +102,10 @@ struct TransactionDetailView: View {
 
             Section("Details") {
                 detailRow("Merchant", txn.merchantName, icon: "storefront")
-                detailRow("Category", txn.category, icon: "tag")
+                // A split row's categories are its parts, listed below.
+                if txn.splits.isEmpty {
+                    detailRow("Category", txn.category, icon: "tag")
+                }
                 detailRow("Date", Date(epochMillis: txn.occurredAtEpochMillis).formatted(as: "dd MMM yyyy, hh:mm a"), icon: "calendar")
                 if let bank = txn.bankName, !bank.isEmpty {
                     detailRow("Bank", bank, icon: "building.columns")
@@ -106,6 +118,8 @@ struct TransactionDetailView: View {
                     detailRow("Notes", note, icon: "note.text", masksAmounts: true)
                 }
             }
+
+            splitSection(txn)
 
             countingSection(txn)
 
@@ -122,6 +136,45 @@ struct TransactionDetailView: View {
             }
         }
     }
+
+    /// The parts of a split row, or the way to split a purchase. Splits are for spending
+    /// (Android's rule), but a split row keeps its parts on screen whatever its type now is.
+    @ViewBuilder
+    private func splitSection(_ txn: SharedRecentTransactionItem) -> some View {
+        if !txn.splits.isEmpty {
+            Section("Split") {
+                ForEach(txn.splits, id: \.category) { part in
+                    HStack(spacing: AppSpacing.sm) {
+                        let icon = AppColors.categoryIcon(for: part.category)
+                        Image(systemName: icon.systemName)
+                            .foregroundStyle(icon.color)
+                            .frame(width: 24)
+                        Text(part.category)
+                        Spacer()
+                        MoneyText(minorUnits: part.amountMinor, currency: txn.currency)
+                            .font(AppTypography.amountSmall)
+                    }
+                }
+                Button {
+                    showSplitSheet = true
+                } label: {
+                    Label("Edit Split", systemImage: "arrow.triangle.branch")
+                }
+            }
+        } else if Self.splittableTypes.contains(txn.transactionType) {
+            Section {
+                Button {
+                    showSplitSheet = true
+                } label: {
+                    Label("Split Across Categories", systemImage: "arrow.triangle.branch")
+                }
+            } footer: {
+                Text("Count parts of one purchase in different categories, like groceries and household items on one receipt.")
+            }
+        }
+    }
+
+    private static let splittableTypes: Set<String> = ["EXPENSE", "CREDIT"]
 
     /// How the row counts in spending and income. Each switch saves at once; neither moves a balance.
     @ViewBuilder

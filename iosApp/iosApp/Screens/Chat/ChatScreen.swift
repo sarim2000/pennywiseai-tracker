@@ -214,7 +214,9 @@ private struct ConfirmCard: View {
                 destructive: false
             )
         case let delete as PendingChatAction.Delete:
-            return Model(title: "Delete this transaction?", verb: "Delete",
+            // Deleting one side of a transfer deletes both.
+            let isTransfer = delete.transaction.transferPairId != nil
+            return Model(title: isTransfer ? "Delete both sides of this transfer?" : "Delete this transaction?", verb: "Delete",
                          amount: amount(of: delete.transaction), isIncome: delete.transaction.transactionType.name == "INCOME",
                          rows: rows(of: delete.transaction), destructive: true)
         case let update as PendingChatAction.Update:

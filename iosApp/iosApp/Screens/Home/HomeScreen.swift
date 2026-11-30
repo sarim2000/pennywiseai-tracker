@@ -140,7 +140,11 @@ struct HomeScreen: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { item in
-            Text("Are you sure you want to delete the transaction \"\(item.merchantName)\"?")
+            if item.transferPairId != nil {
+                Text("\"\(item.merchantName)\" is one side of a transfer. This deletes both sides.")
+            } else {
+                Text("Are you sure you want to delete the transaction \"\(item.merchantName)\"?")
+            }
         }
         .alert(
             "Statement Import",

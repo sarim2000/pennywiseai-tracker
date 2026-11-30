@@ -293,7 +293,9 @@ struct TransactionListView: View {
         } message: {
             if let item = transactionToDelete {
                 // Filtered to a category, a split row shows one part; deleting it deletes the whole purchase.
-                if transactions.first(where: { $0.transactionId == item.transactionId })?.splits.isEmpty == false {
+                if item.transferPairId != nil {
+                    Text("\"\(item.merchantName)\" is one side of a transfer. This deletes both sides.")
+                } else if transactions.first(where: { $0.transactionId == item.transactionId })?.splits.isEmpty == false {
                     Text("\"\(item.merchantName)\" is split across categories. This deletes the whole transaction, not just this part.")
                 } else {
                     Text("Are you sure you want to delete the transaction \"\(item.merchantName)\"?")

@@ -1,10 +1,16 @@
 package com.pennywiseai.tracker.data.household
 
+import com.pennywiseai.tracker.data.database.entity.HouseholdBillEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdBudgetEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdEventEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdEventKind
 import com.pennywiseai.tracker.data.database.entity.HouseholdMemberEntity
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 
 /**
  * The apply rules (docs/household-protocol.md, "Apply rules") as pure merges:
@@ -67,6 +73,35 @@ object HouseholdApply {
     }
 
     /**
+     * Household-owned bill: highest (lamport, edited_by) wins, so a reassign or an end settles the same way
+     * everywhere. Its amount is "" (varies) or a canonical non-negative plain decimal, its first due date an
+     * ISO date and its period 1 to 12 months.
+     */
+    fun bill(existing: HouseholdBillEntity?, r: BillRecord, householdId: String): HouseholdBillEntity? {
+        if (r.lamport > MAX_LAMPORT || r.name.isBlank() || r.name.length > MAX_NAME || r.assignee.isBlank() || r.everyMonths !in 1..12) return null
+        if (!CURRENCY.matches(r.currency)) return null
+        val amount = if (r.amount.isEmpty()) null else plainAmount(r.amount)?.takeIf { it.signum() >= 0 } ?: return null
+        val firstDue = isoDate(r.firstDue) ?: return null
+        if (existing != null && !wins(r.lamport, r.editedBy, r.sig, existing.lamport, existing.editedByMemberUid, existing.signature)) return null
+        return HouseholdBillEntity(r.uid, householdId, r.name, amount, r.currency, firstDue, r.everyMonths, r.assignee, r.lamport, r.editedBy, r.tombstone, unb64(r.sig))
+    }
+
+    /**
+     * Append-only event keyed by its occurrence: of two for one occurrence the earliest `at` wins (then the
+     * lower author uid), whatever the arrival order. Unknown kinds and malformed keys or amounts are ignored.
+     */
+    fun event(existing: HouseholdEventEntity?, r: EventRecord, householdId: String): HouseholdEventEntity? {
+        val kind = HouseholdEventKind.entries.find { it.name == r.kind } ?: return null
+        val occurrence = OCCURRENCE.matchEntire(r.uid) ?: return null
+        if (isoDate(occurrence.groupValues[1]) == null || r.at < 0) return null
+        val amount = if (r.amount.isEmpty()) null else plainAmount(r.amount)?.takeIf { it.signum() >= 0 } ?: return null
+        // An amount always has its currency, and a skip has neither.
+        if ((amount == null) != r.currency.isEmpty() || (amount != null && (r.skipped || !CURRENCY.matches(r.currency)))) return null
+        if (existing != null && !earlier(r.at, r.author, r.sig, existing.at, existing.authorMemberUid, existing.signature)) return null
+        return HouseholdEventEntity(r.uid, householdId, kind, r.author, r.skipped, amount, r.currency.ifEmpty { null }, r.at, unb64(r.sig))
+    }
+
+    /**
      * Household name and time zone: highest (lamport, edited_by) wins, whatever the
      * arrival order. The time zone is set at creation and every later record repeats it.
      */
@@ -86,6 +121,20 @@ object HouseholdApply {
     private val AMOUNT = Regex("-?\\d{1,18}(\\.\\d{1,8})?")
     private val CURRENCY = Regex("[A-Z]{3}")
 
+    /** `bill:{bill uid}:{due date}`. */
+    private val OCCURRENCE = Regex("bill:[0-9a-f-]{36}:(\\d{4}-\\d{2}-\\d{2})")
+
+    private const val MAX_NAME = 80
+
+    /** A plain decimal that re-encodes to itself, so the stored row re-signs to the same bytes. */
+    private fun plainAmount(s: String): BigDecimal? = if (AMOUNT.matches(s)) s.toBigDecimal().takeIf { it.toPlainString() == s } else null
+
+    private fun isoDate(s: String): LocalDate? = try {
+        LocalDate.parse(s).takeIf { it.toString() == s }
+    } catch (e: DateTimeParseException) {
+        null
+    }
+
     /** Far beyond any real edit count, so the next local edit (highest seen + 1) can't overflow and lose. */
     private const val MAX_LAMPORT = 1L shl 53
 
@@ -93,6 +142,12 @@ object HouseholdApply {
         if (lamport != oldLamport) return lamport > oldLamport
         val byEditor = UidOrder.compare(editor, oldEditor)
         return if (byEditor != 0) byEditor > 0 else higher(sig, oldSig)
+    }
+
+    private fun earlier(at: Long, author: String, sig: String, oldAt: Long, oldAuthor: String, oldSig: ByteArray?): Boolean {
+        if (at != oldAt) return at < oldAt
+        val byAuthor = UidOrder.compare(author, oldAuthor)
+        return if (byAuthor != 0) byAuthor < 0 else higher(sig, oldSig)
     }
 
     private fun newer(revision: Long, sig: String, oldRevision: Long, oldSig: ByteArray?) =

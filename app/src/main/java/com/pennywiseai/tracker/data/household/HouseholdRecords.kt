@@ -109,6 +109,56 @@ data class BudgetRecord(
     fun signed(householdId: String, keys: HouseholdDeviceKeys) = copy(sig = b64(keys.sign(signedBytes(householdId))))
 }
 
+/**
+ * Household-owned shared bill: highest (lamport, edited_by) wins, so a reassign or an end made offline
+ * settles the same way on every phone. Due on [firstDue] (ISO date) and every [everyMonths] months after.
+ */
+@Serializable
+data class BillRecord(
+    val uid: String,
+    val name: String,
+    /** `BigDecimal.toPlainString()` with [currency], or "" when the amount varies. */
+    val amount: String = "",
+    val currency: String,
+    @SerialName("first_due") val firstDue: String,
+    @SerialName("every_months") val everyMonths: Int = 1,
+    val assignee: String,
+    val lamport: Long,
+    @SerialName("edited_by") val editedBy: String,
+    val tombstone: Boolean = false,
+    override val sig: String = ""
+) : HouseholdRecord {
+    override val writer get() = editedBy
+    override fun signedBytes(householdId: String) = canonical {
+        tag("bill").str(householdId).str(uid).str(name).str(amount).str(currency).str(firstDue).u32(everyMonths).str(assignee)
+        u64(lamport).str(editedBy).bool(tombstone)
+    }
+    fun signed(householdId: String, keys: HouseholdDeviceKeys) = copy(sig = b64(keys.sign(signedBytes(householdId))))
+}
+
+/**
+ * An append-only event keyed by its occurrence ([uid] = `bill:{bill uid}:{due date}`). Any member writes
+ * one; of two for one occurrence the earliest [at] wins everywhere. An amount only, never transaction details.
+ */
+@Serializable
+data class EventRecord(
+    val uid: String,
+    val kind: String,
+    val author: String,
+    val skipped: Boolean = false,
+    /** `BigDecimal.toPlainString()` with [currency], or "" for a skip or a bill whose amount varies. */
+    val amount: String = "",
+    val currency: String = "",
+    val at: Long,
+    override val sig: String = ""
+) : HouseholdRecord {
+    override val writer get() = author
+    override fun signedBytes(householdId: String) = canonical {
+        tag("event").str(householdId).str(uid).str(kind).str(author).bool(skipped).str(amount).str(currency).u64(at)
+    }
+    fun signed(householdId: String, keys: HouseholdDeviceKeys) = copy(sig = b64(keys.sign(signedBytes(householdId))))
+}
+
 /** Household-owned name; the time zone is fixed by the creator's first one. */
 @Serializable
 data class HouseholdNameRecord(
@@ -167,6 +217,8 @@ internal object RecordsJson {
             is EntryRecord -> "entry" to json.encodeToJsonElement(r)
             is CategoryRecord -> "category" to json.encodeToJsonElement(r)
             is BudgetRecord -> "budget" to json.encodeToJsonElement(r)
+            is BillRecord -> "bill" to json.encodeToJsonElement(r)
+            is EventRecord -> "event" to json.encodeToJsonElement(r)
             is HouseholdNameRecord -> "household" to json.encodeToJsonElement(r)
             is ProfileRecord -> "member_profile" to json.encodeToJsonElement(r)
             is CatchupRequest -> "catchup_request" to json.encodeToJsonElement(r)
@@ -197,6 +249,8 @@ internal object RecordsJson {
         "entry" -> json.decodeFromJsonElement<EntryRecord>(obj)
         "category" -> json.decodeFromJsonElement<CategoryRecord>(obj)
         "budget" -> json.decodeFromJsonElement<BudgetRecord>(obj)
+        "bill" -> json.decodeFromJsonElement<BillRecord>(obj)
+        "event" -> json.decodeFromJsonElement<EventRecord>(obj)
         "household" -> json.decodeFromJsonElement<HouseholdNameRecord>(obj)
         "member_profile" -> json.decodeFromJsonElement<ProfileRecord>(obj)
         // Only signed records may sit inside a snapshot.

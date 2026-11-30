@@ -24,4 +24,10 @@ interface HouseholdWork {
      * Without [alert] it only updates one already showing.
      */
     fun askToShare(waiting: Int, alert: Boolean)
+
+    /**
+     * The reminder for [due] shared bills of mine due tomorrow, without name, amount or merchant; 0 takes it
+     * away. Without [alert] it only updates one already showing (paid, skipped or reassigned since).
+     */
+    fun billsDue(due: Int, alert: Boolean)
 }

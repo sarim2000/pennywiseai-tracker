@@ -1,0 +1,87 @@
+package com.pennywiseai.tracker.data.household
+
+import com.pennywiseai.tracker.data.database.entity.HouseholdBillEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdEventEntity
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
+internal fun HouseholdBillEntity.toRecord() = BillRecord(
+    uid = uid,
+    name = name,
+    amount = amount?.toPlainString().orEmpty(),
+    currency = currency,
+    firstDue = firstDue.toString(),
+    everyMonths = everyMonths,
+    assignee = assigneeMemberUid,
+    lamport = lamport,
+    editedBy = editedByMemberUid,
+    tombstone = tombstone,
+    sig = signature?.let(::b64).orEmpty()
+)
+
+internal fun HouseholdEventEntity.toRecord() = EventRecord(
+    uid = uid,
+    kind = kind.name,
+    author = authorMemberUid,
+    skipped = skipped,
+    amount = amount?.toPlainString().orEmpty(),
+    currency = currency.orEmpty(),
+    at = at,
+    sig = signature?.let(::b64).orEmpty()
+)
+
+/** Where a shared bill stands on a given day. */
+data class BillStatus(
+    val bill: HouseholdBillEntity,
+    /** The occurrence to settle next. */
+    val due: LocalDate,
+    /** [due] has passed unsettled. */
+    val overdue: Boolean,
+    /** How the occurrence before [due] was settled, if it was. */
+    val last: HouseholdEventEntity?
+)
+
+/**
+ * Due dates of shared bills, from the replicated bill and its events alone, so every
+ * phone works out the same thing. Dates are in the household time zone.
+ */
+object HouseholdBills {
+
+    fun occurrenceUid(billUid: String, due: LocalDate) = "bill:$billUid:$due"
+
+    /** The [k]th due date: a day past a short month's end falls on its last day (31 Jan, 28 Feb, 31 Mar). */
+    fun dueDate(bill: HouseholdBillEntity, k: Long): LocalDate = bill.firstDue.plusMonths(k * bill.everyMonths)
+
+    /** The index of the last due date on or before [date]; -1 before the first. */
+    private fun index(bill: HouseholdBillEntity, date: LocalDate): Long {
+        if (bill.firstDue.isAfter(date)) return -1
+        var k = maxOf(0, ChronoUnit.MONTHS.between(bill.firstDue, date) / bill.everyMonths - 1)
+        while (!dueDate(bill, k + 1).isAfter(date)) k++
+        return k
+    }
+
+    /**
+     * The occurrence to settle next on [today]: the latest one up to today if nobody marked it (overdue
+     * when before today), else the next unmarked one. An older unmarked one is left behind, so a month
+     * nobody marked doesn't hold the bill back forever.
+     */
+    fun status(bill: HouseholdBillEntity, events: Map<String, HouseholdEventEntity>, today: LocalDate): BillStatus {
+        fun event(k: Long) = events[occurrenceUid(bill.uid, dueDate(bill, k))]
+        val latest = index(bill, today)
+        var k = if (latest >= 0 && event(latest) == null) latest else latest + 1
+        // Marked ahead of time (paid early): the one after. Bounded, whatever a peer sent.
+        repeat(MAX_AHEAD) { if (event(k) != null) k++ }
+        val due = dueDate(bill, k)
+        return BillStatus(bill, due, due.isBefore(today), if (k > 0) event(k - 1) else null)
+    }
+
+    /** My live bills with an unmarked occurrence on [day]: the ones this phone reminds about. */
+    fun mineDueOn(bills: List<HouseholdBillEntity>, events: Map<String, HouseholdEventEntity>, me: String, day: LocalDate): List<HouseholdBillEntity> =
+        bills.filter { bill ->
+            !bill.tombstone && bill.assigneeMemberUid == me && index(bill, day).let { k ->
+                k >= 0 && dueDate(bill, k) == day && events[occurrenceUid(bill.uid, day)] == null
+            }
+        }
+
+    private const val MAX_AHEAD = 12
+}

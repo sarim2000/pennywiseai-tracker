@@ -52,22 +52,30 @@ enum AnalyticsTypeFilter: String, CaseIterable {
     case spending = "Spending"
     case income = "Income"
 
-    func includes(_ transactionType: String) -> Bool {
+    /// What `row` adds to this chip's figures, or nil when the chip leaves it out. A refund
+    /// counts negative under the two spend chips (it comes off its category) and is not income.
+    func signedMinor(_ row: SharedRecentTransactionItem) -> Int64? {
         let rule = PeriodSpending.shared
         switch self {
-        case .expense: return rule.isSpend(transactionType: transactionType)
+        case .expense: return rule.spendMinor(row: row, includeCardSpend: false)?.int64Value
         // Expense + card spend, like Android's Spending view.
-        case .spending: return rule.isSpend(transactionType: transactionType) || rule.isCardSpend(transactionType: transactionType)
-        case .income: return rule.isIncome(transactionType: transactionType)
+        case .spending: return rule.spendMinor(row: row, includeCardSpend: true)?.int64Value
+        case .income: return rule.countsAsIncome(row: row) ? row.amountMinor : nil
         }
+    }
+
+    func includes(_ row: SharedRecentTransactionItem) -> Bool {
+        signedMinor(row) != nil
     }
 }
 
 struct CategoryBreakdownItem: Identifiable {
     let id = UUID()
     let name: String
+    /// Signed: refunds beyond a category's spend leave it below zero.
     let totalMinor: Int64
     let count: Int
+    /// Share of the positive categories' total; 0 for a category at or below zero.
     let percentage: Double
     /// Distinct per slice so the donut never shows two near-identical greens.
     let color: Color
@@ -135,7 +143,7 @@ class AnalyticsViewModel: ObservableObject {
         // One fetch: the summary always needs both sides (income vs spend),
         // the lists then apply the chip in memory.
         let totals = facade.getPeriodTotals(period: period)
-        let filtered = totals.rows.filter { selectedTypeFilter.includes($0.transactionType) }
+        let filtered = totals.rows.filter { selectedTypeFilter.includes($0) }
         periodTransactions = filtered
 
         let converter = facade.currencyConverter(baseCurrency: CurrencyManager.shared.displayCurrency)
@@ -220,8 +228,11 @@ class AnalyticsViewModel: ObservableObject {
         // Charts plot one currency: each amount converted to the display
         // currency. Amounts with no stored rate are left out of the charts
         // (they still show as their own lines on the summary).
+        // Signed: a refund takes its amount off its category, day and merchant.
+        let filter = selectedTypeFilter
         let charted: [(txn: SharedRecentTransactionItem, minor: Int64)] = transactions.compactMap { txn in
-            converter.convert(amountMinor: txn.amountMinor, currency: txn.currency).map { (txn, $0.int64Value) }
+            guard let signed = filter.signedMinor(txn) else { return nil }
+            return converter.convert(amountMinor: signed, currency: txn.currency).map { (txn, $0.int64Value) }
         }
 
         // Category breakdown (follows the chip selection)
@@ -232,20 +243,22 @@ class AnalyticsViewModel: ObservableObject {
             categoryTotals[cat] = (total: existing.total + minor, count: existing.count + 1)
         }
 
-        let filteredTotal = charted.reduce(Int64(0)) { $0 + $1.minor }
+        // Shares are of the categories above zero only: a refund-heavy category can't
+        // shrink the whole, or make it zero or negative.
+        let positiveTotal = categoryTotals.values.reduce(Int64(0)) { $0 + max($1.total, 0) }
         let sortedCategories = categoryTotals.sorted { $0.value.total > $1.value.total }
-        let totalForPercentage = max(filteredTotal, 1)
         categoryBreakdown = sortedCategories.enumerated().map { index, entry in
             CategoryBreakdownItem(
                 name: entry.key,
                 totalMinor: entry.value.total,
                 count: entry.value.count,
-                percentage: Double(entry.value.total) / Double(totalForPercentage) * 100.0,
+                percentage: entry.value.total > 0 && positiveTotal > 0
+                    ? Double(entry.value.total) / Double(positiveTotal) * 100.0 : 0,
                 color: index < Self.slicePalette.count ? Self.slicePalette[index] : .gray
             )
         }
 
-        let topCategory = sortedCategories.first
+        let topCategory = sortedCategories.first { $0.value.total > 0 }
         summary = AnalyticsSummaryData(
             totalSpending: spend,
             income: income,

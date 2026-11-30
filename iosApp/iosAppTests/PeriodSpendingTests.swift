@@ -49,14 +49,94 @@ final class PeriodSpendingTests: XCTestCase {
         XCTAssertEqual(AnalyticsPeriod.lastMonth.period.endEpochMillis, home.startEpochMillis)
     }
 
+    private func row(_ type: String, _ minor: Int64 = 1_000, refund: Bool = false, excluded: Bool = false) -> SharedRecentTransactionItem {
+        SharedRecentTransactionItem(
+            transactionId: 0, merchantName: merchantPrefix + "Row", category: "Others", amountMinor: minor,
+            currency: "JOD", transactionType: type, occurredAtEpochMillis: 0, note: nil, bankName: nil,
+            accountLast4: nil, isRefund: refund, excludedFromAnalytics: excluded
+        )
+    }
+
     func testExpenseChipIsTheSharedSpend_spendingAddsCardSpend() {
         XCTAssertEqual(AnalyticsTypeFilter.allCases.first, .expense)
-        XCTAssertTrue(AnalyticsTypeFilter.expense.includes("EXPENSE"))
-        XCTAssertFalse(AnalyticsTypeFilter.expense.includes("CREDIT"))
-        XCTAssertTrue(AnalyticsTypeFilter.spending.includes("CREDIT"))
-        XCTAssertFalse(AnalyticsTypeFilter.spending.includes("TRANSFER"))
-        XCTAssertTrue(AnalyticsTypeFilter.income.includes("INCOME"))
-        XCTAssertFalse(AnalyticsTypeFilter.income.includes("TRANSFER"))
+        XCTAssertTrue(AnalyticsTypeFilter.expense.includes(row("EXPENSE")))
+        XCTAssertFalse(AnalyticsTypeFilter.expense.includes(row("CREDIT")))
+        XCTAssertTrue(AnalyticsTypeFilter.spending.includes(row("CREDIT")))
+        XCTAssertFalse(AnalyticsTypeFilter.spending.includes(row("TRANSFER")))
+        XCTAssertTrue(AnalyticsTypeFilter.income.includes(row("INCOME")))
+        XCTAssertFalse(AnalyticsTypeFilter.income.includes(row("TRANSFER")))
+    }
+
+    func testARefundIsNegativeSpendUnderBothSpendChipsAndNotIncome() {
+        let refund = row("INCOME", 2_000, refund: true)
+        XCTAssertEqual(AnalyticsTypeFilter.expense.signedMinor(refund), -2_000)
+        XCTAssertEqual(AnalyticsTypeFilter.spending.signedMinor(refund), -2_000)
+        XCTAssertNil(AnalyticsTypeFilter.income.signedMinor(refund))
+        for chip in AnalyticsTypeFilter.allCases {
+            XCTAssertFalse(chip.includes(row("EXPENSE", excluded: true)), "\(chip)")
+            XCTAssertFalse(chip.includes(row("INCOME", excluded: true)), "\(chip)")
+        }
+    }
+
+    func testARefundedJodExpenseReadsTheSameEverywhere() throws {
+        let cal = calendar("UTC")
+        let month = SpendingPeriod.month(containing: cal.date(from: DateComponents(year: 2001, month: 2, day: 10))!, calendar: cal)
+        let mid = month.start.addingTimeInterval(9 * 86_400)
+        func add(_ name: String, _ minor: Int64, _ type: String, category: String) -> Int64? {
+            _ = facade.addTransactionAndLoadHome(
+                merchantName: merchantPrefix + name, category: category, amountMinor: minor, note: nil,
+                currency: "JOD", transactionType: type, occurredAtEpochMillis: mid.epochMillis,
+                bankName: nil, accountLast4: nil
+            )
+            return facade.getAllTransactions().first { $0.merchantName == merchantPrefix + name }?.transactionId
+        }
+        _ = add("Shoes", 50_005, "EXPENSE", category: "Shopping") // JOD 50.005
+        _ = add("Salary", 100_000, "INCOME", category: "Salary")
+        let refundId = try XCTUnwrap(add("Shoes Refund", 20_000, "INCOME", category: "Shopping"))
+        let excludedId = try XCTUnwrap(add("Reimbursed Taxi", 9_000, "EXPENSE", category: "Shopping"))
+
+        XCTAssertTrue(facade.setTransactionCounting(transactionId: refundId, isRefund: true, excludedFromAnalytics: false))
+        XCTAssertTrue(facade.setTransactionCounting(transactionId: excludedId, isRefund: false, excludedFromAnalytics: true))
+        // An expense can't be a refund.
+        XCTAssertTrue(facade.setTransactionCounting(transactionId: excludedId, isRefund: true, excludedFromAnalytics: true))
+        XCTAssertEqual(facade.getTransactionById(transactionId: excludedId)?.isRefund, false)
+
+        // Home and Analytics: the refund is off spending once and out of income; net isn't doubled.
+        let totals = facade.getPeriodTotals(period: month)
+        XCTAssertEqual(totals.spent, [CurrencyTotal(currency: "JOD", amountMinor: 30_005)])
+        XCTAssertEqual(totals.income, [CurrencyTotal(currency: "JOD", amountMinor: 100_000)])
+        XCTAssertEqual(totals.net, [CurrencyTotal(currency: "JOD", amountMinor: 69_995)])
+        let converted = facade.currencyConverter(baseCurrency: "JOD").totalsOf(period: totals)
+        XCTAssertEqual(converted.spent.amountMinor, 30_005)
+        XCTAssertEqual(converted.net.amountMinor, 69_995)
+
+        // The Shopping category's figure under the Expense chip.
+        let shopping = totals.rows
+            .filter { $0.category == "Shopping" }
+            .compactMap { AnalyticsTypeFilter.expense.signedMinor($0) }
+            .reduce(0, +)
+        XCTAssertEqual(shopping, 30_005)
+
+        // The Transactions list totals all of the month's rows, the excluded one included.
+        let listed = facade.getAllTransactions().filter { month.contains(epochMillis: $0.occurredAtEpochMillis) }
+        XCTAssertEqual(listed.count, 4)
+        XCTAssertEqual(PeriodSpending.shared.totals(rows: listed).spent, totals.spent)
+
+        // A Shopping budget gets the refund back.
+        let budgetId = facade.createBudget(
+            name: merchantPrefix + "Budget", limitMinor: 100_000, periodType: "MONTHLY",
+            startEpochMillis: month.startEpochMillis, endEpochMillis: month.endEpochMillis,
+            groupType: "LIMIT", currency: "JOD", categoryLimits: [SharedBudgetCategoryBreakdown(categoryName: "Shopping", limitMinor: 60_000, spentMinor: 0)]
+        )
+        XCTAssertEqual(facade.getBudgetDetail(budgetId: budgetId)?.spentMinor, 30_005)
+
+        let answer = try facade.chatMonthSummary(month: month)
+        XCTAssertTrue(answer.contains("JOD 30.005 spent"), answer)
+        XCTAssertTrue(answer.contains("JOD 100.000 received"), answer)
+
+        // Turning the refund off makes it income again.
+        XCTAssertTrue(facade.setTransactionCounting(transactionId: refundId, isRefund: false, excludedFromAnalytics: false))
+        XCTAssertEqual(facade.getPeriodTotals(period: month).income, [CurrencyTotal(currency: "JOD", amountMinor: 120_000)])
     }
 
     func testHomeAnalyticsBudgetAndChatAgreeOnTheMonth() throws {

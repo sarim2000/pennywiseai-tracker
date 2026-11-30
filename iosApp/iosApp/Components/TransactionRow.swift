@@ -19,6 +19,12 @@ struct TransactionRow: View {
         return date.formatted(as: thisYear ? "dd MMM" : "dd MMM yyyy")
     }
 
+    /// "Refund" or "Excluded" (Android's row tags), nil for a row counted as its type.
+    private var countingTag: String? {
+        if item.excludedFromAnalytics { return "Excluded" }
+        return PeriodSpending.shared.isRefund(row: item) ? "Refund" : nil
+    }
+
     var body: some View {
         HStack(alignment: .center, spacing: AppSpacing.md) {
             ZStack {
@@ -38,6 +44,13 @@ struct TransactionRow: View {
                 HStack(spacing: AppSpacing.xs) {
                     Text(item.category)
                         .lineLimit(1)
+                    // How the row counts, so a list shows which rows the figures treat differently.
+                    if let tag = countingTag {
+                        Text("\u{00B7}")
+                        Text(tag)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
                     Text("\u{00B7}")
                     Text(dateText)
                         .lineLimit(1)

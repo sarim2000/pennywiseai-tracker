@@ -96,6 +96,8 @@ struct TransactionDetailView: View {
                 }
             }
 
+            countingSection(txn)
+
             Section {
                 Button(role: .destructive) {
                     showDeleteConfirmation = true
@@ -108,6 +110,43 @@ struct TransactionDetailView: View {
                 }
             }
         }
+    }
+
+    /// How the row counts in spending and income. Each switch saves at once; neither moves a balance.
+    @ViewBuilder
+    private func countingSection(_ txn: SharedRecentTransactionItem) -> some View {
+        let isIncome = PeriodSpending.shared.isIncome(transactionType: txn.transactionType)
+        Section {
+            // Only money coming in can give back an earlier expense.
+            if isIncome {
+                Toggle(isOn: Binding(
+                    get: { txn.isRefund },
+                    set: { setCounting(txn, isRefund: $0, excluded: txn.excludedFromAnalytics) }
+                )) {
+                    Label("Refund", systemImage: "arrow.uturn.backward")
+                }
+            }
+            Toggle(isOn: Binding(
+                get: { txn.excludedFromAnalytics },
+                set: { setCounting(txn, isRefund: txn.isRefund, excluded: $0) }
+            )) {
+                Label("Exclude from Analytics", systemImage: "chart.bar.xaxis")
+            }
+        } footer: {
+            Text(isIncome
+                ? "A refund lowers your spending in its category instead of counting as income. "
+                    + "An excluded transaction stays in your history and account balance, but no total, budget or chart counts it."
+                : "An excluded transaction stays in your history and account balance, but no total, budget or chart counts it.")
+        }
+    }
+
+    private func setCounting(_ txn: SharedRecentTransactionItem, isRefund: Bool, excluded: Bool) {
+        let saved = facade.setTransactionCounting(
+            transactionId: txn.transactionId, isRefund: isRefund, excludedFromAnalytics: excluded
+        )
+        // Read back either way: a row deleted elsewhere shows as gone instead of a switch that lies.
+        loadTransaction()
+        if saved { onUpdate?() }
     }
 
     @ViewBuilder

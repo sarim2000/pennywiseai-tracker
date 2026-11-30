@@ -154,18 +154,16 @@ struct TransactionListView: View {
     }
 
     private var filteredTransactions: [SharedRecentTransactionItem] {
-        let calendar = Calendar.current
         var result = transactions
 
-        // Date period filter
+        // Date period filter: whole device-calendar days, up to the start of the day after the
+        // last one (a fixed 86,399 s end misses the last hour of a day a clock change lengthens).
         if selectedDatePeriod == .custom {
-            let startEpoch = Int64(calendar.startOfDay(for: customDateFrom).timeIntervalSince1970 * 1000)
-            let endEpoch = Int64(calendar.startOfDay(for: customDateTo).addingTimeInterval(86399).timeIntervalSince1970 * 1000)
-            result = result.filter { $0.occurredAtEpochMillis >= startEpoch && $0.occurredAtEpochMillis <= endEpoch }
+            let days = SpendingPeriod.days(from: customDateFrom, through: customDateTo)
+            result = result.filter { days.contains(epochMillis: $0.occurredAtEpochMillis) }
         } else if let range = selectedDatePeriod.dateRange() {
-            let startEpoch = Int64(calendar.startOfDay(for: range.start).timeIntervalSince1970 * 1000)
-            let endEpoch = Int64(calendar.startOfDay(for: range.end).addingTimeInterval(86399).timeIntervalSince1970 * 1000)
-            result = result.filter { $0.occurredAtEpochMillis >= startEpoch && $0.occurredAtEpochMillis <= endEpoch }
+            let days = SpendingPeriod.days(from: range.start, through: range.end)
+            result = result.filter { days.contains(epochMillis: $0.occurredAtEpochMillis) }
         }
 
         if !searchText.isEmpty {

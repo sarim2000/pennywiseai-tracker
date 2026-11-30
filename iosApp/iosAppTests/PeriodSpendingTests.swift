@@ -43,6 +43,28 @@ final class PeriodSpendingTests: XCTestCase {
         XCTAssertEqual(october.endEpochMillis, november.startEpochMillis)
     }
 
+    func testADayRunsToTheNextDaysStartEvenWhenAClockChangeLengthensIt() {
+        // 29 October 2023 in Berlin had 25 hours: clocks went back at 03:00.
+        let cal = calendar("Europe/Berlin")
+        let noon = cal.date(from: DateComponents(year: 2023, month: 10, day: 29, hour: 12))!
+        let day = SpendingPeriod.day(containing: noon, calendar: cal)
+        XCTAssertEqual(day.start, cal.date(from: DateComponents(year: 2023, month: 10, day: 29)))
+        XCTAssertEqual(day.end, cal.date(from: DateComponents(year: 2023, month: 10, day: 30)))
+        XCTAssertEqual(day.end.timeIntervalSince(day.start), 25 * 3_600)
+        // Half an hour before midnight is past start + 86,399 s, and still that day.
+        XCTAssertTrue(day.contains(epochMillis: day.end.addingTimeInterval(-1_800).epochMillis))
+        XCTAssertFalse(day.contains(epochMillis: day.endEpochMillis))
+    }
+
+    func testDaysFromThroughCoverEveryDayInBetween() {
+        let cal = calendar("Asia/Amman")
+        let first = cal.date(from: DateComponents(year: 2026, month: 3, day: 10, hour: 18))!
+        let last = cal.date(from: DateComponents(year: 2026, month: 3, day: 12, hour: 7))!
+        let days = SpendingPeriod.days(from: first, through: last, calendar: cal)
+        XCTAssertEqual(days.start, cal.date(from: DateComponents(year: 2026, month: 3, day: 10)))
+        XCTAssertEqual(days.end, cal.date(from: DateComponents(year: 2026, month: 3, day: 13)))
+    }
+
     func testAnalyticsMonthsAreHomesMonth() {
         let home = SpendingPeriod.month()
         XCTAssertEqual(AnalyticsPeriod.thisMonth.period, home)

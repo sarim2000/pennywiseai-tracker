@@ -63,6 +63,17 @@ class HouseholdPublisherTest {
     }
 
     @Test
+    fun `marking a transaction Mine takes it back, a new category re-sends it`() {
+        assertTrue(HouseholdPublisher.originGone(false, TransactionType.EXPENSE, choice = false))
+        assertFalse(HouseholdPublisher.originGone(false, TransactionType.EXPENSE, choice = true))
+        val published = entry(1, 3)
+        assertTrue((plan(emptyList(), listOf(Mine(published, true))).single() as Op.Queue).entry.tombstone)
+        val recategorized = plan(listOf(candidate(1).copy(category = "c-food")), listOf(Mine(published, false))).single() as Op.Queue
+        assertEquals("c-food", recategorized.entry.householdCategoryUid)
+        assertEquals(now, recategorized.notBefore)
+    }
+
+    @Test
     fun `only spending publishes`() {
         assertFalse(HouseholdPublisher.originGone(false, TransactionType.EXPENSE))
         assertFalse(HouseholdPublisher.originGone(false, TransactionType.CREDIT))

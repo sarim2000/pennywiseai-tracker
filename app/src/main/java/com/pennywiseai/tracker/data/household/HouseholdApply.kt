@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.data.household
 
+import com.pennywiseai.tracker.data.database.entity.HouseholdBudgetEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
@@ -38,7 +39,9 @@ object HouseholdApply {
             splitRule = r.splitRule.ifEmpty { null },
             jointFingerprint = r.fingerprint.ifEmpty { null },
             signature = unb64(r.sig),
-            originTransactionId = existing?.originTransactionId // local-only, never overwritten
+            // Local-only, never overwritten.
+            originTransactionId = existing?.originTransactionId,
+            manual = existing?.manual ?: false
         )
     }
 
@@ -46,6 +49,20 @@ object HouseholdApply {
     fun category(existing: HouseholdCategoryEntity?, r: CategoryRecord, householdId: String): HouseholdCategoryEntity? {
         if (existing != null && !wins(r.lamport, r.editedBy, r.sig, existing.lamport, existing.editedByMemberUid, existing.signature)) return null
         return HouseholdCategoryEntity(r.uid, householdId, r.name, r.lamport, r.editedBy, r.tombstone, unb64(r.sig))
+    }
+
+    /**
+     * Household-owned budget line: highest (lamport, edited_by) wins. Only the uid derived from its category
+     * and currency is accepted, so one line can't be split into rival rows; the limit is a canonical,
+     * non-negative plain decimal.
+     */
+    fun budget(existing: HouseholdBudgetEntity?, r: BudgetRecord, householdId: String): HouseholdBudgetEntity? {
+        if (r.uid != HouseholdCategories.budgetUid(r.category, r.currency) || r.amount.startsWith("-")) return null
+        if (!AMOUNT.matches(r.amount) || !CURRENCY.matches(r.currency)) return null
+        val amount = r.amount.toBigDecimal()
+        if (amount.toPlainString() != r.amount) return null
+        if (existing != null && !wins(r.lamport, r.editedBy, r.sig, existing.lamport, existing.editedByMemberUid, existing.signature)) return null
+        return HouseholdBudgetEntity(r.uid, householdId, r.category, r.currency, amount, r.lamport, r.editedBy, r.tombstone, unb64(r.sig))
     }
 
     /**

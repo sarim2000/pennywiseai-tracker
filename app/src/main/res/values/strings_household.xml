@@ -99,6 +99,7 @@
     <string name="household_consent_field_amount">Amount and currency</string>
     <string name="household_consent_field_merchant">Merchant, with long numbers hidden</string>
     <string name="household_consent_field_time">Date and time</string>
+    <string name="household_consent_field_category">Category</string>
     <string name="household_consent_never">Never: balances, account numbers, SMS text, notes, income or transfers.</string>
     <string name="household_consent_from_now">Only spending from now on. Nothing from before is shared.</string>
     <string name="household_consent_recall">Shared data can\'t be recalled. Turning sharing off or leaving stops what\'s next; your partner keeps what they already received.</string>
@@ -107,6 +108,66 @@
     <string name="household_consent_confirm">Share</string>
     <string name="household_reauth_title">Confirm it\'s you</string>
     <string name="household_reauth_subtitle">To share more with your household</string>
+
+    <!-- This month: budgets and the expenses behind them -->
+    <string name="household_left_this_month">Left this month</string>
+    <string name="household_spent_this_month">Spent this month</string>
+    <string name="household_nothing_yet">Nothing shared this month yet.</string>
+    <string name="household_this_month">This month</string>
+    <string name="household_no_budgets">No budgets yet. Set a monthly limit for a category you share.</string>
+    <string name="household_add_budget">Add budget</string>
+    <string name="household_uncategorized">Uncategorized</string>
+    <string name="household_line_spent_of">%1$s of %2$s</string>
+    <string name="household_line_spent">%1$s spent</string>
+    <string name="household_line_left">%1$s left</string>
+    <string name="household_line_over">%1$s over</string>
+    <string name="household_set_by">Set by %1$s</string>
+    <string name="household_set_by_you">Set by you</string>
+    <string name="household_line_empty">Nothing shared here this month.</string>
+    <string name="household_yours">Yours</string>
+    <string name="household_possible_duplicate">Looks like a duplicate · not counted</string>
+    <string name="household_mark_duplicate">This is a duplicate</string>
+    <string name="household_edit_budget">Edit budget</string>
+    <string name="household_duplicate_confirm_title">Take it out of the household?</string>
+    <string name="household_duplicate_confirm_body">It stops counting on both phones. Your own transaction isn\'t touched.</string>
+
+    <string name="household_budget_title">Monthly budget</string>
+    <string name="household_budget_body">Either of you can change it. The latest change counts on both phones.</string>
+    <string name="household_budget_category">Category</string>
+    <string name="household_budget_amount">Monthly limit</string>
+    <string name="household_save">Save</string>
+    <string name="household_budget_remove">Remove budget</string>
+
+    <string name="household_add_missing">Add a missing charge</string>
+    <string name="household_add_missing_body">For a shared charge that never reached your phone. It\'s added to the household only, not to your own spending.</string>
+    <string name="household_missing_description">What it was</string>
+    <string name="household_missing_amount">Amount</string>
+    <string name="household_add">Add</string>
+
+    <string name="household_categories">Your categories</string>
+    <string name="household_categories_body">Which household category each of yours adds to. \"Grocery\" and \"Groceries\" can feed one line.</string>
+    <string name="household_categories_same">Its own name</string>
+
+    <!-- "Ask me": waiting for the owner's tap -->
+    <string name="household_waiting_for_you">Waiting for you</string>
+    <string name="household_waiting_for_you_body">Only you see these. Nothing is sent until you choose.</string>
+    <string name="household_share_one">Share</string>
+    <string name="household_keep_mine">Keep mine</string>
+    <string name="household_ask_channel">Household sharing</string>
+    <string name="household_ask_channel_description">Asks before something of yours is shared with your household</string>
+    <string name="household_ask_title">Share with your household?</string>
+    <plurals name="household_ask_text">
+        <item quantity="one">A purchase is waiting for your choice.</item>
+        <item quantity="other">%d purchases are waiting for your choice.</item>
+    </plurals>
+
+    <!-- Mine / Ours on a transaction -->
+    <string name="household_txn_title">Household</string>
+    <string name="household_txn_mine">Mine</string>
+    <string name="household_txn_ours">Ours</string>
+    <string name="household_txn_mine_body">Only you see this.</string>
+    <string name="household_txn_ours_body">Shared with your household.</string>
+    <string name="household_txn_waiting_body">Waiting for your choice. Not shared yet.</string>
 
     <!-- Errors -->
     <string name="household_error_network">Couldn\'t reach the household server. Check the connection and try again.</string>

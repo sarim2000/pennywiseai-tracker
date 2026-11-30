@@ -111,4 +111,5 @@ class WorkManagerHouseholdWork @Inject constructor(@ApplicationContext private v
     override fun ensurePeriodic() = HouseholdSyncWorker.ensurePeriodic(context)
     override fun restart() = HouseholdSyncWorker.restart(context)
     override fun cancelAll() = HouseholdSyncWorker.cancelAll(context)
+    override fun askToShare(waiting: Int) = HouseholdAskNotification.show(context, waiting)
 }

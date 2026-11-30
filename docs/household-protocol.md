@@ -20,6 +20,9 @@ Local tables (`data/database/entity/HouseholdEntities.kt`, schema v74):
 | `household_outbox` | Records waiting to publish, one row per record, with the owner's delay |
 | `household_inbox` | Fetched envelopes not yet applied |
 | `household_account_share` | Which of my accounts are shared and their delay (v75; never published) |
+| `household_budget` | Household-owned monthly limits, one per household category and currency (v76) |
+| `household_choice` | My Mine/Ours choice per transaction, over its account's setting (v76; never published) |
+| `household_category_map` | Which household category one of my local categories feeds, when not the one of its name (v76; never published) |
 
 None of these enter the JSON backup (`HouseholdBackupExclusionTest`). Deleting the `household` row cascades to
 the rest; that is only the explicit "delete household" action, never a leave.
@@ -259,6 +262,7 @@ absent optional field is `""`.
 | `category` | `uid, name, lamport, edited_by, tombstone, sig` |
 | `household` | `name, time_zone, lamport, edited_by, sig` (household-owned) |
 | `member_profile` | `member_uid, display_name, revision, sig` |
+| `budget` | `uid, category, currency, amount, lamport, edited_by, tombstone, sig` (household-owned) |
 | `catchup_request` | `request_id` |
 | `snapshot_part` | `request_id, snapshot_id, for, part, of, records` (full catch-up) |
 
@@ -274,6 +278,9 @@ vouching for it:
 - `household`: `tag(household) || str(household_id) || str(name) || str(time_zone) || u64(lamport) ||
   str(edited_by)`.
 - `member_profile`: `tag(profile) || str(household_id) || str(member_uid) || str(display_name) || u64(revision)`.
+- `budget`: `tag(budget) || str(household_id) || str(uid) || str(category) || str(currency) || str(amount) ||
+  u64(lamport) || str(edited_by) || u8(tombstone)`. `category` is the `household_category` uid; `amount` is the
+  month's limit, a plain decimal like an entry's.
 
 Unknown record types and fields are ignored, so later layers can add their own.
 
@@ -309,6 +316,15 @@ Unknown record types and fields are ignored, so later layers can add their own.
   set at creation and every later record repeats it, so the result doesn't depend on which record arrived
   first and a snapshot that carries only the winner is enough.
 - `member_profile`: owner-only; a higher `revision` wins (ties as for `entry`), and the first is 1.
+- `budget`: household-owned, as `category`. It is ignored unless its `uid` is the one derived from its `category`
+  and `currency` (below), so one line can't split into rival rows, and its `amount` is a canonical, non-negative
+  plain decimal with a three-letter currency.
+
+**Derived uids.** A category a phone creates from one of its own category names has
+`uid = UUID v3("pennywise-household/category/" || lowercase(trim(name)))`, so two phones that both share
+"Groceries" make one category, not two; the first `lamport` is 1 and ties settle as for any household-owned
+record. A budget line's `uid = UUID v3("pennywise-household/budget/" || category_uid || "/" || currency)`.
+Categories made any other way may use any uid.
 - Applying never touches personal tables. A partner's entry never enters my totals, budgets, analytics, AI
   context or the MCP relay.
 
@@ -446,6 +462,22 @@ Differences from the routes this doc first sketched, and what the phone does ins
   took that revision, so catch-up never relays one that didn't go out. The Play build shares only rows that came
   from no SMS or bank notification until Play allows more; F-Droid and debug builds share both. CSV imports and
   recurring posts pass that gate too, so a positive manual-entry mark is needed before a Play pilot.
+- **Mine / Ours** (`household_choice`, local only): one transaction marked Ours goes now whatever its account's
+  setting (behind the same Play gate, and never while paused), one waiting for "ask me" included; marked Mine it
+  is dropped if it never left and tombstoned if it did. An "ask me" hold raises a notification that names no
+  amount, merchant or person; the choice is made on the Household screen or the transaction.
+- **Categories:** each entry carries the household category its local category maps to: the one of the same
+  name (derived uid) unless `household_category_map` says otherwise. Changing the map re-sends my live entries
+  with the new category. A category this phone made goes out, signed, in its own batch just before the first
+  entry or budget that names it; one only a held entry names stays on the phone.
+- **Budgets** are edited by either adult: a new `lamport` one past the highest this phone has seen, queued like
+  an entry (outbox kind `BUDGET`, due now). When the upload finds that a partner's later edit replaced mine, it
+  sends nothing for it.
+- **Fixes on the Household screen:** "Add a missing charge" writes a household-only entry with no transaction
+  behind it (`household_entry.manual`, local), sent now. "This is a duplicate" takes back one of my own entries
+  like Mine. Of two entries suggested as duplicates (see [Joint accounts](#joint-accounts)) the later by
+  `(occurred_at, uid)` isn't counted in the month until one owner tombstones theirs or publishes a revision
+  without the fingerprint. The month follows the household time zone; totals are per currency, never blended.
 - **Pause** (local, quiet): every shared account is turned off as above in one transaction, the running upload
   is abandoned, and only then is the list kept on the phone (keyed by household) so resume turns the same
   accounts back on from then; nothing from the paused time is sent. A crash midway leaves less shared, never

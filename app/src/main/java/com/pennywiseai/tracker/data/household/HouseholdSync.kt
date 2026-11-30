@@ -7,7 +7,12 @@ import com.pennywiseai.tracker.BuildConfig
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.HouseholdAccount
 import com.pennywiseai.tracker.data.database.entity.HouseholdAccountShareEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdBudgetEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryMapEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdChoiceEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdInboxEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMemberEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind
@@ -29,6 +34,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import java.io.IOException
+import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -95,6 +101,24 @@ class HouseholdSync @Inject constructor(
 
     fun observeAccounts() = dao.observeAccounts()
 
+    fun observeEntries(householdId: String) = dao.observeEntries(householdId)
+
+    fun observeBudgets(householdId: String) = dao.observeBudgets(householdId)
+
+    fun observeCategories(householdId: String) = dao.observeCategories(householdId)
+
+    fun observeCategoryMap() = dao.observeCategoryMap()
+
+    fun observeHeld(householdId: String) = dao.observeHeld(householdId)
+
+    fun observeTransactionStatus(transactionId: Long) = dao.observeTransactionStatus(transactionId)
+
+    /** My own categories, which feed the household category of the same name unless mapped elsewhere. */
+    fun observeLocalCategories() = db.categoryDao().getVisibleExpenseCategories()
+
+    /** Whether one of my transactions may go to the household on this build at all (the Play gate). */
+    fun canShare(smsBody: String?, smsSender: String?) = allowMessageDerived || (smsBody == null && smsSender == null)
+
     // ---- owner controls ----
 
     /**
@@ -119,6 +143,118 @@ class HouseholdSync @Inject constructor(
     suspend fun release(entryUid: String) {
         val hh = dao.household() ?: return
         if (dao.release(hh.id, entryUid, System.currentTimeMillis()) > 0) work.syncNow()
+        promptHeld(hh.id, 0)
+    }
+
+    /**
+     * Mine or Ours for one of my transactions, over its account's setting. Ours goes now (a held one
+     * included); Mine drops what never left and tombstones what did. Nothing older than the choice is recalled.
+     */
+    suspend fun setChoice(transactionId: Long, ours: Boolean) {
+        val hh = dao.household() ?: return
+        db.withTransaction {
+            dao.upsertChoice(HouseholdChoiceEntity(transactionId, hh.id, ours))
+            if (ours) dao.releaseOrigin(transactionId, System.currentTimeMillis())
+        }
+        publishChanges()
+    }
+
+    /**
+     * Takes one of my entries back ("Keep mine", "This is a duplicate"): one from a transaction is marked
+     * Mine; a charge I added by hand is dropped if it never left, tombstoned if it did.
+     */
+    suspend fun withdraw(entryUid: String) {
+        val hh = dao.household() ?: return
+        val entry = dao.entry(entryUid)?.takeIf { it.authorMemberUid == hh.myMemberUid && !it.tombstone } ?: return
+        val origin = entry.originTransactionId
+        if (origin != null && !entry.manual) return setChoice(origin, false)
+        lock.withLock {
+            db.withTransaction {
+                if (entry.revision == 0L) {
+                    dao.deleteOutbox(hh.id, HouseholdOutboxKind.ENTRY, entry.uid)
+                    dao.deleteEntry(entry.uid)
+                } else {
+                    dao.upsertEntry(entry.copy(tombstone = true, signature = null))
+                    queue(hh.id, HouseholdOutboxKind.ENTRY, entry.uid, System.currentTimeMillis())
+                }
+            }
+        }
+        work.syncNow()
+        promptHeld(hh.id, 0)
+    }
+
+    /** "Add a missing charge": a household-only entry with no transaction behind it, sent now. */
+    suspend fun addMissing(amount: BigDecimal, currency: String, merchant: String, categoryUid: String?) {
+        val hh = dao.household() ?: return
+        if (isPaused(hh.id) || !CURRENCY.matches(currency) || amount.signum() <= 0) return
+        val now = System.currentTimeMillis()
+        lock.withLock {
+            db.withTransaction {
+                val entry = HouseholdEntryEntity(
+                    uid = UUID.randomUUID().toString(),
+                    householdId = hh.id,
+                    authorMemberUid = hh.myMemberUid,
+                    revision = 0,
+                    amount = BigDecimal(HouseholdPublisher.wireAmount(amount)),
+                    currency = currency,
+                    merchant = HouseholdPublisher.wireMerchant(merchant.trim()),
+                    householdCategoryUid = categoryUid,
+                    occurredAt = now,
+                    manual = true
+                )
+                dao.upsertEntry(entry)
+                queue(hh.id, HouseholdOutboxKind.ENTRY, entry.uid, now)
+            }
+        }
+        work.syncNow()
+    }
+
+    /**
+     * Sets (or with a null [amount], removes) the month's limit for a household category in one
+     * currency. Household-owned: either adult may, and the latest edit wins everywhere.
+     */
+    suspend fun setBudget(categoryUid: String, categoryName: String, currency: String, amount: BigDecimal?) {
+        val hh = dao.household() ?: return
+        if (!CURRENCY.matches(currency) || (amount != null && amount.signum() < 0)) return
+        val now = System.currentTimeMillis()
+        lock.withLock {
+            db.withTransaction {
+                ensureCategory(hh, categoryUid, categoryName)
+                val uid = HouseholdCategories.budgetUid(categoryUid, currency)
+                val old = dao.budget(uid)
+                if (amount == null && (old == null || old.tombstone)) return@withTransaction
+                dao.upsertBudget(
+                    HouseholdBudgetEntity(
+                        uid = uid,
+                        householdId = hh.id,
+                        categoryUid = categoryUid,
+                        currency = currency,
+                        amount = amount?.let { BigDecimal(HouseholdPublisher.wireAmount(it)) } ?: old!!.amount,
+                        lamport = (dao.maxLamport(hh.id) ?: 0) + 1,
+                        editedByMemberUid = hh.myMemberUid,
+                        tombstone = amount == null
+                    )
+                )
+                queue(hh.id, HouseholdOutboxKind.BUDGET, uid, now)
+            }
+        }
+        work.syncNow()
+    }
+
+    /** A household category picked before any entry or budget of mine named it; it goes out with the first that does. */
+    suspend fun setCategoryIfMissing(uid: String, name: String) {
+        val hh = dao.household() ?: return
+        ensureCategory(hh, uid, name)
+    }
+
+    /** My [localCategory] feeds [householdCategoryUid] from now on (null: the one of its own name); my shared entries follow. */
+    suspend fun mapCategory(localCategory: String, householdCategoryUid: String?) {
+        if (householdCategoryUid == null || householdCategoryUid == HouseholdCategories.uidFor(localCategory)) {
+            dao.deleteCategoryMap(localCategory)
+        } else {
+            dao.upsertCategoryMap(HouseholdCategoryMapEntity(localCategory, householdCategoryUid))
+        }
+        publishChanges()
     }
 
     /**
@@ -150,6 +286,7 @@ class HouseholdSync @Inject constructor(
             dao.stopSync(hh.id, HouseholdSyncStop.RESTORE)
             dao.wipeOutbox()
             dao.clearOriginLinks()
+            dao.clearChoices()
         }
         work.cancelAll()
     }
@@ -260,18 +397,42 @@ class HouseholdSync @Inject constructor(
     // ---- publishing ----
 
     private suspend fun publishChanges() {
-        lock.withLock { reconcile() }
+        val held = lock.withLock { reconcile() }
         val hh = dao.household() ?: return
+        promptHeld(hh.id, held)
         val due = dao.earliestNotBefore(hh.id) ?: return
         if (due <= System.currentTimeMillis()) work.syncNow() else work.syncAt(due)
     }
 
-    /** Brings my entries in line with my shared transactions ([HouseholdPublisher]). Caller holds [lock]. */
-    private suspend fun reconcile() = db.withTransaction {
-        val hh = dao.household() ?: return@withTransaction
-        if (hh.syncStopped != null || hh.epoch == 0L) return@withTransaction
+    /**
+     * The "ask me" prompt: says only that something waits (never an amount or merchant), when [newlyHeld]
+     * entries were just held; gone once nothing waits.
+     */
+    private suspend fun promptHeld(householdId: String, newlyHeld: Int) {
+        val waiting = dao.heldCount(householdId)
+        if (waiting == 0 || newlyHeld > 0) work.askToShare(waiting)
+    }
+
+    /** The household category a local one feeds, created here (unpublished until an entry or budget needs it). */
+    private suspend fun ensureCategory(hh: HouseholdEntity, uid: String, name: String) {
+        if (dao.category(uid) == null) dao.upsertCategory(HouseholdCategoryEntity(uid, hh.id, name.trim(), 1, hh.myMemberUid))
+    }
+
+    /** (Re)queues one record: a fresh row (batch_id cleared), so a stale ack of an earlier batch can't delete it. */
+    private suspend fun queue(householdId: String, kind: HouseholdOutboxKind, uid: String, notBefore: Long?, now: Long = System.currentTimeMillis()) {
+        dao.deleteOutbox(householdId, kind, uid)
+        dao.insertOutbox(HouseholdOutboxEntity(householdId = householdId, kind = kind, recordUid = uid, notBefore = notBefore, createdAt = now))
+    }
+
+    /**
+     * Brings my entries in line with my shared transactions ([HouseholdPublisher]). Caller holds [lock].
+     * Returns how many new ones "ask me" now holds.
+     */
+    private suspend fun reconcile(): Int = db.withTransaction {
+        val hh = dao.household() ?: return@withTransaction 0
+        if (hh.syncStopped != null || hh.epoch == 0L) return@withTransaction 0
         val me = dao.members(hh.id).find { it.uid == hh.myMemberUid }
-        if (me == null || me.leftAt != null) return@withTransaction
+        if (me == null || me.leftAt != null) return@withTransaction 0
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
         val earliest = dao.shares().filter { it.shared }.mapNotNull { it.sharedSince }.minOrNull()?.coerceAtLeast(hh.createdAt)
@@ -279,17 +440,25 @@ class HouseholdSync @Inject constructor(
             .filter { c ->
                 val since = localTime(maxOf(c.sharedSince, hh.createdAt), zone)
                 // No backfill: created after sharing began in this household, and not a rescan of an old message.
-                !c.createdAt.isBefore(since) && !c.dateTime.isBefore(since.minusDays(1)) && CURRENCY.matches(c.currency)
+                !c.createdAt.isBefore(since) && !c.dateTime.isBefore(since.minusDays(1))
             }
+        // Marked Ours one by one: any age, any account, but nothing while paused.
+        val chosen = if (isPaused(hh.id)) emptyList() else dao.chosenCandidates(hh.id, allowMessageDerived)
+        val map = dao.categoryMap().associate { it.localCategory to it.householdCategoryUid }
+        val wanted = (candidates.associateBy { it.id } + chosen.associateBy { it.id }).values
+            .filter { CURRENCY.matches(it.currency) }
             .map { c ->
+                val category = map[c.category] ?: HouseholdCategories.uidFor(c.category).also { ensureCategory(hh, it, c.category) }
                 HouseholdPublisher.Candidate(
                     c.id, HouseholdPublisher.wireAmount(c.amount), c.currency, HouseholdPublisher.wireMerchant(c.merchantName),
-                    c.dateTime.atZone(zone).toInstant().toEpochMilli(), c.delay
+                    c.dateTime.atZone(zone).toInstant().toEpochMilli(), c.delay, category
                 )
             }
-        val mine = dao.myLiveEntries(hh.id, hh.myMemberUid).map { HouseholdPublisher.Mine(it.entry, HouseholdPublisher.originGone(it.originDeleted, it.originType)) }
+        val mine = dao.myLiveEntries(hh.id, hh.myMemberUid)
+            .map { HouseholdPublisher.Mine(it.entry, HouseholdPublisher.originGone(it.originDeleted, it.originType, it.originChoice)) }
         val queued = dao.outbox(hh.id).associateBy { it.recordUid }
-        for (op in HouseholdPublisher.plan(hh.id, hh.myMemberUid, candidates, mine, now)) {
+        val ops = HouseholdPublisher.plan(hh.id, hh.myMemberUid, wanted, mine, now)
+        for (op in ops) {
             when (op) {
                 is HouseholdPublisher.Op.Drop -> {
                     dao.deleteOutbox(hh.id, HouseholdOutboxKind.ENTRY, op.uid)
@@ -300,12 +469,11 @@ class HouseholdSync @Inject constructor(
                     dao.upsertEntry(op.entry.copy(signature = null))
                     val old = queued[op.entry.uid]
                     val notBefore = if (op.keepQueuedTime && old != null) old.notBefore else op.notBefore
-                    // A fresh row (batch_id cleared), so a stale ack of an earlier batch can't delete it.
-                    dao.deleteOutbox(hh.id, HouseholdOutboxKind.ENTRY, op.entry.uid)
-                    dao.insertOutbox(HouseholdOutboxEntity(householdId = hh.id, kind = HouseholdOutboxKind.ENTRY, recordUid = op.entry.uid, notBefore = notBefore, createdAt = now))
+                    queue(hh.id, HouseholdOutboxKind.ENTRY, op.entry.uid, notBefore, now)
                 }
             }
         }
+        ops.count { it is HouseholdPublisher.Op.Queue && it.notBefore == null }
     }
 
     // ---- sync ----
@@ -334,7 +502,7 @@ class HouseholdSync @Inject constructor(
             if (!state.canSeal(hh.myMemberUid)) return false
             publishSetup(hh.id, token, state)
             // After the fetch, so a delete or edit made while it ran is what goes up.
-            reconcile()
+            promptHeld(hh.id, reconcile())
             sendCatchup(hh.id, token, state, requests)
             upload(hh.id, token, state)
             dao.earliestNotBefore(hh.id)?.let { if (it > System.currentTimeMillis()) work.syncAt(it) }
@@ -438,6 +606,7 @@ class HouseholdSync @Inject constructor(
         when (rec) {
             is EntryRecord -> HouseholdApply.entry(dao.entry(rec.uid), rec, householdId)?.let { dao.upsertEntry(it) }
             is CategoryRecord -> HouseholdApply.category(dao.category(rec.uid), rec, householdId)?.let { dao.upsertCategory(it) }
+            is BudgetRecord -> HouseholdApply.budget(dao.budget(rec.uid), rec, householdId)?.let { dao.upsertBudget(it) }
             is HouseholdNameRecord -> dao.household()?.let { HouseholdApply.household(it, rec) }?.let { dao.updateHousehold(it) }
             is ProfileRecord -> dao.members(householdId).find { it.uid == rec.memberUid }?.let { HouseholdApply.profile(it, rec) }?.let { dao.upsertMember(it) }
             is CatchupRequest -> requests += author to rec.requestId
@@ -530,9 +699,10 @@ class HouseholdSync @Inject constructor(
         val members = dao.members(householdId)
         val entries = dao.entries(householdId)
         val categories = dao.categories(householdId)
+        val budgets = dao.budgets(householdId)
         for ((requester, requestId) in requests.distinct()) {
             if (requester == me || !state.isActive(requester)) continue
-            val records = HouseholdSnapshot.records(requester, HouseholdSnapshot.fullScope(log, requester), hh, members, entries, categories, held)
+            val records = HouseholdSnapshot.records(requester, HouseholdSnapshot.fullScope(log, requester), hh, members, entries, categories, held, budgets)
             HouseholdSnapshot.parts(requestId, requester, records).forEach { seal(householdId, token, state, listOf(it)) }
         }
     }
@@ -543,29 +713,56 @@ class HouseholdSync @Inject constructor(
      */
     private suspend fun upload(householdId: String, token: String, state: MembershipState) {
         val now = System.currentTimeMillis()
+        val me = dao.household()?.myMemberUid ?: return
+        var categories: List<CategoryRecord> = emptyList()
         val batches = db.withTransaction {
-            val due = dao.outbox(householdId).filter { it.kind == HouseholdOutboxKind.ENTRY && it.notBefore != null && it.notBefore <= now }
+            val due = dao.outbox(householdId).filter { it.notBefore != null && it.notBefore <= now }
             val rowIds = due.associate { it.recordUid to it.id }
-            val records = due.map { it.recordUid }.chunked(500).flatMap { dao.entries(it) }.map { e ->
+            val entries = due.filter { it.kind == HouseholdOutboxKind.ENTRY }.map { it.recordUid }.chunked(500).flatMap { dao.entries(it) }.map { e ->
                 // Each attempt is a new revision, re-signed, so the receivers' order holds whatever landed before.
                 val rec = e.toRecord().copy(revision = e.revision + 1).signed(householdId, keys)
                 dao.upsertEntry(e.copy(revision = rec.revision, signature = null))
                 rec
             }
-            HouseholdSnapshot.chunks(records).map { chunk ->
-                UUID.randomUUID().toString().also { id -> dao.stampOutbox(chunk.mapNotNull { rowIds[it.uid] }, id) } to chunk
+            val budgetUids = due.filter { it.kind == HouseholdOutboxKind.BUDGET }.map { it.recordUid }
+            // A partner's later edit that arrived since replaced mine: nothing of mine is left to send.
+            val budgets = budgetUids.chunked(500).flatMap { dao.budgets(it) }.filter { it.editedByMemberUid == me }.map { it.toRecord().signed(householdId, keys) }
+            (budgetUids - budgets.mapTo(HashSet()) { it.uid }).forEach { dao.deleteOutbox(householdId, HouseholdOutboxKind.BUDGET, it) }
+            // The categories they name that only this phone has made go first, so receivers can show the name.
+            categories = (entries.map { it.category } + budgets.map { it.category }).filter { it.isNotEmpty() }.distinct()
+                .mapNotNull { dao.category(it) }
+                .filter { it.signature == null && it.editedByMemberUid == me }
+                .map { CategoryRecord(it.uid, it.name, it.lamport, it.editedByMemberUid, it.tombstone).signed(householdId, keys) }
+            HouseholdSnapshot.chunks<HouseholdRecord>(entries + budgets).map { chunk ->
+                UUID.randomUUID().toString().also { id -> dao.stampOutbox(chunk.mapNotNull { rowIds[it.uidOf()] }, id) } to chunk
             }
+        }
+        if (categories.isNotEmpty()) {
+            seal(householdId, token, state, categories)
+            db.withTransaction { categories.forEach { dao.setCategorySignature(it.uid, it.lamport, unb64(it.sig)) } }
         }
         for ((batchId, records) in batches) {
             // Turned off or switched to "ask me" since sealing: send nothing stale; the next run seals afresh.
             if (dao.dueInBatch(batchId) != records.size) throw IOException("household queue changed")
             seal(householdId, token, state, records, batchId)
             db.withTransaction {
-                records.forEach { dao.setSignature(it.uid, it.revision, unb64(it.sig)) }
+                records.forEach {
+                    when (it) {
+                        is EntryRecord -> dao.setSignature(it.uid, it.revision, unb64(it.sig))
+                        is BudgetRecord -> dao.setBudgetSignature(it.uid, it.lamport, unb64(it.sig))
+                        else -> Unit
+                    }
+                }
                 dao.deleteSent(batchId)
                 dao.setSent(householdId, System.currentTimeMillis())
             }
         }
+    }
+
+    private fun HouseholdRecord.uidOf(): String? = when (this) {
+        is EntryRecord -> uid
+        is BudgetRecord -> uid
+        else -> null
     }
 
     private suspend fun seal(householdId: String, token: String, state: MembershipState, records: List<BatchRecord>, batchId: String = UUID.randomUUID().toString()) {

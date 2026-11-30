@@ -85,6 +85,30 @@ data class CategoryRecord(
     fun signed(householdId: String, keys: HouseholdDeviceKeys) = copy(sig = b64(keys.sign(signedBytes(householdId))))
 }
 
+/**
+ * Household-owned monthly limit for one category in one currency: highest (lamport, edited_by) wins.
+ * The uid is [HouseholdCategories.budgetUid] of the two, so there is one line per category and currency.
+ */
+@Serializable
+data class BudgetRecord(
+    val uid: String,
+    /** `household_category` uid. */
+    val category: String,
+    val currency: String,
+    /** `BigDecimal.toPlainString()` of the month's limit, always with [currency]. */
+    val amount: String,
+    val lamport: Long,
+    @SerialName("edited_by") val editedBy: String,
+    val tombstone: Boolean = false,
+    override val sig: String = ""
+) : HouseholdRecord {
+    override val writer get() = editedBy
+    override fun signedBytes(householdId: String) = canonical {
+        tag("budget").str(householdId).str(uid).str(category).str(currency).str(amount).u64(lamport).str(editedBy).bool(tombstone)
+    }
+    fun signed(householdId: String, keys: HouseholdDeviceKeys) = copy(sig = b64(keys.sign(signedBytes(householdId))))
+}
+
 /** Household-owned name; the time zone is fixed by the creator's first one. */
 @Serializable
 data class HouseholdNameRecord(
@@ -142,6 +166,7 @@ internal object RecordsJson {
         val (type, obj) = when (r) {
             is EntryRecord -> "entry" to json.encodeToJsonElement(r)
             is CategoryRecord -> "category" to json.encodeToJsonElement(r)
+            is BudgetRecord -> "budget" to json.encodeToJsonElement(r)
             is HouseholdNameRecord -> "household" to json.encodeToJsonElement(r)
             is ProfileRecord -> "member_profile" to json.encodeToJsonElement(r)
             is CatchupRequest -> "catchup_request" to json.encodeToJsonElement(r)
@@ -171,6 +196,7 @@ internal object RecordsJson {
     private fun decodeOne(obj: JsonObject, nested: Boolean): BatchRecord? = when (obj["type"]?.jsonPrimitive?.contentOrNull) {
         "entry" -> json.decodeFromJsonElement<EntryRecord>(obj)
         "category" -> json.decodeFromJsonElement<CategoryRecord>(obj)
+        "budget" -> json.decodeFromJsonElement<BudgetRecord>(obj)
         "household" -> json.decodeFromJsonElement<HouseholdNameRecord>(obj)
         "member_profile" -> json.decodeFromJsonElement<ProfileRecord>(obj)
         // Only signed records may sit inside a snapshot.

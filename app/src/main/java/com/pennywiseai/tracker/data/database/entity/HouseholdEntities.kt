@@ -130,7 +130,9 @@ data class HouseholdEntryEntity(
     /** Author's signature over the entry's canonical bytes, kept so a full catch-up can relay it. */
     val signature: ByteArray? = null,
     /** Local-only: my transaction this entry came from. Never published, never overwritten by an apply. */
-    @ColumnInfo(name = "origin_transaction_id") val originTransactionId: Long? = null
+    @ColumnInfo(name = "origin_transaction_id") val originTransactionId: Long? = null,
+    /** Local-only: a charge I added on the Household screen, with no transaction behind it ("Add a missing charge"). */
+    @ColumnInfo(name = "manual", defaultValue = "0") val manual: Boolean = false
 )
 
 /** Household-owned: any adult edits it; highest (lamport, editor uid) wins. */
@@ -148,6 +150,63 @@ data class HouseholdCategoryEntity(
     val tombstone: Boolean = false,
     /** Editor's signature over the record, kept so a full catch-up can relay it. */
     val signature: ByteArray? = null
+)
+
+/**
+ * Household-owned monthly limit for one household category in one currency. Any
+ * adult edits it; highest (lamport, editor uid) wins, and [editedByMemberUid] is
+ * shown as who set it. The uid is derived from category and currency
+ * (`HouseholdCategories.budgetUid`), so two phones setting the same line write one row.
+ */
+@Entity(
+    tableName = "household_budget",
+    foreignKeys = [ForeignKey(entity = HouseholdEntity::class, parentColumns = ["id"], childColumns = ["household_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("household_id")]
+)
+data class HouseholdBudgetEntity(
+    @PrimaryKey val uid: String,
+    @ColumnInfo(name = "household_id") val householdId: String,
+    @ColumnInfo(name = "category_uid") val categoryUid: String,
+    val currency: String,
+    /** The month's limit, always read with [currency]. */
+    val amount: BigDecimal,
+    val lamport: Long,
+    @ColumnInfo(name = "edited_by_member_uid") val editedByMemberUid: String,
+    val tombstone: Boolean = false,
+    /** Editor's signature, set once the mailbox took it, so a full catch-up can relay it. */
+    val signature: ByteArray? = null
+)
+
+/**
+ * My Mine/Ours choice for one of my transactions, over its account's setting.
+ * Local only: never published, never backed up, gone with the household.
+ */
+@Entity(
+    tableName = "household_choice",
+    foreignKeys = [
+        ForeignKey(entity = TransactionEntity::class, parentColumns = ["id"], childColumns = ["transaction_id"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = HouseholdEntity::class, parentColumns = ["id"], childColumns = ["household_id"], onDelete = ForeignKey.CASCADE)
+    ],
+    indices = [Index("household_id")]
+)
+data class HouseholdChoiceEntity(
+    @PrimaryKey @ColumnInfo(name = "transaction_id") val transactionId: Long,
+    @ColumnInfo(name = "household_id") val householdId: String,
+    val ours: Boolean
+)
+
+/**
+ * Which household category one of my local categories feeds, when it isn't the
+ * one of the same name (e.g. my "Grocery" into our "Groceries"). Local only.
+ */
+@Entity(
+    tableName = "household_category_map",
+    foreignKeys = [ForeignKey(entity = HouseholdCategoryEntity::class, parentColumns = ["uid"], childColumns = ["household_category_uid"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("household_category_uid")]
+)
+data class HouseholdCategoryMapEntity(
+    @PrimaryKey @ColumnInfo(name = "local_category") val localCategory: String,
+    @ColumnInfo(name = "household_category_uid") val householdCategoryUid: String
 )
 
 /**
@@ -240,4 +299,4 @@ enum class HouseholdSyncStop {
 enum class HouseholdRole { ADULT, CHILD }
 enum class HouseholdSharingMode { SELECTED, ONE_POT }
 enum class HouseholdMembershipKind { CREATE, ADD, EPOCH, KEY_CHANGE, REPLACE, LEAVE, REMOVE }
-enum class HouseholdOutboxKind { ENTRY, CATEGORY, MEMBERSHIP }
+enum class HouseholdOutboxKind { ENTRY, CATEGORY, MEMBERSHIP, BUDGET }

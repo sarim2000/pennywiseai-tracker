@@ -83,7 +83,7 @@ struct TripPickerSheet: View {
                         if let subtitle {
                             Text(subtitle)
                                 .font(AppTypography.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.secondary)
                         }
                     }
                 } icon: {

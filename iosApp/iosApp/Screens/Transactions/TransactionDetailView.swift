@@ -250,7 +250,7 @@ struct TransactionDetailView: View {
                         HStack {
                             Text(TripLabels.name(trip.name, hidden: hidden)).foregroundStyle(Color.primary)
                             Spacer()
-                            Text("Change").foregroundStyle(.secondary)
+                            Text("Change").foregroundStyle(Color.secondary)
                         }
                     } icon: {
                         Image(systemName: "airplane")

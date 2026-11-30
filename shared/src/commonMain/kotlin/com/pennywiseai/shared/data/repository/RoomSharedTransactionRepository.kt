@@ -3,6 +3,7 @@ package com.pennywiseai.shared.data.repository
 import com.pennywiseai.shared.data.local.dao.SharedLedgerDao
 import com.pennywiseai.shared.data.local.dao.SharedTransactionDao
 import com.pennywiseai.shared.data.model.SharedTransaction
+import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.repository.mapper.toDomain
 import com.pennywiseai.shared.data.repository.mapper.toEntity
 import com.pennywiseai.shared.data.util.currentTimeMillis
@@ -17,7 +18,7 @@ class RoomSharedTransactionRepository(
         dao.observeTransactions().map { list -> list.map { it.toDomain() } }
 
     override suspend fun getById(id: Long): SharedTransaction? =
-        dao.getById(id)?.toDomain()
+        dao.getWithSplitsById(id)?.toDomain()
 
     override suspend fun getByHash(hash: String): SharedTransaction? =
         dao.getByHash(hash)?.toDomain()
@@ -45,6 +46,10 @@ class RoomSharedTransactionRepository(
 
     override suspend fun softDelete(id: Long, updatedAtEpochMillis: Long) {
         ledger.softDelete(id, updatedAtEpochMillis)
+    }
+
+    override suspend fun replaceSplits(id: Long, splits: List<SharedTransactionSplit>) {
+        ledger.replaceSplits(id, splits, currentTimeMillis())
     }
 
     override suspend fun setCounting(id: Long, isRefund: Boolean, excludedFromAnalytics: Boolean, updatedAtEpochMillis: Long): Boolean =

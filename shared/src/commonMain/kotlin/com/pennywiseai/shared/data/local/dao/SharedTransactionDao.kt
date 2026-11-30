@@ -4,17 +4,25 @@ import androidx.room3.Dao
 import androidx.room3.Insert
 import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
+import androidx.room3.Transaction
 import androidx.room3.Update
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
+import com.pennywiseai.shared.data.local.entity.SharedTransactionWithSplits
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SharedTransactionDao {
+    /** Live rows with their split parts, read together. A deleted row's parts are never read. */
+    @Transaction
     @Query("SELECT * FROM shared_transactions WHERE is_deleted = 0 ORDER BY occurred_at_epoch_millis DESC")
-    fun observeTransactions(): Flow<List<SharedTransactionEntity>>
+    fun observeTransactions(): Flow<List<SharedTransactionWithSplits>>
 
     @Query("SELECT * FROM shared_transactions WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): SharedTransactionEntity?
+
+    @Transaction
+    @Query("SELECT * FROM shared_transactions WHERE id = :id LIMIT 1")
+    suspend fun getWithSplitsById(id: Long): SharedTransactionWithSplits?
 
     @Query("SELECT * FROM shared_transactions WHERE transaction_hash = :hash LIMIT 1")
     suspend fun getByHash(hash: String): SharedTransactionEntity?

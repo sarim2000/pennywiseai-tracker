@@ -8,6 +8,11 @@ import androidx.room3.Transaction
 import androidx.room3.Update
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
+import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
+import com.pennywiseai.shared.data.model.SharedTransactionSplit
+import com.pennywiseai.shared.domain.money.InvalidSplitException
+import com.pennywiseai.shared.domain.money.SplitParentChangeException
+import com.pennywiseai.shared.domain.money.TransactionSplits
 
 /**
  * Every transaction write, with the balance of each manual account it touches re-derived in the
@@ -61,17 +66,40 @@ abstract class SharedLedgerDao {
         // An unrelated edit keeps what it had: an SMS row in a foreign currency stays on its card.
         if (opensAccount && (moved || !row.currency.equals(old?.currency, ignoreCase = true))) requireAccountCurrency(row)
         if (opensAccount && moved) openIfMissing(row, now)
+        // The parts were sized to the stored amount, in its currency (they have none of their own).
+        if (old != null && (old.amountMinor != row.amountMinor || !old.currency.equals(row.currency, ignoreCase = true)) &&
+            splitCount(row.id) > 0
+        ) {
+            throw SplitParentChangeException()
+        }
         updateRow(row)
         if (old != null && moved) rederive(old.bankName, old.accountLast4, now, userWrite = opensAccount)
         rederive(row.bankName, row.accountLast4, now, userWrite = opensAccount)
     }
 
-    /** A second delete of the same row finds it already gone and changes nothing. */
+    /**
+     * A second delete of the same row finds it already gone and changes nothing. The row stays (as
+     * a marker), so the split table's ON DELETE CASCADE never runs: its parts are removed here.
+     */
     @Transaction
     internal open suspend fun softDelete(id: Long, now: Long) {
         val old = byId(id)?.takeUnless { it.isDeleted } ?: return
         markDeleted(id, now)
+        deleteSplits(id)
         rederive(old.bankName, old.accountLast4, now, userWrite = true)
+    }
+
+    /**
+     * Replaces a live row's split parts with [parts], or removes its split when [parts] is empty.
+     * The check runs against the row as stored at write time. No balance moves: a split only
+     * changes which categories the amount counts in.
+     */
+    @Transaction
+    internal open suspend fun replaceSplits(id: Long, parts: List<SharedTransactionSplit>, now: Long) {
+        val row = byId(id)?.takeUnless { it.isDeleted } ?: throw TransactionGoneException()
+        TransactionSplits.problem(row.amountMinor, parts)?.let { throw InvalidSplitException(it) }
+        deleteSplits(id)
+        insertSplits(parts.map { SharedTransactionSplitEntity(transactionId = id, category = it.category.trim(), amountMinor = it.amountMinor, createdAtEpochMillis = now) })
     }
 
     /**
@@ -188,6 +216,15 @@ abstract class SharedLedgerDao {
     @Query("UPDATE shared_transactions SET is_deleted = 1, updated_at_epoch_millis = :now WHERE id = :id")
     protected abstract suspend fun markDeleted(id: Long, now: Long)
 
+    @Query("DELETE FROM shared_transaction_splits WHERE transaction_id = :id")
+    protected abstract suspend fun deleteSplits(id: Long)
+
+    @Insert
+    protected abstract suspend fun insertSplits(rows: List<SharedTransactionSplitEntity>)
+
+    @Query("SELECT COUNT(*) FROM shared_transaction_splits WHERE transaction_id = :id")
+    protected abstract suspend fun splitCount(id: Long): Int
+
     // A transaction with no last four belongs to the account stored with "" (manual add's key).
     @Query("""
         SELECT COALESCE(SUM(CASE WHEN transaction_type = 'INCOME' THEN amount_minor ELSE -amount_minor END), 0)
@@ -224,6 +261,9 @@ abstract class SharedLedgerDao {
 /** A manual write named an account the user keeps in [accountCurrency], in another currency. */
 class AccountCurrencyMismatchException(val accountCurrency: String) :
     IllegalArgumentException("This account is in $accountCurrency")
+
+/** The row a write named was deleted, or never existed. */
+class TransactionGoneException : IllegalStateException("This transaction was deleted")
 
 /** The bank text a row was being added from was already added or dismissed. */
 class UnrecognizedSmsGoneException : IllegalStateException("This message was already added or dismissed")

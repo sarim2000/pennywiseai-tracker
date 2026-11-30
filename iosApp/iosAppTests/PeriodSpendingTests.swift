@@ -49,12 +49,27 @@ final class PeriodSpendingTests: XCTestCase {
         XCTAssertEqual(AnalyticsPeriod.lastMonth.period.endEpochMillis, home.startEpochMillis)
     }
 
-    private func row(_ type: String, _ minor: Int64 = 1_000, refund: Bool = false, excluded: Bool = false) -> SharedRecentTransactionItem {
+    private func row(
+        _ type: String, _ minor: Int64 = 1_000, refund: Bool = false, excluded: Bool = false,
+        splits: [SharedTransactionSplit] = []
+    ) -> SharedRecentTransactionItem {
         SharedRecentTransactionItem(
             transactionId: 0, merchantName: merchantPrefix + "Row", category: "Others", amountMinor: minor,
             currency: "JOD", transactionType: type, occurredAtEpochMillis: 0, note: nil, bankName: nil,
-            accountLast4: nil, isRefund: refund, excludedFromAnalytics: excluded
+            accountLast4: nil, isRefund: refund, excludedFromAnalytics: excluded, splits: splits
         )
+    }
+
+    func testASplitRowCountsEachPartInItsOwnCategoryUnderTheChip() {
+        let split = row("EXPENSE", 10_005, splits: [
+            SharedTransactionSplit(category: "Groceries", amountMinor: 3_001),
+            SharedTransactionSplit(category: "Household", amountMinor: 7_004),
+        ])
+        let parts = PeriodSpending.shared.categoryRows(rows: [split])
+        XCTAssertEqual(parts.map(\.category), ["Groceries", "Household"])
+        XCTAssertEqual(parts.compactMap { AnalyticsTypeFilter.expense.signedMinor($0) }, [3_001, 7_004])
+        // The row itself is counted once wherever totals are taken.
+        XCTAssertEqual(AnalyticsTypeFilter.expense.signedMinor(split), 10_005)
     }
 
     func testExpenseChipIsTheSharedSpend_spendingAddsCardSpend() {

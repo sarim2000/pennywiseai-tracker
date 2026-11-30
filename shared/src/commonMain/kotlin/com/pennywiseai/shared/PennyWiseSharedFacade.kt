@@ -5,11 +5,13 @@ import com.pennywiseai.shared.data.backup.SharedBackupRestoreResult
 import com.pennywiseai.shared.data.backup.SharedBackupSnapshot
 import com.pennywiseai.shared.data.backup.toSnapshot
 import com.pennywiseai.shared.data.backup.toTables
+import com.pennywiseai.shared.data.local.dao.TransactionGoneException
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
+import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.statement.SharedStatementImportResult
 import com.pennywiseai.shared.data.util.currentTimeMillis
 import com.pennywiseai.shared.domain.chat.ChatAssistant
@@ -17,10 +19,12 @@ import com.pennywiseai.shared.domain.chat.ChatToolResult
 import com.pennywiseai.shared.domain.chat.PendingChatAction
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
 import com.pennywiseai.shared.domain.money.CurrencyConverter
+import com.pennywiseai.shared.domain.money.InvalidSplitException
 import com.pennywiseai.shared.domain.money.MoneyTotals
 import com.pennywiseai.shared.domain.money.PeriodSpending
 import com.pennywiseai.shared.domain.money.PeriodTotals
 import com.pennywiseai.shared.domain.money.SpendingPeriod
+import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.money.toItem
 import com.pennywiseai.shared.domain.usecase.AiSmsReading
 import com.pennywiseai.shared.domain.usecase.BankSmsImportResult
@@ -136,7 +140,13 @@ data class SharedRecentTransactionItem(
     /** INCOME that gives back an earlier expense ([com.pennywiseai.shared.domain.money.PeriodSpending]). */
     val isRefund: Boolean = false,
     /** Left out of every spending and income figure; still in the history and the balance. */
-    val excludedFromAnalytics: Boolean = false
+    val excludedFromAnalytics: Boolean = false,
+    /**
+     * The categories [amountMinor] is split across, in [currency]; empty when it isn't split.
+     * Category figures count these parts ([com.pennywiseai.shared.domain.money.PeriodSpending.categoryRows]);
+     * totals count the row once.
+     */
+    val splits: List<SharedTransactionSplit> = emptyList()
 )
 
 /**
@@ -498,6 +508,24 @@ class PennyWiseSharedFacade {
         }
     }
 
+    /**
+     * Splits the row's amount across categories, replacing any split it had; an empty list
+     * removes the split. The parts are in the row's currency and must add up to its amount
+     * exactly ([TransactionSplits]). Null when saved, else why nothing was saved.
+     */
+    fun replaceTransactionSplits(transactionId: Long, splits: List<SharedTransactionSplit>): String? {
+        return try {
+            runBlocking { graph.transactionRepository.replaceSplits(transactionId, splits) }
+            null
+        } catch (e: InvalidSplitException) {
+            e.message
+        } catch (e: TransactionGoneException) {
+            e.message
+        } catch (t: Throwable) {
+            "Couldn't save the split: ${t.message ?: "Unknown error"}"
+        }
+    }
+
     fun deleteTransaction(transactionId: Long): Boolean {
         return try {
             runBlocking {
@@ -586,7 +614,8 @@ class PennyWiseSharedFacade {
                     val categoryNames = categories.map { it.categoryName }.toSet()
                     // The budget's window as one period: spend is what Home and Analytics count.
                     val period = SpendingPeriod(budget.startEpochMillis, budget.endEpochMillis)
-                    val periodTxns = PeriodSpending.totals(transactions, period).spendRows.filter { txn ->
+                    // A split row counts in each budget category through its own part.
+                    val periodTxns = PeriodSpending.categoryRows(PeriodSpending.totals(transactions, period).spendRows).filter { txn ->
                         // Only the budget's own currency counts toward its limit.
                         txn.currency == budget.currency &&
                             (categoryNames.isEmpty() || txn.category in categoryNames)

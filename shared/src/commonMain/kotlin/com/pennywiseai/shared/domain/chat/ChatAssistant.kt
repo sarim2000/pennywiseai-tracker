@@ -98,7 +98,8 @@ class ChatAssistant(
     suspend fun spendingByCategory(category: String, month: SpendingPeriod): String {
         val name = matchCategory(category, categoryRepository.observeCategories().first()) ?: category.trim()
         // Refunds in the category come off it, as on Home and in Analytics.
-        val spent = totalsOf(month).spendRows.filter { it.category.equals(name, ignoreCase = true) }
+        // A split row counts here through its part in this category.
+        val spent = PeriodSpending.categoryRows(totalsOf(month).spendRows).filter { it.category.equals(name, ignoreCase = true) }
         if (spent.isEmpty()) return "Nothing spent on $name this month."
         return "${perCurrency(MoneyTotals.spendTotals(spent))} on $name this month across ${spent.size} transactions."
     }

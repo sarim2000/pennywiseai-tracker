@@ -6,6 +6,7 @@ import com.pennywiseai.shared.data.local.entity.SharedMerchantMappingEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.model.SharedCategory
 import com.pennywiseai.shared.data.model.SharedTransaction
+import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.repository.SharedAccountRepository
 import com.pennywiseai.shared.data.repository.SharedCategoryRepository
@@ -369,7 +370,11 @@ internal class FakeTransactions : SharedTransactionRepository {
     }
     override suspend fun softDelete(id: Long, updatedAtEpochMillis: Long) {
         val i = rows.indexOfFirst { it.id == id }
-        if (i >= 0) rows[i] = rows[i].copy(isDeleted = true)
+        if (i >= 0) rows[i] = rows[i].copy(isDeleted = true, splits = emptyList())
+    }
+    override suspend fun replaceSplits(id: Long, splits: List<SharedTransactionSplit>) {
+        val i = rows.indexOfFirst { it.id == id && !it.isDeleted }
+        if (i >= 0) rows[i] = rows[i].copy(splits = splits)
     }
     override suspend fun setCounting(id: Long, isRefund: Boolean, excludedFromAnalytics: Boolean, updatedAtEpochMillis: Long): Boolean {
         val i = rows.indexOfFirst { it.id == id && !it.isDeleted }

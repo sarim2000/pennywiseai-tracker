@@ -4,6 +4,7 @@ import com.pennywiseai.shared.data.local.dao.AccountCurrencyMismatchException
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.repository.SharedTransactionRepository
 import com.pennywiseai.shared.data.util.currentTimeMillis
+import com.pennywiseai.shared.domain.money.SplitParentChangeException
 
 class UpdateManualTransactionUseCase(
     private val transactionRepository: SharedTransactionRepository
@@ -39,6 +40,8 @@ class UpdateManualTransactionUseCase(
             )
         } catch (e: AccountCurrencyMismatchException) {
             return e.toValidationError()
+        } catch (e: SplitParentChangeException) {
+            return TransactionMutationResult.ValidationError(e.message ?: "This transaction is split")
         }
 
         return TransactionMutationResult.Success(transactionId)

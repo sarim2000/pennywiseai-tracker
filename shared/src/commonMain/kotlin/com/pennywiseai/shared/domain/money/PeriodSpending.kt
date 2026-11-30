@@ -85,6 +85,21 @@ object PeriodSpending {
     fun countsAsIncome(row: SharedRecentTransactionItem): Boolean =
         counts(row) && isIncome(row.transactionType) && !isRefund(row)
 
+    /**
+     * [rows] as category figures count them: a split row becomes one row per part, each with its
+     * part's category and amount (and everything else, type and refund included, from the row).
+     * The parts add up to the row's amount, so totals over these equal totals over [rows]; only
+     * figures by category (Analytics, budgets, the chat, a list filtered to a category) need them.
+     */
+    fun categoryRows(rows: List<SharedRecentTransactionItem>): List<SharedRecentTransactionItem> =
+        rows.flatMap { row ->
+            if (row.splits.isEmpty()) {
+                listOf(row)
+            } else {
+                row.splits.map { row.copy(category = it.category, amountMinor = it.amountMinor, splits = emptyList()) }
+            }
+        }
+
     /** The totals of the rows of [rows] that fall in [period]. */
     fun totals(rows: List<SharedRecentTransactionItem>, period: SpendingPeriod): PeriodTotals =
         totals(rows.filter { period.contains(it.occurredAtEpochMillis) })
@@ -114,5 +129,6 @@ internal fun SharedTransaction.toItem(): SharedRecentTransactionItem =
         bankName = bankName,
         accountLast4 = accountLast4,
         isRefund = isRefund,
-        excludedFromAnalytics = excludedFromAnalytics
+        excludedFromAnalytics = excludedFromAnalytics,
+        splits = splits
     )

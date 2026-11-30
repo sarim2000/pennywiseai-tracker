@@ -1,6 +1,7 @@
 package com.pennywiseai.shared.data.repository
 
 import com.pennywiseai.shared.data.model.SharedTransaction
+import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import kotlinx.coroutines.flow.Flow
 
 interface SharedTransactionRepository {
@@ -19,7 +20,15 @@ interface SharedTransactionRepository {
     suspend fun insert(transaction: SharedTransaction, opensAccount: Boolean = false, resolvesUnrecognizedSmsId: Long? = null): Long
     suspend fun insertAll(transactions: List<SharedTransaction>)
     suspend fun update(transaction: SharedTransaction, opensAccount: Boolean = false)
+    // A deleted row's split parts go in the same write: a soft delete never fires the table's cascade.
     suspend fun softDelete(id: Long, updatedAtEpochMillis: Long)
+
+    /**
+     * Replaces the row's split parts with [splits] in one write; an empty list removes the split.
+     * InvalidSplitException (and nothing written) unless they add up to the live row's amount
+     * ([com.pennywiseai.shared.domain.money.TransactionSplits]); TransactionGoneException if the row is gone.
+     */
+    suspend fun replaceSplits(id: Long, splits: List<SharedTransactionSplit>)
 
     /** Sets how the row counts in the figures ([SharedTransaction.isRefund] only sticks on INCOME); false when it's gone. */
     suspend fun setCounting(id: Long, isRefund: Boolean, excludedFromAnalytics: Boolean, updatedAtEpochMillis: Long): Boolean

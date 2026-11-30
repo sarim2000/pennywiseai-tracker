@@ -18,5 +18,7 @@ data class SharedTransaction(
     val createdAtEpochMillis: Long = occurredAtEpochMillis,
     val updatedAtEpochMillis: Long = occurredAtEpochMillis,
     val isRefund: Boolean = false,
-    val excludedFromAnalytics: Boolean = false
+    val excludedFromAnalytics: Boolean = false,
+    /** The categories the amount is split across, in order; empty when it isn't split. Read only: written by replaceSplits. */
+    val splits: List<SharedTransactionSplit> = emptyList()
 )

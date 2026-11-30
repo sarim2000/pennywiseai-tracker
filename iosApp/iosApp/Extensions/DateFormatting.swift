@@ -21,9 +21,14 @@ extension SpendingPeriod {
     /// The month holding [date] in the device calendar, as [first instant, next month's first
     /// instant): the "this month" Home, Analytics and the chat all total.
     static func month(containing date: Date = Date(), calendar: Calendar = .current) -> SpendingPeriod {
-        let start = calendar.dateInterval(of: .month, for: date)?.start ?? calendar.startOfDay(for: date)
-        let end = calendar.date(byAdding: .month, value: 1, to: start) ?? date
-        return SpendingPeriod(startEpochMillis: start.epochMillis, endEpochMillis: end.epochMillis)
+        // Both ends from one interval: where a clock change skips midnight on the 1st, adding a
+        // month to the start would land past the next month's real start and overlap it.
+        guard let month = calendar.dateInterval(of: .month, for: date) else {
+            let day = calendar.startOfDay(for: date)
+            let next = calendar.date(byAdding: .day, value: 1, to: day) ?? date
+            return SpendingPeriod(startEpochMillis: day.epochMillis, endEpochMillis: next.epochMillis)
+        }
+        return SpendingPeriod(startEpochMillis: month.start.epochMillis, endEpochMillis: month.end.epochMillis)
     }
 
     var start: Date { Date(epochMillis: startEpochMillis) }

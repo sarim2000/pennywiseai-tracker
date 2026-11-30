@@ -35,6 +35,14 @@ final class PeriodSpendingTests: XCTestCase {
         XCTAssertEqual(SpendingPeriod.month(containing: february.end, calendar: cal).startEpochMillis, february.endEpochMillis)
     }
 
+    func testMonthsMeetWhenAClockChangeSkipsMidnightOnTheFirst() {
+        // October 2023 in Asuncion began at 01:00 (clocks jumped at midnight); November at 00:00.
+        let cal = calendar("America/Asuncion")
+        let october = SpendingPeriod.month(containing: cal.date(from: DateComponents(year: 2023, month: 10, day: 15))!, calendar: cal)
+        let november = SpendingPeriod.month(containing: cal.date(from: DateComponents(year: 2023, month: 11, day: 15))!, calendar: cal)
+        XCTAssertEqual(october.endEpochMillis, november.startEpochMillis)
+    }
+
     func testAnalyticsMonthsAreHomesMonth() {
         let home = SpendingPeriod.month()
         XCTAssertEqual(AnalyticsPeriod.thisMonth.period, home)

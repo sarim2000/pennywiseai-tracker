@@ -13,6 +13,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /** Restore on a real Room database (iOS only: the Android target has no shared database). Synthetic values. */
 class SharedBackupRestoreTest {
@@ -96,9 +97,20 @@ class SharedBackupRestoreTest {
 
         // Valid JSON, but the last row repeats a hash, so its insert fails after every other row went in.
         val broken = snapshot(listOf(tx("Other Cafe", "hash-9"), tx("Other Shop", "hash-10"), tx("Other Shop", "hash-10")))
-        assertFailsWith<Throwable> { dao.replace(broken.toTables(nowEpochMillis = july1 + 1)) }
+        val failure = assertFailsWith<Throwable> { dao.replace(broken.toTables(nowEpochMillis = july1 + 1)) }
 
+        // The repeated hash is what failed, not something before the first write.
+        assertTrue(failure.message.orEmpty().contains("shared_transactions.transaction_hash"), failure.message)
         assertEquals(before, dao.read().toSnapshot())
+    }
+
+    @Test
+    fun aTypeThisBuildDoesNotKnowRefusesTheFileAndAKnownOneInAnyCaseIsKept() = runTest {
+        val unknown = snapshot(listOf(tx("Test Cafe", "hash-1").copy(transactionType = "INCOM")))
+        assertFailsWith<IllegalArgumentException> { unknown.toTables(nowEpochMillis = july1) }
+
+        dao.replace(snapshot(listOf(tx("Test Cafe", "hash-1").copy(transactionType = "income"))).toTables(nowEpochMillis = july1))
+        assertEquals(listOf("INCOME"), dao.read().transactions.map { it.transactionType })
     }
 
     @Test
@@ -130,6 +142,18 @@ class SharedBackupRestoreTest {
         val read = dao.read().toSnapshot()
         assertEquals(listOf(99_000L), read.accounts.map { it.balanceMinor })
         assertEquals(setOf("Test Cafe", "Test Shop"), read.transactions.map { it.merchantName }.toSet())
+    }
+
+    @Test
+    fun anExportHoldsOneBalanceForAnAccountWhoseLatestTwoShareATime() = runTest {
+        dao.replace(snapshot().toTables(nowEpochMillis = july1))
+        val balances = db.accountBalanceDao()
+        val latest = balances.getLatest("Test Bank", "0001")!!
+        balances.insert(latest.copy(id = 0, timestampEpochMillis = july1, balanceMinor = 98_000))
+        balances.insert(latest.copy(id = 0, timestampEpochMillis = july1, balanceMinor = 99_000))
+
+        // The newer row wins the tie, as on the Accounts screen.
+        assertEquals(listOf(99_000L), dao.read().toSnapshot().accounts.map { it.balanceMinor })
     }
 
     @Test

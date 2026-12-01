@@ -93,6 +93,11 @@ internal data class SharedBackupTables(
     val transactions: List<SharedTransactionEntity>
 )
 
+/** [value] in any case. A type this build doesn't know refuses the file rather than restoring the row as an expense. */
+private fun backupType(value: String): SharedTransactionType =
+    SharedTransactionType.entries.firstOrNull { it.name == value.uppercase() }
+        ?: throw IllegalArgumentException("A transaction in this backup has a type this app doesn't know")
+
 internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTables = SharedBackupTables(
     categories = categories.map {
         SharedCategoryEntity(
@@ -140,7 +145,7 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             amountMinor = it.amountMinor,
             merchantName = it.merchantName,
             category = it.category,
-            transactionType = SharedTransactionType.fromStorage(it.transactionType.uppercase()).name,
+            transactionType = backupType(it.transactionType).name,
             occurredAtEpochMillis = it.occurredAtEpochMillis,
             note = it.note,
             currency = it.currency,

@@ -61,6 +61,8 @@ abstract class SharedLedgerDao {
     @Transaction
     internal open suspend fun update(row: SharedTransactionEntity, opensAccount: Boolean, now: Long) {
         val old = byId(row.id)
+        // A copy read before a delete would bring the row back, and its amount into the balance.
+        if (old?.isDeleted == true) throw TransactionGoneException()
         // Only a move opens an account: editing an SMS row in place must not add a zero one beside it.
         val moved = old == null || old.bankName != row.bankName || old.accountLast4.orEmpty() != row.accountLast4.orEmpty()
         // An unrelated edit keeps what it had: an SMS row in a foreign currency stays on its card.

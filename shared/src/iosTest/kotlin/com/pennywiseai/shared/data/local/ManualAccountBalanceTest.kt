@@ -4,6 +4,7 @@ import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.pennywiseai.shared.data.backup.toSnapshot
 import com.pennywiseai.shared.data.backup.toTables
+import com.pennywiseai.shared.data.local.dao.TransactionGoneException
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
@@ -24,6 +25,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 
@@ -349,6 +351,18 @@ class ManualAccountBalanceTest {
         assertEquals(1, db.backupDao().read().transactions.size)
         assertEquals("JOD", db.backupDao().read().transactions.single().currency)
         assertEquals(89_995L, balance())
+    }
+
+    @Test
+    fun aCopyReadBeforeADeleteCantBringTheRowBack() = runTest {
+        openAccount("Test Wallet", "0001", 100_000)
+        val id = add(input(10_000))
+        val stale = transactions.getById(id)!!
+        transactions.softDelete(id, 2_000L)
+
+        assertFailsWith<TransactionGoneException> { transactions.update(stale.copy(merchantName = "Test Shop 2"), opensAccount = true) }
+        assertEquals(true, transactions.getById(id)?.isDeleted)
+        assertEquals(100_000L, balance())
     }
 
     @Test

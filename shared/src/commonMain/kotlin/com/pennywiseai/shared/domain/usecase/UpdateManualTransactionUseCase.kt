@@ -1,6 +1,7 @@
 package com.pennywiseai.shared.domain.usecase
 
 import com.pennywiseai.shared.data.local.dao.AccountCurrencyMismatchException
+import com.pennywiseai.shared.data.local.dao.TransactionGoneException
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.repository.SharedTransactionRepository
 import com.pennywiseai.shared.data.util.currentTimeMillis
@@ -42,6 +43,8 @@ class UpdateManualTransactionUseCase(
             return e.toValidationError()
         } catch (e: SplitParentChangeException) {
             return TransactionMutationResult.ValidationError(e.message ?: "This transaction is split")
+        } catch (e: TransactionGoneException) {
+            return TransactionMutationResult.NotFound(e.message ?: "This transaction was deleted")
         }
 
         return TransactionMutationResult.Success(transactionId)

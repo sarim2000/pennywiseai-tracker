@@ -191,6 +191,31 @@ class TransferRowsTest {
         assertEquals("⁦-EGP 100⁩", minus)
     }
 
+    // ─── Balance after ───────────────────────────────────────────────────────
+
+    @Test
+    fun `an SMS row's balance shows only in the account it is filed under`() {
+        val edited = transfer(smsBody = "synthetic")
+        assertEquals(true, TransferRows.balanceAfterBelongsTo(edited, source))
+        assertEquals(false, TransferRows.balanceAfterBelongsTo(edited, target))
+        assertEquals(true, TransferRows.balanceAfterBelongsTo(edited, null))
+    }
+
+    @Test
+    fun `an incoming row's balance shows in the target it is filed under, not the source`() {
+        val incoming = row(
+            1, TransactionType.TRANSFER, bank = TARGET_BANK, account = "0100", fromAccount = "5202", fromBank = SOURCE_BANK,
+            toBank = TARGET_BANK, toAccount = "0100", smsBody = "synthetic",
+        )
+        assertEquals(true, TransferRows.balanceAfterBelongsTo(incoming, target))
+        assertEquals(false, TransferRows.balanceAfterBelongsTo(incoming, source))
+    }
+
+    @Test
+    fun `a row that isn't a transfer keeps its balance`() {
+        assertEquals(true, TransferRows.balanceAfterBelongsTo(row(1, TransactionType.EXPENSE), target))
+    }
+
     // ─── Title ───────────────────────────────────────────────────────────────
 
     @Test

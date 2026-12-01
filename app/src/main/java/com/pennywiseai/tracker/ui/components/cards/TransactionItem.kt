@@ -130,7 +130,7 @@ fun TransactionItem(
             resources.getQuantityString(R.plurals.txn_detail_split_categories, splitCount, splitCount)
         else -> categoryLabel(transaction.category)
     }
-    val subtitle = remember(transaction, splitShare, categoryText, dateTimeText, isEffectivelyBusiness, AmountPrivacy.hidden) {
+    val subtitle = remember(transaction, splitShare, categoryText, dateTimeText, isEffectivelyBusiness, viewedAccountKey, AmountPrivacy.hidden) {
         buildList {
             // First, so a long description can't truncate it out of the one-line subtitle.
             if (splitShare != null) add(resources.getString(R.string.txn_item_tag_split_of, transaction.formatAmount()))
@@ -167,7 +167,8 @@ fun TransactionItem(
                 ReimbursementStatus.REIMBURSED -> add(resources.getString(R.string.txn_item_tag_reimbursed))
                 null -> {}
             }
-            transaction.balanceAfter?.let { balance ->
+            // The SMS's stated balance is its own account's: not shown in the other side's list.
+            transaction.balanceAfter?.takeIf { TransferRows.balanceAfterBelongsTo(transaction, viewedAccountKey) }?.let { balance ->
                 add(resources.getString(R.string.txn_item_balance_after, CurrencyFormatter.formatCurrency(balance, transaction.currency)))
             }
         }.joinToString(" \u00B7 ")

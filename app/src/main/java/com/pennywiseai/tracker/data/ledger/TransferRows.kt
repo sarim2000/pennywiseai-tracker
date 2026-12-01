@@ -35,6 +35,21 @@ object TransferRows {
         if (bankName == null || account == null) null else accountKey(bankName, account)
 
     /**
+     * Whether a row's balance-after (the balance its SMS stated) is the balance of the
+     * account [viewedKey], so it can show in that account's list. A transfer listed
+     * under the other side only (see [isStandaloneTransferFor]) carries the filing
+     * account's balance, not the viewed one's. Always true with no account in view,
+     * and for any row that isn't a transfer.
+     */
+    fun balanceAfterBelongsTo(transaction: TransactionEntity, viewedKey: String?): Boolean {
+        if (viewedKey == null || transaction.transactionType != TransactionType.TRANSFER) return true
+        val bank = transaction.bankName ?: return false
+        // A row with no account is filed under its whole bank, as the account list reads it.
+        val account = transaction.accountNumber ?: return viewedKey.startsWith("${bank}_")
+        return accountKey(bank, account) == viewedKey
+    }
+
+    /**
      * The sign of a transfer's amount in the list of the account [viewedKey]:
      * "+" when money arrives there, "-" when it leaves, "" with no account in
      * view, for any other row, or when the account is on both sides.

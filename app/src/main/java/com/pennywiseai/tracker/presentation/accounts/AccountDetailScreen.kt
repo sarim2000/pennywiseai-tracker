@@ -618,8 +618,9 @@ private fun AccountTransactionItem(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        // Show balance after if available
-                        transaction.balanceAfter?.let { balance ->
+                        // Show balance after if available, and only when it's this account's:
+                        // a transfer listed here by its other side carries that side's balance.
+                        transaction.balanceAfter?.takeIf { TransferRows.balanceAfterBelongsTo(transaction, viewedAccountKey) }?.let { balance ->
                             Text(
                                 text = stringResource(R.string.account_detail_balance_after, CurrencyFormatter.formatCurrency(balance, primaryCurrency)),
                                 style = MaterialTheme.typography.bodySmall,

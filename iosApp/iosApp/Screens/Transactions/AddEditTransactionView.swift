@@ -59,15 +59,16 @@ struct AddEditTransactionView: View {
         }
     }
 
-    /// Picking an account for a new row brings its currency along. A saved row keeps its own
-    /// currency (a card's foreign-currency purchase stays one, and a typed amount is never
-    /// retagged); a manual account in another currency is refused on save and says why.
+    /// Picking an account for a new row brings its currency along while no amount is typed. A
+    /// typed amount and a saved row keep their currency (a card's foreign-currency purchase stays
+    /// one); a manual account in another currency is refused on save and says why.
     private var accountChoiceBinding: Binding<AccountChoice> {
         Binding(
             get: { accountChoice },
             set: { choice in
                 accountChoice = choice
-                if !isEditing, case let .account(bank, last4) = choice,
+                if !isEditing, amountText.trimmingCharacters(in: .whitespaces).isEmpty,
+                   case let .account(bank, last4) = choice,
                    let account = accounts.first(where: { $0.bankName == bank && $0.accountLast4 == last4 }) {
                     selectedCurrency = account.currency
                 }

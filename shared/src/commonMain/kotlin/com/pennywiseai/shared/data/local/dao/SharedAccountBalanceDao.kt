@@ -15,7 +15,7 @@ interface SharedAccountBalanceDao {
     @Query("""
         SELECT * FROM shared_account_balances
         WHERE bank_name = :bankName AND account_last4 = :accountLast4
-        ORDER BY timestamp_epoch_millis DESC
+        ORDER BY timestamp_epoch_millis DESC, id DESC
         LIMIT 1
     """)
     suspend fun getLatest(bankName: String, accountLast4: String): SharedAccountBalanceEntity?

@@ -14,6 +14,7 @@ struct AddEditAccountScreen: View {
     @State private var accountLast4 = ""
     @State private var accountType = "SAVINGS"
     @State private var balanceText = ""
+    @State private var originalBalanceText = ""
     @State private var currency = CurrencyManager.shared.displayCurrency
 
     private let accountTypes = ["SAVINGS", "CURRENT", "CREDIT"]
@@ -45,7 +46,7 @@ struct AddEditAccountScreen: View {
             Section {
                 TextField(isEditing ? "Current Balance" : "Initial Balance", text: $balanceText)
                     .keyboardType(.decimalPad)
-                if let problem = AmountFormatter.entryProblem(field: balanceText, currency: currency) {
+                if balanceMinor == nil, let problem = AmountFormatter.entryProblem(field: balanceText, currency: currency) {
                     Text(problem)
                         .font(.footnote)
                         .foregroundStyle(.red)
@@ -86,6 +87,7 @@ struct AddEditAccountScreen: View {
                 accountType = account.accountType ?? "SAVINGS"
                 currency = account.currency
                 balanceText = AmountFormatter.editText(minorUnits: account.balanceMinor, currency: account.currency)
+                originalBalanceText = balanceText
             }
         }
     }
@@ -97,8 +99,13 @@ struct AddEditAccountScreen: View {
     }
 
     /// Nil when the balance can't be stored: Save stays off, nothing is renamed or written.
+    /// A balance left as it opened saves as stored, even one finer than its currency is typed in
+    /// now (a fractional yen saved before), so it can't block an unrelated edit.
     private var balanceMinor: Int64? {
-        AmountFormatter.minorUnits(field: balanceText, currency: currency)
+        if let account = editAccount, balanceText == originalBalanceText, currency == account.currency {
+            return account.balanceMinor
+        }
+        return AmountFormatter.minorUnits(field: balanceText, currency: currency)
     }
 
     private func saveAccount() {

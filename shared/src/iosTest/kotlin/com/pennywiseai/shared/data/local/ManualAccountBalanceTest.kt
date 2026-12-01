@@ -269,6 +269,8 @@ class ManualAccountBalanceTest {
         // A card's balance is owed, so the income-positive derivation would run it backwards.
         openAccount("Test Card", "4321", 30_000, type = "CREDIT")
         add(input(1_000, bank = "Test Card", last4 = "4321"))
+        // Nor does a purchase abroad: a card doesn't follow its rows, so it isn't refused.
+        add(input(1_000, bank = "Test Card", last4 = "4321", currency = "USD"))
         assertEquals(30_000L, balance("Test Card", "4321"))
     }
 
@@ -390,5 +392,6 @@ class ManualAccountBalanceTest {
         val listed = accounts.getDistinctAccounts()
         // The newer row wins the tie, as it does for the ledger.
         assertEquals(listOf("Test Bank" to 20_000L, "Test Wallet" to 100_000L), listed.map { it.bankName to it.balanceMinor })
+        assertEquals(20_000L, balance("Test Bank", "1234"))
     }
 }

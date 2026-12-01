@@ -95,12 +95,13 @@ abstract class SharedLedgerDao {
 
     /**
      * A manual account's balance only follows rows in its own currency, so a manual write that
-     * would put a row in another currency on one is refused rather than silently left out.
+     * would put a row in another currency on one is refused rather than silently left out. A card
+     * doesn't follow its rows, so a purchase abroad on one is fine.
      */
     private suspend fun requireAccountCurrency(row: SharedTransactionEntity) {
         val bank = row.bankName ?: return
         val account = latestBalance(bank, row.accountLast4.orEmpty()) ?: return
-        if (account.openingBalanceMinor == null) return
+        if (account.openingBalanceMinor == null || account.isCreditCard) return
         if (!account.currency.equals(row.currency, ignoreCase = true)) throw AccountCurrencyMismatchException(account.currency)
     }
 

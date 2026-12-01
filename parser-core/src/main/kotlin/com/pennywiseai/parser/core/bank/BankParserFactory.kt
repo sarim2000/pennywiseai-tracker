@@ -177,6 +177,7 @@ object BankParserFactory {
         NationsTrustBankParser(),  // Nations Trust Bank (Sri Lanka)
         NationalSavingsBankParser(),  // National Savings Bank / NSB (Sri Lanka)
         NDBBankParser(),  // National Development Bank / NDB (Sri Lanka)
+        HNBBankParser(),  // Hatton National Bank / HNB (Sri Lanka); exact "HNB" sender, no overlap with the others
         ComBankParser(),  // Commercial Bank of Ceylon / ComBank (Sri Lanka) (#848)
         CityBankBangladeshParser(),
         IFICBangladeshParser(),  // IFIC Bank (Bangladesh) // City Bank PLC (Bangladesh)

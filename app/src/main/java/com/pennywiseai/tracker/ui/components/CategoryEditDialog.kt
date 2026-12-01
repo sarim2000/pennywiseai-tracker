@@ -49,7 +49,9 @@ fun CategoryEditDialog(
     parentOptions: List<CategoryEntity> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (name: String, color: String, isIncome: Boolean, icon: String?, parentId: Long?) -> Unit,
-    onDelete: (() -> Unit)? = null
+    onDelete: (() -> Unit)? = null,
+    // Why the last Save didn't land, shown on the name until it's edited.
+    saveError: String? = null
 ) {
     // Saveable, so a rotation keeps the draft (the picker over a notification restores the dialog).
     var name by rememberSaveable { mutableStateOf(category?.name ?: initialName) }
@@ -60,6 +62,7 @@ fun CategoryEditDialog(
     // A category with children can't itself become a child.
     val hasChildren = category != null && parentOptions.any { it.parentId == category.id }
     var nameError by remember { mutableStateOf(false) }
+    var shownSaveError by remember(saveError) { mutableStateOf(saveError) }
     var selectedColor by rememberSaveable { mutableStateOf(category?.color ?: "#4CAF50") }
     // The stored icon: a keyboard emoji (#760), a picked icon (`icon:<key>`), or null for the default.
     var icon by rememberSaveable { mutableStateOf(category?.icon?.takeIf { it.isNotBlank() }) }
@@ -92,14 +95,21 @@ fun CategoryEditDialog(
                 // Category Name Input
                 TextField(
                     state = rememberSyncedTextFieldState(name) {
+                        if (it != name) shownSaveError = null
                         name = it
                         nameError = it.isBlank()
                     },
                     label = { Text(stringResource(R.string.category_edit_name_label), fontWeight = FontWeight.SemiBold) },
-                    isError = nameError,
-                    supportingText = if (nameError) {
-                        { Text(stringResource(R.string.category_edit_name_required)) }
-                    } else null,
+                    isError = nameError || shownSaveError != null,
+                    supportingText = when {
+                        nameError -> {
+                            { Text(stringResource(R.string.category_edit_name_required)) }
+                        }
+                        shownSaveError != null -> {
+                            { Text(shownSaveError.orEmpty()) }
+                        }
+                        else -> null
+                    },
                     lineLimits = TextFieldLineLimits.SingleLine,
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,

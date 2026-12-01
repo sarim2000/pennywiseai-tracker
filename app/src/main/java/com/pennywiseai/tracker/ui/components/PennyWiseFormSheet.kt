@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -25,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.pennywiseai.tracker.ui.theme.Dimensions
@@ -71,49 +73,62 @@ fun PennyWiseFormSheet(
     }
     // Guarded here too: a dismissal can reach the window without asking the sheet state.
     ModalBottomSheet(onDismissRequest = { if (canDismiss) onDismissRequest() }, sheetState = sheetState, modifier = modifier) {
-        Column(Modifier.fillMaxWidth().imePadding()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Dimensions.Padding.dialog)
-                    .padding(bottom = Spacing.md),
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.semantics { heading() },
-                )
-                if (subtitle != null) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            // The host keeps an amount field's operator row pinned under the
-            // scrolling form rather than at the end of it.
-            AmountBarDialogHost(Modifier.weight(1f, fill = false)) {
+        Box {
+            Column(Modifier.fillMaxWidth().imePadding()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = Dimensions.Padding.dialog)
                         .padding(bottom = Spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                    content = content,
-                )
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    if (subtitle != null) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                // The host keeps an amount field's operator row pinned under the
+                // scrolling form rather than at the end of it.
+                AmountBarDialogHost(Modifier.weight(1f, fill = false)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = Dimensions.Padding.dialog)
+                            .padding(bottom = Spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                        content = content,
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = Dimensions.Padding.dialog, vertical = Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                ) {
+                    sheetScope.actions()
+                }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = Dimensions.Padding.dialog, vertical = Spacing.md),
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-            ) {
-                sheetScope.actions()
+            // While the sheet slides away (Cancel, swipe, scrim, back) its buttons
+            // would still take taps, so a Delete or Activate could run after the
+            // user backed out. A sibling over the form swallows them; the sheet's
+            // own drag sits on the parent, so a swipe back up still works.
+            if (sheetState.targetValue == SheetValue.Hidden) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+                )
             }
         }
     }

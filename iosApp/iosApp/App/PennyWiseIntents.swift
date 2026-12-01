@@ -96,7 +96,8 @@ struct LogExpenseIntent: AppIntent {
 
     static func loggedWording(amount: String, merchant: String, hidden: Bool) -> (message: String, dialog: String) {
         let message = "Logged \(amount) at \(merchant)"
-        return (message, hidden ? "Logged an expense at \(merchant)" : message)
+        // A merchant can carry a figure of its own ("Lunch $12.50"): masked too while hidden.
+        return (message, hidden ? "Logged an expense at \(AmountPrivacy.maskAmounts(in: merchant, hidden: true))" : message)
     }
 }
 
@@ -138,15 +139,17 @@ enum BankSmsImport {
         amount: String, merchant: String, isIncome: Bool, readByAI: Bool, id: Int64, hidden: Bool
     ) -> Outcome {
         let place = "\(isIncome ? "from" : "at") \(merchant)"
+        // A merchant can carry a figure of its own ("Taxi $25"): masked too while hidden.
+        let hiddenPlace = AmountPrivacy.maskAmounts(in: place, hidden: true)
         let kind = isIncome ? "income" : "an expense"
         if readByAI {
             let line = "Read by AI: \(amount) \(place) – check it"
-            let neutral = "Read by AI: \(kind) \(place) – check it"
+            let neutral = "Read by AI: \(kind) \(hiddenPlace) – check it"
             return Outcome(message: line, alert: hidden ? neutral : line, savedTransactionId: id, dialog: hidden ? neutral : line)
         }
-        let alert = hidden ? "New \(isIncome ? "income" : "expense") \(place)" : "\(isIncome ? "Received" : "Spent") \(amount) \(place)"
+        let alert = hidden ? "New \(isIncome ? "income" : "expense") \(hiddenPlace)" : "\(isIncome ? "Received" : "Spent") \(amount) \(place)"
         let message = "Saved \(amount) \(place)"
-        return Outcome(message: message, alert: alert, savedTransactionId: id, dialog: hidden ? "Saved \(kind) \(place)" : message)
+        return Outcome(message: message, alert: alert, savedTransactionId: id, dialog: hidden ? "Saved \(kind) \(hiddenPlace)" : message)
     }
 
     /// A message no parser reads goes to the on-device model (iOS 26+, Apple Intelligence on).

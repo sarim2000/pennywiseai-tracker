@@ -76,7 +76,7 @@ struct BankSmsSetupScreen: View {
             Section {
                 Button("Test with a sample message") { Task { await runSample() } }
                 if let testResult {
-                    Text(testResult)
+                    MaskedText(testResult)
                         .font(AppTypography.body)
                 }
             } header: {

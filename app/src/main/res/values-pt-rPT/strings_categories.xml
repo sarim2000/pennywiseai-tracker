@@ -23,4 +23,8 @@
     <string name="category_travel">Viagens</string>
     <string name="category_others">Outros</string>
     <string name="category_subscriptions">Subscrições</string>
+    <string name="category_rent">Renda</string>
+    <string name="category_gifts">Presentes</string>
+    <string name="category_charity">Donativos</string>
+    <string name="category_freelance">Trabalho independente</string>
 </resources>

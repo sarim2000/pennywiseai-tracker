@@ -23,4 +23,8 @@
     <string name="category_travel">سفر</string>
     <string name="category_others">أخرى</string>
     <string name="category_subscriptions">اشتراكات</string>
+    <string name="category_rent">إيجار</string>
+    <string name="category_gifts">هدايا</string>
+    <string name="category_charity">صدقات وتبرعات</string>
+    <string name="category_freelance">عمل حر</string>
 </resources>

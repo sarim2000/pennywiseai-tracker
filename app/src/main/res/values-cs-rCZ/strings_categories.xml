@@ -22,4 +22,8 @@
     <string name="category_travel">Cestování</string>
     <string name="category_others">Ostatní</string>
     <string name="category_subscriptions">Předplatné</string>
+    <string name="category_rent">Nájem</string>
+    <string name="category_gifts">Dárky</string>
+    <string name="category_charity">Charita</string>
+    <string name="category_freelance">Práce na volné noze</string>
 </resources>

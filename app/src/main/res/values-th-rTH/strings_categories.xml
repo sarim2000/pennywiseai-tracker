@@ -23,4 +23,8 @@
     <string name="category_travel">ท่องเที่ยว</string>
     <string name="category_others">อื่นๆ</string>
     <string name="category_subscriptions">การสมัครสมาชิก</string>
+    <string name="category_rent">ค่าเช่า</string>
+    <string name="category_gifts">ของขวัญ</string>
+    <string name="category_charity">การกุศล</string>
+    <string name="category_freelance">งานฟรีแลนซ์</string>
 </resources>

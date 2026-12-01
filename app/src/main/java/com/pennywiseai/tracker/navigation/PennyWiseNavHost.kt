@@ -155,6 +155,7 @@ fun PennyWiseNavHost(
     onEditComplete: () -> Unit = {},
     widgetPlan: Plan? = null,
     onWidgetPlanHandled: () -> Unit = {},
+    onHomeOnTopChange: (Boolean) -> Unit = {},
 ) {
     val motion = MaterialTheme.motionScheme
     val fadeOnly = remember(motion) { fadeOnly(motion) }
@@ -196,6 +197,7 @@ fun PennyWiseNavHost(
                                 rootBackStack = backStack,
                                 widgetPlan = widgetPlan,
                                 onWidgetPlanHandled = onWidgetPlanHandled,
+                                onHomeOnTopChange = onHomeOnTopChange,
                             )
                         }
                     }
@@ -597,6 +599,7 @@ fun PennyWiseNavHost(
                             initialCustomEndEpochDay = args.endDate,
                             currencyOnly = args.currencyOnly,
                             profilePinned = args.allProfiles,
+                            initialTransactionType = args.type,
                             rowProfileId = args.rowProfileId,
                             excludedCategories = args.withoutCategories,
                             onNavigateBack = { backStack.pop(args) },

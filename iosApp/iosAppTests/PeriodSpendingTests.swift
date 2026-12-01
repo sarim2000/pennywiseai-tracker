@@ -168,6 +168,14 @@ final class PeriodSpendingTests: XCTestCase {
         // Travel's refund beats its spend, so Travel used 0; it doesn't reach into Food.
         XCTAssertEqual(budget.categoryBreakdowns.sorted { $0.categoryName < $1.categoryName }.map(\.spentMinor), [100_000, 0])
         XCTAssertEqual(budget.spentMinor, 100_000)
+
+        // A budget over every category counts each category on its own the same way.
+        let everyCategoryId = facade.createBudget(
+            name: merchantPrefix + "Every Category", limitMinor: 200_000, periodType: "MONTHLY",
+            startEpochMillis: month.startEpochMillis, endEpochMillis: month.endEpochMillis,
+            groupType: "LIMIT", currency: "JOD", categoryLimits: []
+        )
+        XCTAssertEqual(facade.getBudgetDetail(budgetId: everyCategoryId)?.spentMinor, 100_000)
     }
 
     func testTheListFiltersARefundUnderExpenseNotIncome() {

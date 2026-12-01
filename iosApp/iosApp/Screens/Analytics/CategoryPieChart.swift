@@ -49,7 +49,8 @@ struct CategoryPieChart: View {
     }
 
     private var emptyState: some View {
-        Text("No category data available")
+        // Categories that refunds took to zero or below still have rows, just nothing to draw.
+        Text(categories.isEmpty ? "No category data available" : "No category spending above zero to chart")
             .font(AppTypography.caption)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, minHeight: 120)

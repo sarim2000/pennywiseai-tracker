@@ -599,9 +599,13 @@ class PennyWiseSharedFacade {
                         val catSpent = used(periodTxns.filter { it.category == cat.categoryName })
                         SharedBudgetCategoryBreakdown(cat.categoryName, cat.budgetAmountMinor, catSpent)
                     }
-                    // The total is its category lines added up, so a refund larger than one
-                    // category's spend can't hide another category's spend.
-                    val totalSpent = if (categories.isEmpty()) used(periodTxns) else breakdowns.sumOf { it.spentMinor }
+                    // The total is its category lines added up (every category's, when it has
+                    // none), so a refund larger than one category's spend can't hide another's.
+                    val totalSpent = if (categories.isEmpty()) {
+                        periodTxns.groupBy { it.category }.values.sumOf { used(it) }
+                    } else {
+                        breakdowns.sumOf { it.spentMinor }
+                    }
                     SharedBudgetItem(
                         id = budget.id,
                         name = budget.name,

@@ -1,12 +1,13 @@
 package com.pennywiseai.tracker.domain.usecase
 
 import android.util.Log
-import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
 import com.pennywiseai.tracker.data.database.entity.SubscriptionState
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.SubscriptionRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
@@ -117,7 +118,8 @@ class MarkSubscriptionPaidUseCase @Inject constructor(
         val transaction = TransactionEntity(
             amount = sub.amount,
             merchantName = sub.merchantName,
-            category = sub.category ?: if (isIncome) "Income" else "Subscriptions",
+            // The built-in by its current name, should the user have renamed it (#823).
+            category = sub.category ?: if (isIncome) "Income" else BuiltinCategoryNames.current("Subscriptions"),
             transactionType = txnType,
             dateTime = txnDate,
             description = if (isIncome) "Marked received" else "Marked paid",

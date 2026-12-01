@@ -7,6 +7,7 @@ import androidx.compose.ui.res.stringResource
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.utils.DateRangeUtils
 import java.time.LocalDate
@@ -116,6 +117,8 @@ fun TimePeriod.chipLabel(
  * An account is identified by the key `"${bankName}_${accountNumber}"`. A
  * transaction's `accountNumber` holds the same last-4 digits as an account's
  * `accountLast4`, so this key matches [AccountOption.key] from [accountOptions].
+ * A manual transfer into the account is kept too, though it's filed under its
+ * source ([TransferRows.isManualTransferInto]), as on the account's details screen.
  *
  * @param accountKey null/blank means "All accounts" (no filtering)
  */
@@ -125,7 +128,8 @@ fun filterTransactionsByAccount(
 ): List<TransactionEntity> {
     if (accountKey.isNullOrBlank()) return transactions
     return transactions.filter { tx ->
-        "${tx.bankName}_${tx.accountNumber}" == accountKey
+        "${tx.bankName}_${tx.accountNumber}" == accountKey ||
+            TransferRows.isManualTransferInto(tx, accountKey)
     }
 }
 

@@ -51,6 +51,30 @@ internal const val MERCHANT_SUGGESTIONS_SQL = """
         LIMIT :limit
     """
 
+/**
+ * An account's rows for its details screen: those filed under it (or under its bank
+ * with no account), plus manual transfers into it. A manual transfer is one row filed
+ * under its source, so the target only finds it by `to_bank_name` / `to_account`,
+ * matched exactly. SMS transfers (`sms_body` set) and marked pairs, whose legs are
+ * already filed one per account, are left to their own rows. One SELECT, so a row
+ * that matches both ways is listed once. Mirrors `TransferRows.isManualTransferInto`.
+ */
+internal const val TRANSACTIONS_BY_ACCOUNT_SQL = """
+        SELECT * FROM transactions
+        WHERE is_deleted = 0
+        AND (
+            (bank_name = :bankName AND (account_number = :accountLast4 OR account_number IS NULL))
+            OR (
+                transaction_type = 'TRANSFER'
+                AND sms_body IS NULL
+                AND transfer_pair_id IS NULL
+                AND to_bank_name = :bankName
+                AND to_account = :accountLast4
+            )
+        )
+        ORDER BY date_time DESC
+    """
+
 /** A row a rebuild may delete: its id and the SMS sender and body it was parsed from. */
 data class RebuildCandidate(val id: Long, val smsSender: String?, val smsBody: String?)
 
@@ -661,14 +685,9 @@ interface TransactionDao {
     @Query("SELECT MIN(date_time) FROM transactions WHERE is_deleted = 0")
     suspend fun getOldestTransactionDateTime(): LocalDateTime?
 
+    /** An account's rows, newest first; see [TRANSACTIONS_BY_ACCOUNT_SQL]. */
     @Transaction
-    @Query("""
-        SELECT * FROM transactions
-        WHERE is_deleted = 0
-        AND bank_name = :bankName
-        AND (account_number = :accountLast4 OR account_number IS NULL)
-        ORDER BY date_time DESC
-    """)
+    @Query(TRANSACTIONS_BY_ACCOUNT_SQL)
     fun getTransactionsByAccount(
         bankName: String,
         accountLast4: String

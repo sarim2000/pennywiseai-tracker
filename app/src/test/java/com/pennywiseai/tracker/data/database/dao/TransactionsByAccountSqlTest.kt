@@ -1,0 +1,186 @@
+package com.pennywiseai.tracker.data.database.dao
+
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+
+/**
+ * An account's details list ([TRANSACTIONS_BY_ACCOUNT_SQL]) run on a real SQLite, over
+ * the transactions table as Room's latest exported schema creates it: a manual transfer,
+ * filed under its source, shows under its target too.
+ */
+class TransactionsByAccountSqlTest {
+    private val connection: SQLiteConnection = BundledSQLiteDriver().open(":memory:")
+    private lateinit var table: JsonObject
+    private var nextId = 1L
+
+    @Before
+    fun createTable() {
+        val dir = listOf("schemas", "app/schemas")
+            .map { File(it, "com.pennywiseai.tracker.data.database.PennyWiseDatabase") }
+            .first { it.isDirectory }
+        val latest = dir.listFiles()!!.maxBy { it.nameWithoutExtension.toInt() }
+        table = Json.parseToJsonElement(latest.readText()).jsonObject["database"]!!.jsonObject["entities"]!!.jsonArray
+            .map { it.jsonObject }
+            .first { it["tableName"]!!.jsonPrimitive.content == "transactions" }
+        connection.execSQL(table["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", "transactions"))
+    }
+
+    @After
+    fun close() = connection.close()
+
+    @Test
+    fun `the target sees a manual transfer and the source still does`() {
+        val id = transfer()
+
+        assertEquals(listOf(id), listed(SOURCE_BANK, "5202"))
+        assertEquals(listOf(id), listed(TARGET_BANK, "0100"))
+    }
+
+    @Test
+    fun `a manual transfer to a Cash wallet with no number shows in the wallet`() {
+        val id = transfer(toBank = "Cash", toAccount = "")
+
+        assertEquals(listOf(id), listed("Cash", ""))
+    }
+
+    @Test
+    fun `a row of another type with a target account is not pulled in`() {
+        row(type = "EXPENSE", toBank = TARGET_BANK, toAccount = "0100")
+        row(type = "INCOME", toBank = TARGET_BANK, toAccount = "0100")
+
+        assertEquals(emptyList<Long>(), listed(TARGET_BANK, "0100"))
+    }
+
+    @Test
+    fun `an SMS transfer is not shown in the target`() {
+        transfer(smsBody = "synthetic message")
+
+        assertEquals(emptyList<Long>(), listed(TARGET_BANK, "0100"))
+    }
+
+    @Test
+    fun `a transfer with no target bank is not matched`() {
+        transfer(toBank = null)
+
+        assertEquals(emptyList<Long>(), listed(TARGET_BANK, "0100"))
+    }
+
+    @Test
+    fun `the same last four at another bank is not matched`() {
+        transfer()
+
+        assertEquals(emptyList<Long>(), listed("Other Bank", "0100"))
+    }
+
+    @Test
+    fun `a marked pair's legs are listed once each, under their own account`() {
+        val out = transfer(pairId = "pair-1")
+        val incoming = row(type = "TRANSFER", bank = TARGET_BANK, account = "0100", fromAccount = "5202", toBank = TARGET_BANK, toAccount = "0100", pairId = "pair-1")
+
+        assertEquals(listOf(incoming), listed(TARGET_BANK, "0100"))
+        assertEquals(listOf(out), listed(SOURCE_BANK, "5202"))
+    }
+
+    @Test
+    fun `a transfer between the same account is listed once`() {
+        val id = transfer(toBank = SOURCE_BANK, toAccount = "5202")
+
+        assertEquals(listOf(id), listed(SOURCE_BANK, "5202"))
+    }
+
+    @Test
+    fun `a deleted transfer is not shown in the target`() {
+        transfer(deleted = true)
+
+        assertEquals(emptyList<Long>(), listed(TARGET_BANK, "0100"))
+    }
+
+    private fun transfer(
+        toBank: String? = TARGET_BANK,
+        toAccount: String = "0100",
+        smsBody: String? = null,
+        pairId: String? = null,
+        deleted: Boolean = false,
+    ) = row(
+        type = "TRANSFER", bank = SOURCE_BANK, account = "5202", fromAccount = "5202",
+        toBank = toBank, toAccount = toAccount, smsBody = smsBody, pairId = pairId, deleted = deleted,
+    )
+
+    /** Runs the DAO's SQL as Room would, its named arguments bound in place; returns the ids. */
+    private fun listed(bank: String, last4: String): List<Long> {
+        val sql = TRANSACTIONS_BY_ACCOUNT_SQL.replace(":bankName", "?1").replace(":accountLast4", "?2")
+        val statement = connection.prepare(sql)
+        try {
+            statement.bindText(1, bank)
+            statement.bindText(2, last4)
+            val idColumn = statement.getColumnNames().indexOf("id")
+            val found = mutableListOf<Long>()
+            while (statement.step()) found += statement.getLong(idColumn)
+            return found
+        } finally {
+            statement.close()
+        }
+    }
+
+    /** A transactions row with these values, and a placeholder in every other required column. */
+    private fun row(
+        type: String,
+        bank: String? = SOURCE_BANK,
+        account: String? = "5202",
+        fromAccount: String? = null,
+        toBank: String? = null,
+        toAccount: String? = null,
+        smsBody: String? = null,
+        pairId: String? = null,
+        deleted: Boolean = false,
+    ): Long {
+        val id = nextId++
+        val values = mapOf(
+            "id" to id, "transaction_type" to type, "bank_name" to bank, "account_number" to account,
+            "from_account" to fromAccount, "from_bank_name" to bank, "to_account" to toAccount, "to_bank_name" to toBank,
+            "sms_body" to smsBody, "transfer_pair_id" to pairId, "is_deleted" to if (deleted) 1 else 0,
+            "date_time" to "2026-01-0${id}T12:00:00", "transaction_hash" to "hash-$id",
+        )
+        val required = table["fields"]!!.jsonArray.map { it.jsonObject }
+            .filter { it["notNull"]?.jsonPrimitive?.content == "true" && it["defaultValue"] == null }
+            .associate { field ->
+                val placeholder: Any = if (field["affinity"]!!.jsonPrimitive.content == "INTEGER") 0 else "0"
+                field["columnName"]!!.jsonPrimitive.content to placeholder
+            }
+            .filterKeys { it != "id" }
+        val all = required + values
+        val statement = connection.prepare(
+            "INSERT INTO transactions (${all.keys.joinToString { "`$it`" }}) VALUES (${all.keys.joinToString { "?" }})"
+        )
+        try {
+            all.values.forEachIndexed { i, value ->
+                when (value) {
+                    null -> statement.bindNull(i + 1)
+                    is Int -> statement.bindLong(i + 1, value.toLong())
+                    is Long -> statement.bindLong(i + 1, value)
+                    else -> statement.bindText(i + 1, value.toString())
+                }
+            }
+            statement.step()
+        } finally {
+            statement.close()
+        }
+        return id
+    }
+
+    private companion object {
+        const val SOURCE_BANK = "Test Bank"
+        const val TARGET_BANK = "Other Test Bank"
+    }
+}

@@ -283,7 +283,7 @@ private fun CategoryRow(
             .padding(start = if (indent && category.parentId != null) Spacing.lg else Spacing.none)
             .semantics { this.selected = selected }
     ) {
-        CategoryChip(category = category, showText = false)
+        CategoryAvatar(category = category)
         Text(
             text = categoryLabel(category.name),
             modifier = Modifier.weight(1f),

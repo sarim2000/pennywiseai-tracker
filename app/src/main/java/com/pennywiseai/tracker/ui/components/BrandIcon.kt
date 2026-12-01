@@ -115,7 +115,9 @@ fun CategoryIcon(
     size: Dp = 24.dp,
     tint: Color? = null,
     // Set when the icon sits on an [washAlpha] wash of its own category colour.
-    washAlpha: Float? = null
+    washAlpha: Float? = null,
+    // True beside a label that already names the category, so TalkBack says it once.
+    decorative: Boolean = false
 ) {
     CategoryMapping.emojiFor(category)?.let { emoji ->
         Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
@@ -128,7 +130,7 @@ fun CategoryIcon(
 
     Icon(
         imageVector = categoryInfo.icon,
-        contentDescription = categoryLabel(category),
+        contentDescription = if (decorative) null else categoryLabel(category),
         // A caller's tint owns its fill; otherwise the category hue must read at 3:1 on its
         // own wash, or bare on any surface.
         tint = tint ?: CategoryMapping.colorFor(category).let { hue ->

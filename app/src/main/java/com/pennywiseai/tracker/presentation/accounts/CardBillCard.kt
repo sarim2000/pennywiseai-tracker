@@ -33,7 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.domain.spending.CardBillStatus
-import com.pennywiseai.tracker.ui.components.AmountBarDialogHost
+import com.pennywiseai.tracker.ui.components.FormSheetButtons
+import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.cards.IconTile
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
@@ -187,9 +188,70 @@ private fun CardBillDialog(
     val valid = (text.isBlank() || (parsed != null && parsed.signum() >= 0)) && amountSum?.isError != true
     var confirmClear by remember { mutableStateOf(false) }
 
+    PennyWiseFormSheet(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.card_bill_title),
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.accounts_action_cancel),
+                confirmText = stringResource(R.string.accounts_action_save),
+                // Read the fields now, not as last drawn: a Save in the same frame as an edit gets the edit.
+                onConfirm = withCommittedText { onSave(dayState.text.toString().trim().toIntOrNull()?.takeIf { it in 1..31 }, text.trim().toBigDecimalOrNull()) },
+                confirmEnabled = valid && dayValid
+            )
+            if (dueDay != null || amount != null) {
+                TextButton(
+                    onClick = { confirmClear = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(stringResource(R.string.manage_accounts_action_clear))
+                }
+            }
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            OutlinedTextField(
+                state = dayState,
+                inputTransformation = DueDayInput,
+                label = { Text(stringResource(R.string.card_bill_due_day_label)) },
+                supportingText = {
+                    Text(
+                        stringResource(
+                            when {
+                                !dayValid -> R.string.card_bill_due_day_error
+                                // Empty is a real state: no due day, so nothing is set aside yet.
+                                dayText.isBlank() -> R.string.card_bill_due_day_not_set
+                                else -> R.string.card_bill_due_day_description
+                            }
+                        )
+                    )
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                lineLimits = TextFieldLineLimits.SingleLine,
+                isError = !dayValid,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedField.shape
+            )
+            OutlinedTextField(
+                state = amountEntry.state,
+                inputTransformation = amountEntry.inputTransformation,
+                label = { Text(stringResource(R.string.card_bill_amount_label, currency)) },
+                supportingText = amountSum.orSupporting {
+                    Text(stringResource(if (forNewStatement) R.string.card_bill_amount_new_hint else R.string.card_bill_amount_hint))
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                lineLimits = TextFieldLineLimits.SingleLine,
+                isError = amountSum?.isError ?: !valid,
+                modifier = Modifier.fillMaxWidth().then(amountEntry.modifier),
+                shape = RoundedField.shape
+            )
+        }
+    }
+
     if (confirmClear) {
         // Clearing drops the bill from Safe to spend, so ask first. Cancel returns
-        // to the edit dialog with what was typed still there.
+        // to the edit sheet with what was typed still there.
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text(stringResource(R.string.card_bill_clear_title)) },
@@ -207,72 +269,5 @@ private fun CardBillDialog(
                 }
             }
         )
-        return
     }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.card_bill_title)) },
-        text = {
-            AmountBarDialogHost {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    OutlinedTextField(
-                        state = dayState,
-                        inputTransformation = DueDayInput,
-                        label = { Text(stringResource(R.string.card_bill_due_day_label)) },
-                        supportingText = {
-                            Text(
-                                stringResource(
-                                    when {
-                                        !dayValid -> R.string.card_bill_due_day_error
-                                        // Empty is a real state: no due day, so nothing is set aside yet.
-                                        dayText.isBlank() -> R.string.card_bill_due_day_not_set
-                                        else -> R.string.card_bill_due_day_description
-                                    }
-                                )
-                            )
-                        },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        isError = !dayValid,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedField.shape
-                    )
-                    OutlinedTextField(
-                        state = amountEntry.state,
-                        inputTransformation = amountEntry.inputTransformation,
-                        label = { Text(stringResource(R.string.card_bill_amount_label, currency)) },
-                        supportingText = amountSum.orSupporting {
-                            Text(stringResource(if (forNewStatement) R.string.card_bill_amount_new_hint else R.string.card_bill_amount_hint))
-                        },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        isError = amountSum?.isError ?: !valid,
-                        modifier = Modifier.fillMaxWidth().then(amountEntry.modifier),
-                        shape = RoundedField.shape
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                // Read the fields now, not as last drawn: a Save in the same frame as an edit gets the edit.
-                onClick = withCommittedText { onSave(dayState.text.toString().trim().toIntOrNull()?.takeIf { it in 1..31 }, text.trim().toBigDecimalOrNull()) },
-                enabled = valid && dayValid,
-                shapes = ButtonDefaults.shapes()
-            ) { Text(stringResource(R.string.accounts_action_save)) }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                if (dueDay != null || amount != null) {
-                    TextButton(onClick = { confirmClear = true }, shapes = ButtonDefaults.shapes()) {
-                        Text(stringResource(R.string.manage_accounts_action_clear))
-                    }
-                }
-                TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
-                    Text(stringResource(R.string.accounts_action_cancel))
-                }
-            }
-        }
-    )
 }

@@ -9,7 +9,8 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
 
 /**
  * Bank texts the parsers couldn't read, held until the user adds or dismisses them. Both remove
- * the row (and its text) for good: nothing is kept once it has been dealt with.
+ * the row (and its text) for good: nothing is kept once it has been dealt with. An added text
+ * leaves only a fingerprint on its transaction (CreateManualTransactionUseCase), never the text.
  */
 @Dao
 abstract class SharedUnrecognizedSmsDao {
@@ -35,6 +36,13 @@ abstract class SharedUnrecognizedSmsDao {
 
     @Query("DELETE FROM shared_unrecognized_sms")
     abstract suspend fun deleteAll()
+
+    @Query("SELECT sms_body FROM shared_unrecognized_sms WHERE id = :id")
+    abstract suspend fun bodyOf(id: Long): String?
+
+    /** Every waiting copy of [body]: another copy of it was just saved. */
+    @Query("DELETE FROM shared_unrecognized_sms WHERE sms_body = :body")
+    abstract suspend fun deleteWithBody(body: String): Int
 
     @Query("SELECT COUNT(*) FROM shared_unrecognized_sms WHERE sms_body = :body")
     protected abstract suspend fun countWithBody(body: String): Int

@@ -47,6 +47,11 @@ class ImportBankSmsUseCase(
     private val categoryRepository: SharedCategoryRepository
 ) {
     suspend fun execute(sender: String?, body: String, receivedAtEpochMillis: Long): BankSmsImportResult {
+        // A text saved whole before (read by the AI, or added from review) carries the text's
+        // fingerprint: the same text again is that transaction, whatever reads it now.
+        if (transactionRepository.getByHash(AiSmsValidator.aiTransactionHash(body)) != null) {
+            return BankSmsImportResult.Duplicate
+        }
         val parsed = when (val attempt = parseBankSms(sender, body, receivedAtEpochMillis)) {
             BankParseAttempt.NoParser -> return BankSmsImportResult.NotATransaction
             is BankParseAttempt.NoTransaction ->

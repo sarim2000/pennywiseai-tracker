@@ -9,9 +9,22 @@ import com.pennywiseai.shared.data.util.currentTimeMillis
 class CreateManualTransactionUseCase(
     private val transactionRepository: SharedTransactionRepository
 ) {
-    /** [resolvesUnrecognizedSmsId]: the waiting bank text this row is added from, removed in the same write. */
-    suspend fun execute(input: ManualTransactionInput, resolvesUnrecognizedSmsId: Long? = null): TransactionMutationResult {
+    /**
+     * [resolvesUnrecognizedSmsId]: the waiting bank text this row is added from, removed in the same
+     * write. [smsBody] is that text: the row keeps only its fingerprint (the AI importer's hash), so
+     * the same text arriving again is a duplicate rather than a second spend.
+     */
+    suspend fun execute(
+        input: ManualTransactionInput,
+        resolvesUnrecognizedSmsId: Long? = null,
+        smsBody: String? = null
+    ): TransactionMutationResult {
         input.validationError()?.let { return TransactionMutationResult.ValidationError(it) }
+        val smsHash = smsBody?.let(AiSmsValidator::aiTransactionHash)
+        // Saved since it was held (another copy the AI read): adding it would count it twice.
+        if (smsHash != null && transactionRepository.getByHash(smsHash) != null) {
+            return TransactionMutationResult.ValidationError("This message is already saved. Dismiss it instead.")
+        }
 
         val now = currentTimeMillis()
         val occurredAt = input.occurredAtEpochMillis ?: now
@@ -31,6 +44,7 @@ class CreateManualTransactionUseCase(
                     currency = currency,
                     bankName = bankName,
                     accountLast4 = accountLast4,
+                    transactionHash = smsHash,
                     createdAtEpochMillis = now,
                     updatedAtEpochMillis = now
                 ),

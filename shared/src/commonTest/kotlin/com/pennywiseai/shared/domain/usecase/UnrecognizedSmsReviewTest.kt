@@ -1,5 +1,6 @@
 package com.pennywiseai.shared.domain.usecase
 
+import com.pennywiseai.shared.data.model.SharedTransactionType
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,7 +17,8 @@ private const val REMINDER = "HDFC Bank: Rs 320.00 will be debited from your acc
 private const val AT = 1_792_000_000_000L
 
 class UnrecognizedSmsReviewTest {
-    private val useCase = ImportBankSmsUseCase(FakeTransactions(), FakeAccounts(), FakeMappings(), FakeRules(), FakeCategories())
+    private val transactions = FakeTransactions()
+    private val useCase = ImportBankSmsUseCase(transactions, FakeAccounts(), FakeMappings(), FakeRules(), FakeCategories())
 
     @Test
     fun aKnownBanksSpendNoParserReadsIsHeldForReview() = runTest {
@@ -58,6 +60,27 @@ class UnrecognizedSmsReviewTest {
         assertEquals("NPR", readUnrecognizedSms("NABIL", "Nabil Bank: Rs 500.00 sent towards TESTSHOP.", AT).currency)
         assertEquals("INR", readUnrecognizedSms("NABIL", "Nabil Bank: INR 500.00 sent towards TESTSHOP.", AT).currency)
         assertEquals("INR", readUnrecognizedSms("AX-HDFCBK-S", UNREAD_SPEND, AT).currency)
+        // Only INR has "₹", and a code counts glued to the figure or in lower case.
+        assertEquals("INR", readUnrecognizedSms("NABIL", "Nabil Bank: ₹500.00 sent towards TESTSHOP.", AT).currency)
+        assertEquals("INR", readUnrecognizedSms("NABIL", "Nabil Bank: INR500.00 sent towards TESTSHOP.", AT).currency)
+        assertEquals("INR", readUnrecognizedSms("NABIL", "Nabil Bank: Rs 500.00 (inr) sent towards TESTSHOP.", AT).currency)
+    }
+
+    @Test
+    fun anAddedTextArrivingAgainIsADuplicate() = runTest {
+        val input = ManualTransactionInput(
+            amountMinor = 32_000L, merchantName = "Testshop", category = "Others", currency = "INR",
+            transactionType = SharedTransactionType.EXPENSE, occurredAtEpochMillis = AT
+        )
+        val create = CreateManualTransactionUseCase(transactions)
+        assertIs<TransactionMutationResult.Success>(create.execute(input, resolvesUnrecognizedSmsId = 1L, smsBody = UNREAD_SPEND))
+
+        // Only the text's fingerprint is kept, and the same text again, read any way, is that row.
+        assertEquals(AiSmsValidator.aiTransactionHash(UNREAD_SPEND), transactions.rows.single().transactionHash)
+        assertEquals(BankSmsImportResult.Duplicate, useCase.execute(null, UNREAD_SPEND, AT + 1))
+        // A held copy of a text saved meanwhile isn't added a second time.
+        assertIs<TransactionMutationResult.ValidationError>(create.execute(input, resolvesUnrecognizedSmsId = 2L, smsBody = UNREAD_SPEND))
+        assertEquals(1, transactions.rows.size)
     }
 
     @Test

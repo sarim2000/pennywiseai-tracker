@@ -181,8 +181,10 @@ enum BankSmsImport {
 
         let knownBank = (result as? BankSmsImportResult.Unparsed)?.bankName
         if result is BankSmsImportResult.NotATransaction || knownBank != nil, OnDeviceAI.isAvailable {
+            var modelRead = false
             do {
                 let reading = try await AiSmsReader.read(body)
+                modelRead = true
                 let aiResult = try facade.importAiReadSms(body: body, receivedAtEpochMillis: at, reading: reading, knownBank: knownBank)
                 if aiResult is BankSmsImportResult.Saved || aiResult is BankSmsImportResult.Duplicate { result = aiResult }
             } catch {
@@ -195,6 +197,11 @@ enum BankSmsImport {
                     if !held {
                         return Outcome(message: "Couldn't read this message right now. Run the shortcut again later.", alert: nil, savedTransactionId: nil)
                     }
+                } else if modelRead {
+                    // The model read it but saving failed: a retry queue keeps its only copy.
+                    var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil)
+                    outcome.keepForRetry = true
+                    return outcome
                 }
             }
         }

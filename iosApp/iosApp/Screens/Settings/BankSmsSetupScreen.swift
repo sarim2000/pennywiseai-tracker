@@ -128,8 +128,8 @@ struct BankSmsSetupScreen: View {
         let ref = (0..<12).map { _ in String(Int.random(in: 0...9)) }.joined()
         let date = Date().formatted(.dateTime.day(.twoDigits).month(.twoDigits).year(.twoDigits))
         let sample = "Sent Rs.450.00 From HDFC Bank A/C *0000 To GroceryMart On \(date) Ref \(ref) Not You? Call 18000000000/SMS BLOCK UPI to 7000000000"
-        // The sample is never held for review: it's removed right after, and isn't the user's.
-        let outcome = await BankSmsImport.run(sender: "AX-HDFCBK-S", body: sample, holdUnread: false)
+        // The sample is never queued for the AI or held for review: it's removed right after, and isn't the user's.
+        let outcome = await BankSmsImport.run(sender: "AX-HDFCBK-S", body: sample, allowQueue: false, holdUnread: false)
         if let id = outcome.savedTransactionId {
             let removed = PennyWiseSharedFacade.companion.shared.deleteTransaction(transactionId: id)
             testResult = removed

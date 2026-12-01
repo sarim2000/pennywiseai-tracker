@@ -148,7 +148,9 @@ struct UnrecognizedSmsDraft: Equatable {
         transactionType = message.transactionType.flatMap { types.contains($0) ? $0 : nil }
         category = message.category.flatMap { categories.contains($0) ? $0 : nil }
         date = Self.receivedAt(message)
-        if let bank = message.bankName, let last4 = message.accountLast4 {
+        // No last four in the text matches an account kept under the bank alone (stored as "").
+        if let bank = message.bankName {
+            let last4 = message.accountLast4 ?? ""
             account = accounts.first { $0.bankName == bank && $0.accountLast4 == last4 }
         }
         // An amount always comes with its currency; without one, the account's currency is the best guess.

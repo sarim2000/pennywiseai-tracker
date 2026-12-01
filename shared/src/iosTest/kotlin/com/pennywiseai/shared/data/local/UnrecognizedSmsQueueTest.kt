@@ -6,6 +6,7 @@ import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.repository.RoomSharedTransactionRepository
+import com.pennywiseai.shared.domain.usecase.AiSmsValidator
 import com.pennywiseai.shared.domain.usecase.CreateManualTransactionUseCase
 import com.pennywiseai.shared.domain.usecase.ManualTransactionInput
 import com.pennywiseai.shared.domain.usecase.TransactionMutationResult
@@ -69,6 +70,29 @@ class UnrecognizedSmsQueueTest {
         assertEquals(0, queue.countVisible())
         assertEquals(1, transactions.observeTransactions().first().size)
         assertEquals(89_995L, db.accountBalanceDao().getLatest("Test Wallet", "0001")?.balanceMinor)
+    }
+
+    @Test
+    fun anAddedTextLeavesOnlyItsFingerprint() = runTest {
+        queue.insertIfNew(row("Test Bank: JOD 10.005 sent"))
+        val id = waitingId()
+
+        val body = queue.bodyOf(id)
+        assertEquals("Test Bank: JOD 10.005 sent", body)
+        assertIs<TransactionMutationResult.Success>(create.execute(input, resolvesUnrecognizedSmsId = id, smsBody = body))
+
+        assertEquals(null, queue.bodyOf(id))
+        val saved = transactions.observeTransactions().first().single()
+        assertEquals(AiSmsValidator.aiTransactionHash("Test Bank: JOD 10.005 sent"), saved.transactionHash)
+    }
+
+    @Test
+    fun savingACopyClearsTheHeldOne() = runTest {
+        queue.insertIfNew(row("Test Bank: JOD 1.000 sent"))
+        queue.insertIfNew(row("Test Bank: JOD 2.000 sent"))
+
+        assertEquals(1, queue.deleteWithBody("Test Bank: JOD 1.000 sent"))
+        assertEquals(listOf("Test Bank: JOD 2.000 sent"), queue.getVisible().map { it.smsBody })
     }
 
     @Test

@@ -6,8 +6,9 @@ import XCTest
 /// Every bank wording, name and number here is made up.
 final class UnrecognizedSmsTests: XCTestCase {
     private let facade = PennyWiseSharedFacade.companion.shared
-    /// A known bank's text that reads like a spend, in a wording its parser doesn't know.
-    private let unread = "HDFC Bank: Rs 320.00 sent towards TESTSHOP."
+    /// A known bank's text that reads like a spend, in a wording its parser doesn't know. A fresh
+    /// reference each test: a text once added stays a duplicate (its fingerprint outlives the delete).
+    private let unread = "HDFC Bank: Rs 320.00 sent towards TESTSHOP. Ref \(Int.random(in: 100_000...999_999))"
     private let otp = "Your OTP for a payment of Rs 500.00 at TESTSHOP is 000000. Do not share it. HDFC Bank"
 
     override func setUp() {
@@ -49,7 +50,7 @@ final class UnrecognizedSmsTests: XCTestCase {
         XCTAssertEqual(held.amountMinor?.int64Value, 32_000)
         XCTAssertEqual(held.currency, "INR")
 
-        let before = facade.getAllTransactions().count
+        let before = Set(facade.getAllTransactions().map(\.transactionId))
         func add() -> SharedHomeSnapshot {
             facade.addTransactionFromUnrecognizedSms(
                 unrecognizedSmsId: held.id, merchantName: "Testshop", category: "Others", amountMinor: 32_000,
@@ -61,12 +62,16 @@ final class UnrecognizedSmsTests: XCTestCase {
         // A second tap finds the text gone: nothing more is saved.
         XCTAssertNotNil(add().lastError)
 
-        let added = facade.getAllTransactions()
-        XCTAssertEqual(added.count, before + 1)
+        let added = facade.getAllTransactions().filter { !before.contains($0.transactionId) }
+        XCTAssertEqual(added.count, 1)
         XCTAssertTrue(waiting(unread).isEmpty)
-        if let row = added.first(where: { $0.merchantName == "Testshop" && $0.amountMinor == 32_000 }) {
-            _ = facade.deleteTransaction(transactionId: row.transactionId)
-        }
+        defer { added.forEach { _ = facade.deleteTransaction(transactionId: $0.transactionId) } }
+
+        // The same text arriving again is the one just added: not held, not saved twice.
+        let replay = await BankSmsImport.run(sender: nil, body: unread)
+        XCTAssertEqual(replay.message, "Already saved")
+        XCTAssertNil(replay.alert)
+        XCTAssertTrue(waiting(unread).isEmpty)
     }
 
     func testOnlyATransactionLikeTextIsHeldAndNeverTheSetupSample() async {
@@ -134,6 +139,16 @@ final class UnrecognizedSmsTests: XCTestCase {
         XCTAssertNil(draft.category) // not one of the user's categories
         XCTAssertNil(draft.account) // no last four to match
         XCTAssertEqual(draft.merchantName, "")
+    }
+
+    func testATextWithoutALastFourMatchesTheBanksOwnAccount() {
+        let bankOnly = SharedAccountItem(
+            bankName: "Test Bank", accountLast4: "", balanceMinor: 0, currency: "JOD",
+            accountType: "SAVINGS", isCreditCard: false, lastUpdatedEpochMillis: 0
+        )
+        let draft = UnrecognizedSmsDraft(item(), types: ["EXPENSE"], categories: ["Others"], accounts: [account, bankOnly])
+        XCTAssertEqual(draft.account, bankOnly)
+        XCTAssertEqual(draft.currency, "JOD")
     }
 
     func testATitleNamesTheBankOrTheSender() {

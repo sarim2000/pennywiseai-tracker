@@ -154,12 +154,13 @@ private fun genericReading(sender: String?, bankName: String?, body: String): Un
 /**
  * The extractor reads a bare "Rs" as INR and "$" as USD. A bank that keeps its accounts in
  * another rupee or dollar (a Nepali bank's "Rs 500") means its own, unless the text spells
- * the code out.
+ * the code out ("INR500", "usd") or uses a sign only one currency has ("₹").
  */
 private fun sameSignCurrency(read: String, bankName: String?, body: String): String {
     val own = bankName?.let { BankParserFactory.getParserByName(it) }?.getCurrency() ?: return read
     val shareSign = SAME_SIGN[read]?.contains(own) == true
-    return if (shareSign && !Regex("""\b$read\b""").containsMatchIn(body)) own else read
+    val spelledOut = Regex("""(?<![A-Za-z])$read(?![A-Za-z])""", RegexOption.IGNORE_CASE).containsMatchIn(body)
+    return if (shareSign && !spelledOut && !(read == "INR" && '₹' in body)) own else read
 }
 
 private val SAME_SIGN = mapOf(

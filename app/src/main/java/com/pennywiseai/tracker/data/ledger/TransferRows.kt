@@ -102,5 +102,5 @@ object TransferRows {
     }
 
     /** First-strong isolate (FSI…PDI). */
-    private fun isolate(s: String): String = "⁨$s⁩"
+    private fun isolate(s: String): String = "\u2068$s\u2069"
 }

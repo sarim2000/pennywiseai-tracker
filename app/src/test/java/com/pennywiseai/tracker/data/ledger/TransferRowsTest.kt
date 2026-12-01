@@ -187,8 +187,8 @@ class TransferRowsTest {
         val plus = CurrencyFormatter.signed(TransferRows.transferSign(transfer(), target), amount)
         val minus = CurrencyFormatter.signed(TransferRows.transferSign(transfer(), source), amount)
         // Inside a left-to-right isolate, so the sign renders before the amount.
-        assertEquals("⁦+EGP 100⁩", plus)
-        assertEquals("⁦-EGP 100⁩", minus)
+        assertEquals("\u2066+EGP 100\u2069", plus)
+        assertEquals("\u2066-EGP 100\u2069", minus)
     }
 
     // ─── Balance after ───────────────────────────────────────────────────────
@@ -249,7 +249,7 @@ class TransferRowsTest {
         assertNull(TransferRows.routeTitle(row(1, TransactionType.EXPENSE, fromAccount = "5202", toAccount = "0100"), "Transfer", rtl = false))
     }
 
-    private fun iso(s: String) = "⁨$s⁩"
+    private fun iso(s: String) = "\u2068$s\u2069"
 
     private companion object {
         const val SOURCE_BANK = "Test Bank"

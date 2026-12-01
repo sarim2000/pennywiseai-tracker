@@ -14,7 +14,7 @@ class SharedDataInitializerTest {
         val repo = FakeCategoryRepository(startCount = 0)
         SharedDataInitializer(repo).seedDefaultCategoriesIfNeeded()
 
-        assertEquals(18, repo.insertedCategoryCount)
+        assertEquals(DefaultCategoryData.ALL.size, repo.insertedCategoryCount)
     }
 
     @Test

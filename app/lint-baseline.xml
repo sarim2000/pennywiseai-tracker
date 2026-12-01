@@ -12734,22 +12734,11 @@
     <issue
         id="UseKtx"
         message="Use the KTX extension function `String.toColorInt` instead?"
-        errorLine1="        Color(android.graphics.Color.parseColor(cleanColor))"
-        errorLine2="              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/pennywiseai/tracker/ui/components/CategoryChip.kt"
-            line="118"
-            column="15"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `String.toColorInt` instead?"
         errorLine1="                                    try { Color(android.graphics.Color.parseColor(selectedColor)) }"
         errorLine2="                                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/pennywiseai/tracker/presentation/categories/CategoryEditDialog.kt"
-            line="239"
+            file="src/main/java/com/pennywiseai/tracker/ui/components/CategoryEditDialog.kt"
+            line="242"
             column="49"/>
     </issue>
 

@@ -7,12 +7,15 @@ import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Flight
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.MoneyOff
 import androidx.compose.material.icons.filled.MovieFilter
@@ -24,6 +27,8 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.VolunteerActivism
+import androidx.compose.material.icons.filled.Work
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.Color
@@ -78,10 +83,7 @@ object CategoryMapping {
     /** [isBuiltin] null = no category row by that name (e.g. the non-seeded "Tax"). */
     @StringRes
     private fun labelRes(name: String, isBuiltin: Boolean?): Int? =
-        if (isBuiltin == false) null else builtins[name]?.label ?: labelOnly[name]
-
-    /** Names the app assigns by default but that have no built-in icon or colour of their own. */
-    private val labelOnly = mapOf("Subscriptions" to R.string.category_subscriptions)
+        if (isBuiltin == false) null else builtins[name]?.label
 
     /** [labelRes] for non-Compose callers (widgets, workers, notifications). */
     fun label(context: Context, name: String): String =
@@ -225,6 +227,31 @@ object CategoryMapping {
             label = R.string.category_income,
             icon = Icons.Default.AddCircle,
             color = Color(0xFF4CAF50)
+        ),
+        "Rent" to CategoryInfo(
+            label = R.string.category_rent,
+            icon = Icons.Default.Home,
+            color = Color(0xFF7E57C2)
+        ),
+        "Subscriptions" to CategoryInfo(
+            label = R.string.category_subscriptions,
+            icon = Icons.Default.Autorenew,
+            color = Color(0xFF5C6BC0)
+        ),
+        "Gifts" to CategoryInfo(
+            label = R.string.category_gifts,
+            icon = Icons.Default.CardGiftcard,
+            color = Color(0xFFF9A825)
+        ),
+        "Charity" to CategoryInfo(
+            label = R.string.category_charity,
+            icon = Icons.Default.VolunteerActivism,
+            color = Color(0xFFE57373)
+        ),
+        "Freelance" to CategoryInfo(
+            label = R.string.category_freelance,
+            icon = Icons.Default.Work,
+            color = Color(0xFF1E88E5)
         ),
         "Travel" to CategoryInfo(
             label = R.string.category_travel,

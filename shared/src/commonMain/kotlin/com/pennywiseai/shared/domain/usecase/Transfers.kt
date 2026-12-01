@@ -6,6 +6,7 @@ import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.repository.SharedTransactionRepository
 import com.pennywiseai.shared.data.util.currentTimeMillis
+import com.pennywiseai.shared.domain.money.SplitParentChangeException
 
 /** One of the user's accounts, as a transfer names it ("" when it has no last four). */
 data class TransferAccount(val bankName: String, val accountLast4: String) {
@@ -103,6 +104,8 @@ class TransferUseCase(private val transactionRepository: SharedTransactionReposi
             TransactionMutationResult.ValidationError(e.message.orEmpty())
         } catch (e: TransactionGoneException) {
             TransactionMutationResult.NotFound(e.message.orEmpty())
+        } catch (e: SplitParentChangeException) {
+            TransactionMutationResult.ValidationError(e.message.orEmpty())
         }
     }
 }

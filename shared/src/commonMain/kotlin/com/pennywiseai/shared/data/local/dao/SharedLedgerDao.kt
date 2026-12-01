@@ -141,6 +141,12 @@ abstract class SharedLedgerDao {
         if (legs.size != 2 || oldFrom == null || oldTo == null) throw TransactionGoneException()
         requireTransferAccount(from)
         requireTransferAccount(to)
+        // A leg's parts were sized to its stored amount, as in [update] (both legs carry the same money).
+        if ((oldFrom.amountMinor != from.amountMinor || !oldFrom.currency.equals(from.currency, ignoreCase = true)) &&
+            legs.any { splitCount(it.id) > 0 }
+        ) {
+            throw SplitParentChangeException()
+        }
         updateRow(from.copy(id = oldFrom.id, createdAtEpochMillis = oldFrom.createdAtEpochMillis))
         updateRow(to.copy(id = oldTo.id, createdAtEpochMillis = oldTo.createdAtEpochMillis))
         listOf(oldFrom, oldTo, from, to)

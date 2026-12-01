@@ -8,6 +8,7 @@ import com.pennywiseai.shared.data.local.dao.InvalidTransferException
 import com.pennywiseai.shared.data.local.dao.TransactionGoneException
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
+import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.repository.RoomSharedAccountRepository
 import com.pennywiseai.shared.data.repository.RoomSharedCategoryRepository
@@ -210,6 +211,21 @@ class TransferLedgerTest {
         assertTrue(live().isEmpty())
         assertEquals(100_000L, balance(wallet))
         assertEquals(0L, balance(savings))
+    }
+
+    @Test
+    fun aSplitLegKeepsItsAmountUntilTheSplitIsRemoved() = runTest {
+        openAccount(wallet, 100_000)
+        openAccount(savings, 0)
+        transfers.add("pair-1", move(10_000))
+        val leg = live().single { it.isTransferIn }
+        transactions.replaceSplits(leg.id, listOf(SharedTransactionSplit("Savings", 4_000), SharedTransactionSplit("Rent", 6_000)))
+
+        assertIs<TransactionMutationResult.ValidationError>(transfers.update(leg.id, move(20_000)))
+        assertEquals(90_000L, balance(wallet))
+        assertEquals(10_000L, balance(savings))
+        // The same money with a new note still saves.
+        assertIs<TransactionMutationResult.Success>(transfers.update(leg.id, move(10_000).copy(note = "Test note")))
     }
 
     @Test

@@ -8,7 +8,8 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
  *
  * A manual transfer is one row filed under its source account (`bank_name` /
  * `account_number`), with the target only in `to_bank_name` / `to_account`. The
- * account lists also show it under the target.
+ * account lists also show it under the target, so the row needs to know which
+ * side the viewed account is on to sign its amount.
  *
  * An account is named by its key `"${bankName}_${accountLast4}"`, the same key the
  * Transactions screen's account filter uses.
@@ -29,4 +30,56 @@ object TransferRows {
         val toAccount = transaction.toAccount ?: return false
         return accountKey(toBank, toAccount) == key
     }
+
+    /**
+     * The sign of a transfer's amount in the list of the account [viewedKey]:
+     * "+" when money arrives there, "-" when it leaves, "" with no account in
+     * view, for any other row, or when the account is on both sides.
+     */
+    fun transferSign(transaction: TransactionEntity, viewedKey: String?): String {
+        if (viewedKey == null || transaction.transactionType != TransactionType.TRANSFER) return ""
+        val toBank = transaction.toBankName
+        val toAccount = transaction.toAccount
+        val isTarget = toBank != null && toAccount != null && accountKey(toBank, toAccount) == viewedKey
+        val fromBank = transaction.fromBankName ?: transaction.bankName
+        val fromAccount = transaction.fromAccount
+        val isSource = fromBank != null && fromAccount != null && accountKey(fromBank, fromAccount) == viewedKey
+        return when {
+            isTarget && !isSource -> "+"
+            isSource && !isTarget -> "-"
+            else -> ""
+        }
+    }
+
+    /**
+     * "Transfer ••5202 → ••0100" (source → target) for a transfer with both
+     * accounts set, or null otherwise. [transferWord] is the translated
+     * "Transfer". The arrow is the same "→" as `txn_item_transfer_to`; in a
+     * right-to-left layout it is "←", so it still points from source to target
+     * in reading order. Each account label sits in its own first-strong isolate
+     * so its dots and digits stay together. A blank last 4 (a Cash wallet saved
+     * without a number) is named by its bank instead.
+     *
+     * Null for a marked pair's leg too: both legs carry the same from/to, so they
+     * keep their per-leg titles ("Transfer → ••0100" / "Transfer from ••5202") and
+     * don't read as duplicate rows in the unfiltered list.
+     */
+    fun routeTitle(transaction: TransactionEntity, transferWord: String, rtl: Boolean): String? {
+        if (transaction.transactionType != TransactionType.TRANSFER) return null
+        if (transaction.transferPairId != null) return null
+        val from = transaction.fromAccount ?: return null
+        val to = transaction.toAccount ?: return null
+        val fromLabel = accountLabel(from, transaction.fromBankName ?: transaction.bankName)
+        val toLabel = accountLabel(to, transaction.toBankName)
+        val arrow = if (rtl) "←" else "→"
+        return "$transferWord ${isolate(fromLabel)} $arrow ${isolate(toLabel)}"
+    }
+
+    private fun accountLabel(account: String, bankName: String?): String {
+        val last4 = account.takeLast(4)
+        return if (last4.isBlank()) bankName.orEmpty() else "••$last4"
+    }
+
+    /** First-strong isolate (FSI…PDI). */
+    private fun isolate(s: String): String = "⁨$s⁩"
 }

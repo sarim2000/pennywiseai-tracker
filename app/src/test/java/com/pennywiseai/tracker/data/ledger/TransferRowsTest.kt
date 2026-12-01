@@ -3,13 +3,22 @@ package com.pennywiseai.tracker.data.ledger
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.presentation.common.filterTransactionsByAccount
+import com.pennywiseai.tracker.utils.CurrencyFormatter
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.math.BigDecimal
 import java.time.LocalDateTime
+import java.util.Locale
 
-/** A manual transfer in its source's and its target's account filter. */
+/** A manual transfer in its source's list, its target's list and the unfiltered list. */
 class TransferRowsTest {
+
+    private val defaultLocale = Locale.getDefault()
+
+    @After
+    fun restoreLocale() = Locale.setDefault(defaultLocale)
 
     private val source = TransferRows.accountKey(SOURCE_BANK, "5202")
     private val target = TransferRows.accountKey(TARGET_BANK, "0100")
@@ -97,11 +106,73 @@ class TransferRowsTest {
     }
 
     @Test
-    fun `a manual transfer to a Cash wallet shows in the wallet`() {
+    fun `a manual transfer to a Cash wallet shows in the wallet with a plus`() {
         val toWallet = transfer(toBank = "Cash", toAccount = "")
         val wallet = TransferRows.accountKey("Cash", "")
         assertEquals(listOf(1L), ids(filterTransactionsByAccount(listOf(toWallet), wallet)))
+        assertEquals("+", TransferRows.transferSign(toWallet, wallet))
     }
+
+    // ─── Sign ────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `minus in the source's list, plus in the target's, none unfiltered`() {
+        assertEquals("-", TransferRows.transferSign(transfer(), source))
+        assertEquals("+", TransferRows.transferSign(transfer(), target))
+        assertEquals("", TransferRows.transferSign(transfer(), null))
+    }
+
+    @Test
+    fun `no sign for a row of another type or an account on both sides`() {
+        assertEquals("", TransferRows.transferSign(row(1, TransactionType.EXPENSE, toBank = TARGET_BANK, toAccount = "0100"), target))
+        assertEquals("", TransferRows.transferSign(transfer(toBank = SOURCE_BANK, toAccount = "5202"), source))
+    }
+
+    @Test
+    fun `the sign stays on the left in an RTL locale`() {
+        Locale.setDefault(Locale.forLanguageTag("ar"))
+        val amount = "EGP 100"
+        val plus = CurrencyFormatter.signed(TransferRows.transferSign(transfer(), target), amount)
+        val minus = CurrencyFormatter.signed(TransferRows.transferSign(transfer(), source), amount)
+        // Inside a left-to-right isolate, so the sign renders before the amount.
+        assertEquals("⁦+EGP 100⁩", plus)
+        assertEquals("⁦-EGP 100⁩", minus)
+    }
+
+    // ─── Title ───────────────────────────────────────────────────────────────
+
+    @Test
+    fun `the title names source then target with the original arrow, the same in every list`() {
+        assertEquals("Transfer ${iso("••5202")} → ${iso("••0100")}", TransferRows.routeTitle(transfer(), "Transfer", rtl = false))
+    }
+
+    @Test
+    fun `a Cash wallet with no number is named by its bank`() {
+        assertEquals(
+            "Transfer ${iso("••5202")} → ${iso("Cash")}",
+            TransferRows.routeTitle(transfer(toBank = "Cash", toAccount = ""), "Transfer", rtl = false)
+        )
+    }
+
+    @Test
+    fun `in RTL the arrow points from source to target in reading order`() {
+        // Laid out right to left this reads "تحويل ••5202 ← ••0100": source first, the arrow pointing on to the target.
+        assertEquals("تحويل ${iso("••5202")} ← ${iso("••0100")}", TransferRows.routeTitle(transfer(), "تحويل", rtl = true))
+    }
+
+    @Test
+    fun `a marked pair's legs keep their per-leg titles`() {
+        assertNull(TransferRows.routeTitle(transfer(pairId = "pair-1"), "Transfer", rtl = false))
+    }
+
+    @Test
+    fun `no route title without both accounts or for another type`() {
+        assertNull(TransferRows.routeTitle(transfer(fromAccount = null), "Transfer", rtl = false))
+        assertNull(TransferRows.routeTitle(transfer(toAccount = null), "Transfer", rtl = false))
+        assertNull(TransferRows.routeTitle(row(1, TransactionType.EXPENSE, fromAccount = "5202", toAccount = "0100"), "Transfer", rtl = false))
+    }
+
+    private fun iso(s: String) = "⁨$s⁩"
 
     private companion object {
         const val SOURCE_BANK = "Test Bank"

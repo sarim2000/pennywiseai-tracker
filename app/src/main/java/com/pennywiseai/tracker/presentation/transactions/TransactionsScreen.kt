@@ -747,6 +747,7 @@ fun TransactionsScreen(
                                 splitCount = splitCounts[transaction.id] ?: 0,
                                 displayCurrency = displayCurrency,
                                 profileAccountKeys = profileAccountKeys,
+                                viewedAccountKey = accountFilter,
                                 transferPartnerId = transferPartnerOf[transaction.id],
                                 onOpen = { onTransactionClick(transaction.id) },
                                 onToggleSelection = { viewModel.toggleSelection(transaction.id) },
@@ -917,6 +918,7 @@ private fun ActivityRow(
     splitCount: Int,
     displayCurrency: String?,
     profileAccountKeys: Map<Long, Set<String>>,
+    viewedAccountKey: String?,
     transferPartnerId: Long?,
     onOpen: () -> Unit,
     onToggleSelection: () -> Unit,
@@ -935,6 +937,7 @@ private fun ActivityRow(
             splitCount = splitCount,
             displayCurrency = displayCurrency,
             profileAccountKeys = profileAccountKeys,
+            viewedAccountKey = viewedAccountKey,
             onClick = if (selectionMode) onToggleSelection else onOpen,
             // Long-press lives on the row's own gesture surface, which cooperates
             // with the swipe box around it (bulk-edit didn't fire when nested).

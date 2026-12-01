@@ -157,6 +157,10 @@ class ChatAssistant(
         if (category == null && merchant == null) {
             return ChatToolResult("Ask what to change it to: a category from their list or a new merchant name.")
         }
+        // Its parts' categories are the ones every figure counts, so a new one here would change nothing.
+        if (category != null && target.splits.isNotEmpty()) {
+            return ChatToolResult("${describe(target)} is $SPLIT_CATEGORY")
+        }
         val change = listOfNotNull(merchant?.let { "merchant $it" }, category?.let { "category $it" }).joinToString(", ")
         return ChatToolResult(
             "${closest}Shown to the user as a card to confirm: ${describe(target)} → $change. Nothing changes until they tap Update.",
@@ -195,6 +199,8 @@ class ChatAssistant(
             val current = transactionRepository.getById(action.transaction.id)
             if (current == null || current.isDeleted) {
                 "That transaction is gone"
+            } else if (action.newCategory != null && current.splits.isNotEmpty()) {
+                "It is $SPLIT_CATEGORY"
             } else {
                 transactionRepository.update(
                     current.copy(
@@ -224,6 +230,8 @@ class ChatAssistant(
         fun money(minor: Long, currency: String): String {
             return "$currency ${MinorUnits.toPlain(minor, currency)}"
         }
+
+        private const val SPLIT_CATEGORY = "split across categories, so its category can't be changed from the chat."
 
         private val NON_ALPHANUMERIC = Regex("[^a-z0-9]+")
 

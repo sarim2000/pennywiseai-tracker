@@ -2,6 +2,7 @@ package com.pennywiseai.shared.domain.chat
 
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
+import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.domain.money.SpendingPeriod
 import com.pennywiseai.shared.domain.usecase.FakeAccounts
@@ -95,6 +96,27 @@ class ChatAssistantTest {
         assistant.confirm(update)
         assertEquals("Travel", transactions.rows.first { it.id == id }.category)
         assertEquals("Uber", transactions.rows.first { it.id == id }.merchantName)
+    }
+
+    @Test
+    fun aSplitRowKeepsItsCategoriesButCanBeRenamed() = runTest {
+        val id = seed("Mall", 30_000, daysAgo = 1, category = "Shopping")
+        val parts = listOf(SharedTransactionSplit("Shopping", 20_000), SharedTransactionSplit("Food & Dining", 10_000))
+        transactions.replaceSplits(id, parts)
+
+        val refused = assistant.proposeChange(false, "mall", 0.0, 1, "travel", "")
+        assertNull(refused.action, refused.reply)
+        assertTrue(refused.reply.contains("split across categories"), refused.reply)
+
+        // A card proposed before the split was made is refused on confirm too.
+        val stale = PendingChatAction.Update(transactions.rows.first { it.id == id }.copy(splits = emptyList()), "Travel", null)
+        assertNotNull(assistant.confirm(stale))
+        assertEquals("Shopping", transactions.rows.first { it.id == id }.category)
+        assertEquals(parts, transactions.rows.first { it.id == id }.splits)
+
+        val rename = assertIs<PendingChatAction.Update>(assistant.proposeChange(false, "mall", 0.0, 1, "", "City Mall").action)
+        assertNull(assistant.confirm(rename))
+        assertEquals("City Mall", transactions.rows.first { it.id == id }.merchantName)
     }
 
     @Test

@@ -271,7 +271,7 @@ struct SettingsScreen: View {
                         VStack(alignment: .leading, spacing: AppSpacing.xs) {
                             Text("Hide Amounts")
                                 .font(AppTypography.body)
-                            Text("Show •••• instead of figures on every screen")
+                            Text("Show •••• instead of figures. Edit forms still show the amount you're editing.")
                                 .font(AppTypography.caption)
                                 .foregroundStyle(.secondary)
                         }

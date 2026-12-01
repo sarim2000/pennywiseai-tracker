@@ -24,13 +24,14 @@ final class AmountPrivacyTests: XCTestCase {
         )
     }
 
-    func testUnconvertedLinesKeepTheirSignButNotTheFigure() {
+    func testHiddenUnconvertedLinesLoseTheirSignAndFigure() {
         let total = ConvertedTotal(
             currency: "JOD",
             amountMinor: 10005,
             unconverted: [CurrencyTotal(currency: "USD", amountMinor: 1250), CurrencyTotal(currency: "EUR", amountMinor: -300)]
         )
-        XCTAssertEqual(total.unconvertedLines(hidden: true), ["+ ••••", "\u{2212} ••••"])
+        XCTAssertEqual(total.unconvertedLines(hidden: true), ["••••", "••••"])
+        XCTAssertEqual(total.unconvertedLines(negated: true, hidden: true), ["••••", "••••"])
         let shown = total.unconvertedLines(hidden: false)
         XCTAssertEqual(shown.count, 2)
         XCTAssertTrue(shown[0].hasPrefix("+ "), shown[0])
@@ -47,6 +48,7 @@ final class AmountPrivacyTests: XCTestCase {
         XCTAssertEqual(AmountPrivacy.maskAmounts(in: "coffee 120 at Corner Cafe", hidden: true), "coffee •••• at Corner Cafe")
         XCTAssertEqual(AmountPrivacy.maskAmounts(in: "Added JD 10.005 at Corner Cafe.", hidden: true), "Added •••• at Corner Cafe.")
         XCTAssertEqual(AmountPrivacy.maskAmounts(in: "Deleted $8 at Corner Cafe.", hidden: true), "Deleted •••• at Corner Cafe.")
+        XCTAssertEqual(AmountPrivacy.maskAmounts(in: "Paid UGX 1500 at Corner Cafe.", hidden: true), "Paid •••• at Corner Cafe.")
     }
 
     func testVoiceOverSaysHiddenRatherThanBullets() {

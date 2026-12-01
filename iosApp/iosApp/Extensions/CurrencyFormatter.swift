@@ -62,7 +62,7 @@ enum CurrencyFormatter {
     ]
 
     /// The codes and symbols this formatter knows, for spotting amounts in free text.
-    static var knownCodes: [String] { Array(currencySymbols.keys) }
+    static var knownCodes: [String] { Array(Set(currencySymbols.keys).union(zeroDecimalCurrencies)) }
     static var knownSymbols: [String] { Array(currencySymbols.values) }
 
     static func symbol(for currencyCode: String) -> String {

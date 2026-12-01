@@ -31,9 +31,10 @@ struct AmountText: View {
 extension ConvertedTotal {
     /// One "+ $12.50" line per currency with no stored rate into `currency`.
     /// These are shown next to the total, never added into it. While amounts are hidden
-    /// each line keeps only its sign: "+ ••••".
+    /// each line is the bare mask: on a Net figure the sign would give the direction away.
     func unconvertedLines(negated: Bool = false, hidden: Bool = false) -> [String] {
         unconverted.map { total in
+            if hidden { return AmountPrivacy.mask }
             let value = negated ? -total.amountMinor : total.amountMinor
             let sign = value < 0 ? "\u{2212} " : "+ "
             return sign + AmountPrivacy.display(minorUnits: abs(value), currency: total.currency, hidden: hidden)

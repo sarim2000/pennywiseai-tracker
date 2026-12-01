@@ -16,7 +16,6 @@ struct TransactionDetailView: View {
     @State private var showTripSheet = false
     /// The trip the row is in, if any.
     @State private var trip: SharedTripRef?
-    @AppStorage(AmountPrivacy.storageKey) private var hidden = false
     /// Set when this row is one side of a transfer between the user's accounts.
     @State private var transfer: SharedTransferItem?
 
@@ -248,7 +247,7 @@ struct TransactionDetailView: View {
                     // The name reads as text, not a link; the symbol keeps the tint.
                     Label {
                         HStack {
-                            Text(TripLabels.name(trip.name, hidden: hidden)).foregroundStyle(Color.primary)
+                            MaskedText(trip.name).foregroundStyle(Color.primary)
                             Spacer()
                             Text("Change").foregroundStyle(Color.secondary)
                         }

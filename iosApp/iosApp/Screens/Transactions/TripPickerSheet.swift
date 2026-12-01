@@ -12,7 +12,6 @@ struct TripPickerSheet: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     @StateObject private var viewModel = TripsViewModel()
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(AmountPrivacy.storageKey) private var hidden = false
     @State private var showingNewTrip = false
     @State private var errorMessage: String?
     /// One write per sheet: a second tap while it closes must not try again.
@@ -79,7 +78,7 @@ struct TripPickerSheet: View {
                 // The name reads as text, not a link; the symbol keeps the tint.
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(TripLabels.name(name, hidden: hidden)).foregroundStyle(Color.primary)
+                        MaskedText(name).foregroundStyle(Color.primary)
                         if let subtitle {
                             Text(subtitle)
                                 .font(AppTypography.caption)

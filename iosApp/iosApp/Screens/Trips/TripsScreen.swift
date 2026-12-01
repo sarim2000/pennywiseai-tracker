@@ -60,7 +60,7 @@ struct TripSummaryRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
-            Text(TripLabels.name(trip.name, hidden: hidden))
+            MaskedText(trip.name)
                 .font(AppTypography.body)
                 .lineLimit(2)
             if let dates = TripDraft.datesLabel(of: trip) {

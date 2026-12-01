@@ -286,7 +286,9 @@ class AnalyticsViewModel: ObservableObject {
                 totalMinor: bucketTotals[current] ?? 0
             ))
             guard let next = calendar.date(byAdding: bucket, value: 1, to: current) else { break }
-            current = next
+            // Back to the bucket's start: a range that starts at a skipped midnight (01:00)
+            // would otherwise key every later day at 01:00 and miss the rows keyed at 00:00.
+            current = bucketStart(next)
         }
         // No rows under the chip: no chart of empty bars under the summary.
         dailySpending = charted.isEmpty ? [] : dailyItems

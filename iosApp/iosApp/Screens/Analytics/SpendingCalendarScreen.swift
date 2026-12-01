@@ -7,6 +7,7 @@ struct SpendingCalendarScreen: View {
     @StateObject private var viewModel = SpendingCalendarViewModel()
     @ObservedObject private var themeManager = ThemeManager.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
     private let calendar = Calendar.current
 
     private static let monthTitle: DateFormatter = {
@@ -46,6 +47,10 @@ struct SpendingCalendarScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         // Also on the way back from the day's transactions, which may have changed.
         .onAppear { viewModel.load() }
+        // And back from the background, where a Shortcut may have added some.
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { viewModel.load() }
+        }
     }
 
     // MARK: - Month

@@ -103,6 +103,10 @@ struct HomeScreen: View {
         .onChange(of: scenePhase) { phase in
             if phase == .active { viewModel.loadHome() }
         }
+        // Midnight passed with the app open: the same.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            viewModel.loadHome()
+        }
         .sheet(isPresented: $showAddTransaction) {
             NavigationStack {
                 AddEditTransactionView(facade: viewModel.facade, onSave: {

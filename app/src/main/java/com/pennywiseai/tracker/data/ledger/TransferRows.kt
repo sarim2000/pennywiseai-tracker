@@ -44,8 +44,11 @@ object TransferRows {
         val toBank = transaction.toBankName
         val toAccount = transaction.toAccount
         val isTarget = toBank != null && toAccount != null && accountKey(toBank, toAccount) == viewedKey
-        val fromBank = transaction.fromBankName ?: transaction.bankName
         val fromAccount = transaction.fromAccount
+        // With no source bank, the source is taken to be the account the row is filed
+        // under (a parsed outgoing SMS), but not when that account is already the target:
+        // an incoming SMS's unknown source may share its last 4.
+        val fromBank = transaction.fromBankName ?: transaction.bankName.takeIf { !isTarget }
         val isSource = fromBank != null && fromAccount != null && accountKey(fromBank, fromAccount) == viewedKey
         return when {
             isTarget && !isSource -> "+"

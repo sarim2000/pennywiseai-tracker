@@ -160,6 +160,21 @@ class TransferRowsTest {
     }
 
     @Test
+    fun `an incoming row whose unknown source shares the target's last four still gets a plus`() {
+        val incoming = row(
+            1, TransactionType.TRANSFER, bank = TARGET_BANK, account = "0100", fromAccount = "0100", fromBank = null,
+            toBank = TARGET_BANK, toAccount = "0100", smsBody = "synthetic",
+        )
+        assertEquals("+", TransferRows.transferSign(incoming, target))
+    }
+
+    @Test
+    fun `a parsed outgoing row with no source bank still gets a minus in its own account`() {
+        val outgoing = row(1, TransactionType.TRANSFER, fromAccount = "5202", fromBank = null, toAccount = "0100", smsBody = "synthetic")
+        assertEquals("-", TransferRows.transferSign(outgoing, source))
+    }
+
+    @Test
     fun `no sign for a row of another type or an account on both sides`() {
         assertEquals("", TransferRows.transferSign(row(1, TransactionType.EXPENSE, toBank = TARGET_BANK, toAccount = "0100"), target))
         assertEquals("", TransferRows.transferSign(transfer(toBank = SOURCE_BANK, toAccount = "5202"), source))

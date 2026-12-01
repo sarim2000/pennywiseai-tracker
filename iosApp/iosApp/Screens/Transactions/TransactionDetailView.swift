@@ -9,6 +9,7 @@ struct TransactionDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var transaction: SharedRecentTransactionItem?
     @State private var showDeleteConfirmation = false
+    @State private var errorMessage: String?
 
     var body: some View {
         Group {
@@ -46,6 +47,16 @@ struct TransactionDetailView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This transaction will be removed. This action cannot be undone.")
+        }
+        .alert("Can't Save", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK") { errorMessage = nil }
+        } message: {
+            if let errorMessage {
+                Text(errorMessage)
+            }
         }
         .onAppear { loadTransaction() }
     }
@@ -146,7 +157,11 @@ struct TransactionDetailView: View {
         )
         // Read back either way: a row deleted elsewhere shows as gone instead of a switch that lies.
         loadTransaction()
-        if saved { onUpdate?() }
+        if saved {
+            onUpdate?()
+        } else if transaction != nil {
+            errorMessage = "The change couldn't be saved. Try again."
+        }
     }
 
     @ViewBuilder

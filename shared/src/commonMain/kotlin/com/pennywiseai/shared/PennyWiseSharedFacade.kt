@@ -476,7 +476,7 @@ class PennyWiseSharedFacade {
     fun getTransactionById(transactionId: Long): SharedRecentTransactionItem? {
         return try {
             runBlocking {
-                graph.transactionRepository.getById(transactionId)?.toItem()
+                graph.transactionRepository.getById(transactionId)?.takeUnless { it.isDeleted }?.toItem()
             }
         } catch (_: Throwable) {
             null
@@ -486,7 +486,7 @@ class PennyWiseSharedFacade {
     /**
      * How the row counts: [isRefund] (kept only on an INCOME row) lowers spending instead of
      * counting as income; [excludedFromAnalytics] leaves it out of every figure. Neither
-     * moves a balance. False when the row is gone.
+     * moves a balance. False when the row is gone or the write failed.
      */
     fun setTransactionCounting(transactionId: Long, isRefund: Boolean, excludedFromAnalytics: Boolean): Boolean {
         return try {

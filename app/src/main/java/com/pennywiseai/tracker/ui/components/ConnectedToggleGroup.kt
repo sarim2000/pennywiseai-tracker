@@ -47,7 +47,7 @@ import com.pennywiseai.tracker.ui.theme.Spacing
  *
  * With [supportingText] each button becomes a taller two-line tile (label over
  * a smaller line). [fontFamily] draws an option's text in its own font, e.g. a
- * font picker.
+ * font picker. [enabled] = false shows the choice but locks it.
  *
  * The checked label gains grade rather than weight (see [emphasisStyle]), so
  * no label resizes as the selection moves. An option's own [fontFamily]
@@ -64,6 +64,7 @@ fun <T> ConnectedChoiceRow(
     textStyle: TextStyle? = null,
     supportingText: (@Composable (T) -> String)? = null,
     fontFamily: (T) -> FontFamily? = { null },
+    enabled: Boolean = true,
 ) {
     // Tiles share the tallest one's height, since each option's font has its own metrics.
     val rowModifier = if (supportingText != null) modifier.height(IntrinsicSize.Min) else modifier
@@ -83,6 +84,7 @@ fun <T> ConnectedChoiceRow(
             ToggleButton(
                 checked = checked,
                 onCheckedChange = { onSelect(option) },
+                enabled = enabled,
                 interactionSource = interactionSource,
                 modifier = (if (fillMaxWidth) Modifier.weight(1f) else Modifier)
                     .then(if (supportingText != null) Modifier.fillMaxHeight() else Modifier)

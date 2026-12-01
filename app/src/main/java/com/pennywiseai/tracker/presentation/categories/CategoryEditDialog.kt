@@ -72,14 +72,6 @@ fun CategoryEditDialog(
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val swatch = selectedColor.toColorOr(MaterialTheme.colorScheme.primary)
-    val save = withCommittedText {
-        if (name.isNotBlank()) {
-            onSave(name.trim(), selectedColor, isIncome, emoji.ifBlank { null }, parentId)
-        } else {
-            nameError = true
-        }
-    }
-
     PennyWiseFormSheet(
         onDismissRequest = onDismiss,
         title = stringResource(if (category == null) R.string.category_edit_title_add else R.string.category_edit_title_edit),
@@ -87,7 +79,14 @@ fun CategoryEditDialog(
             FormSheetButtons(
                 dismissText = stringResource(R.string.categories_action_cancel),
                 confirmText = stringResource(if (category == null) R.string.category_edit_add else R.string.category_edit_save),
-                onConfirm = save,
+                // Built here, in the sheet's window, so it flushes this sheet's fields.
+                onConfirm = withCommittedText {
+                    if (name.isNotBlank()) {
+                        onSave(name.trim(), selectedColor, isIncome, emoji.ifBlank { null }, parentId)
+                    } else {
+                        nameError = true
+                    }
+                },
                 confirmEnabled = name.isNotBlank()
             )
             // Discoverable delete for custom categories (the swipe-to-delete
@@ -170,7 +169,7 @@ fun CategoryEditDialog(
         // mismatched type would be filtered out of the picker anyway).
         // A parent's type is fixed while it has children (#374): they'd
         // otherwise end up in the other section without it.
-        if (!lockType && !hasChildren) {
+        if (!lockType) {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 FormSheetLabel(stringResource(R.string.category_edit_type))
                 ConnectedChoiceRow(
@@ -182,7 +181,8 @@ fun CategoryEditDialog(
                             parentId = null
                         }
                     },
-                    label = { stringResource(if (it) R.string.category_edit_type_income else R.string.category_edit_type_expense) }
+                    label = { stringResource(if (it) R.string.category_edit_type_income else R.string.category_edit_type_expense) },
+                    enabled = !hasChildren
                 )
             }
         }

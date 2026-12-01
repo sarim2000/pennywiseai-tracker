@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -17,13 +16,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -38,10 +38,12 @@ import kotlinx.coroutines.launch
  *
  * The title stays on top and [actions] stay pinned to the bottom, above the
  * keyboard, while [content] scrolls between them. The sheet opens fully
- * expanded (no half-height stop), so a form never starts cut off.
+ * expanded (no half-height stop), so a form never starts cut off. An amount
+ * field inside gets its operator row without a host of its own.
  *
  * [onDismissRequest] runs once the sheet has slid away, whether by a swipe, a
  * scrim tap, back, or [FormSheetScope.dismiss] (use that for a Cancel button).
+ * While [dismissible] is false (e.g. a delete is running) none of those close it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,17 +53,24 @@ fun PennyWiseFormSheet(
     actions: @Composable FormSheetScope.() -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    sheetState: SheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
-    header: (@Composable ColumnScope.() -> Unit)? = null,
+    dismissible: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val canDismiss by rememberUpdatedState(dismissible)
+    val sheetState = rememberBottomSheetState(
+        SheetValue.Hidden,
+        setOf(SheetValue.Hidden, SheetValue.Expanded),
+        { it != SheetValue.Hidden || canDismiss },
+    )
     val scope = rememberCoroutineScope()
     val sheetScope = FormSheetScope {
+        if (!canDismiss) return@FormSheetScope
         scope.launch { sheetState.hide() }.invokeOnCompletion {
             if (!sheetState.isVisible) onDismissRequest()
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState, modifier = modifier) {
+    // Guarded here too: a dismissal can reach the window without asking the sheet state.
+    ModalBottomSheet(onDismissRequest = { if (canDismiss) onDismissRequest() }, sheetState = sheetState, modifier = modifier) {
         Column(Modifier.fillMaxWidth().imePadding()) {
             Column(
                 modifier = Modifier
@@ -82,18 +91,20 @@ fun PennyWiseFormSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                header?.invoke(this)
             }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Dimensions.Padding.dialog)
-                    .padding(bottom = Spacing.md),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                content = content,
-            )
+            // The host keeps an amount field's operator row pinned under the
+            // scrolling form rather than at the end of it.
+            AmountBarDialogHost(Modifier.weight(1f, fill = false)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = Dimensions.Padding.dialog)
+                        .padding(bottom = Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    content = content,
+                )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column(
                 modifier = Modifier
@@ -126,13 +137,11 @@ fun FormSheetScope.FormSheetButtons(
     onConfirm: () -> Unit,
     confirmEnabled: Boolean = true,
     destructive: Boolean = false,
-    leading: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
-        leading?.invoke(this)
         TextButton(
             onClick = ::dismiss,
             modifier = Modifier.weight(1f),

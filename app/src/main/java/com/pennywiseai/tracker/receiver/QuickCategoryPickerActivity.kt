@@ -350,11 +350,13 @@ class QuickCategoryPickerActivity : FragmentActivity() {
                             Toast.makeText(this@QuickCategoryPickerActivity, addFailedMessage(added, trimmed), Toast.LENGTH_SHORT).show()
                             return@launch
                         }
+                        // Another notification re-targeted the picker while this saved: that
+                        // transaction's sheet is showing now, so leave it open.
+                        if (gen != walkGen) return@launch
                         if (walkQueue == null) {
                             finish()
                             return@launch
                         }
-                        if (gen != walkGen) return@launch
                         // The next row gets the sheet again, whose list should offer the new category too.
                         categories = categoryRepository.getVisibleCategories().first()
                         advance(gen, txn.id, answered = true)

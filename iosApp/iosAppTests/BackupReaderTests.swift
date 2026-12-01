@@ -93,15 +93,11 @@ final class BackupReaderTests: XCTestCase {
 
     func testARefusedImportWritesNothing() throws {
         let facade = PennyWiseSharedFacade.companion.shared
-        func counts() -> [Int] {
-            [facade.getAllTransactions().count, facade.getAllCategories().count,
-             facade.getAllBudgets().count, facade.getAllAccounts().count]
-        }
         // The same rows at a readable version decode in full, so only the refusal keeps them out.
         let readable = try BackupReader.read(json(version: BackupPayload.currentVersion, filled: true)).get()
         XCTAssertEqual([readable.transactions.count, readable.categories.count, readable.budgets.count, readable.accounts.count], [1, 1, 1, 1])
 
-        let before = counts()
+        let before = try XCTUnwrap(facade.exportBackupSnapshot())
         let manager = ExportImportManager()
         let fixtures: [Data] = [
             Data("PWENC".utf8) + Data(repeating: 1, count: 32),
@@ -119,7 +115,7 @@ final class BackupReaderTests: XCTestCase {
             XCTAssertNil(manager.statusMessage)
             XCTAssertFalse(manager.isImporting)
         }
-        XCTAssertEqual(counts(), before)
+        XCTAssertEqual(try XCTUnwrap(facade.exportBackupSnapshot()), before)
     }
 
     // MARK: - Restore
@@ -161,6 +157,15 @@ final class BackupReaderTests: XCTestCase {
         XCTAssertEqual(budget.endEpochMillis, 1_782_864_000_000) // 2026-07-01T00:00Z, exclusive
     }
 
+    func testABudgetWithAPlaceholderPeriodGetsThisMonthNotAllTime() throws {
+        // The 0…Int64.max an older restore stored, and a period the exporter would drop, both read as no dates.
+        for dates in [#", "startEpochMillis": 0, "endEpochMillis": 9223372036854775807"#, #", "startEpochMillis": 0, "endEpochMillis": 86400000"#] {
+            let budget = try XCTUnwrap(BackupReader.read(budgetJSON(dates: dates)).get().snapshot(now: midJune, calendar: utc).get().budgets.first)
+            XCTAssertEqual(budget.startEpochMillis, 1_780_272_000_000, dates) // 2026-06-01T00:00Z
+            XCTAssertEqual(budget.endEpochMillis, 1_782_864_000_000, dates)
+        }
+    }
+
     func testAnAmountThatCantConvertRefusesTheWholeFile() throws {
         // v1 JOD amounts take × 10; a last row past Int64.max / 10 can't, so nothing is restored.
         let payload = try BackupReader.read(json(version: 1, amountMinor: Int64.max / 5, filled: true)).get()
@@ -168,12 +173,18 @@ final class BackupReaderTests: XCTestCase {
         XCTAssertEqual(refusal, .amountTooLarge)
     }
 
-    func testAZeroOrNegativeAmountRefusesTheWholeFile() throws {
-        for amount: Int64 in [0, -1250, Int64.min] {
+    func testANegativeAmountRefusesTheWholeFile() throws {
+        for amount: Int64 in [-1250, Int64.min] {
             let payload = try BackupReader.read(json(version: BackupPayload.currentVersion, amountMinor: amount, filled: true)).get()
             guard case .failure(let refusal) = payload.snapshot() else { return XCTFail("restored amount \(amount)") }
             XCTAssertEqual(refusal, .unreadable)
         }
+    }
+
+    func testAZeroAmountRestores() throws {
+        // A bank SMS can read as zero and is stored as it is; one such row must not refuse the whole file.
+        let payload = try BackupReader.read(json(version: BackupPayload.currentVersion, amountMinor: 0, filled: true)).get()
+        XCTAssertEqual(try payload.snapshot().get().transactions.map(\.amountMinor), [0])
     }
 
     func testAnExportedBudgetWithAPlaceholderPeriodIsWrittenWithoutDates() throws {
@@ -205,7 +216,7 @@ final class BackupReaderTests: XCTestCase {
 
     func testAReadableBackupWaitsForConfirmationBeforeWriting() throws {
         let facade = PennyWiseSharedFacade.companion.shared
-        let before = facade.getAllTransactions().count
+        let before = try XCTUnwrap(facade.exportBackupSnapshot())
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("readable-\(UUID().uuidString).json")
         try json(version: BackupPayload.currentVersion, filled: true).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
@@ -220,16 +231,13 @@ final class BackupReaderTests: XCTestCase {
         }
         // The fixture's exportDate, 2026-01-01T00:00:00Z.
         XCTAssertEqual(manager.pendingRestore?.madeOn, Date(timeIntervalSince1970: 1_767_225_600))
-        XCTAssertEqual(facade.getAllTransactions().count, before)
+        XCTAssertEqual(try XCTUnwrap(facade.exportBackupSnapshot()), before)
     }
 
-    func testARestoreThatFailsOnItsLastRowChangesNothing() {
+    func testARestoreThatFailsOnItsLastRowChangesNothing() throws {
         let facade = PennyWiseSharedFacade.companion.shared
-        func counts() -> [Int] {
-            [facade.getAllTransactions().count, facade.getAllCategories().count,
-             facade.getAllBudgets().count, facade.getAllAccounts().count]
-        }
-        let before = counts()
+        // Every stored row a backup covers, so a same-sized replacement can't pass for no change.
+        let before = try XCTUnwrap(facade.exportBackupSnapshot())
         func tx(_ hash: String) -> SharedBackupTransaction {
             SharedBackupTransaction(
                 merchantName: "Test Merchant", category: "Food", amountMinor: 1000, currency: "JOD",
@@ -249,7 +257,7 @@ final class BackupReaderTests: XCTestCase {
 
         XCTAssertNotNil(result.error)
         XCTAssertEqual(result.transactions, 0)
-        XCTAssertEqual(counts(), before)
+        XCTAssertEqual(try XCTUnwrap(facade.exportBackupSnapshot()), before)
     }
 
     private func refusal(_ data: Data) -> BackupReader.Refusal? {

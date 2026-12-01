@@ -277,7 +277,7 @@ struct BackupPayload: Codable {
                 limits.append(SharedBackupBudgetCategory(categoryName: cb.categoryName, limitMinor: catLimit))
             }
             let window: (Int64, Int64)
-            if let start = bud.startEpochMillis, let end = bud.endEpochMillis, end > start {
+            if let start = bud.startEpochMillis, let end = bud.endEpochMillis, BudgetBackup.isPeriod(start: start, end: end) {
                 window = (start, end)
             } else {
                 window = thisMonth
@@ -302,8 +302,9 @@ struct BackupPayload: Codable {
 
         var restoredTransactions: [SharedBackupTransaction] = []
         for tx in transactions {
-            // The app only stores positive amounts (the sign is the type); anything else is a damaged file.
-            guard tx.amountMinor > 0 else { return .failure(.unreadable) }
+            // The app stores no negative amounts (the sign is the type); one is a damaged file. A bank
+            // SMS can read as zero and is stored as it is, so zero restores.
+            guard tx.amountMinor >= 0 else { return .failure(.unreadable) }
             guard let amount = minor(tx.amountMinor, tx.currency) else { return .failure(.amountTooLarge) }
             var balanceAfter: KotlinLong?
             if let raw = tx.balanceAfterMinor {
@@ -402,10 +403,15 @@ struct BudgetBackup: Codable {
         currency = item.currency
         isActive = item.isActive
         categoryBreakdowns = item.categoryLimits.map(BudgetCategoryBackup.init)
-        // Older restores stored 0…Int64.max; writing that would pin the budget to all time.
-        let real = item.startEpochMillis > 0 && item.endEpochMillis != Int64.max && item.endEpochMillis > item.startEpochMillis
+        let real = Self.isPeriod(start: item.startEpochMillis, end: item.endEpochMillis)
         startEpochMillis = real ? item.startEpochMillis : nil
         endEpochMillis = real ? item.endEpochMillis : nil
+    }
+
+    /// Whether a stored or backed-up period is the budget's own, on export and restore alike.
+    /// Older restores stored 0…Int64.max; keeping that would pin the budget to all time.
+    static func isPeriod(start: Int64, end: Int64) -> Bool {
+        start > 0 && end != Int64.max && end > start
     }
 }
 

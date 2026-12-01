@@ -11,7 +11,8 @@ object SavingsGoals {
     /** Why a goal can't be saved like this, or null when it can. */
     fun goalProblem(name: String, targetMinor: Long, currency: String, alreadySavedMinor: Long): String? = when {
         name.isBlank() -> "Give the goal a name."
-        currency.trim().length != 3 -> "Currency must be a 3-letter code."
+        currency.trim().let { code -> code.length != 3 || !code.all { it in 'A'..'Z' || it in 'a'..'z' } } ->
+            "Currency must be a 3-letter code."
         targetMinor <= 0 -> "The target must be above zero."
         alreadySavedMinor < 0 -> "The amount already saved can't be below zero."
         else -> null

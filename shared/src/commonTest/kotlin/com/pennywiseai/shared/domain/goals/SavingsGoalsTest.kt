@@ -16,6 +16,9 @@ class SavingsGoalsTest {
         assertNotNull(SavingsGoals.goalProblem("Test Goal", 0, "JOD", 0))
         assertNotNull(SavingsGoals.goalProblem("Test Goal", -1, "JOD", 0))
         assertNotNull(SavingsGoals.goalProblem("Test Goal", 500_000, "JD", 0))
+        assertNotNull(SavingsGoals.goalProblem("Test Goal", 500_000, "123", 0))
+        assertNotNull(SavingsGoals.goalProblem("Test Goal", 500_000, "J D", 0))
+        assertNull(SavingsGoals.goalProblem("Test Goal", 500_000, " jod ", 0))
         assertNotNull(SavingsGoals.goalProblem("Test Goal", 500_000, "JOD", alreadySavedMinor = -1))
     }
 

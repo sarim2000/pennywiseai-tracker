@@ -325,14 +325,24 @@ class QuickCategoryPickerActivity : FragmentActivity() {
                 onSave = { name, color, _, icon, parentId ->
                     val trimmed = name.trim()
                     // A second tap while the first is saving would file the transaction twice.
-                    if (trimmed.isEmpty() || adding) return@CategoryEditDialog
+                    if (trimmed.isEmpty() || adding || saving) return@CategoryEditDialog
                     adding = true
+                    val gen = walkGen
+                    val notificationId = args.notificationId
                     lifecycleScope.launch {
-                        // On the app scope, so a recreation mid-write can't half-finish it.
+                        // Creating the category and filing the transaction are one app-scope
+                        // job: a recreation mid-save cancels only this wait, never the filing.
                         val added = appScope.async {
-                            runCatching { categoryRepository.addForPick(trimmed, color, isIncome, icon, parentId) }
-                                .onFailure { Log.e(TAG, "Error adding a category", it) }
-                                .getOrNull()
+                            runCatching {
+                                categoryRepository.addForPick(trimmed, color, isIncome, icon, parentId).also {
+                                    if (it != AddForPick.Ready) return@also
+                                    // Filed like a pick from the list, so the merchant is learned too.
+                                    learnCategory(txn.id, trimmed) { learned ->
+                                        SmsBroadcastReceiver.showLearnedNotification(applicationContext, notificationId, learned)
+                                    }
+                                    transactionWidgets.refresh()
+                                }
+                            }.onFailure { Log.e(TAG, "Error adding a category", it) }.getOrNull()
                         }.await()
                         adding = false
                         if (added != AddForPick.Ready) {
@@ -340,16 +350,14 @@ class QuickCategoryPickerActivity : FragmentActivity() {
                             Toast.makeText(this@QuickCategoryPickerActivity, addFailedMessage(added, trimmed), Toast.LENGTH_SHORT).show()
                             return@launch
                         }
-                        // Filed like a pick from the list, so the merchant is learned too.
-                        answer(txn.id) {
-                            learnCategory(txn.id, trimmed) { learned ->
-                                SmsBroadcastReceiver.showLearnedNotification(applicationContext, args.notificationId, learned)
-                            }
-                            transactionWidgets.refresh()
+                        if (walkQueue == null) {
+                            finish()
+                            return@launch
                         }
-                        // A walk goes on to the next row (which gets the sheet again), whose
-                        // list should offer the new category too.
-                        if (walkQueue != null) categories = categoryRepository.getVisibleCategories().first()
+                        if (gen != walkGen) return@launch
+                        // The next row gets the sheet again, whose list should offer the new category too.
+                        categories = categoryRepository.getVisibleCategories().first()
+                        advance(gen, txn.id, answered = true)
                     }
                 }
             )
@@ -397,6 +405,9 @@ class QuickCategoryPickerActivity : FragmentActivity() {
                     // consumer — no reorder, and no loss when the picker retargets
                     // to another transaction via onNewIntent. (#710)
                     tagRepository.enqueueSetTags(txn.id, newTags)
+                    // The sheet leaves the screen while "Add category" is open; it must
+                    // come back with these tags, not the ones it opened with.
+                    initialTags = newTags
                 },
                 mostUsed = mostUsed,
                 // Create a category without opening the app (#584 for the in-app pickers).

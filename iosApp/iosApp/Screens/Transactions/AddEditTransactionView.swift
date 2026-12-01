@@ -261,6 +261,11 @@ struct AddEditTransactionView: View {
         selectedDate = draft.date
         if let account = draft.account {
             accountChoice = .account(bankName: account.bankName, last4: account.accountLast4)
+        } else if let bank = message.bankName, let last4 = message.accountLast4 {
+            // An account the text names that the app doesn't know yet: kept as typed text.
+            bankName = bank
+            accountLast4 = last4
+            accountChoice = .other
         }
     }
 

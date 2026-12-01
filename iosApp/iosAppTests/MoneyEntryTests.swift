@@ -10,6 +10,9 @@ final class MoneyEntryTests: XCTestCase {
         XCTAssertEqual(AmountFormatter.minorUnits(1.235, currency: "KWD"), 1235)
         XCTAssertEqual(AmountFormatter.minorUnits(12.34, currency: "USD"), 1234)
         XCTAssertEqual(AmountFormatter.minorUnits(-4.5, currency: "INR"), -450)
+        // JPY keeps no decimals: a Shortcut's 1.5 is ¥2, which the edit field can load and save.
+        XCTAssertEqual(AmountFormatter.minorUnits(1.5, currency: "JPY"), 200)
+        XCTAssertEqual(AmountFormatter.editText(minorUnits: 200, currency: "JPY", locale: Locale(identifier: "en_US")), "2")
     }
 
     func testReopeningAThreeDecimalAmountKeepsIt() {

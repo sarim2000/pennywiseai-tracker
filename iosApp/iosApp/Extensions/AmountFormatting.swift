@@ -9,9 +9,13 @@ enum AmountFormatter {
 
     /// A typed amount in `currency`'s minor units (× 1000 for 3-decimal currencies, else × 100),
     /// rounded — 1.001 JOD is 1001, never a truncated 1000 — or nil when it isn't a finite amount
-    /// under 10^15 minor units, so `Int64()` can't trap on it.
+    /// under 10^15 minor units, so `Int64()` can't trap on it. A zero-decimal currency rounds to a
+    /// whole unit (1.5 JPY is 200), so the amount reopens in an edit field that takes no decimals.
     static func minorUnits(_ value: Double, currency: String) -> Int64? {
-        let scaled = (value * Double(MinorUnits.shared.factor(currency: currency))).rounded()
+        let factor = Double(MinorUnits.shared.factor(currency: currency))
+        let scaled = CurrencyFormatter.zeroDecimalCurrencies.contains(currency.uppercased())
+            ? value.rounded() * factor
+            : (value * factor).rounded()
         guard scaled.isFinite, abs(scaled) < 1e15 else { return nil }
         return Int64(scaled)
     }

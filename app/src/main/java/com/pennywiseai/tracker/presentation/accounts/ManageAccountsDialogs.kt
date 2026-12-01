@@ -231,7 +231,7 @@ internal fun UpdateCreditCardDialog(
                             )
                             Text(
                                 text = CurrencyFormatter.formatCurrency(available, CurrencyFormatter.getBankBaseCurrency(bankName)),
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.money(),
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
@@ -247,7 +247,7 @@ internal fun UpdateCreditCardDialog(
                             )
                             Text(
                                 text = "$utilization%",
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.tabular(),
                                 fontWeight = FontWeight.Medium,
                                 // Drawn on secondaryContainer, not a neutral surface, so the
                                 // status colour is made readable on that fill.
@@ -656,7 +656,7 @@ internal fun EditAccountDialog(
                             )
                             Text(
                                 text = CurrencyFormatter.formatCurrency(available, account.currency),
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.money(),
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )

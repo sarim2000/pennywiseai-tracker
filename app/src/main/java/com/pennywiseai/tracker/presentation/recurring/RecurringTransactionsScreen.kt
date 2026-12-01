@@ -29,9 +29,10 @@ import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.RecurringFrequency
 import com.pennywiseai.tracker.data.database.entity.RecurringTransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.tracker.ui.components.AmountBarDialogHost
 import com.pennywiseai.tracker.ui.components.CategoryMenuItems
+import com.pennywiseai.tracker.ui.components.FormSheetButtons
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
+import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.SelectedCategoryIcon
@@ -302,221 +303,221 @@ private fun RecurringEditorDialog(
         DayOfWeek.values().map { it.getDisplayName(TextStyle.SHORT, locale) }
     }
 
-    AlertDialog(
+    PennyWiseFormSheet(
         onDismissRequest = onDismiss,
-        title = { Text(if (form.id == 0L) stringResource(R.string.recurring_editor_new) else stringResource(R.string.recurring_editor_edit)) },
-        text = {
-            AmountBarDialogHost {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        title = if (form.id == 0L) stringResource(R.string.recurring_editor_new) else stringResource(R.string.recurring_editor_edit),
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.recurring_cancel),
+                confirmText = stringResource(R.string.recurring_save),
+                onConfirm = withCommittedText { if (state.isValid) onSave(state) },
+                confirmEnabled = state.isValid
+            )
+        }
+    ) {
+        // The sheet already pads for the keyboard, so the dialog host (no IME padding) fits here.
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md)
+        ) {
+            OutlinedTextField(
+                shape = RoundedField.shape,
+                state = rememberSyncedTextFieldState(state.merchantName) { state = state.copy(merchantName = it) },
+                label = { Text(stringResource(R.string.recurring_field_name)) },
+                lineLimits = TextFieldLineLimits.SingleLine,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                val amount = rememberAmountEntry(
+                    state.amount,
+                    { input ->
+                        val filtered = input.filter { it.isDigit() || it == '.' }
+                        if (filtered.count { it == '.' } <= 1) state = state.copy(amount = filtered)
+                    },
+                    state.currency
+                )
+                val amountSum = amount.sumHint
+                OutlinedTextField(
+                    shape = RoundedField.shape,
+                    state = amount.state,
+                    inputTransformation = amount.inputTransformation,
+                    label = { Text(stringResource(R.string.recurring_field_amount)) },
+                    isError = amountSum?.isError == true,
+                    supportingText = amountSum.orSupporting(),
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f).then(amount.modifier)
+                )
+                OutlinedTextField(
+                    shape = RoundedField.shape,
+                    state = rememberSyncedTextFieldState(state.currency) { state = state.copy(currency = it) },
+                    inputTransformation = CurrencyInput,
+                    label = { Text(stringResource(R.string.recurring_field_currency)) },
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    modifier = Modifier.width(Dimensions.Component.tableCellWidth)
+                )
+            }
+
+            // Type: Expense / Income
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                // Switching type picks that type's default category (#876).
+                FilterChip(
+                    selected = state.transactionType == TransactionType.EXPENSE,
+                    shapes = FilterChipDefaults.shapes(),
+                    colors = FilterChipDefaults.filterChipColors(),
+                    onClick = {
+                        if (state.transactionType != TransactionType.EXPENSE) {
+                            state = state.copy(transactionType = TransactionType.EXPENSE, category = categoryFor(TransactionType.EXPENSE))
+                        }
+                    },
+                    label = { Text(stringResource(R.string.recurring_expense)) }
+                )
+                FilterChip(
+                    selected = state.transactionType == TransactionType.INCOME,
+                    shapes = FilterChipDefaults.shapes(),
+                    colors = FilterChipDefaults.filterChipColors(),
+                    onClick = {
+                        if (state.transactionType != TransactionType.INCOME) {
+                            state = state.copy(transactionType = TransactionType.INCOME, category = categoryFor(TransactionType.INCOME))
+                        }
+                    },
+                    label = { Text(stringResource(R.string.recurring_income)) }
+                )
+            }
+
+            // Category dropdown
+            ExposedDropdownMenuBox(
+                expanded = categoryExpanded,
+                onExpandedChange = { categoryExpanded = it }
+            ) {
+                OutlinedTextField(
+                    shape = RoundedField.shape,
+                    state = rememberSyncedTextFieldState(categoryLabel(state.category)) {},
+                    readOnly = true,
+                    label = { Text(stringResource(R.string.recurring_field_category)) },
+                    leadingIcon = { SelectedCategoryIcon(categories.find { it.name == state.category }) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) },
+                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth()
+                )
+                ExposedDropdownMenu(
+                    shape = MaterialTheme.shapes.large,
+                    expanded = categoryExpanded,
+                    onDismissRequest = { categoryExpanded = false }
                 ) {
-                    OutlinedTextField(
-                        shape = RoundedField.shape,
-                        state = rememberSyncedTextFieldState(state.merchantName) { state = state.copy(merchantName = it) },
-                        label = { Text(stringResource(R.string.recurring_field_name)) },
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        modifier = Modifier.fillMaxWidth()
+                    CategoryMenuItems(
+                        categories = categories,
+                        isIncome = state.transactionType == TransactionType.INCOME,
+                        onSelected = {
+                            state = state.copy(category = it.name)
+                            categoryExpanded = false
+                        }
                     )
+                }
+            }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                        val amount = rememberAmountEntry(
-                            state.amount,
-                            { input ->
-                                val filtered = input.filter { it.isDigit() || it == '.' }
-                                if (filtered.count { it == '.' } <= 1) state = state.copy(amount = filtered)
-                            },
-                            state.currency
-                        )
-                        val amountSum = amount.sumHint
-                        OutlinedTextField(
-                            shape = RoundedField.shape,
-                            state = amount.state,
-                            inputTransformation = amount.inputTransformation,
-                            label = { Text(stringResource(R.string.recurring_field_amount)) },
-                            isError = amountSum?.isError == true,
-                            supportingText = amountSum.orSupporting(),
-                            lineLimits = TextFieldLineLimits.SingleLine,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.weight(1f).then(amount.modifier)
-                        )
-                        OutlinedTextField(
-                            shape = RoundedField.shape,
-                            state = rememberSyncedTextFieldState(state.currency) { state = state.copy(currency = it) },
-                            inputTransformation = CurrencyInput,
-                            label = { Text(stringResource(R.string.recurring_field_currency)) },
-                            lineLimits = TextFieldLineLimits.SingleLine,
-                            modifier = Modifier.width(Dimensions.Component.tableCellWidth)
-                        )
-                    }
-
-                    // Type: Expense / Income
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                    ) {
-                        // Switching type picks that type's default category (#876).
-                        FilterChip(
-                            selected = state.transactionType == TransactionType.EXPENSE,
-                            shapes = FilterChipDefaults.shapes(),
-                            colors = FilterChipDefaults.filterChipColors(),
+            // Frequency dropdown
+            ExposedDropdownMenuBox(
+                expanded = freqExpanded,
+                onExpandedChange = { freqExpanded = it }
+            ) {
+                OutlinedTextField(
+                    shape = RoundedField.shape,
+                    state = rememberSyncedTextFieldState(state.frequency.label()) {},
+                    readOnly = true,
+                    label = { Text(stringResource(R.string.recurring_field_frequency)) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(freqExpanded) },
+                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth()
+                )
+                ExposedDropdownMenu(
+                    shape = MaterialTheme.shapes.large,
+                    expanded = freqExpanded,
+                    onDismissRequest = { freqExpanded = false }
+                ) {
+                    RecurringFrequency.entries.forEach { freq ->
+                        DropdownMenuItem(
+                            text = { Text(freq.label()) },
                             onClick = {
-                                if (state.transactionType != TransactionType.EXPENSE) {
-                                    state = state.copy(transactionType = TransactionType.EXPENSE, category = categoryFor(TransactionType.EXPENSE))
-                                }
-                            },
-                            label = { Text(stringResource(R.string.recurring_expense)) }
-                        )
-                        FilterChip(
-                            selected = state.transactionType == TransactionType.INCOME,
-                            shapes = FilterChipDefaults.shapes(),
-                            colors = FilterChipDefaults.filterChipColors(),
-                            onClick = {
-                                if (state.transactionType != TransactionType.INCOME) {
-                                    state = state.copy(transactionType = TransactionType.INCOME, category = categoryFor(TransactionType.INCOME))
-                                }
-                            },
-                            label = { Text(stringResource(R.string.recurring_income)) }
-                        )
-                    }
-
-                    // Category dropdown
-                    ExposedDropdownMenuBox(
-                        expanded = categoryExpanded,
-                        onExpandedChange = { categoryExpanded = it }
-                    ) {
-                        OutlinedTextField(
-                            shape = RoundedField.shape,
-                            state = rememberSyncedTextFieldState(categoryLabel(state.category)) {},
-                            readOnly = true,
-                            label = { Text(stringResource(R.string.recurring_field_category)) },
-                            leadingIcon = { SelectedCategoryIcon(categories.find { it.name == state.category }) },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) },
-                            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth()
-                        )
-                        ExposedDropdownMenu(
-                            shape = MaterialTheme.shapes.large,
-                            expanded = categoryExpanded,
-                            onDismissRequest = { categoryExpanded = false }
-                        ) {
-                            CategoryMenuItems(
-                                categories = categories,
-                                isIncome = state.transactionType == TransactionType.INCOME,
-                                onSelected = {
-                                    state = state.copy(category = it.name)
-                                    categoryExpanded = false
-                                }
-                            )
-                        }
-                    }
-
-                    // Frequency dropdown
-                    ExposedDropdownMenuBox(
-                        expanded = freqExpanded,
-                        onExpandedChange = { freqExpanded = it }
-                    ) {
-                        OutlinedTextField(
-                            shape = RoundedField.shape,
-                            state = rememberSyncedTextFieldState(state.frequency.label()) {},
-                            readOnly = true,
-                            label = { Text(stringResource(R.string.recurring_field_frequency)) },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(freqExpanded) },
-                            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth()
-                        )
-                        ExposedDropdownMenu(
-                            shape = MaterialTheme.shapes.large,
-                            expanded = freqExpanded,
-                            onDismissRequest = { freqExpanded = false }
-                        ) {
-                            RecurringFrequency.entries.forEach { freq ->
-                                DropdownMenuItem(
-                                    text = { Text(freq.label()) },
-                                    onClick = {
-                                        state = state.copy(frequency = freq)
-                                        freqExpanded = false
-                                    }
-                                )
+                                state = state.copy(frequency = freq)
+                                freqExpanded = false
                             }
-                        }
-                    }
-
-                    // Day selector — depends on cadence
-                    when (state.frequency) {
-                        RecurringFrequency.MONTHLY -> {
-                            OutlinedTextField(
-                                shape = RoundedField.shape,
-                                state = rememberSyncedTextFieldState(state.dayOfMonth?.toString() ?: "") {
-                                    state = state.copy(dayOfMonth = it.toIntOrNull())
-                                },
-                                inputTransformation = DayOfMonthInput,
-                                label = { Text(stringResource(R.string.recurring_field_day_of_month)) },
-                                lineLimits = TextFieldLineLimits.SingleLine,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        RecurringFrequency.WEEKLY -> {
-                            ExposedDropdownMenuBox(
-                                expanded = dowExpanded,
-                                onExpandedChange = { dowExpanded = it }
-                            ) {
-                                OutlinedTextField(
-                                    shape = RoundedField.shape,
-                                    state = rememberSyncedTextFieldState(
-                                        state.dayOfWeek?.let { dayOfWeekNames[it - 1] } ?: stringResource(R.string.recurring_day_of_week_any)
-                                    ) {},
-                                    readOnly = true,
-                                    label = { Text(stringResource(R.string.recurring_field_day_of_week)) },
-                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(dowExpanded) },
-                                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth()
-                                )
-                                ExposedDropdownMenu(
-                                    shape = MaterialTheme.shapes.large,
-                                    expanded = dowExpanded,
-                                    onDismissRequest = { dowExpanded = false }
-                                ) {
-                                    dayOfWeekNames.forEachIndexed { index, name ->
-                                        DropdownMenuItem(
-                                            text = { Text(name) },
-                                            onClick = {
-                                                state = state.copy(dayOfWeek = index + 1)
-                                                dowExpanded = false
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        RecurringFrequency.DAILY -> { /* no day selector */ }
-                    }
-
-                    OutlinedTextField(
-                        shape = RoundedField.shape,
-                        state = rememberSyncedTextFieldState(state.note) { state = state.copy(note = it) },
-                        label = { Text(stringResource(R.string.recurring_field_note)) },
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(stringResource(R.string.recurring_field_active), style = MaterialTheme.typography.bodyLarge)
-                        Switch(
-                            checked = state.isActive,
-                            onCheckedChange = { state = state.copy(isActive = it) }
                         )
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(enabled = state.isValid, onClick = withCommittedText { if (state.isValid) onSave(state) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.recurring_save)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.recurring_cancel)) }
+
+            // Day selector — depends on cadence
+            when (state.frequency) {
+                RecurringFrequency.MONTHLY -> {
+                    OutlinedTextField(
+                        shape = RoundedField.shape,
+                        state = rememberSyncedTextFieldState(state.dayOfMonth?.toString() ?: "") {
+                            state = state.copy(dayOfMonth = it.toIntOrNull())
+                        },
+                        inputTransformation = DayOfMonthInput,
+                        label = { Text(stringResource(R.string.recurring_field_day_of_month)) },
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                RecurringFrequency.WEEKLY -> {
+                    ExposedDropdownMenuBox(
+                        expanded = dowExpanded,
+                        onExpandedChange = { dowExpanded = it }
+                    ) {
+                        OutlinedTextField(
+                            shape = RoundedField.shape,
+                            state = rememberSyncedTextFieldState(
+                                state.dayOfWeek?.let { dayOfWeekNames[it - 1] } ?: stringResource(R.string.recurring_day_of_week_any)
+                            ) {},
+                            readOnly = true,
+                            label = { Text(stringResource(R.string.recurring_field_day_of_week)) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(dowExpanded) },
+                            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            shape = MaterialTheme.shapes.large,
+                            expanded = dowExpanded,
+                            onDismissRequest = { dowExpanded = false }
+                        ) {
+                            dayOfWeekNames.forEachIndexed { index, name ->
+                                DropdownMenuItem(
+                                    text = { Text(name) },
+                                    onClick = {
+                                        state = state.copy(dayOfWeek = index + 1)
+                                        dowExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+                RecurringFrequency.DAILY -> { /* no day selector */ }
+            }
+
+            OutlinedTextField(
+                shape = RoundedField.shape,
+                state = rememberSyncedTextFieldState(state.note) { state = state.copy(note = it) },
+                label = { Text(stringResource(R.string.recurring_field_note)) },
+                lineLimits = TextFieldLineLimits.SingleLine,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(stringResource(R.string.recurring_field_active), style = MaterialTheme.typography.bodyLarge)
+                Switch(
+                    checked = state.isActive,
+                    onCheckedChange = { state = state.copy(isActive = it) }
+                )
+            }
         }
-    )
+    }
 }

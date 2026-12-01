@@ -95,14 +95,14 @@ class LoanStoreTest {
     @Test
     fun aLoansCurrencyIsFixedOncePaymentsWereMade() = runTest {
         val id = newLoan()
-        loans.update(id, "Test Friend", Loans.BORROWED, 30_000, "usd", "Test note", 9_000L, 2L)
+        loans.update(id, "Test Friend", Loans.BORROWED, 30_000, "usd", "Test note", 500L, 2L)
         val edited = loans.loan(id)
         assertEquals("USD", edited?.currency)
         assertEquals(Loans.BORROWED, edited?.direction)
         assertEquals("Test Friend", edited?.personName)
 
         pay(id, 1_000, "p-1", currency = "USD")
-        assertFailsWith<InvalidLoanException> { loans.update(id, "Test Friend", Loans.BORROWED, 30_000, "JOD", null, 9_000L, 3L) }
+        assertFailsWith<InvalidLoanException> { loans.update(id, "Test Friend", Loans.BORROWED, 30_000, "JOD", null, 500L, 3L) }
         assertEquals("USD", loans.loan(id)?.currency)
     }
 

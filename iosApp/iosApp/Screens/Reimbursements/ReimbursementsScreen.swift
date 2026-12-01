@@ -9,7 +9,8 @@ struct ReimbursementsScreen: View {
 
     var body: some View {
         List {
-            if viewModel.loadFailed && !viewModel.loaded {
+            // Nothing to show and the last read failed: say so, not that there is nothing.
+            if viewModel.loadFailed && viewModel.waiting.isEmpty && viewModel.paidBack.isEmpty {
                 EmptyStateView(
                     title: "Couldn't Load Reimbursements",
                     systemImage: "exclamationmark.triangle",

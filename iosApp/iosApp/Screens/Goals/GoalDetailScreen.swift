@@ -195,7 +195,7 @@ struct GoalDetailScreen: View {
                 Text(title)
                     .font(AppTypography.body)
                 if let subtitle {
-                    Text(subtitle)
+                    MaskedText(subtitle)
                         .font(AppTypography.caption)
                         .foregroundStyle(.secondary)
                 }

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The category icon picker (CategoryIconPicker) and the edit dialog's icon row. -->
+<resources>
+    <string name="category_edit_icon">Значок</string>
+    <string name="category_edit_icon_default">По умолчанию</string>
+    <string name="category_edit_icon_emoji">Эмодзи</string>
+    <string name="category_icon_picker_title">Выберите значок</string>
+    <string name="category_icon_search">Поиск значков</string>
+    <string name="category_icon_clear_search">Очистить поиск</string>
+    <string name="category_icon_close">Закрыть</string>
+    <!-- %1$s = the search text -->
+    <string name="category_icon_no_results">Нет значков по запросу «%1$s»</string>
+    <string name="category_icon_section_emoji">Эмодзи с клавиатуры</string>
+
+    <!-- Picker sections -->
+    <string name="category_icon_section_money">Деньги</string>
+    <string name="category_icon_section_food">Еда</string>
+    <string name="category_icon_section_shopping">Покупки</string>
+    <string name="category_icon_section_transport">Транспорт и путешествия</string>
+    <string name="category_icon_section_home">Дом и счета</string>
+    <string name="category_icon_section_health">Здоровье</string>
+    <string name="category_icon_section_people">Люди и работа</string>
+    <string name="category_icon_section_tech">Технологии</string>
+    <string name="category_icon_section_leisure">Досуг</string>
+    <string name="category_icon_section_other">Другое</string>
+</resources>

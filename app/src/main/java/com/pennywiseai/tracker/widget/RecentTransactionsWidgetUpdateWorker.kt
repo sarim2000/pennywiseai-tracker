@@ -28,6 +28,7 @@ import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.filterTransactionsByProfile
+import com.pennywiseai.tracker.ui.icons.CategoryIconLibrary
 import com.pennywiseai.tracker.ui.icons.CategoryMapping
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.inAppLanguage
@@ -206,7 +207,8 @@ class RecentTransactionsWidgetUpdateWorker @AssistedInject constructor(
                     val categoryText = CategoryMapping.label(ctx, tx.category, categories)
                     val meta = listOf(categoryText, whenText).filter { it.isNotBlank() }.joinToString(" · ")
                     val category = categoryByName[tx.category]
-                    val badge = category?.icon?.takeIf { it.isNotBlank() }
+                    // A text badge: an emoji shows as is; a picked vector icon can't, so it gets the initial.
+                    val badge = CategoryIconLibrary.emojiFor(category?.icon)
                         ?: categoryText.trim().takeIf { it.isNotEmpty() }
                             ?.let { String(Character.toChars(it.codePointAt(0))).uppercase(locale) }
                         ?: ""

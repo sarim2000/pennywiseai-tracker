@@ -220,7 +220,6 @@
     <string name="category_edit_type_income">Rendimento</string>
     <string name="category_edit_parent_label">Categoria pai (opcional)</string>
     <string name="category_edit_parent_none">Nenhuma</string>
-    <string name="category_edit_icon_label">Ícone (emoji, opcional)</string>
     <string name="category_edit_icon_placeholder">Toque para escolher um emoji</string>
     <string name="category_edit_clear_icon">Ícone limpar</string>
     <string name="category_edit_color">Cor</string>

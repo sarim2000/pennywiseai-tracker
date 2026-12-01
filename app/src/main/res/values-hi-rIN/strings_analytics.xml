@@ -215,7 +215,6 @@
     <string name="category_edit_type_income">आय</string>
     <string name="category_edit_parent_label">मुख्य श्रेणी (वैकल्पिक)</string>
     <string name="category_edit_parent_none">कोई नहीं</string>
-    <string name="category_edit_icon_label">आइकन (इमोजी, वैकल्पिक)</string>
     <string name="category_edit_icon_placeholder">इमोजी चुनने के लिए टैप करें</string>
     <string name="category_edit_clear_icon">आइकन हटाएं</string>
     <string name="category_edit_color">रंग</string>

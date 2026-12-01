@@ -186,7 +186,7 @@ private fun ChallengeRun.description(): String = when (kind) {
 
 private fun ChallengeRun.icon(): ImageVector = when (kind) {
     ChallengeKind.NO_SPEND_DAYS -> Icons.Default.MoneyOff
-    ChallengeKind.CATEGORY_WEEK -> categoryName?.let { CategoryMapping.categories[it]?.icon } ?: Icons.Default.Category
+    ChallengeKind.CATEGORY_WEEK -> categoryName?.let { CategoryMapping.pickedIconFor(it) ?: CategoryMapping.categories[it]?.icon } ?: Icons.Default.Category
 }
 
 /** A day as TalkBack reads it: "Thursday, 20 Nov: clean". */

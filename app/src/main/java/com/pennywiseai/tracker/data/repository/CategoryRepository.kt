@@ -125,21 +125,24 @@ class CategoryRepository @Inject constructor(
      * by the other type, which the picker would filter out, or by a category under
      * another parent, which would drop the parent the user picked.
      */
-    suspend fun addForPick(name: String, color: String, isIncome: Boolean, icon: String?, parentId: Long?): AddForPick {
-        val existing = categoryDao.getCategoryByName(name)
-        when {
-            existing == null -> createCategory(name, color, isIncome, icon, parentId)
-            existing.isIncome != isIncome -> return AddForPick.OtherType(existing.isIncome)
-            parentId != null && existing.parentId != parentId -> return AddForPick.OtherParent
-            // Shown, not toggled: a second tap on Save must not hide it again.
-            existing.isHidden -> database.withTransaction {
-                categoryDao.setCategoryHidden(existing.id, false)
-                categoryDao.setChildrenHidden(existing.id, false)
-                existing.parentId?.let { categoryDao.setCategoryHidden(it, false) }
+    suspend fun addForPick(name: String, color: String, isIncome: Boolean, icon: String?, parentId: Long?): AddForPick =
+        // One transaction: the startup built-in sync can't add this name (as the other
+        // type) between the check and the insert, which the unique name would then ignore.
+        database.withTransaction {
+            val existing = categoryDao.getCategoryByName(name)
+            when {
+                existing == null -> createCategory(name, color, isIncome, icon, parentId)
+                existing.isIncome != isIncome -> return@withTransaction AddForPick.OtherType(existing.isIncome)
+                parentId != null && existing.parentId != parentId -> return@withTransaction AddForPick.OtherParent
+                // Shown, not toggled: a second tap on Save must not hide it again.
+                existing.isHidden -> {
+                    categoryDao.setCategoryHidden(existing.id, false)
+                    categoryDao.setChildrenHidden(existing.id, false)
+                    existing.parentId?.let { categoryDao.setCategoryHidden(it, false) }
+                }
             }
+            AddForPick.Ready
         }
-        return AddForPick.Ready
-    }
 
     /**
      * Adds the built-ins this install was seeded without (Charity, Rent, …) and

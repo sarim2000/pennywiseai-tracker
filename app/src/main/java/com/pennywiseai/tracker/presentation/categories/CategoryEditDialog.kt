@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.ui.components.CategoryChip
@@ -124,7 +123,7 @@ fun CategoryEditDialog(
         ) {
             Box(
                 modifier = Modifier
-                    .size(PREVIEW_BADGE)
+                    .size(Dimensions.Icon.hero)
                     .clip(CircleShape)
                     .background(swatch),
                 contentAlignment = Alignment.Center
@@ -321,9 +320,6 @@ private fun lastEmoji(text: String): String? {
     // ponytail: "anything in the symbol/emoji planes" — no full emoji table.
     return grapheme.takeIf { g -> g.codePoints().anyMatch { cp -> cp >= 0x2600 } }
 }
-
-/** Size of the swatch in the live preview. */
-private val PREVIEW_BADGE = 56.dp
 
 /** One-tap icons for common spending and income categories. */
 private val QUICK_EMOJIS = listOf(

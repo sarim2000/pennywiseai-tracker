@@ -553,6 +553,8 @@ class PennyWiseSharedFacade {
                 val pairId = graph.transactionRepository.getById(transactionId)?.takeUnless { it.isDeleted }?.transferPairId
                     ?: return@runBlocking null
                 val legs = graph.transactionRepository.getTransferLegs(pairId)
+                // A restore between the two reads brings back the pair id on rows with new ids.
+                if (legs.none { it.id == transactionId }) return@runBlocking null
                 val from = legs.singleOrNull { !it.isTransferIn } ?: return@runBlocking null
                 val to = legs.singleOrNull { it.isTransferIn } ?: return@runBlocking null
                 SharedTransferItem(

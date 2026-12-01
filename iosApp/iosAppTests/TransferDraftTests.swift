@@ -28,5 +28,7 @@ final class TransferDraftTests: XCTestCase {
             TransferDraft(from: wallet, to: account("Test Dollars", currency: "USD")).problem,
             "Both accounts need to be in the same currency. This one goes from JOD to USD."
         )
+        // A restored account's code can differ only in case: still one currency.
+        XCTAssertNil(TransferDraft(from: wallet, to: account("Test Savings", "0002", currency: "jod")).problem)
     }
 }

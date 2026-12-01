@@ -16,7 +16,7 @@ struct TransferDraft {
     var problem: String? {
         guard let from, let to else { return "Pick the account the money leaves and the one it goes to." }
         if from.bankName == to.bankName && from.accountLast4 == to.accountLast4 { return "Pick two different accounts." }
-        if from.currency != to.currency {
+        if from.currency.caseInsensitiveCompare(to.currency) != .orderedSame {
             return "Both accounts need to be in the same currency. This one goes from \(from.currency) to \(to.currency)."
         }
         return nil

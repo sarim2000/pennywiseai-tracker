@@ -14,6 +14,9 @@ struct TransactionDetailView: View {
     /// Set when this row is one side of a transfer between the user's accounts.
     @State private var transfer: SharedTransferItem?
 
+    /// Deleting one side deletes the whole pair, even when the pair can't be read whole.
+    private var isTransferLeg: Bool { transaction?.transferPairId != nil }
+
     var body: some View {
         Group {
             if let txn = transaction {
@@ -43,15 +46,15 @@ struct TransactionDetailView: View {
                 }
             }
         }
-        .alert(transfer == nil ? "Delete Transaction" : "Delete Transfer", isPresented: $showDeleteConfirmation) {
+        .alert(isTransferLeg ? "Delete Transfer" : "Delete Transaction", isPresented: $showDeleteConfirmation) {
             Button("Delete", role: .destructive) {
                 deleteTransaction()
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(transfer == nil
-                ? "This transaction will be removed. This action cannot be undone."
-                : "Both sides of this transfer will be removed. This action cannot be undone.")
+            Text(isTransferLeg
+                ? "Both sides of this transfer will be removed. This action cannot be undone."
+                : "This transaction will be removed. This action cannot be undone.")
         }
         .alert("Can't Save", isPresented: Binding(
             get: { errorMessage != nil },
@@ -141,7 +144,7 @@ struct TransactionDetailView: View {
                 } label: {
                     HStack {
                         Spacer()
-                        Label(transfer == nil ? "Delete Transaction" : "Delete Transfer", systemImage: "trash")
+                        Label(isTransferLeg ? "Delete Transfer" : "Delete Transaction", systemImage: "trash")
                         Spacer()
                     }
                 }

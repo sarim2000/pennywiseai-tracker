@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.presentation.accounts
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -16,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -33,6 +35,7 @@ import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.toShape
 import com.pennywiseai.tracker.ui.components.orSupporting
 import com.pennywiseai.tracker.ui.components.rememberAmountEntry
+import com.pennywiseai.tracker.ui.icons.BrandIcons
 import com.pennywiseai.tracker.ui.text.withCommittedText
 import com.pennywiseai.tracker.ui.theme.*
 import com.pennywiseai.tracker.utils.AppDates
@@ -43,9 +46,10 @@ import java.math.BigDecimal
 internal enum class AccountBadgeKind { BANK, CARD, LOAN }
 
 /**
- * The account's first letter on a soft, Expressive-shaped badge, so a list of
- * accounts reads by name at a glance. Banks, cards and loans each get their own
- * shape and colour role.
+ * The bank's logo, or the account's first letter when we bundle no logo for it, on
+ * a soft, Expressive-shaped badge, so a list of accounts reads by name at a glance.
+ * Banks, cards and loans each get their own shape and colour role. The logo is
+ * looked up by [bankName], so an alias still shows its bank's logo.
  */
 @Composable
 internal fun AccountBadge(
@@ -53,6 +57,7 @@ internal fun AccountBadge(
     kind: AccountBadgeKind,
     modifier: Modifier = Modifier,
     rowFill: Color? = null,
+    bankName: String = name,
 ) {
     val colors = MaterialTheme.colorScheme
     val (shape, color) = when (kind) {
@@ -60,10 +65,12 @@ internal fun AccountBadge(
         AccountBadgeKind.CARD -> MaterialShapes.Clover4Leaf.toShape() to colors.secondary
         AccountBadgeKind.LOAN -> MaterialShapes.SoftBurst.toShape() to colors.tertiary
     }
-    val fill = color.copy(alpha = Dimensions.Alpha.categoryTint)
-    // Secondary and tertiary are fills, not ink: check the letter against the tint as it composites
-    // over the row ([rowFill] when tinted, else each neutral surface it could sit on).
-    val ink = color.readableOn((rowFill?.let(::listOf) ?: colors.neutralSurfaces).map { fill.compositeOver(it) })
+    val tint = color.copy(alpha = Dimensions.Alpha.categoryTint)
+    val logo = BrandIcons.getIconResource(bankName)
+    // A logo sits on its brand colour, as on Home's account rows, so it reads as one badge.
+    val fill = logo?.let { BrandIcons.getBrandColor(bankName) }
+        ?.let { Color(android.graphics.Color.parseColor(it)) }
+        ?: tint
     Box(
         modifier = modifier
             .size(Dimensions.Icon.avatarLarge)
@@ -71,11 +78,24 @@ internal fun AccountBadge(
             .background(fill),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = name.trim().firstOrNull()?.uppercase() ?: "?",
-            style = MaterialTheme.typography.titleMediumEmphasized,
-            color = ink,
-        )
+        if (logo != null) {
+            // Decorative: the account's name is the row title beside it.
+            Image(
+                painter = painterResource(logo),
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(Spacing.sm),
+            )
+        } else {
+            // Secondary and tertiary are fills, not ink: check the letter against the tint as it
+            // composites over the row ([rowFill] when tinted, else each neutral surface it could sit on).
+            Text(
+                text = name.trim().firstOrNull()?.uppercase() ?: "?",
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                color = color.readableOn((rowFill?.let(::listOf) ?: colors.neutralSurfaces).map { tint.compositeOver(it) }),
+            )
+        }
     }
 }
 
@@ -187,6 +207,7 @@ internal fun AccountItem(
                     } else {
                         null
                     },
+                    bankName = account.bankName,
                 )
                 Column(
                     modifier = Modifier.weight(1f),

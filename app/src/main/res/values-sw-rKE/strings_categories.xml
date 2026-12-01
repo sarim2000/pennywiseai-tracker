@@ -23,4 +23,8 @@
     <string name="category_travel">Safari</string>
     <string name="category_others">Mengineyo</string>
     <string name="category_subscriptions">Usajili</string>
+    <string name="category_rent">Kodi ya nyumba</string>
+    <string name="category_gifts">Zawadi</string>
+    <string name="category_charity">Sadaka</string>
+    <string name="category_freelance">Kazi huru</string>
 </resources>

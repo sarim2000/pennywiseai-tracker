@@ -63,23 +63,38 @@ abstract class SharedLedgerDao {
      * Add or edit an account: [row]'s balance is what it holds now. An account that is (or will
      * be) manual stores the opening that gives that balance after its transactions, and keeps its
      * one row, edited in place. An account whose latest balance was reported gets a plain
-     * snapshot, as before.
+     * snapshot, as before. A new figure stays the latest even if the clock reads earlier than
+     * what's stored; an unchanged one keeps its time, so a bank balance after it still wins.
      */
     @Transaction
     internal open suspend fun saveAccount(row: SharedAccountBalanceEntity) {
         val existing = latestBalance(row.bankName, row.accountLast4)
+        val newest = maxOf(row.timestampEpochMillis, existing?.timestampEpochMillis ?: row.timestampEpochMillis)
         if (existing != null && existing.openingBalanceMinor == null) {
-            insertBalance(row.copy(openingBalanceMinor = null))
+            insertBalance(row.copy(timestampEpochMillis = newest, openingBalanceMinor = null))
             return
         }
         val opening = row.balanceMinor.minusExact(signedSum(row.bankName, row.accountLast4, row.currency))
         if (existing == null) {
             insertBalance(row.copy(openingBalanceMinor = opening))
         } else {
-            updateBalance(row.copy(id = existing.id, createdAtEpochMillis = existing.createdAtEpochMillis, openingBalanceMinor = opening))
+            val unchanged = row.balanceMinor == existing.balanceMinor && row.currency.equals(existing.currency, ignoreCase = true)
+            updateBalance(
+                row.copy(
+                    id = existing.id,
+                    timestampEpochMillis = if (unchanged) existing.timestampEpochMillis else newest,
+                    createdAtEpochMillis = existing.createdAtEpochMillis,
+                    openingBalanceMinor = opening
+                )
+            )
         }
     }
 
+    /**
+     * Opens the account at 0 before [row] lands on it. Rows already on it (SMS rows with no
+     * balance, or ones left by a deleted account) are folded into the opening, as [saveAccount]
+     * does, so only what is added from now on moves it.
+     */
     private suspend fun openIfMissing(row: SharedTransactionEntity, now: Long) {
         val bank = row.bankName ?: return
         val last4 = row.accountLast4.orEmpty()
@@ -92,7 +107,7 @@ abstract class SharedLedgerDao {
                 balanceMinor = 0L,
                 currency = row.currency,
                 createdAtEpochMillis = now,
-                openingBalanceMinor = 0L
+                openingBalanceMinor = 0L.minusExact(signedSum(bank, last4, row.currency))
             )
         )
     }

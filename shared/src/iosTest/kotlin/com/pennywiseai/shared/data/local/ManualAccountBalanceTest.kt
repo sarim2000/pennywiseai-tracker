@@ -43,10 +43,10 @@ class ManualAccountBalanceTest {
     @AfterTest
     fun close() = db.close()
 
-    private suspend fun openAccount(bank: String, last4: String, balanceMinor: Long, currency: String = "JOD", type: String = "SAVINGS") =
+    private suspend fun openAccount(bank: String, last4: String, balanceMinor: Long, currency: String = "JOD", type: String = "SAVINGS", at: Long = 1L) =
         ledger.saveAccount(
             SharedAccountBalanceEntity(
-                bankName = bank, accountLast4 = last4, timestampEpochMillis = 1L, balanceMinor = balanceMinor,
+                bankName = bank, accountLast4 = last4, timestampEpochMillis = at, balanceMinor = balanceMinor,
                 accountType = type, isCreditCard = type == "CREDIT", currency = currency, createdAtEpochMillis = 1L
             )
         )
@@ -102,6 +102,45 @@ class ManualAccountBalanceTest {
 
         transactions.softDelete(id, 2_000L)
         assertEquals(0L, balance("Test Cash", ""))
+    }
+
+    @Test
+    fun anAccountFirstNamedOnATransactionLeavesOutRowsAlreadyOnIt() = runTest {
+        // An SMS row on an account with no balance: what an import without a reported balance leaves.
+        transactions.insert(
+            SharedTransaction(
+                amountMinor = 50_000, merchantName = "Test Shop", category = "Food", transactionType = SharedTransactionType.EXPENSE,
+                occurredAtEpochMillis = 500L, currency = "JOD", transactionHash = "test-sms-1", bankName = "Test Cash", accountLast4 = "0003"
+            )
+        )
+        val id = add(input(1_000, bank = "Test Cash", last4 = "0003"))
+        assertEquals(-1_000L, balance("Test Cash", "0003"))
+
+        transactions.softDelete(id, 2_000L)
+        assertEquals(0L, balance("Test Cash", "0003"))
+    }
+
+    @Test
+    fun anEditOfADeletedRowIsRefusedAndLeavesItDeleted() = runTest {
+        openAccount("Test Wallet", "0001", 100_000)
+        val id = add(input(10_000))
+        transactions.softDelete(id, 2_000L)
+
+        assertIs<TransactionMutationResult.NotFound>(update.execute(id, input(20_000)))
+        assertEquals(true, transactions.getById(id)?.isDeleted)
+        assertEquals(100_000L, balance())
+    }
+
+    @Test
+    fun savingTheSameBalanceKeepsItsTimeAndANewOneStaysLatest() = runTest {
+        openAccount("Test Wallet", "0001", 100_000, at = 1_000L)
+        openAccount("Test Wallet", "0001", 100_000, at = 5_000L) // saved as it opened
+        assertEquals(1_000L, balances.getLatest("Test Wallet", "0001")?.timestampEpochMillis)
+
+        // A clock that reads earlier than the stored time still makes the new figure the latest.
+        openAccount("Test Wallet", "0001", 90_000, at = 500L)
+        assertEquals(1_000L, balances.getLatest("Test Wallet", "0001")?.timestampEpochMillis)
+        assertEquals(90_000L, balance())
     }
 
     @Test

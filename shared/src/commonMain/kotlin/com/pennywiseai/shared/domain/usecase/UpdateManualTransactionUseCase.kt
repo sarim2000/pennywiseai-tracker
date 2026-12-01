@@ -9,7 +9,8 @@ class UpdateManualTransactionUseCase(
     suspend fun execute(transactionId: Long, input: ManualTransactionInput): TransactionMutationResult {
         input.validationError()?.let { return TransactionMutationResult.ValidationError(it) }
 
-        val existing = transactionRepository.getById(transactionId)
+        // A deleted row stays as a marker: saving over it would bring it back into the balance.
+        val existing = transactionRepository.getById(transactionId)?.takeUnless { it.isDeleted }
             ?: return TransactionMutationResult.NotFound("Transaction not found")
 
         val bankName = input.bankName?.trim()?.takeIf { it.isNotEmpty() }

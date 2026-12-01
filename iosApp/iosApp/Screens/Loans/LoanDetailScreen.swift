@@ -172,7 +172,7 @@ struct LoanDetailScreen: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(AppTypography.body)
-                Text(subtitle)
+                MaskedText(subtitle)
                     .font(AppTypography.caption)
                     .foregroundStyle(.secondary)
             }

@@ -260,12 +260,13 @@ class SharedDatabaseMigrationTest {
         connection.execSQL(
             "INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type, " +
                 "occurred_at_epoch_millis, currency, created_at_epoch_millis, updated_at_epoch_millis) VALUES " +
-                "(1, 10005, 'Test Hotel', 'Travel', 'EXPENSE', 0, 'JOD', 0, 0), (2, 2500, 'Test Taxi', 'Travel', 'EXPENSE', 0, 'USD', 0, 0)"
+                "(1, 10005, 'Test Hotel', 'Travel', 'EXPENSE', 0, 'JOD', 0, 0), (2, 2500, 'Test Taxi', 'Travel', 'EXPENSE', 0, 'USD', 0, 0), " +
+                "(3, 1200, 'Test Cafe', 'Food', 'EXPENSE', 0, 'JOD', 0, 0)"
         )
 
         SharedDatabase.MIGRATION_9_10.migrate(connection)
 
-        assertEquals(listOf(10005L, 2500L), column("shared_transactions", "amount_minor"))
+        assertEquals(listOf(10005L, 2500L, 1200L), column("shared_transactions", "amount_minor"))
         assertEquals(emptyList(), column("shared_transaction_groups", "id"))
         connection.execSQL("PRAGMA foreign_keys = ON")
         // Dates are optional.
@@ -283,7 +284,8 @@ class SharedDatabaseMigrationTest {
         }
         assertFails { connection.execSQL("INSERT INTO shared_transaction_group_members (transaction_id, group_id) VALUES (1, 1)") }
         assertFails { connection.execSQL("INSERT INTO shared_transaction_group_members (transaction_id, group_id) VALUES (99, 1)") }
-        assertFails { connection.execSQL("INSERT INTO shared_transaction_group_members (transaction_id, group_id) VALUES (2, 99)") }
+        // Transaction 3 is in no trip yet, so only the missing trip can refuse it.
+        assertFails { connection.execSQL("INSERT INTO shared_transaction_group_members (transaction_id, group_id) VALUES (3, 99)") }
     }
 
     private fun column(table: String, column: String): List<Long?> {

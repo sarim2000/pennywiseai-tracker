@@ -26,6 +26,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -73,7 +75,21 @@ fun PennyWiseFormSheet(
     }
     // Guarded here too: a dismissal can reach the window without asking the sheet state.
     ModalBottomSheet(onDismissRequest = { if (canDismiss) onDismissRequest() }, sheetState = sheetState, modifier = modifier) {
-        Box {
+        // A press that began before the sheet started sliding away (Save held while
+        // another finger taps Cancel) stays routed to its button. Eating its lift
+        // here, before the button sees it, cancels that click.
+        Box(
+            Modifier.pointerInput(sheetState) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (sheetState.targetValue == SheetValue.Hidden) {
+                            event.changes.forEach { if (it.changedToUpIgnoreConsumed()) it.consume() }
+                        }
+                    }
+                }
+            },
+        ) {
             Column(Modifier.fillMaxWidth().imePadding()) {
                 Column(
                     modifier = Modifier
@@ -120,9 +136,10 @@ fun PennyWiseFormSheet(
                 }
             }
             // While the sheet slides away (Cancel, swipe, scrim, back) its buttons
-            // would still take taps, so a Delete or Activate could run after the
-            // user backed out. A sibling over the form swallows them; the sheet's
-            // own drag sits on the parent, so a swipe back up still works.
+            // would still take new taps, so a Delete or Activate could run after the
+            // user backed out. A sibling over the form swallows them without
+            // consuming; the sheet's own drag sits on the parent, so a swipe back up
+            // still works.
             if (sheetState.targetValue == SheetValue.Hidden) {
                 Box(
                     Modifier

@@ -19,17 +19,20 @@ object TransferRows {
     fun accountKey(bankName: String, accountLast4: String): String = "${bankName}_$accountLast4"
 
     /**
-     * A manual, unpaired transfer into the account [key], matched on the exact
-     * target bank and last 4. SMS transfers and rows with no target bank never
-     * match. Mirrors the second half of [com.pennywiseai.tracker.data.database.dao.TRANSACTIONS_BY_ACCOUNT_SQL].
+     * An unpaired transfer that names the account [key] as its target or its source,
+     * matched on the exact bank and last 4. Manual and SMS-created rows are treated the
+     * same; a side with no bank name (a plain parsed SMS transfer) never matches.
+     * Mirrors the second half of [com.pennywiseai.tracker.data.database.dao.TRANSACTIONS_BY_ACCOUNT_SQL].
      */
-    fun isManualTransferInto(transaction: TransactionEntity, key: String): Boolean {
+    fun isStandaloneTransferFor(transaction: TransactionEntity, key: String): Boolean {
         if (transaction.transactionType != TransactionType.TRANSFER) return false
-        if (transaction.smsBody != null || transaction.transferPairId != null) return false
-        val toBank = transaction.toBankName ?: return false
-        val toAccount = transaction.toAccount ?: return false
-        return accountKey(toBank, toAccount) == key
+        if (transaction.transferPairId != null) return false
+        return sideKey(transaction.toBankName, transaction.toAccount) == key ||
+            sideKey(transaction.fromBankName, transaction.fromAccount) == key
     }
+
+    private fun sideKey(bankName: String?, account: String?): String? =
+        if (bankName == null || account == null) null else accountKey(bankName, account)
 
     /**
      * The sign of a transfer's amount in the list of the account [viewedKey]:

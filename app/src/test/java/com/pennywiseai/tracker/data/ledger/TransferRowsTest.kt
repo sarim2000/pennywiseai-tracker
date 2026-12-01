@@ -38,6 +38,7 @@ class TransferRowsTest {
         bank: String = SOURCE_BANK,
         account: String = "5202",
         fromAccount: String? = null,
+        fromBank: String? = if (fromAccount != null) bank else null,
         toBank: String? = null,
         toAccount: String? = null,
         smsBody: String? = null,
@@ -53,7 +54,7 @@ class TransferRowsTest {
         bankName = bank,
         accountNumber = account,
         fromAccount = fromAccount,
-        fromBankName = if (fromAccount != null) bank else null,
+        fromBankName = fromBank,
         toAccount = toAccount,
         toBankName = toBank,
         smsBody = smsBody,
@@ -82,8 +83,44 @@ class TransferRowsTest {
     }
 
     @Test
-    fun `an SMS transfer is not shown in the target's filter`() {
-        assertEquals(emptyList<Long>(), ids(filterTransactionsByAccount(listOf(transfer(smsBody = "synthetic")), target)))
+    fun `an SMS row edited into a transfer shows in the target with a plus`() {
+        val edited = transfer(smsBody = "synthetic")
+        assertEquals(listOf(1L), ids(filterTransactionsByAccount(listOf(edited), target)))
+        assertEquals("+", TransferRows.transferSign(edited, target))
+    }
+
+    @Test
+    fun `an incoming SMS row filed under the target shows in the source with a minus`() {
+        val incoming = row(
+            1, TransactionType.TRANSFER, bank = TARGET_BANK, account = "0100", fromAccount = "5202", fromBank = SOURCE_BANK,
+            toBank = TARGET_BANK, toAccount = "0100", smsBody = "synthetic",
+        )
+        assertEquals(listOf(1L), ids(filterTransactionsByAccount(listOf(incoming), source)))
+        assertEquals("-", TransferRows.transferSign(incoming, source))
+        assertEquals(listOf(1L), ids(filterTransactionsByAccount(listOf(incoming), target)))
+        assertEquals("+", TransferRows.transferSign(incoming, target))
+    }
+
+    @Test
+    fun `an ATM withdrawal routed to a Cash wallet shows in the wallet with a plus`() {
+        val atm = transfer(toBank = "Cash", toAccount = "", smsBody = "synthetic")
+        val wallet = TransferRows.accountKey("Cash", "")
+        assertEquals(listOf(1L), ids(filterTransactionsByAccount(listOf(atm), wallet)))
+        assertEquals("+", TransferRows.transferSign(atm, wallet))
+    }
+
+    @Test
+    fun `a parsed SMS transfer with no bank on the other side is not matched`() {
+        val incoming = row(1, TransactionType.TRANSFER, bank = TARGET_BANK, account = "0100", fromAccount = "5202", fromBank = null, toAccount = "0100", smsBody = "synthetic")
+        val outgoing = row(2, TransactionType.TRANSFER, fromAccount = "5202", toBank = null, toAccount = "0100", smsBody = "synthetic")
+        assertEquals(listOf(2L), ids(filterTransactionsByAccount(listOf(incoming, outgoing), source)))
+        assertEquals(listOf(1L), ids(filterTransactionsByAccount(listOf(incoming, outgoing), target)))
+    }
+
+    @Test
+    fun `a row filed under the account that also names it as a side is listed once`() {
+        val filed = row(1, TransactionType.TRANSFER, bank = TARGET_BANK, account = "0100", fromAccount = "5202", fromBank = SOURCE_BANK, toBank = TARGET_BANK, toAccount = "0100")
+        assertEquals(listOf(1L), ids(filterTransactionsByAccount(listOf(filed), target)))
     }
 
     @Test

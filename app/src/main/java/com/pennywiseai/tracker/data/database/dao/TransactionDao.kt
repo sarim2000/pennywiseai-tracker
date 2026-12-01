@@ -53,11 +53,14 @@ internal const val MERCHANT_SUGGESTIONS_SQL = """
 
 /**
  * An account's rows for its details screen: those filed under it (or under its bank
- * with no account), plus manual transfers into it. A manual transfer is one row filed
- * under its source, so the target only finds it by `to_bank_name` / `to_account`,
- * matched exactly. SMS transfers (`sms_body` set) and marked pairs, whose legs are
- * already filed one per account, are left to their own rows. One SELECT, so a row
- * that matches both ways is listed once. Mirrors `TransferRows.isManualTransferInto`.
+ * with no account), plus standalone transfers that name it on either side. A transfer
+ * is one row filed under one account (the source for a manual one, the account whose
+ * SMS created it otherwise), so the other side only finds it by `to_bank_name` /
+ * `to_account` or `from_bank_name` / `from_account`, matched exactly. A bank name is
+ * only set when the user, a rule or ATM routing chose that account, so plain parsed
+ * SMS transfers (no bank) never match. Marked pairs, whose legs are already filed one
+ * per account, are left to their own rows. One SELECT, so a row that matches more
+ * than one way is listed once. Mirrors `TransferRows.isStandaloneTransferFor`.
  */
 internal const val TRANSACTIONS_BY_ACCOUNT_SQL = """
         SELECT * FROM transactions
@@ -66,10 +69,11 @@ internal const val TRANSACTIONS_BY_ACCOUNT_SQL = """
             (bank_name = :bankName AND (account_number = :accountLast4 OR account_number IS NULL))
             OR (
                 transaction_type = 'TRANSFER'
-                AND sms_body IS NULL
                 AND transfer_pair_id IS NULL
-                AND to_bank_name = :bankName
-                AND to_account = :accountLast4
+                AND (
+                    (to_bank_name = :bankName AND to_account = :accountLast4)
+                    OR (from_bank_name = :bankName AND from_account = :accountLast4)
+                )
             )
         )
         ORDER BY date_time DESC

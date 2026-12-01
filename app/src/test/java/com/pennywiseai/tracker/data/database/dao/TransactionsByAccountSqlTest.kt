@@ -63,10 +63,47 @@ class TransactionsByAccountSqlTest {
     }
 
     @Test
-    fun `an SMS transfer is not shown in the target`() {
-        transfer(smsBody = "synthetic message")
+    fun `an SMS row edited into a transfer shows in the target`() {
+        val id = transfer(smsBody = "synthetic message")
 
-        assertEquals(emptyList<Long>(), listed(TARGET_BANK, "0100"))
+        assertEquals(listOf(id), listed(TARGET_BANK, "0100"))
+        assertEquals(listOf(id), listed(SOURCE_BANK, "5202"))
+    }
+
+    @Test
+    fun `an incoming SMS row filed under the target shows in the source too`() {
+        val id = row(
+            type = "TRANSFER", bank = TARGET_BANK, account = "0100", fromAccount = "5202", fromBank = SOURCE_BANK,
+            toBank = TARGET_BANK, toAccount = "0100", smsBody = "synthetic message",
+        )
+
+        assertEquals(listOf(id), listed(SOURCE_BANK, "5202"))
+        assertEquals(listOf(id), listed(TARGET_BANK, "0100"))
+    }
+
+    @Test
+    fun `an ATM withdrawal routed to a Cash wallet shows in the wallet`() {
+        val id = transfer(toBank = "Cash", toAccount = "", smsBody = "synthetic message")
+
+        assertEquals(listOf(id), listed("Cash", ""))
+    }
+
+    @Test
+    fun `a parsed SMS transfer with no bank on the other side is not matched`() {
+        // Incoming, filed under the target, source known only by its last 4.
+        row(type = "TRANSFER", bank = TARGET_BANK, account = "0100", fromAccount = "5202", fromBank = null, toAccount = "0100", smsBody = "synthetic message")
+        // Outgoing, filed under the source, target known only by its last 4.
+        row(type = "TRANSFER", bank = SOURCE_BANK, account = "5202", fromAccount = "5202", fromBank = null, toBank = null, toAccount = "0100", smsBody = "synthetic message")
+
+        assertEquals(listOf(2L), listed(SOURCE_BANK, "5202"))
+        assertEquals(listOf(1L), listed(TARGET_BANK, "0100"))
+    }
+
+    @Test
+    fun `a row filed under the account that also names it as a side is listed once`() {
+        val id = row(type = "TRANSFER", bank = TARGET_BANK, account = "0100", fromAccount = "5202", fromBank = SOURCE_BANK, toBank = TARGET_BANK, toAccount = "0100")
+
+        assertEquals(listOf(id), listed(TARGET_BANK, "0100"))
     }
 
     @Test
@@ -139,6 +176,7 @@ class TransactionsByAccountSqlTest {
         bank: String? = SOURCE_BANK,
         account: String? = "5202",
         fromAccount: String? = null,
+        fromBank: String? = bank,
         toBank: String? = null,
         toAccount: String? = null,
         smsBody: String? = null,
@@ -148,7 +186,7 @@ class TransactionsByAccountSqlTest {
         val id = nextId++
         val values = mapOf(
             "id" to id, "transaction_type" to type, "bank_name" to bank, "account_number" to account,
-            "from_account" to fromAccount, "from_bank_name" to bank, "to_account" to toAccount, "to_bank_name" to toBank,
+            "from_account" to fromAccount, "from_bank_name" to fromBank, "to_account" to toAccount, "to_bank_name" to toBank,
             "sms_body" to smsBody, "transfer_pair_id" to pairId, "is_deleted" to if (deleted) 1 else 0,
             "date_time" to "2026-01-0${id}T12:00:00", "transaction_hash" to "hash-$id",
         )

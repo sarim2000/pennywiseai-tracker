@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,15 +46,16 @@ fun CategoryEditDialog(
     onSave: (name: String, color: String, isIncome: Boolean, icon: String?, parentId: Long?) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
-    var name by remember { mutableStateOf(category?.name ?: initialName) }
-    var isIncome by remember { mutableStateOf(category?.isIncome ?: defaultIsIncome) }
-    var parentId by remember { mutableStateOf(category?.parentId) }
+    // Saveable, so a rotation keeps the draft (the picker over a notification restores the dialog).
+    var name by rememberSaveable { mutableStateOf(category?.name ?: initialName) }
+    var isIncome by rememberSaveable { mutableStateOf(category?.isIncome ?: defaultIsIncome) }
+    var parentId by rememberSaveable { mutableStateOf(category?.parentId) }
     // Only top-level categories of the same type can be parents (one level deep).
     val parentCandidates = parentOptions.filter { it.parentId == null && it.isIncome == isIncome && it.id != category?.id }
     // A category with children can't itself become a child.
     val hasChildren = category != null && parentOptions.any { it.parentId == category.id }
     var nameError by remember { mutableStateOf(false) }
-    var selectedColor by remember { mutableStateOf(category?.color ?: "#4CAF50") }
+    var selectedColor by rememberSaveable { mutableStateOf(category?.color ?: "#4CAF50") }
     val emojiState = rememberTextFieldState(category?.icon ?: "")
     val emoji = emojiState.text.toString()
     var showDeleteConfirm by remember { mutableStateOf(false) }

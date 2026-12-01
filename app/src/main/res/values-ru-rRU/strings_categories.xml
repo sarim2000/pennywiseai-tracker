@@ -23,4 +23,8 @@
     <string name="category_travel">Путешествия</string>
     <string name="category_others">Прочее</string>
     <string name="category_subscriptions">Подписки</string>
+    <string name="category_rent">Аренда</string>
+    <string name="category_gifts">Подарки</string>
+    <string name="category_charity">Благотворительность</string>
+    <string name="category_freelance">Фриланс</string>
 </resources>

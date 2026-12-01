@@ -13,6 +13,7 @@ import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.events.MascotMoments
+import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.model.MerchantSuggestion
 import com.pennywiseai.tracker.data.model.MerchantSuggestions
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
@@ -986,7 +987,8 @@ data class SubscriptionUiState(
     val amountError: UiText? = null,
     val billingCycle: String = "Monthly",
     val nextPaymentDate: LocalDate = LocalDate.now().plusMonths(1),
-    val category: String = "Subscriptions",
+    // The built-in by its current name, should the user have renamed it (#823).
+    val category: String = BuiltinCategoryNames.current("Subscriptions"),
     val categoryError: UiText? = null,
     val notes: String = "",
     val isLoading: Boolean = false,

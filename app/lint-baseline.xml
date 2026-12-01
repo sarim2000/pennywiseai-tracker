@@ -12748,8 +12748,8 @@
         errorLine1="                                    try { Color(android.graphics.Color.parseColor(selectedColor)) }"
         errorLine2="                                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/pennywiseai/tracker/presentation/categories/CategoryEditDialog.kt"
-            line="239"
+            file="src/main/java/com/pennywiseai/tracker/ui/components/CategoryEditDialog.kt"
+            line="242"
             column="49"/>
     </issue>
 

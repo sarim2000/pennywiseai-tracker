@@ -169,6 +169,24 @@ class TransferRowsTest {
     }
 
     @Test
+    fun `a parsed incoming row with no bank on either side gets a plus in its own account`() {
+        val incoming = row(
+            1, TransactionType.TRANSFER, bank = TARGET_BANK, account = "0100", fromAccount = "5202", fromBank = null,
+            toBank = null, toAccount = "0100", smsBody = "synthetic",
+        )
+        assertEquals("+", TransferRows.transferSign(incoming, target))
+    }
+
+    @Test
+    fun `a parsed row with its own last four on both bankless sides gets no sign`() {
+        val ambiguous = row(
+            1, TransactionType.TRANSFER, bank = TARGET_BANK, account = "0100", fromAccount = "0100", fromBank = null,
+            toBank = null, toAccount = "0100", smsBody = "synthetic",
+        )
+        assertEquals("", TransferRows.transferSign(ambiguous, target))
+    }
+
+    @Test
     fun `a parsed outgoing row with no source bank still gets a minus in its own account`() {
         val outgoing = row(1, TransactionType.TRANSFER, fromAccount = "5202", fromBank = null, toAccount = "0100", smsBody = "synthetic")
         assertEquals("-", TransferRows.transferSign(outgoing, source))

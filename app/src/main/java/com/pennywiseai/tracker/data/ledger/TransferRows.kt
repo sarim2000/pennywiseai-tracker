@@ -56,14 +56,19 @@ object TransferRows {
      */
     fun transferSign(transaction: TransactionEntity, viewedKey: String?): String {
         if (viewedKey == null || transaction.transactionType != TransactionType.TRANSFER) return ""
-        val toBank = transaction.toBankName
         val toAccount = transaction.toAccount
-        val isTarget = toBank != null && toAccount != null && accountKey(toBank, toAccount) == viewedKey
         val fromAccount = transaction.fromAccount
+        // A side with no bank (a parsed SMS) may be the account the row is filed under:
+        // its last 4 says so. When the filed account's last 4 is on both bankless sides,
+        // the data doesn't say which way the money went, so neither side is assumed.
+        val filedIsTo = transaction.toBankName == null && toAccount != null && toAccount == transaction.accountNumber
+        val filedIsFrom = transaction.fromBankName == null && fromAccount != null && fromAccount == transaction.accountNumber
+        val toBank = transaction.toBankName ?: transaction.bankName.takeIf { filedIsTo && !filedIsFrom }
+        val isTarget = toBank != null && toAccount != null && accountKey(toBank, toAccount) == viewedKey
         // With no source bank, the source is taken to be the account the row is filed
         // under (a parsed outgoing SMS), but not when that account is already the target:
         // an incoming SMS's unknown source may share its last 4.
-        val fromBank = transaction.fromBankName ?: transaction.bankName.takeIf { !isTarget }
+        val fromBank = transaction.fromBankName ?: transaction.bankName.takeIf { !isTarget && !(filedIsTo && filedIsFrom) }
         val isSource = fromBank != null && fromAccount != null && accountKey(fromBank, fromAccount) == viewedKey
         return when {
             isTarget && !isSource -> "+"

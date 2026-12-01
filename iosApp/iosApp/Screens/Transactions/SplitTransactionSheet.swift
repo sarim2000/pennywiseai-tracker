@@ -53,9 +53,11 @@ struct SplitDraft {
         return CurrencyFormatter.zeroDecimalCurrencies.contains(code) ? MinorUnits.shared.factor(currency: code) : 1
     }
 
-    /// Whether `totalMinor` can be shared into two parts above zero that a person can type.
+    /// Whether `totalMinor` can be shared into two parts above zero that a person can type. A
+    /// total that isn't whole typable units (¥2.50 from an old backup) has no parts that add up.
     static func canSplit(totalMinor: Int64, currency: String) -> Bool {
-        totalMinor / typableStep(currency: currency) >= 2
+        let step = typableStep(currency: currency)
+        return totalMinor % step == 0 && totalMinor / step >= 2
     }
 
     /// Each part in minor units, or nil while a field isn't a usable amount (an empty one is 0).

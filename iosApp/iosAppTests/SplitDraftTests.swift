@@ -26,6 +26,7 @@ final class SplitDraftTests: XCTestCase {
         XCTAssertNil(split.problem)
         XCTAssertTrue(SplitDraft.canSplit(totalMinor: 200, currency: "JPY"))
         XCTAssertFalse(SplitDraft.canSplit(totalMinor: 100, currency: "JPY"), "¥1 has no two parts above zero")
+        XCTAssertFalse(SplitDraft.canSplit(totalMinor: 250, currency: "JPY"), "¥2.50 has no whole-yen parts that add up")
         XCTAssertTrue(SplitDraft.canSplit(totalMinor: 2, currency: "USD"))
         XCTAssertFalse(SplitDraft.canSplit(totalMinor: 1, currency: "USD"))
     }

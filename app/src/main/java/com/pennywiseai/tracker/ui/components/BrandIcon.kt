@@ -19,6 +19,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -120,7 +122,12 @@ fun CategoryIcon(
     decorative: Boolean = false
 ) {
     CategoryMapping.emojiFor(category)?.let { emoji ->
-        Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+        // TalkBack says the category's name, like the icon below, not the emoji's.
+        val label = if (decorative) null else categoryLabel(category)
+        Box(
+            modifier = modifier.size(size).clearAndSetSemantics { label?.let { contentDescription = it } },
+            contentAlignment = Alignment.Center
+        ) {
             EmojiGlyph(emoji, size * 0.8f)
         }
         return
@@ -144,12 +151,16 @@ fun CategoryIcon(
     )
 }
 
-/** An emoji drawn at a font size that fills [box] like a glyph would (#760). */
+/**
+ * An emoji drawn at a font size that fills [box] like a glyph would (#760).
+ * [decorative]: silent for TalkBack, beside a label that already names it.
+ */
 @Composable
-fun EmojiGlyph(emoji: String, box: Dp) {
+fun EmojiGlyph(emoji: String, box: Dp, decorative: Boolean = false) {
     val fontSize = with(LocalDensity.current) { box.toSp() }
     Text(
         text = emoji,
+        modifier = if (decorative) Modifier.clearAndSetSemantics {} else Modifier,
         fontSize = fontSize,
         lineHeight = fontSize,
         maxLines = 1,

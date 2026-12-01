@@ -38,7 +38,7 @@ fun CategoryChip(
         val emoji = category.icon?.takeIf { it.isNotBlank() }
         Box(modifier = Modifier.padding(end = if (showText) Spacing.xs else 0.dp)) {
             if (emoji != null) {
-                EmojiGlyph(emoji, Dimensions.Icon.small)
+                EmojiGlyph(emoji, Dimensions.Icon.small, decorative = true)
             } else {
                 CategoryIcon(category = category.name, size = Dimensions.Icon.small, decorative = true)
             }
@@ -77,7 +77,7 @@ fun CategoryAvatar(
     ) {
         val emoji = category.icon?.takeIf { it.isNotBlank() }
         if (emoji != null) {
-            EmojiGlyph(emoji, size * 0.5f)
+            EmojiGlyph(emoji, size * 0.5f, decorative = true)
         } else {
             CategoryIcon(category = category.name, size = size * 0.5f, washAlpha = alpha, decorative = true)
         }

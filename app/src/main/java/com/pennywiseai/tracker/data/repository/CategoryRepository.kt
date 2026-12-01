@@ -119,6 +119,29 @@ class CategoryRepository @Inject constructor(
     }
 
     /**
+     * Makes [name] a category a transaction of this type can be filed under, from a
+     * picker's "Add category": creates it, or brings back a hidden one of that name
+     * (with its sub-categories / parent, like Settings, #374). Refuses a name taken
+     * by the other type, which the picker would filter out, or by a category under
+     * another parent, which would drop the parent the user picked.
+     */
+    suspend fun addForPick(name: String, color: String, isIncome: Boolean, icon: String?, parentId: Long?): AddForPick {
+        val existing = categoryDao.getCategoryByName(name)
+        when {
+            existing == null -> createCategory(name, color, isIncome, icon, parentId)
+            existing.isIncome != isIncome -> return AddForPick.OtherType(existing.isIncome)
+            parentId != null && existing.parentId != parentId -> return AddForPick.OtherParent
+            // Shown, not toggled: a second tap on Save must not hide it again.
+            existing.isHidden -> database.withTransaction {
+                categoryDao.setCategoryHidden(existing.id, false)
+                categoryDao.setChildrenHidden(existing.id, false)
+                existing.parentId?.let { categoryDao.setCategoryHidden(it, false) }
+            }
+        }
+        return AddForPick.Ready
+    }
+
+    /**
      * Adds the built-ins this install was seeded without (Charity, Rent, …) and
      * moves every built-in into the seed order, so they sit with their kind and
      * Others stays last. A built-in can't be deleted, so one missing was never
@@ -132,6 +155,16 @@ class CategoryRepository @Inject constructor(
             sync.reordered.forEach { categoryDao.updateCategory(it) }
         }
     }
+}
+
+/** What a picker's "Add category" came to ([CategoryRepository.addForPick]). */
+sealed interface AddForPick {
+    /** The name is now a visible category of the transaction's type. */
+    data object Ready : AddForPick
+    /** Taken by a category of the other type; [isIncome] is that one's. */
+    data class OtherType(val isIncome: Boolean) : AddForPick
+    /** Taken by a category under another parent. */
+    data object OtherParent : AddForPick
 }
 
 /** Built-ins to insert, and existing built-in rows with their new display order. */

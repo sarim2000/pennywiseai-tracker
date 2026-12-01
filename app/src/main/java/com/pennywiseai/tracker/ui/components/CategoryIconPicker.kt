@@ -204,14 +204,16 @@ private fun CategoryIconPickerContent(
             }
             sections.forEach { section ->
                 item(key = "section-${section.title}", span = { GridItemSpan(maxLineSpan) }) {
-                    SectionHeader(sectionTitles.getValue(section.title))
+                    SectionHeader(sectionTitles.getValue(section.title), Modifier.animateItem())
                 }
                 items(section.icons, key = { "icon-${it.key}" }) { icon ->
                     IconTile(
                         icon = icon,
                         label = labels.getValue(icon.key),
                         selected = selected == icon.stored,
-                        onClick = { onPick(icon.stored) }
+                        onClick = { onPick(icon.stored) },
+                        // Tiles slide into place as a search narrows the grid.
+                        modifier = Modifier.animateItem()
                     )
                 }
             }
@@ -266,13 +268,13 @@ private fun EmojiEntry(onPick: (String) -> Unit) {
 }
 
 @Composable
-private fun SectionHeader(title: String) {
+private fun SectionHeader(title: String, modifier: Modifier = Modifier) {
     Text(
         text = title,
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier
             .fillMaxWidth()
             .semantics { heading() }
     )
@@ -283,13 +285,14 @@ private fun IconTile(
     icon: CategoryIconLibrary.PickableIcon,
     label: String,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
     val tileShape = MaterialTheme.shapes.large
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
+        modifier = modifier
             .clip(MaterialTheme.shapes.medium)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
     ) {
@@ -352,6 +355,19 @@ internal fun lastEmoji(text: String): String? {
     val end = it.last()
     val start = it.previous()
     val grapheme = if (start < 0) text else text.substring(start, end)
-    // ponytail: "anything in the symbol/emoji planes" — no full emoji table.
-    return grapheme.takeIf { g -> g.codePoints().anyMatch { cp -> cp >= 0x2600 } }
+    return grapheme.takeIf { g -> g.codePoints().anyMatch(::isEmojiCodePoint) }
 }
+
+/**
+ * The emoji blocks, without a full emoji table. A bare lower bound would also
+ * pass CJK, kana and Hangul, and typing one letter would pick it as an icon.
+ * The emoji presentation selector and the keycap mark catch text symbols the
+ * keyboard sends as emoji (❤️, ©️, 1️⃣).
+ */
+private fun isEmojiCodePoint(cp: Int): Boolean =
+    cp in 0x1F000..0x1FAFF || // pictographs, emoticons, transport, flags, supplemental
+        cp in 0x2600..0x27BF || // misc symbols, dingbats
+        cp in 0x2300..0x23FF || // ⌚ ⏰ ⏳
+        cp in 0x2B00..0x2BFF || // ⭐ ⬛
+        cp == 0xFE0F || // emoji presentation selector
+        cp == 0x20E3 // combining keycap

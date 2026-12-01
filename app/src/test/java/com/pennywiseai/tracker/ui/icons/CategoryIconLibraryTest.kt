@@ -49,4 +49,20 @@ class CategoryIconLibraryTest {
         val family = "👨‍👩‍👧"
         assertEquals(family, lastEmoji(family))
     }
+
+    @Test
+    fun `emoji field rejects CJK and Hangul letters`() {
+        // Each sits above U+2600 but is a letter, not an emoji.
+        assertNull(lastEmoji("漢"))
+        assertNull(lastEmoji("か"))
+        assertNull(lastEmoji("한"))
+    }
+
+    @Test
+    fun `emoji field keeps symbols the keyboard sends as emoji`() {
+        assertEquals("❤️", lastEmoji("❤️"))
+        assertEquals("⭐", lastEmoji("⭐"))
+        assertEquals("1️⃣", lastEmoji("1️⃣"))
+        assertEquals("🇯🇴", lastEmoji("🇯🇴"))
+    }
 }

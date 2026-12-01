@@ -419,6 +419,14 @@ it by `Dimensions.Component.bottomBarHeight`.
 - **Picking a value from a Settings row** → `SettingsChoiceSheet`, a bottom sheet
   of radio rows that opens on the current choice and fits long lists (31 days,
   every currency).
+- **Dialogs vs sheets.** Anything the user *fills in* (text fields, pickers,
+  choice rows, toggles, a list to pick from, content long enough to scroll)
+  goes in `PennyWiseFormSheet`: a full-width bottom sheet that opens expanded,
+  keeps its title on top and its actions pinned above the keyboard
+  (`FormSheetButtons` for Cancel + confirm), and scrolls the form between them.
+  `AlertDialog` is only for short confirmations and messages: a sentence or
+  two and at most two buttons. A centred `Dialog` with form fields inside is
+  too narrow on phones; don't add new ones.
 - **Page / section / dialog loading** → `LoadingIndicator()`. Tiny inline
   spinners inside buttons or rows stay `CircularProgressIndicator`.
 - **Activity progress** (scan, import, export, download) → the moving,

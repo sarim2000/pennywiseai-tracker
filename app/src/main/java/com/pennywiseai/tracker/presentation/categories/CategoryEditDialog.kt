@@ -2,13 +2,16 @@ package com.pennywiseai.tracker.presentation.categories
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -17,24 +20,31 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.ui.components.CategoryChip
 import com.pennywiseai.tracker.ui.components.ColorSwatchRow
+import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.EmojiGlyph
-import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
+import com.pennywiseai.tracker.ui.components.FormSheetButtons
+import com.pennywiseai.tracker.ui.components.FormSheetLabel
+import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
+import com.pennywiseai.tracker.ui.components.RoundedField
+import com.pennywiseai.tracker.ui.components.toColorOr
 import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
 import com.pennywiseai.tracker.ui.text.withCommittedText
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CategoryEditDialog(
     category: CategoryEntity? = null,
@@ -61,249 +71,201 @@ fun CategoryEditDialog(
     val emoji = emojiState.text.toString()
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = onDismiss) {
-        PennyWiseCardV2(
+    val swatch = selectedColor.toColorOr(MaterialTheme.colorScheme.primary)
+    val save = withCommittedText {
+        if (name.isNotBlank()) {
+            onSave(name.trim(), selectedColor, isIncome, emoji.ifBlank { null }, parentId)
+        } else {
+            nameError = true
+        }
+    }
+
+    PennyWiseFormSheet(
+        onDismissRequest = onDismiss,
+        title = stringResource(if (category == null) R.string.category_edit_title_add else R.string.category_edit_title_edit),
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.categories_action_cancel),
+                confirmText = stringResource(if (category == null) R.string.category_edit_add else R.string.category_edit_save),
+                onConfirm = save,
+                confirmEnabled = name.isNotBlank()
+            )
+            // Discoverable delete for custom categories (the swipe-to-delete
+            // gesture stays as a shortcut). System categories never show this.
+            if (category != null && !category.isSystem && onDelete != null) {
+                TextButton(
+                    onClick = { showDeleteConfirm = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    ),
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = null,
+                        modifier = Modifier.size(Dimensions.Icon.small)
+                    )
+                    Spacer(Modifier.width(Spacing.xs))
+                    Text(stringResource(R.string.category_edit_delete))
+                }
+            }
+        }
+    ) {
+        // Live preview: the category as it will look in lists.
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(Dimensions.Padding.content),
-            shape = MaterialTheme.shapes.extraLarge,
-            contentPadding = 0.dp
+                .clip(MaterialTheme.shapes.extraLarge)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(Spacing.md)
+                .semantics(mergeDescendants = true) {},
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
-            Column(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(Dimensions.Padding.card),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md)
+                    .size(PREVIEW_BADGE)
+                    .clip(CircleShape)
+                    .background(swatch),
+                contentAlignment = Alignment.Center
             ) {
-                // Title
+                if (emoji.isNotEmpty()) EmojiGlyph(emoji, Dimensions.Icon.large)
+            }
+            Column(Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(if (category == null) R.string.category_edit_title_add else R.string.category_edit_title_edit),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
+                    text = stringResource(R.string.category_edit_preview),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Text(
+                    text = name.ifBlank { stringResource(R.string.category_edit_name_label) },
+                    style = MaterialTheme.typography.titleLarge,
+                    color = if (name.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
 
-                // Category Name Input
-                TextField(
-                    state = rememberSyncedTextFieldState(name) {
-                        name = it
-                        nameError = it.isBlank()
+        // Category Name Input
+        OutlinedTextField(
+            state = rememberSyncedTextFieldState(name) {
+                name = it
+                nameError = it.isBlank()
+            },
+            label = { Text(stringResource(R.string.category_edit_name_label)) },
+            isError = nameError,
+            supportingText = if (nameError) {
+                { Text(stringResource(R.string.category_edit_name_required)) }
+            } else null,
+            lineLimits = TextFieldLineLimits.SingleLine,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedField.shape
+        )
+
+        // Category Type Selection — hidden when the type is dictated by
+        // context (e.g. adding a category from a transaction edit, where a
+        // mismatched type would be filtered out of the picker anyway).
+        // A parent's type is fixed while it has children (#374): they'd
+        // otherwise end up in the other section without it.
+        if (!lockType && !hasChildren) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                FormSheetLabel(stringResource(R.string.category_edit_type))
+                ConnectedChoiceRow(
+                    options = listOf(false, true),
+                    selected = isIncome,
+                    onSelect = { income ->
+                        if (income != isIncome) {
+                            isIncome = income
+                            parentId = null
+                        }
                     },
-                    label = { Text(stringResource(R.string.category_edit_name_label), fontWeight = FontWeight.SemiBold) },
-                    isError = nameError,
-                    supportingText = if (nameError) {
-                        { Text(stringResource(R.string.category_edit_name_required)) }
-                    } else null,
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        focusedLabelColor = MaterialTheme.colorScheme.primary,
-                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    label = { stringResource(if (it) R.string.category_edit_type_income else R.string.category_edit_type_expense) }
                 )
+            }
+        }
 
-                // Category Type Selection — hidden when the type is dictated by
-                // context (e.g. adding a category from a transaction edit, where a
-                // mismatched type would be filtered out of the picker anyway).
-                if (!lockType) {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.category_edit_type),
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Spacer(modifier = Modifier.height(Spacing.xs))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                        ) {
-                            // A parent's type is fixed while it has children (#374): they'd
-                            // otherwise end up in the other section without it.
-                            FilterChip(
-                                enabled = !hasChildren,
-                                selected = !isIncome,
-                                shapes = FilterChipDefaults.shapes(),
-                                colors = FilterChipDefaults.filterChipColors(),
-                                onClick = { isIncome = false; parentId = null },
-                                label = { Text(stringResource(R.string.category_edit_type_expense)) },
-                                modifier = Modifier.weight(1f)
-                            )
-                            FilterChip(
-                                enabled = !hasChildren,
-                                selected = isIncome,
-                                shapes = FilterChipDefaults.shapes(),
-                                colors = FilterChipDefaults.filterChipColors(),
-                                onClick = { isIncome = true; parentId = null },
-                                label = { Text(stringResource(R.string.category_edit_type_income)) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-
-                // Parent category (#374) — optional, one level deep.
-                if (parentCandidates.isNotEmpty() && !hasChildren) {
-                    var parentMenu by remember { mutableStateOf(false) }
-                    ExposedDropdownMenuBox(expanded = parentMenu, onExpandedChange = { parentMenu = it }) {
-                        TextField(
-                            state = rememberSyncedTextFieldState(
-                                parentCandidates.firstOrNull { it.id == parentId }?.name?.let { categoryLabel(it) } ?: stringResource(R.string.category_edit_parent_none)
-                            ) {},
-                            readOnly = true,
-                            label = { Text(stringResource(R.string.category_edit_parent_label), fontWeight = FontWeight.SemiBold) },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = parentMenu) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                            shape = MaterialTheme.shapes.large,
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent
-                            )
-                        )
-                        ExposedDropdownMenu(expanded = parentMenu, onDismissRequest = { parentMenu = false }, shape = MaterialTheme.shapes.large) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.category_edit_parent_none)) }, onClick = { parentId = null; parentMenu = false })
-                            parentCandidates.forEach { p ->
-                                DropdownMenuItem(
-                                    text = { CategoryChip(category = p) },
-                                    onClick = { parentId = p.id; parentMenu = false }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Icon: one emoji from the keyboard's own picker (#760). Empty = default icon.
-                TextField(
-                    state = emojiState,
-                    inputTransformation = singleEmojiInput,
-                    label = { Text(stringResource(R.string.category_edit_icon_label), fontWeight = FontWeight.SemiBold) },
-                    placeholder = { Text(stringResource(R.string.category_edit_icon_placeholder)) },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    trailingIcon = if (emoji.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { emojiState.clearText() }, shapes = IconButtonDefaults.shapes()) {
-                                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.category_edit_clear_icon))
-                            }
-                        }
-                    } else null,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        focusedLabelColor = MaterialTheme.colorScheme.primary,
-                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+        // Parent category (#374) — optional, one level deep.
+        if (parentCandidates.isNotEmpty() && !hasChildren) {
+            var parentMenu by remember { mutableStateOf(false) }
+            ExposedDropdownMenuBox(expanded = parentMenu, onExpandedChange = { parentMenu = it }) {
+                OutlinedTextField(
+                    state = rememberSyncedTextFieldState(
+                        parentCandidates.firstOrNull { it.id == parentId }?.name?.let { categoryLabel(it) } ?: stringResource(R.string.category_edit_parent_none)
+                    ) {},
+                    readOnly = true,
+                    label = { Text(stringResource(R.string.category_edit_parent_label)) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = parentMenu) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                    shape = RoundedField.shape
                 )
-
-                // Color Selection
-                Column {
-                    Text(
-                        text = stringResource(R.string.category_edit_color),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Spacer(modifier = Modifier.height(Spacing.sm))
-
-                    ColorSwatchRow(selected = selectedColor, onSelect = { selectedColor = it })
-                }
-
-                // Preview
-                PennyWiseCardV2(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                    ),
-                    contentPadding = Dimensions.Padding.content
-                ) {
-                    Text(
-                        text = stringResource(R.string.category_edit_preview),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(Spacing.xs))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.md)
-                    ) {
-                        // Show selected color (+ emoji if set)
-                        Box(
-                            modifier = Modifier
-                                .size(Dimensions.Icon.medium)
-                                .clip(CircleShape)
-                                .background(
-                                    try { Color(android.graphics.Color.parseColor(selectedColor)) } catch (e: Exception) { MaterialTheme.colorScheme.primary }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (emoji.isNotEmpty()) EmojiGlyph(emoji, Dimensions.Icon.small)
-                        }
-                        Text(
-                            text = name.ifBlank { stringResource(R.string.category_edit_name_label) },
-                            style = MaterialTheme.typography.bodyLarge
+                ExposedDropdownMenu(expanded = parentMenu, onDismissRequest = { parentMenu = false }, shape = MaterialTheme.shapes.large) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.category_edit_parent_none)) }, onClick = { parentId = null; parentMenu = false })
+                    parentCandidates.forEach { p ->
+                        DropdownMenuItem(
+                            text = { CategoryChip(category = p) },
+                            onClick = { parentId = p.id; parentMenu = false }
                         )
-                    }
-                }
-
-                // Action Buttons
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    TextButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
-                        shapes = ButtonDefaults.shapes()
-                    ) {
-                        Text(stringResource(R.string.categories_action_cancel))
-                    }
-                    Button(
-                        onClick = withCommittedText {
-                            if (name.isNotBlank()) {
-                                onSave(name.trim(), selectedColor, isIncome, emoji.ifBlank { null }, parentId)
-                            } else {
-                                nameError = true
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                        enabled = name.isNotBlank(),
-                        shapes = ButtonDefaults.shapes()
-                    ) {
-                        Text(stringResource(if (category == null) R.string.category_edit_add else R.string.category_edit_save))
-                    }
-                }
-
-                // Discoverable delete for custom categories (the swipe-to-delete
-                // gesture stays as a shortcut). System categories never show this.
-                if (category != null && !category.isSystem && onDelete != null) {
-                    TextButton(
-                        onClick = { showDeleteConfirm = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error
-                        ),
-                        shapes = ButtonDefaults.shapes()
-                    ) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = null,
-                            modifier = Modifier.size(Dimensions.Icon.small)
-                        )
-                        Spacer(Modifier.width(Spacing.xs))
-                        Text(stringResource(R.string.category_edit_delete))
                     }
                 }
             }
+        }
+
+        // Icon: one emoji, from the quick picks or the keyboard's own picker (#760).
+        // Empty = default icon.
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            OutlinedTextField(
+                state = emojiState,
+                inputTransformation = singleEmojiInput,
+                label = { Text(stringResource(R.string.category_edit_icon_label)) },
+                placeholder = { Text(stringResource(R.string.category_edit_icon_placeholder)) },
+                lineLimits = TextFieldLineLimits.SingleLine,
+                trailingIcon = if (emoji.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { emojiState.clearText() }, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.category_edit_clear_icon))
+                        }
+                    }
+                } else null,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedField.shape
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                items(QUICK_EMOJIS) { option ->
+                    val picked = option == emoji
+                    Box(
+                        modifier = Modifier
+                            .size(Dimensions.Component.minTouchTarget)
+                            .clip(CircleShape)
+                            .background(
+                                if (picked) MaterialTheme.colorScheme.secondaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
+                            .selectable(
+                                selected = picked,
+                                role = Role.RadioButton,
+                                onClick = { emojiState.setTextAndPlaceCursorAtEnd(option) }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        EmojiGlyph(option, Dimensions.Icon.medium)
+                    }
+                }
+            }
+        }
+
+        // Color Selection
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            FormSheetLabel(stringResource(R.string.category_edit_color))
+            ColorSwatchRow(
+                selected = selectedColor,
+                onSelect = { selectedColor = it },
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 
@@ -359,3 +321,12 @@ private fun lastEmoji(text: String): String? {
     // ponytail: "anything in the symbol/emoji planes" — no full emoji table.
     return grapheme.takeIf { g -> g.codePoints().anyMatch { cp -> cp >= 0x2600 } }
 }
+
+/** Size of the swatch in the live preview. */
+private val PREVIEW_BADGE = 56.dp
+
+/** One-tap icons for common spending and income categories. */
+private val QUICK_EMOJIS = listOf(
+    "🍔", "🛒", "☕", "🚗", "⛽", "🏠", "💡", "📱", "🛍️", "🎬", "✈️", "💊",
+    "🎓", "🎁", "🐾", "💪", "💰", "💼", "📈", "🏦"
+)

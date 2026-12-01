@@ -235,6 +235,23 @@ final class BackupReaderTests: XCTestCase {
         XCTAssertEqual(account.balanceMinor, 1000)
     }
 
+    func testAnAccountWithNoTypeKeepsNoType() throws {
+        // An SMS-reported card has no type; restoring it as Savings would badge a card as Savings.
+        let data = Data("""
+        {
+          "version": 2,
+          "exportDate": "2026-06-15T00:00:00Z",
+          "transactions": [],
+          "categories": [],
+          "budgets": [],
+          "accounts": [{"bankName": "Test Bank", "accountLast4": "0001", "balanceMinor": 5000, "currency": "JOD", "isCreditCard": true}]
+        }
+        """.utf8)
+        let account = try XCTUnwrap(BackupReader.read(data).get().snapshot().get().accounts.first)
+        XCTAssertNil(account.accountType)
+        XCTAssertTrue(account.isCreditCard)
+    }
+
     func testAReadableBackupWaitsForConfirmationBeforeWriting() throws {
         let facade = PennyWiseSharedFacade.companion.shared
         let before = try XCTUnwrap(facade.exportBackupSnapshot())

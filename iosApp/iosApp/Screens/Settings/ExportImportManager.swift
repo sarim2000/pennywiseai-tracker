@@ -297,7 +297,8 @@ struct BackupPayload: Codable {
                 guard let converted = minor(raw, acc.currency) else { return .failure(.amountTooLarge) }
                 opening = KotlinLong(value: converted)
             }
-            let type = acc.accountType ?? "SAVINGS"
+            // No type is a stored state of its own (an SMS-reported card has none), not Savings.
+            let type = acc.accountType
             restoredAccounts.append(SharedBackupAccount(
                 bankName: acc.bankName, accountLast4: acc.accountLast4, balanceMinor: balance,
                 currency: acc.currency, accountType: type, isCreditCard: acc.isCreditCard,

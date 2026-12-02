@@ -1,6 +1,5 @@
 package com.pennywiseai.tracker.presentation.accounts
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,7 +16,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -27,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
+import com.pennywiseai.tracker.ui.components.BrandLogo
 import com.pennywiseai.tracker.ui.components.FormSheetButtons
 import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
@@ -80,8 +79,8 @@ internal fun AccountBadge(
     ) {
         if (logo != null) {
             // Decorative: the account's name is the row title beside it.
-            Image(
-                painter = painterResource(logo),
+            BrandLogo(
+                resId = logo,
                 contentDescription = null,
                 modifier = Modifier
                     .fillMaxSize()

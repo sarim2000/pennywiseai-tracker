@@ -1,11 +1,14 @@
 package com.pennywiseai.tracker.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -36,6 +39,28 @@ import com.pennywiseai.tracker.ui.theme.bestInk
 import com.pennywiseai.tracker.ui.theme.inkOnWash
 import com.pennywiseai.tracker.ui.theme.neutralSurfaces
 import com.pennywiseai.tracker.ui.theme.readableOn
+
+private val BrandLogoShape = RoundedCornerShape(percent = 20)
+
+@Composable
+internal fun BrandLogo(
+    @DrawableRes resId: Int,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+) {
+    val painter = painterResource(resId)
+    val intrinsicSize = painter.intrinsicSize
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Image(
+            painter = painter,
+            contentDescription = contentDescription,
+            // Fit the drawable before clipping so rectangular logos get rounded corners too.
+            modifier = Modifier
+                .aspectRatio(intrinsicSize.width / intrinsicSize.height)
+                .clip(BrandLogoShape),
+        )
+    }
+}
 
 /**
  * Displays a brand icon with intelligent fallback
@@ -83,8 +108,8 @@ fun BrandIcon(
         when (iconResource) {
             is IconResource.DrawableResource -> {
                 // Brand logo from drawable
-                Image(
-                    painter = painterResource(id = iconResource.resId),
+                BrandLogo(
+                    resId = iconResource.resId,
                     contentDescription = merchantName,
                     modifier = Modifier.fillMaxSize()
                 )

@@ -2,7 +2,6 @@ package com.pennywiseai.tracker.ui.components.cards
 
 import android.content.res.Resources
 import android.view.HapticFeedbackConstants
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +26,6 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -43,6 +41,7 @@ import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.data.ledger.countedAmount
 import com.pennywiseai.tracker.ui.LocalNavAnimatedVisibilityScope
 import com.pennywiseai.tracker.ui.LocalSharedTransitionScope
+import com.pennywiseai.tracker.ui.components.BrandLogo
 import com.pennywiseai.tracker.ui.components.EmojiGlyph
 import com.pennywiseai.tracker.ui.icons.IconProvider
 import com.pennywiseai.tracker.ui.icons.IconResource
@@ -351,8 +350,8 @@ fun TransactionAvatar(
             modifier = base.background(colorScheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center
         ) {
-            Image(
-                painter = painterResource(id = icon.resId),
+            BrandLogo(
+                resId = icon.resId,
                 contentDescription = merchantName,
                 modifier = Modifier.size(glyphSize)
             )

@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.data.ledger
 
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import java.time.Duration
 
 /**
  * How a transfer row reads from one account's point of view.
@@ -30,6 +31,36 @@ object TransferRows {
         return sideKey(transaction.toBankName, transaction.toAccount) == key ||
             sideKey(transaction.fromBankName, transaction.fromAccount) == key
     }
+
+    /**
+     * [isStandaloneTransferFor] when the account has no row of its own for the same money
+     * in [all] ([hasOwnRowFor]), so a transfer isn't listed next to its own SMS row.
+     */
+    fun isListedUnder(transaction: TransactionEntity, key: String, all: Iterable<TransactionEntity>): Boolean =
+        isStandaloneTransferFor(transaction, key) && !hasOwnRowFor(transaction, key, all)
+
+    /**
+     * Whether the account [key] has its own live row for the money of [transfer]: filed
+     * under it, same amount and currency, within [MATCH_WINDOW], money in when the account
+     * is the target (INCOME or a TRANSFER) and money out when it is the source (EXPENSE or
+     * a TRANSFER). Mirrors the NOT EXISTS in
+     * [com.pennywiseai.tracker.data.database.dao.TRANSACTIONS_BY_ACCOUNT_SQL]; change both together.
+     */
+    fun hasOwnRowFor(transfer: TransactionEntity, key: String, all: Iterable<TransactionEntity>): Boolean {
+        val isTarget = sideKey(transfer.toBankName, transfer.toAccount) == key
+        val isSource = sideKey(transfer.fromBankName, transfer.fromAccount) == key
+        return all.any { own ->
+            !own.isDeleted &&
+                "${own.bankName}_${own.accountNumber}" == key &&
+                own.currency == transfer.currency &&
+                own.amount.compareTo(transfer.amount) == 0 &&
+                Duration.between(own.dateTime, transfer.dateTime).abs() <= MATCH_WINDOW &&
+                ((isTarget && own.transactionType in MONEY_IN) || (isSource && own.transactionType in MONEY_OUT))
+        }
+    }
+
+    private val MONEY_IN = setOf(TransactionType.INCOME, TransactionType.TRANSFER)
+    private val MONEY_OUT = setOf(TransactionType.EXPENSE, TransactionType.TRANSFER)
 
     private fun sideKey(bankName: String?, account: String?): String? =
         if (bankName == null || account == null) null else accountKey(bankName, account)

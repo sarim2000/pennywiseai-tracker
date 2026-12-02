@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.data.ledger
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.presentation.common.filterTransactionsByAccount
+import com.pennywiseai.tracker.presentation.transactions.calculateCurrencyGroupedTotals
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -43,13 +44,16 @@ class TransferRowsTest {
         toAccount: String? = null,
         smsBody: String? = null,
         pairId: String? = null,
+        amount: String = "100",
+        currency: String = "EGP",
+        dateTime: LocalDateTime = LocalDateTime.of(2026, 1, 1, 12, 0),
     ) = TransactionEntity(
         id = id,
-        amount = BigDecimal("100"),
+        amount = BigDecimal(amount),
         merchantName = "Transfer",
         category = "Others",
         transactionType = type,
-        dateTime = LocalDateTime.of(2026, 1, 1, 12, 0),
+        dateTime = dateTime,
         transactionHash = "transfer-rows-$id",
         bankName = bank,
         accountNumber = account,
@@ -59,7 +63,7 @@ class TransferRowsTest {
         toBankName = toBank,
         smsBody = smsBody,
         transferPairId = pairId,
-        currency = "EGP",
+        currency = currency,
     )
 
     private fun ids(rows: List<TransactionEntity>) = rows.map { it.id }
@@ -232,6 +236,89 @@ class TransferRowsTest {
     @Test
     fun `a row that isn't a transfer keeps its balance`() {
         assertEquals(true, TransferRows.balanceAfterBelongsTo(row(1, TransactionType.EXPENSE), target))
+    }
+
+    // ─── An account's own row for the same money ─────────────────────────────
+
+    private val noon = LocalDateTime.of(2026, 1, 1, 12, 0)
+
+    /** The target's own SMS row for [transfer]'s money, as its bank sent it. */
+    private fun credit(type: TransactionType = TransactionType.INCOME, amount: String = "100", currency: String = "EGP", at: LocalDateTime = noon) =
+        row(2, type, bank = TARGET_BANK, account = "0100", amount = amount, currency = currency, dateTime = at)
+
+    @Test
+    fun `a manual transfer is not listed in a target that has its own credit row`() {
+        val rows = listOf(transfer(), credit())
+        assertEquals(listOf(2L), ids(filterTransactionsByAccount(rows, target)))
+        assertEquals(listOf(1L), ids(filterTransactionsByAccount(rows, source)))
+    }
+
+    @Test
+    fun `a manual transfer into an account with no row of its own is listed with a plus`() {
+        val rows = listOf(transfer())
+        assertEquals(listOf(1L), ids(filterTransactionsByAccount(rows, target)))
+        assertEquals("+", TransferRows.transferSign(rows[0], target))
+    }
+
+    @Test
+    fun `the source's own debit suppresses a transfer filed under the target, its own credit does not`() {
+        // A transfer filed under the target, naming the source: the source's own row is a debit.
+        val incoming = row(
+            1, TransactionType.TRANSFER, bank = TARGET_BANK, account = "0100", fromAccount = "5202", fromBank = SOURCE_BANK,
+            toBank = TARGET_BANK, toAccount = "0100",
+        )
+        val debit = row(2, TransactionType.EXPENSE)
+        val wrongWay = row(3, TransactionType.INCOME)
+        assertEquals(listOf(2L), ids(filterTransactionsByAccount(listOf(incoming, debit), source)))
+        assertEquals(listOf(1L, 3L), ids(filterTransactionsByAccount(listOf(incoming, wrongWay), source)))
+    }
+
+    @Test
+    fun `an own row going the wrong way does not suppress the transfer`() {
+        // The target's own row is a debit of the same amount: not the money that arrived.
+        assertEquals(listOf(1L, 2L), ids(filterTransactionsByAccount(listOf(transfer(), credit(TransactionType.EXPENSE)), target)))
+    }
+
+    @Test
+    fun `two unpaired transfers edited one by one show once per account and total once`() {
+        val out = transfer(id = 1)
+        val into = row(
+            2, TransactionType.TRANSFER, bank = TARGET_BANK, account = "0100", fromAccount = "5202", fromBank = SOURCE_BANK,
+            toBank = TARGET_BANK, toAccount = "0100",
+        )
+        val rows = listOf(out, into)
+        assertEquals(listOf(1L), ids(filterTransactionsByAccount(rows, source)))
+        assertEquals(listOf(2L), ids(filterTransactionsByAccount(rows, target)))
+        val totals = calculateCurrencyGroupedTotals(filterTransactionsByAccount(rows, target))
+        assertEquals(0, BigDecimal("100").compareTo(totals.totalsByCurrency.getValue("EGP").transfer))
+    }
+
+    @Test
+    fun `a near miss does not suppress the transfer`() {
+        val nearMisses = listOf(
+            credit(amount = "101"),
+            credit(currency = "USD"),
+            credit(at = noon.plusMinutes(61)),
+            credit(at = noon.minusMinutes(61)),
+        )
+        nearMisses.forEach { near ->
+            assertEquals(listOf(1L, 2L), ids(filterTransactionsByAccount(listOf(transfer(), near), target)))
+        }
+        // Inside the window, and the same amount written differently, it does.
+        assertEquals(listOf(2L), ids(filterTransactionsByAccount(listOf(transfer(), credit(amount = "100.00", at = noon.plusMinutes(60))), target)))
+    }
+
+    @Test
+    fun `a deleted own row does not suppress the transfer`() {
+        val deleted = credit().copy(isDeleted = true)
+        assertEquals(listOf(1L, 2L), ids(filterTransactionsByAccount(listOf(transfer(), deleted), target)))
+    }
+
+    @Test
+    fun `a paired leg is unaffected by an own row`() {
+        val paired = transfer(pairId = "pair-1")
+        assertEquals(listOf(1L), ids(filterTransactionsByAccount(listOf(paired), source)))
+        assertEquals(listOf(2L), ids(filterTransactionsByAccount(listOf(paired, credit()), target)))
     }
 
     // ─── Title ───────────────────────────────────────────────────────────────

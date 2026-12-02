@@ -61,22 +61,41 @@ internal const val MERCHANT_SUGGESTIONS_SQL = """
  * SMS transfers (no bank) never match. Marked pairs, whose legs are already filed one
  * per account, are left to their own rows. One SELECT, so a row that matches more
  * than one way is listed once. Mirrors `TransferRows.isStandaloneTransferFor`.
+ *
+ * The NOT EXISTS leaves out a transfer the account already has its own row for (its
+ * bank's own SMS, or the other half of two transfers edited one by one): same amount and
+ * currency within TransferPairs' MATCH_WINDOW (60 min = 3600 s), money in for a target,
+ * money out for a source. Mirrors `TransferRows.hasOwnRowFor`; change both together.
  */
 internal const val TRANSACTIONS_BY_ACCOUNT_SQL = """
-        SELECT * FROM transactions
-        WHERE is_deleted = 0
+        SELECT * FROM transactions t
+        WHERE t.is_deleted = 0
         AND (
-            (bank_name = :bankName AND (account_number = :accountLast4 OR account_number IS NULL))
+            (t.bank_name = :bankName AND (t.account_number = :accountLast4 OR t.account_number IS NULL))
             OR (
-                transaction_type = 'TRANSFER'
-                AND transfer_pair_id IS NULL
+                t.transaction_type = 'TRANSFER'
+                AND t.transfer_pair_id IS NULL
                 AND (
-                    (to_bank_name = :bankName AND to_account = :accountLast4)
-                    OR (from_bank_name = :bankName AND from_account = :accountLast4)
+                    (t.to_bank_name = :bankName AND t.to_account = :accountLast4)
+                    OR (t.from_bank_name = :bankName AND t.from_account = :accountLast4)
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM transactions o
+                    WHERE o.is_deleted = 0
+                    AND o.bank_name = :bankName AND o.account_number = :accountLast4
+                    AND o.currency = t.currency
+                    AND CAST(o.amount AS REAL) = CAST(t.amount AS REAL)
+                    AND ABS(strftime('%s', o.date_time) - strftime('%s', t.date_time)) <= 3600
+                    AND (
+                        (t.to_bank_name = :bankName AND t.to_account = :accountLast4
+                            AND o.transaction_type IN ('INCOME', 'TRANSFER'))
+                        OR (t.from_bank_name = :bankName AND t.from_account = :accountLast4
+                            AND o.transaction_type IN ('EXPENSE', 'TRANSFER'))
+                    )
                 )
             )
         )
-        ORDER BY date_time DESC
+        ORDER BY t.date_time DESC
     """
 
 /** A row a rebuild may delete: its id and the SMS sender and body it was parsed from. */

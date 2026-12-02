@@ -118,7 +118,7 @@ fun TimePeriod.chipLabel(
  * transaction's `accountNumber` holds the same last-4 digits as an account's
  * `accountLast4`, so this key matches [AccountOption.key] from [accountOptions].
  * A standalone transfer naming the account as its target or source is kept too,
- * though it's filed under one side only ([TransferRows.isStandaloneTransferFor]),
+ * though it's filed under one side only ([TransferRows.isListedUnder]),
  * as on the account's details screen.
  *
  * @param accountKey null/blank means "All accounts" (no filtering)
@@ -130,7 +130,7 @@ fun filterTransactionsByAccount(
     if (accountKey.isNullOrBlank()) return transactions
     return transactions.filter { tx ->
         "${tx.bankName}_${tx.accountNumber}" == accountKey ||
-            TransferRows.isStandaloneTransferFor(tx, accountKey)
+            TransferRows.isListedUnder(tx, accountKey, transactions)
     }
 }
 

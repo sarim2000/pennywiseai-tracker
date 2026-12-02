@@ -143,6 +143,71 @@ class TransactionsByAccountSqlTest {
         assertEquals(emptyList<Long>(), listed(TARGET_BANK, "0100"))
     }
 
+    @Test
+    fun `a target with its own credit row lists that row, not the transfer`() {
+        val manual = transfer()
+        val credit = row(type = "INCOME", bank = TARGET_BANK, account = "0100")
+
+        assertEquals(listOf(credit), listed(TARGET_BANK, "0100"))
+        assertEquals(listOf(manual), listed(SOURCE_BANK, "5202"))
+    }
+
+    @Test
+    fun `a manual transfer into an account whose only rows are other money is listed`() {
+        val manual = transfer()
+        val other = row(type = "INCOME", bank = TARGET_BANK, account = "0100", amount = "5")
+
+        assertEquals(setOf(manual, other), listed(TARGET_BANK, "0100").toSet())
+    }
+
+    @Test
+    fun `two unpaired transfers edited one by one show once in each account`() {
+        val out = transfer()
+        val into = row(
+            type = "TRANSFER", bank = TARGET_BANK, account = "0100", fromAccount = "5202", fromBank = SOURCE_BANK,
+            toBank = TARGET_BANK, toAccount = "0100",
+        )
+
+        assertEquals(listOf(out), listed(SOURCE_BANK, "5202"))
+        assertEquals(listOf(into), listed(TARGET_BANK, "0100"))
+    }
+
+    @Test
+    fun `the source's own debit suppresses a transfer filed under the target`() {
+        val incoming = row(
+            type = "TRANSFER", bank = TARGET_BANK, account = "0100", fromAccount = "5202", fromBank = SOURCE_BANK,
+            toBank = TARGET_BANK, toAccount = "0100",
+        )
+        val debit = row(type = "EXPENSE")
+
+        assertEquals(listOf(debit), listed(SOURCE_BANK, "5202"))
+        assertEquals(listOf(incoming), listed(TARGET_BANK, "0100"))
+    }
+
+    @Test
+    fun `an own row going the wrong way, or a different amount, currency or time, does not suppress`() {
+        val manual = transfer()
+        val nearMisses = listOf(
+            row(type = "EXPENSE", bank = TARGET_BANK, account = "0100"),
+            row(type = "INCOME", bank = TARGET_BANK, account = "0100", amount = "101"),
+            row(type = "INCOME", bank = TARGET_BANK, account = "0100", currency = "USD"),
+            row(type = "INCOME", bank = TARGET_BANK, account = "0100", time = "13:01:00"),
+            row(type = "INCOME", bank = TARGET_BANK, account = "0100", time = "10:59:00"),
+            row(type = "INCOME", bank = TARGET_BANK, account = "0100", deleted = true),
+        )
+
+        // Every live near miss is listed, and so is the transfer.
+        assertEquals(setOf(manual) + nearMisses.dropLast(1), listed(TARGET_BANK, "0100").toSet())
+    }
+
+    @Test
+    fun `an own row at the edge of the window, its amount written with decimals, suppresses`() {
+        transfer()
+        val credit = row(type = "INCOME", bank = TARGET_BANK, account = "0100", amount = "100.00", time = "13:00:00")
+
+        assertEquals(listOf(credit), listed(TARGET_BANK, "0100"))
+    }
+
     private fun transfer(
         toBank: String? = TARGET_BANK,
         toAccount: String = "0100",
@@ -182,13 +247,17 @@ class TransactionsByAccountSqlTest {
         smsBody: String? = null,
         pairId: String? = null,
         deleted: Boolean = false,
+        amount: String = "100",
+        currency: String = "EGP",
+        time: String = "12:00:00",
     ): Long {
         val id = nextId++
         val values = mapOf(
             "id" to id, "transaction_type" to type, "bank_name" to bank, "account_number" to account,
             "from_account" to fromAccount, "from_bank_name" to fromBank, "to_account" to toAccount, "to_bank_name" to toBank,
             "sms_body" to smsBody, "transfer_pair_id" to pairId, "is_deleted" to if (deleted) 1 else 0,
-            "date_time" to "2026-01-0${id}T12:00:00", "transaction_hash" to "hash-$id",
+            "date_time" to "2026-01-01T$time", "transaction_hash" to "hash-$id",
+            "amount" to amount, "currency" to currency,
         )
         val required = table["fields"]!!.jsonArray.map { it.jsonObject }
             .filter { it["notNull"]?.jsonPrimitive?.content == "true" && it["defaultValue"] == null }

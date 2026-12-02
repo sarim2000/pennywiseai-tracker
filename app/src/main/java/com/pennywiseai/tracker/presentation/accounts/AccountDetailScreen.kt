@@ -45,6 +45,7 @@ import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.ui.effects.rememberOverscrollFlingBehavior
 import com.pennywiseai.tracker.ui.theme.*
 import com.pennywiseai.tracker.ui.theme.spending
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import dev.chrisbanes.haze.HazeState
@@ -134,8 +135,9 @@ fun AccountDetailScreen(
                 )
             }
 
-            // Balance Chart (Expandable) - Updates based on selected timeframe
-            if (uiState.balanceChartData.isNotEmpty()) {
+            // Balance Chart (Expandable) - Updates based on selected timeframe.
+            // Its line and axis show the balance, so it goes while amounts are hidden.
+            if (uiState.balanceChartData.isNotEmpty() && !AmountPrivacy.hidden) {
                 item {
                     ExpandableBalanceChart(
                         primaryCurrency = uiState.primaryCurrency,

@@ -6,6 +6,7 @@ import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 /*
@@ -184,6 +185,61 @@ data class HouseholdBudgetEntity(
 )
 
 /**
+ * A shared bill (rent, school fees, a utility). Household-owned: any adult edits,
+ * reassigns or ends it; highest (lamport, editor uid) wins. Due on [firstDue] and
+ * every [everyMonths] months after it (a day past the month's end falls on its
+ * last day). Only the [assigneeMemberUid]'s phone reminds about it.
+ */
+@Entity(
+    tableName = "household_bill",
+    foreignKeys = [ForeignKey(entity = HouseholdEntity::class, parentColumns = ["id"], childColumns = ["household_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("household_id")]
+)
+data class HouseholdBillEntity(
+    @PrimaryKey val uid: String,
+    @ColumnInfo(name = "household_id") val householdId: String,
+    val name: String,
+    /** Null for a bill whose amount varies; otherwise always read with [currency]. */
+    val amount: BigDecimal? = null,
+    val currency: String,
+    @ColumnInfo(name = "first_due") val firstDue: LocalDate,
+    @ColumnInfo(name = "every_months") val everyMonths: Int = 1,
+    @ColumnInfo(name = "assignee_member_uid") val assigneeMemberUid: String,
+    val lamport: Long,
+    @ColumnInfo(name = "edited_by_member_uid") val editedByMemberUid: String,
+    /** Ended: no more occurrences; what was paid stays. */
+    val tombstone: Boolean = false,
+    /** Editor's signature, set once the mailbox took it, so a full catch-up can relay it. */
+    val signature: ByteArray? = null
+)
+
+/**
+ * An append-only household event, keyed by the occurrence it settles
+ * (`bill:{bill uid}:{due date}`), so two phones marking one occurrence converge on
+ * one row: the earliest mark wins. Carries an amount only, never transaction details.
+ */
+@Entity(
+    tableName = "household_event",
+    foreignKeys = [ForeignKey(entity = HouseholdEntity::class, parentColumns = ["id"], childColumns = ["household_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("household_id")]
+)
+data class HouseholdEventEntity(
+    @PrimaryKey val uid: String,
+    @ColumnInfo(name = "household_id") val householdId: String,
+    val kind: HouseholdEventKind,
+    @ColumnInfo(name = "author_member_uid") val authorMemberUid: String,
+    /** "Skip this time": the occurrence is settled without a payment. */
+    val skipped: Boolean = false,
+    /** What was paid, with [currency]; null when skipped or the bill's amount varies. */
+    val amount: BigDecimal? = null,
+    val currency: String? = null,
+    /** When it was marked, UTC epoch millis. */
+    val at: Long,
+    /** Author's signature, set once the mailbox took it, so a full catch-up can relay it. */
+    val signature: ByteArray? = null
+)
+
+/**
  * My Mine/Ours choice for one of my transactions, over its account's setting.
  * Local only: never published, never backed up, gone with the household.
  */
@@ -305,4 +361,7 @@ enum class HouseholdSyncStop {
 enum class HouseholdRole { ADULT, CHILD }
 enum class HouseholdSharingMode { SELECTED, ONE_POT }
 enum class HouseholdMembershipKind { CREATE, ADD, EPOCH, KEY_CHANGE, REPLACE, LEAVE, REMOVE }
-enum class HouseholdOutboxKind { ENTRY, CATEGORY, MEMBERSHIP, BUDGET }
+enum class HouseholdOutboxKind { ENTRY, CATEGORY, MEMBERSHIP, BUDGET, BILL, EVENT }
+
+/** Later layers add settle-up, goal and allowance kinds. */
+enum class HouseholdEventKind { BILL_PAID }

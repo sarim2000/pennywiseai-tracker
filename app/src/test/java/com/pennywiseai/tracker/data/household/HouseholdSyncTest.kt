@@ -121,6 +121,11 @@ class HouseholdSyncTest {
             b.uid, t, nextB.keys.signingPublic, nextB.keys.agreementPublic
         )
         val signedChange = SignedLogEntry.of(change, change.sign(b.uid, 0, b.keys), change.sign(b.uid, 1, nextB.keys))
+        val previousEpoch = Envelope.decode(mailbox.single()).logEntries().last()
+        b.receive(a.publishLog(signedChange, previousEpoch))
+        assertEquals("membership change requires a newly applied epoch", b.rejected.single())
+        assertEquals(2L, b.state.headSeq)
+
         val rotate = a.state.apply(signedChange).nextEpoch(t).first
         val rotation = a.publishLog(signedChange, SignedLogEntry.of(rotate, rotate.sign(a.uid, 0, a.keys)))
         a.receive(rotation)

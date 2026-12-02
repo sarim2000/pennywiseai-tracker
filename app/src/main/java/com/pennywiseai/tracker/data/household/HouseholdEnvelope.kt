@@ -163,7 +163,13 @@ fun receiveEnvelope(bytes: ByteArray, state: MembershipState, epochKey: (Long) -
             // The log may introduce the author (genesis) or retire it (its own LEAVE), so check against the result.
             val author = after.members[env.author] ?: reject("log envelope from a stranger")
             if (!env.verifiedBy(author)) reject("bad envelope signature")
-            Received.Log(after, entries.filter { it.entry.seq > state.headSeq })
+            val applied = entries.filter { it.entry.seq > state.headSeq }
+            if (applied.any { it.entry.kind == KEY_CHANGE || it.entry.kind == REPLACE } &&
+                (applied.last().entry.kind != EPOCH || after.rotationDue || after.epoch <= state.epoch)
+            ) {
+                reject("membership change requires a newly applied epoch")
+            }
+            Received.Log(after, applied)
         }
         Envelope.RECORDS -> {
             val author = state.members[env.author] ?: throw HouseholdWaitException()

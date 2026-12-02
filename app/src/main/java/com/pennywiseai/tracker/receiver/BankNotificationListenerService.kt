@@ -108,7 +108,8 @@ class BankNotificationListenerService : NotificationListenerService() {
                 // hash (the same value the SMS path stores) — identical bodies
                 // dedup here. Layer 2: same bank + merchant + amount within a
                 // ±2-minute window — catches the same charge whose sender code
-                // or body text differs between the SMS and the notification.
+                // or body text differs between the SMS and the notification. The account
+                // compared is the saved row's as parsed, not where a rule moved it.
                 val parsed = BankParserFactory.getParsers(senderAlias)
                     .firstNotNullOfOrNull { it.parse(body, senderAlias, timestamp) }
                 if (parsed != null) {
@@ -123,7 +124,7 @@ class BankNotificationListenerService : NotificationListenerService() {
                         eventTime.minusMinutes(2),
                         eventTime.plusMinutes(2)
                     )
-                    if (hashMatch || nearby.any { TransactionDeduplication.isSameCharge(it, incoming) }) {
+                    if (hashMatch || nearby.any { TransactionDeduplication.isSameSourceCharge(it, incoming) }) {
                         Log.d(TAG, "Notification matches existing transaction (dedup)")
                         notificationId?.let { notificationRepository.markProcessed(it, null) }
                         return@launch

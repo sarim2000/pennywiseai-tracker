@@ -63,12 +63,17 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
      * type and currency (SplitRules.keepSplitBill), a loan-linked row its money
      * direction (#876, LoanMath.keepLoanDirection), a paired transfer leg its type
      * (keepTransferLeg). Apply and preview both go through here so they agree.
+     * A row moved to another account drops its SMS balance, which was the old account's,
+     * as a live SMS a rule moves does (ParsedTransactionMapper.withBalanceOf).
      */
     private fun guarded(transaction: TransactionEntity, ruleResult: TransactionEntity): TransactionEntity =
         LoanMath.keepLoanDirection(
             transaction,
             keepTransferLeg(transaction, SplitRules.keepSplitBill(transaction, ruleResult))
-        )
+        ).let {
+            val moved = it.bankName != transaction.bankName || it.accountNumber != transaction.accountNumber
+            if (moved && it.balanceAfter != null) it.copy(balanceAfter = null) else it
+        }
 
     /** Apply a specific rule to all past transactions */
     suspend fun applyRuleToAllTransactions(

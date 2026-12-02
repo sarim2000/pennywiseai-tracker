@@ -2,6 +2,7 @@
 <resources>
     <string name="widget_recent_header">Récentes</string>
     <string name="widget_recent_sort">Classer</string>
+    <!-- TalkBack, for a row's amount while the user has hidden amounts -->
     <string name="widget_recent_empty_add_cash">Appuyez sur + pour ajouter des espèces</string>
     <string name="widget_recent_description">Vos dernières transactions et leurs catégories, avec un appui pour classer celles qui en ont besoin.</string>
 </resources>

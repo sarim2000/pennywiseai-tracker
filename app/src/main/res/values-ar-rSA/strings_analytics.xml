@@ -266,7 +266,6 @@
     <string name="category_edit_type_income">دخل</string>
     <string name="category_edit_parent_label">الفئة الأصل (اختياري)</string>
     <string name="category_edit_parent_none">لا يوجد</string>
-    <string name="category_edit_icon_label">أيقونة (إيموجي، اختياري)</string>
     <string name="category_edit_icon_placeholder">انقر لاختيار إيموجي</string>
     <string name="category_edit_clear_icon">مسح الأيقونة</string>
     <string name="category_edit_color">اللون</string>

@@ -1,11 +1,13 @@
 package com.pennywiseai.shared.domain.usecase
 
+import com.pennywiseai.shared.data.local.dao.DuplicateSmsTransactionException
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
 import com.pennywiseai.shared.data.local.entity.SharedMerchantMappingEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.model.SharedCategory
 import com.pennywiseai.shared.data.model.SharedTransaction
+import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.repository.SharedAccountRepository
 import com.pennywiseai.shared.data.repository.SharedCategoryRepository
@@ -357,19 +359,42 @@ internal class FakeTransactions : SharedTransactionRepository {
             it.amountMinor == amountMinor && it.currency.equals(currency, ignoreCase = true) &&
                 it.occurredAtEpochMillis in startEpochMillis..endEpochMillis
         }
-    override suspend fun insert(transaction: SharedTransaction): Long {
+    override suspend fun insert(
+        transaction: SharedTransaction,
+        opensAccount: Boolean,
+        resolvesUnrecognizedSmsId: Long?,
+        sourceSmsBody: String?
+    ): Long {
+        val hashes = listOfNotNull(transaction.transactionHash, sourceSmsBody?.let(AiSmsValidator::aiTransactionHash))
+        if (rows.any { it.transactionHash in hashes }) throw DuplicateSmsTransactionException()
         val id = rows.size + 1L
         rows += transaction.copy(id = id)
         return id
     }
     override suspend fun insertAll(transactions: List<SharedTransaction>) { transactions.forEach { insert(it) } }
-    override suspend fun update(transaction: SharedTransaction) {
+    override suspend fun update(transaction: SharedTransaction, opensAccount: Boolean) {
         val i = rows.indexOfFirst { it.id == transaction.id }
         if (i >= 0) rows[i] = transaction
     }
     override suspend fun softDelete(id: Long, updatedAtEpochMillis: Long) {
         val i = rows.indexOfFirst { it.id == id }
-        if (i >= 0) rows[i] = rows[i].copy(isDeleted = true)
+        if (i >= 0) rows[i] = rows[i].copy(isDeleted = true, splits = emptyList())
+    }
+    override suspend fun insertTransfer(from: SharedTransaction, to: SharedTransaction): Boolean = throw UnsupportedOperationException()
+    override suspend fun updateTransfer(from: SharedTransaction, to: SharedTransaction) = throw UnsupportedOperationException()
+    override suspend fun getTransferLegs(pairId: String): List<SharedTransaction> = throw UnsupportedOperationException()
+    override suspend fun replaceSplits(id: Long, splits: List<SharedTransactionSplit>) {
+        val i = rows.indexOfFirst { it.id == id && !it.isDeleted }
+        if (i >= 0) rows[i] = rows[i].copy(splits = splits)
+    }
+    override suspend fun setCounting(id: Long, isRefund: Boolean, excludedFromAnalytics: Boolean, updatedAtEpochMillis: Long): Boolean {
+        val i = rows.indexOfFirst { it.id == id && !it.isDeleted }
+        if (i < 0) return false
+        rows[i] = rows[i].copy(
+            isRefund = isRefund && rows[i].transactionType == SharedTransactionType.INCOME,
+            excludedFromAnalytics = excludedFromAnalytics
+        )
+        return true
     }
 }
 

@@ -119,6 +119,9 @@
     <string name="settings_folder_backup_subtitle_pro">Pro · حفظ نسخة احتياطية في مجلد كل يوم في الثانية صباحا</string>
     <string name="settings_folder_backup_subtitle_disabled">حفظ نسخة احتياطية إلى مجلد كل يوم في الثانية صباحا</string>
     <string name="settings_folder_backup_include_receipts_subtitle">يزيد حجم كل نسخة احتياطية يومية</string>
+    <!-- Settings > Data > Automatic Folder Backup: lock each daily backup with a passphrase -->
+    <!-- Asked before turning off encryption for automatic folder backups -->
+    <!-- Shown when the saved passphrase for automatic backups couldn't be unlocked; backups retry later -->
     <string name="settings_backup_now_title">النسخ الاحتياطي الآن</string>
     <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">النسخة الاحتياطية الأخيرة: %1$s</string>
@@ -238,6 +241,7 @@
     <string name="settings_folder_select_first">حدد مجلد النسخ الاحتياطي أولاً</string>
     <string name="settings_folder_not_writable">لا يمكن الكتابة إلى مجلد النسخ الاحتياطي المحدد</string>
     <string name="settings_folder_backup_saved">تم حفظ النسخة الاحتياطية في المجلد</string>
+    <!-- The backup reached the folder, but the provider didn't confirm its file name -->
     <string name="settings_folder_backup_enabled">تم تفعيل النسخ الاحتياطي التلقائي إلى المجلد. يتم النسخ يوميًا الساعة 2:00 صباحًا.</string>
     <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">حفظ النسخة الاحتياطية</string>

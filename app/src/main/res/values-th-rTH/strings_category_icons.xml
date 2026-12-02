@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The category icon picker (CategoryIconPicker) and the edit dialog's icon row. -->
+<resources>
+    <string name="category_edit_icon">ไอคอน</string>
+    <string name="category_edit_icon_default">ค่าเริ่มต้น</string>
+    <string name="category_edit_icon_emoji">อีโมจิ</string>
+    <string name="category_icon_picker_title">เลือกไอคอน</string>
+    <string name="category_icon_search">ค้นหาไอคอน</string>
+    <string name="category_icon_clear_search">ล้างการค้นหา</string>
+    <string name="category_icon_close">ปิด</string>
+    <!-- %1$s = the search text -->
+    <string name="category_icon_no_results">ไม่มีไอคอนที่ตรงกับ \"%1$s\"</string>
+    <string name="category_icon_section_emoji">อีโมจิจากแป้นพิมพ์ของคุณ</string>
+    <!-- Picker sections -->
+    <string name="category_icon_section_money">เงิน</string>
+    <string name="category_icon_section_food">อาหาร</string>
+    <string name="category_icon_section_shopping">ช้อปปิ้ง</string>
+    <string name="category_icon_section_transport">การเดินทางและท่องเที่ยว</string>
+    <string name="category_icon_section_home">บ้านและบิล</string>
+    <string name="category_icon_section_health">สุขภาพ</string>
+    <string name="category_icon_section_people">ผู้คนและงาน</string>
+    <string name="category_icon_section_tech">เทคโนโลยี</string>
+    <string name="category_icon_section_leisure">สันทนาการ</string>
+    <string name="category_icon_section_other">อื่นๆ</string>
+    <!-- Icon names, shown under each tile and matched by search -->
+</resources>

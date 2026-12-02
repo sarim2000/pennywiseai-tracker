@@ -11,6 +11,7 @@ struct HomeScreen: View {
     @ObservedObject private var currencyManager = CurrencyManager.shared
     @ObservedObject private var themeManager = ThemeManager.shared
     @StateObject private var viewModel = HomeViewModel()
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @State private var showAddTransaction = false
     @State private var selectedDetail: SharedRecentTransactionItem?
     @State private var appeared = false
@@ -19,6 +20,7 @@ struct HomeScreen: View {
     @State private var importResult: String?
     @State private var pendingDelete: SharedRecentTransactionItem?
     @Environment(\.isAmoledActive) private var isAmoled
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -59,6 +61,20 @@ struct HomeScreen: View {
                             .offset(y: appeared ? 0 : 15)
                     }
 
+                    // Upcoming Bills: only when something is due
+                    if let upcoming = viewModel.upcomingBills, !upcoming.bills.isEmpty {
+                        UpcomingBillsCard(upcoming: upcoming)
+                            .opacity(appeared ? 1 : 0)
+                            .offset(y: appeared ? 0 : 15)
+                    }
+
+                    // Savings Goals: only when an open one exists
+                    if !viewModel.goals.isEmpty {
+                        GoalsCard(goals: viewModel.goals)
+                            .opacity(appeared ? 1 : 0)
+                            .offset(y: appeared ? 0 : 15)
+                    }
+
                     // Recent Transactions
                     recentTransactionsSection
                         .opacity(appeared ? 1 : 0)
@@ -80,11 +96,24 @@ struct HomeScreen: View {
             // Floating Add Button
             addButton
         }
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                HideAmountsButton()
+            }
+        }
         .onAppear {
             viewModel.loadHome()
             withAnimation(.easeOut(duration: 0.5).delay(0.1)) {
                 appeared = true
             }
+        }
+        // Back from the background, possibly on a later day: re-place the bills due.
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { viewModel.loadHome() }
+        }
+        // Midnight passed with the app open: the same.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            viewModel.loadHome()
         }
         .sheet(isPresented: $showAddTransaction) {
             NavigationStack {
@@ -119,7 +148,12 @@ struct HomeScreen: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { item in
-            Text("Are you sure you want to delete the transaction \"\(item.merchantName)\"?")
+            let merchant = AmountPrivacy.spoken(AmountPrivacy.maskAmounts(in: item.merchantName, hidden: amountsHidden))
+            if item.transferPairId != nil {
+                Text("\"\(merchant)\" is one side of a transfer. This deletes both sides.")
+            } else {
+                Text("Are you sure you want to delete the transaction \"\(merchant)\"?")
+            }
         }
         .alert(
             "Statement Import",
@@ -218,7 +252,7 @@ struct HomeScreen: View {
             // One line per currency: never one cross-currency sum.
             VStack(alignment: .trailing, spacing: 2) {
                 ForEach(viewModel.subscriptionTotals, id: \.currency) { total in
-                    Text(CurrencyFormatter.format(amountMinor: total.amountMinor, currencyCode: total.currency))
+                    MoneyText(minorUnits: total.amountMinor, currency: total.currency)
                         .font(AppTypography.headline)
                         .foregroundStyle(.primary)
                         .lineLimit(1)

@@ -6,6 +6,7 @@ import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
 import com.pennywiseai.tracker.data.database.entity.SubscriptionState
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.entity.builtinKey
 import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
@@ -118,8 +119,7 @@ class MarkSubscriptionPaidUseCase @Inject constructor(
         val transaction = TransactionEntity(
             amount = sub.amount,
             merchantName = sub.merchantName,
-            // The built-in by its current name, should the user have renamed it (#823).
-            category = sub.category ?: if (isIncome) "Income" else BuiltinCategoryNames.current("Subscriptions"),
+            category = sub.category ?: if (isIncome) "Income" else subscriptionsCategoryName(),
             transactionType = txnType,
             dateTime = txnDate,
             description = if (isIncome) "Marked received" else "Marked paid",
@@ -199,7 +199,17 @@ class MarkSubscriptionPaidUseCase @Inject constructor(
         lastPaid != null &&
             RecurringCharge.isRetap(lastPaid, subscriptionRepository.advance(lastPaid, cycle), scheduled, LocalDate.now())
 
+    /**
+     * The built-in "Subscriptions" by its current name, should the user have renamed
+     * it (#823). Read from the database rather than [BuiltinCategoryNames]: a bill
+     * reminder's action can start the process before that mirror's first load.
+     */
+    private suspend fun subscriptionsCategoryName(): String =
+        database.categoryDao().getAllCategoriesList().firstOrNull { it.builtinKey == SUBSCRIPTIONS }?.name
+            ?: SUBSCRIPTIONS
+
     private companion object {
+        const val SUBSCRIPTIONS = "Subscriptions"
         const val TAG = "MarkSubscriptionPaid"
     }
 }

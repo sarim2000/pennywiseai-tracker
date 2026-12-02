@@ -43,14 +43,22 @@ class CurrencyConverter(val baseCurrency: String, private val ratesToBase: Map<S
      * on its own, the same way charts and breakdowns convert them, so every figure
      * built from the same rows agrees. Rows with no rate stay per currency.
      */
-    fun totalOf(transactions: List<SharedRecentTransactionItem>): ConvertedTotal {
+    fun totalOf(transactions: List<SharedRecentTransactionItem>): ConvertedTotal =
+        sumConverted(transactions.map { it.currency to it.amountMinor })
+
+    /** Spend of [transactions] in [baseCurrency], a refund counting negative ([PeriodSpending.spendMinor]). */
+    fun spendTotalOf(transactions: List<SharedRecentTransactionItem>): ConvertedTotal =
+        sumConverted(transactions.mapNotNull { t -> PeriodSpending.spendMinor(t)?.let { t.currency to it } })
+
+    private fun sumConverted(amounts: List<Pair<String, Long>>): ConvertedTotal {
         var sum = 0L
-        val unconverted = mutableListOf<SharedRecentTransactionItem>()
-        for (t in transactions) {
-            val converted = convert(t.amountMinor, t.currency)
-            if (converted == null) unconverted += t else sum += converted
+        val unconverted = mutableListOf<Pair<String, Long>>()
+        for ((currency, amountMinor) in amounts) {
+            val converted = convert(amountMinor, currency)
+            if (converted == null) unconverted += currency to amountMinor else sum += converted
         }
-        return ConvertedTotal(baseCurrency, sum, nonZero(MoneyTotals.transactionTotals(unconverted)))
+        val leftOver = unconverted.groupBy({ it.first }, { it.second }).map { (currency, a) -> CurrencyTotal(currency, a.sum()) }
+        return ConvertedTotal(baseCurrency, sum, nonZero(leftOver))
     }
 
     /** income - expense, from the two already-converted totals (no second rounding). */
@@ -60,6 +68,13 @@ class CurrencyConverter(val baseCurrency: String, private val ratesToBase: Map<S
             income.amountMinor - expense.amountMinor,
             nonZero(MoneyTotals.netTotals(income.unconverted, expense.unconverted))
         )
+
+    /** [period]'s sides each converted on their own, and net taken from the two (one rounding each). */
+    fun totalsOf(period: PeriodTotals): ConvertedPeriodTotals {
+        val spent = spendTotalOf(period.spendRows)
+        val income = totalOf(period.incomeRows)
+        return ConvertedPeriodTotals(spent, income, net(income, spent))
+    }
 
     private fun nonZero(totals: List<CurrencyTotal>) = totals.filter { it.amountMinor != 0L }
 
@@ -130,16 +145,13 @@ object MoneyTotals {
     fun percentUsed(spentMinor: Long, limitMinor: Long): Int =
         if (limitMinor <= 0) 0 else (spentMinor * 100 / limitMinor).toInt()
 
-    /**
-     * Types that count as spending in charts: EXPENSE plus credit-card spend
-     * (Android's SPENDING filter). Income, transfers and investments never do.
-     */
-    fun isSpendingType(transactionType: String): Boolean =
-        transactionType == "EXPENSE" || transactionType == "CREDIT"
-
     /** Each currency's total of [transactions]. */
     fun transactionTotals(transactions: List<SharedRecentTransactionItem>): List<CurrencyTotal> =
         byCurrency(transactions.map { it.currency to it.amountMinor })
+
+    /** Each currency's spend of [transactions], a refund counting negative ([PeriodSpending.spendMinor]). */
+    fun spendTotals(transactions: List<SharedRecentTransactionItem>, includeCardSpend: Boolean = false): List<CurrencyTotal> =
+        byCurrency(transactions.mapNotNull { t -> PeriodSpending.spendMinor(t, includeCardSpend)?.let { t.currency to it } })
 
     /** income - expense, per currency. */
     fun netTotals(income: List<CurrencyTotal>, expense: List<CurrencyTotal>): List<CurrencyTotal> =

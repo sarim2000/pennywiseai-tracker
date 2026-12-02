@@ -1,0 +1,529 @@
+import Shared
+import XCTest
+@testable import iosApp
+
+/// Which picked files restore and which are refused before anything is written. Every value is made up.
+final class BackupReaderTests: XCTestCase {
+    private func json(version: Int, amountMinor: Int64 = 1250, currency: String = "JOD", filled: Bool = false) -> Data {
+        // `filled` adds one row to every other section, so a refusal is shown to stop all four writes.
+        let categories = filled
+            ? ##"[{"name": "Test Category", "colorHex": "#336699", "isIncome": false, "isSystem": false, "displayOrder": 0}]"##
+            : "[]"
+        let budgets = filled
+            ? #"[{"name": "Test Budget", "limitMinor": 5000, "periodType": "monthly", "groupType": "LIMIT", "currency": "JOD", "isActive": true, "categoryBreakdowns": []}]"#
+            : "[]"
+        let accounts = filled
+            ? #"[{"bankName": "Test Bank", "accountLast4": "0000", "balanceMinor": 1000, "currency": "JOD", "accountType": "SAVINGS", "isCreditCard": false}]"#
+            : "[]"
+        return Data("""
+        {
+          "version": \(version),
+          "exportDate": "2026-01-01T00:00:00Z",
+          "transactions": [{
+            "merchantName": "Test Merchant",
+            "category": "Food",
+            "amountMinor": \(amountMinor),
+            "currency": "\(currency)",
+            "transactionType": "EXPENSE",
+            "occurredAtEpochMillis": 1767225600000
+          }],
+          "categories": \(categories),
+          "budgets": \(budgets),
+          "accounts": \(accounts)
+        }
+        """.utf8)
+    }
+
+    func testAVersionOneBackupReadsAndKeepsItsHundredfoldScaling() throws {
+        let payload = try BackupReader.read(json(version: 1, amountMinor: 1250)).get()
+        XCTAssertEqual(payload.version, 1)
+        let tx = try XCTUnwrap(payload.transactions.first)
+        // v1 stored 12.50 JOD as 1250; JOD minor units are thousandths.
+        XCTAssertEqual(BackupPayload.minorUnits(tx.amountMinor, currency: tx.currency, version: payload.version), 12_500)
+    }
+
+    func testAVersionTwoBackupReadsAsIs() throws {
+        let payload = try BackupReader.read(json(version: 2, amountMinor: 10_005)).get()
+        XCTAssertEqual(payload.transactions.count, 1)
+        let tx = try XCTUnwrap(payload.transactions.first)
+        XCTAssertEqual(BackupPayload.minorUnits(tx.amountMinor, currency: tx.currency, version: payload.version), 10_005)
+    }
+
+    func testAnOlderBackupHasNoRefundsAndCountsEveryRow() throws {
+        let snapshot = try BackupReader.read(json(version: 2)).get().snapshot().get()
+        let tx = try XCTUnwrap(snapshot.transactions.first)
+        XCTAssertFalse(tx.isRefund)
+        XCTAssertFalse(tx.excludedFromAnalytics)
+    }
+
+    func testARefundAndAnExcludedRowSurviveExportAndRead() throws {
+        func row(_ hash: String, _ type: String, refund: Bool, excluded: Bool) -> SharedBackupTransaction {
+            SharedBackupTransaction(
+                merchantName: "Test Shop", category: "Shopping", amountMinor: 10_005, currency: "JOD",
+                transactionType: type, occurredAtEpochMillis: 1_781_481_600_000, note: nil,
+                bankName: nil, accountLast4: nil, transactionHash: hash, reference: nil, balanceAfterMinor: nil,
+                isRefund: refund, excludedFromAnalytics: excluded, splits: [],
+                transferPairId: nil, isTransferIn: false, tags: [], tripUid: nil, reimbursementStatus: nil
+            )
+        }
+        let exported = SharedBackupSnapshot(
+            categories: [], accounts: [], budgets: [],
+            transactions: [row("h-1", "INCOME", refund: true, excluded: false), row("h-2", "EXPENSE", refund: false, excluded: true)],
+            goals: nil, loans: nil, trips: nil
+        )
+        let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
+
+        let payload = try BackupReader.read(data).get()
+        XCTAssertEqual(payload.version, BackupPayload.currentVersion)
+        let read = try payload.snapshot().get().transactions
+        XCTAssertEqual(read.map(\.isRefund), [true, false])
+        XCTAssertEqual(read.map(\.excludedFromAnalytics), [false, true])
+    }
+
+    func testASplitSurvivesExportAndReadInThreeDecimals() throws {
+        let parts = [
+            SharedTransactionSplit(category: "Groceries", amountMinor: 3_001),
+            SharedTransactionSplit(category: "Household", amountMinor: 7_004),
+        ]
+        let split = SharedBackupTransaction(
+            merchantName: "Test Market", category: "Shopping", amountMinor: 10_005, currency: "JOD",
+            transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
+            bankName: nil, accountLast4: nil, transactionHash: "h-1", reference: nil, balanceAfterMinor: nil,
+            isRefund: false, excludedFromAnalytics: false, splits: parts,
+            transferPairId: nil, isTransferIn: false, tags: [], tripUid: nil, reimbursementStatus: nil
+        )
+        let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [split], goals: nil, loans: nil, trips: nil)
+        let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
+
+        let read = try XCTUnwrap(BackupReader.read(data).get().snapshot().get().transactions.first)
+        XCTAssertEqual(read.splits, parts)
+    }
+
+    func testATransferKeepsBothSidesLinkedThroughExportAndRead() throws {
+        func leg(_ merchant: String, _ bank: String, isIn: Bool) -> SharedBackupTransaction {
+            SharedBackupTransaction(
+                merchantName: merchant, category: "Transfer", amountMinor: 10_000, currency: "JOD",
+                transactionType: "TRANSFER", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
+                bankName: bank, accountLast4: nil, transactionHash: nil, reference: nil, balanceAfterMinor: nil,
+                isRefund: false, excludedFromAnalytics: false, splits: [],
+                transferPairId: "pair-1", isTransferIn: isIn, tags: [], tripUid: nil, reimbursementStatus: nil
+            )
+        }
+        let exported = SharedBackupSnapshot(
+            categories: [], accounts: [], budgets: [],
+            transactions: [leg("Transfer to Test Savings", "Test Wallet", isIn: false), leg("Transfer from Test Wallet", "Test Savings", isIn: true)],
+            goals: nil, loans: nil, trips: nil
+        )
+        let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
+
+        let read = try BackupReader.read(data).get().snapshot().get().transactions
+        XCTAssertEqual(read.map(\.transferPairId), ["pair-1", "pair-1"])
+        XCTAssertEqual(read.map(\.isTransferIn), [false, true])
+    }
+
+    func testAnOlderBackupHasNoTransferPairs() throws {
+        let tx = try XCTUnwrap(BackupReader.read(json(version: 4)).get().snapshot().get().transactions.first)
+        XCTAssertNil(tx.transferPairId)
+        XCTAssertFalse(tx.isTransferIn)
+    }
+
+    func testAnOlderBackupHasNoSplits() throws {
+        let tx = try XCTUnwrap(BackupReader.read(json(version: 3)).get().snapshot().get().transactions.first)
+        XCTAssertTrue(tx.splits.isEmpty)
+    }
+
+    func testATransactionsTagsSurviveExportAndRead() throws {
+        let tagged = SharedBackupTransaction(
+            merchantName: "Test Hotel", category: "Travel", amountMinor: 10_005, currency: "JOD",
+            transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
+            bankName: nil, accountLast4: nil, transactionHash: nil, reference: nil, balanceAfterMinor: nil,
+            isRefund: false, excludedFromAnalytics: false, splits: [],
+            transferPairId: nil, isTransferIn: false, tags: ["Trip", "Work"], tripUid: nil, reimbursementStatus: nil
+        )
+        let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [tagged], goals: nil, loans: nil, trips: nil)
+        let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
+
+        let read = try XCTUnwrap(BackupReader.read(data).get().snapshot().get().transactions.first)
+        XCTAssertEqual(read.tags, ["Trip", "Work"])
+    }
+
+    func testAnOlderBackupHasNoTags() throws {
+        let tx = try XCTUnwrap(BackupReader.read(json(version: 7)).get().snapshot().get().transactions.first)
+        XCTAssertTrue(tx.tags.isEmpty)
+    }
+
+    func testATripAndTheRowsInItSurviveExportAndRead() throws {
+        let trip = SharedBackupTrip(
+            uid: "trip-1", name: "Test Trip", note: "Test note",
+            startEpochMillis: KotlinLong(value: 1_781_481_600_000), endEpochMillis: KotlinLong(value: 1_781_740_800_000),
+            createdAtEpochMillis: 1_781_481_600_000
+        )
+        let undated = SharedBackupTrip(uid: "trip-2", name: "Test Undated Trip", note: nil, startEpochMillis: nil, endEpochMillis: nil, createdAtEpochMillis: 1_781_481_600_000)
+        let hotel = SharedBackupTransaction(
+            merchantName: "Test Hotel", category: "Travel", amountMinor: 10_005, currency: "JOD",
+            transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
+            bankName: nil, accountLast4: nil, transactionHash: nil, reference: nil, balanceAfterMinor: nil,
+            isRefund: false, excludedFromAnalytics: false, splits: [],
+            transferPairId: nil, isTransferIn: false, tags: [], tripUid: "trip-1", reimbursementStatus: nil
+        )
+        let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [hotel], goals: [], loans: [], trips: [trip, undated])
+        let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
+
+        let read = try BackupReader.read(data).get().snapshot().get()
+        XCTAssertEqual(read.trips, [trip, undated])
+        XCTAssertEqual(read.transactions.first?.tripUid, "trip-1")
+        let pending = ExportImportManager.PendingRestore(snapshot: read)
+        XCTAssertTrue(pending.summary.contains("2 trips"), pending.summary)
+        XCTAssertFalse(pending.message.contains("without their transactions"), pending.message)
+    }
+
+    func testAReimbursementStatusSurvivesExportAndRead() throws {
+        func row(_ hash: String, _ status: String?) -> SharedBackupTransaction {
+            SharedBackupTransaction(
+                merchantName: "Test Hotel", category: "Travel", amountMinor: 10_005, currency: "JOD",
+                transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
+                bankName: nil, accountLast4: nil, transactionHash: hash, reference: nil, balanceAfterMinor: nil,
+                isRefund: false, excludedFromAnalytics: false, splits: [],
+                transferPairId: nil, isTransferIn: false, tags: [], tripUid: nil, reimbursementStatus: status
+            )
+        }
+        let exported = SharedBackupSnapshot(
+            categories: [], accounts: [], budgets: [],
+            transactions: [row("h-1", "PENDING"), row("h-2", "REIMBURSED"), row("h-3", nil)],
+            goals: nil, loans: nil, trips: nil
+        )
+        let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
+
+        let payload = try BackupReader.read(data).get()
+        XCTAssertEqual(payload.version, 10)
+        XCTAssertEqual(try payload.snapshot().get().transactions.map(\.reimbursementStatus), ["PENDING", "REIMBURSED", nil])
+    }
+
+    func testAnOlderBackupHasNoReimbursementStatus() throws {
+        let snapshot = try BackupReader.read(json(version: 9)).get().snapshot().get()
+        XCTAssertNil(snapshot.transactions.first?.reimbursementStatus)
+    }
+
+    func testAnOlderBackupHasNoTripsAndSaysTheTripsHereLoseTheirRows() throws {
+        let snapshot = try BackupReader.read(json(version: 8)).get().snapshot().get()
+        XCTAssertNil(snapshot.trips)
+        XCTAssertNil(snapshot.transactions.first?.tripUid)
+        let pending = ExportImportManager.PendingRestore(snapshot: snapshot)
+        XCTAssertFalse(pending.summary.contains("trip"), pending.summary)
+        XCTAssertTrue(pending.message.contains("Trips stay, without their transactions."), pending.message)
+    }
+
+    func testASavingsGoalSurvivesExportAndReadInThreeDecimals() throws {
+        let goal = SharedBackupGoal(
+            uid: "goal-1", name: "Test Goal", targetMinor: 500_000, currency: "JOD", alreadySavedMinor: 10_005,
+            dueEpochMillis: KotlinLong(value: 1_790_000_000_000), isArchived: true, createdAtEpochMillis: 1_781_481_600_000,
+            contributions: [
+                SharedBackupGoalContribution(uid: "c-1", amountMinor: 3_001, occurredAtEpochMillis: 1_781_481_600_000, note: "Test note"),
+                SharedBackupGoalContribution(uid: "c-2", amountMinor: -1_000, occurredAtEpochMillis: 1_781_568_000_000, note: nil),
+            ]
+        )
+        let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [], goals: [goal], loans: nil, trips: nil)
+        let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
+
+        let read = try XCTUnwrap(BackupReader.read(data).get().snapshot().get().goals)
+        XCTAssertEqual(read, [goal])
+    }
+
+    func testAnOlderBackupLeavesTheGoalsOnThisIPhoneAlone() throws {
+        let pending = ExportImportManager.PendingRestore(snapshot: try BackupReader.read(json(version: 5)).get().snapshot().get())
+        XCTAssertNil(pending.snapshot.goals)
+        XCTAssertFalse(pending.summary.contains("goal"), pending.summary)
+        XCTAssertTrue(pending.message.contains("cards, savings goals and loans stay as they are"), pending.message)
+    }
+
+    func testABackupWithGoalsSaysItReplacesThem() throws {
+        let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [], goals: [], loans: nil, trips: nil)
+        let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
+        let pending = ExportImportManager.PendingRestore(snapshot: try BackupReader.read(data).get().snapshot().get())
+        XCTAssertTrue(pending.summary.contains("0 savings goals"), pending.summary)
+        XCTAssertTrue(pending.message.contains("accounts, savings goals, loans and trips on this iPhone"), pending.message)
+        XCTAssertTrue(pending.message.contains("Subscriptions, rules and cards stay as they are."), pending.message)
+    }
+
+    func testALoanSurvivesExportAndReadInThreeDecimals() throws {
+        let loan = SharedBackupLoan(
+            uid: "loan-1", personName: "Test Person", direction: "LENT", amountMinor: 50_005, currency: "JOD",
+            note: "Test note", occurredAtEpochMillis: 1_781_481_600_000, createdAtEpochMillis: 1_781_481_600_000,
+            payments: [
+                SharedBackupLoanPayment(uid: "p-1", amountMinor: 20_001, occurredAtEpochMillis: 1_781_568_000_000, note: nil),
+            ]
+        )
+        let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [], goals: [], loans: [loan], trips: nil)
+        let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
+
+        let read = try XCTUnwrap(BackupReader.read(data).get().snapshot().get().loans)
+        XCTAssertEqual(read, [loan])
+        let pending = ExportImportManager.PendingRestore(snapshot: try BackupReader.read(data).get().snapshot().get())
+        XCTAssertTrue(pending.summary.contains("1 loan"), pending.summary)
+    }
+
+    func testABackupMadeBeforeLoansLeavesTheLoansOnThisIPhoneAlone() throws {
+        let pending = ExportImportManager.PendingRestore(snapshot: try BackupReader.read(json(version: 6)).get().snapshot().get())
+        XCTAssertNil(pending.snapshot.loans)
+        XCTAssertFalse(pending.summary.contains("loan"), pending.summary)
+        XCTAssertTrue(pending.message.contains("savings goals and loans stay as they are"), pending.message)
+    }
+
+    func testThisBuildReadsWhatItWrites() throws {
+        XCTAssertEqual(try BackupReader.read(json(version: BackupPayload.currentVersion)).get().version, BackupPayload.currentVersion)
+    }
+
+    func testANewerBackupIsRefusedRatherThanPartlyImported() {
+        // A future build may add sections (goals, splits…) that this one would silently drop.
+        let future = BackupPayload.currentVersion + 1
+        XCTAssertEqual(refusal(json(version: future)), .newerVersion(future))
+    }
+
+    func testAnAndroidBackupIsRecognisedByItsFormatHeader() {
+        let android = Data("""
+        {"_format": "PennyWise Backup v1.3", "_warning": "Synthetic", "metadata": {}, "database": {"transactions": []}}
+        """.utf8)
+        XCTAssertEqual(refusal(android), .android)
+    }
+
+    func testAnEncryptedAndroidBackupIsRecognisedByItsMagic() {
+        var encrypted = Data("PWENC".utf8)
+        encrypted.append(contentsOf: [1, 1, 0, 4, 0xBA, 0xF0] + Array(repeating: UInt8(7), count: 40))
+        XCTAssertEqual(refusal(encrypted), .encryptedAndroid)
+    }
+
+    func testOtherFilesAreRefusedAsUnreadable() {
+        XCTAssertEqual(refusal(Data()), .unreadable)
+        XCTAssertEqual(refusal(Data("not json".utf8)), .unreadable)
+        XCTAssertEqual(refusal(Data(#"{"name": "something else"}"#.utf8)), .unreadable)
+        // Another app's JSON with a high `version` is not a newer PennyWise backup.
+        XCTAssertEqual(refusal(Data(#"{"version": 3, "name": "something else"}"#.utf8)), .unreadable)
+        XCTAssertEqual(refusal(Data(#"{"_format": "Another App Export"}"#.utf8)), .unreadable)
+        XCTAssertEqual(refusal(json(version: 0)), .unreadable)
+        // The right version but a missing section is damaged, not empty.
+        XCTAssertEqual(refusal(Data(#"{"version": 2, "exportDate": "2026-01-01"}"#.utf8)), .unreadable)
+    }
+
+    func testEveryRefusalSaysNothingWasImported() {
+        let all: [BackupReader.Refusal] = [.encryptedAndroid, .android, .newerVersion(9), .amountTooLarge, .unreadable]
+        for refusal in all {
+            XCTAssertTrue(refusal.message.contains("Nothing was imported"), refusal.message)
+        }
+    }
+
+    func testARefusedImportWritesNothing() throws {
+        let facade = PennyWiseSharedFacade.companion.shared
+        // The same rows at a readable version decode in full, so only the refusal keeps them out.
+        let readable = try BackupReader.read(json(version: BackupPayload.currentVersion, filled: true)).get()
+        XCTAssertEqual([readable.transactions.count, readable.categories.count, readable.budgets.count, readable.accounts.count], [1, 1, 1, 1])
+
+        let before = try XCTUnwrap(facade.exportBackupSnapshot())
+        let manager = ExportImportManager()
+        let fixtures: [Data] = [
+            Data("PWENC".utf8) + Data(repeating: 1, count: 32),
+            Data(#"{"_format": "PennyWise Backup v1.3"}"#.utf8),
+            json(version: BackupPayload.currentVersion + 1, filled: true),
+        ]
+        for fixture in fixtures {
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("refused-\(UUID().uuidString).json")
+            try fixture.write(to: url)
+            defer { try? FileManager.default.removeItem(at: url) }
+            manager.importBackup(from: url)
+            XCTAssertNotNil(manager.importRefusal)
+            XCTAssertNil(manager.pendingRestore)
+            XCTAssertNil(manager.statusMessage)
+            XCTAssertFalse(manager.isImporting)
+        }
+        XCTAssertEqual(try XCTUnwrap(facade.exportBackupSnapshot()), before)
+    }
+
+    // MARK: - Restore
+
+    private let utc: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }()
+    /// 2026-06-15T00:00Z, inside June 2026 (UTC).
+    private let midJune = Date(timeIntervalSince1970: 1_781_481_600)
+
+    private func budgetJSON(dates: String) -> Data {
+        Data("""
+        {
+          "version": 2,
+          "exportDate": "2026-06-15T00:00:00Z",
+          "transactions": [],
+          "categories": [],
+          "budgets": [{"name": "Test Budget", "limitMinor": 5000, "periodType": "monthly", "groupType": "LIMIT",
+                       "currency": "JOD", "isActive": true, "categoryBreakdowns": [{"categoryName": "Food", "limitMinor": 2000}]\(dates)}],
+          "accounts": []
+        }
+        """.utf8)
+    }
+
+    func testABudgetKeepsTheDatesItWasBackedUpWith() throws {
+        // March 2026 (UTC): restoring in June must not move it to June, or to all time.
+        let data = budgetJSON(dates: #", "startEpochMillis": 1772323200000, "endEpochMillis": 1775001600000"#)
+        let budget = try XCTUnwrap(BackupReader.read(data).get().snapshot(now: midJune, calendar: utc).get().budgets.first)
+        XCTAssertEqual(budget.startEpochMillis, 1_772_323_200_000)
+        XCTAssertEqual(budget.endEpochMillis, 1_775_001_600_000)
+        XCTAssertEqual(budget.categoryLimits.map(\.limitMinor), [2000])
+    }
+
+    func testABudgetFromAnOlderFileGetsThisMonthNotAllTime() throws {
+        let budget = try XCTUnwrap(BackupReader.read(budgetJSON(dates: "")).get().snapshot(now: midJune, calendar: utc).get().budgets.first)
+        XCTAssertEqual(budget.startEpochMillis, 1_780_272_000_000) // 2026-06-01T00:00Z
+        XCTAssertEqual(budget.endEpochMillis, 1_782_864_000_000) // 2026-07-01T00:00Z, exclusive
+    }
+
+    func testABudgetWithAPlaceholderPeriodGetsThisMonthNotAllTime() throws {
+        // The 0…Int64.max an older restore stored, and a period the exporter would drop, both read as no dates.
+        for dates in [#", "startEpochMillis": 0, "endEpochMillis": 9223372036854775807"#, #", "startEpochMillis": 0, "endEpochMillis": 86400000"#] {
+            let budget = try XCTUnwrap(BackupReader.read(budgetJSON(dates: dates)).get().snapshot(now: midJune, calendar: utc).get().budgets.first)
+            XCTAssertEqual(budget.startEpochMillis, 1_780_272_000_000, dates) // 2026-06-01T00:00Z
+            XCTAssertEqual(budget.endEpochMillis, 1_782_864_000_000, dates)
+        }
+    }
+
+    func testAnAmountThatCantConvertRefusesTheWholeFile() throws {
+        // v1 JOD amounts take × 10; a last row past Int64.max / 10 can't, so nothing is restored.
+        let payload = try BackupReader.read(json(version: 1, amountMinor: Int64.max / 5, filled: true)).get()
+        guard case .failure(let refusal) = payload.snapshot() else { return XCTFail("restored a row it couldn't convert") }
+        XCTAssertEqual(refusal, .amountTooLarge)
+    }
+
+    func testANegativeAmountRefusesTheWholeFile() throws {
+        for amount: Int64 in [-1250, Int64.min] {
+            let payload = try BackupReader.read(json(version: BackupPayload.currentVersion, amountMinor: amount, filled: true)).get()
+            guard case .failure(let refusal) = payload.snapshot() else { return XCTFail("restored amount \(amount)") }
+            XCTAssertEqual(refusal, .unreadable)
+        }
+    }
+
+    func testAZeroAmountRestores() throws {
+        // A bank SMS can read as zero and is stored as it is; one such row must not refuse the whole file.
+        let payload = try BackupReader.read(json(version: BackupPayload.currentVersion, amountMinor: 0, filled: true)).get()
+        XCTAssertEqual(try payload.snapshot().get().transactions.map(\.amountMinor), [0])
+    }
+
+    func testAnExportedBudgetWithAPlaceholderPeriodIsWrittenWithoutDates() throws {
+        let placeholder = SharedBackupBudget(
+            name: "Test Budget", limitMinor: 5000, periodType: "monthly", groupType: "LIMIT", currency: "JOD",
+            isActive: true, startEpochMillis: 0, endEpochMillis: Int64.max, categoryLimits: []
+        )
+        let snapshot = SharedBackupSnapshot(categories: [], accounts: [], budgets: [placeholder], transactions: [], goals: nil, loans: nil, trips: nil)
+        let data = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: midJune))
+        let budget = try XCTUnwrap(BackupReader.read(data).get().budgets.first)
+        XCTAssertNil(budget.startEpochMillis)
+        XCTAssertNil(budget.endEpochMillis)
+    }
+
+    func testATransactionKeepsItsSmsIdentityAndBalanceThroughAFile() throws {
+        let tx = SharedBackupTransaction(
+            merchantName: "Test Merchant", category: "Food", amountMinor: 10_005, currency: "JOD",
+            transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
+            bankName: "Test Bank", accountLast4: "0001", transactionHash: "test-hash", reference: "test-ref",
+            balanceAfterMinor: KotlinLong(value: 115_000), isRefund: false, excludedFromAnalytics: false, splits: [],
+            transferPairId: nil, isTransferIn: false, tags: [], tripUid: nil, reimbursementStatus: nil
+        )
+        let snapshot = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [tx], goals: nil, loans: nil, trips: nil)
+        let data = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: midJune))
+        let restored = try XCTUnwrap(BackupReader.read(data).get().snapshot().get().transactions.first)
+        XCTAssertEqual(restored.transactionHash, "test-hash")
+        XCTAssertEqual(restored.reference, "test-ref")
+        XCTAssertEqual(restored.balanceAfterMinor?.int64Value, 115_000)
+    }
+
+    func testAManualAccountKeepsItsOpeningThroughAFile() throws {
+        let manual = SharedBackupAccount(
+            bankName: "Test Wallet", accountLast4: "0001", balanceMinor: 89_995, currency: "JOD", accountType: "SAVINGS",
+            isCreditCard: false, updatedAtEpochMillis: 1_781_481_600_000, openingBalanceMinor: KotlinLong(value: 100_000)
+        )
+        let reported = SharedBackupAccount(
+            bankName: "Test Bank", accountLast4: "0002", balanceMinor: 5_000, currency: "JOD", accountType: "SAVINGS",
+            isCreditCard: false, updatedAtEpochMillis: 1_781_481_600_000, openingBalanceMinor: nil
+        )
+        let snapshot = SharedBackupSnapshot(categories: [], accounts: [manual, reported], budgets: [], transactions: [], goals: nil, loans: nil, trips: nil)
+        let data = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: midJune))
+        let restored = try BackupReader.read(data).get().snapshot().get().accounts
+        XCTAssertEqual(restored.map { $0.openingBalanceMinor?.int64Value }, [100_000, nil])
+    }
+
+    func testAnAccountFromAnOlderFileIsRestoredAsAReportedBalance() throws {
+        let account = try XCTUnwrap(BackupReader.read(json(version: 2, filled: true)).get().snapshot().get().accounts.first)
+        XCTAssertNil(account.openingBalanceMinor)
+        XCTAssertEqual(account.balanceMinor, 1000)
+    }
+
+    func testAnAccountWithNoTypeKeepsNoType() throws {
+        // An SMS-reported card has no type; restoring it as Savings would badge a card as Savings.
+        let data = Data("""
+        {
+          "version": 2,
+          "exportDate": "2026-06-15T00:00:00Z",
+          "transactions": [],
+          "categories": [],
+          "budgets": [],
+          "accounts": [{"bankName": "Test Bank", "accountLast4": "0001", "balanceMinor": 5000, "currency": "JOD", "isCreditCard": true}]
+        }
+        """.utf8)
+        let account = try XCTUnwrap(BackupReader.read(data).get().snapshot().get().accounts.first)
+        XCTAssertNil(account.accountType)
+        XCTAssertTrue(account.isCreditCard)
+    }
+
+    func testAReadableBackupWaitsForConfirmationBeforeWriting() throws {
+        let facade = PennyWiseSharedFacade.companion.shared
+        let before = try XCTUnwrap(facade.exportBackupSnapshot())
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("readable-\(UUID().uuidString).json")
+        try json(version: BackupPayload.currentVersion, filled: true).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let manager = ExportImportManager()
+        manager.importBackup(from: url)
+
+        XCTAssertNil(manager.importRefusal)
+        let summary = try XCTUnwrap(manager.pendingRestore?.summary)
+        for part in ["1 transaction", "1 category", "1 budget", "1 account"] {
+            XCTAssertTrue(summary.contains(part), summary)
+        }
+        // The fixture's exportDate, 2026-01-01T00:00:00Z.
+        XCTAssertEqual(manager.pendingRestore?.madeOn, Date(timeIntervalSince1970: 1_767_225_600))
+        XCTAssertEqual(try XCTUnwrap(facade.exportBackupSnapshot()), before)
+    }
+
+    func testARestoreThatFailsOnItsLastRowChangesNothing() throws {
+        let facade = PennyWiseSharedFacade.companion.shared
+        // Every stored row a backup covers, so a same-sized replacement can't pass for no change.
+        let before = try XCTUnwrap(facade.exportBackupSnapshot())
+        func tx(_ hash: String) -> SharedBackupTransaction {
+            SharedBackupTransaction(
+                merchantName: "Test Merchant", category: "Food", amountMinor: 1000, currency: "JOD",
+                transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
+                bankName: nil, accountLast4: nil, transactionHash: hash, reference: nil, balanceAfterMinor: nil,
+                isRefund: false, excludedFromAnalytics: false, splits: [],
+                transferPairId: nil, isTransferIn: false, tags: [], tripUid: nil, reimbursementStatus: nil
+            )
+        }
+        // Every row is valid on its own; the last repeats a hash, so its insert fails after the rest went in.
+        let snapshot = SharedBackupSnapshot(
+            categories: [SharedBackupCategory(name: "Test Category", colorHex: "#336699", isIncome: false, isSystem: false, displayOrder: 0)],
+            accounts: [],
+            budgets: [],
+            transactions: [tx("test-hash-1"), tx("test-hash-2"), tx("test-hash-2")],
+            goals: nil, loans: nil, trips: nil
+        )
+
+        let result = facade.restoreBackup(snapshot: snapshot)
+
+        XCTAssertNotNil(result.error)
+        XCTAssertEqual(result.transactions, 0)
+        XCTAssertEqual(try XCTUnwrap(facade.exportBackupSnapshot()), before)
+    }
+
+    private func refusal(_ data: Data) -> BackupReader.Refusal? {
+        if case .failure(let refusal) = BackupReader.read(data) { return refusal }
+        return nil
+    }
+}

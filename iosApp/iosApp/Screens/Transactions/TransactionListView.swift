@@ -39,6 +39,18 @@ enum TransactionTypeFilter: String, CaseIterable {
         case .investment: return "chart.line.uptrend.xyaxis.circle.fill"
         }
     }
+
+    /// Whether `row` is listed under this filter. A refund lowers spending, so it is listed
+    /// under Expense and not Income, as in Analytics and the totals card.
+    func matches(_ row: SharedRecentTransactionItem) -> Bool {
+        let isRefund = PeriodSpending.shared.isRefund(row: row)
+        switch self {
+        case .all: return true
+        case .income: return row.transactionType == rawValue && !isRefund
+        case .expense: return row.transactionType == rawValue || isRefund
+        default: return row.transactionType == rawValue
+        }
+    }
 }
 
 enum DatePeriodFilter: String, CaseIterable {
@@ -103,6 +115,12 @@ struct TransactionListView: View {
     @State private var selectedCategory: String? = nil
     @State private var sortOrder: TransactionSortOrder = .newestFirst
     @State private var categories: [String] = []
+    @State private var tags: [SharedTagItem] = []
+    @State private var selectedTag: SharedTagItem? = nil
+    /// The rows carrying [selectedTag], read when it is picked and on every reload.
+    @State private var taggedIds: Set<Int64> = []
+    /// Tag names are free text, so their numbers are masked while amounts are hidden.
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @State private var showDeleteConfirmation = false
     @State private var transactionToDelete: SharedRecentTransactionItem? = nil
     @State private var editingTransactionId: Int64? = nil
@@ -115,33 +133,44 @@ struct TransactionListView: View {
     @State private var converter: CurrencyConverter?
     @Environment(\.isAmoledActive) private var isAmoled
 
-    init(facade: PennyWiseSharedFacade) {
+    /// [day]: open on that one device-calendar day (the spending calendar's tap-through)
+    /// instead of all time.
+    init(facade: PennyWiseSharedFacade, day: Date? = nil) {
         self.facade = facade
+        if let day {
+            _selectedDatePeriod = State(initialValue: .custom)
+            _customDateFrom = State(initialValue: day)
+            _customDateTo = State(initialValue: day)
+        }
     }
 
     private var hasActiveFilters: Bool {
-        selectedDatePeriod != .allTime || selectedTypeFilter != .all || selectedCategory != nil
+        selectedDatePeriod != .allTime || selectedTypeFilter != .all || selectedCategory != nil || selectedTag != nil
     }
 
     private func clearAllFilters() {
         selectedDatePeriod = .allTime
         selectedTypeFilter = .all
         selectedCategory = nil
+        selectTag(nil)
+    }
+
+    private func selectTag(_ tag: SharedTagItem?) {
+        selectedTag = tag
+        taggedIds = tag.map { Set(facade.getTransactionIdsWithTag(tagId: $0.id).map(\.int64Value)) } ?? []
     }
 
     private var filteredTransactions: [SharedRecentTransactionItem] {
-        let calendar = Calendar.current
         var result = transactions
 
-        // Date period filter
+        // Date period filter: whole device-calendar days, up to the start of the day after the
+        // last one (a fixed 86,399 s end misses the last hour of a day a clock change lengthens).
         if selectedDatePeriod == .custom {
-            let startEpoch = Int64(calendar.startOfDay(for: customDateFrom).timeIntervalSince1970 * 1000)
-            let endEpoch = Int64(calendar.startOfDay(for: customDateTo).addingTimeInterval(86399).timeIntervalSince1970 * 1000)
-            result = result.filter { $0.occurredAtEpochMillis >= startEpoch && $0.occurredAtEpochMillis <= endEpoch }
+            let days = SpendingPeriod.days(from: customDateFrom, through: customDateTo)
+            result = result.filter { days.contains(epochMillis: $0.occurredAtEpochMillis) }
         } else if let range = selectedDatePeriod.dateRange() {
-            let startEpoch = Int64(calendar.startOfDay(for: range.start).timeIntervalSince1970 * 1000)
-            let endEpoch = Int64(calendar.startOfDay(for: range.end).addingTimeInterval(86399).timeIntervalSince1970 * 1000)
-            result = result.filter { $0.occurredAtEpochMillis >= startEpoch && $0.occurredAtEpochMillis <= endEpoch }
+            let days = SpendingPeriod.days(from: range.start, through: range.end)
+            result = result.filter { days.contains(epochMillis: $0.occurredAtEpochMillis) }
         }
 
         if !searchText.isEmpty {
@@ -149,16 +178,24 @@ struct TransactionListView: View {
             result = result.filter {
                 $0.merchantName.lowercased().contains(query) ||
                     ($0.note?.lowercased().contains(query) ?? false) ||
-                    $0.category.lowercased().contains(query)
+                    $0.category.lowercased().contains(query) ||
+                    // A split row is found by the categories of its parts too.
+                    $0.splits.contains { $0.category.lowercased().contains(query) }
             }
         }
 
         if selectedTypeFilter != .all {
-            result = result.filter { $0.transactionType == selectedTypeFilter.rawValue }
+            result = result.filter { selectedTypeFilter.matches($0) }
         }
 
+        // The totals above then count the rows carrying the tag, each in its own currency.
+        if selectedTag != nil {
+            result = result.filter { taggedIds.contains($0.transactionId) }
+        }
+
+        // A split row shows as its part in this category, so the totals above count only that part.
         if let category = selectedCategory {
-            result = result.filter { $0.category == category }
+            result = PeriodSpending.shared.categoryRows(rows: result).filter { $0.category == category }
         }
 
         switch sortOrder {
@@ -204,12 +241,9 @@ struct TransactionListView: View {
     /// converted to the display currency (never one cross-currency sum).
     private var totals: (income: ConvertedTotal, expense: ConvertedTotal, net: ConvertedTotal)? {
         guard let converter else { return nil }
-        // EXPENSE only, mirroring Android and the home snapshot: TRANSFER
-        // moves money between own accounts and CREDIT/INVESTMENT are their
-        // own types.
-        let income = converter.totalOf(transactions: filteredTransactions.filter { $0.transactionType == "INCOME" })
-        let expense = converter.totalOf(transactions: filteredTransactions.filter { $0.transactionType == "EXPENSE" })
-        return (income, expense, converter.net(income: income, expense: expense))
+        // Counted by the shared rule Home and Analytics use (PeriodSpending).
+        let totals = converter.totalsOf(period: PeriodSpending.shared.totals(rows: filteredTransactions))
+        return (totals.income, totals.spent, totals.net)
     }
 
     var body: some View {
@@ -280,7 +314,15 @@ struct TransactionListView: View {
             }
         } message: {
             if let item = transactionToDelete {
-                Text("Are you sure you want to delete the transaction \"\(item.merchantName)\"?")
+                let merchant = AmountPrivacy.spoken(AmountPrivacy.maskAmounts(in: item.merchantName, hidden: amountsHidden))
+                // Filtered to a category, a split row shows one part; deleting it deletes the whole purchase.
+                if item.transferPairId != nil {
+                    Text("\"\(merchant)\" is one side of a transfer. This deletes both sides.")
+                } else if transactions.first(where: { $0.transactionId == item.transactionId })?.splits.isEmpty == false {
+                    Text("\"\(merchant)\" is split across categories. This deletes the whole transaction, not just this part.")
+                } else {
+                    Text("Are you sure you want to delete the transaction \"\(merchant)\"?")
+                }
             }
         }
         .sheet(isPresented: $showShareSheet) {
@@ -389,6 +431,42 @@ struct TransactionListView: View {
                         )
                     }
                 }
+
+                // Tag — only once a transaction carries one.
+                if !tags.isEmpty || selectedTag != nil {
+                    Menu {
+                        Button {
+                            selectTag(nil)
+                        } label: {
+                            if selectedTag == nil {
+                                Label("All Tags", systemImage: "checkmark")
+                            } else {
+                                Text("All Tags")
+                            }
+                        }
+                        Divider()
+                        ForEach(tags, id: \.id) { tag in
+                            Button {
+                                let generator = UIImpactFeedbackGenerator(style: .light)
+                                generator.impactOccurred()
+                                selectTag(tag)
+                            } label: {
+                                let name = AmountPrivacy.maskAmounts(in: tag.name, hidden: amountsHidden)
+                                if selectedTag?.id == tag.id {
+                                    Label(name, systemImage: "checkmark")
+                                } else {
+                                    Text(name)
+                                }
+                            }
+                        }
+                    } label: {
+                        FilterMenuChipLabel(
+                            label: selectedTag.map { AmountPrivacy.maskAmounts(in: $0.name, hidden: amountsHidden) } ?? "Tag",
+                            icon: "number",
+                            isActive: selectedTag != nil
+                        )
+                    }
+                }
             }
             .padding(.horizontal, AppSpacing.md)
         }
@@ -400,6 +478,9 @@ struct TransactionListView: View {
     private var customDateLabel: String {
         let formatter = DateFormatter()
         formatter.dateFormat = "dd MMM"
+        if Calendar.current.isDate(customDateFrom, inSameDayAs: customDateTo) {
+            return formatter.string(from: customDateFrom)
+        }
         return "\(formatter.string(from: customDateFrom)) - \(formatter.string(from: customDateTo))"
     }
 
@@ -441,12 +522,16 @@ struct TransactionListView: View {
                 .frame(maxHeight: .infinity)
         } else {
             let groups = groupedByMonth
+            // Filtered to a category, a split row shows as its part there: say it's a part.
+            let splitIds = selectedCategory == nil
+                ? Set<Int64>()
+                : Set(transactions.filter { !$0.splits.isEmpty }.map(\.transactionId))
             List {
                 ForEach(groups, id: \.key) { group in
                     Section {
                         ForEach(group.items, id: \.transactionId) { item in
                             NavigationLink(destination: TransactionDetailView(transactionId: item.transactionId, facade: facade, onUpdate: reloadTransactions)) {
-                                TransactionRow(item: item, isCard: false)
+                                TransactionRow(item: item, isCard: false, isSplitPart: splitIds.contains(item.transactionId))
                             }
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 Button(role: .destructive) {
@@ -516,6 +601,9 @@ struct TransactionListView: View {
         if selectedCategory != nil {
             return "No transactions in this category."
         }
+        if let selectedTag {
+            return "No transactions tagged \(AmountPrivacy.maskAmounts(in: selectedTag.name, hidden: amountsHidden))."
+        }
         return "Add your first transaction to start tracking your finances."
     }
 
@@ -559,6 +647,9 @@ struct TransactionListView: View {
         let snapshot = facade.initializeAndLoadHome()
         let snapshotCategories = snapshot.categories
         categories = snapshotCategories.isEmpty ? ["Others"] : snapshotCategories
+        tags = facade.getTags()
+        // A tag nothing carries any more is gone: stop filtering by it.
+        selectTag(selectedTag.flatMap { picked in tags.first { $0.id == picked.id } })
         isLoading = false
     }
 }

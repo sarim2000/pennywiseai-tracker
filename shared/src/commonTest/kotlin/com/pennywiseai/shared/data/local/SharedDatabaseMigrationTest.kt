@@ -6,8 +6,9 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 
-/** The v2 → v3 upgrade on a real SQLite: Room's own v2 DDL, synthetic rows. */
+/** Each upgrade on a real SQLite: Room's own DDL for the version before, synthetic rows. */
 class SharedDatabaseMigrationTest {
     private val connection = BundledSQLiteDriver().open(":memory:")
 
@@ -68,6 +69,264 @@ class SharedDatabaseMigrationTest {
         assertEquals(listOf(100130L, 10013L), column("shared_account_balances", "balance_minor"))
         assertEquals(listOf(null, 7000L), column("shared_cards", "last_balance_minor"))
         assertEquals(listOf(9990L, 999L), column("shared_subscriptions", "amount_minor"))
+    }
+
+    @Test
+    fun accountsStoredBeforeV4StayBalancesAsGiven() = runTest {
+        // shared_account_balances is unchanged from v2 to v3.
+        connection.execSQL(V2_TABLES.single { "`shared_account_balances`" in it })
+        connection.execSQL(
+            "INSERT INTO shared_account_balances (id, bank_name, account_last4, timestamp_epoch_millis, balance_minor, " +
+                "is_credit_card, currency, created_at_epoch_millis) VALUES (1, 'Test Bank', '0001', 0, 10013, 0, 'JOD', 0)"
+        )
+
+        SharedDatabase.MIGRATION_3_4.migrate(connection)
+
+        assertEquals(listOf(10013L), column("shared_account_balances", "balance_minor"))
+        // No backfill: an old row is never treated as an account the app re-derives.
+        assertEquals(listOf(null), column("shared_account_balances", "opening_balance_minor"))
+    }
+
+    @Test
+    fun rowsStoredBeforeV5AreCountedAsBefore() = runTest {
+        // shared_transactions is unchanged from v2 to v4.
+        connection.execSQL(V2_TABLES.single { it.startsWith("CREATE TABLE IF NOT EXISTS `shared_transactions`") })
+        connection.execSQL(
+            "INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type, " +
+                "occurred_at_epoch_millis, currency, created_at_epoch_millis, updated_at_epoch_millis) VALUES " +
+                "(1, 10005, 'Test Shop', 'Shopping', 'INCOME', 0, 'JOD', 0, 0), " +
+                "(2, 2500, 'Test Cafe', 'Food', 'EXPENSE', 0, 'JOD', 0, 0)"
+        )
+
+        SharedDatabase.MIGRATION_4_5.migrate(connection)
+
+        assertEquals(listOf(10005L, 2500L), column("shared_transactions", "amount_minor"))
+        // No backfill: an income stays income and every row stays in the figures.
+        assertEquals(listOf(0L, 0L), column("shared_transactions", "is_refund"))
+        assertEquals(listOf(0L, 0L), column("shared_transactions", "excluded_from_analytics"))
+        // A row written by code that predates the columns still gets the defaults.
+        connection.execSQL(
+            "INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type, " +
+                "occurred_at_epoch_millis, currency, created_at_epoch_millis, updated_at_epoch_millis) VALUES " +
+                "(3, 100, 'Test Shop', 'Food', 'EXPENSE', 0, 'JOD', 0, 0)"
+        )
+        assertEquals(listOf(0L, 0L, 0L), column("shared_transactions", "is_refund"))
+    }
+
+    @Test
+    fun transfersStoredBeforeV6StayLoneRows() = runTest {
+        // shared_transactions as v5 left it: v2's table plus the two counting columns.
+        connection.execSQL(V2_TABLES.single { it.startsWith("CREATE TABLE IF NOT EXISTS `shared_transactions`") })
+        SharedDatabase.MIGRATION_4_5.migrate(connection)
+        connection.execSQL(
+            "INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type, " +
+                "occurred_at_epoch_millis, currency, created_at_epoch_millis, updated_at_epoch_millis) VALUES " +
+                "(1, 10000, 'Own Account', 'Others', 'TRANSFER', 0, 'JOD', 0, 0), " +
+                "(2, 2500, 'Test Cafe', 'Food', 'EXPENSE', 0, 'JOD', 0, 0)"
+        )
+
+        SharedDatabase.MIGRATION_5_6.migrate(connection)
+
+        assertEquals(listOf(10000L, 2500L), column("shared_transactions", "amount_minor"))
+        // No backfill: an old TRANSFER is in no pair, so it still moves no balance.
+        assertEquals(listOf(null, null), column("shared_transactions", "transfer_pair_id"))
+        assertEquals(listOf(0L, 0L), column("shared_transactions", "is_transfer_in"))
+    }
+
+    @Test
+    fun goalTablesArriveEmptyAndLeaveTheLedgerAlone() = runTest {
+        // shared_transactions as v6 left it.
+        connection.execSQL(V2_TABLES.single { it.startsWith("CREATE TABLE IF NOT EXISTS `shared_transactions`") })
+        SharedDatabase.MIGRATION_4_5.migrate(connection)
+        SharedDatabase.MIGRATION_5_6.migrate(connection)
+        connection.execSQL(
+            "INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type, " +
+                "occurred_at_epoch_millis, currency, created_at_epoch_millis, updated_at_epoch_millis) VALUES " +
+                "(1, 10005, 'Test Cafe', 'Food', 'EXPENSE', 0, 'JOD', 0, 0)"
+        )
+
+        SharedDatabase.MIGRATION_6_7.migrate(connection)
+
+        assertEquals(listOf(10005L), column("shared_transactions", "amount_minor"))
+        assertEquals(emptyList(), column("shared_goals", "id"))
+        connection.execSQL("PRAGMA foreign_keys = ON")
+        connection.execSQL(
+            "INSERT INTO shared_goals (id, uid, name, target_minor, currency, already_saved_minor, due_epoch_millis, is_archived, " +
+                "created_at_epoch_millis, updated_at_epoch_millis) VALUES (1, 'goal-1', 'Test Goal', 500000, 'JOD', 10005, NULL, 0, 0, 0)"
+        )
+        connection.execSQL(
+            "INSERT INTO shared_goal_contributions (id, uid, goal_id, amount_minor, occurred_at_epoch_millis, note, created_at_epoch_millis) " +
+                "VALUES (1, 'contribution-1', 1, 2500, 0, NULL, 0)"
+        )
+        assertEquals(listOf(10005L), column("shared_goals", "already_saved_minor"))
+        assertEquals(listOf(2500L), column("shared_goal_contributions", "amount_minor"))
+        // A uid is one goal or one contribution, and a contribution needs its goal.
+        assertFails {
+            connection.execSQL(
+                "INSERT INTO shared_goals (uid, name, target_minor, currency, already_saved_minor, is_archived, " +
+                    "created_at_epoch_millis, updated_at_epoch_millis) VALUES ('goal-1', 'Test Copy', 1, 'JOD', 0, 0, 0, 0)"
+            )
+        }
+        assertFails {
+            connection.execSQL(
+                "INSERT INTO shared_goal_contributions (uid, goal_id, amount_minor, occurred_at_epoch_millis, created_at_epoch_millis) " +
+                    "VALUES ('contribution-2', 99, 100, 0, 0)"
+            )
+        }
+    }
+
+    @Test
+    fun loanTablesArriveEmptyAndLeaveGoalsAndTheLedgerAlone() = runTest {
+        // shared_transactions and the goal tables as v7 left them.
+        connection.execSQL(V2_TABLES.single { it.startsWith("CREATE TABLE IF NOT EXISTS `shared_transactions`") })
+        SharedDatabase.MIGRATION_4_5.migrate(connection)
+        SharedDatabase.MIGRATION_5_6.migrate(connection)
+        SharedDatabase.MIGRATION_6_7.migrate(connection)
+        connection.execSQL(
+            "INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type, " +
+                "occurred_at_epoch_millis, currency, created_at_epoch_millis, updated_at_epoch_millis) VALUES " +
+                "(1, 10005, 'Test Cafe', 'Food', 'EXPENSE', 0, 'JOD', 0, 0)"
+        )
+        connection.execSQL(
+            "INSERT INTO shared_goals (id, uid, name, target_minor, currency, already_saved_minor, due_epoch_millis, is_archived, " +
+                "created_at_epoch_millis, updated_at_epoch_millis) VALUES (1, 'goal-1', 'Test Goal', 500000, 'JOD', 10005, NULL, 0, 0, 0)"
+        )
+
+        SharedDatabase.MIGRATION_7_8.migrate(connection)
+
+        assertEquals(listOf(10005L), column("shared_transactions", "amount_minor"))
+        assertEquals(listOf(10005L), column("shared_goals", "already_saved_minor"))
+        assertEquals(emptyList(), column("shared_loans", "id"))
+        connection.execSQL("PRAGMA foreign_keys = ON")
+        connection.execSQL(
+            "INSERT INTO shared_loans (id, uid, person_name, direction, amount_minor, currency, note, occurred_at_epoch_millis, " +
+                "created_at_epoch_millis, updated_at_epoch_millis) VALUES (1, 'loan-1', 'Test Person', 'LENT', 50000, 'JOD', NULL, 0, 0, 0)"
+        )
+        connection.execSQL(
+            "INSERT INTO shared_loan_payments (id, uid, loan_id, amount_minor, occurred_at_epoch_millis, note, created_at_epoch_millis) " +
+                "VALUES (1, 'payment-1', 1, 20000, 0, NULL, 0)"
+        )
+        assertEquals(listOf(50000L), column("shared_loans", "amount_minor"))
+        assertEquals(listOf(20000L), column("shared_loan_payments", "amount_minor"))
+        // A uid is one loan or one payment, and a payment needs its loan.
+        assertFails {
+            connection.execSQL(
+                "INSERT INTO shared_loans (uid, person_name, direction, amount_minor, currency, occurred_at_epoch_millis, " +
+                    "created_at_epoch_millis, updated_at_epoch_millis) VALUES ('loan-1', 'Test Copy', 'LENT', 1, 'JOD', 0, 0, 0)"
+            )
+        }
+        assertFails {
+            connection.execSQL(
+                "INSERT INTO shared_loan_payments (uid, loan_id, amount_minor, occurred_at_epoch_millis, created_at_epoch_millis) " +
+                    "VALUES ('payment-2', 99, 100, 0, 0)"
+            )
+        }
+    }
+
+    @Test
+    fun tagTablesArriveEmptyAndLeaveTheLedgerAlone() = runTest {
+        // shared_transactions as v8 left it.
+        connection.execSQL(V2_TABLES.single { it.startsWith("CREATE TABLE IF NOT EXISTS `shared_transactions`") })
+        SharedDatabase.MIGRATION_4_5.migrate(connection)
+        SharedDatabase.MIGRATION_5_6.migrate(connection)
+        connection.execSQL(
+            "INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type, " +
+                "occurred_at_epoch_millis, currency, created_at_epoch_millis, updated_at_epoch_millis) VALUES " +
+                "(1, 10005, 'Test Cafe', 'Food', 'EXPENSE', 0, 'JOD', 0, 0)"
+        )
+
+        SharedDatabase.MIGRATION_8_9.migrate(connection)
+
+        assertEquals(listOf(10005L), column("shared_transactions", "amount_minor"))
+        assertEquals(emptyList(), column("shared_tags", "id"))
+        connection.execSQL("PRAGMA foreign_keys = ON")
+        connection.execSQL("INSERT INTO shared_tags (id, name, name_key, created_at_epoch_millis) VALUES (1, 'Work', 'work', 0)")
+        connection.execSQL("INSERT INTO shared_transaction_tags (transaction_id, tag_id) VALUES (1, 1)")
+        assertEquals(listOf(1L), column("shared_tags", "id"))
+        // One tag per name, one link per pair, and a link needs its transaction.
+        assertFails {
+            connection.execSQL("INSERT INTO shared_tags (name, name_key, created_at_epoch_millis) VALUES ('WORK', 'work', 0)")
+        }
+        assertFails { connection.execSQL("INSERT INTO shared_transaction_tags (transaction_id, tag_id) VALUES (1, 1)") }
+        assertFails { connection.execSQL("INSERT INTO shared_transaction_tags (transaction_id, tag_id) VALUES (99, 1)") }
+    }
+
+    @Test
+    fun tripTablesArriveEmptyAndLeaveTheLedgerAlone() = runTest {
+        // shared_transactions as v9 left it.
+        connection.execSQL(V2_TABLES.single { it.startsWith("CREATE TABLE IF NOT EXISTS `shared_transactions`") })
+        SharedDatabase.MIGRATION_4_5.migrate(connection)
+        SharedDatabase.MIGRATION_5_6.migrate(connection)
+        connection.execSQL(
+            "INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type, " +
+                "occurred_at_epoch_millis, currency, created_at_epoch_millis, updated_at_epoch_millis) VALUES " +
+                "(1, 10005, 'Test Hotel', 'Travel', 'EXPENSE', 0, 'JOD', 0, 0), (2, 2500, 'Test Taxi', 'Travel', 'EXPENSE', 0, 'USD', 0, 0), " +
+                "(3, 1200, 'Test Cafe', 'Food', 'EXPENSE', 0, 'JOD', 0, 0)"
+        )
+
+        SharedDatabase.MIGRATION_9_10.migrate(connection)
+
+        assertEquals(listOf(10005L, 2500L, 1200L), column("shared_transactions", "amount_minor"))
+        assertEquals(emptyList(), column("shared_transaction_groups", "id"))
+        connection.execSQL("PRAGMA foreign_keys = ON")
+        // Dates are optional.
+        connection.execSQL(
+            "INSERT INTO shared_transaction_groups (id, uid, name, note, start_epoch_millis, end_epoch_millis, " +
+                "created_at_epoch_millis, updated_at_epoch_millis) VALUES (1, 'trip-1', 'Test Trip', NULL, NULL, NULL, 0, 0)"
+        )
+        connection.execSQL("INSERT INTO shared_transaction_group_members (transaction_id, group_id) VALUES (1, 1), (2, 1)")
+        assertEquals(listOf(1L), column("shared_transaction_groups", "id"))
+        // One trip per uid, one trip per transaction, and a link needs its transaction and its trip.
+        assertFails {
+            connection.execSQL(
+                "INSERT INTO shared_transaction_groups (uid, name, created_at_epoch_millis, updated_at_epoch_millis) VALUES ('trip-1', 'Other', 0, 0)"
+            )
+        }
+        assertFails { connection.execSQL("INSERT INTO shared_transaction_group_members (transaction_id, group_id) VALUES (1, 1)") }
+        assertFails { connection.execSQL("INSERT INTO shared_transaction_group_members (transaction_id, group_id) VALUES (99, 1)") }
+        // Transaction 3 is in no trip yet, so only the missing trip can refuse it.
+        assertFails { connection.execSQL("INSERT INTO shared_transaction_group_members (transaction_id, group_id) VALUES (3, 99)") }
+    }
+
+    @Test
+    fun rowsStoredBeforeV11AreNotReimbursable() = runTest {
+        // shared_transactions as v10 left it.
+        connection.execSQL(V2_TABLES.single { it.startsWith("CREATE TABLE IF NOT EXISTS `shared_transactions`") })
+        SharedDatabase.MIGRATION_4_5.migrate(connection)
+        SharedDatabase.MIGRATION_5_6.migrate(connection)
+        connection.execSQL(
+            "INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type, " +
+                "occurred_at_epoch_millis, currency, created_at_epoch_millis, updated_at_epoch_millis) VALUES " +
+                "(1, 10005, 'Test Hotel', 'Travel', 'EXPENSE', 0, 'JOD', 0, 0), (2, 2500, 'Test Taxi', 'Travel', 'CREDIT', 0, 'USD', 0, 0)"
+        )
+
+        SharedDatabase.MIGRATION_10_11.migrate(connection)
+
+        assertEquals(listOf(10005L, 2500L), column("shared_transactions", "amount_minor"))
+        assertEquals(listOf(null, null), textColumn("shared_transactions", "reimbursement_status"))
+        // Nullable TEXT with no default, as Room declares it for a fresh install (ReimbursementStoreTest).
+        val info = connection.prepare("SELECT type, \"notnull\", dflt_value FROM pragma_table_info('shared_transactions') WHERE name = 'reimbursement_status'")
+        try {
+            assertEquals(true, info.step())
+            assertEquals("TEXT", info.getText(0))
+            assertEquals(0L, info.getLong(1))
+            assertEquals(true, info.isNull(2))
+        } finally {
+            info.close()
+        }
+        connection.execSQL("UPDATE shared_transactions SET reimbursement_status = 'PENDING' WHERE id = 1")
+        assertEquals(listOf("PENDING", null), textColumn("shared_transactions", "reimbursement_status"))
+    }
+
+    private fun textColumn(table: String, column: String): List<String?> {
+        val statement = connection.prepare("SELECT $column FROM $table ORDER BY id")
+        try {
+            val values = mutableListOf<String?>()
+            while (statement.step()) values += if (statement.isNull(0)) null else statement.getText(0)
+            return values
+        } finally {
+            statement.close()
+        }
     }
 
     private fun column(table: String, column: String): List<Long?> {

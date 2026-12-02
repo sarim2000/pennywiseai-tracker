@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.domain.model.rule.*
+import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
@@ -186,12 +187,22 @@ internal fun ActionEditor(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         commonCategories.forEach { category ->
+                            val selected = action.value == category
                             FilterChip(
-                                selected = action.value == category,
+                                selected = selected,
                                 shapes = FilterChipDefaults.shapes(),
                                 colors = FilterChipDefaults.filterChipColors(),
                                 onClick = { onActionChange(action.copy(value = category)) },
-                                label = { Text(categoryLabel(category), style = MaterialTheme.typography.bodySmall) }
+                                label = { Text(categoryLabel(category), style = MaterialTheme.typography.bodySmall) },
+                                leadingIcon = {
+                                    CategoryIcon(
+                                        category = category,
+                                        size = FilterChipDefaults.IconSize,
+                                        // Selected, the chip's own ink reads on its fill; the hue may not.
+                                        tint = if (selected) LocalContentColor.current else null,
+                                        decorative = true
+                                    )
+                                }
                             )
                         }
                     }

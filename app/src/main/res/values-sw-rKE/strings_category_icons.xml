@@ -3,7 +3,6 @@
 <resources>
     <string name="category_edit_icon">Aikoni</string>
     <string name="category_edit_icon_default">Chaguo-msingi</string>
-    <string name="category_edit_icon_emoji">Emoji</string>
     <string name="category_icon_picker_title">Chagua aikoni</string>
     <string name="category_icon_search">Tafuta aikoni</string>
     <string name="category_icon_clear_search">Futa utafutaji</string>
@@ -11,7 +10,6 @@
     <!-- %1$s = the search text -->
     <string name="category_icon_no_results">Hakuna aikoni inayolingana na \"%1$s\"</string>
     <string name="category_icon_section_emoji">Emoji kutoka kibodi yako</string>
-
     <!-- Picker sections -->
     <string name="category_icon_section_money">Pesa</string>
     <string name="category_icon_section_food">Chakula</string>
@@ -23,4 +21,5 @@
     <string name="category_icon_section_tech">Teknolojia</string>
     <string name="category_icon_section_leisure">Burudani</string>
     <string name="category_icon_section_other">Nyingine</string>
+    <!-- Icon names, shown under each tile and matched by search -->
 </resources>

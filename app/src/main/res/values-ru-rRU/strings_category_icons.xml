@@ -11,7 +11,6 @@
     <!-- %1$s = the search text -->
     <string name="category_icon_no_results">Нет значков по запросу «%1$s»</string>
     <string name="category_icon_section_emoji">Эмодзи с клавиатуры</string>
-
     <!-- Picker sections -->
     <string name="category_icon_section_money">Деньги</string>
     <string name="category_icon_section_food">Еда</string>
@@ -23,4 +22,5 @@
     <string name="category_icon_section_tech">Технологии</string>
     <string name="category_icon_section_leisure">Досуг</string>
     <string name="category_icon_section_other">Другое</string>
+    <!-- Icon names, shown under each tile and matched by search -->
 </resources>

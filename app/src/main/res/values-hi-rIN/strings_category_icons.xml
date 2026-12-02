@@ -11,7 +11,6 @@
     <!-- %1$s = the search text -->
     <string name="category_icon_no_results">\"%1$s\" से मेल खाता कोई आइकन नहीं</string>
     <string name="category_icon_section_emoji">अपने कीबोर्ड से इमोजी</string>
-
     <!-- Picker sections -->
     <string name="category_icon_section_money">पैसा</string>
     <string name="category_icon_section_food">खाना</string>
@@ -23,4 +22,5 @@
     <string name="category_icon_section_tech">टेक</string>
     <string name="category_icon_section_leisure">मनोरंजन</string>
     <string name="category_icon_section_other">अन्य</string>
+    <!-- Icon names, shown under each tile and matched by search -->
 </resources>

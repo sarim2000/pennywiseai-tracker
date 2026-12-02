@@ -203,6 +203,40 @@
         <item quantity="other">%d bills you handle are due tomorrow.</item>
     </plurals>
 
+    <!-- Settle-up -->
+    <string name="household_settle">Settle up</string>
+    <string name="household_settle_body">Who owes whom, per currency. PennyWise only records money you moved yourselves.</string>
+    <string name="household_settle_switch">Keep track of who owes whom</string>
+    <string name="household_settle_switch_body">Only on this phone. Your partner chooses on theirs.</string>
+    <string name="household_settle_even">You\'re even.</string>
+    <string name="household_settle_they_owe">%1$s owes you</string>
+    <string name="household_settle_you_owe">You owe %1$s</string>
+    <string name="household_settle_tap">Tap when it\'s paid</string>
+    <string name="household_settle_changed">Changed after settling</string>
+    <string name="household_settle_split">Our split</string>
+    <string name="household_settle_split_value">You %1$d%% · %2$s %3$d%%</string>
+    <string name="household_settle_split_body">How you share what either of you pays. New expenses use it; ones already shared keep theirs.</string>
+    <string name="household_settle_history">Settlements</string>
+    <plurals name="household_settle_history_count">
+        <item quantity="one">%d recorded</item>
+        <item quantity="other">%d recorded</item>
+    </plurals>
+    <string name="household_settle_title">Mark as settled</string>
+    <string name="household_settle_sheet_body">Record money that already moved in the bank or as cash. Change the amount for part of it.</string>
+    <string name="household_settle_amount">Amount</string>
+    <string name="household_settle_failed">Couldn\'t record it. Nothing changed.</string>
+    <string name="household_settle_they_paid">%1$s paid you %2$s</string>
+    <string name="household_settle_you_paid">You paid %1$s %2$s</string>
+    <string name="household_settle_undo">Undo</string>
+    <string name="household_settle_undo_title">Undo this settlement?</string>
+    <string name="household_settle_undo_body">It stops counting on both phones, as if it was never recorded.</string>
+    <string name="household_split_change">Change split</string>
+    <string name="household_split_default">Our split · you %1$d%%</string>
+    <string name="household_split_half">Half each</string>
+    <string name="household_split_joint">Joint money, no one owes</string>
+    <string name="household_split_share">Your share %1$d%%</string>
+    <string name="household_split_joint_short">Joint money</string>
+
     <!-- Mine / Ours on a transaction -->
     <string name="household_txn_title">Household</string>
     <string name="household_txn_mine">Mine</string>

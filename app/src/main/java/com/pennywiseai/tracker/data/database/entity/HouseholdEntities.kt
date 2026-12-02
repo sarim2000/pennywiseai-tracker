@@ -53,7 +53,12 @@ data class HouseholdEntity(
     /** An open full catch-up request, re-sent on each sync until one snapshot for it is applied. */
     @ColumnInfo(name = "catchup_request_id") val catchupRequestId: String? = null,
     /** `snapshot_id:next part` of the snapshot being applied for [catchupRequestId]. */
-    @ColumnInfo(name = "catchup_progress") val catchupProgress: String? = null
+    @ColumnInfo(name = "catchup_progress") val catchupProgress: String? = null,
+    /**
+     * How we split what either of us pays (v78), household-owned with [name]: `{member uid}:{percent}`, the
+     * share that member bears; null is half each. New entries take it when published; old ones keep theirs.
+     */
+    @ColumnInfo(name = "default_split") val defaultSplit: String? = null
 )
 
 @Entity(
@@ -126,7 +131,9 @@ data class HouseholdEntryEntity(
     val merchant: String,
     @ColumnInfo(name = "household_category_uid") val householdCategoryUid: String? = null,
     @ColumnInfo(name = "occurred_at") val occurredAt: Long,
+    /** Who paid; null is the author. */
     @ColumnInfo(name = "paid_by_member_uid") val paidByMemberUid: String? = null,
+    /** The payer's share in percent ("60"), "joint" for joint money (no one owes), null for half each. */
     @ColumnInfo(name = "split_rule") val splitRule: String? = null,
     /** Suggested-duplicate check for joint accounts; key and input are defined with the joint-account rules. */
     @ColumnInfo(name = "joint_fingerprint") val jointFingerprint: String? = null,
@@ -139,7 +146,9 @@ data class HouseholdEntryEntity(
     /** An earlier PUT had an unknown outcome. A later deletion still needs a redacted tombstone. */
     @ColumnInfo(name = "possibly_released", defaultValue = "0") val possiblyReleased: Boolean = false,
     /** Local-only: a charge I added on the Household screen, with no transaction behind it ("Add a missing charge"). */
-    @ColumnInfo(name = "manual", defaultValue = "0") val manual: Boolean = false
+    @ColumnInfo(name = "manual", defaultValue = "0") val manual: Boolean = false,
+    /** Local-only (v78): when this phone last saw its amount, currency, payer or split change, for "changed after settling". */
+    @ColumnInfo(name = "edited_at") val editedAt: Long? = null
 )
 
 /** Household-owned: any adult edits it; highest (lamport, editor uid) wins. */
@@ -215,8 +224,9 @@ data class HouseholdBillEntity(
 
 /**
  * An append-only household event, keyed by the occurrence it settles
- * (`bill:{bill uid}:{due date}`), so two phones marking one occurrence converge on
- * one row: the earliest mark wins. Carries an amount only, never transaction details.
+ * (`bill:{bill uid}:{due date}`, `settle:{from}:{to}:{nonce}`, `reversal:{settlement uid}`), so
+ * two phones marking one occurrence converge on one row: the earliest mark wins. Carries an
+ * amount only, never transaction details.
  */
 @Entity(
     tableName = "household_event",
@@ -286,7 +296,7 @@ data class HouseholdOutboxEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     @ColumnInfo(name = "household_id") val householdId: String,
     val kind: HouseholdOutboxKind,
-    /** Entry or category uid, or a membership log hash. */
+    /** Entry, category, budget, bill or event uid, a membership log hash, or the household id. */
     @ColumnInfo(name = "record_uid") val recordUid: String,
     /** Earliest upload time from the owner's per-account delay; null holds it until the owner taps. */
     @ColumnInfo(name = "not_before") val notBefore: Long? = null,
@@ -361,7 +371,15 @@ enum class HouseholdSyncStop {
 enum class HouseholdRole { ADULT, CHILD }
 enum class HouseholdSharingMode { SELECTED, ONE_POT }
 enum class HouseholdMembershipKind { CREATE, ADD, EPOCH, KEY_CHANGE, REPLACE, LEAVE, REMOVE }
-enum class HouseholdOutboxKind { ENTRY, CATEGORY, MEMBERSHIP, BUDGET, BILL, EVENT }
+enum class HouseholdOutboxKind { ENTRY, CATEGORY, MEMBERSHIP, BUDGET, BILL, EVENT, HOUSEHOLD }
 
-/** Later layers add settle-up, goal and allowance kinds. */
-enum class HouseholdEventKind { BILL_PAID }
+/** Later layers add goal and allowance kinds. */
+enum class HouseholdEventKind {
+    BILL_PAID,
+
+    /** Money that moved between two members, in the bank or as cash. */
+    SETTLEMENT,
+
+    /** Takes back the settlement its uid names. */
+    REVERSAL
+}

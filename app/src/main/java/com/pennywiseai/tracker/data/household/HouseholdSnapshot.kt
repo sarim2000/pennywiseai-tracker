@@ -34,7 +34,7 @@ internal fun HouseholdEntryEntity.publishedRecord(): EntryRecord? =
         ?: toRecord().takeIf { signature != null }
 
 internal fun HouseholdEntryEntity.publishedEntry(): HouseholdEntryEntity? =
-    publishedRecord()?.let { HouseholdApply.entry(null, it, householdId)?.copy(originTransactionId = originTransactionId, manual = manual) }
+    publishedRecord()?.let { HouseholdApply.entry(null, it, householdId)?.copy(originTransactionId = originTransactionId, manual = manual, editedAt = editedAt.takeIf { signature != null }) }
 
 internal fun HouseholdBudgetEntity.toRecord() = BudgetRecord(
     uid = uid,
@@ -88,7 +88,7 @@ internal object HouseholdSnapshot {
         val creation = household.creationRecord?.let { RecordsJson.decode(it.toByteArray(Charsets.UTF_8)).single() as HouseholdNameRecord }
         creation?.let(out::add)
         if (nameSig != null && nameEditor != null) {
-            val current = HouseholdNameRecord(household.name, household.timeZone, household.nameLamport, nameEditor, b64(nameSig))
+            val current = HouseholdNameRecord(household.name, household.timeZone, household.nameLamport, nameEditor, sig = b64(nameSig), split = household.defaultSplit.orEmpty())
             if (current != creation) out += current
         }
         members.forEach { m -> m.profileSignature?.let { out += ProfileRecord(m.uid, m.displayName, m.profileRevision, b64(it)) } }

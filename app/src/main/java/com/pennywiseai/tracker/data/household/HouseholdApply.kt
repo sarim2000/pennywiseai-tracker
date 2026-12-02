@@ -47,7 +47,8 @@ object HouseholdApply {
             signature = unb64(r.sig),
             // Local-only, never overwritten.
             originTransactionId = existing?.originTransactionId,
-            manual = existing?.manual ?: false
+            manual = existing?.manual ?: false,
+            editedAt = existing?.editedAt
         )
     }
 
@@ -88,36 +89,48 @@ object HouseholdApply {
 
     /**
      * Append-only event keyed by its occurrence: of two for one occurrence a payment beats a skip, then the
-     * earliest `at` wins (then the lower author uid), whatever the arrival order. Unknown kinds, malformed keys
-     * or amounts, and an `at` before [MIN_AT] (a clock that never set, which would otherwise win forever) are
-     * ignored.
+     * earliest `at` wins (then the lower author uid), whatever the arrival order. Unknown kinds, keys that don't
+     * fit the kind, malformed amounts, and an `at` before [MIN_AT] (a clock that never set, which would
+     * otherwise win forever) are ignored. A settlement moves a positive amount, whole in its currency's minor unit, between two different members,
+     * and never changes once stored; a reversal carries no amount.
      */
     fun event(existing: HouseholdEventEntity?, r: EventRecord, householdId: String): HouseholdEventEntity? {
         val kind = HouseholdEventKind.entries.find { it.name == r.kind } ?: return null
-        val occurrence = OCCURRENCE.matchEntire(r.uid) ?: return null
-        if (isoDate(occurrence.groupValues[1]) == null || r.at < MIN_AT) return null
+        if (r.at < MIN_AT) return null
         val amount = if (r.amount.isEmpty()) null else plainAmount(r.amount)?.takeIf { it.signum() >= 0 } ?: return null
         // An amount always has its currency, and a skip has neither.
         if ((amount == null) != r.currency.isEmpty() || (amount != null && (r.skipped || !CURRENCY.matches(r.currency)))) return null
+        val fits = when (kind) {
+            HouseholdEventKind.BILL_PAID -> OCCURRENCE.matchEntire(r.uid)?.let { isoDate(it.groupValues[1]) } != null
+            HouseholdEventKind.SETTLEMENT -> HouseholdSettle.parties(r.uid) != null && amount != null && HouseholdSettle.payable(amount, r.currency)
+            HouseholdEventKind.REVERSAL -> HouseholdSettle.reversed(r.uid) != null && amount == null && !r.skipped
+        }
+        if (!fits) return null
+        // Only its author's phone mints a settlement's random uid, so a second record for one is a rewrite: the first stands.
+        if (existing != null && kind == HouseholdEventKind.SETTLEMENT) return null
         if (existing != null && !settles(r.skipped, r.at, r.author, r.sig, existing.skipped, existing.at, existing.authorMemberUid, existing.signature)) return null
         return HouseholdEventEntity(r.uid, householdId, kind, r.author, r.skipped, amount, r.currency.ifEmpty { null }, r.at, unb64(r.sig))
     }
 
     /** Only the creator's first signed record can establish the zone. Later records repeat it. */
     fun household(existing: HouseholdEntity, r: HouseholdNameRecord, creator: String?): HouseholdEntity? {
+        if (r.split.isNotEmpty() && HouseholdSettle.parseDefault(r.split) == null) return null
         if (existing.creationRecord == null) {
             if (r.editedBy != creator || r.lamport != 1L || runCatching { java.time.ZoneId.of(r.timeZone) }.isFailure) return null
             val creation = RecordsJson.encode(listOf(r)).toString(Charsets.UTF_8)
             return existing.copy(
                 name = r.name, timeZone = r.timeZone, nameLamport = r.lamport, nameEditedBy = r.editedBy,
-                nameSignature = unb64(r.sig), creationRecord = creation
+                nameSignature = unb64(r.sig), creationRecord = creation, defaultSplit = r.split.ifEmpty { null }
             )
         }
         if (r.timeZone != existing.timeZone) return null
         val editor = existing.nameEditedBy
         if (r.lamport !in 1..MAX_LAMPORT) return null
         if (editor != null && !wins(r.lamport, r.editedBy, r.sig, existing.nameLamport, editor, existing.nameSignature)) return null
-        return existing.copy(name = r.name, nameLamport = r.lamport, nameEditedBy = r.editedBy, nameSignature = unb64(r.sig))
+        return existing.copy(
+            name = r.name, nameLamport = r.lamport, nameEditedBy = r.editedBy,
+            nameSignature = unb64(r.sig), defaultSplit = r.split.ifEmpty { null }
+        )
     }
 
     /** Owner-only display name: a higher revision wins; the first is 1. */

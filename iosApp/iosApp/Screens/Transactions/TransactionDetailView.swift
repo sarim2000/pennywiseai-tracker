@@ -81,7 +81,7 @@ struct TransactionDetailView: View {
             }
 
             Section("Details") {
-                detailRow("Merchant", txn.merchantName, icon: "storefront")
+                detailRow("Merchant", txn.merchantName, icon: "storefront", masksAmounts: true)
                 detailRow("Category", txn.category, icon: "tag")
                 detailRow("Date", Date(epochMillis: txn.occurredAtEpochMillis).formatted(as: "dd MMM yyyy, hh:mm a"), icon: "calendar")
                 if let bank = txn.bankName, !bank.isEmpty {

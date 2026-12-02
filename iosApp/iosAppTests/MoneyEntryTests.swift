@@ -112,6 +112,16 @@ final class MoneyEntryTests: XCTestCase {
         XCTAssertEqual(AmountFormatter.format(minorUnits: 150_000, currency: "JPY"), "¥1,500")
     }
 
+    func testAnUnchangedLegacyAmountCanBePreservedWithoutAllowingNewFractions() {
+        let stored = AmountFormatter.ExistingEntry(minorUnits: 150_050, currency: "JPY", locale: german)
+
+        XCTAssertEqual(stored.text, "1500,50")
+        XCTAssertNil(typed(stored.text, "JPY", german))
+        XCTAssertEqual(stored.unchangedMinorUnits(field: stored.text, currency: "JPY"), 150_050)
+        XCTAssertNil(stored.unchangedMinorUnits(field: "1500,60", currency: "JPY"))
+        XCTAssertNil(stored.unchangedMinorUnits(field: stored.text, currency: "KRW"))
+    }
+
     func testLargeEntriesAreCheckedNotTrapped() {
         XCTAssertEqual(typed("999999999999.999", "JOD", us), 999_999_999_999_999)
         XCTAssertNil(typed("1000000000000.000", "JOD", us))

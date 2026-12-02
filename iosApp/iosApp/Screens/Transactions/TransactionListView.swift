@@ -96,6 +96,7 @@ enum DatePeriodFilter: String, CaseIterable {
 struct TransactionListView: View {
     private let facade: PennyWiseSharedFacade
 
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @State private var transactions: [SharedRecentTransactionItem] = []
     @State private var searchText = ""
     @State private var selectedDatePeriod: DatePeriodFilter = .allTime
@@ -280,7 +281,8 @@ struct TransactionListView: View {
             }
         } message: {
             if let item = transactionToDelete {
-                Text("Are you sure you want to delete the transaction \"\(item.merchantName)\"?")
+                let merchant = AmountPrivacy.maskAmounts(in: item.merchantName, hidden: amountsHidden)
+                Text("Are you sure you want to delete the transaction \"\(AmountPrivacy.spoken(merchant))\"?")
             }
         }
         .sheet(isPresented: $showShareSheet) {

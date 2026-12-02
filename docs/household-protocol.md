@@ -379,9 +379,10 @@ Leaving works offline and needs nobody's approval.
   `snapshot_id` for its `request_id` is applied.
 - **Full catch-up** (re-paired phone or expired cursor): the answering peer seals one snapshot under a fresh
   `snapshot_id`: `snapshot_part` records (`for` = the requester) with every released entry and household-owned
-  record and every profile, tombstones included, under the current epoch, each relayed exactly as signed. One
-  of my own entries that still has an outbox row (held, delayed or an unpublished edit) is left out; it reaches
-  everyone when it is published. A paused or departed phone answers nothing. The receiver applies the records
+  record and every profile, tombstones included, under the current epoch, each relayed exactly as signed. A
+  held first upload is left out. A held edit does not replace the last mailbox-confirmed signed record
+  in the snapshot. The receiver establishes the time zone from the creator-signed initial household record
+  before any later household metadata. A paused or departed phone answers nothing. The receiver applies the records
   through the normal rules, so a partial or repeated snapshot is harmless. That a retired author's entry
   revision predates their retirement is the sender's word; it can only replay or withhold what the author
   really signed.

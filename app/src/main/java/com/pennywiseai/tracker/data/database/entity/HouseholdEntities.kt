@@ -37,6 +37,8 @@ data class HouseholdEntity(
     val epoch: Long,
     /** IANA zone id fixed at creation; household months follow it. */
     @ColumnInfo(name = "time_zone") val timeZone: String,
+    /** The creator's first signed household record survives later name and split changes. */
+    @ColumnInfo(name = "creation_record") val creationRecord: String? = null,
     /** Last mailbox cursor this phone has fetched past. */
     @ColumnInfo(name = "mailbox_cursor") val mailboxCursor: String? = null,
     @ColumnInfo(name = "last_sent_at") val lastSentAt: Long? = null,
@@ -114,7 +116,7 @@ data class HouseholdEntryEntity(
     @PrimaryKey val uid: String,
     @ColumnInfo(name = "household_id") val householdId: String,
     @ColumnInfo(name = "author_member_uid") val authorMemberUid: String,
-    /** Bumped each time the entry is sealed into a batch; 0 means it never left this phone. */
+    /** Bumped before a dispatch so a retry can supersede an earlier ambiguous write. */
     val revision: Long,
     val tombstone: Boolean = false,
     /** Positive spend; a linked refund is negative. Always read with [currency]. */
@@ -130,7 +132,11 @@ data class HouseholdEntryEntity(
     /** Author's signature over the entry's canonical bytes, kept so a full catch-up can relay it. */
     val signature: ByteArray? = null,
     /** Local-only: my transaction this entry came from. Never published, never overwritten by an apply. */
-    @ColumnInfo(name = "origin_transaction_id") val originTransactionId: Long? = null
+    @ColumnInfo(name = "origin_transaction_id") val originTransactionId: Long? = null,
+    /** The exact signed record last acknowledged by the mailbox, independent of the editable draft. */
+    @ColumnInfo(name = "released_record") val releasedRecord: String? = null,
+    /** An earlier PUT had an unknown outcome. A later deletion still needs a redacted tombstone. */
+    @ColumnInfo(name = "possibly_released", defaultValue = "0") val possiblyReleased: Boolean = false
 )
 
 /** Household-owned: any adult edits it; highest (lamport, editor uid) wins. */

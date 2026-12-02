@@ -47,7 +47,7 @@ class KeystoreDeviceKeys(context: Context, private val alias: String = "pennywis
     private val agreeAlias = "${alias}_agree"
     private val sealAlias = "${alias}_seal"
 
-    override val signingPublic: ByteArray by lazy {
+    private val signingKeyBytes: ByteArray by lazy {
         if (!keyStore.containsAlias(signAlias)) {
             generateKeystoreEc(signAlias, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
         }
@@ -56,13 +56,15 @@ class KeystoreDeviceKeys(context: Context, private val alias: String = "pennywis
 
     private var deleted = false
 
-    override fun sign(data: ByteArray): ByteArray {
-        check(!deleted) { "household identity deleted" }
-        signingPublic // generates the key on first use
-        return HouseholdCrypto.sign(keyStore.getKey(signAlias, null) as PrivateKey, data)
+    override val signingPublic: ByteArray get() = withKeys { signingKeyBytes.copyOf() }
+    override val agreementPublic: ByteArray get() = withKeys { agreement.first.copyOf() }
+
+    override fun sign(data: ByteArray): ByteArray = withKeys {
+        signingKeyBytes // generates the key on first use
+        HouseholdCrypto.sign(keyStore.getKey(signAlias, null) as PrivateKey, data)
     }
 
-    private val keystoreAgreement = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !softwareAgreeFile.exists()
+    private val keystoreAgreement by lazy { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !softwareAgreeFile.exists() }
 
     private val agreement: Pair<ByteArray, PrivateKey> by lazy {
         if (keystoreAgreement) {
@@ -74,31 +76,38 @@ class KeystoreDeviceKeys(context: Context, private val alias: String = "pennywis
         }
     }
 
-    override val agreementPublic: ByteArray get() = agreement.first
+    override fun agree(peerPublic: ByteArray): ByteArray = withKeys {
+        HouseholdCrypto.ecdh(agreement.second, peerPublic, if (keystoreAgreement) ANDROID_KEYSTORE else null)
+    }
 
-    override fun agree(peerPublic: ByteArray): ByteArray {
+    private inline fun <T> withKeys(block: () -> T): T = synchronized(keyLock) {
         check(!deleted) { "household identity deleted" }
-        return HouseholdCrypto.ecdh(agreement.second, peerPublic, if (keystoreAgreement) ANDROID_KEYSTORE else null)
+        block()
     }
 
     /** Seals a small secret (the mailbox token) under this identity's Keystore AES key: `b64(nonce).b64(ciphertext)`. */
-    fun sealSecret(plain: String): String {
+    fun sealSecret(plain: String): String = withKeys {
         val cipher = Cipher.getInstance(AES_GCM).apply { init(Cipher.ENCRYPT_MODE, sealKey()) }
         val sealed = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
-        return b64(cipher.iv) + "." + b64(sealed)
+        b64(cipher.iv) + "." + b64(sealed)
     }
 
     /** Opens [sealSecret]'s output; throws when the key is gone (a device transfer or a deleted identity). */
-    fun openSecret(sealed: String): String {
+    fun openSecret(sealed: String): String = withKeys {
         val (nonce, data) = sealed.split(".", limit = 2).map(::unb64)
-        return String(Cipher.getInstance(AES_GCM).apply { init(Cipher.DECRYPT_MODE, sealKey(), GCMParameterSpec(128, nonce)) }.doFinal(data), Charsets.UTF_8)
+        val key = keyStore.getKey(sealAlias, null) as? SecretKey ?: error("household seal key missing")
+        val cipher = Cipher.getInstance(AES_GCM).apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, nonce)) }
+        String(cipher.doFinal(data), Charsets.UTF_8)
     }
 
     /** Deletes this identity. This instance stops working; a new one creates a new identity. */
     fun delete() {
-        deleted = true
-        listOf(signAlias, agreeAlias, sealAlias).forEach { if (keyStore.containsAlias(it)) keyStore.deleteEntry(it) }
-        softwareAgreeFile.delete()
+        synchronized(keyLock) {
+            if (deleted) return
+            deleted = true
+            listOf(signAlias, agreeAlias, sealAlias).forEach { if (keyStore.containsAlias(it)) keyStore.deleteEntry(it) }
+            softwareAgreeFile.delete()
+        }
     }
 
     private fun generateKeystoreEc(name: String, purposes: Int) {
@@ -149,6 +158,7 @@ class KeystoreDeviceKeys(context: Context, private val alias: String = "pennywis
     }
 
     private companion object {
+        val keyLock = Any()
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val AES_GCM = "AES/GCM/NoPadding"
     }

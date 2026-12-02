@@ -63,7 +63,10 @@ class HouseholdCatchupTest {
         val unsent = mine.copy(uid = "e0000000-0000-4000-8000-000000000009", revision = 0, signature = null)
         val all = listOf(mine, theirs, unsent)
         assertEquals(2, HouseholdSnapshot.records("c", true, household(), emptyList(), all, emptyList(), held = emptySet()).size)
-        assertEquals(1, HouseholdSnapshot.records("c", true, household(), emptyList(), all, emptyList(), held = setOf(mine.uid)).size)
+        assertEquals(listOf(theirs.uid), HouseholdSnapshot.records("c", true, household(), emptyList(), all, emptyList(), held = setOf(mine.uid)).map { (it as EntryRecord).uid })
+        val draft = mine.copy(merchant = "Held edit", signature = null, releasedRecord = RecordsJson.encode(listOf(mine.toRecord())).toString(Charsets.UTF_8))
+        val catchup = HouseholdSnapshot.records("c", true, household(), emptyList(), listOf(draft), emptyList(), held = setOf(mine.uid))
+        assertEquals(mine.toRecord(), catchup.single())
         assertEquals(listOf(theirs.uid), HouseholdSnapshot.records(b.uid, false, household(), emptyList(), all, emptyList(), emptySet()).map { (it as EntryRecord).uid })
     }
 
@@ -85,10 +88,12 @@ class HouseholdCatchupTest {
     fun `a snapshot completes only when its parts arrive in order`() {
         fun part(id: String, n: Int) = SnapshotPart("r", id, "b", n, 3, emptyList())
         var progress: String? = null
-        progress = HouseholdSnapshot.advance(progress, part("s1", 0)).first
-        assertEquals("s1:1", progress)
-        assertEquals("s1:1" to false, HouseholdSnapshot.advance(progress, part("s2", 2)))
-        progress = HouseholdSnapshot.advance(progress, part("s1", 1)).first
+        progress = HouseholdSnapshot.advance(progress, part("s1", 0))!!.first
+        assertEquals("s1:3:1", progress)
+        assertNull(HouseholdSnapshot.advance(progress, part("s2", 2)))
+        assertNull(HouseholdSnapshot.advance(progress, part("s1", 1).copy(of = 2)))
+        assertNull(HouseholdSnapshot.advance(progress, part("s3", 0).copy(of = 0)))
+        progress = HouseholdSnapshot.advance(progress, part("s1", 1))!!.first
         assertEquals(null to true, HouseholdSnapshot.advance(progress, part("s1", 2)))
     }
 

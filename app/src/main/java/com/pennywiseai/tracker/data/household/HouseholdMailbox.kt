@@ -121,7 +121,7 @@ class HouseholdMailbox @Inject constructor(@ApplicationContext context: Context)
             val u = input.trim().removeSuffix("/")
             val uri = runCatching { java.net.URI(u) }.getOrNull() ?: return null
             val okScheme = uri.scheme == "https" || (allowHttp && uri.scheme == "http")
-            return u.takeIf { okScheme && !uri.host.isNullOrBlank() && uri.rawUserInfo == null }
+            return u.takeIf { okScheme && !uri.host.isNullOrBlank() && uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null }
         }
 
         /** A fresh bearer token: 32 random bytes, base64url (43 characters). */

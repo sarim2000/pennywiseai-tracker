@@ -44,6 +44,9 @@ internal object HouseholdPublisher {
 
         /** Never left the phone: delete the entry and its outbox row. */
         data class Drop(val uid: String) : Op
+
+        /** Consent was removed. Retain any previously accepted copy and suppress the draft. */
+        data class Withdraw(val uid: String) : Op
     }
 
     fun originGone(deleted: Boolean?, type: TransactionType?) =
@@ -73,14 +76,25 @@ internal object HouseholdPublisher {
                 existing.merchant != c.merchant || existing.occurredAt != c.occurredAt
             ) {
                 val edited = existing.copy(amount = BigDecimal(c.amount), currency = c.currency, merchant = c.merchant, occurredAt = c.occurredAt)
-                ops += Op.Queue(edited, now, keepQueuedTime = existing.revision == 0L)
+                val published = existing.releasedRecord != null || existing.signature != null
+                ops += Op.Queue(edited, if (published) now else c.delay.millis?.let { now + it }, keepQueuedTime = !published)
             }
         }
         for (m in mine) {
             if (m.entry.originTransactionId in wanted) continue
+            val entry = m.entry
+            val published = entry.releasedRecord != null || entry.signature != null
             when {
-                m.entry.revision == 0L -> ops += Op.Drop(m.entry.uid)
-                m.originGone -> ops += Op.Queue(m.entry.copy(tombstone = true), now, keepQueuedTime = false)
+                !published && !entry.possiblyReleased -> ops += Op.Drop(entry.uid)
+                m.originGone -> ops += Op.Queue(
+                    entry.copy(
+                        tombstone = true, amount = BigDecimal.ZERO, currency = "XXX", merchant = "",
+                        householdCategoryUid = null, occurredAt = 0, paidByMemberUid = null, splitRule = null, jointFingerprint = null
+                    ),
+                    now,
+                    keepQueuedTime = false
+                )
+                else -> ops += Op.Withdraw(entry.uid)
             }
         }
         return ops
@@ -91,12 +105,15 @@ internal object HouseholdPublisher {
      * narration, alphanumeric or grouped), and any run of short digit groups with 4+ digits in all, masked.
      */
     fun wireMerchant(merchant: String): String = merchant
+        .replace(GROUPED_DIGITS) { match ->
+            if (match.value.count(Char::isDigit) >= 4) match.value.replace(DIGITS, "XXXX") else match.value
+        }
         .replace(WORD) { if (it.value.count(Char::isDigit) >= 4) "XXXX" else it.value }
-        .replace(DIGIT_GROUPS) { if (it.value.count(Char::isDigit) >= 4) "XXXX" else it.value }
 
+    private val DIGITS = Regex("\\p{Nd}+")
+    private val GROUPED_DIGITS = Regex("\\p{Nd}+(?:(?:[ \\t.\\-]+\\p{Nd}+|/\\p{Nd}{2,}))+")
     private val WORD = Regex("[\\p{L}\\p{Nd}]+")
 
-    private val DIGIT_GROUPS = Regex("\\p{Nd}+(?:[\\s./-]+\\p{Nd}+)+")
 
     /**
      * An amount as the wire carries it: a plain decimal of at most 8 fraction

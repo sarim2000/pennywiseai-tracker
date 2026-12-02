@@ -11,6 +11,7 @@ struct HomeScreen: View {
     @ObservedObject private var currencyManager = CurrencyManager.shared
     @ObservedObject private var themeManager = ThemeManager.shared
     @StateObject private var viewModel = HomeViewModel()
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @State private var showAddTransaction = false
     @State private var selectedDetail: SharedRecentTransactionItem?
     @State private var appeared = false
@@ -124,7 +125,8 @@ struct HomeScreen: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { item in
-            Text("Are you sure you want to delete the transaction \"\(item.merchantName)\"?")
+            let merchant = AmountPrivacy.maskAmounts(in: item.merchantName, hidden: amountsHidden)
+            Text("Are you sure you want to delete the transaction \"\(AmountPrivacy.spoken(merchant))\"?")
         }
         .alert(
             "Statement Import",

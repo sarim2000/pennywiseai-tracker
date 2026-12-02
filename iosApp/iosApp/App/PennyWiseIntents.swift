@@ -32,9 +32,7 @@ struct AddBankSmsIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         let outcome = await BankSmsImport.run(sender: sender, body: message)
-        if let alert = outcome.alert {
-            await BankSmsImport.notify(alert)
-        }
+        await BankSmsImport.notify(outcome)
         return .result(value: outcome.message, dialog: IntentDialog(stringLiteral: outcome.dialog))
     }
 }
@@ -120,23 +118,27 @@ enum BankSmsImport {
     struct Outcome {
         /// The Shortcut's result value: always the real figure.
         let message: String
-        /// The local-notification text, only for a newly saved transaction. No figure while amounts are hidden.
-        let alert: String?
         let savedTransactionId: Int64?
-        /// What is shown or spoken: [message], without the figure while amounts are hidden.
-        var dialog: String
+        private let visibleAlert: String?
+        private let hiddenAlert: String?
+        private let hiddenDialog: String?
 
-        init(message: String, alert: String?, savedTransactionId: Int64?, dialog: String? = nil) {
+        var hasAlert: Bool { visibleAlert != nil }
+        var alert: String? { AmountPrivacy.isHidden ? hiddenAlert ?? visibleAlert : visibleAlert }
+        var dialog: String { AmountPrivacy.isHidden ? hiddenDialog ?? message : message }
+
+        init(message: String, alert: String?, savedTransactionId: Int64?, hiddenAlert: String? = nil, hiddenDialog: String? = nil) {
             self.message = message
-            self.alert = alert
+            self.visibleAlert = alert
             self.savedTransactionId = savedTransactionId
-            self.dialog = dialog ?? message
+            self.hiddenAlert = hiddenAlert
+            self.hiddenDialog = hiddenDialog
         }
     }
 
     /// The wording for a newly saved transaction. [amount] is the formatted real figure.
     static func savedOutcome(
-        amount: String, merchant: String, isIncome: Bool, readByAI: Bool, id: Int64, hidden: Bool
+        amount: String, merchant: String, isIncome: Bool, readByAI: Bool, id: Int64
     ) -> Outcome {
         let place = "\(isIncome ? "from" : "at") \(merchant)"
         // A merchant can carry a figure of its own ("Taxi $25"): masked too while hidden.
@@ -145,11 +147,15 @@ enum BankSmsImport {
         if readByAI {
             let line = "Read by AI: \(amount) \(place) – check it"
             let neutral = "Read by AI: \(kind) \(hiddenPlace) – check it"
-            return Outcome(message: line, alert: hidden ? neutral : line, savedTransactionId: id, dialog: hidden ? neutral : line)
+            return Outcome(message: line, alert: line, savedTransactionId: id, hiddenAlert: neutral, hiddenDialog: neutral)
         }
-        let alert = hidden ? "New \(isIncome ? "income" : "expense") \(hiddenPlace)" : "\(isIncome ? "Received" : "Spent") \(amount) \(place)"
-        let message = "Saved \(amount) \(place)"
-        return Outcome(message: message, alert: alert, savedTransactionId: id, dialog: hidden ? "Saved \(kind) \(hiddenPlace)" : message)
+        return Outcome(
+            message: "Saved \(amount) \(place)",
+            alert: "\(isIncome ? "Received" : "Spent") \(amount) \(place)",
+            savedTransactionId: id,
+            hiddenAlert: "New \(isIncome ? "income" : "expense") \(hiddenPlace)",
+            hiddenDialog: "Saved \(kind) \(hiddenPlace)"
+        )
     }
 
     /// A message no parser reads goes to the on-device model (iOS 26+, Apple Intelligence on).
@@ -189,8 +195,7 @@ enum BankSmsImport {
                 merchant: txn.merchantName,
                 isIncome: txn.transactionType.name == "INCOME",
                 readByAI: txn.note == AiSmsValidator.shared.AI_NOTE,
-                id: txn.id,
-                hidden: AmountPrivacy.isHidden
+                id: txn.id
             )
         case is BankSmsImportResult.Duplicate:
             return Outcome(message: "Already saved", alert: nil, savedTransactionId: nil)
@@ -204,10 +209,12 @@ enum BankSmsImport {
     }
 
     /// Mirrors Android's new-transaction alert. Never asks for permission from the background.
-    static func notify(_ text: String) async {
+    static func notify(_ outcome: Outcome) async {
+        guard outcome.hasAlert else { return }
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
-        guard status == .authorized || status == .provisional || status == .ephemeral else { return }
+        guard status == .authorized || status == .provisional || status == .ephemeral,
+              let text = outcome.alert else { return }
         let content = UNMutableNotificationContent()
         content.body = text
         try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))

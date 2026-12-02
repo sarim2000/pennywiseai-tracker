@@ -16,7 +16,16 @@ data class RecentTransactionItem(
     /** The category's emoji, else its first letter, for the avatar. */
     val badge: String = "",
     /** The category's color; 0 (an old snapshot) draws a neutral avatar. */
-    val colorArgb: Long = 0
+    val colorArgb: Long = 0,
+    /** The merchant's bundled logo, by its BrandIcons key; blank for none. */
+    val brand: String = "",
+    /** The category's glyph ([CategoryGlyphRef]); both blank in a snapshot from before them, which keeps [badge]. */
+    val categoryIcon: String = "",
+    val builtinKey: String = "",
+    /** Split across categories. */
+    val split: Boolean = false,
+    /** The badge on [brand]'s logo, an AvatarCorner name; blank for none. */
+    val corner: String = ""
 )
 
 data class RecentTransactionsWidgetData(

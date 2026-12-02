@@ -136,6 +136,9 @@ object CategoryMapping {
         }
     }
 
+    /** A built-in's own icon by its original name; null for any other name. */
+    fun builtinIcon(key: String): ImageVector? = builtins[key]?.icon
+
     private val builtins = mapOf(
         "Food & Dining" to CategoryInfo(
             label = R.string.category_food_dining,

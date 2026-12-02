@@ -131,6 +131,7 @@ private fun CategoryIconPickerContent(
                 } else {
                     section.icons.filter {
                         labels.getValue(it.key).contains(query, ignoreCase = true) ||
+                            it.key.contains(query, ignoreCase = true) ||
                             it.key.replace('_', ' ').contains(query, ignoreCase = true)
                     }
                 }
@@ -368,6 +369,7 @@ private fun isEmojiCodePoint(cp: Int): Boolean =
     cp in 0x1F000..0x1FAFF || // pictographs, emoticons, transport, flags, supplemental
         cp in 0x2600..0x27BF || // misc symbols, dingbats
         cp in 0x2300..0x23FF || // ⌚ ⏰ ⏳
+        cp in 0x25FD..0x25FE || // ◽ ◾
         cp in 0x2B00..0x2BFF || // ⭐ ⬛
         cp == 0xFE0F || // emoji presentation selector
         cp == 0x20E3 // combining keycap

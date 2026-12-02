@@ -62,6 +62,8 @@ class CategoryIconLibraryTest {
     fun `emoji field keeps symbols the keyboard sends as emoji`() {
         assertEquals("❤️", lastEmoji("❤️"))
         assertEquals("⭐", lastEmoji("⭐"))
+        assertEquals("◽", lastEmoji("◽"))
+        assertEquals("◾", lastEmoji("◾"))
         assertEquals("1️⃣", lastEmoji("1️⃣"))
         assertEquals("🇯🇴", lastEmoji("🇯🇴"))
     }

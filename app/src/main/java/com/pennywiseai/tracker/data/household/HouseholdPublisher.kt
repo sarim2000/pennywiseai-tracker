@@ -120,7 +120,6 @@ internal object HouseholdPublisher {
     private val GROUPED_DIGITS = Regex("\\p{Nd}+(?:(?:[ \\t.:\\-]+\\p{Nd}+|/\\p{Nd}{2,}))+")
     private val WORD = Regex("[\\p{L}\\p{Nd}]+")
 
-
     /**
      * An amount as the wire carries it: a plain decimal of at most 8 fraction
      * digits that re-encodes to itself, so every receiver accepts it.

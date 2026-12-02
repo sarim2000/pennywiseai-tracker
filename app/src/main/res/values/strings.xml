@@ -118,6 +118,14 @@
     <string name="chart_selection_select">Select</string>
     <!-- The readout's action under a chart: opens the transactions behind the selected day, month or slice -->
     <string name="chart_selection_see_transactions">See transactions</string>
+    <!-- What TalkBack says on the hero chart's last bar while that period is still running -->
+    <string name="chart_period_current">Current period</string>
+    <!-- What TalkBack says on the hero chart's last bar when that period has ended (e.g. Last month): the period the total above is for -->
+    <string name="chart_period_summary">Summary period</string>
+    <!-- What TalkBack offers on a hero chart bar that isn't selected; %1$s is the period, e.g. "October" -->
+    <string name="chart_period_show">Show %1$s</string>
+    <!-- The readout under the hero chart names the selected period, then its days: "October · 1 Oct - 31 Oct" -->
+    <string name="chart_period_readout">%1$s · %2$s</string>
     <string name="insights_no_transactions">No transactions</string>
     <string name="insights_ask">Ask about your money</string>
 

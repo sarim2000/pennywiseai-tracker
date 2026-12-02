@@ -72,3 +72,13 @@ internal fun ScopedChartDate.trendDayIn(state: AnalyticsUiState, scope: String):
     if (days.isEmpty()) return null
     return dayIn(scope)?.takeIf { it in days.first().timestamp.toLocalDate()..days.last().timestamp.toLocalDate() }
 }
+
+/**
+ * The start of the selected hero period while it still belongs to [state] in [scope]
+ * ([selectionScope] without a chart) and its chart holds it as a bar with data, else null.
+ */
+internal fun ScopedChartDate.periodIn(state: AnalyticsUiState, scope: String): LocalDate? {
+    val periods = state.periodHistory?.periods.orEmpty()
+    if (periods.size < 2) return null
+    return dayIn(scope)?.takeIf { day -> periods.any { it.start == day && it.hasData } }
+}

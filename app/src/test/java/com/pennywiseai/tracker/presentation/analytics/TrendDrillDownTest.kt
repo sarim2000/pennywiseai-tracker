@@ -92,6 +92,69 @@ class TrendDrillDownTest {
     }
 
     @Test
+    fun `a hero period holds while its view and chart do, whatever the trend chart`() {
+        val oct = PeriodSpend(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), BigDecimal.TEN, true)
+        val withHistory = state.copy(
+            periodHistory = PeriodHistory(
+                PeriodKind.CYCLE, "JOD", listOf(oct, PeriodSpend(nov.first, nov.second, BigDecimal.ONE, true)), null
+            )
+        )
+        val scope = withHistory.selectionScope()
+        val selection = ScopedChartDate.decode(ScopedChartDate(oct.start, scope).encode())
+        assertEquals(oct.start, selection?.periodIn(withHistory, scope))
+        // A filter change, a period the chart doesn't hold, or a lone bar (no chart) drops it.
+        val filtered = withHistory.copy(categoryFilter = null)
+        assertNull(selection?.periodIn(filtered, filtered.selectionScope()))
+        assertNull(ScopedChartDate(LocalDate.of(2026, 9, 1), scope).periodIn(withHistory, scope))
+        val lone = withHistory.copy(periodHistory = withHistory.periodHistory?.copy(periods = listOf(oct)))
+        assertNull(selection?.periodIn(lone, scope))
+        // A bar that lost its rows can't be selected, so a saved selection of it goes too.
+        val emptied = withHistory.copy(
+            periodHistory = withHistory.periodHistory?.copy(
+                periods = listOf(oct.copy(amount = BigDecimal.ZERO, hasData = false)) + withHistory.periodHistory!!.periods.drop(1)
+            )
+        )
+        assertNull(selection?.periodIn(emptied, scope))
+    }
+
+    @Test
+    fun `a 25th to 24th cycle opens exactly its days with the view's filters`() {
+        val cycle = PeriodSpend(LocalDate.of(2026, 9, 25), LocalDate.of(2026, 10, 24), BigDecimal.TEN, true)
+        val drill = daysDrillDown(cycle.start, cycle.end).inScopeOf(state)
+        assertEquals("CUSTOM", drill.period)
+        assertEquals(LocalDate.of(2026, 9, 25).toEpochDay(), drill.startDateEpochDay)
+        assertEquals(LocalDate.of(2026, 10, 24).toEpochDay(), drill.endDateEpochDay)
+        assertEquals("Food" to "EXPENSE", drill.category to drill.type)
+        assertEquals(2L, drill.profileId)
+    }
+
+    @Test
+    fun `a completed financial year opens April to March, not the year the view shows`() {
+        val fy = state.copy(period = TimePeriod.CURRENT_FY, dateRange = LocalDate.of(2026, 4, 1) to LocalDate.of(2027, 3, 31))
+        val last = PeriodSpend(LocalDate.of(2025, 4, 1), LocalDate.of(2026, 3, 31), BigDecimal.TEN, true)
+        val drill = daysDrillDown(last.start, last.end).inScopeOf(fy)
+        assertEquals("CUSTOM", drill.period)
+        assertEquals(LocalDate.of(2025, 4, 1).toEpochDay(), drill.startDateEpochDay)
+        assertEquals(LocalDate.of(2026, 3, 31).toEpochDay(), drill.endDateEpochDay)
+    }
+
+    @Test
+    fun `a finished period is compared with the one before, a running one isn't`() {
+        val periods = listOf(
+            PeriodSpend(LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), BigDecimal.ONE, false),
+            PeriodSpend(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), BigDecimal.TEN, true),
+            PeriodSpend(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), BigDecimal.ONE, true)
+        )
+        val midNov = LocalDate.of(2026, 11, 14)
+        assertNull(comparedPeriod(periods, 2, midNov))
+        // Last month shown as the hero's period: finished, so it has a comparison.
+        assertEquals(periods[1], comparedPeriod(periods, 2, LocalDate.of(2026, 12, 1)))
+        // The one before had no rows: nothing to compare with.
+        assertNull(comparedPeriod(periods, 1, midNov))
+        assertNull(comparedPeriod(periods, 0, midNov))
+    }
+
+    @Test
     fun `a day keeps its own range under a custom Analytics period`() {
         val custom = state.copy(period = TimePeriod.CUSTOM, dateRange = LocalDate.of(2026, 1, 1) to LocalDate.of(2026, 6, 30))
         val day = LocalDate.of(2026, 3, 2)

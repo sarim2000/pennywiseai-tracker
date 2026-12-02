@@ -2,13 +2,14 @@ package com.pennywiseai.tracker.ui.components
 
 import androidx.compose.ui.graphics.Color
 import com.pennywiseai.tracker.presentation.analytics.tonalBarColors
+import com.pennywiseai.tracker.presentation.analytics.zeroBarColor
 import com.pennywiseai.tracker.ui.theme.GRAPHIC_CONTRAST
 import com.pennywiseai.tracker.ui.theme.contrastRatio
 import com.pennywiseai.tracker.ui.theme.neutralSurfaces
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The Insights chart rules, in every built-in scheme: heatmap steps and the bar chart's older vs latest bar. */
+/** The Insights chart rules, in every built-in scheme: heatmap steps, the bar chart's older vs latest bar and its zero stub. */
 class ChartMarksTest {
 
     private val schemes = builtInSchemes
@@ -48,6 +49,17 @@ class ChartMarksTest {
                     if (gap < 1.5f) add("$name ${cards.size} cards: bars $gap apart")
                 }
             }
+        }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    @Test
+    fun zeroBarStub_reaches3To1_onThePeriodChartsCard() {
+        // A period with rows that net to nothing can be selected, so its stub must show.
+        val failures = schemes.mapNotNull { (name, scheme) ->
+            val card = scheme.surfaceContainerLow
+            val ratio = contrastRatio(zeroBarColor(scheme.outline, listOf(card)), card)
+            if (ratio < GRAPHIC_CONTRAST) "$name: zero stub at $ratio" else null
         }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }

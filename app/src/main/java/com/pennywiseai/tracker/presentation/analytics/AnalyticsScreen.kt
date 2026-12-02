@@ -36,7 +36,6 @@ import com.pennywiseai.tracker.presentation.common.chipLabel
 import com.pennywiseai.tracker.presentation.common.label
 import com.pennywiseai.tracker.presentation.common.shortLabel
 import com.pennywiseai.tracker.ui.components.*
-import com.pennywiseai.tracker.ui.components.ScopedChartDate
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
@@ -121,9 +120,23 @@ fun AnalyticsScreen(
     if (trendSelection != null && selectedDay == null && !uiState.isLoading) {
         LaunchedEffect(trendSelection) { trendSelection = null }
     }
-    // Hiding amounts takes the chart away; showing them again doesn't bring a selection back.
+    // The hero's selected bar, by its period's start, kept the same way; the chart type is no
+    // part of it. One selection at a time: picking a bar or a day drops the other, so Back
+    // clears whichever is showing. Gone with the chart, too (no hero, amounts hidden).
+    var periodSelection by rememberSaveable { mutableStateOf<String?>(null) }
+    val periodScope = uiState.selectionScope()
+    val showHero = uiState.totalSpending > BigDecimal.ZERO || uiState.transactionCount > 0
+    val heroSelection = ScopedChartDate.decode(periodSelection)?.periodIn(uiState, periodScope)
+        ?.takeIf { showHero && !AmountPrivacy.hidden }
+    if (periodSelection != null && heroSelection == null && !uiState.isLoading) {
+        LaunchedEffect(periodSelection) { periodSelection = null }
+    }
+    // Hiding amounts takes the charts away; showing them again doesn't bring a selection back.
     LaunchedEffect(AmountPrivacy.hidden) {
-        if (AmountPrivacy.hidden) trendSelection = null
+        if (AmountPrivacy.hidden) {
+            trendSelection = null
+            periodSelection = null
+        }
     }
     // Here rather than in the trend card, which leaves composition when scrolled away. An open
     // sheet or dialog takes Back first; navigation only once nothing is selected.
@@ -142,7 +155,7 @@ fun AnalyticsScreen(
     val drillDown: (TransactionsDrillDown) -> Unit = { group ->
         onNavigateToTransactions(group.inScopeOf(uiState))
     }
-    val showHero = uiState.totalSpending > BigDecimal.ZERO || uiState.transactionCount > 0
+    ClearSelectionOnBack(selected = heroSelection != null) { periodSelection = null }
 
     // Scroll behaviors for collapsible TopAppBar
     val scrollBehaviorSmall = TopAppBarDefaults.pinnedScrollBehavior()
@@ -228,7 +241,13 @@ fun AnalyticsScreen(
                         currency = uiState.currency,
                         history = history,
                         typeFilter = uiState.typeFilter,
-                        forecast = uiState.forecast
+                        forecast = uiState.forecast,
+                        selectedPeriod = heroSelection,
+                        onSelectPeriod = { day ->
+                            periodSelection = day?.let { ScopedChartDate(it, periodScope).encode() }
+                            if (day != null) trendSelection = null
+                        },
+                        onSeePeriod = { period -> drillDown(daysDrillDown(period.start, period.end)) }
                     )
                 }
             }
@@ -270,7 +289,10 @@ fun AnalyticsScreen(
                         typeFilter = uiState.typeFilter,
                         dailyData = uiState.dailyTrend,
                         selectedDay = selectedDay,
-                        onSelectDay = { day -> trendSelection = day?.let { ScopedChartDate(it, trendScope).encode() } },
+                        onSelectDay = { day ->
+                            trendSelection = day?.let { ScopedChartDate(it, trendScope).encode() }
+                            if (day != null) periodSelection = null
+                        },
                         drillDown = drillDown,
                         onOpenCalendar = onNavigateToCalendar
                     )

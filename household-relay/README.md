@@ -18,7 +18,7 @@ Binary values are base64url without padding. Errors are JSON `{ "error": "<code>
 
 Pairing happens in person. One phone asks for a challenge, the phones swap the challenge, public keys and token hashes while pairing, each signs the same roster, and one of them creates the household.
 
-1. `POST /hh/challenge` → `201 { householdId, challenge, expiresIn }`. `householdId` is 32 hex characters, `challenge` is 32 random bytes, valid for up to 300 seconds and usable for one roster. The relay can evict it earlier at capacity. If registration returns `401 bad_challenge`, request a new challenge and have both devices sign the new roster.
+1. `POST /hh/challenge` → `201 { householdId, challenge, expiresIn }`. `householdId` is 32 hex characters, `challenge` is 32 random bytes, valid for up to 300 seconds and usable for one roster. The relay can evict it earlier at capacity. If registration returns `401 bad_challenge`, request a new challenge and have every device sign the new roster.
 2. Each device picks a random 32-byte token, encoded as base64url (43 characters), and keeps it secret. `tokenHash` is the lowercase hex SHA-256 of that 43-character string. Every device then signs the same UTF-8 bytes, lines joined with `\n` and no trailing newline:
 
    ```
@@ -36,7 +36,7 @@ Pairing happens in person. One phone asks for a challenge, the phones swap the c
    { "householdId": "…", "challenge": "…",
      "devices": [{ "publicKey": "<X.509 SubjectPublicKeyInfo>", "tokenHash": "<hex>", "signature": "<DER>" }, …] }
    ```
-   with 2 to 8 distinct devices → `201 { householdId, devices: [deviceId, …] }`, in request order. A bad signature, a signature over a different roster, or a challenge that is unknown, expired or spent on another roster, gets `401`. Resending the same request can recover a lost response while the challenge is valid and the household still exists. An ended household returns `410 household_ended`. The relay retains an empty deletion marker under the random household ID to prevent an old registration retry from restoring its tokens. When today's global creation cap is reached, the response is `503 capacity`.
+   with 2 to 8 distinct devices → `201 { householdId, devices: [deviceId, …] }`, in request order. A bad signature, a signature over a different roster, or a challenge that is unknown, expired or spent on another roster, gets `401`. Resending the same request can recover a lost response while the challenge is valid and the household still exists. With a valid challenge, an ended household returns `410 household_ended`. An expired challenge returns `401 bad_challenge` first. The relay retains an empty deletion marker under the random household ID to prevent an old registration retry from restoring its tokens. When today's global creation cap is reached, the response is `503 capacity`.
 
 A valid registration shows that the devices' keys signed a fresh challenge. It doesn't show that the caller is honest, so creation is also rate limited per IP and capped globally per day.
 

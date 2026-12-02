@@ -342,8 +342,9 @@ nothing is merged.
   that `batch_id`. The mailbox's `batch_id` idempotency covers resending those exact bytes. A batch that landed
   twice under two ids is harmless: applying is idempotent. A later edit replaces the row with `batch_id`
   cleared, so it goes in a later batch and a stale ack can't delete it.
-- An entry the owner takes back at `revision` 0 never left the phone and is deleted outright; after that it is
-  a tombstone, because an upload with an unknown result may have landed.
+- A rejected attempt does not count as publication. If no upload could have reached the relay, a deleted
+  draft is dropped. After an acknowledgment or an unknown outcome, a redacted tombstone removes any
+  copy the relay might have delivered.
 - Only the current epoch encrypts. Batches are sealed at upload time, so a rotation needs no resealing; a `409`
   for a retired epoch means sealing again.
 
@@ -391,8 +392,7 @@ Leaving works offline and needs nobody's approval.
 ## Mailbox routes
 
 A separate Worker from the AI relay (`household-relay/`, whose README is the wire reference), one SQLite-backed
-Durable Object per household. The server sees household ids, mailbox device ids, sizes, timing and IP addresses;
-never a content key, a member uid or a plaintext record. The mailbox address is set like the AI relay's
+Durable Object per household. The server sees household ids, mailbox device ids, sizes, timing and IP addresses, along with membership metadata in plaintext log envelopes. The content key and spending records stay encrypted. The mailbox address is set like the AI relay's
 (PennyWise's, or a self-hosted one); debug builds use a local `npx wrangler dev` at `http://10.0.2.2:8787`.
 
 How the phone uses it (`HouseholdMailbox`, `HouseholdSync`):

@@ -127,14 +127,18 @@ class HouseholdSync @Inject constructor(
      * Before a backup replaces personal rows in place: stop, wipe the outbox, drop every
      * link to a transaction id the restore will reuse. Only a re-pair resumes.
      */
-    suspend fun stopForRestore() {
-        val hh = dao.household() ?: return
-        db.withTransaction {
-            dao.stopSync(hh.id, HouseholdSyncStop.RESTORE)
-            dao.wipeOutbox()
-            dao.clearOriginLinks()
-        }
+    suspend fun stopForRestore(): Boolean {
+        val stopped = sharingLock.withLock {
+            db.withTransaction {
+                val hh = dao.household() ?: return@withTransaction null
+                dao.stopSync(hh.id, HouseholdSyncStop.RESTORE)
+                dao.wipeOutbox()
+                dao.clearOriginLinks()
+                hh.syncStopped == null
+            }
+        } ?: return false
         work.cancelAll()
+        return stopped
     }
 
     /**
@@ -392,15 +396,16 @@ class HouseholdSync @Inject constructor(
     }
 
     /** Uploads one of my log entries, then stores it: the mailbox is the order every phone applies. */
-    private suspend fun appendLog(householdId: String, token: String, state: MembershipState, signed: SignedLogEntry): MembershipState {
-        val household = dao.household() ?: return state
-        if (household.syncStopped != null) throw IOException("household sync stopped")
-        val me = household.myMemberUid
-        val next = state.apply(signed)
-        mailbox.put(householdId, token, state.epoch, Envelope.log(householdId, state.epoch, me, keys, listOf(signed)).encode())
-        db.withTransaction { storeLog(householdId, listOf(signed), next) }
-        return next
-    }
+    private suspend fun appendLog(householdId: String, token: String, state: MembershipState, signed: SignedLogEntry): MembershipState =
+        sharingLock.withLock {
+            val household = dao.household()?.takeIf { it.id == householdId } ?: return@withLock state
+            if (household.syncStopped != null) throw IOException("household sync stopped")
+            val me = household.myMemberUid
+            val next = state.apply(signed)
+            mailbox.put(householdId, token, state.epoch, Envelope.log(householdId, state.epoch, me, keys, listOf(signed)).encode())
+            db.withTransaction { storeLog(householdId, listOf(signed), next) }
+            next
+        }
 
     private suspend fun sendCatchup(householdId: String, token: String, state: MembershipState, requests: List<Pair<String, String>>) {
         val hh = dao.household() ?: return

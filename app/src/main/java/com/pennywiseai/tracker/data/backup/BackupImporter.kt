@@ -71,7 +71,7 @@ class BackupImporter @Inject constructor(
 
             // An in-place restore reuses transaction ids and must never quietly resume sharing:
             // stop the household first (it stays stopped even if the import then fails).
-            if (strategy == ImportStrategy.REPLACE_ALL) householdSync.stopForRestore()
+            val householdStopped = strategy == ImportStrategy.REPLACE_ALL && householdSync.stopForRestore()
 
             // Import based on strategy
             var result = try {
@@ -80,10 +80,10 @@ class BackupImporter @Inject constructor(
                     ImportStrategy.MERGE -> mergeData(backup)
                 }
             } catch (e: android.database.SQLException) {
-                // Only here is "nothing was changed" true: the import transaction rolled back.
-                // Raw SQLite text ("... code 1811") means nothing to the user; the log keeps it.
+                // The personal restore rolled back. Stopping Household was committed separately.
                 Log.e("BackupImporter", "Import failed", e)
-                return@withContext ImportResult.Error("${e.message}", R.string.settings_import_failed_database)
+                val message = if (householdStopped) R.string.settings_import_failed_database_household else R.string.settings_import_failed_database
+                return@withContext ImportResult.Error("${e.message}", message)
             }
             // A backup from before transfer_pair_id can hold pairs marked back then.
             if (result is ImportResult.Success) {

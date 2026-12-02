@@ -18,6 +18,7 @@ import com.pennywiseai.tracker.domain.spending.CardBillsLoader
 import com.pennywiseai.tracker.ui.components.BalancePoint
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -196,32 +197,29 @@ class AccountDetailViewModel @Inject constructor(
     }
 
     private fun observeBalanceChartData() {
-        // Fetch balance chart data based on selected date range
+        // Currency evidence must stay available even when its timestamp is off the plot.
+        val history = accountBalanceRepository.getBalanceHistory(
+            bankName,
+            accountLast4,
+            LocalDateTime.of(1, 1, 1, 0, 0),
+            LocalDateTime.of(9999, 12, 31, 23, 59, 59, 999_999_999)
+        )
         viewModelScope.launch {
-            selectedDateRange.flatMapLatest { dateRange ->
-                val (_, endDate) = getDateRangeValues(dateRange)
-
-                // For chart purposes, extend the range to show more context
-                val chartStartDate = when (dateRange) {
-                    DateRange.LAST_7_DAYS -> endDate.minusDays(14)  // Show 2 weeks for 7-day view
-                    DateRange.LAST_30_DAYS -> endDate.minusMonths(2)  // Show 2 months for 30-day view
-                    DateRange.LAST_3_MONTHS -> endDate.minusMonths(4)  // Show 4 months for 3-month view
-                    DateRange.LAST_6_MONTHS -> endDate.minusMonths(8)  // Show 8 months for 6-month view
-                    DateRange.LAST_YEAR -> endDate.minusMonths(15)  // Show 15 months for 1-year view
-                    DateRange.ALL_TIME -> LocalDateTime.of(2000, 1, 1, 0, 0)  // Show all available data
+            history.map { rows -> balanceChartPoints(rows, rows.firstOrNull(), bankName) }
+                .combine(selectedDateRange) { points, dateRange ->
+                    val (_, endDate) = getDateRangeValues(dateRange)
+                    val chartStartDate = when (dateRange) {
+                        DateRange.LAST_7_DAYS -> endDate.minusDays(14)
+                        DateRange.LAST_30_DAYS -> endDate.minusMonths(2)
+                        DateRange.LAST_3_MONTHS -> endDate.minusMonths(4)
+                        DateRange.LAST_6_MONTHS -> endDate.minusMonths(8)
+                        DateRange.LAST_YEAR -> endDate.minusMonths(15)
+                        DateRange.ALL_TIME -> LocalDateTime.of(2000, 1, 1, 0, 0)
+                    }
+                    dateRange to points.filter { it.timestamp in chartStartDate..endDate }
+                }.flowOn(Dispatchers.Default).collect { (dateRange, chartData) ->
+                    _uiState.update { it.copy(balanceChartData = chartData, balanceChartRange = dateRange) }
                 }
-
-                accountBalanceRepository.getBalanceHistory(
-                    bankName,
-                    accountLast4,
-                    chartStartDate,
-                    endDate
-                ).combine(accountBalanceRepository.getLatestBalanceFlow(bankName, accountLast4)) { balanceHistory, latestBalance ->
-                    dateRange to balanceChartPoints(balanceHistory, latestBalance, bankName)
-                }
-            }.collect { (dateRange, chartData) ->
-                _uiState.update { it.copy(balanceChartData = chartData, balanceChartRange = dateRange) }
-            }
         }
     }
 
@@ -290,11 +288,10 @@ class AccountDetailViewModel @Inject constructor(
 }
 
 /**
- * The account's balance history as chart points, all in the currency of its latest balance,
- * so one axis can label them. A row's own currency counts when it was set by hand or is one
- * the bank's accounts use. Otherwise it's the INR default or a foreign spend's, and the row is
- * read in the one currency the account's other rows agree on (or its bank's only one). A row
- * whose currency can't be told that way, or from before a currency change, is left out.
+ * Resolve the currency from the full account history before filtering to the chart window.
+ * A manual edit can set a currency outside the parser's markets, and subsequent balance
+ * writers carry it forward. A stored currency outside those markets needs a matching edit
+ * or unambiguous account evidence.
  */
 internal fun balanceChartPoints(
     history: List<AccountBalanceEntity>,
@@ -302,12 +299,17 @@ internal fun balanceChartPoints(
     bankName: String
 ): List<BalancePoint> {
     val parser = BankParserFactory.getParserByName(bankName)
-    fun statedCurrency(row: AccountBalanceEntity): String? = row.currency.takeIf {
-        row.sourceType == "MANUAL" || parser == null || it in parser.getAccountCurrencies()
+    val bankCurrencies = parser?.getAccountCurrencies().orEmpty()
+    val evidence = history + listOfNotNull(latest)
+    val manualRows = evidence.filter { it.sourceType == "MANUAL" }.sortedBy { it.timestamp }
+
+    fun statedCurrency(row: AccountBalanceEntity): String? = row.currency.takeIf { currency ->
+        parser == null || currency in bankCurrencies || row.sourceType == "MANUAL" ||
+            manualRows.lastOrNull { it.timestamp <= row.timestamp }?.currency == currency
     }
-    val stated = (history + listOfNotNull(latest)).mapNotNull(::statedCurrency).toSet()
-    val inferred = stated.singleOrNull()
-        ?: parser?.getAccountCurrencies()?.singleOrNull()?.takeIf { stated.isEmpty() }
+
+    val stated = evidence.mapNotNull(::statedCurrency).toSet()
+    val inferred = stated.singleOrNull() ?: bankCurrencies.singleOrNull()?.takeIf { stated.isEmpty() }
     fun currencyOf(row: AccountBalanceEntity) = statedCurrency(row) ?: inferred
     val accountCurrency = latest?.let(::currencyOf) ?: return emptyList()
     return history.filter { currencyOf(it) == accountCurrency }.map { row ->

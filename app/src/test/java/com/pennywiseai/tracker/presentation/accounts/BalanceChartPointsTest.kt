@@ -69,6 +69,16 @@ class BalanceChartPointsTest {
     }
 
     @Test
+    fun balanceFromSms_keepsTheCurrencyOfAnEarlierManualEdit() {
+        val history = listOf(row(0, "AED", "SMS_BALANCE"), row(1, "USD", "MANUAL"), row(90, "USD", "TRANSACTION"))
+
+        val points = balanceChartPoints(history, latest = history.last(), bankName = "Liv Bank")
+
+        assertEquals(listOf(start.plusDays(1), start.plusDays(90)), points.map { it.timestamp })
+        assertEquals(listOf("USD", "USD"), points.map { it.currency })
+    }
+
+    @Test
     fun noLatestBalance_plotsNothing() {
         assertTrue(balanceChartPoints(listOf(row(0, "AED", "SMS_BALANCE")), latest = null, bankName = "Liv Bank").isEmpty())
     }

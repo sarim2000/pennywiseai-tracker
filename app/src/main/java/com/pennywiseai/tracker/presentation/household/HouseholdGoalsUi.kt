@@ -61,7 +61,7 @@ private const val MAX_GOAL_NAME = 80
 private sealed interface GoalSheet {
     data class Detail(val uid: String) : GoalSheet
     data class Edit(val uid: String?) : GoalSheet
-    data class Contribute(val uid: String) : GoalSheet
+    class Contribute(val uid: String) : GoalSheet
 }
 
 @Composable
@@ -113,7 +113,9 @@ internal fun HouseholdGoalsSection(state: HouseholdGoalsState, paused: Boolean, 
         } else {
             live(open.uid)?.let { GoalEditSheet(it, defaultCurrency, viewModel, onDismiss = { sheet = null }) }
         }
-        is GoalSheet.Contribute -> live(open.uid)?.let { ContributeSheet(it, viewModel, onDismiss = { sheet = GoalSheet.Detail(open.uid) }) }
+        is GoalSheet.Contribute -> live(open.uid)?.let {
+            ContributeSheet(it, viewModel, onDismiss = { if (sheet === open) sheet = GoalSheet.Detail(open.uid) })
+        }
     }
 }
 
@@ -277,7 +279,7 @@ private fun GoalEditSheet(shared: SharedGoal?, defaultCurrency: String, viewMode
     }
 }
 
-/** "Add money": an amount in any currency; another one than the goal's is converted at today's rate and frozen. */
+/** "Add money": an amount in any currency; another one than the goal's is converted at the latest available rate and frozen. */
 @Composable
 private fun ContributeSheet(shared: SharedGoal, viewModel: HouseholdViewModel, onDismiss: () -> Unit) {
     val goal = shared.goal

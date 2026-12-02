@@ -310,8 +310,9 @@ vouching for it:
   - `SETTLEMENT`: `settle:{from member uid}:{to member uid}:{random uuid}`, "from paid to" a positive `amount` in
     `currency`, whole in its minor unit (no fraction of a fil or cent), money that already moved in the bank or
     as cash. Either member may record it.
-  - `REVERSAL`: `reversal:{settlement or contribution uid}`, no amount; it takes that event back. Keyed by it, so
-    two phones undoing one converge on one reversal.
+  - `REVERSAL`: `reversal:{settlement uid}`, or `reversal:{contribution uid}:{member uid}`, with no amount.
+    Both members may undo a settlement and converge on one reversal. A goal contribution is only undone by a
+    reversal signed by its contributor, even if the reversal arrives first.
   - `CONTRIBUTION`: `goal:{goal uid}:{random uuid}`, a positive `amount` in the goal's `currency`, whole in its
     minor unit, that its author put toward the goal. One made in another currency carries what was put in as
     `original_amount` and `original_currency`; `amount` is then its conversion, made and frozen by the author's

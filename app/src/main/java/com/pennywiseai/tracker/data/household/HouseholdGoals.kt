@@ -36,6 +36,7 @@ data class SharedGoal(
  */
 object HouseholdGoals {
     private val CONTRIBUTION = Regex("goal:([0-9a-f-]{36}):[0-9a-f-]{36}")
+    private val REVERSAL = Regex("reversal:(goal:[0-9a-f-]{36}:[0-9a-f-]{36})(?::([0-9a-f-]{36}))?")
 
     /** A new contribution to [goalUid]; only its author mints it. */
     fun contributionUid(goalUid: String) = "goal:$goalUid:${UUID.randomUUID()}"
@@ -43,10 +44,23 @@ object HouseholdGoals {
     /** The goal a contribution uid is for. */
     fun goalOf(uid: String): String? = CONTRIBUTION.matchEntire(uid)?.groupValues?.get(1)
 
+    /** Keyed by contribution and author so a different signer can't occupy the owner's reversal slot. */
+    fun reversalUid(contributionUid: String, author: String) = "reversal:$contributionUid:$author"
+
+    /** Older preview builds omitted the author suffix; their reversals still need a matching contributor. */
+    fun reversed(uid: String, author: String): String? = REVERSAL.matchEntire(uid)?.let { match ->
+        val signer = match.groupValues[2]
+        match.groupValues[1].takeIf { signer.isEmpty() || signer == author }
+    }
+
     /** Live goals with what's saved, soonest deadline first (none last). */
     fun of(goals: List<HouseholdGoalEntity>, events: List<HouseholdEventEntity>): List<SharedGoal> {
-        val undone = events.filter { it.kind == HouseholdEventKind.REVERSAL }.mapNotNullTo(HashSet()) { HouseholdSettle.reversed(it.uid) }
-        val byGoal = events.filter { it.kind == HouseholdEventKind.CONTRIBUTION && it.uid !in undone && it.amount != null }.groupBy { goalOf(it.uid) }
+        val undone = events.filter { it.kind == HouseholdEventKind.REVERSAL }.mapNotNullTo(HashSet()) { event ->
+            reversed(event.uid, event.authorMemberUid)?.let { it to event.authorMemberUid }
+        }
+        val byGoal = events.filter {
+            it.kind == HouseholdEventKind.CONTRIBUTION && it.amount != null && (it.uid to it.authorMemberUid) !in undone
+        }.groupBy { goalOf(it.uid) }
         return goals.filter { !it.tombstone }.map { goal ->
             val counted = byGoal[goal.uid].orEmpty().filter { it.currency == goal.currency }.sortedByDescending { it.at }
             val byMember = counted.groupBy { it.authorMemberUid }.mapValues { (_, c) -> c.fold(BigDecimal.ZERO) { sum, e -> sum + e.amount!! } }

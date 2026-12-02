@@ -110,7 +110,8 @@ object HouseholdApply {
         val fits = when (kind) {
             HouseholdEventKind.BILL_PAID -> OCCURRENCE.matchEntire(r.uid)?.let { isoDate(it.groupValues[1]) } != null
             HouseholdEventKind.SETTLEMENT -> HouseholdSettle.parties(r.uid) != null && amount != null && HouseholdSettle.payable(amount, r.currency)
-            HouseholdEventKind.REVERSAL -> HouseholdSettle.reversed(r.uid) != null && amount == null && !r.skipped
+            HouseholdEventKind.REVERSAL -> amount == null && !r.skipped &&
+                (HouseholdSettle.reversed(r.uid) != null || HouseholdGoals.reversed(r.uid, r.author) != null)
             HouseholdEventKind.CONTRIBUTION -> HouseholdGoals.goalOf(r.uid) != null && amount != null && HouseholdSettle.payable(amount, r.currency)
         }
         if (!fits || (original != null && kind != HouseholdEventKind.CONTRIBUTION)) return null

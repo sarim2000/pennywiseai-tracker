@@ -419,7 +419,14 @@ class HouseholdSync @Inject constructor(
 
     /** Takes a contribution back; if both phones do, they converge on one reversal. */
     suspend fun undoContribution(contributionUid: String) {
-        addEvent { hh, now -> HouseholdEventEntity(HouseholdSettle.reversalUid(contributionUid), hh.id, HouseholdEventKind.REVERSAL, hh.myMemberUid, at = now) }
+        addEvent { hh, now ->
+            val contribution = dao.event(contributionUid) ?: return@addEvent null
+            if (contribution.householdId != hh.id || contribution.kind != HouseholdEventKind.CONTRIBUTION || contribution.authorMemberUid != hh.myMemberUid) {
+                return@addEvent null
+            }
+            val uid = HouseholdGoals.reversalUid(contributionUid, hh.myMemberUid)
+            HouseholdEventEntity(uid, hh.id, HouseholdEventKind.REVERSAL, hh.myMemberUid, at = now)
+        }
     }
 
     /**

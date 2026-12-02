@@ -77,13 +77,22 @@ class HouseholdGoalsTest {
         assertEquals(BigDecimal("8000"), phoneA.shared().goal.target)
         assertEquals(phoneA.shared().saved, phoneB.shared().saved)
 
-        // Undone on both phones, B's contribution stops counting once.
-        val undo = EventRecord(HouseholdSettle.reversalUid(fromB.uid), "REVERSAL", b, at = t0 + 2_000).signed(hh, keysB)
-        val undoA = EventRecord(HouseholdSettle.reversalUid(fromB.uid), "REVERSAL", a, at = t0 + 3_000).signed(hh, keysA)
-        phoneA.receive(undo, undoA)
-        phoneB.receive(undoA, undo)
+        // A second member's reversal can't hide the contribution or reserve the owner's key.
+        val other = EventRecord(HouseholdGoals.reversalUid(fromB.uid, a), "REVERSAL", a, at = t0 + 2_000).signed(hh, keysA)
+        val forgedOwnerSlot = other.copy(uid = HouseholdGoals.reversalUid(fromB.uid, b)).signed(hh, keysA)
+        val legacy = other.copy(uid = "reversal:${fromB.uid}").signed(hh, keysA)
+        phoneA.receive(other, forgedOwnerSlot, legacy)
+        assertEquals(BigDecimal("1367.25"), phoneA.shared().saved)
+        assertNull(phoneA.events[forgedOwnerSlot.uid])
+
+        // The owner's reversal works even when it arrives before the contribution.
+        val undo = EventRecord(HouseholdGoals.reversalUid(fromB.uid, b), "REVERSAL", b, at = t0 + 3_000).signed(hh, keysB)
+        phoneA.receive(undo)
+        val later = Phone()
+        later.receive(undo, other, made, fromA, fromB, legacy)
         assertEquals(BigDecimal("1000"), phoneA.shared().saved)
-        assertEquals(phoneA.events.keys, phoneB.events.keys)
+        assertEquals(phoneA.shared().saved, later.shared().saved)
+        assertEquals(phoneA.events.keys, later.events.keys)
     }
 
     @Test

@@ -7,12 +7,15 @@ import com.pennywiseai.tracker.BuildConfig
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.HouseholdAccount
 import com.pennywiseai.tracker.data.database.entity.HouseholdAccountShareEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdBillEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdBudgetEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryMapEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdChoiceEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdEventEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdEventKind
 import com.pennywiseai.tracker.data.database.entity.HouseholdInboxEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMemberEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind
@@ -39,8 +42,10 @@ import org.json.JSONArray
 import java.io.IOException
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -66,6 +71,7 @@ class HouseholdSync @Inject constructor(
     private val lock = Mutex()
     // Sharing choices and the final upload check are ordered with the mailbox put.
     private val sharingLock = Mutex()
+    private val remindLock = Mutex()
     private val epochKeys = HashMap<String, ByteArray>()
 
     /** Bumped by [pause] and [resume], which live outside Room. */
@@ -115,6 +121,10 @@ class HouseholdSync @Inject constructor(
     fun observeBudgets(householdId: String) = dao.observeBudgets(householdId)
 
     fun observeCategories(householdId: String) = dao.observeCategories(householdId)
+
+    fun observeBills(householdId: String) = dao.observeBills(householdId)
+
+    fun observeEvents(householdId: String) = dao.observeEvents(householdId)
 
     fun observeCategoryMap() = dao.observeCategoryMap()
 
@@ -264,6 +274,91 @@ class HouseholdSync @Inject constructor(
         work.syncNow()
     }
 
+    /** Adds a shared bill. Household-owned: either adult may change, reassign or end it afterwards. */
+    suspend fun addBill(name: String, amount: BigDecimal?, currency: String, firstDue: LocalDate, everyMonths: Int, assignee: String) {
+        putBill { hh -> HouseholdBillEntity(UUID.randomUUID().toString(), hh.id, name, amount, currency, firstDue, everyMonths, assignee, 0, hh.myMemberUid) }
+    }
+
+    /**
+     * Changes a live bill as stored now (edit, reassign or end). The latest edit wins everywhere, so a
+     * reassign made offline settles to one assignee, and one reminder, once both phones synced.
+     */
+    suspend fun editBill(uid: String, change: (HouseholdBillEntity) -> HouseholdBillEntity) {
+        putBill { dao.bill(uid)?.takeIf { !it.tombstone }?.let(change) }
+    }
+
+    private suspend fun putBill(build: suspend (HouseholdEntity) -> HouseholdBillEntity?) {
+        val hh = dao.household() ?: return
+        lock.withLock {
+            db.withTransaction {
+                val b = build(hh) ?: return@withTransaction
+                if (b.name.isBlank() || !CURRENCY.matches(b.currency) || (b.amount?.signum() ?: 0) < 0 || b.everyMonths !in 1..12) return@withTransaction
+                dao.upsertBill(
+                    b.copy(
+                        householdId = hh.id,
+                        // Shared as typed, less any account or reference number.
+                        name = HouseholdPublisher.wireMerchant(b.name.trim()).take(MAX_BILL_NAME),
+                        amount = b.amount?.let { BigDecimal(HouseholdPublisher.wireAmount(it)) },
+                        lamport = (dao.maxLamport(hh.id) ?: 0) + 1,
+                        editedByMemberUid = hh.myMemberUid,
+                        signature = null
+                    )
+                )
+                queue(hh.id, HouseholdOutboxKind.BILL, b.uid, System.currentTimeMillis())
+            }
+        }
+        work.syncNow()
+        remindBills()
+    }
+
+    /**
+     * Marks the occurrence of a bill due on [due] paid (with the bill's amount when it's fixed: an amount
+     * only, never a transaction) or skipped. Sent now; if both phones mark it, the earlier mark stands on both.
+     * Not while paused: like a missing charge, it would share something of mine.
+     */
+    suspend fun markBill(billUid: String, due: LocalDate, skipped: Boolean) {
+        val hh = dao.household() ?: return
+        if (isPaused(hh.id)) return
+        lock.withLock {
+            db.withTransaction {
+                val bill = dao.bill(billUid)?.takeIf { !it.tombstone && HouseholdBills.isOccurrence(it, due) } ?: return@withTransaction
+                val uid = HouseholdBills.occurrenceUid(bill.uid, due)
+                if (dao.event(uid) != null) return@withTransaction
+                val amount = bill.amount.takeIf { !skipped }
+                val now = System.currentTimeMillis()
+                // A clock that never set: the partner would ignore the mark.
+                if (now < HouseholdApply.MIN_AT) return@withTransaction
+                dao.upsertEvent(HouseholdEventEntity(uid, hh.id, HouseholdEventKind.BILL_PAID, hh.myMemberUid, skipped, amount, amount?.let { bill.currency }, now))
+                queue(hh.id, HouseholdOutboxKind.EVENT, uid, now)
+            }
+        }
+        work.syncNow()
+        remindBills()
+    }
+
+    /** Shared bill reminders follow the household's day and morning, including when this phone is offline. */
+    suspend fun remindBills(): Unit = remindLock.withLock {
+        // A run that read the old assignee cannot repost after a newer run cancelled.
+        val hh = dao.household()?.takeIf { it.syncStopped == null && it.epoch != 0L }
+        val members = hh?.let { dao.members(it.id) }.orEmpty()
+        if (hh == null || members.count { it.leftAt == null } < 2 || members.none { it.uid == hh.myMemberUid && it.leftAt == null }) {
+            prefs.edit { remove(REMINDED_KEY) }
+            work.checkBillsAt(null)
+            work.billsDue(0, false)
+            return@withLock
+        }
+
+        val zone = runCatching { ZoneId.of(hh.timeZone) }.getOrDefault(ZoneId.systemDefault())
+        val now = ZonedDateTime.now(zone)
+        val day = now.toLocalDate().plusDays(1)
+        val due = HouseholdBills.mineDueOn(dao.bills(hh.id), dao.events(hh.id).associateBy { it.uid }, hh.myMemberUid, day)
+            .mapTo(HashSet()) { HouseholdBills.occurrenceUid(it.uid, day) }
+        val reminder = HouseholdBills.reminder(due, prefs.getStringSet(REMINDED_KEY, null).orEmpty(), HouseholdBills.mayPostReminder(now))
+        prefs.edit { putStringSet(REMINDED_KEY, reminder.reminded) }
+        work.billsDue(reminder.count, reminder.post)
+        work.checkBillsAt(HouseholdBills.nextReminderCheck(now).toInstant().toEpochMilli())
+    }
+
     /** A household category picked before any entry or budget of mine named it; it goes out with the first that does. */
     suspend fun setCategoryIfMissing(uid: String, name: String) {
         val hh = dao.household() ?: return
@@ -297,6 +392,7 @@ class HouseholdSync @Inject constructor(
             dao.wipeOutbox()
         }
         work.restart()
+        remindBills()
     }
 
     /**
@@ -312,6 +408,7 @@ class HouseholdSync @Inject constructor(
             dao.clearChoices()
         }
         work.cancelAll()
+        remindBills()
     }
 
     /**
@@ -414,6 +511,7 @@ class HouseholdSync @Inject constructor(
         }
         dao.deleteHouseholds()
         prefs.edit { remove(pauseKey(hh.id)).remove(genesisKey(hh.id)) }
+        remindBills()
     }
 
     /** The latest of my spending that sharing [account] (null: every account) would send, as it would go out. */
@@ -522,11 +620,13 @@ class HouseholdSync @Inject constructor(
         if (token == null) {
             // Copied to another phone, or the Keystore was wiped: this isn't the device that paired.
             dao.stopSync(hh.id, HouseholdSyncStop.IDENTITY)
+            remindBills()
             return false
         }
         var state = loadState(hh.id)
         if (state.headSeq >= 0 && state.members[hh.myMemberUid]?.signingKey?.contentEquals(keys.signingPublic) != true) {
             dao.stopSync(hh.id, HouseholdSyncStop.IDENTITY)
+            remindBills()
             return false
         }
         val leaving = dao.members(hh.id).find { it.uid == hh.myMemberUid }?.leftAt != null
@@ -534,7 +634,10 @@ class HouseholdSync @Inject constructor(
             val requests = mutableListOf<Pair<String, String>>()
             state = fetch(hh.id, token, state, requests, leaving) ?: return false
             if (leaving) return finishLeave(hh.id, token, state)
-            state = afterLog(hh.id, token, state) ?: return false
+            val next = afterLog(hh.id, token, state)
+            // Apply membership changes before a partner's pay, skip or reassign refreshes reminders.
+            remindBills()
+            state = next ?: return false
             if (!state.canSeal(hh.myMemberUid)) return false
             publishSetup(hh.id, token, state)
             // After the fetch, so a delete or edit made while it ran is what goes up.
@@ -546,11 +649,13 @@ class HouseholdSync @Inject constructor(
         } catch (e: HouseholdForkException) {
             Log.w(TAG, "Household stopped: the mailbox showed a different log")
             dao.stopSync(hh.id, HouseholdSyncStop.FORK)
+            remindBills()
             false
         } catch (e: HouseholdMailbox.MailboxException) {
             // A 401 before the log arrived is a partner who hasn't registered the household yet.
             if (e.status == 401 && state.headSeq >= 0) {
                 if (leaving) completeLeave(hh.id) else dao.stopSync(hh.id, HouseholdSyncStop.ENDED)
+                remindBills()
                 false
             } else {
                 e.retryable || (e.status == 401)
@@ -647,6 +752,8 @@ class HouseholdSync @Inject constructor(
             }
             is CategoryRecord -> HouseholdApply.category(dao.category(rec.uid), rec, householdId)?.let { dao.upsertCategory(it) }
             is BudgetRecord -> HouseholdApply.budget(dao.budget(rec.uid), rec, householdId)?.let { dao.upsertBudget(it) }
+            is BillRecord -> HouseholdApply.bill(dao.bill(rec.uid), rec, householdId)?.let { dao.upsertBill(it) }
+            is EventRecord -> HouseholdApply.event(dao.event(rec.uid), rec, householdId)?.let { dao.upsertEvent(it) }
             is HouseholdNameRecord -> {
                 val creator = dao.log(householdId).firstOrNull { it.seq == 0L }?.subjectMemberUid
                 dao.household()?.let { HouseholdApply.household(it, rec, creator) }?.let { dao.updateHousehold(it) }
@@ -749,9 +856,11 @@ class HouseholdSync @Inject constructor(
         val entries = dao.entries(householdId)
         val categories = dao.categories(householdId)
         val budgets = dao.budgets(householdId)
+        val bills = dao.bills(householdId)
+        val events = dao.events(householdId)
         for ((requester, requestId) in requests.distinct()) {
             if (requester == me || !state.isActive(requester)) continue
-            val records = HouseholdSnapshot.records(requester, HouseholdSnapshot.fullScope(log, requester), hh, members, entries, categories, held, budgets)
+            val records = HouseholdSnapshot.records(requester, HouseholdSnapshot.fullScope(log, requester), hh, members, entries, categories, held, budgets, bills, events)
             HouseholdSnapshot.parts(requestId, requester, records).forEach { seal(householdId, token, state, listOf(it)) }
         }
     }
@@ -776,7 +885,15 @@ class HouseholdSync @Inject constructor(
         val budgets = budgetUids.chunked(500).flatMap { dao.budgets(it) }.filter { it.editedByMemberUid == me }.map { it.toRecord().signed(householdId, keys) }
         (budgetUids - budgets.mapTo(HashSet()) { it.uid }).forEach { dao.deleteOutbox(householdId, HouseholdOutboxKind.BUDGET, it) }
 
-        val batches = HouseholdSnapshot.chunks<HouseholdRecord>(spending + budgets).map { chunk ->
+        val billUids = due.filter { it.kind == HouseholdOutboxKind.BILL }.map { it.recordUid }
+        val bills = billUids.chunked(500).flatMap { dao.bills(it) }.filter { it.editedByMemberUid == me }.map { it.toRecord().signed(householdId, keys) }
+        (billUids - bills.mapTo(HashSet()) { it.uid }).forEach { dao.deleteOutbox(householdId, HouseholdOutboxKind.BILL, it) }
+        // A payment is mine: held while paused, as entries are.
+        val eventUids = if (paused) emptyList() else due.filter { it.kind == HouseholdOutboxKind.EVENT }.map { it.recordUid }
+        val events = eventUids.chunked(500).flatMap { dao.events(it) }.filter { it.authorMemberUid == me }.map { it.toRecord().signed(householdId, keys) }
+        (eventUids - events.mapTo(HashSet()) { it.uid }).forEach { dao.deleteOutbox(householdId, HouseholdOutboxKind.EVENT, it) }
+
+        val batches = HouseholdSnapshot.chunks<HouseholdRecord>(spending + budgets + bills + events).map { chunk ->
             val id = UUID.randomUUID().toString()
             dao.stampOutbox(chunk.map { rowIds.getValue(it.uidOf()) }, id)
             id to chunk
@@ -824,6 +941,8 @@ class HouseholdSync @Inject constructor(
                                 dao.setPublicationState(it.uid, it.revision, unb64(it.sig), false)
                             }
                             is BudgetRecord -> dao.setBudgetSignature(it.uid, it.lamport, unb64(it.sig))
+                            is BillRecord -> dao.setBillSignature(it.uid, it.lamport, unb64(it.sig))
+                            is EventRecord -> dao.setEventSignature(it.uid, it.author, unb64(it.sig))
                             else -> Unit
                         }
                     }
@@ -837,6 +956,8 @@ class HouseholdSync @Inject constructor(
     private fun HouseholdRecord.uidOf(): String = when (this) {
         is EntryRecord -> uid
         is BudgetRecord -> uid
+        is BillRecord -> uid
+        is EventRecord -> uid
         else -> error("unexpected household outbox record")
     }
 
@@ -921,6 +1042,10 @@ class HouseholdSync @Inject constructor(
         const val TAG = "HouseholdSync"
         const val EXPIRY_MARGIN_MS = 44L * 24 * 60 * 60 * 1000
         val CURRENCY = Regex("[A-Z]{3}")
+        const val MAX_BILL_NAME = 80
+
+        /** As [com.pennywiseai.tracker.worker.BillReminderWorker]'s morning run: no new reminder before it. */
+        const val REMINDED_KEY = "bills_reminded"
     }
 }
 

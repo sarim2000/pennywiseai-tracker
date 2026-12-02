@@ -84,7 +84,7 @@
     <string name="household_delay_tip">Tip: a joint or household account → Now. A personal card → Ask me.</string>
 
     <string name="household_pause">Pause sharing</string>
-    <string name="household_pause_body">Stops at once. Your partner isn\'t told.</string>
+    <string name="household_pause_body">Pauses sharing expenses and payment marks. Shared budget and bill edits can still sync.</string>
     <string name="household_paused">Paused. Nothing of yours is shared until you resume.</string>
     <string name="household_leave">Leave household</string>
     <string name="household_leave_body">Works offline. Nobody has to approve it.</string>
@@ -159,6 +159,48 @@
     <plurals name="household_ask_text">
         <item quantity="one">A purchase is waiting for your choice.</item>
         <item quantity="other">%d purchases are waiting for your choice.</item>
+    </plurals>
+
+    <!-- Shared bills -->
+    <string name="household_bills">Bills</string>
+    <string name="household_bills_body">One of you handles each bill, and only that phone reminds.</string>
+    <string name="household_add_bill">Add bill</string>
+    <string name="household_no_bills">No shared bills yet. Add rent, school fees or a utility.</string>
+    <string name="household_bills_stale">Last synced %1$s. A payment may not show here yet.</string>
+    <string name="household_bills_never_synced">Not synced yet. A payment may not show here yet.</string>
+    <string name="household_bill_due">Due %1$s</string>
+    <string name="household_bill_overdue">Overdue since %1$s</string>
+    <string name="household_bill_you_handle">You handle it</string>
+    <string name="household_bill_they_handle">%1$s handles it</string>
+    <string name="household_bill_paid_by_you">Paid by you, %1$s</string>
+    <string name="household_bill_paid_by">Paid by %1$s, %2$s</string>
+    <string name="household_bill_skipped">Skipped %1$s</string>
+    <string name="household_bill_varies">Varies</string>
+    <string name="household_bill_mark_paid">Mark paid</string>
+    <string name="household_bill_skip">Skip this time</string>
+    <string name="household_bill_hand_to">Hand to %1$s</string>
+    <string name="household_bill_take_over">I\'ll handle it</string>
+    <string name="household_bill_edit">Edit</string>
+    <string name="household_bill_end">End bill</string>
+    <string name="household_bill_end_confirm_title">End this bill?</string>
+    <string name="household_bill_end_confirm_body">It stops for both of you. Payments already marked stay.</string>
+    <string name="household_bill_new">New bill</string>
+    <string name="household_bill_edit_title">Edit bill</string>
+    <string name="household_bill_name">Name</string>
+    <string name="household_bill_amount">Amount (empty if it varies)</string>
+    <string name="household_bill_next_due">Next due: %1$s</string>
+    <string name="household_bill_monthly">Monthly</string>
+    <string name="household_bill_quarterly">Every 3 months</string>
+    <string name="household_bill_yearly">Yearly</string>
+    <string name="household_bill_who">Who handles it</string>
+    <string name="household_bill_me">Me</string>
+    <string name="household_bill_pick_date">OK</string>
+    <string name="household_bill_channel">Household bills</string>
+    <string name="household_bill_channel_description">Reminds you the day before a shared bill you handle is due</string>
+    <string name="household_bill_reminder_title">Household bill due tomorrow</string>
+    <plurals name="household_bill_reminder_text">
+        <item quantity="one">A bill you handle is due tomorrow.</item>
+        <item quantity="other">%d bills you handle are due tomorrow.</item>
     </plurals>
 
     <!-- Mine / Ours on a transaction -->

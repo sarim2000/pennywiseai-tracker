@@ -23,6 +23,8 @@ Local tables (`data/database/entity/HouseholdEntities.kt`, schema v74):
 | `household_budget` | Household-owned monthly limits, one per household category and currency (v76) |
 | `household_choice` | My Mine/Ours choice per transaction, over its account's setting (v76; never published) |
 | `household_category_map` | Which household category one of my local categories feeds, when not the one of its name (v76; never published) |
+| `household_bill` | Household-owned shared bills: name, amount (or varies) and currency, due rule, assignee (v77) |
+| `household_event` | Append-only events keyed by occurrence; `BILL_PAID` marks a bill's occurrence paid or skipped (v77) |
 
 None of these enter the JSON backup (`HouseholdBackupExclusionTest`). Deleting the `household` row cascades to
 the rest; that is only the explicit "delete household" action, never a leave.
@@ -96,6 +98,8 @@ Everything that is hashed or signed is built with one encoding, so two phones al
 | `category` | `category` record signature |
 | `household` | `household` record signature |
 | `profile` | `member_profile` record signature |
+| `bill` | `bill` record signature |
+| `event` | `event` record signature |
 | `fingerprint` | Joint-account fingerprint key (HKDF info) and HMAC input |
 
 The tag makes a signature for one purpose useless for any other.
@@ -263,6 +267,8 @@ absent optional field is `""`.
 | `household` | `name, time_zone, lamport, edited_by, sig` (household-owned) |
 | `member_profile` | `member_uid, display_name, revision, sig` |
 | `budget` | `uid, category, currency, amount, lamport, edited_by, tombstone, sig` (household-owned) |
+| `bill` | `uid, name, amount, currency, first_due, every_months, assignee, lamport, edited_by, tombstone, sig` (household-owned) |
+| `event` | `uid, kind, author, skipped, amount, currency, at, sig` (append-only, keyed by occurrence) |
 | `catchup_request` | `request_id` |
 | `snapshot_part` | `request_id, snapshot_id, for, part, of, records` (full catch-up) |
 
@@ -281,6 +287,15 @@ vouching for it:
 - `budget`: `tag(budget) || str(household_id) || str(uid) || str(category) || str(currency) || str(amount) ||
   u64(lamport) || str(edited_by) || u8(tombstone)`. `category` is the `household_category` uid; `amount` is the
   month's limit, a plain decimal like an entry's.
+- `bill`: `tag(bill) || str(household_id) || str(uid) || str(name) || str(amount) || str(currency) ||
+  str(first_due) || u32(every_months) || str(assignee) || u64(lamport) || str(edited_by) || u8(tombstone)`.
+  `amount` is `""` when it varies; `first_due` is an ISO date (`2026-01-31`) in the household time zone, and the
+  bill is due then and every `every_months` months after (a day past a short month's end falls on its last day:
+  31 Jan, 28 Feb, 31 Mar). `assignee` is the member uid whose phone reminds.
+- `event`: `tag(event) || str(household_id) || str(uid) || str(kind) || str(author) || u8(skipped) || str(amount) ||
+  str(currency) || u64(at)`. `uid` is the occurrence, `bill:{bill uid}:{due date}`; `kind` is `BILL_PAID` (later
+  layers add theirs). It carries an amount only (the bill's, when fixed), never a transaction, merchant or
+  account; a skip has `skipped` set and `amount` and `currency` empty.
 
 Unknown record types and fields are ignored, so later layers can add their own.
 
@@ -319,6 +334,16 @@ Unknown record types and fields are ignored, so later layers can add their own.
 - `budget`: household-owned, as `category`. It is ignored unless its `uid` is the one derived from its `category`
   and `currency` (below), so one line can't split into rival rows, and its `amount` is a canonical, non-negative
   plain decimal with a three-letter currency.
+
+- `bill`: household-owned, as `budget`, so a reassign or an end made offline settles to one assignee on every
+  phone. Ignored unless its name is 1–80 characters, `amount` is `""` or a canonical non-negative plain decimal,
+  `currency` three letters, `first_due` an ISO date with a four-digit year that re-encodes to itself and
+  `every_months` 1–12. Ending a
+  bill is a tombstone; its events stay.
+- `event`: append-only. Of two records for one occurrence (both phones marked it offline) a payment beats a skip,
+  then the earliest `at` wins, then the lower author uid, then the higher signature, so every phone keeps the same
+  one. Ignored when `kind` is unknown, `uid` isn't `bill:{uuid}:{ISO date}`, the amount and currency don't come
+  together (none for a skip), or `at` is before 2026-01-01T00:00Z (a clock that never set would win forever).
 
 **Derived uids.** A category a phone creates from one of its own category names has
 `uid = UUID v3("pennywise-household/category/" || lowercase(trim(name)))`, so two phones that both share
@@ -476,6 +501,18 @@ Differences from the routes this doc first sketched, and what the phone does ins
 - **Budgets** are edited by either adult: a new `lamport` one past the highest this phone has seen, queued like
   an entry (outbox kind `BUDGET`, due now). When the upload finds that a partner's later edit replaced mine, it
   sends nothing for it.
+- **Bills** are added, edited, reassigned and ended by either adult like budgets (outbox kind `BILL`, due now).
+  Mark paid / skip writes the occurrence's `event` (outbox kind `EVENT`, due now) unless one is already stored;
+  one a partner's earlier mark replaced is not sent. Bills go out while paused, like budgets; marks don't (a
+  payment is mine to share): none can be made, and one queued before waits for resume.
+  The next due occurrence is the latest one up to today if nobody marked it (overdue when before today), else the
+  next unmarked one; an older unmarked one is left behind. **Reminders:** each phone works out its own from the
+  replicated rows; the daily check at 9 AM household time posts one notification on the assignee's phone for
+  its unmarked bills due tomorrow in the household time zone, naming no bill, amount, merchant or person. After
+  every fetch, and after a local mark or edit, the reminder is updated or removed, and from 9 AM household time it is posted for
+  an occurrence this phone hasn't reminded about yet (a hand-over), so once both phones synced a reassign leaves
+  exactly one. Leaving, a restore or removing the household takes it away. A bill's name goes out with account
+  and reference numbers masked, as a merchant does. The bills say when the last complete fetch is over an hour old, or a catch-up is still arriving.
 - **Fixes on the Household screen:** "Add a missing charge" writes a household-only entry with no transaction
   behind it (`household_entry.manual`, local), sent now. "This is a duplicate" takes back one of my own entries
   like Mine. Of two entries suggested as duplicates (see [Joint accounts](#joint-accounts)) the later by

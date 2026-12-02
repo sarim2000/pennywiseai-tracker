@@ -11,6 +11,7 @@ struct HomeScreen: View {
     @ObservedObject private var currencyManager = CurrencyManager.shared
     @ObservedObject private var themeManager = ThemeManager.shared
     @StateObject private var viewModel = HomeViewModel()
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @State private var showAddTransaction = false
     @State private var selectedDetail: SharedRecentTransactionItem?
     @State private var appeared = false
@@ -147,10 +148,11 @@ struct HomeScreen: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { item in
+            let merchant = AmountPrivacy.spoken(AmountPrivacy.maskAmounts(in: item.merchantName, hidden: amountsHidden))
             if item.transferPairId != nil {
-                Text("\"\(item.merchantName)\" is one side of a transfer. This deletes both sides.")
+                Text("\"\(merchant)\" is one side of a transfer. This deletes both sides.")
             } else {
-                Text("Are you sure you want to delete the transaction \"\(item.merchantName)\"?")
+                Text("Are you sure you want to delete the transaction \"\(merchant)\"?")
             }
         }
         .alert(

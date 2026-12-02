@@ -117,6 +117,7 @@ fun HouseholdScreen(onNavigateBack: () -> Unit, viewModel: HouseholdViewModel = 
     val prompt by viewModel.prompt.collectAsStateWithLifecycle()
     val overview by viewModel.overview.collectAsStateWithLifecycle()
     val bills by viewModel.bills.collectAsStateWithLifecycle()
+    val settle by viewModel.settle.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val back = if (step != PairingStep.None) viewModel::cancelPairing else onNavigateBack
     // Once the codes are confirmed the household is being registered and stored: going back can't undo that.
@@ -157,7 +158,7 @@ fun HouseholdScreen(onNavigateBack: () -> Unit, viewModel: HouseholdViewModel = 
                     hh.syncStopped != null -> Ended(hh.syncStopped, state.me?.leftAt != null, busy, viewModel::remove)
                     state.me?.leftAt != null -> Message(stringResource(R.string.household_leaving_title), stringResource(R.string.household_leaving_body))
                     state.pairingPending -> Waiting(busy, viewModel::remove)
-                    else -> Active(state, overview, bills, viewModel)
+                    else -> Active(state, overview, bills, settle, viewModel)
                 }
             }
         }
@@ -431,7 +432,7 @@ private fun Ended(reason: HouseholdSyncStop, iLeft: Boolean, busy: Boolean, onRe
 }
 
 @Composable
-private fun Active(state: HouseholdState, overview: HouseholdOverviewState, bills: HouseholdBillsState, viewModel: HouseholdViewModel) {
+private fun Active(state: HouseholdState, overview: HouseholdOverviewState, bills: HouseholdBillsState, settle: HouseholdSettleState, viewModel: HouseholdViewModel) {
     val hh = state.household ?: return
     var confirmLeave by remember { mutableStateOf(false) }
     val partner = state.partner?.displayName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.household_partner_fallback)
@@ -450,9 +451,11 @@ private fun Active(state: HouseholdState, overview: HouseholdOverviewState, bill
         }
     }
 
-    HouseholdMonthSection(overview, state.paused, viewModel)
+    HouseholdMonthSection(overview, state.paused, settle, viewModel)
 
     HouseholdBillsSection(bills, state.paused, overview.defaultCurrency, viewModel)
+
+    HouseholdSettleSection(settle, state.paused, viewModel)
 
     SectionHeaderV2(title = stringResource(R.string.household_your_sharing), subtitle = stringResource(R.string.household_your_sharing_body))
     if (state.paused) {

@@ -12,7 +12,7 @@ Local tables (`data/database/entity/HouseholdEntities.kt`, schema v74):
 
 | Table | Holds |
 |---|---|
-| `household` | Household id, name (with its winning lamport and signature), my member uid, my own sharing mode, current epoch, time zone, mailbox cursor, last sent/received |
+| `household` | Household id, name and default split (with their winning lamport and signature; split v78), my member uid, my own sharing mode, current epoch, time zone, mailbox cursor, last sent/received |
 | `household_member` | Member uid, display name with its profile revision and signature, role, pinned signing and agreement keys, joined/left |
 | `household_membership_log` | Signed log entries exactly as received (`body` + `signatures`) |
 | `household_entry` | Shared expenses (owner-only revisions, tombstones, author signature); local-only `origin_transaction_id` |
@@ -24,7 +24,7 @@ Local tables (`data/database/entity/HouseholdEntities.kt`, schema v74):
 | `household_choice` | My Mine/Ours choice per transaction, over its account's setting (v76; never published) |
 | `household_category_map` | Which household category one of my local categories feeds, when not the one of its name (v76; never published) |
 | `household_bill` | Household-owned shared bills: name, amount (or varies) and currency, due rule, assignee (v77) |
-| `household_event` | Append-only events keyed by occurrence; `BILL_PAID` marks a bill's occurrence paid or skipped (v77) |
+| `household_event` | Append-only events keyed by occurrence; `BILL_PAID` marks a bill's occurrence paid or skipped (v77); `SETTLEMENT` and `REVERSAL` record money moved between members and take it back |
 
 None of these enter the JSON backup (`HouseholdBackupExclusionTest`). Deleting the `household` row cascades to
 the rest; that is only the explicit "delete household" action, never a leave.
@@ -264,7 +264,7 @@ absent optional field is `""`.
 |---|---|
 | `entry` | `uid, author, revision, tombstone, amount, currency, merchant, category, occurred_at, paid_by, split_rule, fingerprint, sig` |
 | `category` | `uid, name, lamport, edited_by, tombstone, sig` |
-| `household` | `name, time_zone, lamport, edited_by, sig` (household-owned) |
+| `household` | `name, time_zone, lamport, edited_by, split, sig` (household-owned); typed `household_split` when `split` isn't `""` |
 | `member_profile` | `member_uid, display_name, revision, sig` |
 | `budget` | `uid, category, currency, amount, lamport, edited_by, tombstone, sig` (household-owned) |
 | `bill` | `uid, name, amount, currency, first_due, every_months, assignee, lamport, edited_by, tombstone, sig` (household-owned) |
@@ -278,11 +278,16 @@ vouching for it:
 - `entry`: `tag(entry) || str(household_id) || str(uid) || str(author) || u64(revision) || u8(tombstone) ||
   str(amount) || str(currency) || str(merchant) || str(category) || u64(occurred_at) || str(paid_by) ||
   str(split_rule) || str(fingerprint)`. `category` is the `household_category` uid. `fingerprint` is `""` unless
-  the entry comes from a joint account (see [Joint accounts](#joint-accounts)).
+  the entry comes from a joint account (see [Joint accounts](#joint-accounts)). `paid_by` is `""` for the author,
+  the only payer v1 writes. `split_rule` is the payer's share in whole percent (`"60"`), `"joint"` for joint money
+  (no one owes), or `""` for half each; see [Settle-up](#settle-up).
 - `category`: `tag(category) || str(household_id) || str(uid) || str(name) || u64(lamport) || str(edited_by) ||
   u8(tombstone)`.
 - `household`: `tag(household) || str(household_id) || str(name) || str(time_zone) || u64(lamport) ||
-  str(edited_by)`.
+  str(edited_by) [|| str(split)]`. `split` is the household's default split, `{member uid}:{percent}` that member
+  bears (`0`–`100`, no leading zeros), or `""` for half each; `""` is left out of the signed bytes, so a name
+  signed before the split existed still verifies. A record with a split goes as type `household_split`, which
+  builds from before the split skip as unknown instead of failing its signature and dropping the whole batch.
 - `member_profile`: `tag(profile) || str(household_id) || str(member_uid) || str(display_name) || u64(revision)`.
 - `budget`: `tag(budget) || str(household_id) || str(uid) || str(category) || str(currency) || str(amount) ||
   u64(lamport) || str(edited_by) || u8(tombstone)`. `category` is the `household_category` uid; `amount` is the
@@ -293,9 +298,16 @@ vouching for it:
   bill is due then and every `every_months` months after (a day past a short month's end falls on its last day:
   31 Jan, 28 Feb, 31 Mar). `assignee` is the member uid whose phone reminds.
 - `event`: `tag(event) || str(household_id) || str(uid) || str(kind) || str(author) || u8(skipped) || str(amount) ||
-  str(currency) || u64(at)`. `uid` is the occurrence, `bill:{bill uid}:{due date}`; `kind` is `BILL_PAID` (later
-  layers add theirs). It carries an amount only (the bill's, when fixed), never a transaction, merchant or
-  account; a skip has `skipped` set and `amount` and `currency` empty.
+  str(currency) || u64(at)`. `uid` names the occurrence and depends on `kind` (later layers add theirs):
+  - `BILL_PAID`: `bill:{bill uid}:{due date}`. The bill's amount when fixed; a skip has `skipped` set and `amount`
+    and `currency` empty.
+  - `SETTLEMENT`: `settle:{from member uid}:{to member uid}:{random uuid}`, "from paid to" a positive `amount` in
+    `currency`, whole in its minor unit (no fraction of a fil or cent), money that already moved in the bank or
+    as cash. Either member may record it.
+  - `REVERSAL`: `reversal:{settlement uid}`, no amount; it takes that settlement back. Keyed by it, so two phones
+    undoing one settlement converge on one reversal.
+
+  An event carries an amount only, never a transaction, merchant or account.
 
 Unknown record types and fields are ignored, so later layers can add their own.
 
@@ -342,8 +354,12 @@ Unknown record types and fields are ignored, so later layers can add their own.
   bill is a tombstone; its events stay.
 - `event`: append-only. Of two records for one occurrence (both phones marked it offline) a payment beats a skip,
   then the earliest `at` wins, then the lower author uid, then the higher signature, so every phone keeps the same
-  one. Ignored when `kind` is unknown, `uid` isn't `bill:{uuid}:{ISO date}`, the amount and currency don't come
-  together (none for a skip), or `at` is before 2026-01-01T00:00Z (a clock that never set would win forever).
+  one. A `SETTLEMENT` is the exception: only its author mints its random uid, so the first one stored stands and
+  any later record for that uid is ignored (undoing it is a `REVERSAL`). Ignored when `kind` is unknown, `uid` doesn't fit the kind (above; a settlement naming one member twice
+  doesn't), the amount and currency don't come together (none for a skip or a reversal; a positive one, whole in
+  its currency's minor unit, for a settlement), or `at` is before 2026-01-01T00:00Z (a clock that never set would
+  win forever).
+- `household`'s `split`, when not `""`, must be `{uuid}:{0–100}`, or the record is ignored.
 
 **Derived uids.** A category a phone creates from one of its own category names has
 `uid = UUID v3("pennywise-household/category/" || lowercase(trim(name)))`, so two phones that both share
@@ -395,6 +411,24 @@ nothing is merged.
   upload that never landed discloses nothing.
 - Only the current epoch encrypts. Batches are sealed at upload time, so a rotation needs no resealing; a `409`
   for a retired epoch means sealing again.
+
+## Settle-up
+
+Who owes whom, per currency, from the household tables alone, so both phones agree:
+
+- Each live, counted entry (the month's rules: not my unsent ones, not the later of a suggested duplicate) is paid
+  by `paid_by` (the author when `""`). The other member owes the rest of it after the payer's share, rounded down
+  to the currency's minor unit, so the payer keeps the remainder. `"joint"`, or a rule this version can't read,
+  owes nothing.
+- A `SETTLEMENT` that isn't reversed moves its amount the other way. Every figure stays in its own currency: no
+  conversion, no blended total.
+- A new entry takes the household default as the payer's share when it's first queued; changing the default
+  never reprices an entry already made. The author can override one entry's split (our default, half each, or
+  joint money), which re-sends it like an edit.
+- **Changed after settling:** `household_entry.edited_at` (local only, v78) is when this phone stored a change of
+  an entry's amount, currency, payer or split after it had left its author's phone. An entry dated before the
+  latest settlement in its currency and changed after it is shown as "changed after settling"; a later
+  settlement clears that.
 
 ## Leave
 
@@ -513,6 +547,11 @@ Differences from the routes this doc first sketched, and what the phone does ins
   an occurrence this phone hasn't reminded about yet (a hand-over), so once both phones synced a reassign leaves
   exactly one. Leaving, a restore or removing the household takes it away. A bill's name goes out with account
   and reference numbers masked, as a merchant does. The bills say when the last complete fetch is over an hour old, or a catch-up is still arriving.
+- **Settle-up** (see [Settle-up](#settle-up)): marking a balance settled writes a `SETTLEMENT` event, undoing it a
+  `REVERSAL` (outbox kind `EVENT`, due now, held while paused like a bill mark). Changing the default split
+  re-sends the `household` record with a new lamport (outbox kind `HOUSEHOLD`), as an edit of a budget would. A
+  joiner can't change it before the inviter's name arrived, which a record with an empty name would blank. Whether
+  this phone shows settle-up is my own choice, kept on the phone: on by default, off when my mode is one pot.
 - **Fixes on the Household screen:** "Add a missing charge" writes a household-only entry with no transaction
   behind it (`household_entry.manual`, local), sent now. "This is a duplicate" takes back one of my own entries
   like Mine. Of two entries suggested as duplicates (see [Joint accounts](#joint-accounts)) the later by

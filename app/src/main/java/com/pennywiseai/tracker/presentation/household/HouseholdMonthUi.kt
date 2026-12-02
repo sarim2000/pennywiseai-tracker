@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.presentation.household
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -14,8 +15,11 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenu
@@ -23,10 +27,13 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -38,11 +45,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
 import com.pennywiseai.tracker.data.household.HouseholdLine
+import com.pennywiseai.tracker.data.household.HouseholdSettle
 import com.pennywiseai.tracker.presentation.transactions.CurrencyDropdown
 import com.pennywiseai.tracker.ui.components.HideableMeter
 import com.pennywiseai.tracker.ui.components.RoundedField
@@ -82,7 +91,7 @@ private sealed interface MonthSheet {
 }
 
 @Composable
-internal fun HouseholdMonthSection(overview: HouseholdOverviewState, paused: Boolean, viewModel: HouseholdViewModel) {
+internal fun HouseholdMonthSection(overview: HouseholdOverviewState, paused: Boolean, settle: HouseholdSettleState, viewModel: HouseholdViewModel) {
     val month = overview.month ?: return
     var sheet by remember { mutableStateOf<MonthSheet?>(null) }
     val budgeted = month.lines.any { it.budget != null }
@@ -159,7 +168,10 @@ internal fun HouseholdMonthSection(overview: HouseholdOverviewState, paused: Boo
     when (val open = sheet) {
         null -> Unit
         is MonthSheet.Line -> month.lines.find { it.categoryUid == open.category && it.currency == open.currency }?.let { line ->
-            LineSheet(line, overview, suggested = month.suggestedDuplicates, onDismiss = { sheet = null }, onEditBudget = { sheet = MonthSheet.Budget(line) }, onDuplicate = viewModel::withdraw)
+            LineSheet(
+                line, overview, settle, suggested = month.suggestedDuplicates, onDismiss = { sheet = null }, onEditBudget = { sheet = MonthSheet.Budget(line) },
+                onDuplicate = viewModel::withdraw, onSplit = viewModel::setSplit
+            )
         }
         is MonthSheet.Budget -> BudgetSheet(open.line, overview, onDismiss = { sheet = null }, onSave = viewModel::setBudget)
         MonthSheet.Missing -> MissingSheet(overview, onDismiss = { sheet = null }, onAdd = viewModel::addMissing)
@@ -215,7 +227,7 @@ private fun LineSummary(line: HouseholdLine, overview: HouseholdOverviewState) {
 
 /** An entry as the Household screen shows it: merchant, when, amount. Never who, unless it's mine. */
 @Composable
-private fun EntryLine(entry: HouseholdEntryEntity, zone: ZoneId, subtitleExtra: String? = null) {
+internal fun EntryLine(entry: HouseholdEntryEntity, zone: ZoneId, subtitleExtra: String? = null) {
     val time = Instant.ofEpochMilli(entry.occurredAt).atZone(zone).toLocalDateTime().format(AppDates.dateTimeFormatter())
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
         RowLabels(title = entry.merchant, subtitle = listOfNotNull(time, subtitleExtra).joinToString(" · "))
@@ -238,15 +250,17 @@ internal fun Sheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() ->
     }
 }
 
-/** The expenses behind one line, this month. Only my own carry a fix. */
+/** The expenses behind one line, this month. Only my own carry a fix, and (with settle-up on) their split. */
 @Composable
 private fun LineSheet(
     line: HouseholdLine,
     overview: HouseholdOverviewState,
+    settle: HouseholdSettleState,
     suggested: Set<String>,
     onDismiss: () -> Unit,
     onEditBudget: () -> Unit,
-    onDuplicate: (String) -> Unit
+    onDuplicate: (String) -> Unit,
+    onSplit: (String, String?) -> Unit
 ) {
     var confirm by remember { mutableStateOf<String?>(null) }
     Sheet(onDismiss) {
@@ -264,12 +278,16 @@ private fun LineSheet(
             line.entries.forEachIndexed { i, entry ->
                 val mine = entry.authorMemberUid == overview.myUid
                 GroupedColumn(position = ListItemPosition.from(i, line.entries.size)) {
-                    EntryLine(entry, overview.zone, subtitleExtra = if (mine) stringResource(R.string.household_yours) else null)
+                    val split = if (settle.on) splitLabel(entry, settle.myUid) else null
+                    EntryLine(entry, overview.zone, subtitleExtra = listOfNotNull(stringResource(R.string.household_yours).takeIf { mine }, split).joinToString(" · ").ifEmpty { null })
                     if (entry.uid in suggested) {
                         Text(stringResource(R.string.household_possible_duplicate), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.warning)
                     }
                     if (mine) {
-                        TextButton(onClick = { confirm = entry.uid }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.household_mark_duplicate)) }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            if (settle.on) SplitPicker(entry, settle.myShare, onSplit)
+                            TextButton(onClick = { confirm = entry.uid }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.household_mark_duplicate)) }
+                        }
                     }
                 }
             }
@@ -279,6 +297,49 @@ private fun LineSheet(
         ConfirmDialog(R.string.household_duplicate_confirm_title, R.string.household_duplicate_confirm_body, R.string.household_mark_duplicate, onDismiss = { confirm = null }) {
             confirm = null
             onDuplicate(uid)
+        }
+    }
+}
+
+/** My share of an entry ("Your share 40%"), or "Joint money"; nothing for a rule this version can't read. */
+@Composable
+private fun splitLabel(entry: HouseholdEntryEntity, me: String): String? {
+    if (entry.splitRule == HouseholdSettle.JOINT) return stringResource(R.string.household_split_joint_short)
+    val payerShare = HouseholdSettle.payerShare(entry.splitRule) ?: return null
+    val payer = entry.paidByMemberUid ?: entry.authorMemberUid
+    return stringResource(R.string.household_split_share, if (payer == me) payerShare else 100 - payerShare)
+}
+
+/** The split of one of my entries: our default, half each, or joint money. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SplitPicker(entry: HouseholdEntryEntity, myShare: Int, onSplit: (String, String?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    // The payer is me, so a rule is my share.
+    val current = HouseholdSettle.payerShare(entry.splitRule)
+    val options = listOfNotNull(
+        // An earlier default it still carries, so it shows checked rather than repriced by a tap.
+        (entry.splitRule to stringResource(R.string.household_split_share, current ?: 0)).takeIf { current != null && current != myShare && current != HouseholdSettle.HALF },
+        (myShare.toString() to stringResource(R.string.household_split_default, myShare)).takeIf { myShare != HouseholdSettle.HALF },
+        null as String? to stringResource(R.string.household_split_half),
+        HouseholdSettle.JOINT to stringResource(R.string.household_split_joint)
+    )
+    Box {
+        TextButton(onClick = { open = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.household_split_change)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = MaterialTheme.shapes.large) {
+            options.forEachIndexed { index, (rule, label) ->
+                SelectableDropdownMenuItem(
+                    selected = rule == entry.splitRule,
+                    text = { Text(label) },
+                    shapes = MenuDefaults.itemShape(index, options.size),
+                    colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
+                    selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
+                    onClick = {
+                        onSplit(entry.uid, rule)
+                        open = false
+                    }
+                )
+            }
         }
     }
 }

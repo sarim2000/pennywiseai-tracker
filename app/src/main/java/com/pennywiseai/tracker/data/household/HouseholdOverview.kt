@@ -64,11 +64,7 @@ object HouseholdOverview {
         val start = month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
         val end = month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
         val live = entries.filter { !it.tombstone && it.uid !in unsent }
-        // Of each suggested pair the later report waits; both phones pick the same one.
-        val waiting = JointFingerprint.suggestedDuplicates(live).mapTo(HashSet()) { (a, b) ->
-            val (x, y) = live.first { it.uid == a } to live.first { it.uid == b }
-            maxOf(x, y, compareBy<HouseholdEntryEntity> { it.occurredAt }.thenBy { it.uid }).uid
-        }
+        val waiting = waiting(live)
         val thisMonth = live.filter { it.occurredAt in start until end }
         val counted = thisMonth.filter { it.uid !in waiting }
         val liveBudgets = budgets.filter { !it.tombstone }.associateBy { it.categoryUid to it.currency }
@@ -89,5 +85,11 @@ object HouseholdOverview {
             lines = lines,
             suggestedDuplicates = waiting.filterTo(HashSet()) { uid -> thisMonth.any { it.uid == uid } }
         )
+    }
+
+    /** Of each suggested duplicate pair among [live] entries, the later report, which waits; both phones pick the same one. */
+    fun waiting(live: List<HouseholdEntryEntity>): Set<String> = JointFingerprint.suggestedDuplicates(live).mapTo(HashSet()) { (a, b) ->
+        val (x, y) = live.first { it.uid == a } to live.first { it.uid == b }
+        maxOf(x, y, compareBy<HouseholdEntryEntity> { it.occurredAt }.thenBy { it.uid }).uid
     }
 }

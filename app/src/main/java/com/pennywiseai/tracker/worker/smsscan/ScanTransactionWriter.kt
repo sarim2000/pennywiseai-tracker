@@ -16,6 +16,7 @@ import com.pennywiseai.tracker.data.ledger.walletLeg
 import com.pennywiseai.tracker.data.manager.TransactionDeduplication
 import com.pennywiseai.tracker.data.mapper.DeferredBalanceInput
 import com.pennywiseai.tracker.data.mapper.atEnqueuedAccount
+import com.pennywiseai.tracker.data.mapper.keptOnTrackedAccount
 import com.pennywiseai.tracker.data.mapper.movedOntoManualAccount
 import com.pennywiseai.tracker.data.mapper.toEntity
 import com.pennywiseai.tracker.data.mapper.toEntityType
@@ -238,6 +239,9 @@ internal class ScanTransactionWriter(
                 // The schedule advances only once the row commits (below) — a skipped
                 // duplicate or failed insert must leave next_payment_date alone.
                 val finalEntity = (if (matchedSub != null) withRules.copy(isRecurring = true) else withRules)
+                    .keptOnTrackedAccount(parsed) { bank, account ->
+                        accountBalanceRepository.getBalanceCountForAccount(bank, account) > 0
+                    }
                     .withBalanceOf(parsed)
                 // A routed ATM withdrawal still debits the bank as the SMS's own type;
                 // the Cash wallet is a manual account, re-derived from its rows after

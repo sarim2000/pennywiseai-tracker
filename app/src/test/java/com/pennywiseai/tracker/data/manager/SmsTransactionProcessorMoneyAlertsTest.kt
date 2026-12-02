@@ -116,6 +116,8 @@ class SmsTransactionProcessorMoneyAlertsTest {
         coEvery { subscriptions.matchTransactionToSubscription(any()) } returns null
         coEvery { subscriptions.priceChangedSubscriptionFor(any()) } returns null
         coEvery { balances.isManualAccount(any(), any()) } returns false
+        // No account is tracked unless a test says so: a rule's move onto one is dropped.
+        coEvery { balances.getBalanceCountForAccount(any(), any()) } returns 0
     }
 
     @Test
@@ -203,6 +205,7 @@ class SmsTransactionProcessorMoneyAlertsTest {
             )
         )
         coEvery { rules.saveRuleApplications(any()) } returns Unit
+        coEvery { balances.getBalanceCountForAccount(bank, moved) } returns 1
         coEvery { balances.getLatestBalance(bank, moved) } returns null
         val saved = slot<AccountBalanceEntity>()
         coEvery { balances.insertSmsTransactionBalance(bank, moved, any(), any(), any()) } answers {
@@ -294,6 +297,7 @@ class SmsTransactionProcessorMoneyAlertsTest {
         stubHuntingtonRule(sms.bankName, moved)
         coEvery { transactions.getTransactionByAmountAndDateIncludingDeleted(any(), any(), any()) } returns
             listOf(notification.toEntity().copy(id = 7, accountNumber = moved))
+        coEvery { balances.getBalanceCountForAccount(sms.bankName, moved) } returns 1
         coEvery { balances.getLatestBalance(sms.bankName, moved) } returns null
         coEvery { balances.insertSmsTransactionBalance(any(), any(), any(), any(), any()) } returns mockk()
 
@@ -333,6 +337,7 @@ class SmsTransactionProcessorMoneyAlertsTest {
         )
         coEvery { rules.saveRuleApplications(any()) } returns Unit
         coEvery { balances.isManualAccount("Cash", wallet) } returns true
+        coEvery { balances.getBalanceCountForAccount("Cash", wallet) } returns 1
         coEvery { balances.ensureManualOpening(any(), any()) } returns Unit
         coEvery { balances.recomputeManualBalance(any(), any()) } returns Unit
 
@@ -359,9 +364,7 @@ class SmsTransactionProcessorMoneyAlertsTest {
     }
 
     @Test
-    fun `an old typed-name account rule moves the balance to that name, as the scan does`() = runBlocking {
-        // Known limit: a name that matches no tracked account gets a balance row
-        // of its own. The editor asks the user to pick an account instead.
+    fun `an old typed-name account rule with no such account leaves the row on the SMS account`() = runBlocking {
         val typed = "Household"
         val legacy = RuleEngine().deserializeActions(
             """[{"field":"BANK_NAME","actionType":"SET","value":"$typed"}]"""
@@ -374,20 +377,41 @@ class SmsTransactionProcessorMoneyAlertsTest {
             )
         )
         coEvery { rules.saveRuleApplications(any()) } returns Unit
-        coEvery { balances.getLatestBalance(typed, account) } returns null
-        val saved = slot<AccountBalanceEntity>()
-        coEvery { balances.insertSmsTransactionBalance(typed, account, any(), any(), any()) } answers {
-            @Suppress("UNCHECKED_CAST")
-            val build = args[4] as (BigDecimal?) -> AccountBalanceEntity
-            build(BigDecimal("900")).also { saved.captured = it }
-        }
+        stubBalanceWrite(BigDecimal("1000"))
+        val stored = slot<TransactionEntity>()
+        coEvery { transactions.insertTransaction(capture(stored)) } returns 42L
 
         val result = processor.saveParsedTransaction(parsed(balance = BigDecimal("400")), BODY)
 
         assertTrue(result.reason, result.success)
-        assertEquals(BigDecimal("850"), saved.captured.balance)
-        assertEquals(typed to account, saved.captured.bankName to saved.captured.accountLast4)
-        coVerify(exactly = 0) { balances.insertSmsTransactionBalance(bank, account, any(), any(), any()) }
+        assertEquals(bank to account, stored.captured.bankName to stored.captured.accountNumber)
+        assertEquals(BigDecimal("400"), stored.captured.balanceAfter)
+        coVerify(exactly = 0) { balances.insertSmsTransactionBalance(typed, any(), any(), any(), any()) }
+        coVerify(exactly = 1) { balances.insertSmsTransactionBalance(bank, account, any(), any(), any()) }
+    }
+
+    @Test
+    fun `a rule's move onto an account that no longer exists leaves the row and its balance on the SMS account`() = runBlocking {
+        val gone = "1111"
+        coEvery { rules.getActiveRulesByType(any()) } returns listOf(
+            TransactionRule(
+                name = "Move juice",
+                conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Juice")),
+                actions = listOf(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "$bank||$gone"))
+            )
+        )
+        coEvery { rules.saveRuleApplications(any()) } returns Unit
+        stubBalanceWrite(BigDecimal("1000"))
+        val stored = slot<TransactionEntity>()
+        coEvery { transactions.insertTransaction(capture(stored)) } returns 42L
+
+        val result = processor.saveParsedTransaction(parsed(balance = BigDecimal("400")), BODY)
+
+        assertTrue(result.reason, result.success)
+        assertEquals(account, stored.captured.accountNumber)
+        assertEquals(BigDecimal("400"), stored.captured.balanceAfter)
+        coVerify(exactly = 0) { balances.insertSmsTransactionBalance(bank, gone, any(), any(), any()) }
+        coVerify(exactly = 1) { balances.insertSmsTransactionBalance(bank, account, any(), any(), any()) }
     }
 
     @Test
@@ -415,6 +439,7 @@ class SmsTransactionProcessorMoneyAlertsTest {
             )
         )
         coEvery { rules.saveRuleApplications(any()) } returns Unit
+        coEvery { balances.getBalanceCountForAccount(bank, moved) } returns 1
         coEvery { balances.getLatestBalance(bank, moved) } returns null
         val saved = slot<AccountBalanceEntity>()
         coEvery { balances.insertSmsTransactionBalance(bank, moved, any(), any(), any()) } answers {

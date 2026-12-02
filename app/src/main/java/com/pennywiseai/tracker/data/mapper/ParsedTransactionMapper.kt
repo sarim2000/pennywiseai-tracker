@@ -95,6 +95,23 @@ internal fun TransactionEntity.isMovedFrom(parsed: ParsedTransaction): Boolean =
     !parsed.isFromCard && (bankName != parsed.bankName || accountNumber != parsed.accountLast4)
 
 /**
+ * A rule's account move only counts when that account is tracked (has a balance row):
+ * a merged or deleted one would otherwise come back with a balance built from zero while
+ * the SMS's own account misses the update. An untracked target leaves the row where the
+ * SMS put it.
+ */
+internal suspend fun TransactionEntity.keptOnTrackedAccount(
+    parsed: ParsedTransaction,
+    isTracked: suspend (bankName: String, accountLast4: String) -> Boolean
+): TransactionEntity {
+    if (!isMovedFrom(parsed)) return this
+    val bank = bankName
+    val account = accountNumber
+    if (bank != null && account != null && isTracked(bank, account)) return this
+    return copy(bankName = parsed.bankName, accountNumber = parsed.accountLast4)
+}
+
+/**
  * The row to store for an SMS a rule may have moved. The SMS's balance belongs to
  * its own account, so a moved row drops it: kept, it would show as the new
  * account's balance and make that account's balance row an anchor (#982).

@@ -151,4 +151,31 @@ class DeferredBalanceRoutingTest {
         val card = parsed.copy(isFromCard = true)
         assertEquals(BigDecimal.TEN, card.toEntity().copy(accountNumber = "1999").withBalanceOf(card).balanceAfter)
     }
+
+    private fun keptOn(saved: com.pennywiseai.tracker.data.database.entity.TransactionEntity, tracked: Set<Pair<String, String>>) =
+        kotlinx.coroutines.runBlocking {
+            saved.keptOnTrackedAccount(parsed) { bank, account -> (bank to account) in tracked }
+        }
+
+    @Test fun ruleMoveToAnUntrackedAccountStaysOnTheSmsAccountWithItsBalance() {
+        val moved = parsed.toEntity().copy(bankName = "Another Bank", accountNumber = "1111")
+        val kept = keptOn(moved, tracked = setOf("Example Bank" to "000"))
+        assertEquals("Example Bank", kept.bankName)
+        assertEquals("000", kept.accountNumber)
+        assertEquals(BigDecimal.TEN, kept.withBalanceOf(parsed).balanceAfter)
+    }
+
+    @Test fun ruleMoveToATrackedAccountIsKept() {
+        val moved = parsed.toEntity().copy(bankName = "Another Bank", accountNumber = "1111")
+        val kept = keptOn(moved, tracked = setOf("Another Bank" to "1111"))
+        assertEquals(moved, kept)
+        assertNull(kept.withBalanceOf(parsed).balanceAfter)
+    }
+
+    @Test fun oldFreeTextBankNameRuleOnAnUntrackedNameDoesNotMoveTheRow() {
+        val renamed = parsed.toEntity().copy(bankName = "Example Bank Salary")
+        val kept = keptOn(renamed, tracked = setOf("Example Bank" to "000"))
+        assertEquals("Example Bank", kept.bankName)
+        assertEquals("000", kept.accountNumber)
+    }
 }

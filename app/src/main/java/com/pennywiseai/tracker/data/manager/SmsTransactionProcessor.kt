@@ -19,6 +19,7 @@ import com.pennywiseai.tracker.data.ledger.cashWallets
 import com.pennywiseai.tracker.data.ledger.routeAtmToCashWallet
 import com.pennywiseai.tracker.data.ledger.walletLeg
 import com.pennywiseai.tracker.data.mapper.atEnqueuedAccount
+import com.pennywiseai.tracker.data.mapper.keptOnTrackedAccount
 import com.pennywiseai.tracker.data.mapper.movedOntoManualAccount
 import com.pennywiseai.tracker.data.mapper.toEntity
 import com.pennywiseai.tracker.data.mapper.toEntityType
@@ -287,7 +288,7 @@ class SmsTransactionProcessor @Inject constructor(
                 entityWithRules.copy(isRecurring = true)
             } else {
                 entityWithRules
-            }.withBalanceOf(parsedTransaction)
+            }.keptOnTrackedAccount(parsedTransaction, ::isTrackedAccount).withBalanceOf(parsedTransaction)
 
             // The bank leg moves in processBalanceUpdate below. A Cash wallet on the
             // receiving end is a manual account, derived from its rows: pin its
@@ -379,6 +380,9 @@ class SmsTransactionProcessor @Inject constructor(
             return ProcessingResult(false, reason = e.message, failed = true)
         }
     }
+
+    private suspend fun isTrackedAccount(bankName: String, accountLast4: String): Boolean =
+        accountBalanceRepository.getBalanceCountForAccount(bankName, accountLast4) > 0
 
     private suspend fun processBalanceUpdate(
         parsedTransaction: ParsedTransaction,

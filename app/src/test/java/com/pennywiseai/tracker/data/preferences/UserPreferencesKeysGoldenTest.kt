@@ -131,6 +131,7 @@ class UserPreferencesKeysGoldenTest {
             "has_used_full_resync" to "Boolean",
             "hidden_nav_tabs" to "Set<String>",
             "hide_widget_amounts_while_locked" to "Boolean",
+            "hide_bank_sms_alerts" to "Boolean",
             "home_sections" to "String",
             "home_shortcuts" to "String",
             "is_amoled_mode" to "Boolean",

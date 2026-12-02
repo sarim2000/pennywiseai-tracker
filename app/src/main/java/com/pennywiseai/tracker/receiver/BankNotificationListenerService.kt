@@ -1,14 +1,20 @@
 package com.pennywiseai.tracker.receiver
 
+import android.app.Notification
+import android.os.SystemClock
+import android.provider.Telephony
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import androidx.core.app.NotificationCompat
 import com.pennywiseai.parser.core.bank.BankParserFactory
 import com.pennywiseai.tracker.data.manager.ConscienceManager
 import com.pennywiseai.tracker.data.manager.SmsTransactionProcessor
 import com.pennywiseai.tracker.data.manager.TransactionDeduplication
 import com.pennywiseai.tracker.data.mapper.toEntity
+import com.pennywiseai.tracker.data.notification.AlertedBankSms
 import com.pennywiseai.tracker.data.notification.BankNotificationConfig
+import com.pennywiseai.tracker.data.preferences.ScanPreferences
 import com.pennywiseai.tracker.data.preferences.TrackedNotificationAppsStore
 import com.pennywiseai.tracker.data.repository.BankNotificationRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
@@ -17,11 +23,17 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -40,6 +52,7 @@ class BankNotificationListenerService : NotificationListenerService() {
         fun transactionRepository(): TransactionRepository
         fun trackedNotificationAppsStore(): TrackedNotificationAppsStore
         fun conscienceManager(): ConscienceManager
+        fun scanPreferences(): ScanPreferences
     }
 
     companion object {
@@ -47,16 +60,82 @@ class BankNotificationListenerService : NotificationListenerService() {
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var alertedSmsWatch: Job? = null
+    private val hideLock = Mutex()
+
+    private val entryPoint by lazy {
+        EntryPointAccessors.fromApplication(applicationContext, NotificationListenerEntryPoint::class.java)
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        // The SMS app's alert can come before PennyWise's: look again once ours is up.
+        alertedSmsWatch?.cancel()
+        alertedSmsWatch = serviceScope.launch {
+            // A record from before the subscription would be missed: look once on connect too.
+            AlertedBankSms.recorded.onSubscription { emit(Unit) }.collect {
+                val active = runCatching { activeNotifications }.getOrNull() ?: return@collect
+                active.forEach { tryHideIfAlerted(it) }
+            }
+        }
+    }
+
+    override fun onListenerDisconnected() {
+        alertedSmsWatch?.cancel()
+        alertedSmsWatch = null
+        super.onListenerDisconnected()
+    }
+
+    private suspend fun tryHideIfAlerted(sbn: StatusBarNotification) {
+        try {
+            hideIfAlerted(sbn)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.e(TAG, "Couldn't check the SMS app's alert", e)
+        }
+    }
+
+    /** Dismisses the default SMS app's alert when PennyWise alerted on every message in it. */
+    private suspend fun hideIfAlerted(sbn: StatusBarNotification) {
+        // Cheapest first: this runs for every app's notifications.
+        if (AlertedBankSms.isEmpty(SystemClock.elapsedRealtime())) return
+        if (!sbn.isClearable || (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
+        if (sbn.packageName != Telephony.Sms.getDefaultSmsPackage(this)) return
+        if (!entryPoint.scanPreferences().hideBankSmsAlerts.first()) return
+        hideLock.withLock {
+            // Read it again right before cancelling: the SMS app may have added a message
+            // (a code) under the same key since, and a cancel takes whatever is there.
+            val current = getActiveNotifications(arrayOf(sbn.key))?.firstOrNull() ?: return
+            val messages = smsAlertMessages(current.notification) ?: return
+            val used = AlertedBankSms.match(messages, SystemClock.elapsedRealtime()) ?: return
+            // Ours stands in for it, so it has to still be there.
+            val ours = activeNotifications.filter { it.packageName == packageName }.mapTo(HashSet()) { it.id }
+            if (used.any { it.notificationId !in ours }) return
+            AlertedBankSms.consume(used)
+            Log.d(TAG, "Hiding the SMS app's alert for a bank SMS already alerted on")
+            cancelNotification(current.key)
+        }
+    }
+
+    /**
+     * Every message in the SMS app's alert, or null when that can't be known. Only the
+     * structured list holds every unread one (a preview line may leave some out), and a
+     * full list may have dropped the oldest.
+     */
+    private fun smsAlertMessages(notification: Notification): List<CharSequence?>? {
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification) ?: return null
+        if (style.isGroupConversation) return null
+        if (style.messages.size >= NotificationCompat.MessagingStyle.MAXIMUM_RETAINED_MESSAGES) return null
+        return style.messages.map { it.text }
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val packageName = sbn.packageName ?: return
         // Our own alerts ("Spent … at …?") must never feed back in.
         if (packageName == this.packageName) return
 
-        val entryPoint = EntryPointAccessors.fromApplication(
-            applicationContext,
-            NotificationListenerEntryPoint::class.java
-        )
+        serviceScope.launch { tryHideIfAlerted(sbn) }
+
         val allowed = BankNotificationConfig.isAllowed(packageName)
         if (!allowed && !entryPoint.trackedNotificationAppsStore().isTracked(packageName)) {
             return

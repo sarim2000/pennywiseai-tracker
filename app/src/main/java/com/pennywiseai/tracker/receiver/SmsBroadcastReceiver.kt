@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import android.provider.Telephony
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -24,6 +25,7 @@ import com.pennywiseai.tracker.data.ledger.BalanceDiscrepancy
 import com.pennywiseai.tracker.data.manager.ConscienceManager
 import com.pennywiseai.tracker.data.manager.SmsTransactionProcessor
 import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
+import com.pennywiseai.tracker.data.notification.AlertedBankSms
 import com.pennywiseai.tracker.data.notification.BankNotificationConfig
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
@@ -852,6 +854,13 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             )
             if (trackCycle != null && !posted) {
                 runCatching { entryPoint.recurringSuggestionPreferences().releaseRecurringOffer(offerKey, today) }
+            }
+            // Ours is up and can be seen, so the SMS app's alert for the same text can go (when the
+            // user opted in). A blocked channel still "posts", and then nothing would be left.
+            if (posted && canShowTransactionAlerts(context) &&
+                runCatching { entryPoint.scanPreferences().hideBankSmsAlerts.first() }.getOrDefault(false)
+            ) {
+                AlertedBankSms.record(body, notificationId = saved.id.toInt(), now = SystemClock.elapsedRealtime())
             }
             // #734: tell the user right away when the bank's balance disagrees with the ledger.
             runCatching { entryPoint.detectBalanceDiscrepancy().execute(saved) }

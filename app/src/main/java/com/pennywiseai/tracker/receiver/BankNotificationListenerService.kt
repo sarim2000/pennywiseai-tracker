@@ -108,6 +108,8 @@ class BankNotificationListenerService : NotificationListenerService() {
             // Read it again right before cancelling: the SMS app may have added a message
             // (a code) under the same key since, and a cancel takes whatever is there.
             val current = getActiveNotifications(arrayOf(sbn.key))?.firstOrNull() ?: return
+            // It may have become a group summary or ongoing in the meantime.
+            if (!current.isClearable || (current.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
             val messages = smsAlertMessages(current.notification) ?: return
             val used = AlertedBankSms.match(messages, SystemClock.elapsedRealtime()) ?: return
             // Ours stands in for it, so it has to still be there.

@@ -57,4 +57,19 @@ class BalanceChartPointsTest {
 
         assertEquals("USD", points.single().currency)
     }
+
+    @Test
+    fun afterACurrencyChange_onlyTheBalancesInTheCurrentCurrencyArePlotted() {
+        val history = listOf(row(0, "USD", "MANUAL"), row(1, "AED", "MANUAL"), row(2, "INR", "TRANSACTION"))
+
+        val points = balanceChartPoints(history, latest = history[1], bankName = "Liv Bank")
+
+        assertEquals(listOf(start.plusDays(1)), points.map { it.timestamp })
+        assertEquals("AED", points.single().currency)
+    }
+
+    @Test
+    fun noLatestBalance_plotsNothing() {
+        assertTrue(balanceChartPoints(listOf(row(0, "AED", "SMS_BALANCE")), latest = null, bankName = "Liv Bank").isEmpty())
+    }
 }

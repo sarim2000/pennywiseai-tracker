@@ -140,7 +140,8 @@ fun AccountDetailScreen(
             if (uiState.balanceChartData.isNotEmpty() && !AmountPrivacy.hidden) {
                 item {
                     ExpandableBalanceChart(
-                        primaryCurrency = uiState.primaryCurrency,
+                        // The balances' own currency, which the display currency isn't in unified mode.
+                        primaryCurrency = uiState.balanceChartData.first().currency,
                         balanceHistory = uiState.balanceChartData,
                         selectedTimeframe = stringResource(selectedDateRange.labelRes)
                     )

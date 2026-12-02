@@ -293,10 +293,11 @@ class AccountDetailViewModel @Inject constructor(
 }
 
 /**
- * The account's balance history as chart points. A row's own currency counts when it was set
- * by hand or is one the bank's accounts use. Otherwise it's the INR default or a foreign
- * spend's, and the row is read in the one currency the account's other rows agree on (or its
- * bank's only one). A row whose currency can't be told that way is left out.
+ * The account's balance history as chart points, all in the currency of its latest balance,
+ * so one axis can label them. A row's own currency counts when it was set by hand or is one
+ * the bank's accounts use. Otherwise it's the INR default or a foreign spend's, and the row is
+ * read in the one currency the account's other rows agree on (or its bank's only one). A row
+ * whose currency can't be told that way, or from before a currency change, is left out.
  */
 internal fun balanceChartPoints(
     history: List<AccountBalanceEntity>,
@@ -310,9 +311,10 @@ internal fun balanceChartPoints(
     val stated = (history + listOfNotNull(latest)).mapNotNull(::statedCurrency).toSet()
     val inferred = stated.singleOrNull()
         ?: parser?.getAccountCurrencies()?.singleOrNull()?.takeIf { stated.isEmpty() }
-    return history.mapNotNull { row ->
-        val currency = statedCurrency(row) ?: inferred ?: return@mapNotNull null
-        BalancePoint(timestamp = row.timestamp, balance = row.balance, currency = currency)
+    fun currencyOf(row: AccountBalanceEntity) = statedCurrency(row) ?: inferred
+    val accountCurrency = latest?.let(::currencyOf) ?: return emptyList()
+    return history.filter { currencyOf(it) == accountCurrency }.map { row ->
+        BalancePoint(timestamp = row.timestamp, balance = row.balance, currency = accountCurrency)
     }
 }
 

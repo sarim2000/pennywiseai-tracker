@@ -6,9 +6,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.ui.animations.rememberAnimationsEnabled
@@ -27,6 +29,7 @@ import ir.ehsannarmani.compose_charts.models.LabelHelperProperties
 import ir.ehsannarmani.compose_charts.models.LabelProperties
 import ir.ehsannarmani.compose_charts.models.Line
 import ir.ehsannarmani.compose_charts.models.LineProperties
+import ir.ehsannarmani.compose_charts.models.PopupProperties
 import ir.ehsannarmani.compose_charts.models.StrokeStyle
 import ir.ehsannarmani.compose_charts.models.ZeroLineProperties
 import java.math.BigDecimal
@@ -41,13 +44,18 @@ data class BalancePoint(
     val currency: String = "INR"
 )
 
+/**
+ * @param periodTotals the points are totals for a day, month or year (Analytics' trend), not
+ * balances read on a date, so a tapped point names its month or year rather than a day.
+ */
 @Composable
 fun BalanceChart(
     primaryCurrency: String,
     balanceHistory: List<BalancePoint>,
     modifier: Modifier = Modifier,
     height: Int = 200,
-    label: String = stringResource(R.string.balance_chart_label)
+    label: String = stringResource(R.string.balance_chart_label),
+    periodTotals: Boolean = false
 ) {
     if (balanceHistory.isEmpty()) return
 
@@ -64,23 +72,19 @@ fun BalanceChart(
     // indicator and the legend — so they can't drift apart.
     val chartLabel = PennyWiseText.chartLabel
 
-    val chartValues = remember(smoothedHistory) {
-        smoothedHistory.map { it.point.balance.toDouble() }
-    }
+    val points = remember(smoothedHistory) { smoothedHistory.map { it.point } }
+    val chartValues = remember(points) { points.map { it.balance.toDouble() } }
+    val isYearly = points.size > 1 && points.all { it.timestamp.dayOfYear == 1 }
+    val isMonthly = !isYearly && points.all { it.timestamp.dayOfMonth == 1 }
 
-    val labels = remember(smoothedHistory) {
-        val smoothedHistory = smoothedHistory.map { it.point }
-        val isYearly = smoothedHistory.size > 1 && smoothedHistory.all { it.timestamp.dayOfYear == 1 }
-        val isMonthly = !isYearly && smoothedHistory.all { it.timestamp.dayOfMonth == 1 }
-        val spansMultipleYears = if (smoothedHistory.isNotEmpty()) {
-            smoothedHistory.first().timestamp.year != smoothedHistory.last().timestamp.year
-        } else false
+    val labels = remember(points) {
+        val spansMultipleYears = points.first().timestamp.year != points.last().timestamp.year
 
         // The chart lays its labels out at equal intervals. Use ticks that land on data points.
         val ticks = when {
-            smoothedHistory.size <= 4 -> smoothedHistory
-            smoothedHistory.size % 2 == 1 -> listOf(smoothedHistory.first(), smoothedHistory[smoothedHistory.size / 2], smoothedHistory.last())
-            else -> listOf(smoothedHistory.first(), smoothedHistory.last())
+            points.size <= 4 -> points
+            points.size % 2 == 1 -> listOf(points.first(), points[points.size / 2], points.last())
+            else -> listOf(points.first(), points.last())
         }
         ticks.map {
             val date = it.timestamp
@@ -89,6 +93,30 @@ fun BalanceChart(
                 isMonthly && spansMultipleYears -> date.format(AppDates.pattern("MMM yy"))
                 isMonthly -> date.format(AppDates.pattern("MMM"))
                 else -> date.format(AppDates.pattern("dd MMM"))
+            }
+        }
+    }
+
+    // What a tapped point is: its day (or a total's month or year), or the days a smoothed
+    // point averages. The library neither wraps nor clamps the popup, so a range takes two
+    // short lines rather than one that could run off a narrow screen at a large font size.
+    val resources = LocalResources.current
+    val dateStyle = AppDates.dateFormatStyle
+    val popupDates = remember(smoothedHistory, periodTotals, resources, dateStyle) {
+        val fullDate = AppDates.dateFormatter()
+        val dayMonth = AppDates.dayMonthFormatter()
+        smoothedHistory.map { bucket ->
+            val from = bucket.from.toLocalDate()
+            val to = bucket.to.toLocalDate()
+            when {
+                periodTotals && isYearly -> bucket.point.timestamp.format(DateTimeFormatter.ofPattern("yyyy"))
+                periodTotals && isMonthly -> bucket.point.timestamp.format(AppDates.pattern("MMM yyyy"))
+                from == to -> bucket.point.timestamp.format(fullDate)
+                else -> resources.getString(
+                    R.string.balance_chart_date_range,
+                    from.format(if (from.year == to.year) dayMonth else fullDate),
+                    to.format(fullDate)
+                )
             }
         }
     }
@@ -156,6 +184,19 @@ fun BalanceChart(
             ),
             labels = labels,
             padding = 16.dp,
+        ),
+        popupProperties = PopupProperties(
+            textStyle = chartLabel.copy(color = themeColors.inverseOnSurface),
+            containerColor = themeColors.inverseSurface,
+            // Snap to the nearest real point wherever the finger is, never a value between two.
+            mode = PopupProperties.Mode.PointMode(threshold = Dp.Infinity),
+            contentBuilder = { popup ->
+                val bucket = smoothedHistory[popup.valueIndex]
+                val amount = CurrencyFormatter.formatCurrency(bucket.point.balance, bucket.point.currency)
+                popupDates[popup.valueIndex] + "\n" +
+                    if (bucket.isAverage) resources.getString(R.string.balance_chart_average, amount) else amount
+            },
+            confirmDraw = { popup -> popup.valueIndex in smoothedHistory.indices }
         ),
         zeroLineProperties = ZeroLineProperties(
             enabled = true,

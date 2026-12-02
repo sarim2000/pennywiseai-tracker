@@ -747,7 +747,8 @@ private fun TrendSection(
                                 balanceHistory = data,
                                 modifier = Modifier.clearAndSetSemantics {},
                                 height = 220,
-                                label = label
+                                label = label,
+                                periodTotals = true
                             )
                             ChartType.HEATMAP -> SpendingHeatmap(
                                 data = dailyData,

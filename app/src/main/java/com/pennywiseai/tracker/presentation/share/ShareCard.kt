@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -63,6 +64,7 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.share.SHARE_CARD_URL
 import com.pennywiseai.tracker.domain.achievements.AchievementId
 import com.pennywiseai.tracker.ui.components.AchievementBadge
+import com.pennywiseai.tracker.ui.components.EmojiGlyph
 import com.pennywiseai.tracker.ui.components.badgeArt
 import com.pennywiseai.tracker.ui.theme.GoogleSansFlexFamily
 import com.pennywiseai.tracker.ui.theme.GoogleSansFlexHeadingFamily
@@ -501,13 +503,7 @@ private fun BarsChart(chart: ShareChart, p: SharePalette, modifier: Modifier) {
         points.forEachIndexed { i, point ->
             val highlighted = i == (chart.highlightIndex ?: 0)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = point.label,
-                    style = ChartLabel.copy(color = p.text),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(104.dp),
-                )
+                RowLabel(point, p, 104.dp)
                 Box(
                     Modifier
                         .weight(1f)
@@ -545,13 +541,7 @@ private fun DivergingChart(chart: ShareChart, p: SharePalette, modifier: Modifie
             val positive = point.value >= 0
             val color = if (positive) p.accent else p.good
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = point.label,
-                    style = ChartLabel.copy(color = p.text),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(98.dp),
-                )
+                RowLabel(point, p, 98.dp)
                 Row(Modifier.weight(1f).height(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterEnd) {
                         if (!positive) Bar(fraction, color)
@@ -568,6 +558,41 @@ private fun DivergingChart(chart: ShareChart, p: SharePalette, modifier: Modifie
         }
     }
 }
+
+/**
+ * A bar row's name, after its category's icon when it has one. The icon gets room of its
+ * own, so the name keeps the [textWidth] it had without one.
+ */
+@Composable
+private fun RowLabel(point: ShareChartPoint, p: SharePalette, textWidth: Dp) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        point.glyph?.let {
+            ChartGlyph(it, p)
+            Spacer(Modifier.width(GlyphGap))
+        }
+        Text(
+            text = point.label,
+            style = ChartLabel.copy(color = p.text),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(textWidth),
+        )
+    }
+}
+
+// Decorative: the name beside it already says which category it is.
+@Composable
+private fun ChartGlyph(glyph: ShareGlyph, p: SharePalette) {
+    when (glyph) {
+        is ShareGlyph.Vector -> Icon(glyph.icon, contentDescription = null, tint = p.text, modifier = Modifier.size(GlyphSize))
+        is ShareGlyph.Emoji -> Box(Modifier.size(GlyphSize), contentAlignment = Alignment.Center) {
+            EmojiGlyph(glyph.emoji, GlyphSize * 0.8f, decorative = true)
+        }
+    }
+}
+
+private val GlyphSize = 14.dp
+private val GlyphGap = 6.dp
 
 /**
  * One width for every row's figure, so the bars all end on the same line: as wide as the
@@ -850,9 +875,9 @@ internal val previewSpending = ShareCardContent(
     chart = ShareChart(
         ShareChartType.DIVERGING,
         listOf(
-            ShareChartPoint("Travel", 3200.0, "+₹3,200"),
-            ShareChartPoint("Food & Dining", 1400.0, "+₹1,400"),
-            ShareChartPoint("Shopping", -900.0, "−₹900"),
+            ShareChartPoint("Travel", 3200.0, "+₹3,200", categoryGlyph("Travel")),
+            ShareChartPoint("Food & Dining", 1400.0, "+₹1,400", categoryGlyph("Food & Dining")),
+            ShareChartPoint("Shopping", -900.0, "−₹900", categoryGlyph("Shopping")),
         ),
     ),
 )
@@ -890,9 +915,9 @@ internal val previewRecap = ShareCardContent(
     chart = ShareChart(
         ShareChartType.BARS,
         listOf(
-            ShareChartPoint("Food & Dining", 40.0, "40%"),
-            ShareChartPoint("Shopping", 22.0, "22%"),
-            ShareChartPoint("Transport", 14.0, "14%"),
+            ShareChartPoint("Food & Dining", 40.0, "40%", categoryGlyph("Food & Dining")),
+            ShareChartPoint("Shopping", 22.0, "22%", categoryGlyph("Shopping")),
+            ShareChartPoint("Transport", 14.0, "14%", categoryGlyph("Transportation")),
         ),
         highlightIndex = 0,
     ),

@@ -39,6 +39,13 @@ class HouseholdKeystoreTest {
     }
 
     @Test
+    fun deletingBeforeFirstUsePreventsLazyKeyCreation() {
+        keys.delete()
+        assertThrows(IllegalStateException::class.java) { keys.signingPublic }
+        assertThrows(IllegalStateException::class.java) { keys.agreementPublic }
+    }
+
+    @Test
     fun keystoreIdentitySignsUnwrapsForThreeDevicesAndSurvivesARestart() {
         val data = byteArrayOf(1, 2, 3)
         assertTrue(HouseholdCrypto.verify(keys.signingPublic, data, keys.sign(data)))

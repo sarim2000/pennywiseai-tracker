@@ -3,8 +3,11 @@ package com.pennywiseai.tracker.data.household
 import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind.ADD
+import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind.KEY_CHANGE
 import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind.LEAVE
+import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind.REPLACE
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -104,6 +107,41 @@ class HouseholdSyncTest {
         assertTrue(a.entries.getValue(fuel).tombstone)
         assertEquals(1L, a.entries.getValue(tea).revision)
         assertEquals(4, a.entries.size)
+    }
+
+    @Test
+    fun `receive a complete key change and replacement before exchanging encrypted entries`() {
+        send(SimulatedPhone.genesis(a, b, t))
+        val nextB = SimulatedPhone(hh, b.uid)
+        nextB.receive(*mailbox.toTypedArray())
+        val change = a.state.next(
+            KEY_CHANGE,
+            b.uid, t, nextB.keys.signingPublic, nextB.keys.agreementPublic
+        )
+        val signedChange = SignedLogEntry.of(change, change.sign(b.uid, 0, b.keys), change.sign(b.uid, 1, nextB.keys))
+        val rotate = a.state.apply(signedChange).nextEpoch(t).first
+        val rotation = a.publishLog(signedChange, SignedLogEntry.of(rotate, rotate.sign(a.uid, 0, a.keys)))
+        a.receive(rotation)
+        nextB.receive(rotation)
+        assertEquals(a.epochKey(2)!!.toHex(), nextB.epochKey(2)!!.toHex())
+        a.receive(nextB.publish(nextB.entry("after-change", 1, "2", "USD", "Market")))
+        assertEquals("Market", a.entries.getValue("after-change").merchant)
+
+        val c = SimulatedPhone(hh, "00000000-0000-4000-8000-00000000000c")
+        c.receive(*mailbox.toTypedArray(), rotation)
+        val add = a.state.next(ADD, c.uid, t, c.keys.signingPublic, c.keys.agreementPublic)
+        val signedAdd = SignedLogEntry.of(add, add.sign(a.uid, 0, a.keys), add.sign(c.uid, 1, c.keys))
+        val added = a.state.apply(signedAdd)
+        val replace = added.next(REPLACE, b.uid, t)
+        val signedReplace = SignedLogEntry.of(replace, replace.sign(a.uid, 0, a.keys))
+        val epoch = added.apply(signedReplace).nextEpoch(t).first
+        val replacement = a.publishLog(signedAdd, signedReplace, SignedLogEntry.of(epoch, epoch.sign(a.uid, 0, a.keys)))
+        a.receive(replacement)
+        c.receive(replacement)
+        assertEquals(a.epochKey(3)!!.toHex(), c.epochKey(3)!!.toHex())
+        assertFalse(a.state.isActive(b.uid))
+        c.receive(a.publish(a.entry("after-replace", 1, "3", "USD", "Bakery")))
+        assertEquals("Bakery", c.entries.getValue("after-replace").merchant)
     }
 
     @Test

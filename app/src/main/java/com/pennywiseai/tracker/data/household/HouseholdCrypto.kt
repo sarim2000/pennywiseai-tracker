@@ -43,6 +43,7 @@ object HouseholdCrypto {
 
     /** RFC 5869 HKDF-SHA256 (the platform has no HKDF on API 26). */
     fun hkdf(ikm: ByteArray, salt: ByteArray, info: ByteArray, length: Int): ByteArray {
+        require(length in 0..(255 * 32)) { "invalid HKDF-SHA256 output length" }
         val prk = hmacSha256(salt.takeIf { it.isNotEmpty() } ?: ByteArray(32), ikm)
         val out = java.io.ByteArrayOutputStream()
         var t = ByteArray(0)

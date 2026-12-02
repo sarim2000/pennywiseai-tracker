@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.data.household
 
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
 
 /*
  * The one byte encoding everything hashed, signed or put on the wire uses
@@ -21,7 +22,10 @@ internal class CanonicalWriter {
 
     fun u8(v: Int) = apply { out.write(v and 0xff) }
     fun u32(v: Int) = apply { out.write(ByteBuffer.allocate(4).putInt(v).array()) }
-    fun u64(v: Long) = apply { out.write(ByteBuffer.allocate(8).putLong(v).array()) }
+    fun u64(v: Long) = apply {
+        require(v >= 0) { "unsigned wire value exceeds the supported Long range" }
+        out.write(ByteBuffer.allocate(8).putLong(v).array())
+    }
     fun bool(v: Boolean) = u8(if (v) 1 else 0)
     fun bytes(b: ByteArray) = apply { u32(b.size).raw(b) }
     fun str(s: String?) = bytes((s ?: "").toByteArray(Charsets.UTF_8))
@@ -42,7 +46,14 @@ internal class CanonicalReader(bytes: ByteArray) {
     fun u64(): Long { need(8); return buf.long.also { if (it < 0) reject("value too large") } }
     fun bool(): Boolean = when (u8()) { 0 -> false; 1 -> true; else -> reject("bad boolean") }
     fun bytes(): ByteArray { val n = u32(); need(n); return ByteArray(n).also { buf.get(it) } }
-    fun str(): String = String(bytes(), Charsets.UTF_8)
+    fun str(): String {
+        val data = bytes()
+        return try {
+            Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(data)).toString()
+        } catch (_: CharacterCodingException) {
+            reject("malformed UTF-8")
+        }
+    }
     fun tag(name: String) { if (str() != "pennywise-household/v1/$name") reject("wrong tag") }
     fun end() { if (buf.hasRemaining()) reject("trailing bytes") }
 }

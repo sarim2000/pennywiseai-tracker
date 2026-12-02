@@ -30,8 +30,11 @@ class Envelope(
         const val RECORDS = 1
         const val LOG = 2
 
+        // A 256 KiB plaintext bucket leaves no room for the envelope in the 256 KiB mailbox frame.
+        internal const val MAX_RECORDS_JSON_BYTES = 64 * 1024 - 4
+
         /** Plaintext sizes a records batch is padded to; anything larger must be split. */
-        private val BUCKETS = listOf(1, 4, 16, 64, 256).map { it * 1024 }
+        private val BUCKETS = listOf(1, 4, 16, 64).map { it * 1024 }
 
         private fun aad(kind: Int, householdId: String, epoch: Long, author: String, batchId: String) = canonical {
             tag("batch").u8(PROTOCOL_VERSION).u8(kind).str(householdId).u64(epoch).str(author).str(batchId)

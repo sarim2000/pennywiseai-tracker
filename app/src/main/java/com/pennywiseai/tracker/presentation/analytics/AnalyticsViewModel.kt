@@ -32,6 +32,7 @@ import com.pennywiseai.tracker.presentation.common.accountOptions
 import com.pennywiseai.tracker.presentation.common.getCycleAwareDateRange
 import com.pennywiseai.tracker.presentation.common.getDateRangeForPeriod
 import com.pennywiseai.tracker.ui.components.BalancePoint
+import com.pennywiseai.tracker.ui.components.PointSpan
 import com.pennywiseai.tracker.utils.CurrencyUtils
 import com.pennywiseai.tracker.utils.Money
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -592,6 +593,7 @@ class AnalyticsViewModel @Inject constructor(
                     tagFilter = filterState.tagFilter,
                     isLoading = false,
                     spendingTrend = trend.line,
+                    spendingTrendSpan = trend.lineSpan,
                     dailyTrend = trend.daily,
                     availableCategories = allCategoryNames,
                     refundNettedFromTotal = refundNettedFromTotal,
@@ -706,7 +708,11 @@ class AnalyticsViewModel @Inject constructor(
     }
 }
 
-internal data class AnalyticsTrend(val line: List<BalancePoint>, val daily: List<BalancePoint>)
+internal data class AnalyticsTrend(
+    val line: List<BalancePoint>,
+    val daily: List<BalancePoint>,
+    val lineSpan: PointSpan
+)
 
 internal fun calculateTrend(
     rows: List<CountedRow>,
@@ -734,13 +740,13 @@ internal fun calculateTrend(
         BalancePoint(date.atStartOfDay(), amount.coerceAtLeast(BigDecimal.ZERO), currency)
 
     val daily = netByDate.map { (date, amount) -> point(date, amount) }
-    if (period != TimePeriod.CURRENT_FY && period != TimePeriod.ALL) return AnalyticsTrend(daily, daily)
+    if (period != TimePeriod.CURRENT_FY && period != TimePeriod.ALL) return AnalyticsTrend(daily, daily, PointSpan.DAY)
 
     val byYear = period == TimePeriod.ALL && ChronoUnit.YEARS.between(firstDate, end) >= 2
     val line = netByDate.entries.groupBy { (date, _) ->
         if (byYear) date.withDayOfYear(1) else date.withDayOfMonth(1)
     }.map { (date, values) -> point(date, values.sumOf { it.value }) }
-    return AnalyticsTrend(line, daily)
+    return AnalyticsTrend(line, daily, if (byYear) PointSpan.YEAR else PointSpan.MONTH)
 }
 
 /**
@@ -790,6 +796,7 @@ data class AnalyticsUiState(
     val tagFilter: String? = null,
     val isLoading: Boolean = true,
     val spendingTrend: List<BalancePoint> = emptyList(),
+    val spendingTrendSpan: PointSpan = PointSpan.DAY,
     val dailyTrend: List<BalancePoint> = emptyList(),
     val availableCategories: List<String> = emptyList(),
     // Refund value netted off the total when the per-category floor makes the

@@ -1082,9 +1082,8 @@ class BudgetGroupRepository @Inject constructor(
         fun buildGroupPace(
             matchTypes: Set<String>, // transaction-type buckets in this group
             groupBudget: BigDecimal
-        ): Pair<List<Double>, List<Double>> {
-            if (daysElapsed < 1) return emptyList<Double>() to emptyList()
-            val effectiveDays = daysElapsed
+        ): Pair<List<BigDecimal>, List<BigDecimal>> {
+            if (daysElapsed < 1) return emptyList<BigDecimal>() to emptyList()
             val lineOf = group.paceLineOf(parentOf)
             val lines = PaceLines(displayWindow.days)
             displayTxs.forEach { rawWithSplits ->
@@ -1096,10 +1095,10 @@ class BudgetGroupRepository @Inject constructor(
                 val dayIndex = (ChronoUnit.DAYS.between(displayWindow.start, tx.dateTime.toLocalDate()).toInt())
                     .coerceIn(0, displayWindow.days - 1)
                 if (tx.transactionType.name in matchTypes) {
-                    lines.add(PaceLines.typeLine(tx.transactionType.name), dayIndex, tx.amount.toDouble())
+                    lines.add(PaceLines.typeLine(tx.transactionType.name), dayIndex, tx.amount)
                 } else if (tx.transactionType !in BUDGET_TYPE_BUCKETS) {
                     txWithSplits.getAmountByCategory().forEach { (cat, amount) ->
-                        lineOf(countedCategory(cat))?.let { lines.add(it, dayIndex, amount.toDouble()) }
+                        lineOf(countedCategory(cat))?.let { lines.add(it, dayIndex, amount) }
                     }
                 }
             }
@@ -1111,14 +1110,9 @@ class BudgetGroupRepository @Inject constructor(
                 val line = tx.budgetCategory?.let(lineOf) ?: return@forEach
                 val dayIndex = (ChronoUnit.DAYS.between(displayWindow.start, tx.dateTime.toLocalDate()).toInt())
                     .coerceIn(0, displayWindow.days - 1)
-                lines.add(line, dayIndex, -tx.amount.toDouble())
+                lines.add(line, dayIndex, -tx.amount)
             }
-            val cumulative = lines.cumulative(effectiveDays)
-            val pace = if (groupBudget > BigDecimal.ZERO) {
-                val dailyPace = groupBudget.toDouble() / displayWindow.days
-                (1..effectiveDays).map { it * dailyPace }
-            } else emptyList()
-            return cumulative to pace
+            return lines.cumulative(daysElapsed) to plannedPace(groupBudget, displayWindow.days, daysElapsed)
         }
 
         val isTrackingAll = group.categories.isEmpty()

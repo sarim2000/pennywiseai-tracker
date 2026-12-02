@@ -239,7 +239,9 @@ data class TransactionsWithFilter(
     /** A budget's other lines, which count their own spend: left out of [category]'s list where they're its sub-categories (#1425). */
     val withoutCategories: List<String> = emptyList(),
     /** A [com.pennywiseai.tracker.domain.model.TransactionTypeFilter] name; null lists every type. */
-    val type: String? = null
+    val type: String? = null,
+    /** One account's rows, by its `"${bankName}_${accountLast4}"` key: an account's balance chart point. */
+    val account: String? = null
 ) : NavKey
 
 /**

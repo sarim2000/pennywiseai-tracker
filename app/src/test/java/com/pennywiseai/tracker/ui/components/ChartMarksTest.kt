@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.ui.components
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import com.pennywiseai.tracker.presentation.analytics.tonalBarColors
 import com.pennywiseai.tracker.presentation.analytics.zeroBarColor
 import com.pennywiseai.tracker.ui.theme.GRAPHIC_CONTRAST
@@ -60,6 +61,25 @@ class ChartMarksTest {
             val card = scheme.surfaceContainerLow
             val ratio = contrastRatio(zeroBarColor(scheme.outline, listOf(card)), card)
             if (ratio < GRAPHIC_CONTRAST) "$name: zero stub at $ratio" else null
+        }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    @Test
+    fun lineChartMarks_reach3To1_onCardAndArea() {
+        val failures = schemes.flatMap { (name, scheme) ->
+            val card = scheme.surfaceContainerLow
+            listOf(scheme.primary, scheme.error).flatMap { ink ->
+                val marks = scrubChartColors(ink, scheme.onSurfaceVariant, scheme.onSurfaceVariant, card)
+                val area = marks.line.copy(alpha = 0.2f).compositeOver(card)
+                buildList {
+                    if (contrastRatio(marks.line, card) < GRAPHIC_CONTRAST) add("$name: line")
+                    listOf(card, area).forEach { background ->
+                        if (contrastRatio(marks.rule, background) < GRAPHIC_CONTRAST) add("$name: crosshair on $background")
+                        if (contrastRatio(marks.comparison, background) < GRAPHIC_CONTRAST) add("$name: plan on $background")
+                    }
+                }
+            }
         }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }

@@ -171,6 +171,15 @@ object Dimensions {
         /** The outline around a selected chart mark, such as a heatmap day. */
         val chartSelectionRing = 2.dp
 
+        /** A line chart's series stroke, a plotted point's dot and the selected point's larger dot. */
+        val chartLineWidth = 2.dp
+        val chartPointRadius = 3.dp
+        val chartSelectedPointRadius = 5.dp
+
+        /** Line charts: Analytics' trend, and an account's balance inside its card. */
+        val trendChartHeight = 220.dp
+        val balanceChartHeight = 180.dp
+
         /** Outline of an upcoming step dot in onboarding's progress row. */
         val stepDotRingWidth = 1.5.dp
 

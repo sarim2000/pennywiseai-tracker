@@ -1,6 +1,8 @@
 package com.pennywiseai.tracker.presentation.analytics
 
 import com.pennywiseai.tracker.presentation.common.TimePeriod
+import com.pennywiseai.tracker.ui.components.BalanceBucket
+import com.pennywiseai.tracker.ui.components.PointSpan
 import com.pennywiseai.tracker.ui.components.ScopedChartDate
 import java.time.LocalDate
 
@@ -62,6 +64,25 @@ internal fun trendBucketDays(
     return maxOf(bucket, span.start) to minOf(last, span.endInclusive)
 }
 
+/** The bucket size of a trend whose points are each a [PointSpan]. */
+internal fun PointSpan.granularity(): BarGranularity = when (this) {
+    PointSpan.DAY -> BarGranularity.DAY
+    PointSpan.MONTH -> BarGranularity.MONTH
+    PointSpan.YEAR -> BarGranularity.YEAR
+}
+
+/**
+ * The days behind a plotted trend point: its day, month or year, or, for a point averaging
+ * several, from the first one's first day to the last one's last, cut to the trend's [span].
+ */
+internal fun trendLineDays(
+    bucket: BalanceBucket,
+    granularity: BarGranularity,
+    span: ClosedRange<LocalDate>
+): Pair<LocalDate, LocalDate> =
+    trendBucketDays(bucket.from.toLocalDate(), granularity, span).first to
+        trendBucketDays(bucket.to.toLocalDate(), granularity, span).second
+
 /**
  * Identifies the figures behind a selection, including the chart or grouping where applicable.
  * Encode each field with its length so user-entered delimiters and null filters stay distinct.
@@ -88,4 +109,9 @@ internal fun ScopedChartDate.periodIn(state: AnalyticsUiState, scope: String): L
     val periods = state.periodHistory?.periods.orEmpty()
     if (periods.size < 2) return null
     return dayIn(scope)?.takeIf { day -> periods.any { it.start == day && it.hasData } }
+}
+
+/** The selected day while its line point still exists in this scope. */
+internal fun ScopedChartDate.dayAmong(buckets: List<BalanceBucket>, scope: String): LocalDate? {
+    return dayIn(scope)?.takeIf { day -> buckets.any { bucket -> bucket.from.toLocalDate() == day } }
 }

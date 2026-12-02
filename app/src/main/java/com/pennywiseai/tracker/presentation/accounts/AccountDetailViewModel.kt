@@ -199,7 +199,7 @@ class AccountDetailViewModel @Inject constructor(
         // Fetch balance chart data based on selected date range
         viewModelScope.launch {
             selectedDateRange.flatMapLatest { dateRange ->
-                val (startDate, endDate) = getDateRangeValues(dateRange)
+                val (_, endDate) = getDateRangeValues(dateRange)
 
                 // For chart purposes, extend the range to show more context
                 val chartStartDate = when (dateRange) {
@@ -216,14 +216,11 @@ class AccountDetailViewModel @Inject constructor(
                     accountLast4,
                     chartStartDate,
                     endDate
-                )
-            }.combine(accountBalanceRepository.getLatestBalanceFlow(bankName, accountLast4)) { balanceHistory, latestBalance ->
-                balanceChartPoints(balanceHistory, latestBalance, bankName)
-            }.collect { chartData ->
-
-                _uiState.update { state ->
-                    state.copy(balanceChartData = chartData)
+                ).combine(accountBalanceRepository.getLatestBalanceFlow(bankName, accountLast4)) { balanceHistory, latestBalance ->
+                    dateRange to balanceChartPoints(balanceHistory, latestBalance, bankName)
                 }
+            }.collect { (dateRange, chartData) ->
+                _uiState.update { it.copy(balanceChartData = chartData, balanceChartRange = dateRange) }
             }
         }
     }
@@ -323,6 +320,7 @@ data class AccountDetailUiState(
     val accountLast4: String = "",
     val currentBalance: AccountBalanceEntity? = null,
     val balanceChartData: List<BalancePoint> = emptyList(),
+    val balanceChartRange: DateRange? = null,
     val transactions: List<TransactionEntity> = emptyList(),
     val totalIncome: BigDecimal = BigDecimal.ZERO,
     val totalExpenses: BigDecimal = BigDecimal.ZERO,

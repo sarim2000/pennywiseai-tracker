@@ -353,6 +353,19 @@ fun PennyWiseNavHost(
                             onNavigateBack = { backStack.pop(key) },
                             onTransactionClick = { id ->
                                 backStack.navigate(TransactionDetail(id))
+                            },
+                            onOpenTransactions = { account, start, end, currency ->
+                                backStack.navigate(
+                                    TransactionsWithFilter(
+                                        period = com.pennywiseai.tracker.presentation.common.TimePeriod.CUSTOM.name,
+                                        currency = currency,
+                                        startDate = start.toEpochDay(),
+                                        endDate = end.toEpochDay(),
+                                        currencyOnly = true,
+                                        allProfiles = true,
+                                        account = account,
+                                    )
+                                )
                             }
                         )
                     }
@@ -604,6 +617,7 @@ fun PennyWiseNavHost(
                             initialTransactionType = args.type,
                             rowProfileId = args.rowProfileId,
                             excludedCategories = args.withoutCategories,
+                            initialAccount = args.account,
                             onNavigateBack = { backStack.pop(args) },
                             onTransactionClick = { transactionId ->
                                 backStack.navigate(TransactionDetail(transactionId))

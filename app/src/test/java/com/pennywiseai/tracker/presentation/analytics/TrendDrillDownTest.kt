@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.presentation.analytics
 
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.presentation.common.TimePeriod
+import com.pennywiseai.tracker.ui.components.BalanceBucket
 import com.pennywiseai.tracker.ui.components.BalancePoint
 import com.pennywiseai.tracker.ui.components.ScopedChartDate
 import org.junit.Assert.assertEquals
@@ -233,5 +234,25 @@ class TrendDrillDownTest {
     fun `a day bucket is that day`() {
         val day = LocalDate.of(2026, 2, 28)
         assertEquals(day to day, trendBucketDays(day, BarGranularity.DAY, LocalDate.of(2026, 1, 1)..LocalDate.of(2026, 12, 31)))
+    }
+
+    @Test
+    fun `an averaged line bucket opens its complete range and keeps the trend filters`() {
+        val span = LocalDate.of(2026, 11, 4)..LocalDate.of(2027, 1, 14)
+        val first = LocalDate.of(2026, 11, 1).atStartOfDay()
+        val last = LocalDate.of(2027, 1, 1).atStartOfDay()
+        val bucket = BalanceBucket(BalancePoint(first, BigDecimal.ONE, "JOD"), first, last, 3)
+        val (start, end) = trendLineDays(bucket, BarGranularity.MONTH, span)
+        val drill = daysDrillDown(start, end).inScopeOf(state)
+        assertEquals(span.start.toEpochDay(), drill.startDateEpochDay)
+        assertEquals(span.endInclusive.toEpochDay(), drill.endDateEpochDay)
+        assertEquals("Bank_1234", drill.account)
+        assertEquals("JOD", drill.currency)
+
+        val scope = state.selectionScope(ChartType.LINE)
+        val selection = ScopedChartDate.decode(ScopedChartDate(first.toLocalDate(), scope).encode())
+        assertEquals(first.toLocalDate(), selection?.dayAmong(listOf(bucket), scope))
+        assertNull(selection?.dayAmong(emptyList(), scope))
+        assertNull(selection?.dayAmong(listOf(bucket), state.selectionScope(ChartType.HEATMAP)))
     }
 }

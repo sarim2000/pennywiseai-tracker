@@ -131,6 +131,10 @@
     <!-- What TalkBack reads for the Insights donut drawing -->
     <string name="analytics_pie_summary_category">Category chart</string>
     <string name="analytics_pie_summary_tag">Tag chart</string>
+    <!-- What TalkBack reads for a line chart: its name (%1$s), first and last date (%2$s, %3$s), then its highest and lowest amount (%4$s, %5$s) -->
+    <string name="line_chart_summary">%1$s, %2$s to %3$s. Highest %4$s, lowest %5$s.</string>
+    <string name="line_chart_previous_point">Previous chart point</string>
+    <string name="line_chart_next_point">Next chart point</string>
     <string name="insights_no_transactions">No transactions</string>
     <string name="insights_ask">Ask about your money</string>
 
@@ -173,6 +177,12 @@
     <string name="plan_budget_base">Base limit %1$s</string>
     <string name="plan_budget_converted_limit">%1$s, converted to %2$s</string>
     <string name="plan_budget_pace_summary">Actual %1$s · Budget pace %2$s</string>
+    <!-- A day picked on a budget's pace chart: its date (%1$s), spent so far by then (%2$s), the even pace by then (%3$s), and how far over that pace (%4$s) -->
+    <string name="plan_budget_pace_day_over">%1$s · spent %2$s vs plan %3$s, %4$s over</string>
+    <!-- As above, %4$s under the even pace -->
+    <string name="plan_budget_pace_day_under">%1$s · spent %2$s vs plan %3$s, %4$s under</string>
+    <!-- As above, exactly on the even pace -->
+    <string name="plan_budget_pace_day_on">%1$s · spent %2$s vs plan %3$s, on plan</string>
     <string name="plan_goals_saved_of">Saved %1$s of %2$s</string>
     <string name="plan_bills_monthly_estimate">Estimated monthly cost</string>
     <string name="plan_bills_overdue">Overdue</string>

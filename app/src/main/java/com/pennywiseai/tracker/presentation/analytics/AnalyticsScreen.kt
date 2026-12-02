@@ -23,9 +23,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
@@ -109,16 +109,19 @@ fun AnalyticsScreen(
     var tagViewType by rememberSaveable { mutableStateOf(CategoryViewType.LIST) }
     // The category whose detail sheet is open, by name so it survives a rotation.
     var openCategory by rememberSaveable { mutableStateOf<String?>(null) }
-    // The heatmap day selected in the trend card, saved with the view it was picked in: a
-    // selection only belongs to those figures, so another period, filter, currency, profile or
-    // chart drops it, and a restored one is checked against the view once that has loaded.
+    // The heatmap day or line point selected in the trend card, saved with the view it was
+    // picked in: a selection only belongs to those figures, so another period, filter, currency,
+    // profile or chart drops it, and a restored one is checked against the view once that has loaded.
     var trendSelection by rememberSaveable { mutableStateOf<String?>(null) }
     val hasData = uiState.topMerchants.isNotEmpty() || uiState.categoryBreakdown.isNotEmpty()
     val showTrend = hasData && uiState.dailyTrend.size >= 2 && !AmountPrivacy.hidden
     val trendScope = uiState.selectionScope(chartType)
-    val selectedDay = ScopedChartDate.decode(trendSelection)
-        ?.takeIf { showTrend && chartType == ChartType.HEATMAP }
-        ?.trendDayIn(uiState, trendScope)
+    val trendBuckets = rememberBalanceBuckets(uiState.spendingTrend)
+    val savedSelection = ScopedChartDate.decode(trendSelection)
+    val selectedDay = if (!showTrend) null else when (chartType) {
+        ChartType.HEATMAP -> savedSelection?.trendDayIn(uiState, trendScope)
+        ChartType.LINE -> savedSelection?.dayAmong(trendBuckets, trendScope)
+    }
     if (trendSelection != null && selectedDay == null && !uiState.isLoading) {
         LaunchedEffect(trendSelection) { trendSelection = null }
     }
@@ -327,8 +330,14 @@ fun AnalyticsScreen(
                 item(key = "trend") {
                     TrendSection(
                         chartType = chartType,
-                        onChartTypeSelected = viewModel::setChartType,
+                        onChartTypeSelected = { type ->
+                            if (type != chartType) trendSelection = null
+                            viewModel.setChartType(type)
+                        },
                         data = uiState.spendingTrend,
+                        lineSpan = uiState.spendingTrendSpan,
+                        selectionScope = trendScope,
+                        buckets = trendBuckets,
                         currency = uiState.currency,
                         typeFilter = uiState.typeFilter,
                         dailyData = uiState.dailyTrend,
@@ -692,8 +701,9 @@ private fun MerchantRows(
 }
 
 /**
- * Activity within the selected period, grouped by day, month or year. A heatmap day is
- * selected in place ([selectedDay]) and read out under the chart, with a way to its list.
+ * Activity within the selected period, grouped by day, month or year. A heatmap day or a line
+ * point ([selectedDay], the point's first day) is selected in place and read out under the
+ * chart, with a way to its list.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -701,6 +711,9 @@ private fun TrendSection(
     chartType: ChartType,
     onChartTypeSelected: (ChartType) -> Unit,
     data: List<BalancePoint>,
+    lineSpan: PointSpan,
+    selectionScope: String,
+    buckets: List<BalanceBucket>,
     currency: String,
     typeFilter: TransactionTypeFilter,
     dailyData: List<BalancePoint>,
@@ -717,7 +730,11 @@ private fun TrendSection(
     val seeTransactions = stringResource(R.string.chart_selection_see_transactions)
     var showValues by rememberSaveable { mutableStateOf(false) }
     // A day the data no longer holds (a reload moved the range) shows as nothing selected.
-    val selectedPoint = selectedDay?.let { day -> dailyData.firstOrNull { it.timestamp.toLocalDate() == day } }
+    val selectedPoint = selectedDay?.takeIf { chartType == ChartType.HEATMAP }
+        ?.let { day -> dailyData.firstOrNull { it.timestamp.toLocalDate() == day } }
+    val selectedIndex = buckets.indexOfKey(selectedDay?.takeIf { chartType == ChartType.LINE }?.atStartOfDay())
+    val trendDays = dailyData.first().timestamp.toLocalDate()..dailyData.last().timestamp.toLocalDate()
+    val dayLabel = rememberDayReadoutLabel()
     val tick = rememberSelectionHaptic()
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Layout.headerToContent)) {
         SectionHeaderV2(title = stringResource(R.string.analytics_trends), topSpacing = Spacing.none)
@@ -742,14 +759,19 @@ private fun TrendSection(
                         label = "chart_transition"
                     ) { type ->
                         when (type) {
-                            ChartType.LINE -> BalanceChart(
-                                primaryCurrency = currency,
-                                balanceHistory = data,
-                                modifier = Modifier.clearAndSetSemantics {},
-                                height = 220,
-                                label = label,
-                                periodTotals = true
-                            )
+                            ChartType.LINE -> key(selectionScope) {
+                                BalanceChart(
+                                    buckets = buckets,
+                                    primaryCurrency = currency,
+                                    selectedIndex = selectedIndex,
+                                    onSelect = if (type == chartType) {
+                                        { index -> onSelectDay(index?.let { buckets[it].from.toLocalDate() }) }
+                                    } else null,
+                                    span = lineSpan,
+                                    label = label,
+                                    height = Dimensions.Component.trendChartHeight
+                                )
+                            }
                             ChartType.HEATMAP -> SpendingHeatmap(
                                 data = dailyData,
                                 selectedDate = selectedDate,
@@ -764,11 +786,23 @@ private fun TrendSection(
                             )
                         }
                     }
+                    val lineReadout = selectedIndex?.let { index ->
+                        val bucket = buckets[index]
+                        val (dates, amount) = bucket.readout(lineSpan, dayLabel)
+                        ChartReadout(
+                            label = dates,
+                            amount = amount,
+                            primaryAction = ChartReadoutAction(seeTransactions) {
+                                val (start, end) = trendLineDays(bucket, lineSpan.granularity(), trendDays)
+                                drillDown(daysDrillDown(start, end))
+                            }
+                        )
+                    }
                     ChartSelectionReadout(
-                        readout = selectedPoint?.let { point ->
+                        readout = lineReadout ?: selectedPoint?.let { point ->
                             val day = point.timestamp.toLocalDate()
                             ChartReadout(
-                                label = dayReadoutLabel(day),
+                                label = dayLabel(day),
                                 amount = CurrencyFormatter.formatCurrency(point.balance, point.currency),
                                 primaryAction = ChartReadoutAction(seeTransactions) { drillDown(daysDrillDown(day)) }
                             )
@@ -794,10 +828,8 @@ private fun TrendSection(
     if (showValues) {
         val heatmap = chartType == ChartType.HEATMAP
         val points = remember(heatmap, dailyData, data) { (if (heatmap) dailyData else data).sortedBy { it.timestamp } }
-        val frame = remember(points, currency) { BarFrame.from(points, currency) }
-        // The heatmap is always days; the line is days, months or years by the period's length.
-        val granularity = if (heatmap) BarGranularity.DAY else frame.granularity
-        val span = dailyData.first().timestamp.toLocalDate()..dailyData.last().timestamp.toLocalDate()
+        val span = if (heatmap) PointSpan.DAY else lineSpan
+        val fullDate = AppDates.dateFormatter()
         ModalBottomSheet(
             onDismissRequest = { showValues = false },
             sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
@@ -813,22 +845,21 @@ private fun TrendSection(
                 item {
                     SectionHeaderV2(title = label, topSpacing = Spacing.none)
                 }
-                items(frame.bars.size, key = { frame.bars[it].key }) { i ->
-                    val bar = frame.bars[i]
+                items(points.size, key = { points[it].timestamp }) { i ->
+                    val point = points[i]
+                    val day = point.timestamp.toLocalDate()
                     GroupedRow(
-                        position = ListItemPosition.from(i, frame.bars.size),
+                        position = ListItemPosition.from(i, points.size),
                         onClick = {
                             showValues = false
-                            val (start, end) = trendBucketDays(bar.key.toLocalDate(), granularity, span)
+                            val (start, end) = trendBucketDays(day, span.granularity(), trendDays)
                             drillDown(daysDrillDown(start, end))
                         },
                         onClickLabel = seeTransactions
                     ) {
                         RowLabels(
-                            title = if (heatmap) {
-                                bar.key.toLocalDate().format(AppDates.dateFormatter())
-                            } else bar.label,
-                            subtitle = CurrencyFormatter.formatCurrency(points[i].balance, points[i].currency),
+                            title = span.readoutDate(day) { it.format(fullDate) },
+                            subtitle = CurrencyFormatter.formatCurrency(point.balance, point.currency),
                             titleMaxLines = Int.MAX_VALUE
                         )
                         Icon(
@@ -845,9 +876,15 @@ private fun TrendSection(
 
 /** A selected day as the readout names it: "Tue, 14 Nov", with the year when it isn't this one. */
 @Composable
-private fun dayReadoutLabel(day: LocalDate): String {
-    val date = if (day.year == LocalDate.now().year) AppDates.dayMonthFormatter() else AppDates.dateFormatter()
-    return stringResource(R.string.calendar_day_date, day.format(AppDates.pattern("EEE")), day.format(date))
+private fun rememberDayReadoutLabel(): (LocalDate) -> String {
+    val resources = LocalResources.current
+    val style = AppDates.dateFormatStyle
+    return remember(resources, style) {
+        { day ->
+            val date = if (day.year == LocalDate.now().year) AppDates.dayMonthFormatter() else AppDates.dateFormatter()
+            resources.getString(R.string.calendar_day_date, day.format(AppDates.pattern("EEE")), day.format(date))
+        }
+    }
 }
 
 /** A view fading out under the next one: still drawn, but it takes no touches and leaves the accessibility tree. */

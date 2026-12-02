@@ -73,11 +73,13 @@ class BankNotificationListenerService : NotificationListenerService() {
         alertedSmsWatch?.cancel()
         alertedSmsWatch = serviceScope.launch {
             // A record from before the subscription would be missed: look once on connect too.
-            AlertedBankSms.recorded.onSubscription { emit(Unit) }.collect {
-                val active = runCatching { activeNotifications }.getOrNull() ?: return@collect
-                active.forEach { tryHideIfAlerted(it) }
-            }
+            AlertedBankSms.recorded.onSubscription { emit(Unit) }.collect { rescanActive() }
         }
+    }
+
+    private suspend fun rescanActive() {
+        val active = runCatching { activeNotifications }.getOrNull() ?: return
+        active.forEach { tryHideIfAlerted(it) }
     }
 
     override fun onListenerDisconnected() {
@@ -109,7 +111,9 @@ class BankNotificationListenerService : NotificationListenerService() {
             val messages = smsAlertMessages(current.notification) ?: return
             val used = AlertedBankSms.match(messages, SystemClock.elapsedRealtime()) ?: return
             // Ours stands in for it, so it has to still be there.
-            val ours = activeNotifications.filter { it.packageName == packageName }.mapTo(HashSet()) { it.id }
+            // Alerts are posted without a tag; a tagged one (balance, suggestion) can share the id.
+            val ours = activeNotifications.filter { it.packageName == packageName && it.tag == null }
+                .mapTo(HashSet()) { it.id }
             if (used.any { it.notificationId !in ours }) return
             AlertedBankSms.consume(used)
             Log.d(TAG, "Hiding the SMS app's alert for a bank SMS already alerted on")
@@ -131,8 +135,12 @@ class BankNotificationListenerService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val packageName = sbn.packageName ?: return
-        // Our own alerts ("Spent … at …?") must never feed back in.
-        if (packageName == this.packageName) return
+        // Our own alerts ("Spent … at …?") must never feed back in. But once ours is
+        // active, the SMS app's alert posted before it can be hidden: look again.
+        if (packageName == this.packageName) {
+            serviceScope.launch { rescanActive() }
+            return
+        }
 
         serviceScope.launch { tryHideIfAlerted(sbn) }
 

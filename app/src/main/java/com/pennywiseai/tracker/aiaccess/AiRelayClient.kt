@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.aiaccess
 
 import android.content.Context
 import androidx.core.content.edit
+import com.pennywiseai.tracker.core.DeviceSecretBox
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp

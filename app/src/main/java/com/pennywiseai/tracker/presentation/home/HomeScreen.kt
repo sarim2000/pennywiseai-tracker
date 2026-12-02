@@ -106,7 +106,9 @@ fun HomeScreen(
     /** Opens the rows behind one of Home's figures, in the window, profile and currency it counts. */
     onOpenFigureRows: (HomeFigureRows) -> Unit = {},
     /** Opens the Ask tab; null while that tab is hidden. Home has no Ask entry of its own (the tab is it). */
-    onFabPositioned: (Rect) -> Unit = {}
+    onFabPositioned: (Rect) -> Unit = {},
+    /** Whether a sheet or dialog is open over Home: an app update's sheet and restart wait for it. */
+    onOverlayChange: (Boolean) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val safeToSpend by viewModel.safeToSpend.collectAsStateWithLifecycle()
@@ -276,24 +278,12 @@ fun HomeScreen(
     // Staggered entrance — only animates on first composition.
     val hasAnimated = rememberEntranceDone()
 
-    // Check for app updates and reviews when the screen is first displayed
+    // Check for in-app reviews when the screen is first displayed (updates: MainActivity)
     LaunchedEffect(Unit) {
         // Refresh account balances to ensure proper currency conversion
         viewModel.refreshAccountBalances()
 
-        activity?.let {
-            val componentActivity = it as ComponentActivity
-
-            // Check for app updates
-            viewModel.checkForAppUpdate(
-                activity = componentActivity,
-                snackbarHostState = snackbarHostState,
-                scope = scope
-            )
-
-            // Check for in-app review eligibility
-            viewModel.checkForInAppReview(componentActivity)
-        }
+        (activity as? ComponentActivity)?.let { viewModel.checkForInAppReview(it) }
     }
 
     // A new day moves the forecast and Safe to spend on, even with no data change.
@@ -962,6 +952,14 @@ fun HomeScreen(
                 }
             }
         )
+    }
+
+    // Restart would drop what's in these (a licence key being typed, a guess, a scan).
+    val overlayOpen = showUpgradeSheet || showMenuSheet || showEditWidgetsSheet || showFullResyncDialog ||
+        showSafeToSpendSheet || guessSheet != null || stopTripId != null || uiState.isScanning
+    DisposableEffect(overlayOpen) {
+        onOverlayChange(overlayOpen)
+        onDispose { onOverlayChange(false) }
     }
 
     // Edit home screen sheet (#770). Every change persists immediately — no Save.

@@ -23,4 +23,8 @@
     <string name="category_travel">यात्रा</string>
     <string name="category_others">अन्य</string>
     <string name="category_subscriptions">सदस्यताएँ</string>
+    <string name="category_rent">किराया</string>
+    <string name="category_gifts">उपहार</string>
+    <string name="category_charity">दान</string>
+    <string name="category_freelance">फ्रीलांस</string>
 </resources>

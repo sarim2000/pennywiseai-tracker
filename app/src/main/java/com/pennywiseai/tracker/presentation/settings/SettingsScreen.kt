@@ -796,16 +796,18 @@ internal fun SettingsNavItem(
     // Pro and support are the one accent on an otherwise neutral list.
     accent: Boolean = false,
     enabled: Boolean = true,
+    // Something has stopped working and needs the user (paired with a warning icon and copy).
+    problem: Boolean = false,
 ) {
-    val container = if (accent) {
-        MaterialTheme.colorScheme.tertiaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHighest
+    val container = when {
+        problem -> MaterialTheme.colorScheme.errorContainer
+        accent -> MaterialTheme.colorScheme.tertiaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest
     }
-    val tint = if (accent) {
-        MaterialTheme.colorScheme.onTertiaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+    val tint = when {
+        problem -> MaterialTheme.colorScheme.onErrorContainer
+        accent -> MaterialTheme.colorScheme.onTertiaryContainer
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     GroupedRow(position = position, modifier = modifier, onClick = onClick, enabled = enabled) {
         IconTile(icon = icon, containerColor = container, contentColor = tint)
@@ -841,7 +843,9 @@ internal fun SettingsSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     position: ListItemPosition,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    // False when the row is only busy (loading, saving): its subtitle stays neutral, not red.
+    disabledIsProblem: Boolean = true
 ) {
     GroupedRow(
         position = position,
@@ -858,7 +862,7 @@ internal fun SettingsSwitchRow(
             subtitle = subtitle,
             titleMaxLines = 2,
             subtitleMaxLines = Int.MAX_VALUE,
-            subtitleColor = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
+            subtitleColor = if (enabled || !disabledIsProblem) MaterialTheme.colorScheme.onSurfaceVariant
             else MaterialTheme.colorScheme.error
         )
         Switch(

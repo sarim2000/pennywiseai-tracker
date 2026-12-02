@@ -36,6 +36,7 @@ import com.pennywiseai.tracker.presentation.common.chipLabel
 import com.pennywiseai.tracker.presentation.common.label
 import com.pennywiseai.tracker.presentation.common.shortLabel
 import com.pennywiseai.tracker.ui.components.*
+import com.pennywiseai.tracker.ui.components.ScopedChartDate
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
@@ -111,7 +112,7 @@ fun AnalyticsScreen(
     // chart drops it, and a restored one is checked against the view once that has loaded.
     var trendSelection by rememberSaveable { mutableStateOf<String?>(null) }
     val trendScope = uiState.selectionScope(chartType)
-    val selectedDay = TrendSelection.decode(trendSelection)?.dayIn(uiState, trendScope)
+    val selectedDay = ScopedChartDate.decode(trendSelection)?.trendDayIn(uiState, trendScope)
     if (trendSelection != null && selectedDay == null && !uiState.isLoading) {
         LaunchedEffect(trendSelection) { trendSelection = null }
     }
@@ -265,7 +266,7 @@ fun AnalyticsScreen(
                         typeFilter = uiState.typeFilter,
                         dailyData = uiState.dailyTrend,
                         selectedDay = selectedDay,
-                        onSelectDay = { day -> trendSelection = day?.let { TrendSelection(it, trendScope).encode() } },
+                        onSelectDay = { day -> trendSelection = day?.let { ScopedChartDate(it, trendScope).encode() } },
                         drillDown = drillDown,
                         onOpenCalendar = onNavigateToCalendar
                     )

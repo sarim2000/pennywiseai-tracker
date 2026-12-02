@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.presentation.analytics
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.presentation.common.TimePeriod
 import com.pennywiseai.tracker.ui.components.BalancePoint
+import com.pennywiseai.tracker.ui.components.ScopedChartDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -53,13 +54,13 @@ class TrendDrillDownTest {
     fun `a selection survives saving and holds while its view does`() {
         val scope = state.selectionScope(ChartType.HEATMAP)
         val day = LocalDate.of(2026, 11, 14)
-        val restored = TrendSelection.decode(TrendSelection(day, scope).encode())
-        assertEquals(day, restored?.dayIn(state, scope))
+        val restored = ScopedChartDate.decode(ScopedChartDate(day, scope).encode())
+        assertEquals(day, restored?.trendDayIn(state, scope))
     }
 
     @Test
     fun `a selection from another view is dropped`() {
-        val selection = TrendSelection(LocalDate.of(2026, 11, 14), state.selectionScope(ChartType.HEATMAP))
+        val selection = ScopedChartDate(LocalDate.of(2026, 11, 14), state.selectionScope(ChartType.HEATMAP))
         listOf(
             state.copy(currency = "USD"),
             state.copy(isUnifiedMode = true),
@@ -68,17 +69,25 @@ class TrendDrillDownTest {
             state.copy(period = TimePeriod.LAST_MONTH),
             state.copy(dateRange = LocalDate.of(2026, 10, 1) to LocalDate.of(2026, 10, 31))
         ).forEach { other ->
-            assertNull(other.toString(), selection.dayIn(other, other.selectionScope(ChartType.HEATMAP)))
+            assertNull(other.toString(), selection.trendDayIn(other, other.selectionScope(ChartType.HEATMAP)))
         }
-        assertNull(selection.dayIn(state, state.selectionScope(ChartType.LINE)))
+        assertNull(selection.trendDayIn(state, state.selectionScope(ChartType.LINE)))
     }
 
     @Test
     fun `a selected day the trend no longer holds is dropped`() {
         val scope = state.selectionScope(ChartType.HEATMAP)
-        assertNull(TrendSelection(LocalDate.of(2026, 12, 1), scope).dayIn(state, scope))
-        assertNull(TrendSelection.decode(null))
-        assertNull(TrendSelection.decode("not a day"))
+        assertNull(ScopedChartDate(LocalDate.of(2026, 12, 1), scope).trendDayIn(state, scope))
+        assertNull(ScopedChartDate.decode(null))
+        assertNull(ScopedChartDate.decode("not a day"))
+    }
+
+    @Test
+    fun `scope distinguishes a null filter from a tag named null`() {
+        val unfiltered = state.copy(tagFilter = null)
+        val selection = ScopedChartDate(LocalDate.of(2026, 11, 14), unfiltered.selectionScope())
+        assertNull(selection.dayIn(state.copy(tagFilter = "null").selectionScope()))
+        assertNull(selection.dayIn(unfiltered.selectionScope(grouping = AnalyticsGroupBy.CATEGORY)))
     }
 
     @Test

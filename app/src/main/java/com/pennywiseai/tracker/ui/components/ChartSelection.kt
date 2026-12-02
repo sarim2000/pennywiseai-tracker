@@ -36,12 +36,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
@@ -50,6 +54,7 @@ import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.PennyWiseText
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.theme.contrastRatio
+import java.time.LocalDate
 
 // The shared pieces of chart selection: tap a mark to select it in place, read it in a
 // ChartSelectionReadout under the chart, tap it again (or ×, or Back) to clear it.
@@ -80,13 +85,16 @@ data class ChartReadoutAction(val label: String, val onClick: () -> Unit)
  * are disabled and the whole card, live region included, leaves the accessibility tree.
  *
  * [modifier] sits inside the animation, so a top padding that parts it from the chart
- * opens and closes with it rather than jumping.
+ * opens and closes with it rather than jumping. [showText] false leaves the words to a
+ * [ChartReadoutText] the chart shows itself (a donut's centre): the card then carries only
+ * the actions and ×, so the selection isn't read out twice.
  */
 @Composable
 fun ChartSelectionReadout(
     readout: ChartReadout?,
     onClear: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showText: Boolean = true
 ) {
     var held by remember { mutableStateOf(readout) }
     SideEffect { if (readout != null) held = readout }
@@ -98,7 +106,7 @@ fun ChartSelectionReadout(
         exit = if (animate) pwCollapse() else ExitTransition.None,
         label = "chart_selection_readout"
     ) {
-        if (shown != null) ReadoutCard(shown, onClear, active = readout != null, modifier = modifier)
+        if (shown != null) ReadoutCard(shown, onClear, active = readout != null, showText = showText, modifier = modifier)
     }
 }
 
@@ -106,6 +114,7 @@ fun ChartSelectionReadout(
  * The words of a selection: [label] first, then [amount], then an optional [supporting]
  * line, in a polite live region so TalkBack reads each new selection out. The readout card
  * uses it, and so can a selection shown elsewhere (a donut's centre, a scrub readout).
+ * Centred, its lines centre too; [labelMaxLines] keeps a long label inside a tight space.
  */
 @Composable
 fun ChartReadoutText(
@@ -113,15 +122,24 @@ fun ChartReadoutText(
     amount: String,
     modifier: Modifier = Modifier,
     supporting: String? = null,
-    horizontalAlignment: Alignment.Horizontal = Alignment.Start
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    labelMaxLines: Int = Int.MAX_VALUE
 ) {
     val colors = MaterialTheme.colorScheme
+    val textAlign = if (horizontalAlignment == Alignment.CenterHorizontally) TextAlign.Center else null
     Column(
         modifier = modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
         horizontalAlignment = horizontalAlignment
     ) {
-        Text(text = label, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.onSurfaceVariant,
+            textAlign = textAlign,
+            maxLines = labelMaxLines,
+            overflow = TextOverflow.Ellipsis
+        )
         val amountStyle = PennyWiseText.amountMedium
         Text(
             text = amount,
@@ -131,15 +149,30 @@ fun ChartReadoutText(
             autoSize = TextAutoSize.StepBased(PennyWiseText.autoSizeFloor, amountStyle.fontSize)
         )
         supporting?.let {
-            Text(text = it, style = PennyWiseText.metadata, color = colors.onSurfaceVariant)
+            Text(
+                text = it,
+                style = PennyWiseText.metadata,
+                color = colors.onSurfaceVariant,
+                textAlign = textAlign
+            )
         }
     }
 }
 
 @Composable
-private fun ReadoutCard(readout: ChartReadout, onClear: () -> Unit, active: Boolean, modifier: Modifier) {
+private fun ReadoutCard(
+    readout: ChartReadout,
+    onClear: () -> Unit,
+    active: Boolean,
+    showText: Boolean,
+    modifier: Modifier
+) {
+    val clear: @Composable () -> Unit = {
+        IconButton(onClick = onClear, enabled = active, shapes = IconButtonDefaults.shapes()) {
+            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.chart_selection_clear))
+        }
+    }
     // One step up from the chart card's surfaceContainerLow, so it reads as part of the chart.
-    // Leaving, it's still drawn, but nothing in it can be pressed, focused or read out.
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -147,6 +180,16 @@ private fun ReadoutCard(readout: ChartReadout, onClear: () -> Unit, active: Bool
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
+        if (!showText) {
+            Row(
+                modifier = Modifier.padding(start = Spacing.sm, top = Spacing.xs, end = Spacing.xs, bottom = Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ReadoutActions(readout, active, Modifier.weight(1f))
+                clear()
+            }
+            return@Surface
+        }
         Column(
             modifier = Modifier.padding(start = Spacing.md, top = Spacing.xs, end = Spacing.xs, bottom = Spacing.sm)
         ) {
@@ -159,27 +202,36 @@ private fun ReadoutCard(readout: ChartReadout, onClear: () -> Unit, active: Bool
                         .weight(1f)
                         .padding(top = Spacing.sm)
                 )
-                IconButton(onClick = onClear, enabled = active, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.chart_selection_clear))
-                }
+                clear()
             }
             if (readout.primaryAction != null || readout.secondaryAction != null) {
-                FlowRow(
-                    modifier = Modifier.padding(top = Spacing.sm),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    readout.primaryAction?.let { action ->
-                        FilledTonalButton(onClick = action.onClick, enabled = active, shapes = ButtonDefaults.shapes()) {
-                            Text(action.label)
-                        }
-                    }
-                    readout.secondaryAction?.let { action ->
-                        TextButton(onClick = action.onClick, enabled = active, shapes = ButtonDefaults.shapes()) {
-                            Text(action.label)
-                        }
-                    }
-                }
+                ReadoutActions(readout, active, Modifier.padding(top = Spacing.sm))
             }
+        }
+    }
+}
+
+@Composable
+private fun ReadoutActions(readout: ChartReadout, active: Boolean, modifier: Modifier) {
+    FlowRow(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        readout.primaryAction?.let { action ->
+            FilledTonalButton(onClick = action.onClick, enabled = active, shapes = ButtonDefaults.shapes()) {
+                Text(action.label)
+            }
+        }
+        readout.secondaryAction?.let { action ->
+            TextButton(onClick = action.onClick, enabled = active, shapes = ButtonDefaults.shapes()) {
+                Text(action.label)
+            }
+        }
+    }
+}
+
+/** Swallows every touch before the content under it sees one: for content on its way out. */
+fun Modifier.blockTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
         }
     }
 }
@@ -199,6 +251,28 @@ fun rememberSelectionHaptic(): () -> Unit {
 }
 
 /**
+ * A chart mark selected by its date (a period's start), with the scope of figures it was
+ * selected in, saved as one string. A restored one whose [scope] isn't the screen's now
+ * belongs to other figures and is dropped.
+ */
+@Immutable
+data class ScopedChartDate(val day: LocalDate, val scope: String) {
+    fun encode(): String = "${day.toEpochDay()}|$scope"
+
+    /** [day] while [scope] is still the screen's [current] one, else null. */
+    fun dayIn(current: String): LocalDate? = day.takeIf { scope == current }
+
+    companion object {
+        fun decode(saved: String?): ScopedChartDate? {
+            if (saved == null || '|' !in saved) return null
+            val epochDay = saved.substringBefore('|').toLongOrNull() ?: return null
+            if (epochDay !in LocalDate.MIN.toEpochDay()..LocalDate.MAX.toEpochDay()) return null
+            return ScopedChartDate(LocalDate.ofEpochDay(epochDay), saved.substringAfter('|'))
+        }
+    }
+}
+
+/**
  * Back clears the selection while there is one, and is left to the screen otherwise.
  * A plain [BackHandler] (no predictive preview), right for undoing a mode.
  */
@@ -212,12 +286,15 @@ fun ClearSelectionOnBack(selected: Boolean, onClear: () -> Unit) {
  * outline in [color] (`onSurface`), then a gap of card before the mark's own fill, so the
  * fill keeps its colour (the colour is the amount) and the ring never sits on a shade of
  * itself. Goes before the fill's `background` in the chain.
+ *
+ * [keepInset] keeps the gap while unselected too, for marks whose size is the figure (a
+ * bar's height): every mark then shrinks alike, and selecting one doesn't change its size.
  */
-fun Modifier.selectionRing(selected: Boolean, shape: Shape, color: Color): Modifier =
-    if (selected) {
-        border(Dimensions.Component.chartSelectionRing, color, shape).padding(SELECTION_RING_INSET)
-    } else {
-        this
+fun Modifier.selectionRing(selected: Boolean, shape: Shape, color: Color, keepInset: Boolean = false): Modifier =
+    when {
+        selected -> border(Dimensions.Component.chartSelectionRing, color, shape).padding(SELECTION_RING_INSET)
+        keepInset -> padding(SELECTION_RING_INSET)
+        else -> this
     }
 
 /** The ring's width plus a visible gap of card before the fill. */

@@ -198,8 +198,8 @@ internal fun comparedPeriod(periods: List<PeriodSpend>, index: Int, today: Local
 private fun PeriodChangeChip(change: PeriodChange, kind: PeriodKind, typeFilter: TransactionTypeFilter) {
     val previous = change.previous.fullLabel(kind)
     val text = when {
-        change.percent == 0 && change.toDate -> stringResource(R.string.analytics_change_same_so_far, previous)
-        change.percent == 0 -> stringResource(R.string.analytics_change_same, previous)
+        change.percent.signum() == 0 && change.toDate -> stringResource(R.string.analytics_change_same_so_far, previous)
+        change.percent.signum() == 0 -> stringResource(R.string.analytics_change_same, previous)
         change.isUp && change.toDate -> stringResource(R.string.analytics_change_more_so_far, change.percent, previous)
         change.isUp -> stringResource(R.string.analytics_change_more, change.percent, previous)
         change.toDate -> stringResource(R.string.analytics_change_less_so_far, change.percent, previous)
@@ -209,7 +209,7 @@ private fun PeriodChangeChip(change: PeriodChange, kind: PeriodKind, typeFilter:
         typeFilter == TransactionTypeFilter.SPENDING ||
         typeFilter == TransactionTypeFilter.CREDIT
     val good = when {
-        change.percent == 0 -> null
+        change.percent.signum() == 0 -> null
         spendView -> !change.isUp
         typeFilter == TransactionTypeFilter.INCOME -> change.isUp
         else -> null
@@ -226,7 +226,7 @@ private fun PeriodChangeChip(change: PeriodChange, kind: PeriodKind, typeFilter:
         container = container,
         content = content,
         icon = when {
-            change.percent == 0 -> Icons.AutoMirrored.Filled.TrendingFlat
+            change.percent.signum() == 0 -> Icons.AutoMirrored.Filled.TrendingFlat
             change.isUp -> Icons.AutoMirrored.Filled.TrendingUp
             else -> Icons.AutoMirrored.Filled.TrendingDown
         }

@@ -59,7 +59,6 @@ import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.DateRangeUtils
 import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -322,13 +321,9 @@ internal fun periodDaysLabel(start: LocalDate, end: LocalDate): String {
  */
 @Composable
 internal fun periodComparison(amount: BigDecimal, previous: BigDecimal, previousLabel: String): String? {
-    if (previous.signum() <= 0) return null
-    val percent = (amount - previous).abs()
-        .multiply(BigDecimal(100))
-        .divide(previous, 0, RoundingMode.HALF_UP)
-        .toInt()
+    val percent = periodChangePercent(amount, previous) ?: return null
     return when {
-        percent == 0 -> stringResource(R.string.analytics_change_same, previousLabel)
+        percent.signum() == 0 -> stringResource(R.string.analytics_change_same, previousLabel)
         amount > previous -> stringResource(R.string.analytics_change_more, percent, previousLabel)
         else -> stringResource(R.string.analytics_change_less, percent, previousLabel)
     }

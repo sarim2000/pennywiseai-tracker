@@ -44,6 +44,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
+import java.math.BigInteger
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
@@ -567,8 +569,8 @@ class AnalyticsViewModel @Inject constructor(
 
                 // This view's net total over a previous range (same filters, refunds
                 // netted), from [historyRows] with the range query's own bounds; null
-                // when the range has no rows at all.
-                suspend fun spendIn(range: Pair<LocalDate, LocalDate>): BigDecimal? {
+                // when the range has no rows.
+                suspend fun spendIn(range: Pair<LocalDate, LocalDate>): PeriodNetSpend? {
                     val from = range.first.atStartOfDay()
                     val to = range.second.atTime(23, 59, 59)
                     val rows = historyRows.filter {
@@ -584,7 +586,7 @@ class AnalyticsViewModel @Inject constructor(
                     netSpend(
                         allTransactionsWithSplits.filter { it.transaction.dateTime.toLocalDate() <= today },
                         filterState.typeFilter, categoryFilterSet, parentOf, isUnified, displayCurrency
-                    )
+                    ).total
                 } else totalSpending
                 val periodHistory = historyKind?.let { kind ->
                     // A running period is compared with the same number of days of the
@@ -594,17 +596,20 @@ class AnalyticsViewModel @Inject constructor(
                         val prevSpend = previousSpend.first() ?: return@let null
                         val base = if (inProgress) {
                             val elapsed = ChronoUnit.DAYS.between(dateRange.first, today)
-                            spendIn(prev.first to minOf(prev.first.plusDays(elapsed), prev.second)) ?: BigDecimal.ZERO
-                        } else prevSpend
-                        PeriodChange.of(throughToday, base, PeriodSpend(prev.first, prev.second, prevSpend, true), inProgress)
+                            spendIn(prev.first to minOf(prev.first.plusDays(elapsed), prev.second))?.total ?: BigDecimal.ZERO
+                        } else prevSpend.total
+                        val previousBar = PeriodSpend(prev.first, prev.second, prevSpend.total, prevSpend.hasVisibleRows)
+                        PeriodChange.of(throughToday, base, previousBar, inProgress)
                     }
                     val past = previousRanges.zip(previousSpend) { range, spend ->
-                        PeriodSpend(range.first, range.second, spend ?: BigDecimal.ZERO, spend != null)
+                        PeriodSpend(range.first, range.second, spend?.total ?: BigDecimal.ZERO, spend?.hasVisibleRows == true)
                     }.reversed()
                     PeriodHistory(
                         kind = kind,
                         currency = displayCurrency,
-                        periods = past + PeriodSpend(dateRange.first, dateRange.second, totalSpending, true),
+                        periods = past + PeriodSpend(
+                            dateRange.first, dateRange.second, totalSpending, counted.isNotEmpty()
+                        ),
                         change = change
                     )
                 }
@@ -612,7 +617,7 @@ class AnalyticsViewModel @Inject constructor(
                 // Month-end forecast: this cycle only, in a spend view. "Usual" is this
                 // view's total (same filters, refunds netted) over the previous cycles.
                 val forecast = if (filterState.period == TimePeriod.THIS_MONTH && filterState.typeFilter.netsRefunds) {
-                    SpendForecast.of(throughToday, displayCurrency, dateRange.first, dateRange.second, today, previousSpend)
+                    SpendForecast.of(throughToday, displayCurrency, dateRange.first, dateRange.second, today, previousSpend.map { it?.total })
                 } else null
 
                 val trend = calculateTrend(counted, dateRange, filterState.period, displayCurrency, refunds.byDay)
@@ -650,7 +655,7 @@ class AnalyticsViewModel @Inject constructor(
         initialValue = AnalyticsUiState(isLoading = true)
     )
 
-    /** A view's headline total over [rows] (already scoped), computed like totalSpending. */
+    /** A view's headline total over [rows] and whether its chart bar can open a list. */
     private suspend fun netSpend(
         rows: List<TransactionWithSplits>,
         filter: TransactionTypeFilter,
@@ -658,19 +663,9 @@ class AnalyticsViewModel @Inject constructor(
         parentOf: Map<String, String>,
         isUnified: Boolean,
         displayCurrency: String
-    ): BigDecimal {
-        val amountOf: suspend (TransactionEntity) -> BigDecimal? = { tx ->
-            if (isUnified) currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, displayCurrency)
-            else tx.amount
-        }
-        var total = BigDecimal.ZERO
-        for (tw in analyticsRowsFor(rows, filter)) {
-            if (categoryFilter != null &&
-                tw.getAmountByCategory().keys.none { it.ifEmpty { "Others" } in categoryFilter }
-            ) continue
-            total += amountOf(tw.transaction) ?: continue // never-rated pair (#670)
-        }
-        return netOf(total, refundNetting(rows, filter, categoryFilter, parentOf, amountOf).total)
+    ): PeriodNetSpend = periodNetSpend(rows, filter, categoryFilter, parentOf) { tx ->
+        if (isUnified) currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, displayCurrency)
+        else tx.amount
     }
 
     fun selectPeriod(period: TimePeriod) {
@@ -858,6 +853,33 @@ data class AnalyticsUiState(
     val periodHistory: PeriodHistory? = null
 )
 
+internal data class PeriodNetSpend(val total: BigDecimal, val hasVisibleRows: Boolean)
+
+/** Refunds can lower the figure without appearing as rows in its spending list. */
+internal suspend fun periodNetSpend(
+    rows: List<TransactionWithSplits>,
+    filter: TransactionTypeFilter,
+    categoryFilter: Set<String>?,
+    parentOf: Map<String, String>,
+    amountOf: suspend (TransactionEntity) -> BigDecimal?
+): PeriodNetSpend {
+    var gross: BigDecimal? = null
+    for (row in analyticsRowsFor(rows, filter)) {
+        if (categoryFilter != null && row.getAmountByCategory().keys.none { it.ifEmpty { "Others" } in categoryFilter }) continue
+        val amount = amountOf(row.transaction) ?: continue
+        gross = (gross ?: BigDecimal.ZERO) + amount
+    }
+    val refunds = refundNetting(rows, filter, categoryFilter, parentOf, amountOf).total
+    return PeriodNetSpend(netOf(gross ?: BigDecimal.ZERO, refunds), hasVisibleRows = gross != null)
+}
+
+/** Whole-number magnitude of a percentage change, using the original amounts. */
+internal fun periodChangePercent(current: BigDecimal, base: BigDecimal): BigInteger? =
+    if (base.signum() <= 0) null else (current - base).abs()
+        .multiply(BigDecimal(100))
+        .divide(base, 0, RoundingMode.HALF_UP)
+        .toBigIntegerExact()
+
 /** Bars in the Insights hero chart: the selected period and the five before it. */
 internal const val HISTORY_PERIODS = 6
 
@@ -868,7 +890,7 @@ data class PeriodSpend(
     val start: LocalDate,
     val end: LocalDate,
     val amount: BigDecimal,
-    /** False when the period had no rows at all: drawn as an empty stub, not a figure. */
+    /** False when no rows contribute to the scoped figure. */
     val hasData: Boolean
 )
 
@@ -876,7 +898,7 @@ data class PeriodSpend(
 data class PeriodChange(
     val previous: PeriodSpend,
     /** Whole-number size of the change; the direction is [isUp]. */
-    val percent: Int,
+    val percent: BigInteger,
     val isUp: Boolean,
     /** The selected period is still running, so it was compared with the same days of [previous]. */
     val toDate: Boolean
@@ -884,11 +906,7 @@ data class PeriodChange(
     companion object {
         /** Null when there is nothing to compare with (no spend in the base). */
         fun of(current: BigDecimal, base: BigDecimal, previous: PeriodSpend, toDate: Boolean): PeriodChange? {
-            if (base.signum() <= 0) return null
-            val percent = (current - base).abs()
-                .multiply(BigDecimal(100))
-                .divide(base, 0, java.math.RoundingMode.HALF_UP)
-                .toInt()
+            val percent = periodChangePercent(current, base) ?: return null
             return PeriodChange(previous, percent, current > base, toDate)
         }
     }

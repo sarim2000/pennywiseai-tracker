@@ -224,9 +224,9 @@ private fun InsightsContent(
     var cycleSelection by rememberSaveable { mutableStateOf<String?>(null) }
     val cycleScope = listOf(state.currency, state.range.start, state.range.end, state.profileId, state.spendFilter)
         .joinToString("|")
-    val chartShown = state.cycles.count { it.hasActivity } > 1 && !AmountPrivacy.hidden
+    val chartShown = state.cycles.count { it.hasChartActivity } > 1 && !AmountPrivacy.hidden
     val selectedCycle = ScopedChartDate.decode(cycleSelection)?.dayIn(cycleScope)
-        ?.let { day -> state.cycles.firstOrNull { it.start == day && it.hasActivity } }
+        ?.let { day -> state.cycles.firstOrNull { it.start == day && it.hasChartActivity } }
         ?.takeIf { chartShown }
     if (cycleSelection != null && selectedCycle == null) {
         LaunchedEffect(cycleSelection) { cycleSelection = null }
@@ -475,7 +475,7 @@ private fun PeriodSummaryCard(
                                 label = cycle.start.format(AppDates.pattern("MMM")),
                                 spokenLabel = DateRangeUtils.formatDateRange(cycle.start, cycle.end),
                                 amount = cycle.spent,
-                                hasData = cycle.hasActivity,
+                                hasData = cycle.hasChartActivity,
                             )
                         },
                         currency = currency,
@@ -498,6 +498,9 @@ private fun PeriodSummaryCard(
  * The selected cycle read out: its days, what it spent, and how that compares with the
  * cycle before. The running cycle isn't compared: it's still going.
  */
+// A fully refunded cycle still has spending rows to inspect.
+private val CycleTotal.hasChartActivity: Boolean get() = hasActivity || byCategory.isNotEmpty()
+
 @Composable
 private fun cycleReadout(
     cycles: List<CycleTotal>,
@@ -507,7 +510,7 @@ private fun cycleReadout(
 ): ChartReadout? {
     val index = cycles.indexOfFirst { it.start == selected }.takeIf { it >= 0 } ?: return null
     val cycle = cycles[index]
-    val previous = cycles.getOrNull(index - 1)?.takeIf { it.hasActivity && cycle.end.isBefore(LocalDate.now()) }
+    val previous = cycles.getOrNull(index - 1)?.takeIf { it.hasChartActivity && cycle.end.isBefore(LocalDate.now()) }
     return ChartReadout(
         label = periodDaysLabel(cycle.start, cycle.end),
         amount = CurrencyFormatter.formatCurrency(cycle.spent, currency),

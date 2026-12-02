@@ -16,6 +16,7 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.ui.animations.rememberAnimationsEnabled
 import com.pennywiseai.tracker.ui.theme.PennyWiseText
 import com.pennywiseai.tracker.ui.theme.Spacing
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import ir.ehsannarmani.compose_charts.LineChart
@@ -36,7 +37,6 @@ import java.math.BigDecimal
 import java.math.MathContext
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
-import kotlin.math.abs
 
 data class BalancePoint(
     val timestamp: LocalDateTime,
@@ -74,6 +74,10 @@ fun BalanceChart(
 
     val points = remember(smoothedHistory) { smoothedHistory.map { it.point } }
     val chartValues = remember(points) { points.map { it.balance.toDouble() } }
+    // The balances' own currency, as the popup shows it; the caller's only when they mix.
+    val axisCurrency = remember(points, primaryCurrency) {
+        points.map { it.currency }.distinct().singleOrNull() ?: primaryCurrency
+    }
     val isYearly = points.size > 1 && points.all { it.timestamp.dayOfYear == 1 }
     val isMonthly = !isYearly && points.all { it.timestamp.dayOfMonth == 1 }
 
@@ -166,7 +170,9 @@ fun BalanceChart(
                 textAlign = TextAlign.Center
             ),
             contentBuilder = { value ->
-                CurrencyFormatter.formatAbbreviated(abs(value), primaryCurrency)
+                // formatAbbreviated drops the sign; a card or loan balance below zero must still read negative.
+                val abbreviated = CurrencyFormatter.formatAbbreviated(value, axisCurrency)
+                if (value < 0 && !AmountPrivacy.hidden) CurrencyFormatter.signed("-", abbreviated) else abbreviated
             }
         ),
         labelHelperProperties = LabelHelperProperties(

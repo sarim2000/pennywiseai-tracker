@@ -48,15 +48,21 @@ object HouseholdApply {
         return HouseholdCategoryEntity(r.uid, householdId, r.name, r.lamport, r.editedBy, r.tombstone, unb64(r.sig))
     }
 
-    /**
-     * Household name and time zone: highest (lamport, edited_by) wins, whatever the
-     * arrival order. The time zone is set at creation and every later record repeats it.
-     */
-    fun household(existing: HouseholdEntity, r: HouseholdNameRecord): HouseholdEntity? {
+    /** Only the creator's first signed record can establish the zone. Later records repeat it. */
+    fun household(existing: HouseholdEntity, r: HouseholdNameRecord, creator: String?): HouseholdEntity? {
+        if (existing.creationRecord == null) {
+            if (r.editedBy != creator || r.lamport != 1L || runCatching { java.time.ZoneId.of(r.timeZone) }.isFailure) return null
+            val creation = RecordsJson.encode(listOf(r)).toString(Charsets.UTF_8)
+            return existing.copy(
+                name = r.name, timeZone = r.timeZone, nameLamport = r.lamport, nameEditedBy = r.editedBy,
+                nameSignature = unb64(r.sig), creationRecord = creation
+            )
+        }
+        if (r.timeZone != existing.timeZone) return null
         val editor = existing.nameEditedBy
         if (editor != null && r.timeZone != existing.timeZone) return null
         if (editor != null && !wins(r.lamport, r.editedBy, r.sig, existing.nameLamport, editor, existing.nameSignature)) return null
-        return existing.copy(name = r.name, timeZone = r.timeZone, nameLamport = r.lamport, nameEditedBy = r.editedBy, nameSignature = unb64(r.sig))
+        return existing.copy(name = r.name, nameLamport = r.lamport, nameEditedBy = r.editedBy, nameSignature = unb64(r.sig))
     }
 
     /** Owner-only display name: a higher revision wins; the first is 1. */

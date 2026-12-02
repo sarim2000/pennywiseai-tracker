@@ -380,5 +380,5 @@ device; Android 13+), and FULL-only `tracked_notification_apps` and
   credentials, and a restore would start posting data), AI relay pairing,
   voice-input language/consent, GPU fallback, widget caches. The `household*`
   tables (keys, membership log, shared entries, outbox) are never in the backup
-  either (`HouseholdBackupExclusionTest`, docs/household-protocol.md): a backup
-  is plaintext, and a restore must not rejoin a household.
+  either (`HouseholdBackupExclusionTest`, docs/household-protocol.md). Unencrypted backups are
+  plaintext. The device has to pair in person after a restore before sharing resumes.

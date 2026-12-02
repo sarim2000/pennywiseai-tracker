@@ -66,6 +66,9 @@ class PennyWiseApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var nextBillsWidgetChanges: com.pennywiseai.tracker.widget.NextBillsWidgetChanges
 
+    @Inject
+    lateinit var householdSync: com.pennywiseai.tracker.data.household.HouseholdSync
+
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var activityReferences = 0
 
@@ -159,6 +162,9 @@ class PennyWiseApplication : Application(), Configuration.Provider {
         // Next bills widget: whatever changes the bills it lists (transactions also reach it
         // through WidgetRefresher).
         applicationScope.launch { nextBillsWidgetChanges.watch() }
+
+        // Household: my shared spending into the outbox whatever path wrote it, while a household syncs.
+        applicationScope.launch(Dispatchers.IO) { householdSync.watch() }
 
         // Challenge widget: a challenge started, given up, finished or moved on from in Plan,
         // or a scan's cursor moving past its days, which settles them (a scan that finds
@@ -280,6 +286,8 @@ class PennyWiseApplication : Application(), Configuration.Provider {
                 // App came to foreground
                 isAppInForeground = true
                 refreshBillingOnce()
+                // Fetch the household on every open; push wake-up isn't built, so this is what keeps it fresh.
+                applicationScope.launch(Dispatchers.IO) { householdSync.onOpen() }
             }
         }
 

@@ -52,7 +52,7 @@ class Envelope(
             epochKey: ByteArray,
             author: String,
             keys: HouseholdDeviceKeys,
-            records: List<HouseholdRecord>,
+            records: List<BatchRecord>,
             batchId: String = UUID.randomUUID().toString()
         ): Envelope {
             check(state.canSeal(author)) { "publishing is held until the next epoch" }
@@ -66,7 +66,7 @@ class Envelope(
             epochKey: ByteArray,
             author: String,
             keys: HouseholdDeviceKeys,
-            records: List<HouseholdRecord>,
+            records: List<BatchRecord>,
             batchId: String = UUID.randomUUID().toString()
         ): Envelope {
             val json = RecordsJson.encode(records)
@@ -111,7 +111,7 @@ class Envelope(
         return List(count) { SignedLogEntry.decode(r.bytes(), r.bytes()) }.also { r.end() }
     }
 
-    internal fun openRecords(epochKey: ByteArray): List<HouseholdRecord> {
+    internal fun openRecords(epochKey: ByteArray): List<BatchRecord> {
         val plain = HouseholdCrypto.open(epochKey, nonce, payload, aad(kind, householdId, epoch, author, batchId))
         // An unpadded batch would show the mailbox its real size.
         if (plain.size !in BUCKETS) reject("records batch not padded")
@@ -124,8 +124,11 @@ sealed interface Received {
     /** Log entries newly applied on top of the old state (replays left out); store [entries] and keep [state]. */
     class Log(val state: MembershipState, val entries: List<SignedLogEntry>) : Received
 
-    /** Records whose signatures and writers check out; merge each with [HouseholdApply]. */
-    class Records(val author: String, val records: List<HouseholdRecord>) : Received
+    /**
+     * Records whose signatures and writers check out; merge each with [HouseholdApply]. A [SnapshotPart]'s
+     * records are checked too, against their own writers.
+     */
+    class Records(val author: String, val records: List<BatchRecord>) : Received
 }
 
 /**
@@ -173,8 +176,18 @@ fun receiveEnvelope(bytes: ByteArray, state: MembershipState, epochKey: (Long) -
             val key = epochKey(env.epoch) ?: reject("epoch ${env.epoch} not wrapped to me")
             val records = env.openRecords(key)
             for (rec in records) {
-                if (rec.writer != env.author) reject("record written by someone other than the envelope author")
-                if (!author.signedBy(rec.signedBytes(state.householdId), unb64(rec.sig))) reject("bad record signature")
+                when (rec) {
+                    is HouseholdRecord -> {
+                        if (rec.writer != env.author) reject("record written by someone other than the envelope author")
+                        if (!author.signedBy(rec.signedBytes(state.householdId), unb64(rec.sig))) reject("bad record signature")
+                    }
+                    // Relayed exactly as signed, so the writer may be anyone the log ever named, under any key they held.
+                    is SnapshotPart -> for (inner in rec.records) {
+                        val writer = state.members[inner.writer] ?: reject("snapshot record by a stranger")
+                        if (!writer.signedByAnyKey(inner.signedBytes(state.householdId), unb64(inner.sig))) reject("bad snapshot record signature")
+                    }
+                    is CatchupRequest -> Unit // covered by the envelope signature
+                }
             }
             Received.Records(env.author, records)
         }

@@ -40,7 +40,7 @@ class BackupImportOrphanRowsTest {
         .setDriver(AndroidSQLiteDriver()).build()
     private val importer = BackupImporter(
         context, db, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
-        mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true)
+        mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true)
     )
     private val at = LocalDateTime.of(2026, 10, 1, 12, 0)
 

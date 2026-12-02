@@ -1,0 +1,538 @@
+package com.pennywiseai.tracker.data.household
+
+import android.content.Context
+import android.util.Log
+import com.pennywiseai.tracker.BuildConfig
+import com.pennywiseai.tracker.data.database.PennyWiseDatabase
+import com.pennywiseai.tracker.data.database.entity.HouseholdAccountShareEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdInboxEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdMemberEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind
+import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipLogEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdOutboxEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdOutboxKind
+import com.pennywiseai.tracker.data.database.entity.HouseholdShareDelay
+import com.pennywiseai.tracker.data.database.entity.HouseholdSyncStop
+import com.pennywiseai.tracker.data.database.withTransaction
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.IOException
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * The household sync client (docs/household-protocol.md, "Publishing", "Leave",
+ * "Catch-up"): turns my shared spending into signed entries in the outbox, and
+ * one [sync] fetches and applies the mailbox, answers catch-up requests and
+ * uploads what's due. Household rows live only in the household tables, so a
+ * partner's entry never reaches personal totals, budgets, analytics, AI context
+ * or the MCP relay, which all read personal tables.
+ */
+@Singleton
+class HouseholdSync @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val db: PennyWiseDatabase,
+    private val mailbox: HouseholdMailbox,
+    private val work: HouseholdWork
+) {
+    private val dao = db.householdDao()
+    internal val keys: KeystoreDeviceKeys by lazy { KeystoreDeviceKeys(context) }
+    private val lock = Mutex()
+    private val sharingLock = Mutex()
+    private val epochKeys = HashMap<String, ByteArray>()
+
+    /** The last cursor the mailbox confirmed this process; a failed ack is sent again on the next sync. */
+    private var acked: String? = null
+
+    /** Play gate: until Play allows it, the Play build shares only what was typed in, never SMS-derived rows. */
+    private val allowMessageDerived = BuildConfig.IS_FDROID_BUILD || BuildConfig.DEBUG
+
+    // ---- triggers ----
+
+    /** Republishes on any transaction or sharing change while a household syncs; runs for the app's life. */
+    @OptIn(FlowPreview::class)
+    suspend fun watch() {
+        combine(dao.observeHousehold(), dao.observeShares()) { hh, shares -> hh?.takeIf { it.syncStopped == null }?.id to shares }
+            .distinctUntilChanged()
+            .collectLatest { (id, shares) ->
+                if (id == null) return@collectLatest
+                work.ensurePeriodic()
+                // Even with every account off: a delete of an already published entry still sends its tombstone.
+                db.invalidationTracker.createFlow("transactions").debounce(1_000).collect { publishChanges() }
+            }
+    }
+
+    /** App opened, or the Household screen: fetch now. */
+    suspend fun onOpen() {
+        val hh = dao.household() ?: return
+        if (hh.syncStopped == null) work.syncNow()
+    }
+
+    // ---- owner controls ----
+
+    /**
+     * Turning sharing on starts from now: nothing older is published. Turning it off unqueues what the
+     * account still has waiting (edits included); a new delay applies to what hasn't gone out yet.
+     */
+    suspend fun setShare(bankName: String, accountLast4: String, shared: Boolean, delay: HouseholdShareDelay) = sharingLock.withLock {
+        db.withTransaction {
+            val old = dao.share(bankName, accountLast4)
+            val since = if (shared && old?.shared != true) System.currentTimeMillis() else old?.sharedSince
+            dao.upsertShare(HouseholdAccountShareEntity(bankName, accountLast4, shared, delay, since))
+            if (!shared) {
+                dao.unqueueAccount(bankName, accountLast4)
+            } else if (old?.delay != delay) {
+                dao.rescheduleAccount(bankName, accountLast4, delay.millis)
+            }
+        }
+    }
+
+    /** The owner tapped to share an entry an "ask me" account held. */
+    suspend fun release(entryUid: String) {
+        val hh = dao.household() ?: return
+        if (dao.release(hh.id, entryUid, System.currentTimeMillis()) > 0) work.syncNow()
+    }
+
+    /**
+     * Leave, offline and alone: stop publishing at once, keep only the LEAVE to send
+     * (built against the head when it goes), and cancel queued work; an upload in
+     * flight is abandoned. The rows stay readable.
+     */
+    suspend fun leave() {
+        val hh = dao.household() ?: return
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            if (dao.members(hh.id).none { it.uid == hh.myMemberUid }) {
+                // Joined but the log hasn't arrived: remember the leave; storeLog keeps left_at when it does.
+                dao.upsertMember(HouseholdMemberEntity(hh.id, hh.myMemberUid, "", signingKey = keys.signingPublic, agreementKey = keys.agreementPublic, joinedAt = now, leftAt = now))
+            }
+            dao.markLeft(hh.id, hh.myMemberUid, now)
+            dao.wipeOutbox()
+        }
+        work.restart()
+    }
+
+    /**
+     * Before a backup replaces personal rows in place: stop, wipe the outbox, drop every
+     * link to a transaction id the restore will reuse. Only a re-pair resumes.
+     */
+    suspend fun stopForRestore(): Boolean {
+        val stopped = sharingLock.withLock {
+            db.withTransaction {
+                val hh = dao.household() ?: return@withTransaction null
+                dao.stopSync(hh.id, HouseholdSyncStop.RESTORE)
+                dao.wipeOutbox()
+                dao.clearOriginLinks()
+                hh.syncStopped == null
+            }
+        } ?: return false
+        work.cancelAll()
+        return stopped
+    }
+
+    /**
+     * Stores a household this phone just created or joined (pairing), with whatever log it already has.
+     * Every account starts off: consent given to an earlier household doesn't carry over.
+     */
+    internal suspend fun adopt(household: HouseholdEntity, token: String, log: List<SignedLogEntry>) {
+        db.withTransaction {
+            dao.clearShares()
+            dao.insertHousehold(household.copy(mailboxToken = keys.sealSecret(token)))
+            if (log.isNotEmpty()) storeLog(household.id, log, log.fold(MembershipState(household.id)) { s, e -> s.apply(e) })
+        }
+        work.syncNow()
+    }
+
+    // ---- publishing ----
+
+    private suspend fun publishChanges() {
+        lock.withLock { reconcile() }
+        val hh = dao.household() ?: return
+        val due = dao.earliestNotBefore(hh.id) ?: return
+        if (due <= System.currentTimeMillis()) work.syncNow() else work.syncAt(due)
+    }
+
+    /** Brings my entries in line with my shared transactions ([HouseholdPublisher]). Caller holds [lock]. */
+    private suspend fun reconcile() = db.withTransaction {
+        val hh = dao.household() ?: return@withTransaction
+        if (hh.syncStopped != null || hh.epoch == 0L) return@withTransaction
+        val me = dao.members(hh.id).find { it.uid == hh.myMemberUid }
+        if (me == null || me.leftAt != null) return@withTransaction
+        val now = System.currentTimeMillis()
+        val zone = ZoneId.systemDefault()
+        val earliest = dao.shares().filter { it.shared }.mapNotNull { it.sharedSince }.minOrNull()?.coerceAtLeast(hh.createdAt)
+        val candidates = if (earliest == null) emptyList() else dao.candidates(localTime(earliest, zone), allowMessageDerived)
+            .filter { c ->
+                val since = localTime(maxOf(c.sharedSince, hh.createdAt), zone)
+                // No backfill: created after sharing began in this household, and not a rescan of an old message.
+                !c.createdAt.isBefore(since) && !c.dateTime.isBefore(since.minusDays(1)) && CURRENCY.matches(c.currency)
+            }
+            .map { c ->
+                HouseholdPublisher.Candidate(
+                    c.id, HouseholdPublisher.wireAmount(c.amount), c.currency, HouseholdPublisher.wireMerchant(c.merchantName),
+                    c.dateTime.atZone(zone).toInstant().toEpochMilli(), c.delay
+                )
+            }
+        val mine = dao.myLiveEntries(hh.id, hh.myMemberUid).map { HouseholdPublisher.Mine(it.entry, HouseholdPublisher.originGone(it.originDeleted, it.originType)) }
+        val queued = dao.outbox(hh.id).associateBy { it.recordUid }
+        for (op in HouseholdPublisher.plan(hh.id, hh.myMemberUid, candidates, mine, now)) {
+            when (op) {
+                is HouseholdPublisher.Op.Drop -> {
+                    dao.deleteOutbox(hh.id, HouseholdOutboxKind.ENTRY, op.uid)
+                    dao.deleteEntry(op.uid)
+                }
+                is HouseholdPublisher.Op.Withdraw -> dao.deleteOutbox(hh.id, HouseholdOutboxKind.ENTRY, op.uid)
+                is HouseholdPublisher.Op.Queue -> {
+                    // The old signature doesn't cover the new body; it gets one when the mailbox takes it.
+                    dao.upsertEntry(op.entry.copy(signature = null))
+                    val old = queued[op.entry.uid]
+                    val notBefore = if (op.keepQueuedTime && old != null) old.notBefore else op.notBefore
+                    // A fresh row (batch_id cleared), so a stale ack of an earlier batch can't delete it.
+                    dao.deleteOutbox(hh.id, HouseholdOutboxKind.ENTRY, op.entry.uid)
+                    dao.insertOutbox(HouseholdOutboxEntity(householdId = hh.id, kind = HouseholdOutboxKind.ENTRY, recordUid = op.entry.uid, notBefore = notBefore, createdAt = now))
+                }
+            }
+        }
+    }
+
+    // ---- sync ----
+
+    /** One full sync. Returns true when it should be retried later (network, rate limit, server trouble). */
+    suspend fun sync(): Boolean = lock.withLock {
+        val hh = dao.household() ?: return false
+        if (hh.syncStopped != null) return false
+        val token = hh.mailboxToken?.let { runCatching { keys.openSecret(it) }.getOrNull() }
+        if (token == null) {
+            // Copied to another phone, or the Keystore was wiped: this isn't the device that paired.
+            dao.stopSync(hh.id, HouseholdSyncStop.IDENTITY)
+            return false
+        }
+        var state = loadState(hh.id)
+        if (state.headSeq >= 0 && state.members[hh.myMemberUid]?.signingKey?.contentEquals(keys.signingPublic) != true) {
+            dao.stopSync(hh.id, HouseholdSyncStop.IDENTITY)
+            return false
+        }
+        val leaving = dao.members(hh.id).find { it.uid == hh.myMemberUid }?.leftAt != null
+        try {
+            val requests = mutableListOf<Pair<String, String>>()
+            state = fetch(hh.id, token, state, requests, leaving) ?: return false
+            if (leaving) return finishLeave(hh.id, token, state)
+            state = afterLog(hh.id, token, state) ?: return false
+            if (!state.canSeal(hh.myMemberUid)) return false
+            // After the fetch, so a delete or edit made while it ran is what goes up.
+            reconcile()
+            sendCatchup(hh.id, token, state, requests)
+            upload(hh.id, token, state)
+            dao.earliestNotBefore(hh.id)?.let { if (it > System.currentTimeMillis()) work.syncAt(it) }
+            false
+        } catch (e: HouseholdForkException) {
+            Log.w(TAG, "Household stopped: the mailbox showed a different log")
+            dao.stopSync(hh.id, HouseholdSyncStop.FORK)
+            false
+        } catch (e: HouseholdMailbox.MailboxException) {
+            // A 401 before the log arrived is a partner who hasn't registered the household yet.
+            if (e.status == 401 && state.headSeq >= 0) {
+                if (leaving) completeLeave(hh.id) else dao.stopSync(hh.id, HouseholdSyncStop.ENDED)
+                false
+            } else {
+                e.retryable || (e.status == 401)
+            }
+        } catch (e: IOException) {
+            true
+        }
+    }
+
+    /** Fetches everything after the cursor into the inbox, then applies it in mailbox order. Null when syncing stopped. */
+    private suspend fun fetch(
+        householdId: String,
+        token: String,
+        start: MembershipState,
+        requests: MutableList<Pair<String, String>>,
+        leaving: Boolean
+    ): MembershipState? {
+        val hh = dao.household() ?: return null
+        val now = System.currentTimeMillis()
+        // Batches live 45 days: a phone that last fetched everything (or paired, if it never did) 44+ days ago may have missed some.
+        if (!leaving && hh.catchupRequestId == null && now - (hh.lastReceivedAt ?: hh.createdAt) >= EXPIRY_MARGIN_MS) {
+            dao.setCatchup(householdId, UUID.randomUUID().toString(), null)
+        }
+        var after = hh.mailboxCursor?.toLongOrNull() ?: 0L
+        do {
+            val page = mailbox.fetch(householdId, token, after)
+            db.withTransaction {
+                for (b in page.batches) {
+                    val bytes = runCatching { MailboxFrame.unpad(unb64(b.data)) }.getOrNull()
+                    val batchId = bytes?.let { runCatching { Envelope.decode(it).batchId }.getOrNull() }
+                    if (bytes != null && batchId != null) dao.upsertInbox(HouseholdInboxEntity(batchId, householdId, b.seq, bytes, now))
+                    after = maxOf(after, b.seq)
+                }
+                dao.setCursor(householdId, after.toString())
+            }
+        } while (page.more)
+        val state = applyInbox(householdId, start, requests) ?: return null
+        if (after > 0 && acked != "$householdId:$after") {
+            mailbox.ack(householdId, token, after)
+            acked = "$householdId:$after"
+        }
+        dao.setReceived(householdId, now)
+        return state
+    }
+
+    private suspend fun applyInbox(householdId: String, start: MembershipState, requests: MutableList<Pair<String, String>>): MembershipState? {
+        var state = start
+        val me = dao.household()?.myMemberUid ?: return null
+        var rows = dao.inbox(householdId)
+        var i = 0
+        while (i < rows.size) {
+            val row = rows[i++]
+            try {
+                when (val r = receiveEnvelope(row.envelope, state) { epochKey(householdId, state, me, it) }) {
+                    is Received.Log -> {
+                        val next = r.state
+                        db.withTransaction {
+                            storeLog(householdId, r.entries, next)
+                            dao.deleteInbox(row.batchId)
+                        }
+                        state = next
+                        // Envelopes waiting for this log may apply now.
+                        rows = dao.inbox(householdId)
+                        i = 0
+                    }
+                    is Received.Records -> db.withTransaction {
+                        r.records.forEach { applyRecord(householdId, me, r.author, it, requests) }
+                        dao.deleteInbox(row.batchId)
+                    }
+                }
+            } catch (e: HouseholdWaitException) {
+                // Kept until the log catches up.
+            } catch (e: HouseholdRejectedException) {
+                Log.w(TAG, "Rejected a household batch: ${e.message}")
+                dao.deleteInbox(row.batchId)
+            }
+        }
+        // The log was fetched to the end, so whatever still waits never will apply.
+        dao.inbox(householdId).forEach { dao.deleteInbox(it.batchId) }
+        return state
+    }
+
+    private suspend fun applyRecord(householdId: String, me: String, author: String, rec: BatchRecord, requests: MutableList<Pair<String, String>>) {
+        when (rec) {
+            is EntryRecord -> {
+                // A relayed copy of my own record cannot replace a newer local draft.
+                if (rec.author == me && dao.hasPendingEntry(householdId, rec.uid)) return
+                HouseholdApply.entry(dao.entry(rec.uid), rec, householdId)?.let { dao.upsertEntry(it) }
+            }
+            is CategoryRecord -> HouseholdApply.category(dao.category(rec.uid), rec, householdId)?.let { dao.upsertCategory(it) }
+            is HouseholdNameRecord -> {
+                val creator = dao.log(householdId).firstOrNull { it.seq == 0L }?.subjectMemberUid
+                dao.household()?.let { HouseholdApply.household(it, rec, creator) }?.let { dao.updateHousehold(it) }
+            }
+            is ProfileRecord -> dao.members(householdId).find { it.uid == rec.memberUid }?.let { HouseholdApply.profile(it, rec) }?.let { dao.upsertMember(it) }
+            is CatchupRequest -> requests += author to rec.requestId
+            is SnapshotPart -> {
+                // Only the answer to my open request; an unasked snapshot is ignored.
+                val hh = dao.household() ?: return
+                if (rec.forMember != me || hh.catchupRequestId != rec.requestId) return
+                val (progress, done) = HouseholdSnapshot.advance(hh.catchupProgress, rec) ?: return
+                rec.records.forEach { applyRecord(householdId, me, author, it, requests) }
+                dao.setCatchup(householdId, if (done) null else hh.catchupRequestId, progress)
+            }
+        }
+    }
+
+    /**
+     * What the log says to do next: stop when I was replaced or I'm the last one left,
+     * and rotate the epoch after a leave when I'm the remaining member with the lowest uid.
+     */
+    private suspend fun afterLog(householdId: String, token: String, state: MembershipState): MembershipState? {
+        val me = dao.household()?.myMemberUid ?: return null
+        if (state.epoch == 0L) return state // joined, waiting for the inviter's log
+        if (!state.isActive(me) || state.active.size < 2) {
+            db.withTransaction {
+                dao.stopSync(householdId, HouseholdSyncStop.ENDED)
+                dao.wipeOutbox()
+            }
+            return null
+        }
+        if (!state.rotationDue || state.active.minOfWith(UidOrder) { it.uid } != me) return state
+        val entry = state.nextEpoch(System.currentTimeMillis()).first
+        return appendLog(householdId, token, state, SignedLogEntry.of(entry, entry.sign(me, 0, keys)))
+    }
+
+    private suspend fun finishLeave(householdId: String, token: String, state: MembershipState): Boolean {
+        val me = dao.household()?.myMemberUid ?: return false
+        // Registered but the inviter's log hasn't arrived: keep the token until a signed LEAVE can go up.
+        if (state.headSeq < 0) return false
+        if (state.isActive(me)) {
+            // Dated when I left, so a retry after a lost response is the same entry (same hash), not a rival one.
+            val leftAt = dao.members(householdId).find { it.uid == me }?.leftAt ?: return false
+            val leave = state.next(HouseholdMembershipKind.LEAVE, me, leftAt)
+            appendLog(householdId, token, state, SignedLogEntry.of(leave, leave.sign(me, 0, keys)))
+        }
+        try {
+            mailbox.leave(householdId, token)
+        } catch (e: HouseholdMailbox.MailboxException) {
+            if (e.status != 401) throw e // 401: the token is already gone
+        }
+        completeLeave(householdId)
+        return false
+    }
+
+    private suspend fun completeLeave(householdId: String) = db.withTransaction {
+        dao.wipeOutbox()
+        dao.clearToken(householdId)
+        dao.stopSync(householdId, HouseholdSyncStop.ENDED)
+    }
+
+    /** Uploads one of my log entries, then stores it: the mailbox is the order every phone applies. */
+    private suspend fun appendLog(householdId: String, token: String, state: MembershipState, signed: SignedLogEntry): MembershipState =
+        sharingLock.withLock {
+            val household = dao.household()?.takeIf { it.id == householdId } ?: return@withLock state
+            if (household.syncStopped != null) throw IOException("household sync stopped")
+            val me = household.myMemberUid
+            val next = state.apply(signed)
+            mailbox.put(householdId, token, state.epoch, Envelope.log(householdId, state.epoch, me, keys, listOf(signed)).encode())
+            db.withTransaction { storeLog(householdId, listOf(signed), next) }
+            next
+        }
+
+    private suspend fun sendCatchup(householdId: String, token: String, state: MembershipState, requests: List<Pair<String, String>>) {
+        val hh = dao.household() ?: return
+        val me = hh.myMemberUid
+        hh.catchupRequestId?.let { seal(householdId, token, state, listOf(CatchupRequest(it))) }
+        if (requests.isEmpty()) return
+        val log = dao.log(householdId)
+        val held = dao.outbox(householdId).mapTo(HashSet()) { it.recordUid }
+        val members = dao.members(householdId)
+        val entries = dao.entries(householdId)
+        val categories = dao.categories(householdId)
+        for ((requester, requestId) in requests.distinct()) {
+            if (requester == me || !state.isActive(requester)) continue
+            val records = HouseholdSnapshot.records(requester, HouseholdSnapshot.fullScope(log, requester), hh, members, entries, categories, held)
+            HouseholdSnapshot.parts(requestId, requester, records).forEach { seal(householdId, token, state, listOf(it)) }
+        }
+    }
+
+    /** Each dispatch has its own revision. Only an acknowledged PUT updates the released copy. */
+    private suspend fun upload(householdId: String, token: String, state: MembershipState) {
+        val now = System.currentTimeMillis()
+        val due = dao.outbox(householdId).filter { it.kind == HouseholdOutboxKind.ENTRY && it.notBefore != null && it.notBefore <= now }
+        val rowIds = due.associate { it.recordUid to it.id }
+        val entries = due.map { it.recordUid }.chunked(500).flatMap { dao.entries(it) }.associateBy { it.uid }
+        val records = entries.values.map { e -> e.toRecord().copy(revision = e.revision + 1).signed(householdId, keys) }
+        for (chunk in HouseholdSnapshot.chunks(records)) {
+            sharingLock.withLock {
+                val batchId = UUID.randomUUID().toString()
+                val envelope = prepareEnvelope(householdId, state, chunk, batchId)
+                db.withTransaction {
+                    dao.stampOutbox(chunk.map { rowIds.getValue(it.uid) }, batchId)
+                    if (dao.eligibleEntriesInBatch(batchId, System.currentTimeMillis(), allowMessageDerived) != chunk.size) {
+                        throw IOException("household queue changed")
+                    }
+                    chunk.forEach { record ->
+                        dao.upsertEntry(entries.getValue(record.uid).copy(revision = record.revision, signature = null, possiblyReleased = true))
+                    }
+                }
+                try {
+                    mailbox.put(householdId, token, state.epoch, envelope)
+                } catch (e: HouseholdMailbox.MailboxException) {
+                    // A relay rejection is conclusive. A timeout or server failure might hide an accepted PUT.
+                    if (e.status in 400..499 && e.status != 408) {
+                        db.withTransaction {
+                            chunk.forEach { record ->
+                                val previous = entries.getValue(record.uid)
+                                dao.setPublicationState(record.uid, record.revision, null, previous.possiblyReleased)
+                            }
+                        }
+                    }
+                    throw e
+                }
+                db.withTransaction {
+                    chunk.forEach { record ->
+                        dao.setReleasedRecord(record.uid, RecordsJson.encode(listOf(record)).toString(Charsets.UTF_8))
+                        dao.setPublicationState(record.uid, record.revision, unb64(record.sig), false)
+                    }
+                    dao.deleteSent(batchId)
+                    dao.setSent(householdId, System.currentTimeMillis())
+                }
+            }
+        }
+    }
+
+    private suspend fun seal(householdId: String, token: String, state: MembershipState, records: List<BatchRecord>, batchId: String = UUID.randomUUID().toString()) {
+        mailbox.put(householdId, token, state.epoch, prepareEnvelope(householdId, state, records, batchId))
+    }
+
+    private suspend fun prepareEnvelope(householdId: String, state: MembershipState, records: List<BatchRecord>, batchId: String): ByteArray {
+        val hh = dao.household()?.takeIf { it.id == householdId } ?: throw IOException("household changed")
+        val me = hh.myMemberUid
+        if (hh.syncStopped != null || dao.members(householdId).find { it.uid == me }?.leftAt != null) throw IOException("household sync stopped")
+        val key = epochKey(householdId, state, me, state.epoch) ?: throw IOException("waiting for the household epoch key")
+        return Envelope.sealRecords(state, key, me, keys, records, batchId).encode()
+    }
+
+    // ---- log and keys ----
+
+    private suspend fun loadState(householdId: String): MembershipState =
+        dao.log(householdId).fold(MembershipState(householdId)) { s, row -> s.apply(SignedLogEntry.decode(row.body, row.signatures)) }
+
+    private fun epochKey(householdId: String, state: MembershipState, me: String, epoch: Long): ByteArray? =
+        epochKeys["$householdId/$epoch"] ?: state.epochKey(epoch, me, keys)?.also { epochKeys["$householdId/$epoch"] = it }
+
+    /** Stores newly applied log entries and mirrors the members and epoch they produce. */
+    private suspend fun storeLog(householdId: String, entries: List<SignedLogEntry>, state: MembershipState) {
+        dao.insertLog(
+            entries.map {
+                HouseholdMembershipLogEntity(
+                    hash = it.hash.toHex(),
+                    householdId = householdId,
+                    seq = it.entry.seq,
+                    prevHash = it.entry.prevHash.takeIf { p -> p.isNotEmpty() }?.toHex(),
+                    kind = it.entry.kind,
+                    subjectMemberUid = it.entry.subject,
+                    epoch = it.entry.epoch,
+                    body = it.body,
+                    signatures = it.encodedSignatures()
+                )
+            }
+        )
+        val now = System.currentTimeMillis()
+        val stored = dao.members(householdId).associateBy { it.uid }
+        for (m in state.members.values) {
+            val old = stored[m.uid]
+            dao.upsertMember(
+                HouseholdMemberEntity(
+                    householdId = householdId,
+                    uid = m.uid,
+                    displayName = old?.displayName.orEmpty(),
+                    profileRevision = old?.profileRevision ?: 0,
+                    profileSignature = old?.profileSignature,
+                    signingKey = m.signingKey,
+                    agreementKey = m.agreementKey,
+                    joinedAt = old?.joinedAt ?: now,
+                    leftAt = old?.leftAt ?: now.takeIf { m.retired }
+                )
+            )
+        }
+        dao.setEpoch(householdId, state.epoch)
+    }
+
+    private fun localTime(millis: Long, zone: ZoneId): LocalDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zone)
+
+    private companion object {
+        const val TAG = "HouseholdSync"
+        const val EXPIRY_MARGIN_MS = 44L * 24 * 60 * 60 * 1000
+        val CURRENCY = Regex("[A-Z]{3}")
+    }
+}

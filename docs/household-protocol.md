@@ -19,6 +19,7 @@ Local tables (`data/database/entity/HouseholdEntities.kt`, schema v75):
 | `household_category` | Household-owned category set (last writer by lamport, editor signature) |
 | `household_outbox` | Records waiting to publish, one row per record, with the owner's delay |
 | `household_inbox` | Fetched envelopes not yet applied |
+| `household_account_share` | Which of my accounts are shared and their delay (v75; never published) |
 
 None of these enter the JSON backup (`HouseholdBackupExclusionTest`). Deleting the `household` row cascades to
 the rest; that is only the explicit "delete household" action, never a leave.
@@ -349,8 +350,9 @@ nothing is merged.
   edit replaces that queue row, so a late stamp or acknowledgment cannot consume the edit. The mailbox's `batch_id` idempotency covers resending those exact bytes. A batch that landed
   twice under two ids is harmless: applying is idempotent. A later edit replaces the row with `batch_id`
   cleared, so it goes in a later batch and a stale ack can't delete it.
-- An entry the owner takes back at `revision` 0 never left the phone and is deleted outright; after that it is
-  a tombstone, because an upload with an unknown result may have landed.
+- A rejected attempt does not count as publication. If no upload could have reached the relay, a deleted
+  draft is dropped. After an acknowledgment or an unknown outcome, a redacted tombstone removes any
+  copy the relay might have delivered.
 - Only the current epoch encrypts. Batches are sealed at upload time, so a rotation needs no resealing; a `409`
   for a retired epoch means sealing again.
 
@@ -381,8 +383,9 @@ Leaving works offline and needs nobody's approval.
 - **Full catch-up** (re-paired phone or expired cursor): the answering peer seals one snapshot under a fresh
   `snapshot_id`: `snapshot_part` records (`for` = the requester) with every released entry and household-owned
   record and every profile, tombstones included, under the current epoch, each relayed exactly as signed. A
-  held first upload is omitted. During a held edit, catch-up relays the latest acknowledged signed revision.
-  A held edit only appears after an ordinary upload succeeds. A paused or departed phone answers nothing. The receiver applies the records
+  held first upload is left out. A held edit does not replace the last mailbox-confirmed signed record
+  in the snapshot. The receiver establishes the time zone from the creator-signed initial household record
+  before any later household metadata. A paused or departed phone answers nothing. The receiver applies the records
   through the normal rules, so a partial or repeated snapshot is harmless. That a retired author's entry
   revision predates their retirement is the sender's word; it can only replay or withhold what the author
   really signed.
@@ -396,21 +399,55 @@ Leaving works offline and needs nobody's approval.
 
 ## Mailbox routes
 
-A separate Worker from the AI relay, one SQLite-backed Durable Object per household. The server sees
-household ids, member uids, public keys, sizes, timing and IP addresses; never a content key or plaintext record.
-Requests after registration carry `Authorization: Bearer <token>`; the server stores only token hashes. A token
-belongs to one member uid and one signing key, and works only while the mailbox's log pins that key.
+A separate Worker from the AI relay (`household-relay/`, whose README is the wire reference), one SQLite-backed
+Durable Object per household. The server sees household ids, mailbox device ids, sizes, timing and IP addresses, along with membership metadata in plaintext log envelopes. The content key and spending records stay encrypted. The mailbox address is set like the AI relay's
+(PennyWise's, or a self-hosted one); debug builds use a local `npx wrangler dev` at `http://10.0.2.2:8787`.
 
-| Route | Body → result | Notes |
-|---|---|---|
-| `POST /hh/challenge` | → `{challenge}` | 32 random bytes, single use, 5-minute expiry |
-| `POST /hh` | `{household_id, challenge, devices: [{member_uid, signing_key, signature}] ×2}` → `201` | `devices[0]` is the inviter A. Each signature, checked with that device's `signing_key`, is over `tag(register) \|\| bytes(challenge) \|\| str(household_id) \|\| str(A.member_uid) \|\| bytes(A.sign) \|\| str(B.member_uid) \|\| bytes(B.sign)`; then the challenge is used up. The genesis log must pin these keys. Allocation is capped per IP, globally in storage, and per household |
-| `POST /hh/:id/token` | `{member_uid, challenge, signature}` → `{token}` | Signature over `tag(token) \|\| bytes(challenge) \|\| str(household_id) \|\| str(member_uid)` by the key pinned for `member_uid` (the registered key until the genesis log arrives). Replaces that member's earlier token |
-| `PUT /hh/:id/batch` | envelope bytes → `{cursor}` | Idempotent by `batch_id`; size bucket and quota checked. The author must be the token's member. A records envelope under an epoch older than the log's newest, or a log envelope that doesn't extend the head, gets `409`. Accepting a `LEAVE`, `REPLACE` or `KEY_CHANGE` revokes the tokens of the keys it unpins in the same step |
-| `GET /hh/:id/batch?after=cursor` | → `{batches, cursor, has_more}` | `410 {resume}` when the cursor is past expiry |
-| `POST /hh/:id/ack` | `{cursor}` | Recorded for the token's device; lets the server delete records envelopes every device has acked |
-| `DELETE /hh/:id` | | Only when the caller is the last registered device |
-| `PUT /hh/:id/device/push` | `{push_token}` | Reserved for a later push wake-up; pushes carry no content |
+How the phone uses it (`HouseholdMailbox`, `HouseholdSync`):
 
-Cursors are opaque strings; clients store them as received (`household.mailbox_cursor`). Invocation and
-request logs stay off.
+| Route | Use |
+|---|---|
+| `POST /hh/challenge` | Pairing: the mailbox picks the `household_id` (32 hex characters) and a challenge |
+| `POST /hh` | Pairing: each phone picks its own bearer token and signs the roster of `device id + SHA-256(token)` under the challenge; the token is kept sealed under a Keystore key (`household.mailbox_token`) |
+| `PUT /hh/:id/batch` | One envelope as `u32(len) \|\| envelope \|\| zero padding`, exactly 1, 4, 16, 64 or 256 KiB; `X-Epoch` is the envelope's epoch. A records batch carries at most 60 KiB of JSON so its framed envelope fits the largest bucket |
+| `GET /hh/:id/batch?after=` | Pages until `more` is false; the cursor is the last `seq` received, stored in `household.mailbox_cursor`. A device never gets its own batches back |
+| `POST /hh/:id/ack` | After everything fetched is applied |
+| `DELETE /hh/:id/device` | Leave, after the `LEAVE` is uploaded; the token stops working |
+
+Differences from the routes this doc first sketched, and what the phone does instead:
+
+- **No `410 {resume}`.** Expiry is detected on the phone: if the last complete fetch (`household.last_received_at`,
+  or the household's creation when there was none) was 44 or more days ago, it opens a `catchup_request` before
+  recording the new fetch and sends it on every sync until one snapshot for it is applied.
+- **Log envelopes expire too.** The mailbox can't tell them apart, so a phone offline past 45 days can miss a
+  `LEAVE`. In a couple that only strands it publishing to a mailbox nobody else reads (the leaver's token is
+  revoked and unread batches are pruned); a durable log route is needed before families (M6).
+- **No server-side log check or `409`.** The mailbox stores log envelopes like any other. Two members appending
+  at one `seq` at the same moment show up as a fork and stop the household on both phones. In a couple this needs
+  both to leave at once; the check must move into the mailbox before families (M6).
+- **No add-device route.** A re-paired phone can't get a token for an existing household yet; re-pair and its
+  catch-up need that route (or a fresh registration) in the pairing layer.
+- A `401` once the log exists means the token is gone (I left, or the household was deleted): syncing stops.
+
+## Sync client
+
+- **Account settings** (`household_account_share`, local only, never published or backed up): per account
+  (`bank_name`, last 4; `""` for transactions without one), shared or not and the delay `NOW`, `DELAY_15` or
+  `ASK`. All off by default. Turning sharing on records `shared_since`; only transactions created after it (and
+  after joining the household), dated no more than a day before it, are published, so a rescan of old SMS isn't
+  backfilled.
+- **Publishing** compares my shared `EXPENSE`/`CREDIT` transactions with my live entries whenever the
+  transactions table changes, instead of hooking each write path (`HouseholdPublisher`). An edit to a published
+  entry goes out at once; a delete, or a change to a type that never publishes, is a tombstone. Turning an
+  account off drops what it still holds (pending edits included) and recalls nothing; a new delay applies to what
+  hasn't gone out yet, counted from when it was queued (`ASK` holds it, `NOW` releases what `ASK` held). Pairing a
+  new household starts every account off. A merchant goes out with every word of 4+ digits masked, so a reference
+  or account number in a narration doesn't leave the phone. An entry keeps its signature only once the mailbox
+  took that revision, so catch-up never relays one that didn't go out. The Play build shares only rows that came
+  from no SMS or bank notification until Play allows more; F-Droid and debug builds share both. CSV imports and
+  recurring posts pass that gate too, so a positive manual-entry mark is needed before a Play pilot.
+- **When:** a sync as soon as something is due (expedited on Android 12+, ordinary work below), one at a delayed entry's due time (which starts the
+  expedited one), on every app open, and every 15 minutes. Failures back off exponentially (WorkManager).
+- **Fork, identity, restore, end** stop syncing for good on this phone (`household.sync_stopped`): a fork; keys
+  or token that aren't the ones that paired (a device transfer); an in-place restore; or being replaced or the
+  last member left. Only a re-pair resumes.

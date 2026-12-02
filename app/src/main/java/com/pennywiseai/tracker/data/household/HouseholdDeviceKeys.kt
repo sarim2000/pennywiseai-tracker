@@ -85,6 +85,21 @@ class KeystoreDeviceKeys(context: Context, private val alias: String = "pennywis
         block()
     }
 
+    /** Seals a small secret (the mailbox token) under this identity's Keystore AES key: `b64(nonce).b64(ciphertext)`. */
+    fun sealSecret(plain: String): String = withKeys {
+        val cipher = Cipher.getInstance(AES_GCM).apply { init(Cipher.ENCRYPT_MODE, sealKey()) }
+        val sealed = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+        b64(cipher.iv) + "." + b64(sealed)
+    }
+
+    /** Opens [sealSecret]'s output; throws when the key is gone (a device transfer or a deleted identity). */
+    fun openSecret(sealed: String): String = withKeys {
+        val (nonce, data) = sealed.split(".", limit = 2).map(::unb64)
+        val key = keyStore.getKey(sealAlias, null) as? SecretKey ?: error("household seal key missing")
+        val cipher = Cipher.getInstance(AES_GCM).apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, nonce)) }
+        String(cipher.doFinal(data), Charsets.UTF_8)
+    }
+
     /** Deletes this identity. This instance stops working; a new one creates a new identity. */
     fun delete() {
         synchronized(keyLock) {

@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.data.backup
 
+import com.pennywiseai.tracker.data.database.entity.HouseholdAccountShareEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
@@ -69,6 +70,7 @@ class HouseholdBackupExclusionTest {
             typeOf<HouseholdCategoryEntity>(),
             typeOf<HouseholdOutboxEntity>(),
             typeOf<HouseholdInboxEntity>(),
+            typeOf<HouseholdAccountShareEntity>(),
         ).forEach { assertNull("$it must not be @Serializable", serializerOrNull(it)) }
     }
 

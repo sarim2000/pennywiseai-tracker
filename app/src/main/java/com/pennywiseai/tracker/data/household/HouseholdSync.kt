@@ -44,8 +44,8 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -296,7 +296,7 @@ class HouseholdSync @Inject constructor(
             }
         }
         work.syncNow()
-        remindBills(alert = false)
+        remindBills()
     }
 
     /**
@@ -321,31 +321,30 @@ class HouseholdSync @Inject constructor(
             }
         }
         work.syncNow()
-        remindBills(alert = false)
+        remindBills()
     }
 
-    /**
-     * The reminder for my shared bills due tomorrow in the household's time zone, worked out from the
-     * replicated bills on this phone. It posts once per occurrence: on the morning run ([alert]), or from
-     * the reminder hour on, after a sync or a local edit made this phone the one that reminds. Otherwise it
-     * follows a pay, skip or reassign, so after a sync just the assignee's phone still shows one.
-     */
-    suspend fun remindBills(alert: Boolean): Unit = remindLock.withLock {
-        // One at a time, read to notification: a run that read the old assignee can't repost after a newer one cancelled.
-        val hh = dao.household()
-        val active = hh != null && hh.syncStopped == null && hh.epoch != 0L && dao.members(hh.id).find { it.uid == hh.myMemberUid }?.leftAt == null
-        // The household's clock for the hour too, as for the day: a hand-over late there still reminds a partner far behind.
-        val zone = hh?.let { runCatching { ZoneId.of(it.timeZone) }.getOrNull() } ?: ZoneId.systemDefault()
-        val day = LocalDate.now(zone).plusDays(1)
-        val due = if (hh == null || !active) {
-            emptySet()
-        } else {
-            HouseholdBills.mineDueOn(dao.bills(hh.id), dao.events(hh.id).associateBy { it.uid }, hh.myMemberUid, day)
-                .mapTo(HashSet()) { HouseholdBills.occurrenceUid(it.uid, day) }
+    /** Shared bill reminders follow the household's day and morning, including when this phone is offline. */
+    suspend fun remindBills(): Unit = remindLock.withLock {
+        // A run that read the old assignee cannot repost after a newer run cancelled.
+        val hh = dao.household()?.takeIf { it.syncStopped == null && it.epoch != 0L }
+        val members = hh?.let { dao.members(it.id) }.orEmpty()
+        if (hh == null || members.count { it.leftAt == null } < 2 || members.none { it.uid == hh.myMemberUid && it.leftAt == null }) {
+            prefs.edit { remove(REMINDED_KEY) }
+            work.checkBillsAt(null)
+            work.billsDue(0, false)
+            return@withLock
         }
-        val reminder = HouseholdBills.reminder(due, prefs.getStringSet(REMINDED_KEY, null).orEmpty(), alert || LocalTime.now(zone).hour >= BILL_REMINDER_HOUR)
+
+        val zone = runCatching { ZoneId.of(hh.timeZone) }.getOrDefault(ZoneId.systemDefault())
+        val now = ZonedDateTime.now(zone)
+        val day = now.toLocalDate().plusDays(1)
+        val due = HouseholdBills.mineDueOn(dao.bills(hh.id), dao.events(hh.id).associateBy { it.uid }, hh.myMemberUid, day)
+            .mapTo(HashSet()) { HouseholdBills.occurrenceUid(it.uid, day) }
+        val reminder = HouseholdBills.reminder(due, prefs.getStringSet(REMINDED_KEY, null).orEmpty(), HouseholdBills.mayPostReminder(now))
         prefs.edit { putStringSet(REMINDED_KEY, reminder.reminded) }
         work.billsDue(reminder.count, reminder.post)
+        work.checkBillsAt(HouseholdBills.nextReminderCheck(now).toInstant().toEpochMilli())
     }
 
     /** A household category picked before any entry or budget of mine named it; it goes out with the first that does. */
@@ -381,7 +380,7 @@ class HouseholdSync @Inject constructor(
             dao.wipeOutbox()
         }
         work.restart()
-        remindBills(alert = false)
+        remindBills()
     }
 
     /**
@@ -397,7 +396,7 @@ class HouseholdSync @Inject constructor(
             dao.clearChoices()
         }
         work.cancelAll()
-        remindBills(alert = false)
+        remindBills()
     }
 
     /**
@@ -494,7 +493,7 @@ class HouseholdSync @Inject constructor(
         }
         dao.deleteHouseholds()
         prefs.edit { remove(pauseKey(hh.id)).remove(genesisKey(hh.id)) }
-        remindBills(alert = false)
+        remindBills()
     }
 
     /** The latest of my spending that sharing [account] (null: every account) would send, as it would go out. */
@@ -597,21 +596,24 @@ class HouseholdSync @Inject constructor(
         if (token == null) {
             // Copied to another phone, or the Keystore was wiped: this isn't the device that paired.
             dao.stopSync(hh.id, HouseholdSyncStop.IDENTITY)
+            remindBills()
             return false
         }
         var state = loadState(hh.id)
         if (state.headSeq >= 0 && state.members[hh.myMemberUid]?.signingKey?.contentEquals(keys.signingPublic) != true) {
             dao.stopSync(hh.id, HouseholdSyncStop.IDENTITY)
+            remindBills()
             return false
         }
         try {
             val leaving = dao.members(hh.id).find { it.uid == hh.myMemberUid }?.leftAt != null
             val requests = mutableListOf<Pair<String, String>>()
             state = fetch(hh.id, token, state, requests, leaving) ?: return false
-            // A partner's pay, skip or reassign may have just arrived.
-            remindBills(alert = false)
             if (leaving) return finishLeave(hh.id, token, state)
-            state = afterLog(hh.id, token, state) ?: return false
+            val next = afterLog(hh.id, token, state)
+            // Apply membership changes before a partner's pay, skip or reassign refreshes reminders.
+            remindBills()
+            state = next ?: return false
             if (!state.canSeal(hh.myMemberUid)) return false
             publishSetup(hh.id, token, state)
             // After the fetch, so a delete or edit made while it ran is what goes up.
@@ -623,11 +625,13 @@ class HouseholdSync @Inject constructor(
         } catch (e: HouseholdForkException) {
             Log.w(TAG, "Household stopped: the mailbox showed a different log")
             dao.stopSync(hh.id, HouseholdSyncStop.FORK)
+            remindBills()
             false
         } catch (e: HouseholdMailbox.MailboxException) {
             // A 401 before the log arrived is a partner who hasn't registered the household yet.
             if (e.status == 401 && state.headSeq >= 0) {
                 dao.stopSync(hh.id, HouseholdSyncStop.ENDED)
+                remindBills()
                 false
             } else {
                 e.retryable || (e.status == 401)
@@ -968,7 +972,6 @@ class HouseholdSync @Inject constructor(
         const val MAX_BILL_NAME = 80
 
         /** As [com.pennywiseai.tracker.worker.BillReminderWorker]'s morning run: no new reminder before it. */
-        const val BILL_REMINDER_HOUR = 9
         const val REMINDED_KEY = "bills_reminded"
     }
 }

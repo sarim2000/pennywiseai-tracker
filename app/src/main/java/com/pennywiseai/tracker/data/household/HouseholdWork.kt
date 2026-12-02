@@ -30,4 +30,7 @@ interface HouseholdWork {
      * away. Without [alert] it only updates one already showing (paid, skipped or reassigned since).
      */
     fun billsDue(due: Int, alert: Boolean)
+
+    /** The household's next 9 AM check, regardless of network; null cancels any scheduled checks. */
+    fun checkBillsAt(at: Long?)
 }

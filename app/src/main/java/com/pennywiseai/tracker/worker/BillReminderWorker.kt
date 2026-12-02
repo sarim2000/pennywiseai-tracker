@@ -70,8 +70,8 @@ class BillReminderWorker @AssistedInject constructor(
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return Result.success()
         // The same morning run also asks whether a trip with no end date is still on.
         runCatching { tripNudgeChecker.check() }.onFailure { Log.e(TAG, "Trip nudge check failed", it) }
-        // And reminds the assignee of a shared household bill due tomorrow (its own notification, no amounts).
-        runCatching { householdSync.remindBills(alert = true) }.onFailure { Log.e(TAG, "Household bill check failed", it) }
+        // Also restarts the household schedule if the app has only just upgraded to a household-specific worker.
+        runCatching { householdSync.remindBills() }.onFailure { Log.e(TAG, "Household bill check failed", it) }
         // Recurring income added by hand is stored as EXPENSE today; its category
         // still says income, so it isn't reminded (or booked) as a bill.
         val due = dueTomorrow(subscriptionRepository.getActiveSubscriptions().first(), LocalDate.now())

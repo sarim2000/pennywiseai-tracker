@@ -113,4 +113,5 @@ class WorkManagerHouseholdWork @Inject constructor(@ApplicationContext private v
     override fun cancelAll() = HouseholdSyncWorker.cancelAll(context)
     override fun askToShare(waiting: Int, alert: Boolean) = HouseholdAskNotification.show(context, waiting, alert)
     override fun billsDue(due: Int, alert: Boolean) = HouseholdBillNotification.show(context, due, alert)
+    override fun checkBillsAt(at: Long?) = HouseholdBillReminderWorker.schedule(context, at)
 }

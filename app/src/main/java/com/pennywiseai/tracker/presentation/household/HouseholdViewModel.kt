@@ -486,12 +486,13 @@ class HouseholdViewModel @Inject constructor(
                 return@launch
             }
             val amountChanged = if (value == null || old.amount == null) value != old.amount else value.compareTo(old.amount) != 0
+            val moneyChanged = amountChanged || currency != old.currency
             val scheduleChanged = firstDue != old.firstDue || everyMonths != old.everyMonths
             sync.editBill(old.uid) { live ->
                 live.copy(
                     name = if (name != old.name) name else live.name,
-                    amount = if (amountChanged) value else live.amount,
-                    currency = if (currency != old.currency) currency else live.currency,
+                    amount = if (moneyChanged) value else live.amount,
+                    currency = if (moneyChanged) currency else live.currency,
                     firstDue = if (scheduleChanged) firstDue else live.firstDue,
                     everyMonths = if (scheduleChanged) everyMonths else live.everyMonths,
                     assigneeMemberUid = if (assignee != old.assigneeMemberUid) assignee else live.assigneeMemberUid

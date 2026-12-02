@@ -506,7 +506,7 @@ Differences from the routes this doc first sketched, and what the phone does ins
   payment is mine to share): none can be made, and one queued before waits for resume.
   The next due occurrence is the latest one up to today if nobody marked it (overdue when before today), else the
   next unmarked one; an older unmarked one is left behind. **Reminders:** each phone works out its own from the
-  replicated rows; the daily 9 AM run (`BillReminderWorker`) posts one notification on the assignee's phone for
+  replicated rows; the daily check at 9 AM household time posts one notification on the assignee's phone for
   its unmarked bills due tomorrow in the household time zone, naming no bill, amount, merchant or person. After
   every fetch, and after a local mark or edit, the reminder is updated or removed, and from 9 AM household time it is posted for
   an occurrence this phone hasn't reminded about yet (a hand-over), so once both phones synced a reassign leaves

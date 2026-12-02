@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.data.household
 import com.pennywiseai.tracker.data.database.entity.HouseholdBillEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEventEntity
 import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 
 internal fun HouseholdBillEntity.toRecord() = BillRecord(
@@ -93,7 +94,15 @@ object HouseholdBills {
         return Reminder(due.size, post, if (post) due else reminded intersect due)
     }
 
+    fun mayPostReminder(now: ZonedDateTime): Boolean = now.hour >= REMINDER_HOUR
+
+    fun nextReminderCheck(now: ZonedDateTime): ZonedDateTime {
+        val day = if (mayPostReminder(now)) now.toLocalDate().plusDays(1) else now.toLocalDate()
+        return day.atTime(REMINDER_HOUR, 0).atZone(now.zone)
+    }
+
     data class Reminder(val count: Int, val post: Boolean, val reminded: Set<String>)
 
+    private const val REMINDER_HOUR = 9
     private const val MAX_AHEAD = 12
 }

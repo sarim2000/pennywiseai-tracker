@@ -8,6 +8,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 /** Shared bills: one assignee and one reminder after a sync, one mark per occurrence (synthetic data). */
 class HouseholdBillsTest {
@@ -56,6 +58,18 @@ class HouseholdBillsTest {
         assertFalse(HouseholdBills.reminder(setOf(occurrence), new.reminded, mayPost = true).post)
         // Before the reminder hour a sync leaves it to the morning run.
         assertFalse(HouseholdBills.reminder(setOf(occurrence), emptySet(), mayPost = false).post)
+    }
+
+    @Test
+    fun `the reminder waits for the household morning when the phone is ahead`() {
+        val phone = ZonedDateTime.of(2026, 3, 30, 9, 0, 0, 0, ZoneId.of("Asia/Tokyo"))
+        val household = phone.withZoneSameInstant(ZoneId.of("Asia/Amman"))
+        val morning = household.withHour(9)
+
+        assertFalse(HouseholdBills.mayPostReminder(household))
+        assertEquals(morning, HouseholdBills.nextReminderCheck(household))
+        assertTrue(HouseholdBills.mayPostReminder(morning))
+        assertEquals(morning.plusDays(1), HouseholdBills.nextReminderCheck(morning))
     }
 
     @Test

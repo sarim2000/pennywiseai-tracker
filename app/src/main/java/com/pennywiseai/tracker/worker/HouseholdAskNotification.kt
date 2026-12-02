@@ -18,15 +18,16 @@ import com.pennywiseai.tracker.utils.inAppLanguage
 object HouseholdAskNotification {
     private const val CHANNEL_ID = "household_ask"
     private const val ID = 0x4855
+    private const val TAG = "household_ask"
 
     /** Posts the prompt for [waiting] entries; without [alert] it only updates one still showing. */
     fun show(context: Context, waiting: Int, alert: Boolean) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (waiting <= 0) {
-            manager.cancel(ID)
+            manager.cancel(TAG, ID)
             return
         }
-        if (!alert && manager.activeNotifications.none { it.id == ID }) return
+        if (!alert && manager.activeNotifications.none { it.tag == TAG && it.id == ID }) return
         val res = context.inAppLanguage()
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, res.getString(R.string.household_ask_channel), NotificationManager.IMPORTANCE_DEFAULT)
@@ -38,6 +39,7 @@ object HouseholdAskNotification {
         }
         val text = res.resources.getQuantityString(R.plurals.household_ask_text, waiting, waiting)
         manager.notify(
+            TAG,
             ID,
             NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)

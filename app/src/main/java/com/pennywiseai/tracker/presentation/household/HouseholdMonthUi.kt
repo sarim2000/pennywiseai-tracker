@@ -193,13 +193,13 @@ private fun LineSummary(line: HouseholdLine, overview: HouseholdOverviewState) {
         )
         val left = line.left
         when {
-            left == null -> Text(spent, style = MaterialTheme.typography.bodyLarge)
+            left == null -> Text(spent, style = PennyWiseText.amountRow)
             left.signum() < 0 -> Text(
                 stringResource(R.string.household_line_over, CurrencyFormatter.formatCurrency(left.negate(), line.currency)),
-                style = MaterialTheme.typography.bodyLarge,
+                style = PennyWiseText.amountRow,
                 color = MaterialTheme.colorScheme.error
             )
-            else -> Text(stringResource(R.string.household_line_left, CurrencyFormatter.formatCurrency(left, line.currency)), style = MaterialTheme.typography.bodyLarge)
+            else -> Text(stringResource(R.string.household_line_left, CurrencyFormatter.formatCurrency(left, line.currency)), style = PennyWiseText.amountRow)
         }
     }
     if (budget != null && budget.amount.signum() > 0) HideableMeter(hidden = AmountPrivacy.hidden) {
@@ -219,7 +219,7 @@ private fun EntryLine(entry: HouseholdEntryEntity, zone: ZoneId, subtitleExtra: 
     val time = Instant.ofEpochMilli(entry.occurredAt).atZone(zone).toLocalDateTime().format(AppDates.dateTimeFormatter())
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
         RowLabels(title = entry.merchant, subtitle = listOfNotNull(time, subtitleExtra).joinToString(" · "))
-        Text(CurrencyFormatter.formatCurrency(entry.amount, entry.currency), style = MaterialTheme.typography.bodyLarge)
+        Text(CurrencyFormatter.formatCurrency(entry.amount, entry.currency), style = PennyWiseText.amountRow)
     }
 }
 

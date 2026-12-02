@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
@@ -164,7 +165,13 @@ class HouseholdViewModel @Inject constructor(
             sync.observeEntries(hh.id), sync.observeBudgets(hh.id), sync.observeCategories(hh.id), sync.observeHeld(hh.id), sync.observeUnsent(hh.id), ::Records
         )
         val mine = combine(sync.observeLocalCategories(), sync.observeCategoryMap(), sync.observeMembers(hh.id), preferences.baseCurrency, ::Mine)
-        combine(records, mine) { r, m -> overviewOf(hh, r, m) }
+        val ticks = flow {
+            while (true) {
+                emit(Unit)
+                delay(60_000)
+            }
+        }
+        combine(records, mine, ticks) { r, m, _ -> overviewOf(hh, r, m) }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HouseholdOverviewState())
 
     private data class Records(

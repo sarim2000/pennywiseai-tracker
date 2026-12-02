@@ -6,6 +6,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -51,6 +52,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -102,9 +104,9 @@ import kotlinx.coroutines.launch
 import java.time.ZoneId
 
 /**
- * The Household screen: pair two phones in person, then choose, on this phone
- * only, what of my spending the household sees. Shared expenses themselves come
- * with the household overview.
+ * The Household screen: pair two phones in person; then the household month
+ * (what's left per currency, the budget lines and the expenses behind them),
+ * and, on this phone only, what of my spending the household sees.
  */
 @Composable
 fun HouseholdScreen(onNavigateBack: () -> Unit, viewModel: HouseholdViewModel = hiltViewModel()) {
@@ -113,6 +115,8 @@ fun HouseholdScreen(onNavigateBack: () -> Unit, viewModel: HouseholdViewModel = 
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val prompt by viewModel.prompt.collectAsStateWithLifecycle()
+    val overview by viewModel.overview.collectAsStateWithLifecycle()
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val back = if (step != PairingStep.None) viewModel::cancelPairing else onNavigateBack
     // Once the codes are confirmed the household is being registered and stored: going back can't undo that.
     val confirming = busy && (step is PairingStep.ShowReply || step is PairingStep.CompareCode)
@@ -132,30 +136,43 @@ fun HouseholdScreen(onNavigateBack: () -> Unit, viewModel: HouseholdViewModel = 
             }
         }
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .verticalScroll(scroll)
-                .padding(horizontal = Spacing.Layout.screenHorizontal, vertical = Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md)
-        ) {
-            error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
-            val hh = state.household
-            when {
-                !state.loaded -> Unit
-                step != PairingStep.None -> Pairing(step, busy, viewModel)
-                hh == null -> Start(viewModel.available, viewModel)
-                hh.syncStopped != null -> Ended(hh.syncStopped, state.me?.leftAt != null, busy, viewModel::remove)
-                state.me?.leftAt != null -> Message(stringResource(R.string.household_leaving_title), stringResource(R.string.household_leaving_body))
-                state.pairingPending -> Waiting(busy, viewModel::remove)
-                else -> Active(state, viewModel)
+        val hh = state.household
+        val active = state.loaded && step == PairingStep.None && hh != null && hh.syncStopped == null && state.me?.leftAt == null && !state.pairingPending
+        // Pull to refresh only where there's something to fetch.
+        PullToRefresh(enabled = active, refreshing = refreshing, onRefresh = viewModel::refresh, modifier = Modifier.padding(padding)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .verticalScroll(scroll)
+                    .padding(horizontal = Spacing.Layout.screenHorizontal, vertical = Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md)
+            ) {
+                error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+                when {
+                    !state.loaded -> Unit
+                    step != PairingStep.None -> Pairing(step, busy, viewModel)
+                    hh == null -> Start(viewModel.available, viewModel)
+                    hh.syncStopped != null -> Ended(hh.syncStopped, state.me?.leftAt != null, busy, viewModel::remove)
+                    state.me?.leftAt != null -> Message(stringResource(R.string.household_leaving_title), stringResource(R.string.household_leaving_body))
+                    state.pairingPending -> Waiting(busy, viewModel::remove)
+                    else -> Active(state, overview, viewModel)
+                }
             }
         }
     }
 
     prompt?.let { p -> ConsentSheet(p, onDismiss = viewModel::dismissPrompt, onConfirm = { activity -> viewModel.confirmPrompt(activity, p) }) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PullToRefresh(enabled: Boolean, refreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
+    if (enabled) {
+        PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = modifier.fillMaxSize()) { content() }
+    } else {
+        Box(modifier.fillMaxSize()) { content() }
+    }
 }
 
 @Composable
@@ -413,7 +430,7 @@ private fun Ended(reason: HouseholdSyncStop, iLeft: Boolean, busy: Boolean, onRe
 }
 
 @Composable
-private fun Active(state: HouseholdState, viewModel: HouseholdViewModel) {
+private fun Active(state: HouseholdState, overview: HouseholdOverviewState, viewModel: HouseholdViewModel) {
     val hh = state.household ?: return
     var confirmLeave by remember { mutableStateOf(false) }
     val partner = state.partner?.displayName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.household_partner_fallback)
@@ -431,6 +448,8 @@ private fun Active(state: HouseholdState, viewModel: HouseholdViewModel) {
             )
         }
     }
+
+    HouseholdMonthSection(overview, state.paused, viewModel)
 
     SectionHeaderV2(title = stringResource(R.string.household_your_sharing), subtitle = stringResource(R.string.household_your_sharing_body))
     if (state.paused) {
@@ -538,7 +557,12 @@ private fun ConsentSheet(prompt: BroadeningPrompt, onDismiss: () -> Unit, onConf
             Text(title, style = MaterialTheme.typography.headlineSmall)
             (prompt.change as? Broadening.Share)?.let { Text(stringResource(it.delay.body), style = MaterialTheme.typography.bodyLarge) }
             Text(stringResource(R.string.household_consent_fields), style = MaterialTheme.typography.bodyLarge)
-            listOf(R.string.household_consent_field_amount, R.string.household_consent_field_merchant, R.string.household_consent_field_time).forEach {
+            listOf(
+                R.string.household_consent_field_amount,
+                R.string.household_consent_field_merchant,
+                R.string.household_consent_field_category,
+                R.string.household_consent_field_time
+            ).forEach {
                 Text("•  " + stringResource(it), style = MaterialTheme.typography.bodyLarge)
             }
             Text(stringResource(R.string.household_consent_never), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -566,7 +590,7 @@ private fun ConsentSheet(prompt: BroadeningPrompt, onDismiss: () -> Unit, onConf
 }
 
 @Composable
-private fun ConfirmDialog(title: Int, body: Int, confirm: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun ConfirmDialog(title: Int, body: Int, confirm: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(title)) },

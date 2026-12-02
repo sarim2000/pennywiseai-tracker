@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.data.household
 
+import com.pennywiseai.tracker.data.database.entity.HouseholdBudgetEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
@@ -31,7 +32,18 @@ internal fun HouseholdEntryEntity.publishedRecord(): EntryRecord? =
         ?: toRecord().takeIf { signature != null }
 
 internal fun HouseholdEntryEntity.publishedEntry(): HouseholdEntryEntity? =
-    publishedRecord()?.let { HouseholdApply.entry(null, it, householdId)?.copy(originTransactionId = originTransactionId) }
+    publishedRecord()?.let { HouseholdApply.entry(null, it, householdId)?.copy(originTransactionId = originTransactionId, manual = manual) }
+
+internal fun HouseholdBudgetEntity.toRecord() = BudgetRecord(
+    uid = uid,
+    category = categoryUid,
+    currency = currency,
+    amount = amount.toPlainString(),
+    lamport = lamport,
+    editedBy = editedByMemberUid,
+    tombstone = tombstone,
+    sig = signature?.let(::b64).orEmpty()
+)
 
 /**
  * Full catch-up (docs/household-protocol.md, "Catch-up"): what an answering peer
@@ -63,7 +75,8 @@ internal object HouseholdSnapshot {
         members: List<HouseholdMemberEntity>,
         entries: List<HouseholdEntryEntity>,
         categories: List<HouseholdCategoryEntity>,
-        held: Set<String>
+        held: Set<String>,
+        budgets: List<HouseholdBudgetEntity> = emptyList()
     ): List<HouseholdRecord> {
         val out = mutableListOf<HouseholdRecord>()
         val nameSig = household.nameSignature
@@ -76,6 +89,7 @@ internal object HouseholdSnapshot {
         }
         members.forEach { m -> m.profileSignature?.let { out += ProfileRecord(m.uid, m.displayName, m.profileRevision, b64(it)) } }
         categories.forEach { c -> c.signature?.let { out += CategoryRecord(c.uid, c.name, c.lamport, c.editedByMemberUid, c.tombstone, b64(it)) } }
+        budgets.filter { it.signature != null }.forEach { out += it.toRecord() }
         entries.filter { full || it.authorMemberUid == requester }.forEach { entry ->
             if (entry.uid !in held || entry.releasedRecord != null) entry.publishedRecord()?.let(out::add)
         }

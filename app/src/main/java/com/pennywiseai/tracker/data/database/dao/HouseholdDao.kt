@@ -9,7 +9,10 @@ import androidx.room3.Update
 import androidx.room3.Upsert
 import com.pennywiseai.tracker.data.database.entity.HouseholdAccount
 import com.pennywiseai.tracker.data.database.entity.HouseholdAccountShareEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdBudgetEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryMapEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdChoiceEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdInboxEntity
@@ -36,14 +39,28 @@ data class HouseholdCandidate(
     @ColumnInfo(name = "created_at") val createdAt: LocalDateTime,
     @ColumnInfo(name = "delay") val delay: HouseholdShareDelay,
     @ColumnInfo(name = "shared_since") val sharedSince: Long,
-    @ColumnInfo(name = "message_derived") val messageDerived: Boolean
+    @ColumnInfo(name = "message_derived") val messageDerived: Boolean,
+    @ColumnInfo(name = "category") val category: String
 )
 
 /** One of my live entries and what became of the transaction it came from (null: hard-deleted). */
 data class HouseholdEntryOrigin(
     @Embedded val entry: HouseholdEntryEntity,
     @ColumnInfo(name = "origin_deleted") val originDeleted: Boolean?,
-    @ColumnInfo(name = "origin_type") val originType: TransactionType?
+    @ColumnInfo(name = "origin_type") val originType: TransactionType?,
+    /** My Mine/Ours choice for its transaction; null when the account's setting decides. */
+    @ColumnInfo(name = "origin_choice") val originChoice: Boolean?
+)
+
+/** Where one of my transactions stands with the household, for its Mine/Ours toggle. */
+data class HouseholdTransactionStatus(
+    @ColumnInfo(name = "choice") val choice: Boolean?,
+    /** A live entry of it exists: shared, or waiting for its delay or a tap. */
+    @ColumnInfo(name = "shared") val shared: Boolean,
+    /** That entry waits for my tap ("ask me"). */
+    @ColumnInfo(name = "held") val held: Boolean,
+    /** That entry is queued but has never left this phone (its delay hasn't run out). */
+    @ColumnInfo(name = "pending") val pending: Boolean = false
 )
 
 /**
@@ -143,12 +160,28 @@ interface HouseholdDao {
 
     @Query(
         """
-        SELECT e.*, t.is_deleted AS origin_deleted, t.transaction_type AS origin_type
+        SELECT e.*, t.is_deleted AS origin_deleted, t.transaction_type AS origin_type, c.ours AS origin_choice
         FROM household_entry e LEFT JOIN transactions t ON t.id = e.origin_transaction_id
-        WHERE e.household_id = :householdId AND e.author_member_uid = :me AND e.tombstone = 0
+          LEFT JOIN household_choice c ON c.transaction_id = e.origin_transaction_id
+        WHERE e.household_id = :householdId AND e.author_member_uid = :me AND e.tombstone = 0 AND e.manual = 0
         """
     )
     suspend fun myLiveEntries(householdId: String, me: String): List<HouseholdEntryOrigin>
+
+    @Query("SELECT * FROM household_entry WHERE household_id = :householdId")
+    fun observeEntries(householdId: String): Flow<List<HouseholdEntryEntity>>
+
+    /** My entries waiting for my tap ("ask me"), newest first. */
+    @Query(
+        """
+        SELECT e.* FROM household_entry e JOIN household_outbox o ON o.kind = 'ENTRY' AND o.record_uid = e.uid
+        WHERE o.household_id = :householdId AND o.not_before IS NULL AND e.tombstone = 0 ORDER BY e.occurred_at DESC
+        """
+    )
+    fun observeHeld(householdId: String): Flow<List<HouseholdEntryEntity>>
+
+    @Query("SELECT COUNT(*) FROM household_outbox WHERE household_id = :householdId AND kind = 'ENTRY' AND not_before IS NULL")
+    suspend fun heldCount(householdId: String): Int
 
     /** The restore rule: a restored database reuses row ids, so no link may survive it. */
     @Query("UPDATE household_entry SET origin_transaction_id = NULL")
@@ -160,8 +193,90 @@ interface HouseholdDao {
     @Query("SELECT * FROM household_category WHERE household_id = :householdId")
     suspend fun categories(householdId: String): List<HouseholdCategoryEntity>
 
+    @Query("SELECT * FROM household_category WHERE household_id = :householdId")
+    fun observeCategories(householdId: String): Flow<List<HouseholdCategoryEntity>>
+
     @Upsert
     suspend fun upsertCategory(category: HouseholdCategoryEntity)
+
+    @Query("UPDATE household_category SET signature = :signature WHERE uid = :uid AND lamport = :lamport AND signature IS NULL")
+    suspend fun setCategorySignature(uid: String, lamport: Long, signature: ByteArray)
+
+    @Query("SELECT * FROM household_category_map")
+    suspend fun categoryMap(): List<HouseholdCategoryMapEntity>
+
+    @Query("SELECT * FROM household_category_map")
+    fun observeCategoryMap(): Flow<List<HouseholdCategoryMapEntity>>
+
+    @Upsert
+    suspend fun upsertCategoryMap(row: HouseholdCategoryMapEntity)
+
+    @Query("DELETE FROM household_category_map WHERE local_category = :localCategory")
+    suspend fun deleteCategoryMap(localCategory: String)
+
+    // budgets
+
+    @Query("SELECT * FROM household_budget WHERE household_id = :householdId")
+    suspend fun budgets(householdId: String): List<HouseholdBudgetEntity>
+
+    @Query("SELECT * FROM household_budget WHERE household_id = :householdId")
+    fun observeBudgets(householdId: String): Flow<List<HouseholdBudgetEntity>>
+
+    @Query("SELECT * FROM household_budget WHERE uid IN (:uids)")
+    suspend fun budgets(uids: List<String>): List<HouseholdBudgetEntity>
+
+    @Query("SELECT * FROM household_budget WHERE uid = :uid")
+    suspend fun budget(uid: String): HouseholdBudgetEntity?
+
+    @Upsert
+    suspend fun upsertBudget(budget: HouseholdBudgetEntity)
+
+    /** The mailbox took this version: now catch-up may relay it. */
+    @Query("UPDATE household_budget SET signature = :signature WHERE uid = :uid AND lamport = :lamport AND signature IS NULL")
+    suspend fun setBudgetSignature(uid: String, lamport: Long, signature: ByteArray)
+
+    /** The highest lamport of any household-owned record seen, so my next edit is one more. */
+    @Query(
+        """
+        SELECT MAX(m) FROM (SELECT MAX(lamport) AS m FROM household_budget WHERE household_id = :householdId
+          UNION ALL SELECT MAX(lamport) FROM household_category WHERE household_id = :householdId
+          UNION ALL SELECT name_lamport FROM household WHERE id = :householdId)
+        """
+    )
+    suspend fun maxLamport(householdId: String): Long?
+
+    // Mine / Ours
+
+    @Upsert
+    suspend fun upsertChoice(choice: HouseholdChoiceEntity)
+
+    @Query("DELETE FROM household_choice")
+    suspend fun clearChoices()
+
+    @Query(
+        """
+        SELECT (SELECT ours FROM household_choice WHERE transaction_id = :transactionId) AS choice,
+          EXISTS(SELECT 1 FROM household_entry WHERE origin_transaction_id = :transactionId AND tombstone = 0) AS shared,
+          EXISTS(SELECT 1 FROM household_entry e JOIN household_outbox o ON o.kind = 'ENTRY' AND o.record_uid = e.uid
+            WHERE e.origin_transaction_id = :transactionId AND e.tombstone = 0 AND o.not_before IS NULL) AS held,
+          EXISTS(SELECT 1 FROM household_entry e JOIN household_outbox o ON o.kind = 'ENTRY' AND o.record_uid = e.uid
+            WHERE e.origin_transaction_id = :transactionId AND e.tombstone = 0 AND e.released_record IS NULL AND e.signature IS NULL AND o.not_before IS NOT NULL) AS pending
+        """
+    )
+    fun observeTransactionStatus(transactionId: Long): Flow<HouseholdTransactionStatus>
+
+    /** "Ours" on a transaction that "ask me" held or a delay still holds back: it goes now. */
+    @Query(
+        """
+        UPDATE household_outbox SET not_before = :at WHERE kind = 'ENTRY' AND (not_before IS NULL OR not_before > :at)
+          AND record_uid IN (SELECT uid FROM household_entry WHERE origin_transaction_id = :transactionId)
+        """
+    )
+    suspend fun releaseOrigin(transactionId: Long, at: Long)
+
+    /** "Mine": unqueued in the same transaction as the choice, so an upload already sealing it sees the queue changed. */
+    @Query("DELETE FROM household_outbox WHERE kind = 'ENTRY' AND record_uid IN (SELECT uid FROM household_entry WHERE origin_transaction_id = :transactionId AND tombstone = 0)")
+    suspend fun unqueueOrigin(transactionId: Long)
 
     // outbox
 
@@ -187,8 +302,10 @@ interface HouseholdDao {
         JOIN household_entry e ON e.uid = o.record_uid
         LEFT JOIN transactions t ON t.id = e.origin_transaction_id
         LEFT JOIN household_account_share s ON s.bank_name = IFNULL(t.bank_name, '') AND s.account_last4 = IFNULL(t.account_number, '')
-        WHERE o.batch_id = :batchId AND o.not_before <= :now AND
-          (e.tombstone = 1 OR (s.shared = 1 AND t.is_deleted = 0 AND t.transaction_type IN ('EXPENSE', 'CREDIT')
+        LEFT JOIN household_choice c ON c.transaction_id = t.id AND c.household_id = e.household_id
+        WHERE o.batch_id = :batchId AND o.kind = 'ENTRY' AND o.not_before <= :now AND
+          (e.tombstone = 1 OR e.manual = 1 OR
+            ((c.ours = 1 OR (c.ours IS NULL AND s.shared = 1)) AND t.is_deleted = 0 AND t.transaction_type IN ('EXPENSE', 'CREDIT')
              AND (:allowMessageDerived OR (t.sms_body IS NULL AND t.sms_sender IS NULL))))
         """
     )
@@ -196,6 +313,10 @@ interface HouseholdDao {
 
     @Query("SELECT EXISTS(SELECT 1 FROM household_outbox WHERE household_id = :householdId AND kind = 'ENTRY' AND record_uid = :uid)")
     suspend fun hasPendingEntry(householdId: String, uid: String): Boolean
+
+    /** Rows of a sealed batch still queued to go, so one turned off or held since isn't sent. */
+    @Query("SELECT COUNT(*) FROM household_outbox WHERE batch_id = :batchId AND not_before <= :now")
+    suspend fun dueInBatch(batchId: String, now: Long): Int
 
     @Query("DELETE FROM household_outbox")
     suspend fun wipeOutbox()
@@ -261,7 +382,8 @@ interface HouseholdDao {
         """
         DELETE FROM household_outbox WHERE kind = 'ENTRY' AND record_uid IN (
           SELECT e.uid FROM household_entry e JOIN transactions t ON t.id = e.origin_transaction_id
-          WHERE e.tombstone = 0 AND IFNULL(t.bank_name, '') = :bankName AND IFNULL(t.account_number, '') = :accountLast4)
+          WHERE e.tombstone = 0 AND IFNULL(t.bank_name, '') = :bankName AND IFNULL(t.account_number, '') = :accountLast4
+            AND NOT EXISTS (SELECT 1 FROM household_choice c WHERE c.transaction_id = t.id AND c.household_id = e.household_id AND c.ours = 1))
         """
     )
     suspend fun unqueueAccount(bankName: String, accountLast4: String)
@@ -275,7 +397,8 @@ interface HouseholdDao {
         """
         UPDATE household_outbox SET not_before = created_at + :delayMillis WHERE kind = 'ENTRY' AND not_before IS NOT NULL AND record_uid IN (
           SELECT e.uid FROM household_entry e JOIN transactions t ON t.id = e.origin_transaction_id
-          WHERE e.released_record IS NULL AND e.signature IS NULL AND IFNULL(t.bank_name, '') = :bankName AND IFNULL(t.account_number, '') = :accountLast4)
+          WHERE e.released_record IS NULL AND e.signature IS NULL AND e.tombstone = 0 AND IFNULL(t.bank_name, '') = :bankName AND IFNULL(t.account_number, '') = :accountLast4
+            AND NOT EXISTS (SELECT 1 FROM household_choice c WHERE c.transaction_id = t.id AND c.household_id = e.household_id AND c.ours = 1))
         """
     )
     suspend fun rescheduleAccount(bankName: String, accountLast4: String, delayMillis: Long?)
@@ -288,13 +411,30 @@ interface HouseholdDao {
      */
     @Query(
         """
-        SELECT t.id, t.amount, t.currency, t.merchant_name, t.date_time, t.created_at, s.delay, s.shared_since, (t.sms_body IS NOT NULL OR t.sms_sender IS NOT NULL) AS message_derived
+        SELECT t.id, t.amount, t.currency, t.merchant_name, t.date_time, t.created_at, s.delay, s.shared_since, t.category, (t.sms_body IS NOT NULL OR t.sms_sender IS NOT NULL) AS message_derived
         FROM transactions t JOIN household_account_share s
           ON s.bank_name = IFNULL(t.bank_name, '') AND s.account_last4 = IFNULL(t.account_number, '')
         WHERE s.shared = 1 AND s.shared_since IS NOT NULL AND t.is_deleted = 0
-          AND t.transaction_type IN ('EXPENSE', 'CREDIT') AND t.created_at >= :since
+          AND t.transaction_type IN ('EXPENSE', 'CREDIT')
+          AND (t.created_at >= :since OR EXISTS (
+            SELECT 1 FROM household_entry e JOIN household_outbox o ON o.record_uid = e.uid AND o.kind = 'ENTRY'
+            WHERE e.household_id = :householdId AND e.origin_transaction_id = t.id AND e.tombstone = 0
+          ))
+          AND (:allowMessageDerived OR (t.sms_body IS NULL AND t.sms_sender IS NULL))
+          AND NOT EXISTS (SELECT 1 FROM household_choice c WHERE c.transaction_id = t.id AND c.ours = 0)
+        """
+    )
+    suspend fun candidates(householdId: String, since: LocalDateTime, allowMessageDerived: Boolean): List<HouseholdCandidate>
+
+    /** Transactions I marked Ours, whatever their account's setting: they go now, behind the same Play gate. */
+    @Query(
+        """
+        SELECT t.id, t.amount, t.currency, t.merchant_name, t.date_time, t.created_at, 'NOW' AS delay, 0 AS shared_since, t.category,
+               (t.sms_body IS NOT NULL OR t.sms_sender IS NOT NULL) AS message_derived
+        FROM transactions t JOIN household_choice c ON c.transaction_id = t.id
+        WHERE c.household_id = :householdId AND c.ours = 1 AND t.is_deleted = 0 AND t.transaction_type IN ('EXPENSE', 'CREDIT')
           AND (:allowMessageDerived OR (t.sms_body IS NULL AND t.sms_sender IS NULL))
         """
     )
-    suspend fun candidates(since: LocalDateTime, allowMessageDerived: Boolean): List<HouseholdCandidate>
+    suspend fun chosenCandidates(householdId: String, allowMessageDerived: Boolean): List<HouseholdCandidate>
 }

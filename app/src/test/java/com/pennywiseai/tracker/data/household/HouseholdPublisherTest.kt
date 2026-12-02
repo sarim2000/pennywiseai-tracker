@@ -77,6 +77,17 @@ class HouseholdPublisherTest {
     }
 
     @Test
+    fun `marking a transaction Mine takes it back, a new category re-sends it`() {
+        assertTrue(HouseholdPublisher.originGone(false, TransactionType.EXPENSE, choice = false))
+        assertFalse(HouseholdPublisher.originGone(false, TransactionType.EXPENSE, choice = true))
+        val published = entry(1, 3)
+        assertTrue((plan(emptyList(), listOf(Mine(published, true))).single() as Op.Queue).entry.tombstone)
+        val recategorized = plan(listOf(candidate(1).copy(category = "c-food")), listOf(Mine(published, false))).single() as Op.Queue
+        assertEquals("c-food", recategorized.entry.householdCategoryUid)
+        assertEquals(now, recategorized.notBefore)
+    }
+
+    @Test
     fun `only spending publishes`() {
         assertFalse(HouseholdPublisher.originGone(false, TransactionType.EXPENSE))
         assertFalse(HouseholdPublisher.originGone(false, TransactionType.CREDIT))
@@ -105,6 +116,8 @@ class HouseholdPublisherTest {
         assertEquals("Corner Market", HouseholdPublisher.wireMerchant("Corner Market"))
         assertEquals("Ref XXXX at Cafe 101", HouseholdPublisher.wireMerchant("Ref AB12CD34EF at Cafe 101"))
         assertEquals("Card XXXX XXXX", HouseholdPublisher.wireMerchant("Card 4000 0012"))
+        assertEquals("Ref XXXX:XXXX Corner Market", HouseholdPublisher.wireMerchant("Ref 12:34 Corner Market"))
+        assertEquals("Cafe 12:3", HouseholdPublisher.wireMerchant("Cafe 12:3"))
         assertEquals("Ref XXXX XXXX-XXXX Corner Market", HouseholdPublisher.wireMerchant("Ref 12 34-56 Corner Market"))
         assertEquals("Cafe 24 7", HouseholdPublisher.wireMerchant("Cafe 24 7"))
         assertEquals("Shop XXXX XXXX XXXX XXXX", HouseholdPublisher.wireMerchant("Shop 1234 5678 9012 34"))

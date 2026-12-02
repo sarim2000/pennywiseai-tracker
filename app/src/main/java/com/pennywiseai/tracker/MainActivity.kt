@@ -59,6 +59,7 @@ class MainActivity : FragmentActivity() {
         const val EXTRA_OPEN_GOALS = "com.pennywiseai.tracker.OPEN_GOALS"
         const val EXTRA_OPEN_BUDGETS = "com.pennywiseai.tracker.OPEN_BUDGETS"
         const val EXTRA_OPEN_BILLS = "com.pennywiseai.tracker.OPEN_BILLS"
+        const val EXTRA_OPEN_HOUSEHOLD = "com.pennywiseai.tracker.OPEN_HOUSEHOLD"
         const val EXTRA_CREATE_GOAL = "com.pennywiseai.tracker.CREATE_GOAL"
 
         /** The Challenge widget: Plan's Challenges, with the running one or a way to start one. */
@@ -246,6 +247,8 @@ class MainActivity : FragmentActivity() {
                 com.pennywiseai.tracker.navigation.Plan(PlanSection.GOALS)
             intent.getBooleanExtra(EXTRA_OPEN_BILLS, false) ->
                 com.pennywiseai.tracker.navigation.Plan(PlanSection.BILLS)
+            intent.getBooleanExtra(EXTRA_OPEN_HOUSEHOLD, false) ->
+                com.pennywiseai.tracker.navigation.Household
             intent.getBooleanExtra(EXTRA_OPEN_CHALLENGES, false) ->
                 com.pennywiseai.tracker.navigation.Plan(PlanSection.CHALLENGES)
             intent.getBooleanExtra(EXTRA_OPEN_BUDGETS, false) ->

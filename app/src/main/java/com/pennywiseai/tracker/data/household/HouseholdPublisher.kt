@@ -17,8 +17,8 @@ import java.util.UUID
  * - A new one waits for its account's delay; one held for "ask me" waits for a tap.
  * - An edit to a published entry goes out now: the delay is for holding a
  *   purchase back, and that one already left.
- * - Deleted, or turned into a type that never publishes: never left the phone →
- *   dropped; published → a tombstone, now.
+ * - Deleted, turned into a type that never publishes, or marked Mine: never
+ *   left the phone → dropped; published → a tombstone, now.
  * - No longer shared (account turned off, Play gate) but still a real expense:
  *   unpublished → dropped; published → left as it is. Turning sharing off stops
  *   what's next, it doesn't recall what was shared.
@@ -32,7 +32,9 @@ internal object HouseholdPublisher {
         val currency: String,
         val merchant: String,
         val occurredAt: Long,
-        val delay: HouseholdShareDelay
+        val delay: HouseholdShareDelay,
+        /** The household category uid my local category maps to. */
+        val category: String? = null
     )
 
     /** One of my live (not tombstoned) entries; [originGone] when its transaction was deleted or stopped being spend. */
@@ -49,8 +51,9 @@ internal object HouseholdPublisher {
         data class Withdraw(val uid: String) : Op
     }
 
-    fun originGone(deleted: Boolean?, type: TransactionType?) =
-        deleted != false || (type != TransactionType.EXPENSE && type != TransactionType.CREDIT)
+    /** Its transaction was deleted, stopped being spend, or the owner marked it Mine ([choice] false). */
+    fun originGone(deleted: Boolean?, type: TransactionType?, choice: Boolean? = null) =
+        deleted != false || (type != TransactionType.EXPENSE && type != TransactionType.CREDIT) || choice == false
 
     fun plan(householdId: String, me: String, candidates: List<Candidate>, mine: List<Mine>, now: Long): List<Op> {
         val ops = mutableListOf<Op>()
@@ -69,13 +72,16 @@ internal object HouseholdPublisher {
                     currency = c.currency,
                     merchant = c.merchant,
                     occurredAt = c.occurredAt,
+                    householdCategoryUid = c.category,
                     originTransactionId = c.transactionId
                 )
                 ops += Op.Queue(entry, c.delay.millis?.let { now + it }, keepQueuedTime = false)
             } else if (existing.amount.toPlainString() != c.amount || existing.currency != c.currency ||
-                existing.merchant != c.merchant || existing.occurredAt != c.occurredAt
+                existing.merchant != c.merchant || existing.occurredAt != c.occurredAt || existing.householdCategoryUid != c.category
             ) {
-                val edited = existing.copy(amount = BigDecimal(c.amount), currency = c.currency, merchant = c.merchant, occurredAt = c.occurredAt)
+                val edited = existing.copy(
+                    amount = BigDecimal(c.amount), currency = c.currency, merchant = c.merchant, occurredAt = c.occurredAt, householdCategoryUid = c.category
+                )
                 val published = existing.releasedRecord != null || existing.signature != null
                 ops += Op.Queue(edited, if (published) now else c.delay.millis?.let { now + it }, keepQueuedTime = !published)
             }
@@ -111,7 +117,7 @@ internal object HouseholdPublisher {
         .replace(WORD) { if (it.value.count(Char::isDigit) >= 4) "XXXX" else it.value }
 
     private val DIGITS = Regex("\\p{Nd}+")
-    private val GROUPED_DIGITS = Regex("\\p{Nd}+(?:(?:[ \\t.\\-]+\\p{Nd}+|/\\p{Nd}{2,}))+")
+    private val GROUPED_DIGITS = Regex("\\p{Nd}+(?:(?:[ \\t.:\\-]+\\p{Nd}+|/\\p{Nd}{2,}))+")
     private val WORD = Regex("[\\p{L}\\p{Nd}]+")
 
 

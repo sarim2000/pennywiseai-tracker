@@ -2,8 +2,10 @@ package com.pennywiseai.shared.data.local
 
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.pennywiseai.shared.data.local.dao.DuplicateSmsTransactionException
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
+import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.repository.RoomSharedTransactionRepository
 import com.pennywiseai.shared.domain.usecase.AiSmsValidator
@@ -16,6 +18,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -87,13 +90,50 @@ class UnrecognizedSmsQueueTest {
     }
 
     @Test
-    fun savingACopyClearsTheHeldOne() = runTest {
-        queue.insertIfNew(row("Test Bank: JOD 1.000 sent"))
+    fun anAutomaticSaveClaimsTheHeldCopyBeforeAStaleReviewCanAddIt() = runTest {
+        val body = "Test Bank: JOD 1.000 sent"
+        queue.insertIfNew(row(body))
+        val heldId = waitingId()
         queue.insertIfNew(row("Test Bank: JOD 2.000 sent"))
 
-        assertEquals(1, queue.deleteWithBody("Test Bank: JOD 1.000 sent"))
+        // The bank parser's fingerprint differs from the reviewed body fingerprint.
+        val id = transactions.insert(automaticRow("parser-hash"), sourceSmsBody = body)
+        assertIs<TransactionMutationResult.NotFound>(create.execute(input, resolvesUnrecognizedSmsId = heldId, smsBody = body))
+
         assertEquals(listOf("Test Bank: JOD 2.000 sent"), queue.getVisible().map { it.smsBody })
+        assertEquals(id, transactions.observeTransactions().first().single().id)
     }
+
+    @Test
+    fun anAutomaticImportCannotReplaceTheReviewedRowThatWonTheRace() = runTest {
+        val body = "Test Bank: JOD 10.005 sent"
+        queue.insertIfNew(row(body))
+        val result = assertIs<TransactionMutationResult.Success>(
+            create.execute(input, resolvesUnrecognizedSmsId = waitingId(), smsBody = body)
+        )
+
+        // Both a bank parser and the AI might have completed their reads before the save above.
+        for (hash in listOf("parser-hash", AiSmsValidator.aiTransactionHash(body))) {
+            assertFailsWith<DuplicateSmsTransactionException> {
+                transactions.insert(automaticRow(hash), sourceSmsBody = body)
+            }
+        }
+
+        val saved = transactions.observeTransactions().first().single()
+        assertEquals(result.transactionId, saved.id)
+        assertEquals(input.merchantName, saved.merchantName)
+        assertEquals(-10_005L, db.accountBalanceDao().getLatest("Test Wallet", "0001")?.balanceMinor)
+    }
+
+    private fun automaticRow(hash: String) = SharedTransaction(
+        amountMinor = 1_000L,
+        merchantName = "Automatic",
+        category = "Food",
+        transactionType = SharedTransactionType.EXPENSE,
+        occurredAtEpochMillis = 1_000L,
+        currency = "JOD",
+        transactionHash = hash
+    )
 
     @Test
     fun aDismissedTextCanNoLongerBeAdded() = runTest {

@@ -168,7 +168,7 @@ struct AnalyticsDrillDownSheet: View {
                 } label: {
                     HStack(spacing: AppSpacing.sm) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(item.merchantName)
+                            MaskedText(item.merchantName)
                                 .font(AppTypography.body)
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)

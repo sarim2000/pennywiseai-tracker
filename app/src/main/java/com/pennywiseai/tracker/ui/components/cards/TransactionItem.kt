@@ -329,6 +329,7 @@ fun TransactionAvatar(
     shape: Shape = CircleShape,
     rowFill: Color? = null,
     unsorted: Boolean = isUnsortedCategory(category),
+    logoShape: Shape = MaterialTheme.shapes.extraSmall,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     // Not remembered: it reads the live user category styles, as BrandIcon does.
@@ -353,7 +354,8 @@ fun TransactionAvatar(
             BrandLogo(
                 resId = icon.resId,
                 contentDescription = merchantName,
-                modifier = Modifier.size(glyphSize)
+                modifier = Modifier.size(glyphSize),
+                shape = logoShape,
             )
         }
         icon is IconResource.VectorIcon -> {

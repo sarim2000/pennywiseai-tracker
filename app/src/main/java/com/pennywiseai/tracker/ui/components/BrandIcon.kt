@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -20,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -40,13 +40,12 @@ import com.pennywiseai.tracker.ui.theme.inkOnWash
 import com.pennywiseai.tracker.ui.theme.neutralSurfaces
 import com.pennywiseai.tracker.ui.theme.readableOn
 
-private val BrandLogoShape = RoundedCornerShape(percent = 20)
-
 @Composable
 internal fun BrandLogo(
     @DrawableRes resId: Int,
     contentDescription: String?,
     modifier: Modifier = Modifier,
+    shape: Shape = MaterialTheme.shapes.extraSmall,
 ) {
     val painter = painterResource(resId)
     val intrinsicSize = painter.intrinsicSize
@@ -57,7 +56,7 @@ internal fun BrandLogo(
             // Fit the drawable before clipping so rectangular logos get rounded corners too.
             modifier = Modifier
                 .aspectRatio(intrinsicSize.width / intrinsicSize.height)
-                .clip(BrandLogoShape),
+                .clip(shape),
         )
     }
 }

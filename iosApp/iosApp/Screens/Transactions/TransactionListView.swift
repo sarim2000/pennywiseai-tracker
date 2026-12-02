@@ -108,7 +108,6 @@ enum DatePeriodFilter: String, CaseIterable {
 struct TransactionListView: View {
     private let facade: PennyWiseSharedFacade
 
-    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @State private var transactions: [SharedRecentTransactionItem] = []
     @State private var searchText = ""
     @State private var selectedDatePeriod: DatePeriodFilter = .allTime

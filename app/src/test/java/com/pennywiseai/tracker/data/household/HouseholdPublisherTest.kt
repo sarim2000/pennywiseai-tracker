@@ -24,7 +24,8 @@ class HouseholdPublisherTest {
 
     private fun entry(txId: Long?, revision: Long, amount: String = "12.5") = HouseholdEntryEntity(
         uid = "e-$txId-$revision", householdId = hh, authorMemberUid = me, revision = revision,
-        amount = BigDecimal(amount), currency = "AED", merchant = "Corner Market", occurredAt = now - 60_000, originTransactionId = txId
+        amount = BigDecimal(amount), currency = "AED", merchant = "Corner Market", occurredAt = now - 60_000, originTransactionId = txId,
+        signature = if (revision > 0) byteArrayOf(1) else null
     )
 
     private fun plan(candidates: List<Candidate>, mine: List<Mine> = emptyList()) = HouseholdPublisher.plan(hh, me, candidates, mine, now)
@@ -59,7 +60,20 @@ class HouseholdPublisherTest {
     @Test
     fun `turning sharing off withdraws only what never left`() {
         val ops = plan(emptyList(), listOf(Mine(entry(1, 0), false), Mine(entry(2, 4), false)))
-        assertEquals(listOf<Op>(Op.Drop("e-1-0")), ops)
+        assertEquals(listOf<Op>(Op.Drop("e-1-0"), Op.Withdraw("e-2-4")), ops)
+    }
+
+    @Test
+    fun `a first attempt can still be held and an ambiguous deletion reveals no purchase data`() {
+        val attempted = entry(1, 1).copy(signature = null, possiblyReleased = true)
+        val held = plan(listOf(candidate(1, amount = "20", delay = HouseholdShareDelay.ASK)), listOf(Mine(attempted, false))).single() as Op.Queue
+        assertNull(held.notBefore)
+        assertTrue(held.keepQueuedTime)
+        val removed = plan(emptyList(), listOf(Mine(attempted, true))).single() as Op.Queue
+        assertTrue(removed.entry.tombstone)
+        assertEquals(BigDecimal.ZERO, removed.entry.amount)
+        assertEquals("", removed.entry.merchant)
+        assertEquals(0L, removed.entry.occurredAt)
     }
 
     @Test
@@ -91,5 +105,7 @@ class HouseholdPublisherTest {
         assertEquals("Corner Market", HouseholdPublisher.wireMerchant("Corner Market"))
         assertEquals("Ref XXXX at Cafe 101", HouseholdPublisher.wireMerchant("Ref AB12CD34EF at Cafe 101"))
         assertEquals("Card XXXX XXXX", HouseholdPublisher.wireMerchant("Card 4000 0012"))
+        assertEquals("Shop XXXX XXXX XXXX XXXX", HouseholdPublisher.wireMerchant("Shop 1234 5678 9012 34"))
+        assertEquals("Cafe XXXX-XXXX", HouseholdPublisher.wireMerchant("Cafe 12-34"))
     }
 }

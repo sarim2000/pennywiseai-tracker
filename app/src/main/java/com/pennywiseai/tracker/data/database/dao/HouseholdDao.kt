@@ -120,9 +120,12 @@ interface HouseholdDao {
     @Query("DELETE FROM household_entry WHERE uid = :uid")
     suspend fun deleteEntry(uid: String)
 
-    /** The mailbox took this revision: now catch-up may relay it. */
-    @Query("UPDATE household_entry SET signature = :signature WHERE uid = :uid AND revision = :revision")
-    suspend fun setSignature(uid: String, revision: Long, signature: ByteArray)
+    /** The mailbox took this exact revision. A later draft still keeps this copy for catch-up. */
+    @Query("UPDATE household_entry SET released_record = :record WHERE uid = :uid")
+    suspend fun setReleasedRecord(uid: String, record: String)
+
+    @Query("UPDATE household_entry SET signature = :signature, possibly_released = :possiblyReleased WHERE uid = :uid AND revision = :revision")
+    suspend fun setPublicationState(uid: String, revision: Long, signature: ByteArray?, possiblyReleased: Boolean)
 
     @Query(
         """
@@ -163,9 +166,22 @@ interface HouseholdDao {
     @Query("DELETE FROM household_outbox WHERE batch_id = :batchId")
     suspend fun deleteSent(batchId: String)
 
-    /** Rows of a sealed batch still queued to go, so one turned off or held since isn't sent. */
-    @Query("SELECT COUNT(*) FROM household_outbox WHERE batch_id = :batchId AND not_before IS NOT NULL")
-    suspend fun dueInBatch(batchId: String): Int
+    /** Live drafts need current account consent. A tombstone only removes data already dispatched. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM household_outbox o
+        JOIN household_entry e ON e.uid = o.record_uid
+        LEFT JOIN transactions t ON t.id = e.origin_transaction_id
+        LEFT JOIN household_account_share s ON s.bank_name = IFNULL(t.bank_name, '') AND s.account_last4 = IFNULL(t.account_number, '')
+        WHERE o.batch_id = :batchId AND o.not_before <= :now AND
+          (e.tombstone = 1 OR (s.shared = 1 AND t.is_deleted = 0 AND t.transaction_type IN ('EXPENSE', 'CREDIT')
+             AND (:allowMessageDerived OR (t.sms_body IS NULL AND t.sms_sender IS NULL))))
+        """
+    )
+    suspend fun eligibleEntriesInBatch(batchId: String, now: Long, allowMessageDerived: Boolean): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM household_outbox WHERE household_id = :householdId AND kind = 'ENTRY' AND record_uid = :uid)")
+    suspend fun hasPendingEntry(householdId: String, uid: String): Boolean
 
     @Query("DELETE FROM household_outbox")
     suspend fun wipeOutbox()
@@ -223,7 +239,7 @@ interface HouseholdDao {
         """
         UPDATE household_outbox SET not_before = created_at + :delayMillis WHERE kind = 'ENTRY' AND record_uid IN (
           SELECT e.uid FROM household_entry e JOIN transactions t ON t.id = e.origin_transaction_id
-          WHERE e.revision = 0 AND IFNULL(t.bank_name, '') = :bankName AND IFNULL(t.account_number, '') = :accountLast4)
+          WHERE e.released_record IS NULL AND e.signature IS NULL AND IFNULL(t.bank_name, '') = :bankName AND IFNULL(t.account_number, '') = :accountLast4)
         """
     )
     suspend fun rescheduleAccount(bankName: String, accountLast4: String, delayMillis: Long?)

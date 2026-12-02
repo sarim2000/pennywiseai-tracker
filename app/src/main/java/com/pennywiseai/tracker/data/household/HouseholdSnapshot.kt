@@ -25,6 +25,14 @@ internal fun HouseholdEntryEntity.toRecord() = EntryRecord(
     sig = signature?.let(::b64).orEmpty()
 )
 
+/** The signed copy the mailbox took, never the locally edited fields. */
+internal fun HouseholdEntryEntity.publishedRecord(): EntryRecord? =
+    releasedRecord?.let { RecordsJson.decode(it.toByteArray(Charsets.UTF_8)).single() as EntryRecord }
+        ?: toRecord().takeIf { signature != null }
+
+internal fun HouseholdEntryEntity.publishedEntry(): HouseholdEntryEntity? =
+    publishedRecord()?.let { HouseholdApply.entry(null, it, householdId)?.copy(originTransactionId = originTransactionId) }
+
 /**
  * Full catch-up (docs/household-protocol.md, "Catch-up"): what an answering peer
  * sends, split into parts that fit the mailbox, and how the requester tracks
@@ -33,7 +41,7 @@ internal fun HouseholdEntryEntity.toRecord() = EntryRecord(
 internal object HouseholdSnapshot {
 
     /** Inner JSON per part, so the padded plaintext stays at 64 KiB and its envelope fits the largest bucket. */
-    private const val PART_BYTES = 60 * 1024
+    private const val PART_BYTES = Envelope.MAX_RECORDS_JSON_BYTES - 1024
 
     /**
      * Scope comes from the log, not the request: a member there since genesis, or a
@@ -60,12 +68,17 @@ internal object HouseholdSnapshot {
         val out = mutableListOf<HouseholdRecord>()
         val nameSig = household.nameSignature
         val nameEditor = household.nameEditedBy
+        val creation = household.creationRecord?.let { RecordsJson.decode(it.toByteArray(Charsets.UTF_8)).single() as HouseholdNameRecord }
+        creation?.let(out::add)
         if (nameSig != null && nameEditor != null) {
-            out += HouseholdNameRecord(household.name, household.timeZone, household.nameLamport, nameEditor, b64(nameSig))
+            val current = HouseholdNameRecord(household.name, household.timeZone, household.nameLamport, nameEditor, b64(nameSig))
+            if (current != creation) out += current
         }
         members.forEach { m -> m.profileSignature?.let { out += ProfileRecord(m.uid, m.displayName, m.profileRevision, b64(it)) } }
         categories.forEach { c -> c.signature?.let { out += CategoryRecord(c.uid, c.name, c.lamport, c.editedByMemberUid, c.tombstone, b64(it)) } }
-        entries.filter { it.signature != null && it.uid !in held && (full || it.authorMemberUid == requester) }.forEach { out += it.toRecord() }
+        entries.filter { full || it.authorMemberUid == requester }.forEach { entry ->
+            if (entry.uid !in held || entry.releasedRecord != null) entry.publishedRecord()?.let(out::add)
+        }
         return out
     }
 
@@ -82,6 +95,7 @@ internal object HouseholdSnapshot {
         var size = 0
         for (r in records) {
             val n = RecordsJson.encode(listOf(r)).size
+            require(n <= PART_BYTES) { "household record exceeds the mailbox limit" }
             if (chunks.isEmpty() || size + n > PART_BYTES) {
                 chunks += mutableListOf<R>()
                 size = 0
@@ -93,16 +107,15 @@ internal object HouseholdSnapshot {
     }
 
     /**
-     * The requester's progress through one snapshot, stored as `snapshot_id:next part`.
-     * Parts of one snapshot arrive in order (one peer uploads them in a row); a part 0
-     * starts over with that snapshot. Returns the new progress and whether it's complete.
+     * Progress is `snapshot ID:total parts:next part`. Null means the part does not
+     * fit the current sequence, so neither its records nor progress should be applied.
      */
-    fun advance(progress: String?, part: SnapshotPart): Pair<String?, Boolean> {
-        val next = when {
-            part.part == 0 -> 1
-            progress == "${part.snapshotId}:${part.part}" -> part.part + 1
-            else -> return progress to false
-        }
-        return if (next >= part.of) null to true else "${part.snapshotId}:$next" to false
+    fun advance(progress: String?, part: SnapshotPart): Pair<String?, Boolean>? {
+        if (part.of <= 0 || part.part !in 0 until part.of) return null
+        val prefix = "${part.snapshotId}:${part.of}:"
+        if (part.part > 0 && progress != "$prefix${part.part}") return null
+        if (part.part == 0 && progress?.startsWith("${part.snapshotId}:") == true) return null
+        val next = part.part + 1
+        return if (next == part.of) null to true else "$prefix$next" to false
     }
 }

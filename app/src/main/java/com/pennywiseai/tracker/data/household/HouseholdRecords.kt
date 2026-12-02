@@ -174,7 +174,9 @@ internal object RecordsJson {
         "household" -> json.decodeFromJsonElement<HouseholdNameRecord>(obj)
         "member_profile" -> json.decodeFromJsonElement<ProfileRecord>(obj)
         // Only signed records may sit inside a snapshot.
-        "catchup_request" -> if (nested) null else json.decodeFromJsonElement<CatchupRequest>(obj)
+        "catchup_request" -> if (nested) null else json.decodeFromJsonElement<CatchupRequest>(obj).also {
+            if (it.requestId.length !in 1..64) reject("bad catch-up request id")
+        }
         "snapshot_part" -> if (nested) null else SnapshotPart(
             requestId = obj.string("request_id"),
             snapshotId = obj.string("snapshot_id"),
@@ -182,7 +184,7 @@ internal object RecordsJson {
             part = obj["part"]?.jsonPrimitive?.int ?: reject("no part"),
             of = obj["of"]?.jsonPrimitive?.int ?: reject("no part count"),
             records = (obj["records"] ?: reject("no records")).jsonArray.mapNotNull { decodeOne(it.jsonObject, nested = true) as HouseholdRecord? }
-        )
+        ).also { if (it.of <= 0 || it.part !in 0 until it.of) reject("bad snapshot part range") }
         else -> null
     }
 

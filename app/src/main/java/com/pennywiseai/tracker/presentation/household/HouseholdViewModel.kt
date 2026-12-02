@@ -26,9 +26,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -47,7 +50,9 @@ data class HouseholdState(
     val partner: HouseholdMemberEntity? = null,
     val accounts: List<AccountShare> = emptyList(),
     val paused: Boolean = false,
-)
+) {
+    val pairingPending get() = household?.let { it.epoch == 0L || it.nameEditedBy == null || (partner?.profileRevision ?: 0) == 0L } == true
+}
 
 /** Where a pairing in progress stands. Nothing of it survives leaving the screen. */
 sealed interface PairingStep {
@@ -124,21 +129,23 @@ class HouseholdViewModel @Inject constructor(
     private var invitation: HouseholdPairing.Invitation? = null
     private var accepted: HouseholdPairing.Accepted? = null
     private var joining: HouseholdPairing.Joining? = null
-    private var inviteJob: Job? = null
+    private var pairingJob: Job? = null
     private var form = Form("", "", "")
 
     private data class Form(val name: String, val timeZone: String, val displayName: String)
 
     init {
-        // Opening the Household screen fetches; right after pairing, keep asking for a while, until the inviter's
-        // log and its name and time zone have arrived.
         viewModelScope.launch(Dispatchers.IO) {
             sync.onOpen()
-            repeat(WAIT_POLLS) {
-                delay(5_000)
-                val hh = state.value.household
-                if (hh != null && (hh.epoch == 0L || hh.nameEditedBy == null) && hh.syncStopped == null) sync.onOpen()
-            }
+            state.map { value -> value.household?.takeIf { value.pairingPending && it.syncStopped == null }?.id }
+                .distinctUntilChanged()
+                .collectLatest { id ->
+                    if (id == null) return@collectLatest
+                    repeat(WAIT_POLLS) {
+                        sync.onOpen()
+                        delay(5_000)
+                    }
+                }
         }
     }
 
@@ -154,7 +161,11 @@ class HouseholdViewModel @Inject constructor(
 
     fun cancelPairing() {
         // A mailbox request still running must not bring the QR back.
-        inviteJob?.cancel()
+        pairingJob?.cancel()
+        clearPairing()
+    }
+
+    private fun clearPairing() {
         invitation = null
         accepted = null
         joining = null
@@ -163,7 +174,7 @@ class HouseholdViewModel @Inject constructor(
 
     /** A: shows a fresh QR1. Also used for "new code" after one expired. */
     fun createInvite(name: String, timeZone: String, displayName: String) {
-        inviteJob = work {
+        pairingWork {
             form = Form(name, timeZone, displayName)
             val inv = pairing.invite()
             invitation = inv
@@ -174,15 +185,15 @@ class HouseholdViewModel @Inject constructor(
     fun newInvite() = createInvite(form.name, form.timeZone, form.displayName)
 
     /** A: QR2 scanned or pasted. */
-    fun accept(text: String) = work {
-        val inv = invitation ?: return@work
+    fun accept(text: String) = pairingWork {
+        val inv = invitation ?: return@pairingWork
         val acc = pairing.accept(inv, text)
         accepted = acc
         _step.value = PairingStep.CompareCode(acc.code)
     }
 
     /** B: QR1 scanned or pasted. */
-    fun join(text: String, displayName: String) = work {
+    fun join(text: String, displayName: String) = pairingWork {
         form = form.copy(displayName = displayName)
         val j = pairing.join(text)
         joining = j
@@ -190,16 +201,24 @@ class HouseholdViewModel @Inject constructor(
     }
 
     /** Both people saw the same code. */
-    fun codesMatch() = work {
+    fun codesMatch() = pairingWork {
         try {
             accepted?.let { pairing.confirm(it, form.name, form.timeZone, form.displayName) }
                 ?: joining?.let { pairing.confirm(it, form.displayName) }
         } catch (e: PairingException) {
             // Too late to confirm: back to the expired invite, which offers a new code.
-            if (e.reason == PairingException.Reason.EXPIRED) invitation?.let { _step.value = PairingStep.ShowInvite(it.text, it.expiresAt) }
+            if (e.reason == PairingException.Reason.EXPIRED) {
+                val inv = invitation
+                if (inv != null) {
+                    _step.value = PairingStep.ShowInvite(inv.text, inv.expiresAt)
+                } else {
+                    joining = null
+                    _step.value = PairingStep.JoinForm
+                }
+            }
             throw e
         }
-        cancelPairing()
+        clearPairing()
     }
 
     // ---- sharing ----
@@ -230,7 +249,7 @@ class HouseholdViewModel @Inject constructor(
     }
 
     fun pause() = viewModelScope.launch {
-        sync.pause()
+        withContext(Dispatchers.IO) { sync.pause() }
         pauseTick.update { it + 1 }
     }
 
@@ -256,16 +275,18 @@ class HouseholdViewModel @Inject constructor(
     }
 
     /** Broadening needs the screen lock (the app lock's prompt); a phone without one just goes ahead. */
-    fun confirmPrompt(activity: FragmentActivity) {
-        val change = _prompt.value?.change ?: return
+    fun confirmPrompt(activity: FragmentActivity, displayed: BroadeningPrompt) {
+        if (_prompt.value !== displayed) return
+        val change = displayed.change
         biometric.authenticate(
             activity = activity,
             title = activity.getString(R.string.household_reauth_title),
             subtitle = activity.getString(R.string.household_reauth_subtitle),
             description = "",
             onSuccess = {
-                _prompt.value = null
-                viewModelScope.launch { apply(change) }
+                if (_prompt.value === displayed && _prompt.compareAndSet(displayed, null)) {
+                    viewModelScope.launch { apply(change) }
+                }
             },
             onError = { _error.value = R.string.household_error_auth }
         )
@@ -276,7 +297,7 @@ class HouseholdViewModel @Inject constructor(
             is Broadening.Share -> sync.setShare(change.account.bankName, change.account.accountLast4, true, change.delay)
             Broadening.OnePot -> sync.setMode(HouseholdSharingMode.ONE_POT, state.value.accounts.map { it.account })
             Broadening.Resume -> {
-                sync.resume()
+                withContext(Dispatchers.IO) { sync.resume() }
                 pauseTick.update { it + 1 }
             }
         }
@@ -287,6 +308,10 @@ class HouseholdViewModel @Inject constructor(
     fun leave() = viewModelScope.launch(Dispatchers.IO) { sync.leave() }
 
     fun remove() = work { sync.remove() }
+
+    private fun pairingWork(block: suspend () -> Unit) {
+        work(block)?.let { pairingJob = it }
+    }
 
     /** One step at a time: a second tap before the screen shows "busy" is dropped, not run alongside. */
     private fun work(block: suspend () -> Unit): Job? {

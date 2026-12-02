@@ -247,14 +247,19 @@ class HouseholdPairing @Inject constructor(
             .let { it to Envelope.log(invite.householdId, 0, invite.memberUid, keys, it).encode() }
             .also { accepted.genesis = it }
         val roster = Pairing.roster(invite, reply.signingKey, reply.tokenHash)
-        mailbox.create(
-            invite.householdId,
-            b64(invite.challenge),
-            listOf(
-                HouseholdMailbox.Device(b64(HouseholdMailbox.spki(invite.signingKey)), invite.tokenHash.toHex(), b64(keys.sign(roster))),
-                HouseholdMailbox.Device(b64(HouseholdMailbox.spki(reply.signingKey)), reply.tokenHash.toHex(), b64(reply.registerSignature))
+        try {
+            mailbox.create(
+                invite.householdId,
+                b64(invite.challenge),
+                listOf(
+                    HouseholdMailbox.Device(b64(HouseholdMailbox.spki(invite.signingKey)), invite.tokenHash.toHex(), b64(keys.sign(roster))),
+                    HouseholdMailbox.Device(b64(HouseholdMailbox.spki(reply.signingKey)), reply.tokenHash.toHex(), b64(reply.registerSignature))
+                )
             )
-        )
+        } catch (e: HouseholdMailbox.MailboxException) {
+            if (e.status == 401 || e.status == 410) throw PairingException(PairingException.Reason.EXPIRED)
+            throw e
+        }
         val token = accepted.invitation.token
         mailbox.put(invite.householdId, token, 0, envelope)
         sync.adopt(HouseholdEntity(id = invite.householdId, name = name, myMemberUid = invite.memberUid, epoch = 0, timeZone = timeZone, createdAt = now), token, genesis, displayName)

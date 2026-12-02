@@ -35,7 +35,8 @@ data class HouseholdCandidate(
     @ColumnInfo(name = "date_time") val dateTime: LocalDateTime,
     @ColumnInfo(name = "created_at") val createdAt: LocalDateTime,
     @ColumnInfo(name = "delay") val delay: HouseholdShareDelay,
-    @ColumnInfo(name = "shared_since") val sharedSince: Long
+    @ColumnInfo(name = "shared_since") val sharedSince: Long,
+    @ColumnInfo(name = "message_derived") val messageDerived: Boolean
 )
 
 /** One of my live entries and what became of the transaction it came from (null: hard-deleted). */
@@ -271,7 +272,7 @@ interface HouseholdDao {
      */
     @Query(
         """
-        SELECT t.id, t.amount, t.currency, t.merchant_name, t.date_time, t.created_at, s.delay, s.shared_since
+        SELECT t.id, t.amount, t.currency, t.merchant_name, t.date_time, t.created_at, s.delay, s.shared_since, (t.sms_body IS NOT NULL OR t.sms_sender IS NOT NULL) AS message_derived
         FROM transactions t JOIN household_account_share s
           ON s.bank_name = IFNULL(t.bank_name, '') AND s.account_last4 = IFNULL(t.account_number, '')
         WHERE s.shared = 1 AND s.shared_since IS NOT NULL AND t.is_deleted = 0

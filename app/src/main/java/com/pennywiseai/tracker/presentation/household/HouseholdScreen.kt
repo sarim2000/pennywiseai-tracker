@@ -149,13 +149,13 @@ fun HouseholdScreen(onNavigateBack: () -> Unit, viewModel: HouseholdViewModel = 
                 hh == null -> Start(viewModel.available, viewModel)
                 hh.syncStopped != null -> Ended(hh.syncStopped, state.me?.leftAt != null, busy, viewModel::remove)
                 state.me?.leftAt != null -> Message(stringResource(R.string.household_leaving_title), stringResource(R.string.household_leaving_body))
-                hh.epoch == 0L -> Waiting(busy, viewModel::remove)
+                state.pairingPending -> Waiting(busy, viewModel::remove)
                 else -> Active(state, viewModel)
             }
         }
     }
 
-    prompt?.let { p -> ConsentSheet(p, onDismiss = viewModel::dismissPrompt, onConfirm = viewModel::confirmPrompt) }
+    prompt?.let { p -> ConsentSheet(p, onDismiss = viewModel::dismissPrompt, onConfirm = { activity -> viewModel.confirmPrompt(activity, p) }) }
 }
 
 @Composable

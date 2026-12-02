@@ -162,7 +162,12 @@ class HouseholdSync @Inject constructor(
      */
     internal suspend fun adopt(household: HouseholdEntity, token: String, log: List<SignedLogEntry>, displayName: String, expectedGenesis: List<ByteArray> = emptyList()) {
         // Written to disk before the household is: a joiner whose hashes were lost would skip the genesis check.
-        if (expectedGenesis.isNotEmpty()) prefs.edit(commit = true) { putString(genesisKey(household.id), expectedGenesis.joinToString(" ") { it.toHex() }) }
+        if (expectedGenesis.isNotEmpty()) {
+            val hashes = expectedGenesis.joinToString(" ") { it.toHex() }
+            if (!prefs.edit().putString(genesisKey(household.id), hashes).commit()) {
+                throw IOException("could not save household pairing confirmation")
+            }
+        }
         db.withTransaction {
             dao.deleteHouseholds()
             dao.clearShares()
@@ -270,7 +275,9 @@ class HouseholdSync @Inject constructor(
     private suspend fun reconcile() = db.withTransaction {
         val hh = dao.household() ?: return@withTransaction
         if (hh.syncStopped != null || hh.epoch == 0L) return@withTransaction
-        val me = dao.members(hh.id).find { it.uid == hh.myMemberUid }
+        val members = dao.members(hh.id)
+        val me = members.find { it.uid == hh.myMemberUid }
+        if (members.none { it.uid != hh.myMemberUid && it.leftAt == null && it.profileRevision > 0 }) return@withTransaction
         if (me == null || me.leftAt != null) return@withTransaction
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
@@ -279,7 +286,7 @@ class HouseholdSync @Inject constructor(
             .filter { c ->
                 val since = localTime(maxOf(c.sharedSince, hh.createdAt), zone)
                 // No backfill: created after sharing began in this household, and not a rescan of an old message.
-                !c.createdAt.isBefore(since) && !c.dateTime.isBefore(since.minusDays(1)) && CURRENCY.matches(c.currency)
+                !c.createdAt.isBefore(since) && !c.dateTime.isBefore(if (c.messageDerived) since else since.minusDays(1)) && CURRENCY.matches(c.currency)
             }
             .map { c ->
                 HouseholdPublisher.Candidate(
@@ -507,7 +514,7 @@ class HouseholdSync @Inject constructor(
     private suspend fun publishSetup(householdId: String, token: String, state: MembershipState) {
         val hh = dao.household() ?: return
         val me = dao.members(householdId).find { it.uid == hh.myMemberUid } ?: return
-        val profile = if (me.profileRevision == 0L && me.displayName.isNotBlank()) ProfileRecord(me.uid, me.displayName, 1).signed(householdId, keys) else null
+        val profile = if (me.profileRevision == 0L) ProfileRecord(me.uid, me.displayName, 1).signed(householdId, keys) else null
         // A joiner's name stays "" until the inviter's record arrives, so only the inviter sends one.
         val name = if (hh.nameEditedBy == null && hh.name.isNotEmpty()) HouseholdNameRecord(hh.name, hh.timeZone, 1, me.uid).signed(householdId, keys) else null
         val records = listOfNotNull(profile, name)
@@ -524,7 +531,7 @@ class HouseholdSync @Inject constructor(
         val hh = dao.household() ?: return
         val me = hh.myMemberUid
         hh.catchupRequestId?.let { seal(householdId, token, state, listOf(CatchupRequest(it))) }
-        if (requests.isEmpty()) return
+        if (requests.isEmpty() || isPaused(householdId)) return
         val log = dao.log(householdId)
         val held = dao.outbox(householdId).mapTo(HashSet()) { it.recordUid }
         val members = dao.members(householdId)

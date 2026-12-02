@@ -4,15 +4,17 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
+import com.pennywiseai.parser.core.bank.HuntingtonBankParser
 import com.pennywiseai.tracker.core.AppForegroundState
 import com.pennywiseai.tracker.core.TransactionWidgets
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.events.TransactionEvent
 import com.pennywiseai.tracker.data.events.TransactionEvents
 import com.pennywiseai.tracker.data.events.TransactionOrigin
-import com.pennywiseai.tracker.data.notification.BankNotificationConfig
+import com.pennywiseai.tracker.data.mapper.toEntity
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.CardRepository
@@ -35,7 +37,9 @@ import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.justRun
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import io.mockk.slot
+import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -73,6 +77,7 @@ class SmsTransactionProcessorMoneyAlertsTest {
     private val mappings = mockk<MerchantMappingRepository>()
     private val subscriptions = mockk<SubscriptionRepository>()
     private val rules = mockk<RuleRepository>()
+    private val database = mockk<PennyWiseDatabase>()
     private val ignored = mockk<IgnoredAccountsStore>()
     private val alerts = mockk<MoneyAlerts>()
     private val widgets = mockk<TransactionWidgets>()
@@ -89,7 +94,7 @@ class SmsTransactionProcessorMoneyAlertsTest {
         ruleEngine = RuleEngine(),
         tagRepository = mockk<TagRepository>(),
         ignoredAccountsStore = ignored,
-        database = mockk<PennyWiseDatabase>(),
+        database = database,
         moneyAlerts = alerts,
         transactionWidgets = widgets,
         scanPreferences = mockk { every { atmCashToWallet } returns kotlinx.coroutines.flow.flowOf(false) },
@@ -265,32 +270,55 @@ class SmsTransactionProcessorMoneyAlertsTest {
     }
 
     @Test
-    fun `a charge whose other channel's copy a rule moved is booked once`() = runBlocking {
-        val notifyBank = BankNotificationConfig.notificationBankNames.first()
+    fun `a charge whose other channel copy a rule moved is booked once`() = runBlocking {
+        val sms = huntingtonCharge("4321", sender = "HUNTINGTON BANK")
+        val notification = huntingtonCharge("4321", sender = "Huntington")
         val moved = "9876"
+        stubHuntingtonRule(sms.bankName, moved)
+        coEvery { transactions.getTransactionByAmountAndDateIncludingDeleted(any(), any(), any()) } returns
+            listOf(notification.toEntity().copy(id = 7, accountNumber = moved))
+
+        val result = processor.saveParsedTransaction(sms, sms.smsBody)
+
+        assertFalse(result.success)
+        assertTrue(result.intentionallySkipped)
+        assertEquals("Duplicate transaction", result.reason)
+        coVerify(exactly = 0) { transactions.insertTransaction(any()) }
+    }
+
+    @Test
+    fun `a real charge from a different source account survives a rule move`() = runBlocking {
+        val sms = huntingtonCharge("4321", sender = "HUNTINGTON BANK")
+        val notification = huntingtonCharge("8765", sender = "Huntington")
+        val moved = "9876"
+        stubHuntingtonRule(sms.bankName, moved)
+        coEvery { transactions.getTransactionByAmountAndDateIncludingDeleted(any(), any(), any()) } returns
+            listOf(notification.toEntity().copy(id = 7, accountNumber = moved))
+        coEvery { balances.getLatestBalance(sms.bankName, moved) } returns null
+        coEvery { balances.insertSmsTransactionBalance(any(), any(), any(), any(), any()) } returns mockk()
+
+        val result = processor.saveParsedTransaction(sms, sms.smsBody)
+
+        assertTrue(result.reason, result.success)
+        coVerify(exactly = 1) { transactions.insertTransaction(match { it.accountNumber == moved }) }
+    }
+
+    private fun huntingtonCharge(account: String, sender: String): ParsedTransaction =
+        HuntingtonBankParser().parse(
+            "Huntington Heads Up. We processed an ACH withdrawal: \$50.00 at Juice Shop. Acct CK$account has a \$100.00 bal.",
+            sender,
+            1764151200000L,
+        )!!
+
+    private fun stubHuntingtonRule(bank: String, moved: String) {
         coEvery { rules.getActiveRulesByType(any()) } returns listOf(
             TransactionRule(
                 name = "Move juice",
                 conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Juice")),
-                actions = listOf(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "$notifyBank||$moved"))
+                actions = listOf(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "$bank||$moved"))
             )
         )
-        val sms = parsed(balance = null).copy(bankName = notifyBank)
-        // The app notification came first, and the same rule moved it.
-        val twin = TransactionEntity(
-            id = 7, amount = sms.amount, merchantName = sms.merchant!!, category = "Others",
-            transactionType = SavedType.EXPENSE, dateTime = LocalDateTime.now(), transactionHash = "twin",
-            bankName = notifyBank, accountNumber = moved, currency = "INR",
-            smsSender = BankNotificationConfig.notificationAliases.first(),
-        )
-        coEvery { transactions.getTransactionByAmountAndDate(any(), any(), any()) } returns listOf(twin)
-        coEvery { transactions.getAnyBySmsAround(any(), any(), any(), any()) } returns null
-
-        val result = processor.saveParsedTransaction(sms, BODY)
-
-        assertFalse(result.success)
-        assertEquals("Duplicate transaction", result.reason)
-        coVerify(exactly = 0) { transactions.insertTransaction(any()) }
+        coEvery { rules.saveRuleApplications(any()) } returns Unit
     }
 
     @Test
@@ -308,9 +336,18 @@ class SmsTransactionProcessorMoneyAlertsTest {
         coEvery { balances.ensureManualOpening(any(), any()) } returns Unit
         coEvery { balances.recomputeManualBalance(any(), any()) } returns Unit
 
-        val result = processor.saveParsedTransaction(parsed(balance = BigDecimal("400")), BODY)
-
-        assertTrue(result.reason, result.success)
+        val transactionExtension = "com.pennywiseai.tracker.data.database.RoomCompatKt"
+        mockkStatic(transactionExtension)
+        try {
+            coEvery { database.withTransaction(any<suspend () -> Long>()) } coAnswers {
+                secondArg<suspend () -> Long>().invoke()
+            }
+            val result = processor.saveParsedTransaction(parsed(balance = BigDecimal("400")), BODY)
+            assertTrue(result.reason, result.success)
+            coVerify(exactly = 1) { database.withTransaction(any<suspend () -> Long>()) }
+        } finally {
+            unmockkStatic(transactionExtension)
+        }
         // Pinned before the insert, or the recompute would absorb this row; an SMS
         // balance written behind the wallet's MANUAL row would never show (#1394).
         coVerifyOrder {

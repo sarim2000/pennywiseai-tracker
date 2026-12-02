@@ -14,7 +14,6 @@ import com.pennywiseai.tracker.data.ledger.BalanceCalculator
 import com.pennywiseai.tracker.data.ledger.routeAtmToCashWallet
 import com.pennywiseai.tracker.data.ledger.walletLeg
 import com.pennywiseai.tracker.data.manager.TransactionDeduplication
-import com.pennywiseai.tracker.data.manager.movedFrom
 import com.pennywiseai.tracker.data.mapper.DeferredBalanceInput
 import com.pennywiseai.tracker.data.mapper.atEnqueuedAccount
 import com.pennywiseai.tracker.data.mapper.movedOntoManualAccount
@@ -209,7 +208,7 @@ internal class ScanTransactionWriter(
                     emptyList()
                 }
                 if (TransactionDeduplication.isBookedByOtherChannel(
-                        entity, otherChannel, BankNotificationConfig.notificationAliases
+                        entity, otherChannel, BankNotificationConfig.notificationAliases, bankAccountMerges::resolve
                     )
                 ) {
                     return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
@@ -235,16 +234,6 @@ internal class ScanTransactionWriter(
                 }
 
                 val (withRules, ruleApps) = ruleEngine.evaluateRules(mapped, sms.body, activeRules)
-                // The other channel's copy went through the same rules: one that moved the
-                // account is matched where it moved the row, or the charge is booked twice.
-                if (withRules.movedFrom(entity) &&
-                    TransactionDeduplication.isBookedByOtherChannel(
-                        withRules, otherChannel, BankNotificationConfig.notificationAliases
-                    )
-                ) {
-                    return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
-                }
-
                 val matchedSub = subscriptionRepository.matchTransactionToSubscription(withRules)
                 // The schedule advances only once the row commits (below) — a skipped
                 // duplicate or failed insert must leave next_payment_date alone.
@@ -255,10 +244,9 @@ internal class ScanTransactionWriter(
                 // the write, with its opening pinned before so it can't absorb this row.
                 val walletLeg = if (mapped !== unrouted) finalEntity.walletLeg() else null
                 val bankView = if (walletLeg != null) finalEntity.copy(transactionType = unrouted.transactionType) else finalEntity
-                walletLeg?.let { (bank, account) -> accountBalanceRepository.ensureManualOpening(bank, account) }
                 // Likewise a manual account a rule moved the row onto; it takes no SMS balance.
                 val manualTarget = finalEntity.movedOntoManualAccount(parsed, accountBalanceRepository::isManualAccount)
-                manualTarget?.let { (bank, account) -> accountBalanceRepository.ensureManualOpening(bank, account) }
+                val manualAccounts = listOfNotNull(walletLeg, manualTarget).distinct()
 
                 val duplicate = transactionRepository.findPotentialDuplicates(finalEntity).firstOrNull()
                 if (duplicate != null) {
@@ -273,11 +261,17 @@ internal class ScanTransactionWriter(
                             loanContribution = duplicate.loanContribution,
                             lentSharesTotal = duplicate.lentSharesTotal
                         )
-                        transactionRepository.updateTransaction(replacement)
-                        accountBalanceRepository.removeSmsTransactionBalances(duplicate.id, scanContext.rebuildStartedAt)
-                        replaceRuleApplications(duplicate.id, ruleApps)
-                        walletLeg?.let { (bank, account) -> accountBalanceRepository.recomputeManualBalance(bank, account) }
-                        manualTarget?.let { (bank, account) -> accountBalanceRepository.recomputeManualBalance(bank, account) }
+                        database.withTransaction {
+                            manualAccounts.forEach { (bank, account) ->
+                                accountBalanceRepository.ensureManualOpening(bank, account)
+                            }
+                            transactionRepository.updateTransaction(replacement)
+                            accountBalanceRepository.removeSmsTransactionBalances(duplicate.id, scanContext.rebuildStartedAt)
+                            replaceRuleApplications(duplicate.id, ruleApps)
+                            manualAccounts.forEach { (bank, account) ->
+                                accountBalanceRepository.recomputeManualBalance(bank, account)
+                            }
+                        }
                         val replacementView = replacement.copy(transactionType = bankView.transactionType)
                         pendingBalance = if (manualTarget != null) null else parsedInput.atEnqueuedAccount(parsed, replacementView)?.let {
                             DeferredBalanceUpdate(it, duplicate.id)
@@ -287,18 +281,24 @@ internal class ScanTransactionWriter(
                     return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
                 }
 
-                // One transaction: a charge that commits without its schedule advance
-                // would leave the bill due forever — a re-scan skips the row by hash.
+                // Retry is blocked by the saved hash, so the row, manual balances
+                // and subscription advance need to commit together.
                 val rowId = database.withTransaction {
-                    // Only rows a rebuild deleted and re-creates stay out of a trip; a message never saved before joins.
-                    transactionRepository.insertTransaction(finalEntity, joinTrip = joinsTripOnScan(finalEntity.smsSender, finalEntity.smsBody, scanContext.rebuiltMessages)).also { id ->
-                        if (id != -1L) matchedSub?.let { subscriptionRepository.recordCharge(it, finalEntity.dateTime.toLocalDate()) }
+                    manualAccounts.forEach { (bank, account) ->
+                        accountBalanceRepository.ensureManualOpening(bank, account)
                     }
+                    // Only rows a rebuild deleted and re-creates stay out of a trip; a message never saved before joins.
+                    val id = transactionRepository.insertTransaction(finalEntity, joinTrip = joinsTripOnScan(finalEntity.smsSender, finalEntity.smsBody, scanContext.rebuiltMessages))
+                    if (id != -1L) {
+                        matchedSub?.let { subscriptionRepository.recordCharge(it, finalEntity.dateTime.toLocalDate()) }
+                        manualAccounts.forEach { (bank, account) ->
+                            accountBalanceRepository.recomputeManualBalance(bank, account)
+                        }
+                    }
+                    id
                 }
                 if (rowId == -1L) return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
 
-                walletLeg?.let { (bank, account) -> accountBalanceRepository.recomputeManualBalance(bank, account) }
-                manualTarget?.let { (bank, account) -> accountBalanceRepository.recomputeManualBalance(bank, account) }
                 saveRuleApplications(rowId, ruleApps)
                 pendingBalance = if (manualTarget != null) null else parsedInput.atEnqueuedAccount(parsed, bankView)?.let {
                     DeferredBalanceUpdate(it, rowId)

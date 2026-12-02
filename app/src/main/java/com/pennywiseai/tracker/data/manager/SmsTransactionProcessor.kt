@@ -188,11 +188,11 @@ class SmsTransactionProcessor @Inject constructor(
             if (existingTransaction != null) {
                 if (existingTransaction.isDeleted) {
                     Log.d(TAG, "Skipping previously deleted transaction with hash: ${entity.transactionHash}")
-                    return ProcessingResult(false, reason = "Transaction was previously deleted")
+                    return ProcessingResult(false, reason = "Transaction was previously deleted", intentionallySkipped = true)
                 }
                 // Transaction already exists and not deleted - normal deduplication
                 Log.d(TAG, "Transaction already exists: ${entity.transactionHash}")
-                return ProcessingResult(false, reason = "Duplicate transaction")
+                return ProcessingResult(false, reason = "Duplicate transaction", intentionallySkipped = true)
             }
 
             // Same SMS already stored under an older hash (a parser fix changed the
@@ -207,14 +207,14 @@ class SmsTransactionProcessor @Inject constructor(
                     if (!stored.isDeleted && TransactionDeduplication.isParseArtifact(stored, entity)) {
                         transactionRepository.correctParsedAmount(stored, entity)
                     }
-                    return ProcessingResult(false, reason = "Duplicate transaction")
+                    return ProcessingResult(false, reason = "Duplicate transaction", intentionallySkipped = true)
                 }
             }
 
             // Same charge already booked from the bank's other channel (SMS vs app
             // notification). Runs under saveLock, together with the insert below.
             val otherChannel = if (entity.bankName in BankNotificationConfig.notificationBankNames) {
-                transactionRepository.getTransactionByAmountAndDate(
+                transactionRepository.getTransactionByAmountAndDateIncludingDeleted(
                     entity.amount,
                     entity.dateTime.minusMinutes(2),
                     entity.dateTime.plusMinutes(2)
@@ -224,11 +224,11 @@ class SmsTransactionProcessor @Inject constructor(
             }
             if (otherChannel.isNotEmpty()) {
                 if (TransactionDeduplication.isBookedByOtherChannel(
-                        entity, otherChannel, BankNotificationConfig.notificationAliases
+                        entity, otherChannel, BankNotificationConfig.notificationAliases, bankAccountMerges::resolve
                     )
                 ) {
                     Log.d(TAG, "Already booked from the other channel: ${entity.transactionHash}")
-                    return ProcessingResult(false, reason = "Duplicate transaction")
+                    return ProcessingResult(false, reason = "Duplicate transaction", intentionallySkipped = true)
                 }
             }
 
@@ -276,17 +276,6 @@ class SmsTransactionProcessor @Inject constructor(
                 Log.d(TAG, "Applied ${ruleApplications.size} rules to transaction")
             }
 
-            // The other channel's copy went through the same rules: one that moved the
-            // account is matched where it moved the row, or the charge is booked twice.
-            if (otherChannel.isNotEmpty() && entityWithRules.movedFrom(entity) &&
-                TransactionDeduplication.isBookedByOtherChannel(
-                    entityWithRules, otherChannel, BankNotificationConfig.notificationAliases
-                )
-            ) {
-                Log.d(TAG, "Already booked from the other channel, on the account a rule moved it to")
-                return ProcessingResult(false, reason = "Duplicate transaction")
-            }
-
             // Check if this transaction matches an active subscription. One due
             // now at a different price is only offered on the alert, never applied.
             val matchedSubscription = subscriptionRepository.matchTransactionToSubscription(entityWithRules)
@@ -304,30 +293,31 @@ class SmsTransactionProcessor @Inject constructor(
             // receiving end is a manual account, derived from its rows: pin its
             // opening first or the recompute after the insert absorbs this row.
             val walletLeg = finalEntity.walletLeg()
-            walletLeg?.let { (bank, account) -> accountBalanceRepository.ensureManualOpening(bank, account) }
             // Likewise a manual account a rule moved the row onto.
             val manualTarget = finalEntity.movedOntoManualAccount(parsedTransaction, accountBalanceRepository::isManualAccount)
-            manualTarget?.let { (bank, account) -> accountBalanceRepository.ensureManualOpening(bank, account) }
+            val manualAccounts = listOfNotNull(walletLeg, manualTarget).distinct()
 
-            val rowId = if (matchedSubscription != null) {
-                // Atomicity: advance the billing cycle only if the charge row commits.
-                // Insert returning -1L (duplicate hash) or a throw must leave
-                // next_payment_date untouched. Callees are DAO passthroughs; no
-                // nested transactions.
+            val rowId = if (matchedSubscription == null && manualAccounts.isEmpty()) {
+                transactionRepository.insertTransaction(finalEntity)
+            } else {
+                // An SMS retry skips a row by hash. Commit its manual balances and any
+                // subscription advance with the row, so a failure leaves it safe to retry.
                 database.withTransaction {
+                    manualAccounts.forEach { (bank, account) ->
+                        accountBalanceRepository.ensureManualOpening(bank, account)
+                    }
                     val id = transactionRepository.insertTransaction(finalEntity)
                     if (id != -1L) {
-                        subscriptionRepository.recordCharge(matchedSubscription, finalEntity.dateTime.toLocalDate())
+                        matchedSubscription?.let { subscriptionRepository.recordCharge(it, finalEntity.dateTime.toLocalDate()) }
+                        manualAccounts.forEach { (bank, account) ->
+                            accountBalanceRepository.recomputeManualBalance(bank, account)
+                        }
                     }
                     id
                 }
-            } else {
-                transactionRepository.insertTransaction(finalEntity)
             }
             if (rowId != -1L) {
                 Log.d(TAG, "Saved new transaction with ID: $rowId${if (finalEntity.isRecurring) " (Recurring)" else ""}")
-                walletLeg?.let { (bank, account) -> accountBalanceRepository.recomputeManualBalance(bank, account) }
-                manualTarget?.let { (bank, account) -> accountBalanceRepository.recomputeManualBalance(bank, account) }
 
                 // Save rule applications if any rules were applied. The engine ran
                 // before the insert, so each application still carries the entity's
@@ -382,7 +372,7 @@ class SmsTransactionProcessor @Inject constructor(
                 )
             } else {
                 Log.d(TAG, "Transaction already exists (duplicate): ${entity.transactionHash}")
-                return ProcessingResult(false, reason = "Duplicate transaction")
+                return ProcessingResult(false, reason = "Duplicate transaction", intentionallySkipped = true)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error saving transaction: ${e.message}")

@@ -1,13 +1,14 @@
 package com.pennywiseai.tracker.data.manager
 
+import com.pennywiseai.parser.core.ParsedTransaction
+import com.pennywiseai.parser.core.TransactionType
+import com.pennywiseai.parser.core.bank.BankParserFactory
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
 import com.pennywiseai.tracker.data.ledger.ledgerType
+import com.pennywiseai.tracker.data.mapper.toEntity
 import java.time.Duration
-
-/** Whether a rule (or routing) put this row on another account than [parsed] named. */
-internal fun TransactionEntity.movedFrom(parsed: TransactionEntity): Boolean =
-    bankName != parsed.bankName || accountNumber != parsed.accountNumber
+import java.time.ZoneId
 
 object TransactionDeduplication {
     /** A credit-limit figure in the SMS: "Avl Limit: INR 57888.3", "Available Limit: INR 3,30,022.99". */
@@ -93,13 +94,26 @@ object TransactionDeduplication {
     fun isBookedByOtherChannel(
         incoming: TransactionEntity,
         nearby: List<TransactionEntity>,
-        notificationAliases: Set<String>
+        notificationAliases: Set<String>,
+        resolveAccount: (ParsedTransaction) -> ParsedTransaction = { it },
     ): Boolean {
         val incomingIsNotification = incoming.smsSender in notificationAliases
-        return nearby.any {
-            (it.smsSender in notificationAliases) != incomingIsNotification &&
-                isSameCharge(it, incoming) &&
-                accountsMatch(it.accountNumber, incoming.accountNumber)
+        return nearby.any { saved ->
+            if ((saved.smsSender in notificationAliases) == incomingIsNotification) return@any false
+            // A Set account rule can send unrelated source accounts to the same destination.
+            // Read the original message and apply the same user-confirmed aliases as the incoming row.
+            val source = sourceTransaction(saved)?.let(resolveAccount)?.toEntity() ?: saved
+            source.amount.compareTo(incoming.amount) == 0 && isSameCharge(source, incoming) &&
+                accountsMatch(source.accountNumber, incoming.accountNumber)
+        }
+    }
+
+    private fun sourceTransaction(saved: TransactionEntity): ParsedTransaction? {
+        val sender = saved.smsSender ?: return null
+        val body = saved.smsBody ?: return null
+        val timestamp = saved.dateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        return BankParserFactory.getParsers(sender).firstNotNullOfOrNull { parser ->
+            runCatching { parser.parse(body, sender, timestamp) }.getOrNull()?.takeUnless { it.type == TransactionType.BALANCE_UPDATE }
         }
     }
 

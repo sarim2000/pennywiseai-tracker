@@ -163,7 +163,8 @@ internal fun ActiveFiltersRow(
                 label = filter.label,
                 icon = filter.icon,
                 onRemove = filter.onRemove,
-                modifier = Modifier.animateItem()
+                modifier = Modifier.animateItem(),
+                maxLines = 1
             )
         }
     }

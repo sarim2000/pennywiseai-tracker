@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.ui.theme.Dimensions
 
@@ -26,14 +27,22 @@ internal fun RemovableFilterChip(
     label: String,
     icon: ImageVector,
     onRemove: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    filterKind: String? = null,
+    maxLines: Int = Int.MAX_VALUE
 ) {
-    val removeLabel = stringResource(R.string.txn_list_remove_filter, label)
+    val spokenLabel = if (filterKind == null || filterKind == label) label else "$filterKind, $label"
+    val removeLabel = stringResource(R.string.txn_list_remove_filter, spokenLabel)
     InputChip(
         selected = true,
         onClick = onRemove,
         label = {
-            Text(label, modifier = Modifier.clearAndSetSemantics { contentDescription = removeLabel })
+            Text(
+                text = label,
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clearAndSetSemantics { contentDescription = removeLabel }
+            )
         },
         leadingIcon = {
             Icon(icon, contentDescription = null, modifier = Modifier.size(InputChipDefaults.IconSize))

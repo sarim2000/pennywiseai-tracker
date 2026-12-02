@@ -117,26 +117,43 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
                 if (type != defaultType) {
-                    RemovableFilterChip(type.shortLabel(), type.filterIcon(), viewModel::resetTransactionTypeFilter)
+                    RemovableFilterChip(
+                        label = type.shortLabel(),
+                        icon = type.filterIcon(),
+                        onRemove = viewModel::resetTransactionTypeFilter,
+                        filterKind = stringResource(FilterField.TYPE.title)
+                    )
                 }
                 if (account != null) {
                     RemovableFilterChip(
                         label = accountLabel ?: stringResource(FilterField.ACCOUNT.title),
                         icon = Icons.Default.AccountBalanceWallet,
-                        onRemove = { viewModel.setAccountFilter(null) }
+                        onRemove = { viewModel.setAccountFilter(null) },
+                        filterKind = stringResource(FilterField.ACCOUNT.title)
                     )
                 }
                 activeCategoryLabel?.let { label ->
-                    RemovableFilterChip(label, Icons.Default.Category, viewModel::clearCategoryFilter)
+                    RemovableFilterChip(
+                        label = label,
+                        icon = Icons.Default.Category,
+                        onRemove = viewModel::clearCategoryFilter,
+                        filterKind = stringResource(FilterField.CATEGORY.title)
+                    )
                 }
                 tag?.let { label ->
-                    RemovableFilterChip(label, Icons.Default.Sell, onRemove = { viewModel.setTagFilter(null) })
+                    RemovableFilterChip(
+                        label = label,
+                        icon = Icons.Default.Sell,
+                        onRemove = { viewModel.setTagFilter(null) },
+                        filterKind = stringResource(FilterField.TAG.title)
+                    )
                 }
                 if (profileId != null) {
                     RemovableFilterChip(
                         label = profileLabel ?: stringResource(FilterField.PROFILE.title),
                         icon = Icons.Default.Person,
-                        onRemove = { viewModel.selectProfile(null) }
+                        onRemove = { viewModel.selectProfile(null) },
+                        filterKind = stringResource(FilterField.PROFILE.title)
                     )
                 }
             }

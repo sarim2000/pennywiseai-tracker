@@ -186,6 +186,10 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                 var rebuildStartedAt: LocalDateTime? = null
                 // (sender, body) of the rows the rebuild deletes: re-created, they stay out of a trip.
                 var rebuiltMessages: Set<Pair<String, String>> = emptySet()
+                // Taken before a rebuild wipes the balance rows: a rule's target account must
+                // still count as tracked while its own rows are being rebuilt.
+                val trackedAccounts = accountBalanceRepository.getAllLatestBalancesOnce()
+                    .mapTo(HashSet()) { it.bankName to it.accountLast4 }
                 var accountsBeforeRebuild: Map<Pair<String, String>, AccountBalanceEntity> = emptyMap()
                 var latestBeforeRebuild: List<AccountBalanceEntity> = emptyList()
                 if (forceResync) {
@@ -263,6 +267,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                             },
                             accountsBeforeRebuild = accountsBeforeRebuild,
                             rebuildStartedAt = rebuildStartedAt,
+                            trackedAccounts = trackedAccounts,
                             rebuiltMessages = rebuiltMessages,
                             atmCashWallets = if (userPreferencesRepository.atmCashToWallet.first()) {
                                 accountBalanceRepository.getAllLatestBalancesOnce().cashWallets()

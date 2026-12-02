@@ -3,10 +3,17 @@ package com.pennywiseai.tracker.worker.smsscan
 import com.pennywiseai.tracker.core.TimeConstants
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.manager.SmsScanParamsCalculator
 import com.pennywiseai.tracker.data.manager.SmsScanParamsInput
 import com.pennywiseai.tracker.data.mapper.toEntity
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
+import com.pennywiseai.tracker.domain.model.rule.ActionType
+import com.pennywiseai.tracker.domain.model.rule.ConditionOperator
+import com.pennywiseai.tracker.domain.model.rule.RuleAction
+import com.pennywiseai.tracker.domain.model.rule.RuleCondition
+import com.pennywiseai.tracker.domain.model.rule.TransactionField
+import com.pennywiseai.tracker.domain.model.rule.TransactionRule
 import com.pennywiseai.tracker.domain.smsimport.SmsScanCounts
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -485,5 +492,60 @@ class SmsScanPipelineTest {
         h.scan(inbox, onProgress = { last = it.processed.get() })
 
         assertEquals(inbox.size, last)
+    }
+
+    private fun hdfcDebitOn(account: String, n: Int) =
+        hdfcDebit(n).let { it.copy(body = it.body.replace("XX1234", "XX$account")) }
+
+    private fun moveToAccountScan(tracked: Set<Pair<String, String>>): ScanHarness {
+        val rule = TransactionRule(
+            name = "Move 1234 to 5678",
+            conditions = listOf(RuleCondition(TransactionField.ACCOUNT, ConditionOperator.EQUALS, "HDFC Bank||1234")),
+            actions = listOf(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "HDFC Bank||5678"))
+        )
+        return ScanHarness(
+            ScanRunContext(
+                merchantCategories = emptyMap(),
+                categoryIsIncome = emptyMap(),
+                rulesByType = TransactionType.entries.associateWith { listOf(rule) },
+                accountsBeforeRebuild = emptyMap(),
+                rebuildStartedAt = LocalDateTime.of(2026, 10, 1, 9, 0),
+                trackedAccounts = tracked,
+            )
+        )
+    }
+
+    private suspend fun ScanHarness.scanInOrder(messages: List<ScannedSms>) {
+        pipeline(ListSmsSource(messages), parserConcurrency = 1).run(0L, ProcessingStats(total = messages.size))
+    }
+
+    @Test
+    fun `a rebuild moves a row onto a tracked account whether its own messages come before or after`() = scanTest {
+        val tracked = setOf("HDFC Bank" to "5678")
+        for (inbox in listOf(
+            listOf(hdfcDebitOn("1234", 1), hdfcDebitOn("5678", 2)),
+            listOf(hdfcDebitOn("5678", 2), hdfcDebitOn("1234", 1)),
+            listOf(hdfcDebitOn("1234", 1)),
+        )) {
+            val scan = moveToAccountScan(tracked)
+            scan.scanInOrder(inbox)
+            val moved = scan.store.all.single { it.smsBody?.contains("XX1234") == true }
+            assertEquals("5678", moved.accountNumber)
+            unmockkStatic(ROOM_COMPAT)
+        }
+    }
+
+    @Test
+    fun `a scan counts an account it has already filed a row under as tracked`() = scanTest {
+        val scan = moveToAccountScan(tracked = emptySet())
+        scan.scanInOrder(listOf(hdfcDebitOn("5678", 2), hdfcDebitOn("1234", 1)))
+        assertEquals("5678", scan.store.all.single { it.smsBody?.contains("XX1234") == true }.accountNumber)
+    }
+
+    @Test
+    fun `a rule's target that no balance row, scan start or message knows stays put`() = scanTest {
+        val scan = moveToAccountScan(tracked = emptySet())
+        scan.scanInOrder(listOf(hdfcDebitOn("1234", 1)))
+        assertEquals("1234", scan.store.all.single().accountNumber)
     }
 }

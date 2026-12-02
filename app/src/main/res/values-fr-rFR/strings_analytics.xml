@@ -218,7 +218,6 @@
     <string name="category_edit_type_income">Revenu</string>
     <string name="category_edit_parent_label">Catégorie parente (facultatif)</string>
     <string name="category_edit_parent_none">Aucun</string>
-    <string name="category_edit_icon_label">Icône (emoji, optionnel)</string>
     <string name="category_edit_icon_placeholder">Tapotez pour choisir un emoji</string>
     <string name="category_edit_clear_icon">Effacer l\'icône</string>
     <string name="category_edit_color">Couleur</string>

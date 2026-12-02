@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The category icon picker (CategoryIconPicker) and the edit dialog's icon row. -->
+<resources>
+    <string name="category_edit_icon">आइकन</string>
+    <string name="category_edit_icon_default">पूर्वनिर्धारित</string>
+    <string name="category_edit_icon_emoji">इमोजी</string>
+    <string name="category_icon_picker_title">आइकन छान्नुहोस्</string>
+    <string name="category_icon_search">आइकन खोज्नुहोस्</string>
+    <string name="category_icon_clear_search">खोज खाली गर्नुहोस्</string>
+    <string name="category_icon_close">बन्द गर्नुहोस्</string>
+    <!-- %1$s = the search text -->
+    <string name="category_icon_no_results">\"%1$s\" सँग मिल्ने कुनै आइकन छैन</string>
+    <string name="category_icon_section_emoji">तपाईंको किबोर्डबाट इमोजी</string>
+
+    <!-- Picker sections -->
+    <string name="category_icon_section_money">पैसा</string>
+    <string name="category_icon_section_food">खाना</string>
+    <string name="category_icon_section_shopping">किनमेल</string>
+    <string name="category_icon_section_transport">यातायात र यात्रा</string>
+    <string name="category_icon_section_home">घर र बिल</string>
+    <string name="category_icon_section_health">स्वास्थ्य</string>
+    <string name="category_icon_section_people">मानिस र काम</string>
+    <string name="category_icon_section_tech">प्रविधि</string>
+    <string name="category_icon_section_leisure">मनोरञ्जन</string>
+    <string name="category_icon_section_other">अन्य</string>
+</resources>

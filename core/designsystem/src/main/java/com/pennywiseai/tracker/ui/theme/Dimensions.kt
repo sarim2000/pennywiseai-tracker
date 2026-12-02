@@ -281,5 +281,11 @@ object Dimensions {
         val chatHeroMascot = 112.dp
 
         val budgetPaceChartHeight = 120.dp
+
+        /** A tile in the category icon picker grid (its glyph is [Icon.medium]). */
+        val iconPickerTile = 56.dp
+
+        /** Narrowest column of that grid: the tile plus room for its two-line label. */
+        val iconPickerCell = 64.dp
     }
 }

@@ -220,7 +220,6 @@
     <string name="category_edit_type_income">Einkommen</string>
     <string name="category_edit_parent_label">Übergeordnete Kategorie (optional)</string>
     <string name="category_edit_parent_none">Keine</string>
-    <string name="category_edit_icon_label">Symbol (Emoji, optional)</string>
     <string name="category_edit_icon_placeholder">Tippen, um einen Emoji auszuwählen</string>
     <string name="category_edit_clear_icon">Symbol löschen</string>
     <string name="category_edit_color">Farbe</string>

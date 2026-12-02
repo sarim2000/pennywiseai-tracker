@@ -427,44 +427,35 @@ class AddViewModel @Inject constructor(
 
     /**
      * "Add category" from the picker (#835): creates a category of the current
-     * type and selects it. A same-name category of the other type is reported
-     * on the field rather than selected, since the picker would filter it out.
+     * type and selects it. [onDone] gets null once it's selected, or why it
+     * wasn't (a same-name category of the other type, or under another parent),
+     * for the still-open dialog to show while the user corrects it.
      */
-    fun createAndSelectCategory(name: String, color: String, icon: String?, parentId: Long? = null, onDone: () -> Unit = {}) {
+    fun createAndSelectCategory(name: String, color: String, icon: String?, parentId: Long? = null, onDone: (UiText?) -> Unit = {}) {
         val trimmed = name.trim()
-        if (trimmed.isEmpty()) { onDone(); return }
+        if (trimmed.isEmpty()) { onDone(null); return }
         val isIncome = _transactionUiState.value.transactionType == TransactionType.INCOME
         viewModelScope.launch {
-            try {
+            val error = try {
                 when (val added = categoryRepository.addForPick(trimmed, color, isIncome, icon, parentId)) {
-                    is AddForPick.OtherType -> {
-                        _transactionUiState.update {
-                            it.copy(
-                                categoryError = UiText.Res(
-                                    if (added.isIncome) R.string.txn_detail_error_category_exists_income
-                                    else R.string.txn_detail_error_category_exists_expense,
-                                    listOf(trimmed)
-                                )
-                            )
-                        }
-                        return@launch
+                    // Selecting one of the other type would filter it out of the picker.
+                    is AddForPick.OtherType -> UiText.Res(
+                        if (added.isIncome) R.string.txn_detail_error_category_exists_income
+                        else R.string.txn_detail_error_category_exists_expense,
+                        listOf(trimmed)
+                    )
+                    AddForPick.OtherParent -> UiText.Res(R.string.txn_detail_error_category_exists_other_parent, listOf(trimmed))
+                    AddForPick.Ready -> {
+                        updateTransactionCategory(trimmed)
+                        null
                     }
-                    AddForPick.OtherParent -> {
-                        _transactionUiState.update {
-                            it.copy(categoryError = UiText.Res(R.string.txn_detail_error_category_exists_other_parent, listOf(trimmed)))
-                        }
-                        return@launch
-                    }
-                    AddForPick.Ready -> Unit
                 }
-                updateTransactionCategory(trimmed)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _transactionUiState.update {
-                    it.copy(categoryError = UiText.Res(R.string.txn_detail_error_create_category, listOf(e.message.toString())))
-                }
-            } finally {
-                onDone()
+                UiText.Res(R.string.txn_detail_error_create_category, listOf(e.message.toString()))
             }
+            onDone(error)
         }
     }
 

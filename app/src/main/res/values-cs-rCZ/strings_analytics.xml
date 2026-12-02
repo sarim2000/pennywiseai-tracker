@@ -234,7 +234,6 @@
     <string name="category_edit_type_income">Výnosy</string>
     <string name="category_edit_parent_label">Nadřazená kategorie (volitelné)</string>
     <string name="category_edit_parent_none">Nic</string>
-    <string name="category_edit_icon_label">Ikona (emoji, volitelné)</string>
     <string name="category_edit_icon_placeholder">Klepnutím vyberte smajlíky</string>
     <string name="category_edit_clear_icon">Vymazat ikonu</string>
     <string name="category_edit_color">Barva</string>

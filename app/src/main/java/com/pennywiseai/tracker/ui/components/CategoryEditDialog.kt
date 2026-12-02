@@ -1,15 +1,14 @@
 package com.pennywiseai.tracker.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
@@ -20,17 +19,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
+import com.pennywiseai.tracker.ui.icons.CategoryIconLibrary
+import com.pennywiseai.tracker.ui.icons.CategoryMapping
 import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
 import com.pennywiseai.tracker.ui.text.withCommittedText
 import com.pennywiseai.tracker.ui.theme.Dimensions
+import com.pennywiseai.tracker.ui.theme.GRAPHIC_CONTRAST
 import com.pennywiseai.tracker.ui.theme.Spacing
+import com.pennywiseai.tracker.ui.theme.bestInk
+import com.pennywiseai.tracker.ui.theme.inkOnWash
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -44,7 +49,9 @@ fun CategoryEditDialog(
     parentOptions: List<CategoryEntity> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (name: String, color: String, isIncome: Boolean, icon: String?, parentId: Long?) -> Unit,
-    onDelete: (() -> Unit)? = null
+    onDelete: (() -> Unit)? = null,
+    // Why the last Save didn't land, shown on the name until it's edited.
+    saveError: String? = null
 ) {
     // Saveable, so a rotation keeps the draft (the picker over a notification restores the dialog).
     var name by rememberSaveable { mutableStateOf(category?.name ?: initialName) }
@@ -55,9 +62,12 @@ fun CategoryEditDialog(
     // A category with children can't itself become a child.
     val hasChildren = category != null && parentOptions.any { it.parentId == category.id }
     var nameError by remember { mutableStateOf(false) }
+    var shownSaveError by remember(saveError) { mutableStateOf(saveError) }
     var selectedColor by rememberSaveable { mutableStateOf(category?.color ?: "#4CAF50") }
-    val emojiState = rememberTextFieldState(category?.icon ?: "")
-    val emoji = emojiState.text.toString()
+    // The stored icon: a keyboard emoji (#760), a picked icon (`icon:<key>`), or null for the default.
+    var icon by rememberSaveable { mutableStateOf(category?.icon?.takeIf { it.isNotBlank() }) }
+    var showIconPicker by rememberSaveable { mutableStateOf(false) }
+    val iconChoice = CategoryIconLibrary.parse(icon)
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -85,14 +95,21 @@ fun CategoryEditDialog(
                 // Category Name Input
                 TextField(
                     state = rememberSyncedTextFieldState(name) {
+                        if (it != name) shownSaveError = null
                         name = it
                         nameError = it.isBlank()
                     },
                     label = { Text(stringResource(R.string.category_edit_name_label), fontWeight = FontWeight.SemiBold) },
-                    isError = nameError,
-                    supportingText = if (nameError) {
-                        { Text(stringResource(R.string.category_edit_name_required)) }
-                    } else null,
+                    isError = nameError || shownSaveError != null,
+                    supportingText = when {
+                        nameError -> {
+                            { Text(stringResource(R.string.category_edit_name_required)) }
+                        }
+                        shownSaveError != null -> {
+                            { Text(shownSaveError.orEmpty()) }
+                        }
+                        else -> null
+                    },
                     lineLimits = TextFieldLineLimits.SingleLine,
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
@@ -179,30 +196,13 @@ fun CategoryEditDialog(
                     }
                 }
 
-                // Icon: one emoji from the keyboard's own picker (#760). Empty = default icon.
-                TextField(
-                    state = emojiState,
-                    inputTransformation = singleEmojiInput,
-                    label = { Text(stringResource(R.string.category_edit_icon_label), fontWeight = FontWeight.SemiBold) },
-                    placeholder = { Text(stringResource(R.string.category_edit_icon_placeholder)) },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    trailingIcon = if (emoji.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { emojiState.clearText() }, shapes = IconButtonDefaults.shapes()) {
-                                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.category_edit_clear_icon))
-                            }
-                        }
-                    } else null,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        focusedLabelColor = MaterialTheme.colorScheme.primary,
-                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                // Icon: picked from the icon grid, or any emoji from the keyboard (#760). Null = default.
+                IconField(
+                    choice = iconChoice,
+                    categoryName = category?.name ?: name,
+                    colorHex = selectedColor,
+                    onClick = { showIconPicker = true },
+                    onClear = { icon = null }
                 )
 
                 // Color Selection
@@ -235,7 +235,7 @@ fun CategoryEditDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Spacing.md)
                     ) {
-                        // Show selected color (+ emoji if set)
+                        // Show selected color (+ emoji or picked icon if set)
                         Box(
                             modifier = Modifier
                                 .size(Dimensions.Icon.medium)
@@ -245,7 +245,16 @@ fun CategoryEditDialog(
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (emoji.isNotEmpty()) EmojiGlyph(emoji, Dimensions.Icon.small)
+                            when (iconChoice) {
+                                is CategoryIconLibrary.Choice.Emoji -> EmojiGlyph(iconChoice.emoji, Dimensions.Icon.small)
+                                is CategoryIconLibrary.Choice.Vector -> Icon(
+                                    imageVector = iconChoice.icon.vector,
+                                    contentDescription = null,
+                                    tint = selectedColor.toColorOr(MaterialTheme.colorScheme.primary).bestInk(),
+                                    modifier = Modifier.size(Dimensions.Icon.small)
+                                )
+                                null -> Unit
+                            }
                         }
                         Text(
                             text = name.ifBlank { stringResource(R.string.category_edit_name_label) },
@@ -269,7 +278,7 @@ fun CategoryEditDialog(
                     Button(
                         onClick = withCommittedText {
                             if (name.isNotBlank()) {
-                                onSave(name.trim(), selectedColor, isIncome, emoji.ifBlank { null }, parentId)
+                                onSave(name.trim(), selectedColor, isIncome, icon, parentId)
                             } else {
                                 nameError = true
                             }
@@ -306,6 +315,17 @@ fun CategoryEditDialog(
         }
     }
 
+    if (showIconPicker) {
+        CategoryIconPickerDialog(
+            selected = icon,
+            onPick = {
+                icon = it
+                showIconPicker = false
+            },
+            onDismiss = { showIconPicker = false }
+        )
+    }
+
     if (showDeleteConfirm && category != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
@@ -332,29 +352,82 @@ fun CategoryEditDialog(
     }
 }
 
-/** Keeps the icon field to one emoji: see [lastEmoji]. An edit that leaves none is undone. */
-private val singleEmojiInput = InputTransformation {
-    val typed = toString()
-    val kept = lastEmoji(typed)
-    if (kept == null) {
-        revertAllChanges()
-    } else if (kept != typed) {
-        replace(0, length, kept)
-    }
-}
-
 /**
- * The last user-perceived character of [text], or null if it isn't an emoji.
- * A multi-codepoint emoji survives; a second one replaces it; plain letters
- * and punctuation are rejected so the field can't save "c" as an icon.
+ * The dialog's icon row: the current icon on a wash of the category colour, what
+ * it is, and a clear button once one is set. Tapping it opens the icon picker.
  */
-private fun lastEmoji(text: String): String? {
-    if (text.isEmpty()) return ""
-    val it = java.text.BreakIterator.getCharacterInstance()
-    it.setText(text)
-    val end = it.last()
-    val start = it.previous()
-    val grapheme = if (start < 0) text else text.substring(start, end)
-    // ponytail: "anything in the symbol/emoji planes" — no full emoji table.
-    return grapheme.takeIf { g -> g.codePoints().anyMatch { cp -> cp >= 0x2600 } }
+@Composable
+private fun IconField(
+    choice: CategoryIconLibrary.Choice?,
+    categoryName: String,
+    colorHex: String,
+    onClick: () -> Unit,
+    onClear: () -> Unit
+) {
+    val alpha = Dimensions.Alpha.categoryTint
+    val hue = colorHex.toColorOr(MaterialTheme.colorScheme.primary)
+    val avatar = Dimensions.Icon.avatar
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.smd),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = Spacing.md, vertical = Spacing.smd)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(avatar)
+                .clip(CircleShape)
+                .background(hue.copy(alpha = alpha)),
+            contentAlignment = Alignment.Center
+        ) {
+            when (choice) {
+                is CategoryIconLibrary.Choice.Emoji -> EmojiGlyph(choice.emoji, avatar * 0.5f, decorative = true)
+                is CategoryIconLibrary.Choice.Vector -> Icon(
+                    imageVector = choice.icon.vector,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.inkOnWash(hue, alpha, GRAPHIC_CONTRAST),
+                    modifier = Modifier.size(avatar * 0.5f)
+                )
+                // The default: the built-in glyph, passed explicitly so the saved icon
+                // still mirrored for this name doesn't show after a clear.
+                null -> CategoryIcon(
+                    category = categoryName,
+                    size = avatar * 0.5f,
+                    tint = MaterialTheme.colorScheme.inkOnWash(hue, alpha, GRAPHIC_CONTRAST),
+                    decorative = true,
+                    icon = (CategoryMapping.categories[categoryName] ?: CategoryMapping.categories.getValue("Others")).icon
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.category_edit_icon),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = when (choice) {
+                    is CategoryIconLibrary.Choice.Emoji -> stringResource(R.string.category_edit_icon_emoji)
+                    is CategoryIconLibrary.Choice.Vector -> stringResource(choice.icon.label)
+                    null -> stringResource(R.string.category_edit_icon_default)
+                },
+                style = MaterialTheme.typography.bodyLarge
+            )
+        }
+        if (choice != null) {
+            IconButton(onClick = onClear, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.category_edit_clear_icon))
+            }
+        } else {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }

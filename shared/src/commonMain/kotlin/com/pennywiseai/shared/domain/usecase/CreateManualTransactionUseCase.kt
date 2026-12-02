@@ -1,6 +1,7 @@
 package com.pennywiseai.shared.domain.usecase
 
 import com.pennywiseai.shared.data.local.dao.AccountCurrencyMismatchException
+import com.pennywiseai.shared.data.local.dao.DuplicateSmsTransactionException
 import com.pennywiseai.shared.data.local.dao.UnrecognizedSmsGoneException
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.repository.SharedTransactionRepository
@@ -53,6 +54,8 @@ class CreateManualTransactionUseCase(
             )
         } catch (e: AccountCurrencyMismatchException) {
             return e.toValidationError()
+        } catch (_: DuplicateSmsTransactionException) {
+            return TransactionMutationResult.ValidationError("This message is already saved. Dismiss it instead.")
         } catch (e: UnrecognizedSmsGoneException) {
             return TransactionMutationResult.NotFound(e.message.orEmpty())
         }

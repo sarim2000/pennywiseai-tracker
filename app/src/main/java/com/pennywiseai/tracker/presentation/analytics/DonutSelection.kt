@@ -282,7 +282,8 @@ internal data class DonutSelection(val group: AnalyticsGroupBy, val key: String,
         val shown = when (group) {
             AnalyticsGroupBy.CATEGORY -> state.categoryBreakdown.any { it.name == key }
             // "No tag" can't be selected, so the key is always a named tag, even one called "No tag".
-            AnalyticsGroupBy.TAG -> state.tagBreakdown.any { !it.isUntagged && it.name == key }
+            // Overlapping tags get no donut at all.
+            AnalyticsGroupBy.TAG -> !state.tagsOverlap && state.tagBreakdown.any { !it.isUntagged && it.name == key }
             else -> false
         }
         return key.takeIf { shown }

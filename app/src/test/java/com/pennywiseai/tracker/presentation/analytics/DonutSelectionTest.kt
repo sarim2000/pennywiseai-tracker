@@ -71,6 +71,13 @@ class DonutSelectionTest {
     }
 
     @Test
+    fun `overlapping tags get no donut, so no selection`() {
+        val selection = DonutSelection(AnalyticsGroupBy.TAG, "Trip", tagScope)
+        assertEquals("Trip", selection.keyIn(state, AnalyticsGroupBy.TAG, tagScope))
+        assertNull(selection.keyIn(state.copy(tagsOverlap = true), AnalyticsGroupBy.TAG, tagScope))
+    }
+
+    @Test
     fun `the selected slice keeps its colour and the rest dim into the card`() {
         val card = Color(0xFFF7F2FA)
         val food = DonutSlice("Food", "Food", BigDecimal.ONE, 10f, Color(0xFF4285F4))

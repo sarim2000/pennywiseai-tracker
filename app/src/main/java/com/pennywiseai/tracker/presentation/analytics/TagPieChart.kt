@@ -18,9 +18,10 @@ import com.pennywiseai.tracker.ui.theme.Dimensions
 private const val UNTAGGED_KEY = "\u001Funtagged"
 
 /**
- * "Where it went" by tag as a donut. A named tag's slice or legend row selects it in place
- * ([selectedTag], hoisted to the screen) and the readout opens its transactions; "No tag"
- * has no Transactions filter, so its slice and row stay inert.
+ * "Where it went" by tag as a donut, offered only while no row carries two tags (the shares
+ * would sum past 100%). A named tag's slice or legend row selects it in place ([selectedTag],
+ * hoisted to the screen) and the readout opens its transactions; "No tag" has no
+ * Transactions filter, so its slice and row stay inert.
  */
 @Composable
 fun TagPieChart(

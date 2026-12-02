@@ -138,7 +138,7 @@ fun AnalyticsScreen(
     val donutScope = uiState.selectionScope(grouping = groupBy)
     val donutShown = !AmountPrivacy.hidden && when (groupBy) {
         AnalyticsGroupBy.CATEGORY -> categoryViewType == CategoryViewType.CHART
-        AnalyticsGroupBy.TAG -> tagViewType == CategoryViewType.CHART
+        AnalyticsGroupBy.TAG -> tagViewType == CategoryViewType.CHART && !uiState.tagsOverlap
         else -> false
     }
     val selectedSlice = if (donutShown) {
@@ -423,6 +423,8 @@ private fun BreakdownSection(
 ) {
     val motion = MaterialTheme.motionScheme
     val currency = uiState.currency
+    // Each tag's share counts rows other tags count too, so a donut of them would pass 100%.
+    val tagChartOffered = !uiState.tagsOverlap
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Layout.headerToContent)) {
         SectionHeaderV2(
             title = stringResource(R.string.analytics_where_it_went),
@@ -437,7 +439,7 @@ private fun BreakdownSection(
             )
             val viewType = when (groupBy) {
                 AnalyticsGroupBy.CATEGORY -> categoryViewType
-                AnalyticsGroupBy.TAG -> tagViewType
+                AnalyticsGroupBy.TAG -> tagViewType.takeIf { tagChartOffered }
                 else -> null
             }
             if (viewType != null && !AmountPrivacy.hidden) {
@@ -501,7 +503,7 @@ private fun BreakdownSection(
 
             AnalyticsGroupBy.TAG -> {
                 AnimatedContent(
-                    targetState = if (AmountPrivacy.hidden) CategoryViewType.LIST else tagViewType,
+                    targetState = if (AmountPrivacy.hidden || !tagChartOffered) CategoryViewType.LIST else tagViewType,
                     transitionSpec = {
                         fadeIn(motion.defaultEffectsSpec()) togetherWith
                             fadeOut(motion.fastEffectsSpec()) using
@@ -511,7 +513,7 @@ private fun BreakdownSection(
                 ) { viewType ->
                     Box(Modifier.inertWhileLeaving(transition.targetState)) {
                         when (viewType) {
-                            CategoryViewType.CHART -> if (!AmountPrivacy.hidden) ChartCard {
+                            CategoryViewType.CHART -> if (!AmountPrivacy.hidden && tagChartOffered) ChartCard {
                                 TagPieChart(
                                     tags = uiState.tagBreakdown,
                                     currency = currency,

@@ -31,6 +31,7 @@ import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
 import com.pennywiseai.tracker.ui.theme.PennyWiseText
+import com.pennywiseai.tracker.ui.theme.warning
 import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
@@ -89,7 +90,7 @@ internal fun HouseholdSettleSection(state: HouseholdSettleState, paused: Boolean
     }
 
     if (settle.changedAfterSettling.isNotEmpty()) {
-        Text(stringResource(R.string.household_settle_changed), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
+        Text(stringResource(R.string.household_settle_changed), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.warning)
         GroupedList {
             settle.changedAfterSettling.forEachIndexed { i, entry ->
                 GroupedColumn(position = ListItemPosition.from(i, settle.changedAfterSettling.size)) { EntryLine(entry, state.zone) }

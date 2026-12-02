@@ -30,9 +30,11 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -44,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import com.pennywiseai.tracker.R
@@ -305,6 +308,7 @@ private fun splitLabel(entry: HouseholdEntryEntity, me: String): String? {
 }
 
 /** The split of one of my entries: our default, half each, or joint money. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SplitPicker(entry: HouseholdEntryEntity, myShare: Int, onSplit: (String, String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -320,10 +324,13 @@ private fun SplitPicker(entry: HouseholdEntryEntity, myShare: Int, onSplit: (Str
     Box {
         TextButton(onClick = { open = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.household_split_change)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = MaterialTheme.shapes.large) {
-            options.forEach { (rule, label) ->
-                DropdownMenuItem(
+            options.forEachIndexed { index, (rule, label) ->
+                SelectableDropdownMenuItem(
+                    selected = rule == entry.splitRule,
                     text = { Text(label) },
-                    trailingIcon = if (rule == entry.splitRule) ({ Icon(Icons.Default.Check, contentDescription = null) }) else null,
+                    shapes = MenuDefaults.itemShape(index, options.size),
+                    colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
+                    selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
                     onClick = {
                         onSplit(entry.uid, rule)
                         open = false

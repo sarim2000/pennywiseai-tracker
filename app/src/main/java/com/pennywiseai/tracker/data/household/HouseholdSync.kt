@@ -320,6 +320,12 @@ class HouseholdSync @Inject constructor(
     suspend fun settle(from: String, to: String, amount: BigDecimal, currency: String): Boolean {
         if (!CURRENCY.matches(currency) || !HouseholdSettle.payable(amount, currency)) return false
         return addEvent { hh, now ->
+            val partner = dao.members(hh.id).firstOrNull { it.uid != hh.myMemberUid && it.leftAt == null } ?: return@addEvent null
+            val entries = dao.entries(hh.id)
+            val pending = dao.outbox(hh.id).filter { it.kind == HouseholdOutboxKind.ENTRY }.mapTo(HashSet()) { it.recordUid }
+            val unsent = entries.filter { it.authorMemberUid == hh.myMemberUid && it.revision == 0L && it.uid in pending }.mapTo(HashSet()) { it.uid }
+            val balance = HouseholdSettle.of(entries, dao.events(hh.id), hh.myMemberUid, partner.uid, unsent).balances[currency]
+            if (!HouseholdSettle.matchesDebt(balance, hh.myMemberUid, partner.uid, from, to, amount)) return@addEvent null
             HouseholdEventEntity(HouseholdSettle.settlementUid(from, to), hh.id, HouseholdEventKind.SETTLEMENT, hh.myMemberUid, amount = BigDecimal(HouseholdPublisher.wireAmount(amount)), currency = currency, at = now)
         }
     }
@@ -334,10 +340,10 @@ class HouseholdSync @Inject constructor(
      * paused: like a missing charge, a payment would share something of mine. Returns whether it was written.
      */
     private suspend fun addEvent(build: suspend (HouseholdEntity, Long) -> HouseholdEventEntity?): Boolean {
-        val hh = dao.household() ?: return false
-        if (isPaused(hh.id)) return false
         val written = lock.withLock {
             db.withTransaction {
+                val hh = dao.household()?.takeIf { it.syncStopped == null && it.epoch > 0 && !isPaused(it.id) } ?: return@withTransaction false
+                if (dao.members(hh.id).none { it.uid == hh.myMemberUid && it.leftAt == null }) return@withTransaction false
                 val now = System.currentTimeMillis()
                 // A clock that never set: the partner would ignore it.
                 if (now < HouseholdApply.MIN_AT) return@withTransaction false
@@ -800,7 +806,11 @@ class HouseholdSync @Inject constructor(
     private suspend fun applyRecord(householdId: String, me: String, author: String, rec: BatchRecord, requests: MutableList<Pair<String, String>>) {
         when (rec) {
             is EntryRecord -> dao.entry(rec.uid).let { old ->
-                HouseholdApply.entry(old, rec, householdId)?.let { dao.upsertEntry(HouseholdSettle.edited(old, it, System.currentTimeMillis())) }
+                val localDraft = old != null && old.authorMemberUid == me && old.signature == null && rec.revision <= old.revision &&
+                    dao.outbox(householdId).any { it.kind == HouseholdOutboxKind.ENTRY && it.recordUid == old.uid }
+                if (!localDraft) {
+                    HouseholdApply.entry(old, rec, householdId)?.let { dao.upsertEntry(HouseholdSettle.edited(old, it, System.currentTimeMillis())) }
+                }
             }
             is CategoryRecord -> HouseholdApply.category(dao.category(rec.uid), rec, householdId)?.let { dao.upsertCategory(it) }
             is BudgetRecord -> HouseholdApply.budget(dao.budget(rec.uid), rec, householdId)?.let { dao.upsertBudget(it) }

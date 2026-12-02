@@ -5,6 +5,7 @@ import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEventEntity
 import com.pennywiseai.tracker.utils.Money
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -83,6 +84,22 @@ class HouseholdSettleTest {
         // What was spent is untouched by who owes whom: the full amounts, and no settlement counted as spending.
         val month = HouseholdOverview.month(phoneA.entries.values.toList(), emptyList(), ZoneOffset.UTC, settledAt + 7_200_000)
         assertEquals(balances("AED" to "500", "INR" to "999"), month.spent)
+    }
+
+    @Test
+    fun `a queued settlement must still fit the current debt`() {
+        val phone = Phone(a)
+        val charge = expense("e0000000-0000-4000-8000-000000000005", a, keysA, "100", "AED")
+        val amount = BigDecimal("40")
+        phone.receive(charge)
+        fun fits() = HouseholdSettle.matchesDebt(phone.settleUp(b).balances["AED"], a, b, b, a, amount)
+        assertTrue(fits())
+
+        phone.receive(charge.copy(revision = 2, amount = "60").signed(hh, keysA))
+        assertFalse(fits())
+
+        phone.receive(expense("e0000000-0000-4000-8000-000000000006", b, keysB, "200", "AED"))
+        assertFalse(fits())
     }
 
     @Test

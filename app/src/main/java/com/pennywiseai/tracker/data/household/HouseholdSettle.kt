@@ -45,6 +45,13 @@ object HouseholdSettle {
     /** Whether [amount] can be recorded as paid in [currency]: positive and whole in its minor unit, so both phones keep it as is. */
     fun payable(amount: BigDecimal, currency: String) = amount.signum() > 0 && amount.stripTrailingZeros().scale() <= SplitRules.fractionDigits(currency)
 
+    /** The amount and direction are still valid for an open balance read inside the write. */
+    fun matchesDebt(balance: Money?, me: String, partner: String, from: String, to: String, amount: BigDecimal): Boolean {
+        val outstanding = balance?.amount ?: return false
+        if (amount.signum() <= 0 || amount > outstanding.abs()) return false
+        return if (outstanding.signum() > 0) from == partner && to == me else from == me && to == partner
+    }
+
     /** Keyed by the settlement it takes back, so two phones undoing one converge on one reversal. */
     fun reversalUid(settlementUid: String) = "reversal:$settlementUid"
 

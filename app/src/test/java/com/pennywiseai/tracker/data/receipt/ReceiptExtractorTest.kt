@@ -49,6 +49,15 @@ class ReceiptExtractorTest {
     }
 
     @Test
+    fun `tax rates never become the amount`() {
+        assertEquals(BigDecimal("9.45"), amount("TOTAL 9.45 incl. VAT 20%"))
+        assertEquals(BigDecimal("6.10"), amount("TOTAL incl. VAT 7,5 % EUR 6,10"))
+        assertEquals(BigDecimal("9.45"), amount("TOTAL incl. VAT 20%", "9.45"))
+        assertEquals(BigDecimal("3.20"), amount("Bread 3.20", "Promotion 20.00%"))
+        assertNull(amount("Bread 3.20", "TOTAL incl. VAT 20%", "see over"))
+    }
+
+    @Test
     fun `the whole bill or what was paid beats what's still due, and nothing due isn't a total`() {
         assertEquals(BigDecimal("75.00"), amount("Grand Total AED 75.00", "Balance Due AED 0.00"))
         assertEquals(BigDecimal("60.00"), amount("Amount paid 60.00", "Balance due 40.00"))

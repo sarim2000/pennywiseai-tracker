@@ -99,6 +99,10 @@ object ReceiptExtractor {
     private val NUMBER = Regex(
         """(?<![\d.,])(?:\d{1,3}(?:[\u00A0\u202F\u2009]\d{3})+(?:[.,]\d+)?(?!\d)|\d{1,3}(?: \d{3})+,\d+|\d+(?:[.,]\d+)*)"""
     )
+    // Rates such as "20%" and "2,5 %" share the line with bills but are never amounts.
+    private val PERCENTAGE = Regex(
+        """(?<![\d.,])[+\-\u2212]?(?:[.,]\d+|${NUMBER.pattern})[\s\u00A0\u202F\u2009]*[%٪％]"""
+    )
     private val SPACED = Regex("""(?<![\d.,])\d{1,3}(?: \d{3})+(?:\.\d+)?(?![\d.,])""")
     private val GROUP_SPACE = Regex("""[ \u00A0\u202F\u2009]""")
     private const val MAX_AMOUNT = 10_000_000
@@ -112,8 +116,9 @@ object ReceiptExtractor {
     private fun total(allLines: List<String>, formCurrency: String?): Pair<BigDecimal, Set<String>>? {
         // A line whose only figure was a count or weight drops out; one with a count note keeps the rest.
         val lines = allLines.mapNotNull { line ->
-            val kept = COUNT_NOTE.replace(line, " ").trim()
-            if (kept != line.trim() && !NUMBER.containsMatchIn(DATE_OR_TIME.replace(kept, " "))) null else kept
+            val withoutRates = PERCENTAGE.replace(line, " ").trim()
+            val kept = COUNT_NOTE.replace(withoutRates, " ").trim()
+            if (kept != withoutRates && !NUMBER.containsMatchIn(DATE_OR_TIME.replace(kept, " "))) null else kept
         }
         // A figure with no currency by it is in the one the receipt declares ("Currency: AED"),
         // never one borrowed from another line: with no declaration it's the form's, unless the

@@ -538,6 +538,8 @@ private fun BreakdownSection(
                 }
                 if (uiState.tagsOverlap) {
                     Footnote(stringResource(R.string.analytics_tag_overlap_note))
+                } else if (uiState.tagBreakdown.isNotEmpty() && !uiState.tagSharesReconcile) {
+                    Footnote(stringResource(R.string.analytics_tag_refund_note))
                 }
             }
 

@@ -19,6 +19,7 @@ import java.math.BigDecimal
 class DonutSelectionTest {
     private val state = AnalyticsUiState(
         currency = "JOD",
+        totalSpending = BigDecimal("1000"),
         period = TimePeriod.THIS_MONTH,
         categoryBreakdown = listOf(
             CategoryData("Food", BigDecimal("320"), 32f, 4),
@@ -72,7 +73,7 @@ class DonutSelectionTest {
     @Test
     fun `a tag selection is a named tag, never the No tag row`() {
         assertNull(DonutSelection(AnalyticsGroupBy.TAG, "No tag", tagScope).keyIn(state, AnalyticsGroupBy.TAG, tagScope))
-        val named = state.copy(tagBreakdown = state.tagBreakdown + TagData("No tag", BigDecimal("50"), 5f, 1))
+        val named = state.copy(totalSpending = BigDecimal("1050"), tagBreakdown = state.tagBreakdown + TagData("No tag", BigDecimal("50"), 5f, 1))
         assertEquals("No tag", DonutSelection(AnalyticsGroupBy.TAG, "No tag", tagScope).keyIn(named, AnalyticsGroupBy.TAG, tagScope))
     }
 
@@ -81,6 +82,13 @@ class DonutSelectionTest {
         val selection = DonutSelection(AnalyticsGroupBy.TAG, "Trip", tagScope)
         assertEquals("Trip", selection.keyIn(state, AnalyticsGroupBy.TAG, tagScope))
         assertNull(selection.keyIn(state.copy(tagsOverlap = true), AnalyticsGroupBy.TAG, tagScope))
+    }
+
+    @Test
+    fun `a refund that changes the tag shares hides the donut`() {
+        val refunded = state.copy(totalSpending = BigDecimal("500"))
+        assertFalse(refunded.canShowDonut(AnalyticsGroupBy.TAG))
+        assertNull(DonutSelection(AnalyticsGroupBy.TAG, "Trip", tagScope).keyIn(refunded, AnalyticsGroupBy.TAG, tagScope))
     }
 
     @Test

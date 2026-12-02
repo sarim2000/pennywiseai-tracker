@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -122,14 +123,16 @@ internal fun SelectableDonut(
             visibleCount = 5,
             enabled = active
         ) { slice, position ->
-            DonutLegendRow(
-                position = position,
-                slice = slice,
-                currency = currency,
-                isSelected = slice == selected,
-                onClick = if (active && slice.selectable) ({ toggle(slice) }) else null,
-                marker = legendMarker
-            )
+            key(slice.key) {
+                DonutLegendRow(
+                    position = position,
+                    slice = slice,
+                    currency = currency,
+                    isSelected = slice == selected,
+                    onClick = if (active && slice.selectable) ({ toggle(slice) }) else null,
+                    marker = legendMarker
+                )
+            }
         }
     }
 }
@@ -261,12 +264,11 @@ internal data class DonutSelection(val group: AnalyticsGroupBy, val key: String,
 
     /** The selected slice's key while it still belongs to [state] in [group] and [scope], else null. */
     fun keyIn(state: AnalyticsUiState, group: AnalyticsGroupBy, scope: String): String? {
-        if (this.group != group || this.scope != scope) return null
+        if (this.group != group || this.scope != scope || !state.canShowDonut(group)) return null
         val shown = when (group) {
             AnalyticsGroupBy.CATEGORY -> state.categoryBreakdown.any { it.name == key && it.amount.signum() > 0 }
             // "No tag" can't be selected, so the key is always a named tag, even one called "No tag".
-            // Overlapping tags get no donut at all.
-            AnalyticsGroupBy.TAG -> !state.tagsOverlap && state.tagBreakdown.any {
+            AnalyticsGroupBy.TAG -> state.tagBreakdown.any {
                 !it.isUntagged && it.name == key && it.amount.signum() > 0
             }
             else -> false
@@ -291,6 +293,10 @@ internal data class DonutSelection(val group: AnalyticsGroupBy, val key: String,
 internal fun AnalyticsUiState.canShowDonut(group: AnalyticsGroupBy): Boolean =
     when (group) {
         AnalyticsGroupBy.CATEGORY -> categoryBreakdown.any { it.amount.signum() > 0 }
-        AnalyticsGroupBy.TAG -> !tagsOverlap && tagBreakdown.any { it.amount.signum() > 0 }
+        AnalyticsGroupBy.TAG -> !tagsOverlap && tagSharesReconcile && tagBreakdown.any { it.amount.signum() > 0 }
         else -> false
     }
+
+/** Tag buckets are gross, while the headline can be net of refunds. */
+internal val AnalyticsUiState.tagSharesReconcile: Boolean
+    get() = tagBreakdown.sumOf { it.amount }.compareTo(totalSpending) == 0

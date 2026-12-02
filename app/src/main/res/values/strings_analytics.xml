@@ -18,6 +18,7 @@
     <string name="analytics_by_day_of_week">By day of week</string>
     <string name="analytics_no_tag">No tag</string>
     <string name="analytics_tag_overlap_note">A transaction with several tags counts under each one, so tag totals can add up to more than the total.</string>
+    <string name="analytics_tag_refund_note">The spending total includes refunds. Tag amounts are shown before refunds.</string>
 
     <!-- Group by picker (#422); the chip and menu show one of these -->
     <string name="analytics_group_by_category">By category</string>

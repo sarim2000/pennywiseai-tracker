@@ -281,7 +281,7 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
             onDismissRequest = { confirmReset = false },
             title = { Text(stringResource(R.string.ai_access_disconnect_all_title)) },
             text = { Text(stringResource(R.string.ai_access_disconnect_all_body)) },
-            confirmButton = { TextButton(onClick = { confirmReset = false; viewModel.disconnectEverything() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.ai_access_disconnect_all_confirm)) } },
+            confirmButton = { TextButton(onClick = { confirmReset = false; viewModel.disconnectEverything() }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error), shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.ai_access_disconnect_all_confirm)) } },
             dismissButton = { TextButton(onClick = { confirmReset = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(android.R.string.cancel)) } }
         )
     }

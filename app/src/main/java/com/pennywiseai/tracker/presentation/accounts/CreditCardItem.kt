@@ -12,6 +12,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.ui.components.FormSheetButtons
+import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
 import com.pennywiseai.tracker.ui.components.WavyMeter
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.theme.*
@@ -232,57 +234,49 @@ private fun StatementDayPickerDialog(
 ) {
     var selectedDay by remember { mutableIntStateOf(currentDay ?: 1) }
 
-    AlertDialog(
+    PennyWiseFormSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.manage_accounts_statement_dialog_title)) },
-        text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = stringResource(R.string.manage_accounts_statement_dialog_description),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(Spacing.md))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    IconButton(
-                        onClick = { if (selectedDay > 1) selectedDay-- },
-                        shapes = IconButtonDefaults.shapes()
-                    ) {
-                        Icon(Icons.Default.Remove, contentDescription = stringResource(R.string.manage_accounts_decrease))
-                    }
-                    Text(
-                        text = "$selectedDay",
-                        style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.padding(horizontal = Spacing.lg)
-                    )
-                    IconButton(
-                        onClick = { if (selectedDay < 28) selectedDay++ },
-                        shapes = IconButtonDefaults.shapes()
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.manage_accounts_increase))
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(selectedDay) }, shapes = ButtonDefaults.shapes()) {
-                Text(stringResource(R.string.accounts_action_save))
-            }
-        },
-        dismissButton = {
+        title = stringResource(R.string.manage_accounts_statement_dialog_title),
+        subtitle = stringResource(R.string.manage_accounts_statement_dialog_description),
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.accounts_action_cancel),
+                confirmText = stringResource(R.string.accounts_action_save),
+                onConfirm = { onConfirm(selectedDay) }
+            )
             if (currentDay != null) {
-                TextButton(onClick = { onConfirm(null) }, shapes = ButtonDefaults.shapes()) {
+                TextButton(
+                    onClick = { onConfirm(null) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes()
+                ) {
                     Text(stringResource(R.string.manage_accounts_action_clear))
-                }
-            } else {
-                TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
-                    Text(stringResource(R.string.accounts_action_cancel))
                 }
             }
         }
-    )
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            IconButton(
+                onClick = { if (selectedDay > 1) selectedDay-- },
+                shapes = IconButtonDefaults.shapes()
+            ) {
+                Icon(Icons.Default.Remove, contentDescription = stringResource(R.string.manage_accounts_decrease))
+            }
+            Text(
+                text = "$selectedDay",
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.padding(horizontal = Spacing.lg)
+            )
+            IconButton(
+                onClick = { if (selectedDay < 28) selectedDay++ },
+                shapes = IconButtonDefaults.shapes()
+            ) {
+                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.manage_accounts_increase))
+            }
+        }
+    }
 }

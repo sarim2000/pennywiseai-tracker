@@ -47,6 +47,8 @@ import com.pennywiseai.tracker.data.statement.StatementColumnMapping
 import com.pennywiseai.tracker.data.statement.StatementTableParser
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
+import com.pennywiseai.tracker.ui.components.FormSheetButtons
+import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.SupportDevelopmentDialog
 import com.pennywiseai.tracker.ui.components.SupportNudgeCard
@@ -1032,37 +1034,34 @@ private fun PdfPasswordDialog(
 ) {
     // Plain remember, not saveable: the password must not land in saved instance state.
     val passwordState = remember { TextFieldState() }
-    AlertDialog(
+    PennyWiseFormSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.import_statement_password_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text(stringResource(R.string.import_statement_password_body))
-                OutlinedSecureTextField(
-                    state = passwordState,
-                    textObfuscationMode = TextObfuscationMode.Hidden,
-                    label = { Text(stringResource(R.string.import_statement_password_label)) },
-                    isError = wrongPassword,
-                    supportingText = if (wrongPassword) {
-                        { Text(stringResource(R.string.import_statement_password_wrong)) }
-                    } else null,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Password
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedField.shape
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSubmit(passwordState.text.toString()) }, enabled = passwordState.text.isNotEmpty(), shapes = ButtonDefaults.shapes()) {
-                Text(stringResource(R.string.import_statement_password_open))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.import_statement_password_cancel)) }
+        title = stringResource(R.string.import_statement_password_title),
+        subtitle = stringResource(R.string.import_statement_password_body),
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.import_statement_password_cancel),
+                confirmText = stringResource(R.string.import_statement_password_open),
+                onConfirm = { onSubmit(passwordState.text.toString()) },
+                confirmEnabled = passwordState.text.isNotEmpty(),
+            )
         }
-    )
+    ) {
+        OutlinedSecureTextField(
+            state = passwordState,
+            textObfuscationMode = TextObfuscationMode.Hidden,
+            label = { Text(stringResource(R.string.import_statement_password_label)) },
+            isError = wrongPassword,
+            supportingText = if (wrongPassword) {
+                { Text(stringResource(R.string.import_statement_password_wrong)) }
+            } else null,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Password
+            ),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedField.shape
+        )
+    }
 }
 
 private const val PREVIEW_ROWS = 5

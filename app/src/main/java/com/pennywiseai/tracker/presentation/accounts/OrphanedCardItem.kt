@@ -21,6 +21,9 @@ import androidx.compose.ui.unit.dp
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
+import com.pennywiseai.tracker.ui.components.FormSheetButtons
+import com.pennywiseai.tracker.ui.components.FormSheetLabel
+import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.toShape
@@ -182,71 +185,56 @@ private fun EditCardDialog(
     var cardType by remember { mutableStateOf(card.cardType) }
     val nicknameState = rememberTextFieldState(card.nickname.orEmpty())
 
-    AlertDialog(
+    PennyWiseFormSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.manage_accounts_edit_card_title)) },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(Spacing.md)
-            ) {
-                Text(
-                    text = "••${card.cardLast4}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    state = bankNameState,
-                    label = { Text(stringResource(R.string.manage_accounts_bank_label)) },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedField.shape
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    Text(
-                        text = stringResource(R.string.manage_accounts_card_type_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    ConnectedChoiceRow(
-                        options = listOf(
-                            com.pennywiseai.tracker.data.database.entity.CardType.DEBIT,
-                            com.pennywiseai.tracker.data.database.entity.CardType.CREDIT
-                        ),
-                        selected = cardType,
-                        onSelect = { cardType = it },
-                        label = { type ->
-                            stringResource(
-                                if (type == com.pennywiseai.tracker.data.database.entity.CardType.CREDIT) {
-                                    R.string.manage_accounts_card_type_credit
-                                } else {
-                                    R.string.manage_accounts_card_type_debit
-                                }
-                            )
+        title = stringResource(R.string.manage_accounts_edit_card_title),
+        subtitle = "••${card.cardLast4}",
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.accounts_action_cancel),
+                confirmText = stringResource(R.string.accounts_action_save),
+                onConfirm = {
+                    onConfirm(bankNameState.text.toString(), cardType, nicknameState.text.toString().ifBlank { null })
+                },
+                confirmEnabled = bankNameState.text.isNotBlank()
+            )
+        }
+    ) {
+        OutlinedTextField(
+            state = bankNameState,
+            label = { Text(stringResource(R.string.manage_accounts_bank_label)) },
+            lineLimits = TextFieldLineLimits.SingleLine,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedField.shape
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            FormSheetLabel(stringResource(R.string.manage_accounts_card_type_label))
+            ConnectedChoiceRow(
+                options = listOf(
+                    com.pennywiseai.tracker.data.database.entity.CardType.DEBIT,
+                    com.pennywiseai.tracker.data.database.entity.CardType.CREDIT
+                ),
+                selected = cardType,
+                onSelect = { cardType = it },
+                label = { type ->
+                    stringResource(
+                        if (type == com.pennywiseai.tracker.data.database.entity.CardType.CREDIT) {
+                            R.string.manage_accounts_card_type_credit
+                        } else {
+                            R.string.manage_accounts_card_type_debit
                         }
                     )
                 }
-                OutlinedTextField(
-                    state = nicknameState,
-                    label = { Text(stringResource(R.string.manage_accounts_nickname_label)) },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedField.shape
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onConfirm(bankNameState.text.toString(), cardType, nicknameState.text.toString().ifBlank { null })
-                },
-                enabled = bankNameState.text.isNotBlank(),
-                shapes = ButtonDefaults.shapes()
-            ) { Text(stringResource(R.string.accounts_action_save)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.accounts_action_cancel)) }
+            )
         }
-    )
+        OutlinedTextField(
+            state = nicknameState,
+            label = { Text(stringResource(R.string.manage_accounts_nickname_label)) },
+            lineLimits = TextFieldLineLimits.SingleLine,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedField.shape
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -259,104 +247,87 @@ private fun LinkCardDialog(
 ) {
     var selectedAccount by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    PennyWiseFormSheet(
         onDismissRequest = onDismiss,
-        title = {
-            Column {
-                Text(stringResource(R.string.manage_accounts_link_card_title))
-                Text(
-                    text = "${card.bankName} ••${card.cardLast4}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-            ) {
-                if (accounts.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.manage_accounts_link_no_accounts, card.bankName),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    Text(
-                        text = stringResource(R.string.manage_accounts_link_select_account),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    accounts.forEach { account ->
-                        Surface(
-                            onClick = { selectedAccount = account.accountLast4 },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = if (selectedAccount == account.accountLast4) {
-                                MaterialTheme.colorScheme.primaryContainer
+        title = stringResource(R.string.manage_accounts_link_card_title),
+        subtitle = "${card.bankName} ••${card.cardLast4}",
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.accounts_action_cancel),
+                confirmText = stringResource(R.string.manage_accounts_action_link),
+                onConfirm = { selectedAccount?.let(onConfirm) },
+                confirmEnabled = selectedAccount != null
+            )
+        }
+    ) {
+        if (accounts.isEmpty()) {
+            Text(
+                text = stringResource(R.string.manage_accounts_link_no_accounts, card.bankName),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.manage_accounts_link_select_account),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                accounts.forEach { account ->
+                    Surface(
+                        onClick = { selectedAccount = account.accountLast4 },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = if (selectedAccount == account.accountLast4) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        shape = MaterialTheme.shapes.small,
+                        border = BorderStroke(
+                            1.dp,
+                            if (selectedAccount == account.accountLast4) {
+                                MaterialTheme.colorScheme.primary
                             } else {
-                                MaterialTheme.colorScheme.surface
-                            },
-                            shape = MaterialTheme.shapes.small,
-                            border = BorderStroke(
-                                1.dp,
-                                if (selectedAccount == account.accountLast4) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.outline
-                                }
-                            )
+                                MaterialTheme.colorScheme.outline
+                            }
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(Spacing.sm),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(Spacing.sm),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    if (account.accountLast4 != AccountBalanceEntity.WALLET_ACCOUNT_MARKER) {
-                                        Text(
-                                            text = "••${account.accountLast4}",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
+                            Column {
+                                if (account.accountLast4 != AccountBalanceEntity.WALLET_ACCOUNT_MARKER) {
                                     Text(
-                                        text = CurrencyFormatter.formatCurrency(account.balance, account.currency),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (selectedAccount == account.accountLast4) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        }
+                                        text = "••${account.accountLast4}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
-                                if (selectedAccount == account.accountLast4) {
-                                    Icon(
-                                        Icons.Default.CheckCircle,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(Dimensions.Icon.medium)
-                                    )
-                                }
+                                Text(
+                                    text = CurrencyFormatter.formatCurrency(account.balance, account.currency),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (selectedAccount == account.accountLast4) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                            if (selectedAccount == account.accountLast4) {
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(Dimensions.Icon.medium)
+                                )
                             }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { selectedAccount?.let(onConfirm) },
-                enabled = selectedAccount != null,
-                shapes = ButtonDefaults.shapes()
-            ) {
-                Text(stringResource(R.string.manage_accounts_action_link))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
-                Text(stringResource(R.string.accounts_action_cancel))
-            }
         }
-    )
+    }
 }

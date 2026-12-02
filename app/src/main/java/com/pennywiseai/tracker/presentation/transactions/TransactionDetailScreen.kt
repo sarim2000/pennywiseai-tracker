@@ -653,10 +653,15 @@ fun TransactionDetailScreen(
                             viewModel.unlinkLoan(keepReversal = true)
                         }, shapes = ButtonDefaults.shapes()) { Text(keepText) }
                     }
-                    TextButton(onClick = {
-                        showUnmarkLoanConfirm = false
-                        viewModel.unlinkLoan()
-                    }, shapes = ButtonDefaults.shapes()) {
+                    // Red: with no other linked transactions, the loan is deleted too.
+                    TextButton(
+                        onClick = {
+                            showUnmarkLoanConfirm = false
+                            viewModel.unlinkLoan()
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        shapes = ButtonDefaults.shapes()
+                    ) {
                         Text(
                             stringResource(
                                 if (keepText != null) R.string.txn_detail_unmark_loan_only else R.string.txn_detail_unmark_loan_confirm

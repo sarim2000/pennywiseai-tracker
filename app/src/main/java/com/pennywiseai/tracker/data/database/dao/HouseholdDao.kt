@@ -280,7 +280,7 @@ interface HouseholdDao {
     suspend fun releaseOrigin(transactionId: Long, at: Long)
 
     /** "Mine": unqueued in the same transaction as the choice, so an upload already sealing it sees the queue changed. */
-    @Query("DELETE FROM household_outbox WHERE kind = 'ENTRY' AND record_uid IN (SELECT uid FROM household_entry WHERE origin_transaction_id = :transactionId)")
+    @Query("DELETE FROM household_outbox WHERE kind = 'ENTRY' AND record_uid IN (SELECT uid FROM household_entry WHERE origin_transaction_id = :transactionId AND tombstone = 0)")
     suspend fun unqueueOrigin(transactionId: Long)
 
     // outbox
@@ -301,8 +301,8 @@ interface HouseholdDao {
     suspend fun deleteSent(batchId: String)
 
     /** Rows of a sealed batch still queued to go, so one turned off or held since isn't sent. */
-    @Query("SELECT COUNT(*) FROM household_outbox WHERE batch_id = :batchId AND not_before IS NOT NULL")
-    suspend fun dueInBatch(batchId: String): Int
+    @Query("SELECT COUNT(*) FROM household_outbox WHERE batch_id = :batchId AND not_before <= :now")
+    suspend fun dueInBatch(batchId: String, now: Long): Int
 
     @Query("DELETE FROM household_outbox")
     suspend fun wipeOutbox()
@@ -368,7 +368,8 @@ interface HouseholdDao {
         """
         DELETE FROM household_outbox WHERE kind = 'ENTRY' AND record_uid IN (
           SELECT e.uid FROM household_entry e JOIN transactions t ON t.id = e.origin_transaction_id
-          WHERE e.tombstone = 0 AND IFNULL(t.bank_name, '') = :bankName AND IFNULL(t.account_number, '') = :accountLast4)
+          WHERE e.tombstone = 0 AND IFNULL(t.bank_name, '') = :bankName AND IFNULL(t.account_number, '') = :accountLast4
+            AND NOT EXISTS (SELECT 1 FROM household_choice c WHERE c.transaction_id = t.id AND c.household_id = e.household_id AND c.ours = 1))
         """
     )
     suspend fun unqueueAccount(bankName: String, accountLast4: String)
@@ -382,7 +383,8 @@ interface HouseholdDao {
         """
         UPDATE household_outbox SET not_before = created_at + :delayMillis WHERE kind = 'ENTRY' AND not_before IS NOT NULL AND record_uid IN (
           SELECT e.uid FROM household_entry e JOIN transactions t ON t.id = e.origin_transaction_id
-          WHERE e.revision = 0 AND IFNULL(t.bank_name, '') = :bankName AND IFNULL(t.account_number, '') = :accountLast4)
+          WHERE e.revision = 0 AND e.tombstone = 0 AND IFNULL(t.bank_name, '') = :bankName AND IFNULL(t.account_number, '') = :accountLast4
+            AND NOT EXISTS (SELECT 1 FROM household_choice c WHERE c.transaction_id = t.id AND c.household_id = e.household_id AND c.ours = 1))
         """
     )
     suspend fun rescheduleAccount(bankName: String, accountLast4: String, delayMillis: Long?)
@@ -399,12 +401,16 @@ interface HouseholdDao {
         FROM transactions t JOIN household_account_share s
           ON s.bank_name = IFNULL(t.bank_name, '') AND s.account_last4 = IFNULL(t.account_number, '')
         WHERE s.shared = 1 AND s.shared_since IS NOT NULL AND t.is_deleted = 0
-          AND t.transaction_type IN ('EXPENSE', 'CREDIT') AND t.created_at >= :since
+          AND t.transaction_type IN ('EXPENSE', 'CREDIT')
+          AND (t.created_at >= :since OR EXISTS (
+            SELECT 1 FROM household_entry e JOIN household_outbox o ON o.record_uid = e.uid AND o.kind = 'ENTRY'
+            WHERE e.household_id = :householdId AND e.origin_transaction_id = t.id AND e.tombstone = 0
+          ))
           AND (:allowMessageDerived OR (t.sms_body IS NULL AND t.sms_sender IS NULL))
           AND NOT EXISTS (SELECT 1 FROM household_choice c WHERE c.transaction_id = t.id AND c.ours = 0)
         """
     )
-    suspend fun candidates(since: LocalDateTime, allowMessageDerived: Boolean): List<HouseholdCandidate>
+    suspend fun candidates(householdId: String, since: LocalDateTime, allowMessageDerived: Boolean): List<HouseholdCandidate>
 
     /** Transactions I marked Ours, whatever their account's setting: they go now, behind the same Play gate. */
     @Query(

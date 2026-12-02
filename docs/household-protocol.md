@@ -482,11 +482,11 @@ Differences from the routes this doc first sketched, and what the phone does ins
   without the fingerprint. The month follows the household time zone; totals are per currency, never blended.
   My entries that never left the phone (`revision` 0, still queued: held or waiting out a delay) aren't counted
   either, so both phones show the same month and Mine can still take them back.
-- **Pause** (local, quiet): every shared account is turned off as above in one transaction, the running upload
-  is abandoned, and only then is the list kept on the phone (keyed by household) so resume turns the same
-  accounts back on from then; nothing from the paused time is sent. A crash midway leaves less shared, never
-  more. A mode of "one pot" turns every account on, each keeping its delay; an account first seen later starts
-  off like any other. The mode is never published either.
+- **Pause** (local, quiet): account settings and the outbox stay on the phone. Previously queued spending keeps
+  its approval state. Paused phones do not publish live expenses or answer catch-up. Resume moves the sharing
+  boundary forward while retaining eligible queued spending, and requests a sync even if no account shares
+  automatically. A mode of "one pot" turns every account on, each keeping its delay; an account first seen
+  later starts off like any other. The mode is never published.
 - **Joiner's first log:** B keeps the hashes of entries 0 and 1 it computed at pairing; a log that opens with
   anything else stops syncing as a fork (step 5 of [Pairing](#pairing-in-person)).
 - **Setup records:** the first sync after pairing sends my `member_profile` (revision 1), and the inviter's

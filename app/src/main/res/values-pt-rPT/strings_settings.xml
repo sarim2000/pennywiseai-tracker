@@ -206,6 +206,7 @@
     <string name="settings_notification_access_disabled">Toque para ativar as notificações de apps bancários</string>
     <string name="settings_notification_access_on">Ligado</string>
     <string name="settings_notification_access_off">Desligado</string>
+    <!-- Dismiss the SMS app's alert for a bank SMS PennyWise already alerted on -->
     <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
     <string name="settings_daily_summary_title">Resumo diário</string>
     <string name="settings_daily_summary_subtitle">Um resumo das despesas de hoje às 21h00</string>

@@ -208,7 +208,6 @@
     <string name="category_edit_type_income">รายได้</string>
     <string name="category_edit_parent_label">หมวดหมู่หลัก (ไม่บังคับ)</string>
     <string name="category_edit_parent_none">ไม่มี</string>
-    <string name="category_edit_icon_label">ไอคอน (อีโมจิ ไม่บังคับ)</string>
     <string name="category_edit_icon_placeholder">แตะเพื่อเลือกอีโมจิ</string>
     <string name="category_edit_clear_icon">ล้างไอคอน</string>
     <string name="category_edit_color">สี</string>

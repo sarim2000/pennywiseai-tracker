@@ -246,6 +246,7 @@ object BrandIcons {
         "priorbank" to R.drawable.ic_brand_priorbank,
         "alinma" to R.drawable.ic_brand_alinma_bank,
         "cib egypt" to R.drawable.ic_brand_cib_egypt,
+        "national bank of egypt" to R.drawable.ic_brand_nbe,
         // Sri Lanka
         "dialog axiata" to R.drawable.ic_brand_dialog,
         "mobitel" to R.drawable.ic_brand_mobitel,
@@ -403,6 +404,7 @@ object BrandIcons {
         merchantName.contains("au bank", ignoreCase = true) -> "#EC6608"
         merchantName.contains("discover", ignoreCase = true) -> "#FF6000"
         merchantName.contains("schwab", ignoreCase = true) -> "#00A0DF"
+        merchantName.contains("national bank of egypt", ignoreCase = true) -> "#016644"
 
         // Sri Lanka
         merchantName.contains("dialog axiata", ignoreCase = true) -> "#D81818"

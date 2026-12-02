@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The category icon picker (CategoryIconPicker) and the edit dialog's icon row. -->
+<resources>
+    <string name="category_edit_icon">Icono</string>
+    <string name="category_edit_icon_default">Predeterminado</string>
+    <string name="category_icon_picker_title">Elige un icono</string>
+    <string name="category_icon_search">Buscar iconos</string>
+    <string name="category_icon_clear_search">Borrar búsqueda</string>
+    <string name="category_icon_close">Cerrar</string>
+    <!-- %1$s = the search text -->
+    <string name="category_icon_no_results">Ningún icono coincide con «%1$s»</string>
+    <string name="category_icon_section_emoji">Emoji de tu teclado</string>
+    <!-- Picker sections -->
+    <string name="category_icon_section_money">Dinero</string>
+    <string name="category_icon_section_food">Comida</string>
+    <string name="category_icon_section_shopping">Compras</string>
+    <string name="category_icon_section_transport">Transporte y viajes</string>
+    <string name="category_icon_section_home">Hogar y facturas</string>
+    <string name="category_icon_section_health">Salud</string>
+    <string name="category_icon_section_people">Personas y trabajo</string>
+    <string name="category_icon_section_tech">Tecnología</string>
+    <string name="category_icon_section_leisure">Ocio</string>
+    <string name="category_icon_section_other">Otros</string>
+    <!-- Icon names, shown under each tile and matched by search -->
+</resources>

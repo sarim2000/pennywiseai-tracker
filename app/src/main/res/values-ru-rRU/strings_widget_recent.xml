@@ -2,6 +2,7 @@
 <resources>
     <string name="widget_recent_header">Последние</string>
     <string name="widget_recent_sort">Разобрать</string>
+    <!-- TalkBack, for a row's amount while the user has hidden amounts -->
     <string name="widget_recent_empty_add_cash">Нажмите +, чтобы добавить наличные</string>
     <string name="widget_recent_description">Ваши последние транзакции и их категории — одно нажатие, чтобы разобрать те, что без категории.</string>
 </resources>

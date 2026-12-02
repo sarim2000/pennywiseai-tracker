@@ -33,6 +33,7 @@
     <string name="home_resync_scan_again">सभी संदेश फिर से स्कैन करें</string>
     <string name="home_resync_scan_again_desc">जो छूट गया था, वह जुड़ जाएगा। आपके बदलाव और सभी मौजूदा लेन-देन जैसे हैं वैसे ही रहेंगे।</string>
     <string name="home_resync_rebuild">शुरू से दोबारा बनाएं</string>
+    <!-- Second step before "Rebuild from scratch" runs (#1555) -->
     <!-- More options sheet -->
     <string name="home_menu_title">अधिक विकल्प</string>
     <string name="home_menu_edit_home">होम स्क्रीन बदलें</string>

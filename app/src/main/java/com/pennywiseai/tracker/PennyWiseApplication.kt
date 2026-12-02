@@ -204,7 +204,7 @@ class PennyWiseApplication : Application(), Configuration.Provider {
                 .onFailure { android.util.Log.w("PennyWiseApp", "Adding new built-in categories failed", it) }
         }
 
-        // Mirror user category styles (color + emoji, #760) into CategoryMapping so
+        // Mirror user category styles (color + emoji/icon, #760) into CategoryMapping so
         // icon call sites outside ViewModels can render custom categories.
         applicationScope.launch {
             categoryRepository.getAllCategories().collectLatest { categories ->
@@ -214,7 +214,7 @@ class PennyWiseApplication : Application(), Configuration.Provider {
                     val key = it.builtinKey
                     it.name to CategoryMapping.UserStyle(
                         colorHex = it.color,
-                        emoji = it.icon,
+                        icon = it.icon,
                         builtinKey = key?.takeIf { k -> k != it.name },
                         // A built-in still on its seeded colour uses the palette; one the
                         // user recoloured (now possible, #823) uses theirs.

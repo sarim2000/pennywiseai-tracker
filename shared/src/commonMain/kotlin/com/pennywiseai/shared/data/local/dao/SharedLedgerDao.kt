@@ -1,0 +1,423 @@
+package com.pennywiseai.shared.data.local.dao
+
+import androidx.room3.Dao
+import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
+import androidx.room3.Query
+import androidx.room3.Transaction
+import androidx.room3.Update
+import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
+import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
+import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
+import com.pennywiseai.shared.data.model.SharedTransactionSplit
+import com.pennywiseai.shared.domain.money.InvalidSplitException
+import com.pennywiseai.shared.domain.money.SplitParentChangeException
+import com.pennywiseai.shared.domain.money.TransactionSplits
+import com.pennywiseai.shared.domain.reimbursements.Reimbursements
+import com.pennywiseai.shared.domain.usecase.AiSmsValidator
+
+private const val TRANSFER = "TRANSFER"
+
+/**
+ * Every transaction write, with the balance of each manual account it touches re-derived in the
+ * same database transaction.
+ *
+ * A manual account is one the user opened in the app: its latest balance row carries an opening
+ * balance, and its balance is that opening plus its live transactions in the account's own
+ * currency (income in, everything else out). A transfer leg moves its own account in or out; a
+ * lone TRANSFER (no pair, as stored before v6 or read from an SMS) has no direction and doesn't count.
+ * Because the figure is derived, a repeated delete or a retried write can't move it twice.
+ * An account whose latest row has no opening (an SMS snapshot newer than the user's figure, or
+ * anything stored before v4) keeps the balance it was given: nothing here rewrites it. A credit
+ * card keeps its opening but isn't re-derived (its balance is owed, so spending raises it), so
+ * switching its type back resumes following.
+ */
+@Dao
+abstract class SharedLedgerDao {
+
+    /**
+     * [opensAccount]: a manual add, so an account named on the row that has no balance yet opens at 0.
+     * [resolvesUnrecognizedSmsId]: the waiting bank text this row was added from, removed in the
+     * same write. If it's already gone (added or dismissed a moment ago), nothing is saved.
+     * [sourceSmsBody]: an automatic import consumes any copy of the message held for manual review.
+     */
+    @Transaction
+    internal open suspend fun insert(
+        row: SharedTransactionEntity,
+        opensAccount: Boolean,
+        now: Long,
+        resolvesUnrecognizedSmsId: Long?,
+        sourceSmsBody: String?
+    ): Long {
+        if (sourceSmsBody != null && hasTransactionHash(AiSmsValidator.aiTransactionHash(sourceSmsBody))) {
+            throw DuplicateSmsTransactionException()
+        }
+        if (resolvesUnrecognizedSmsId != null && deleteUnrecognizedSms(resolvesUnrecognizedSmsId) == 0) {
+            throw UnrecognizedSmsGoneException()
+        }
+        if (opensAccount) requireAccountCurrency(row)
+        if (opensAccount) openIfMissing(row, now)
+        val id = insertRow(row)
+        // Roll back a pending review deletion or account creation on a hash collision.
+        if (id == -1L) throw DuplicateSmsTransactionException()
+        if (sourceSmsBody != null) deleteUnrecognizedSmsByBody(sourceSmsBody)
+        rederive(row.bankName, row.accountLast4, now, userWrite = opensAccount)
+        return id
+    }
+
+    @Transaction
+    internal open suspend fun insertAll(rows: List<SharedTransactionEntity>, now: Long) {
+        insertRows(rows)
+        rows.map { it.bankName to it.accountLast4 }.distinct().forEach { (bank, last4) -> rederive(bank, last4, now, userWrite = false) }
+    }
+
+    /**
+     * Re-derives the account the row left as well as the one it is on now. A transfer leg keeps
+     * its pair: only its labels can change here, the money is edited through [updateTransfer].
+     */
+    @Transaction
+    internal open suspend fun update(edited: SharedTransactionEntity, opensAccount: Boolean, now: Long) {
+        val old = byId(edited.id)
+        // A copy read before a delete would bring the row back, and its amount into the balance.
+        if (old?.isDeleted == true) throw TransactionGoneException()
+        // Pair fields are only ever written by the transfer writes, and the reimbursement status by
+        // its own write (a stale copy can't undo a "paid back"). A row edited into income or a
+        // transfer isn't money out anymore, so it stops being a reimbursable expense.
+        val row = edited.copy(
+            transferPairId = old?.transferPairId,
+            isTransferIn = old?.isTransferIn ?: false,
+            reimbursementStatus = old?.reimbursementStatus?.takeIf { Reimbursements.canCarry(edited.transactionType) }
+        )
+        if (old?.transferPairId != null) {
+            // A stale copy of a deleted side would bring back half a transfer.
+            if (old.isDeleted) throw TransactionGoneException()
+            if (!keepsLeg(old, row)) throw TransferPairChangeException()
+        }
+        // Only a move opens an account: editing an SMS row in place must not add a zero one beside it.
+        val moved = old == null || old.bankName != row.bankName || old.accountLast4.orEmpty() != row.accountLast4.orEmpty()
+        // An unrelated edit keeps what it had: an SMS row in a foreign currency stays on its card.
+        if (opensAccount && (moved || !row.currency.equals(old?.currency, ignoreCase = true))) requireAccountCurrency(row)
+        if (opensAccount && moved) openIfMissing(row, now)
+        // The parts were sized to the stored amount, in its currency (they have none of their own).
+        if (old != null && (old.amountMinor != row.amountMinor || !old.currency.equals(row.currency, ignoreCase = true)) &&
+            splitCount(row.id) > 0
+        ) {
+            throw SplitParentChangeException()
+        }
+        updateRow(row)
+        // A transfer isn't spending, so it can't stay in a trip (Trips.canJoin).
+        if (row.transactionType == TRANSFER) deleteTripLink(row.id)
+        if (old != null && moved) rederive(old.bankName, old.accountLast4, now, userWrite = opensAccount)
+        rederive(row.bankName, row.accountLast4, now, userWrite = opensAccount)
+    }
+
+    /**
+     * A second delete of the same row finds it already gone and changes nothing. The row stays (as
+     * a marker), so the ON DELETE CASCADE of splits, tags and trips never runs: its parts, tag links
+     * and trip link are removed here, and a tag nothing else carries goes with them.
+     * Deleting either leg of a transfer deletes both, so no account is left with half of it.
+     */
+    @Transaction
+    internal open suspend fun softDelete(id: Long, now: Long) {
+        val old = byId(id)?.takeUnless { it.isDeleted } ?: return
+        val rows = old.transferPairId?.let { liveLegs(it) }?.takeIf { it.isNotEmpty() } ?: listOf(old)
+        rows.forEach {
+            markDeleted(it.id, now)
+            deleteSplits(it.id)
+            deleteTagLinks(it.id)
+            deleteTripLink(it.id)
+        }
+        deleteUnusedTags()
+        rows.forEach { rederive(it.bankName, it.accountLast4, now, userWrite = true) }
+    }
+
+    /**
+     * Saves both legs of a new transfer, or neither. False (and nothing written) when this pair id
+     * was saved before, even if it has since been deleted: a repeated save is a retry, not a second
+     * transfer.
+     */
+    @Transaction
+    internal open suspend fun insertTransfer(from: SharedTransactionEntity, to: SharedTransactionEntity, now: Long): Boolean {
+        val pairId = requirePair(from, to)
+        if (pairRows(pairId) > 0) return false
+        requireTransferAccount(from)
+        requireTransferAccount(to)
+        insertRow(from)
+        insertRow(to)
+        rederive(from.bankName, from.accountLast4, now, userWrite = true)
+        rederive(to.bankName, to.accountLast4, now, userWrite = true)
+        return true
+    }
+
+    /**
+     * Rewrites both live legs of [from]'s pair with [from] and [to] (amount, date, note, accounts),
+     * re-deriving every account either leg was or is on. TransactionGoneException when the pair
+     * isn't whole any more.
+     */
+    @Transaction
+    internal open suspend fun updateTransfer(from: SharedTransactionEntity, to: SharedTransactionEntity, now: Long) {
+        val pairId = requirePair(from, to)
+        val legs = liveLegs(pairId)
+        val oldFrom = legs.singleOrNull { !it.isTransferIn }
+        val oldTo = legs.singleOrNull { it.isTransferIn }
+        if (legs.size != 2 || oldFrom == null || oldTo == null) throw TransactionGoneException()
+        requireTransferAccount(from)
+        requireTransferAccount(to)
+        // A leg's parts were sized to its stored amount, as in [update] (both legs carry the same money).
+        if ((oldFrom.amountMinor != from.amountMinor || !oldFrom.currency.equals(from.currency, ignoreCase = true)) &&
+            legs.any { splitCount(it.id) > 0 }
+        ) {
+            throw SplitParentChangeException()
+        }
+        updateRow(from.copy(id = oldFrom.id, createdAtEpochMillis = oldFrom.createdAtEpochMillis))
+        updateRow(to.copy(id = oldTo.id, createdAtEpochMillis = oldTo.createdAtEpochMillis))
+        listOf(oldFrom, oldTo, from, to)
+            .map { it.bankName to it.accountLast4.orEmpty() }
+            .distinct()
+            .forEach { (bank, last4) -> rederive(bank, last4, now, userWrite = true) }
+    }
+
+    /**
+     * Replaces a live row's split parts with [parts], or removes its split when [parts] is empty.
+     * The check runs against the row as stored at write time. No balance moves: a split only
+     * changes which categories the amount counts in.
+     */
+    @Transaction
+    internal open suspend fun replaceSplits(id: Long, parts: List<SharedTransactionSplit>, now: Long) {
+        val row = byId(id)?.takeUnless { it.isDeleted } ?: throw TransactionGoneException()
+        TransactionSplits.problem(row.amountMinor, parts)?.let { throw InvalidSplitException(it) }
+        deleteSplits(id)
+        insertSplits(parts.map { SharedTransactionSplitEntity(transactionId = id, category = it.category.trim(), amountMinor = it.amountMinor, createdAtEpochMillis = now) })
+    }
+
+    /**
+     * Add or edit an account: [row]'s balance is what it holds now. An account that is (or will
+     * be) manual stores the opening that gives that balance after its transactions, and keeps its
+     * one row, edited in place. An account whose latest balance was reported gets a plain
+     * snapshot, as before. A new figure stays the latest even if the clock reads earlier than
+     * what's stored; an unchanged one keeps its time, so a bank balance after it still wins.
+     */
+    @Transaction
+    internal open suspend fun saveAccount(row: SharedAccountBalanceEntity) {
+        val existing = latestBalance(row.bankName, row.accountLast4)
+        val newest = maxOf(row.timestampEpochMillis, existing?.timestampEpochMillis ?: row.timestampEpochMillis)
+        if (existing != null && existing.openingBalanceMinor == null) {
+            insertBalance(row.copy(timestampEpochMillis = newest, openingBalanceMinor = null))
+            return
+        }
+        val opening = row.balanceMinor.minusExact(signedSum(row.bankName, row.accountLast4, row.currency))
+        if (existing == null) {
+            insertBalance(row.copy(openingBalanceMinor = opening))
+        } else {
+            val unchanged = row.balanceMinor == existing.balanceMinor && row.currency.equals(existing.currency, ignoreCase = true)
+            updateBalance(
+                row.copy(
+                    id = existing.id,
+                    timestampEpochMillis = if (unchanged) existing.timestampEpochMillis else newest,
+                    createdAtEpochMillis = existing.createdAtEpochMillis,
+                    openingBalanceMinor = opening
+                )
+            )
+        }
+    }
+
+    /** The pair id, after checking [from] and [to] are its out and in legs, for the same money. */
+    private fun requirePair(from: SharedTransactionEntity, to: SharedTransactionEntity): String {
+        val pairId = from.transferPairId
+        require(
+            pairId != null && to.transferPairId == pairId && !from.isTransferIn && to.isTransferIn &&
+                from.transactionType == TRANSFER && to.transactionType == TRANSFER && from.amountMinor > 0 &&
+                from.amountMinor == to.amountMinor && from.currency.equals(to.currency, ignoreCase = true)
+        ) { "Not the two legs of one transfer" }
+        if (from.bankName == to.bankName && from.accountLast4.orEmpty() == to.accountLast4.orEmpty()) {
+            throw InvalidTransferException("Pick two different accounts")
+        }
+        return pairId
+    }
+
+    /** An edit of one leg on its own leaves what the pair agrees on: type, amount, currency, date and account. */
+    private fun keepsLeg(old: SharedTransactionEntity, row: SharedTransactionEntity): Boolean =
+        row.transactionType == old.transactionType && row.amountMinor == old.amountMinor &&
+            row.currency.equals(old.currency, ignoreCase = true) && row.occurredAtEpochMillis == old.occurredAtEpochMillis &&
+            row.bankName == old.bankName && row.accountLast4.orEmpty() == old.accountLast4.orEmpty()
+
+    /** A leg's account is one the user has, not a card (its balance is what's owed), in the transfer's currency. */
+    private suspend fun requireTransferAccount(leg: SharedTransactionEntity) {
+        val account = leg.bankName?.let { latestBalance(it, leg.accountLast4.orEmpty()) }
+            ?: throw InvalidTransferException("Pick two of your accounts")
+        if (account.isCreditCard) throw InvalidTransferException("A transfer moves money between accounts, not cards")
+        if (!account.currency.equals(leg.currency, ignoreCase = true)) {
+            throw InvalidTransferException("Both accounts need to be in the same currency")
+        }
+    }
+
+    /**
+     * A manual account's balance only follows rows in its own currency, so a manual write that
+     * would put a row in another currency on one is refused rather than silently left out. A card
+     * doesn't follow its rows, so a purchase abroad on one is fine.
+     */
+    private suspend fun requireAccountCurrency(row: SharedTransactionEntity) {
+        val bank = row.bankName ?: return
+        val account = latestBalance(bank, row.accountLast4.orEmpty()) ?: return
+        if (account.openingBalanceMinor == null || account.isCreditCard) return
+        if (!account.currency.equals(row.currency, ignoreCase = true)) throw AccountCurrencyMismatchException(account.currency)
+    }
+
+    /**
+     * Opens the account at 0 before [row] lands on it. Rows already on it (SMS rows with no
+     * balance, or ones left by a deleted account) are folded into the opening, as [saveAccount]
+     * does, so only what is added from now on moves it.
+     */
+    private suspend fun openIfMissing(row: SharedTransactionEntity, now: Long) {
+        val bank = row.bankName ?: return
+        val last4 = row.accountLast4.orEmpty()
+        if (balanceRows(bank, last4) > 0) return
+        insertBalance(
+            SharedAccountBalanceEntity(
+                bankName = bank,
+                accountLast4 = last4,
+                timestampEpochMillis = now,
+                balanceMinor = 0L,
+                currency = row.currency,
+                createdAtEpochMillis = now,
+                openingBalanceMinor = 0L.minusExact(signedSum(bank, last4, row.currency))
+            )
+        )
+    }
+
+    /**
+     * Only a write the user made that changes the figure moves "Last updated" to [now]. An SMS
+     * import stores its reported balance (stamped with the message time) right after its
+     * transaction, so stamping the derived row with the import time, or with a note edit, would
+     * hide the bank's figure behind it.
+     */
+    private suspend fun rederive(bankName: String?, accountLast4: String?, now: Long, userWrite: Boolean) {
+        val bank = bankName ?: return
+        val last4 = accountLast4.orEmpty()
+        val account = latestBalance(bank, last4) ?: return
+        val opening = account.openingBalanceMinor ?: return
+        if (account.isCreditCard) return
+        val balance = opening.plusExact(signedSum(bank, last4, account.currency))
+        if (balance == account.balanceMinor) return
+        val timestamp = if (userWrite) maxOf(account.timestampEpochMillis, now) else account.timestampEpochMillis
+        setBalance(account.id, balance, timestamp)
+    }
+
+    // A figure that can't be stored fails the write (and rolls it back) rather than wrapping.
+    private fun Long.plusExact(other: Long): Long {
+        val result = this + other
+        if ((this xor result) and (other xor result) < 0) throw ArithmeticException("Balance out of range")
+        return result
+    }
+
+    private fun Long.minusExact(other: Long): Long {
+        val result = this - other
+        if ((this xor other) and (this xor result) < 0) throw ArithmeticException("Balance out of range")
+        return result
+    }
+
+    @Query("DELETE FROM shared_unrecognized_sms WHERE id = :id")
+    protected abstract suspend fun deleteUnrecognizedSms(id: Long): Int
+
+    @Query("DELETE FROM shared_unrecognized_sms WHERE sms_body = :body")
+    protected abstract suspend fun deleteUnrecognizedSmsByBody(body: String)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM shared_transactions WHERE transaction_hash = :hash)")
+    protected abstract suspend fun hasTransactionHash(hash: String): Boolean
+
+    @Query("SELECT * FROM shared_transactions WHERE id = :id LIMIT 1")
+    protected abstract suspend fun byId(id: Long): SharedTransactionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun insertRow(row: SharedTransactionEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    protected abstract suspend fun insertRows(rows: List<SharedTransactionEntity>)
+
+    @Update
+    protected abstract suspend fun updateRow(row: SharedTransactionEntity)
+
+    @Query("UPDATE shared_transactions SET is_deleted = 1, updated_at_epoch_millis = :now WHERE id = :id")
+    protected abstract suspend fun markDeleted(id: Long, now: Long)
+
+    @Query("DELETE FROM shared_transaction_splits WHERE transaction_id = :id")
+    protected abstract suspend fun deleteSplits(id: Long)
+
+    @Insert
+    protected abstract suspend fun insertSplits(rows: List<SharedTransactionSplitEntity>)
+
+    @Query("DELETE FROM shared_transaction_tags WHERE transaction_id = :id")
+    protected abstract suspend fun deleteTagLinks(id: Long)
+
+    @Query("DELETE FROM shared_tags WHERE id NOT IN (SELECT tag_id FROM shared_transaction_tags)")
+    protected abstract suspend fun deleteUnusedTags()
+
+    @Query("DELETE FROM shared_transaction_group_members WHERE transaction_id = :id")
+    protected abstract suspend fun deleteTripLink(id: Long)
+
+    @Query("SELECT COUNT(*) FROM shared_transaction_splits WHERE transaction_id = :id")
+    protected abstract suspend fun splitCount(id: Long): Int
+
+    // A transaction with no last four belongs to the account stored with "" (manual add's key).
+    @Query("""
+        SELECT COALESCE(SUM(CASE
+            WHEN transaction_type = 'INCOME' THEN amount_minor
+            WHEN transaction_type = 'TRANSFER' AND is_transfer_in = 1 THEN amount_minor
+            ELSE -amount_minor
+        END), 0)
+        FROM shared_transactions
+        WHERE is_deleted = 0
+          AND (transaction_type != 'TRANSFER' OR transfer_pair_id IS NOT NULL)
+          AND bank_name = :bankName
+          AND COALESCE(account_last4, '') = :accountLast4
+          AND UPPER(currency) = UPPER(:currency)
+    """)
+    protected abstract suspend fun signedSum(bankName: String, accountLast4: String, currency: String): Long
+
+    @Query("SELECT * FROM shared_transactions WHERE transfer_pair_id = :pairId AND is_deleted = 0 ORDER BY id")
+    protected abstract suspend fun liveLegs(pairId: String): List<SharedTransactionEntity>
+
+    // Deleted legs too: a pair id saved once is never saved again.
+    @Query("SELECT COUNT(*) FROM shared_transactions WHERE transfer_pair_id = :pairId")
+    protected abstract suspend fun pairRows(pairId: String): Int
+
+    @Query("SELECT COUNT(*) FROM shared_account_balances WHERE bank_name = :bankName AND account_last4 = :accountLast4")
+    protected abstract suspend fun balanceRows(bankName: String, accountLast4: String): Int
+
+    @Query("""
+        SELECT * FROM shared_account_balances
+        WHERE bank_name = :bankName AND account_last4 = :accountLast4
+        ORDER BY timestamp_epoch_millis DESC, id DESC
+        LIMIT 1
+    """)
+    protected abstract suspend fun latestBalance(bankName: String, accountLast4: String): SharedAccountBalanceEntity?
+
+    @Query("UPDATE shared_account_balances SET balance_minor = :balanceMinor, timestamp_epoch_millis = :timestamp WHERE id = :id")
+    protected abstract suspend fun setBalance(id: Long, balanceMinor: Long, timestamp: Long)
+
+    @Insert
+    protected abstract suspend fun insertBalance(row: SharedAccountBalanceEntity): Long
+
+    @Update
+    protected abstract suspend fun updateBalance(row: SharedAccountBalanceEntity)
+}
+
+/** A manual write named an account the user keeps in [accountCurrency], in another currency. */
+class AccountCurrencyMismatchException(val accountCurrency: String) :
+    IllegalArgumentException("This account is in $accountCurrency")
+
+/** A transfer that can't be saved as asked: [message] says why, in words for the user. */
+class InvalidTransferException(message: String) : IllegalArgumentException(message)
+
+/** An edit of one transfer leg on its own that would change the money the pair moves. */
+class TransferPairChangeException :
+    IllegalArgumentException("This is one side of a transfer. Edit it as a transfer to change its amount, date or accounts.")
+
+/** The row a write named was deleted, or never existed. */
+class TransactionGoneException : IllegalStateException("This transaction was deleted")
+
+/** The bank text a row was being added from was already added or dismissed. */
+class UnrecognizedSmsGoneException : IllegalStateException("This message was already added or dismissed")
+
+/** A live or deleted row already carries this message's fingerprint. */
+internal class DuplicateSmsTransactionException : IllegalStateException()

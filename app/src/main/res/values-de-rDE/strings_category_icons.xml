@@ -3,7 +3,6 @@
 <resources>
     <string name="category_edit_icon">Symbol</string>
     <string name="category_edit_icon_default">Standard</string>
-    <string name="category_edit_icon_emoji">Emoji</string>
     <string name="category_icon_picker_title">Symbol auswählen</string>
     <string name="category_icon_search">Symbole suchen</string>
     <string name="category_icon_clear_search">Suche löschen</string>
@@ -11,7 +10,6 @@
     <!-- %1$s = the search text -->
     <string name="category_icon_no_results">Keine Symbole für „%1$s“</string>
     <string name="category_icon_section_emoji">Emoji von deiner Tastatur</string>
-
     <!-- Picker sections -->
     <string name="category_icon_section_money">Geld</string>
     <string name="category_icon_section_food">Essen</string>
@@ -23,4 +21,5 @@
     <string name="category_icon_section_tech">Technik</string>
     <string name="category_icon_section_leisure">Freizeit</string>
     <string name="category_icon_section_other">Sonstiges</string>
+    <!-- Icon names, shown under each tile and matched by search -->
 </resources>

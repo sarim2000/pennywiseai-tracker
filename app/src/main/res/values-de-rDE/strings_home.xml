@@ -33,6 +33,7 @@
     <string name="home_resync_scan_again">Alle Nachrichten erneut scannen</string>
     <string name="home_resync_scan_again_desc">Fügt alles hinzu, was übersehen wurde. Ihre Änderungen und alle vorhandenen Transaktionen bleiben unverändert.</string>
     <string name="home_resync_rebuild">Komplett neu aufbauen</string>
+    <!-- Second step before "Rebuild from scratch" runs (#1555) -->
     <!-- More options sheet -->
     <string name="home_menu_title">Weitere Optionen</string>
     <string name="home_menu_edit_home">Homescreen bearbeiten</string>

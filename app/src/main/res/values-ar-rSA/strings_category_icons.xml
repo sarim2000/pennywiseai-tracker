@@ -11,7 +11,6 @@
     <!-- %1$s = the search text -->
     <string name="category_icon_no_results">لا توجد أيقونات تطابق \"%1$s\"</string>
     <string name="category_icon_section_emoji">إيموجي من لوحة المفاتيح</string>
-
     <!-- Picker sections -->
     <string name="category_icon_section_money">المال</string>
     <string name="category_icon_section_food">الطعام</string>
@@ -23,7 +22,6 @@
     <string name="category_icon_section_tech">التقنية</string>
     <string name="category_icon_section_leisure">الترفيه</string>
     <string name="category_icon_section_other">أخرى</string>
-
     <!-- Icon names, shown under each tile and matched by search -->
     <string name="category_icon_bank">بنك</string>
     <string name="category_icon_wallet">محفظة</string>

@@ -33,6 +33,7 @@
     <string name="home_resync_scan_again">Znovu naskenovat všechny zprávy</string>
     <string name="home_resync_scan_again_desc">Doplní vše, co chybělo. Vaše úpravy i všechny stávající transakce zůstanou beze změny.</string>
     <string name="home_resync_rebuild">Sestavit znovu od začátku</string>
+    <!-- Second step before "Rebuild from scratch" runs (#1555) -->
     <!-- More options sheet -->
     <string name="home_menu_title">Další možnosti</string>
     <string name="home_menu_edit_home">Upravit domácí obrazovku</string>

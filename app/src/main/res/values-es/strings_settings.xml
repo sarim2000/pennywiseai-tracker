@@ -92,6 +92,9 @@
     <string name="settings_folder_backup_subtitle_pro">Pro · Guarda una copia de seguridad en una carpeta cada día a las 2:00</string>
     <string name="settings_folder_backup_subtitle_disabled">Guarda una copia de seguridad en una carpeta cada día a las 2:00</string>
     <string name="settings_folder_backup_include_receipts_subtitle">Hace que cada copia diaria sea más grande</string>
+    <!-- Settings > Data > Automatic Folder Backup: lock each daily backup with a passphrase -->
+    <!-- Asked before turning off encryption for automatic folder backups -->
+    <!-- Shown when the saved passphrase for automatic backups couldn't be unlocked; backups retry later -->
     <string name="settings_backup_now_title">Hacer copia ahora</string>
     <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">Última copia: %1$s</string>
@@ -183,6 +186,7 @@
     <string name="settings_folder_select_first">Primero elige una carpeta para las copias</string>
     <string name="settings_folder_not_writable">No se puede escribir en la carpeta de copias seleccionada</string>
     <string name="settings_folder_backup_saved">Copia de seguridad guardada en la carpeta</string>
+    <!-- The backup reached the folder, but the provider didn't confirm its file name -->
     <string name="settings_folder_backup_enabled">Copia de seguridad automática en carpeta activada. Las copias se hacen cada día a las 2:00.</string>
     <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">Guardar copia de seguridad</string>

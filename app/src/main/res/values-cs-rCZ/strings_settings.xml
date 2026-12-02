@@ -98,6 +98,9 @@
     <string name="settings_folder_backup_subtitle_pro">Pro · Uložit zálohu do složky každý den ve 2:00</string>
     <string name="settings_folder_backup_subtitle_disabled">Uložit zálohu do složky každý den ve 2:00 hodin</string>
     <string name="settings_folder_backup_include_receipts_subtitle">Každá denní záloha bude větší</string>
+    <!-- Settings > Data > Automatic Folder Backup: lock each daily backup with a passphrase -->
+    <!-- Asked before turning off encryption for automatic folder backups -->
+    <!-- Shown when the saved passphrase for automatic backups couldn't be unlocked; backups retry later -->
     <string name="settings_backup_now_title">Zálohovat nyní</string>
     <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">Poslední záloha: %1$s</string>
@@ -203,6 +206,7 @@
     <string name="settings_folder_select_first">Nejprve vyberte záložní složku</string>
     <string name="settings_folder_not_writable">Nelze zapisovat do vybrané složky zálohy</string>
     <string name="settings_folder_backup_saved">Záloha uložena do složky</string>
+    <!-- The backup reached the folder, but the provider didn't confirm its file name -->
     <string name="settings_folder_backup_enabled">Automatické zálohování složky povoleno. Zálohy běží denně na 2:00 hodin.</string>
     <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">Uložit zálohu</string>

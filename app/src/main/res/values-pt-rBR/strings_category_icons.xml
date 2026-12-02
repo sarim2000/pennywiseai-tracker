@@ -3,7 +3,6 @@
 <resources>
     <string name="category_edit_icon">Ícone</string>
     <string name="category_edit_icon_default">Padrão</string>
-    <string name="category_edit_icon_emoji">Emoji</string>
     <string name="category_icon_picker_title">Escolha um ícone</string>
     <string name="category_icon_search">Buscar ícones</string>
     <string name="category_icon_clear_search">Limpar busca</string>
@@ -11,7 +10,6 @@
     <!-- %1$s = the search text -->
     <string name="category_icon_no_results">Nenhum ícone corresponde a \"%1$s\"</string>
     <string name="category_icon_section_emoji">Emoji do seu teclado</string>
-
     <!-- Picker sections -->
     <string name="category_icon_section_money">Dinheiro</string>
     <string name="category_icon_section_food">Comida</string>
@@ -23,4 +21,5 @@
     <string name="category_icon_section_tech">Tecnologia</string>
     <string name="category_icon_section_leisure">Lazer</string>
     <string name="category_icon_section_other">Outros</string>
+    <!-- Icon names, shown under each tile and matched by search -->
 </resources>

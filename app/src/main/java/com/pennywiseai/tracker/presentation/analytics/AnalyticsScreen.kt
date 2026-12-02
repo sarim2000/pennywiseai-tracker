@@ -50,6 +50,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
+import java.time.LocalDate
 
 private enum class CategoryViewType { CHART, LIST }
 
@@ -100,6 +101,22 @@ fun AnalyticsScreen(
     var tagViewType by rememberSaveable { mutableStateOf(CategoryViewType.LIST) }
     // The category whose detail sheet is open, by name so it survives a rotation.
     var openCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    // The heatmap day selected in the trend card, saved with the view it was picked in: a
+    // selection only belongs to those figures, so another period, filter, currency, profile or
+    // chart drops it, and a restored one is checked against the view once that has loaded.
+    var trendSelection by rememberSaveable { mutableStateOf<String?>(null) }
+    val trendScope = uiState.selectionScope(chartType)
+    val selectedDay = TrendSelection.decode(trendSelection)?.dayIn(uiState, trendScope)
+    if (trendSelection != null && selectedDay == null && !uiState.isLoading) {
+        LaunchedEffect(trendSelection) { trendSelection = null }
+    }
+    // Hiding amounts takes the chart away; showing them again doesn't bring a selection back.
+    LaunchedEffect(AmountPrivacy.hidden) {
+        if (AmountPrivacy.hidden) trendSelection = null
+    }
+    // Here rather than in the trend card, which leaves composition when scrolled away. An open
+    // sheet or dialog takes Back first; navigation only once nothing is selected.
+    ClearSelectionOnBack(selected = selectedDay != null) { trendSelection = null }
     val scope = rememberCoroutineScope()
 
     // Remember scroll position across navigation
@@ -242,6 +259,9 @@ fun AnalyticsScreen(
                         currency = uiState.currency,
                         typeFilter = uiState.typeFilter,
                         dailyData = uiState.dailyTrend,
+                        selectedDay = selectedDay,
+                        onSelectDay = { day -> trendSelection = day?.let { TrendSelection(it, trendScope).encode() } },
+                        drillDown = drillDown,
                         onOpenCalendar = onNavigateToCalendar
                     )
                 }
@@ -575,7 +595,10 @@ private fun MerchantRows(
     }
 }
 
-/** Activity within the selected period, grouped by day, month or year. */
+/**
+ * Activity within the selected period, grouped by day, month or year. A heatmap day is
+ * selected in place ([selectedDay]) and read out under the chart, with a way to its list.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TrendSection(
@@ -585,6 +608,9 @@ private fun TrendSection(
     currency: String,
     typeFilter: TransactionTypeFilter,
     dailyData: List<BalancePoint>,
+    selectedDay: LocalDate?,
+    onSelectDay: (LocalDate?) -> Unit,
+    drillDown: (TransactionsDrillDown) -> Unit,
     onOpenCalendar: () -> Unit
 ) {
     val label = when (typeFilter) {
@@ -592,7 +618,11 @@ private fun TrendSection(
             stringResource(R.string.insights_spending_trend)
         else -> stringResource(R.string.insights_type_trend, typeFilter.shortLabel())
     }
+    val seeTransactions = stringResource(R.string.chart_selection_see_transactions)
     var showValues by rememberSaveable { mutableStateOf(false) }
+    // A day the data no longer holds (a reload moved the range) shows as nothing selected.
+    val selectedPoint = selectedDay?.let { day -> dailyData.firstOrNull { it.timestamp.toLocalDate() == day } }
+    val tick = rememberSelectionHaptic()
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Layout.headerToContent)) {
         SectionHeaderV2(title = stringResource(R.string.analytics_trends), topSpacing = Spacing.none)
         ChartCard {
@@ -608,21 +638,47 @@ private fun TrendSection(
                         }
                     }
                 )
-                Crossfade(
-                    targetState = chartType,
-                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                    label = "chart_transition"
-                ) { type ->
-                    when (type) {
-                        ChartType.LINE -> BalanceChart(
-                            primaryCurrency = currency,
-                            balanceHistory = data,
-                            modifier = Modifier.clearAndSetSemantics {},
-                            height = 220,
-                            label = label
-                        )
-                        ChartType.HEATMAP -> SpendingHeatmap(data = dailyData)
+                Column {
+                    val selectedDate = selectedPoint?.timestamp?.toLocalDate()
+                    Crossfade(
+                        targetState = chartType,
+                        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                        label = "chart_transition"
+                    ) { type ->
+                        when (type) {
+                            ChartType.LINE -> BalanceChart(
+                                primaryCurrency = currency,
+                                balanceHistory = data,
+                                modifier = Modifier.clearAndSetSemantics {},
+                                height = 220,
+                                label = label
+                            )
+                            ChartType.HEATMAP -> SpendingHeatmap(
+                                data = dailyData,
+                                selectedDate = selectedDate,
+                                // The heatmap fading out under the line chart takes no taps.
+                                onDateClick = if (type == chartType) {
+                                    { day ->
+                                        tick()
+                                        onSelectDay(toggledSelection(selectedDate, day))
+                                    }
+                                } else null,
+                                spendView = typeFilter.isSpendView()
+                            )
+                        }
                     }
+                    ChartSelectionReadout(
+                        readout = selectedPoint?.let { point ->
+                            val day = point.timestamp.toLocalDate()
+                            ChartReadout(
+                                label = dayReadoutLabel(day),
+                                amount = CurrencyFormatter.formatCurrency(point.balance, point.currency),
+                                primaryAction = ChartReadoutAction(seeTransactions) { drillDown(daysDrillDown(day)) }
+                            )
+                        },
+                        onClear = { onSelectDay(null) },
+                        modifier = Modifier.padding(top = Spacing.md)
+                    )
                 }
                 // Both actions share one row instead of stacking two text buttons.
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -671,6 +727,13 @@ private fun TrendSection(
             }
         }
     }
+}
+
+/** A selected day as the readout names it: "Tue, 14 Nov", with the year when it isn't this one. */
+@Composable
+private fun dayReadoutLabel(day: LocalDate): String {
+    val date = if (day.year == LocalDate.now().year) AppDates.dayMonthFormatter() else AppDates.dateFormatter()
+    return stringResource(R.string.calendar_day_date, day.format(AppDates.pattern("EEE")), day.format(date))
 }
 
 /** A roomy flat card for a chart, matching the hero. */

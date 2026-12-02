@@ -622,6 +622,8 @@ class AnalyticsViewModel @Inject constructor(
                     topMerchants = merchantBreakdown,
                     transactionCount = counted.size,
                     currency = displayCurrency,
+                    isUnifiedMode = filterState.isUnifiedMode,
+                    profileId = filterState.profileId,
                     period = filterState.period,
                     dateRange = dateRange,
                     typeFilter = filterState.typeFilter,
@@ -825,6 +827,10 @@ data class AnalyticsUiState(
     val topMerchants: List<MerchantData> = emptyList(),
     val transactionCount: Int = 0,
     val currency: String = "",
+    /** Every currency converted into [currency], or [currency]'s own rows only. */
+    val isUnifiedMode: Boolean = false,
+    /** The profile the figures were worked out in; null for all of them. */
+    val profileId: Long? = null,
     val period: TimePeriod = TimePeriod.THIS_MONTH,
     val dateRange: Pair<LocalDate, LocalDate>? = null,
     val typeFilter: TransactionTypeFilter = TransactionTypeFilter.EXPENSE,

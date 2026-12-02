@@ -114,6 +114,10 @@
     <string name="insights_chart_values">View chart values</string>
     <!-- Chart selection: the × on the readout under a chart, and what TalkBack offers on a selected mark -->
     <string name="chart_selection_clear">Clear selection</string>
+    <!-- What TalkBack offers on a chart mark that isn't selected, e.g. a day of the spending heatmap -->
+    <string name="chart_selection_select">Select</string>
+    <!-- The readout's action under a chart: opens the transactions behind the selected day, month or slice -->
+    <string name="chart_selection_see_transactions">See transactions</string>
     <string name="insights_no_transactions">No transactions</string>
     <string name="insights_ask">Ask about your money</string>
 

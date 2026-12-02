@@ -48,3 +48,30 @@ internal fun trendBucketDays(
     }
     return maxOf(bucket, span.start) to minOf(last, span.endInclusive)
 }
+
+/**
+ * What a trend selection belongs to: the figures on screen (period, days, currency and
+ * its mode, profile, filters) and the chart. A selection made under another is dropped.
+ */
+internal fun AnalyticsUiState.selectionScope(chart: ChartType): String = listOf(
+    period, dateRange, currency, isUnifiedMode, profileId, typeFilter, categoryFilter, accountFilter, tagFilter, chart
+).joinToString("|")
+
+/** A trend day the user selected, with the [selectionScope] it was selected in. Saved as one string. */
+internal data class TrendSelection(val day: LocalDate, val scope: String) {
+    fun encode(): String = "${day.toEpochDay()}|$scope"
+
+    /** The day while it still belongs to [state] in [scope] and the trend holds it, else null. */
+    fun dayIn(state: AnalyticsUiState, scope: String): LocalDate? {
+        val days = state.dailyTrend
+        if (this.scope != scope || days.isEmpty()) return null
+        return day.takeIf { it in days.first().timestamp.toLocalDate()..days.last().timestamp.toLocalDate() }
+    }
+
+    companion object {
+        fun decode(saved: String?): TrendSelection? {
+            val epochDay = saved?.substringBefore('|')?.toLongOrNull() ?: return null
+            return TrendSelection(LocalDate.ofEpochDay(epochDay), saved.substringAfter('|'))
+        }
+    }
+}

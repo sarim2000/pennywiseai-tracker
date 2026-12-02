@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pennywiseai.parser.core.bank.BankParserFactory
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.currency.CurrencyConversionService
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
@@ -216,15 +217,9 @@ class AccountDetailViewModel @Inject constructor(
                     chartStartDate,
                     endDate
                 )
-            }.collect { balanceHistory ->
-                // Convert to BalancePoint for chart
-                val chartData = balanceHistory.map { entity ->
-                    BalancePoint(
-                        timestamp = entity.timestamp,
-                        balance = entity.balance,
-                        currency = entity.currency
-                    )
-                }
+            }.combine(accountBalanceRepository.getLatestBalanceFlow(bankName, accountLast4)) { balanceHistory, latestBalance ->
+                balanceChartPoints(balanceHistory, latestBalance, bankName)
+            }.collect { chartData ->
 
                 _uiState.update { state ->
                     state.copy(balanceChartData = chartData)
@@ -294,6 +289,30 @@ class AccountDetailViewModel @Inject constructor(
             storedCurrency = latestBalance?.currency ?: "INR",
             bankName = bankName
         )
+    }
+}
+
+/**
+ * The account's balance history as chart points. A row's own currency counts when it was set
+ * by hand or is one the bank's accounts use. Otherwise it's the INR default or a foreign
+ * spend's, and the row is read in the one currency the account's other rows agree on (or its
+ * bank's only one). A row whose currency can't be told that way is left out.
+ */
+internal fun balanceChartPoints(
+    history: List<AccountBalanceEntity>,
+    latest: AccountBalanceEntity?,
+    bankName: String
+): List<BalancePoint> {
+    val parser = BankParserFactory.getParserByName(bankName)
+    fun statedCurrency(row: AccountBalanceEntity): String? = row.currency.takeIf {
+        row.sourceType == "MANUAL" || parser == null || it in parser.getAccountCurrencies()
+    }
+    val stated = (history + listOfNotNull(latest)).mapNotNull(::statedCurrency).toSet()
+    val inferred = stated.singleOrNull()
+        ?: parser?.getAccountCurrencies()?.singleOrNull()?.takeIf { stated.isEmpty() }
+    return history.mapNotNull { row ->
+        val currency = statedCurrency(row) ?: inferred ?: return@mapNotNull null
+        BalancePoint(timestamp = row.timestamp, balance = row.balance, currency = currency)
     }
 }
 

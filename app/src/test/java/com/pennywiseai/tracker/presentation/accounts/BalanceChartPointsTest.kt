@@ -1,0 +1,60 @@
+package com.pennywiseai.tracker.presentation.accounts
+
+import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.math.BigDecimal
+import java.time.LocalDateTime
+
+class BalanceChartPointsTest {
+
+    private val start = LocalDateTime.of(2026, 1, 1, 9, 0)
+
+    private fun row(day: Long, currency: String, sourceType: String?, bank: String = "Liv Bank") = AccountBalanceEntity(
+        bankName = bank,
+        accountLast4 = "0000",
+        balance = BigDecimal(100 + day),
+        timestamp = start.plusDays(day),
+        sourceType = sourceType,
+        currency = currency
+    )
+
+    @Test
+    fun singleMarketBank_readsTheInrDefaultInItsCurrency() {
+        val history = listOf(row(0, "AED", "SMS_BALANCE"), row(1, "INR", "TRANSACTION"), row(2, "INR", null))
+
+        val points = balanceChartPoints(history, latest = history.last(), bankName = "Liv Bank")
+
+        assertEquals(listOf("AED", "AED", "AED"), points.map { it.currency })
+        assertEquals(listOf(BigDecimal(100), BigDecimal(101), BigDecimal(102)), points.map { it.balance })
+        assertEquals((0L..2L).map { start.plusDays(it) }, points.map { it.timestamp })
+    }
+
+    @Test
+    fun multiMarketBank_readsTheInrDefaultInTheCurrencyTheAccountsOtherRowsState() {
+        // Arab Bank keeps EGP and JOD accounts and falls back to EGP: a JOD account's legacy
+        // row must not turn into EGP.
+        val history = listOf(row(0, "JOD", "SMS_BALANCE", "Arab Bank"), row(1, "INR", "TRANSACTION", "Arab Bank"))
+
+        val points = balanceChartPoints(history, latest = history.last(), bankName = "Arab Bank")
+
+        assertEquals(listOf("JOD", "JOD"), points.map { it.currency })
+    }
+
+    @Test
+    fun multiMarketBank_withNoStatedCurrency_leavesTheRowsOut() {
+        val history = listOf(row(0, "INR", "TRANSACTION", "Arab Bank"), row(1, "INR", null, "Arab Bank"))
+
+        assertTrue(balanceChartPoints(history, latest = history.last(), bankName = "Arab Bank").isEmpty())
+    }
+
+    @Test
+    fun manualRow_keepsTheCurrencyTheUserChose() {
+        val history = listOf(row(0, "USD", "MANUAL"))
+
+        val points = balanceChartPoints(history, latest = history.last(), bankName = "Liv Bank")
+
+        assertEquals("USD", points.single().currency)
+    }
+}

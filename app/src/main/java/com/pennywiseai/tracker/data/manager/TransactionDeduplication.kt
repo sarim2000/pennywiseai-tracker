@@ -100,12 +100,24 @@ object TransactionDeduplication {
         val incomingIsNotification = incoming.smsSender in notificationAliases
         return nearby.any { saved ->
             if ((saved.smsSender in notificationAliases) == incomingIsNotification) return@any false
-            // A Set account rule can send unrelated source accounts to the same destination.
-            // Read the original message and apply the same user-confirmed aliases as the incoming row.
-            val source = sourceTransaction(saved)?.let(resolveAccount)?.toEntity() ?: saved
-            source.amount.compareTo(incoming.amount) == 0 && isSameCharge(source, incoming) &&
-                accountsMatch(source.accountNumber, incoming.accountNumber)
+            isSameSourceCharge(saved, incoming, resolveAccount)
         }
+    }
+
+    /**
+     * [saved] and [incoming] are one charge on one account, judged by the account the saved
+     * row's message came from. A Set account rule can send unrelated source accounts to the
+     * same destination, so its message is read again and given the same user-confirmed
+     * aliases as the incoming row.
+     */
+    fun isSameSourceCharge(
+        saved: TransactionEntity,
+        incoming: TransactionEntity,
+        resolveAccount: (ParsedTransaction) -> ParsedTransaction = { it }
+    ): Boolean {
+        val source = sourceTransaction(saved)?.let(resolveAccount)?.toEntity() ?: saved
+        return source.amount.compareTo(incoming.amount) == 0 && isSameCharge(source, incoming) &&
+            accountsMatch(source.accountNumber, incoming.accountNumber)
     }
 
     private fun sourceTransaction(saved: TransactionEntity): ParsedTransaction? {

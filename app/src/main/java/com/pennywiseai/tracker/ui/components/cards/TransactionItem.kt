@@ -26,13 +26,11 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.contacts.LocalMerchantDisplay
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
@@ -120,8 +118,7 @@ fun TransactionItem(
     // "Transfer → 9999" / "Transfer from 1234") is more informative than the
     // merchant name (often the user's own contact name), and stops the two legs
     // from looking like duplicate rows in the list. Falls back to merchant otherwise.
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val transferTitle = TransferRows.routeTitle(transaction, resources.getString(R.string.txn_item_tag_transfer), rtl)
+    val transferTitle = TransferRows.routeTitle(transaction, resources.getString(R.string.txn_item_tag_transfer))
         ?: transferTitleOverride(transaction, resources)
     val unsorted = transaction.needsCategory(splitCount)
     val categoryText = when {

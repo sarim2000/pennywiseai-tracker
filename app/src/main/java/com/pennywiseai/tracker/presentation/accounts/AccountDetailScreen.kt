@@ -22,11 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -563,11 +561,8 @@ private fun AccountTransactionItem(
         TransactionType.TRANSFER -> TransferRows.transferSign(transaction, viewedAccountKey)
     }
     // "Transfer ••5202 → ••0100" names both sides, so a transfer reads the same in either account's list.
-    val title = TransferRows.routeTitle(
-        transaction,
-        stringResource(R.string.txn_item_tag_transfer),
-        rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    ) ?: transaction.merchantName
+    val title = TransferRows.routeTitle(transaction, stringResource(R.string.txn_item_tag_transfer))
+        ?: transaction.merchantName
 
     Card(
         modifier = modifier

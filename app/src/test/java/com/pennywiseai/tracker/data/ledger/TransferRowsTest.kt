@@ -325,33 +325,39 @@ class TransferRowsTest {
 
     @Test
     fun `the title names source then target with the original arrow, the same in every list`() {
-        assertEquals("Transfer ${iso("••5202")} → ${iso("••0100")}", TransferRows.routeTitle(transfer(), "Transfer", rtl = false))
+        assertEquals("Transfer ${iso("••5202")} → ${iso("••0100")}", TransferRows.routeTitle(transfer(), "Transfer"))
     }
 
     @Test
     fun `a Cash wallet with no number is named by its bank`() {
         assertEquals(
             "Transfer ${iso("••5202")} → ${iso("Cash")}",
-            TransferRows.routeTitle(transfer(toBank = "Cash", toAccount = ""), "Transfer", rtl = false)
+            TransferRows.routeTitle(transfer(toBank = "Cash", toAccount = ""), "Transfer")
         )
     }
 
     @Test
-    fun `in RTL the arrow points from source to target in reading order`() {
+    fun `an English title keeps the rightward arrow, whatever the system layout`() {
+        // The title is laid out by its own first strong character, so the arrow can't follow the layout direction.
+        assertEquals("Transfer ${iso("••5202")} → ${iso("••0100")}", TransferRows.routeTitle(transfer(), "Transfer"))
+    }
+
+    @Test
+    fun `a title that reads right to left gets the arrow pointing on to the target`() {
         // Laid out right to left this reads "تحويل ••5202 ← ••0100": source first, the arrow pointing on to the target.
-        assertEquals("تحويل ${iso("••5202")} ← ${iso("••0100")}", TransferRows.routeTitle(transfer(), "تحويل", rtl = true))
+        assertEquals("تحويل ${iso("••5202")} ← ${iso("••0100")}", TransferRows.routeTitle(transfer(), "تحويل"))
     }
 
     @Test
     fun `a marked pair's legs keep their per-leg titles`() {
-        assertNull(TransferRows.routeTitle(transfer(pairId = "pair-1"), "Transfer", rtl = false))
+        assertNull(TransferRows.routeTitle(transfer(pairId = "pair-1"), "Transfer"))
     }
 
     @Test
     fun `no route title without both accounts or for another type`() {
-        assertNull(TransferRows.routeTitle(transfer(fromAccount = null), "Transfer", rtl = false))
-        assertNull(TransferRows.routeTitle(transfer(toAccount = null), "Transfer", rtl = false))
-        assertNull(TransferRows.routeTitle(row(1, TransactionType.EXPENSE, fromAccount = "5202", toAccount = "0100"), "Transfer", rtl = false))
+        assertNull(TransferRows.routeTitle(transfer(fromAccount = null), "Transfer"))
+        assertNull(TransferRows.routeTitle(transfer(toAccount = null), "Transfer"))
+        assertNull(TransferRows.routeTitle(row(1, TransactionType.EXPENSE, fromAccount = "5202", toAccount = "0100"), "Transfer"))
     }
 
     private fun iso(s: String) = "\u2068$s\u2069"

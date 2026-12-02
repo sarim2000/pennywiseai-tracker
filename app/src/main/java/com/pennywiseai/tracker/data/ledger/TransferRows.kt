@@ -111,9 +111,11 @@ object TransferRows {
     /**
      * "Transfer ••5202 → ••0100" (source → target) for a transfer with both
      * accounts set, or null otherwise. [transferWord] is the translated
-     * "Transfer". The arrow is the same "→" as `txn_item_transfer_to`; in a
-     * right-to-left layout it is "←", so it still points from source to target
-     * in reading order. Each account label sits in its own first-strong isolate
+     * "Transfer". The arrow is the same "→" as `txn_item_transfer_to`; when the
+     * title reads right to left it is "←", so it still points from source to target
+     * in reading order. That follows the title's own first strong character, which is
+     * how the text is laid out, not the system's layout direction: an untranslated
+     * English title on an RTL system still reads left to right. Each account label sits in its own first-strong isolate
      * so its dots and digits stay together. A blank last 4 (a Cash wallet saved
      * without a number) is named by its bank instead.
      *
@@ -121,16 +123,29 @@ object TransferRows {
      * keep their per-leg titles ("Transfer → ••0100" / "Transfer from ••5202") and
      * don't read as duplicate rows in the unfiltered list.
      */
-    fun routeTitle(transaction: TransactionEntity, transferWord: String, rtl: Boolean): String? {
+    fun routeTitle(transaction: TransactionEntity, transferWord: String): String? {
         if (transaction.transactionType != TransactionType.TRANSFER) return null
         if (transaction.transferPairId != null) return null
         val from = transaction.fromAccount ?: return null
         val to = transaction.toAccount ?: return null
         val fromLabel = accountLabel(from, transaction.fromBankName ?: transaction.bankName)
         val toLabel = accountLabel(to, transaction.toBankName)
-        val arrow = if (rtl) "←" else "→"
+        val arrow = if (readsRtl(transferWord)) "←" else "→"
         return "$transferWord ${isolate(fromLabel)} $arrow ${isolate(toLabel)}"
     }
+
+    private fun readsRtl(s: String): Boolean {
+        val strong = s.firstNotNullOfOrNull {
+            Character.getDirectionality(it).takeIf { d -> d in STRONG_DIRECTIONS }
+        }
+        return strong != null && strong != Character.DIRECTIONALITY_LEFT_TO_RIGHT
+    }
+
+    private val STRONG_DIRECTIONS = setOf(
+        Character.DIRECTIONALITY_LEFT_TO_RIGHT,
+        Character.DIRECTIONALITY_RIGHT_TO_LEFT,
+        Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC,
+    )
 
     private fun accountLabel(account: String, bankName: String?): String {
         val last4 = account.takeLast(4)

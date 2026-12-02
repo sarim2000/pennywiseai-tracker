@@ -1048,8 +1048,17 @@ private fun EditSubscriptionDialog(
 
     // Rows sit one tonal step above the sheet, or they vanish into it.
     val rowColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val edited = merchantName != subscription.merchantName ||
+        amountText != subscription.amount.toPlainString() ||
+        category != subscription.category.orEmpty() ||
+        nextDate != subscription.nextPaymentDate ||
+        accountChanged ||
+        totalPaymentsText != subscription.totalPayments?.toString().orEmpty() ||
+        paymentsMadeText != subscription.paymentsMade.takeIf { subscription.totalPayments != null }?.toString().orEmpty()
     PennyWiseFormSheet(
         onDismissRequest = onDismiss,
+        // A stray swipe shouldn't throw away an edited form; Cancel, back and the scrim still close it.
+        swipeToDismiss = !edited,
         title = stringResource(R.string.subscriptions_edit_title),
         actions = {
             FormSheetButtons(

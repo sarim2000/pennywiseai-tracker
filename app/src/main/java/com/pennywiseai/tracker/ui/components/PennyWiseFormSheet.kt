@@ -48,6 +48,8 @@ import kotlinx.coroutines.launch
  * [onDismissRequest] runs once the sheet has slid away, whether by a swipe, a
  * scrim tap, back, or [FormSheetScope.dismiss] (use that for a Cancel button).
  * While [dismissible] is false (e.g. a delete is running) none of those close it.
+ * [swipeToDismiss] false turns off only the drag: a long form with edits in it
+ * shouldn't be thrown away by a stray swipe, while Cancel, back and the scrim still close it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,6 +60,7 @@ fun PennyWiseFormSheet(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     dismissible: Boolean = true,
+    swipeToDismiss: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val canDismiss by rememberUpdatedState(dismissible)
@@ -74,7 +77,12 @@ fun PennyWiseFormSheet(
         }
     }
     // Guarded here too: a dismissal can reach the window without asking the sheet state.
-    ModalBottomSheet(onDismissRequest = { if (canDismiss) onDismissRequest() }, sheetState = sheetState, modifier = modifier) {
+    ModalBottomSheet(
+        onDismissRequest = { if (canDismiss) onDismissRequest() },
+        sheetState = sheetState,
+        modifier = modifier,
+        sheetGesturesEnabled = swipeToDismiss,
+    ) {
         // A press that began before the sheet started sliding away (Save held while
         // another finger taps Cancel) stays routed to its button. Eating its lift
         // here, before the button sees it, cancels that click.

@@ -305,6 +305,8 @@ private fun RecurringEditorDialog(
 
     PennyWiseFormSheet(
         onDismissRequest = onDismiss,
+        // A stray swipe shouldn't throw away an edited form; Cancel, back and the scrim still close it.
+        swipeToDismiss = state == form,
         title = if (form.id == 0L) stringResource(R.string.recurring_editor_new) else stringResource(R.string.recurring_editor_edit),
         actions = {
             FormSheetButtons(

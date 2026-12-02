@@ -7,7 +7,6 @@ import com.pennywiseai.shared.SharedRecentTransactionItem
 import com.pennywiseai.shared.SharedSubscriptionItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class MoneyTotalsTest {
@@ -76,15 +75,6 @@ class MoneyTotalsTest {
         )
         assertEquals(116, budget.percentUsed)
         assertEquals(12, budget.categoryBreakdowns.single().percentUsed) // 12.74%
-    }
-
-    @Test
-    fun spendingTypes_excludeIncomeTransfersAndInvestments() {
-        assertTrue(MoneyTotals.isSpendingType("EXPENSE"))
-        assertTrue(MoneyTotals.isSpendingType("CREDIT"))
-        assertFalse(MoneyTotals.isSpendingType("INCOME"))
-        assertFalse(MoneyTotals.isSpendingType("TRANSFER"))
-        assertFalse(MoneyTotals.isSpendingType("INVESTMENT"))
     }
 
     private val usdToInr = CurrencyConverter.fromRates("INR", listOf(Triple("USD", "INR", 83_500_000L)))

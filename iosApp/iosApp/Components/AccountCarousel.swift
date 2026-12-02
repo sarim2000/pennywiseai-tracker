@@ -25,6 +25,7 @@ private struct AccountCarouselCard: View {
     let account: SharedAccountItem
     @ObservedObject private var currencyManager = CurrencyManager.shared
     @State private var isAmountHidden = true
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
 
     private var accountTypeIcon: String {
         if account.isCreditCard { return "creditcard.fill" }
@@ -66,22 +67,31 @@ private struct AccountCarouselCard: View {
             Spacer()
 
             HStack(spacing: 4) {
-                Text(isAmountHidden
-                    ? "••••••"
-                    : AmountFormatter.format(minorUnits: account.balanceMinor, currency: account.currency))
-                    .font(AppTypography.amountSmall)
-                    .lineLimit(1)
-
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        isAmountHidden.toggle()
+                // The card's own eye starts hidden; MoneyText masks it while every amount is.
+                Group {
+                    if isAmountHidden {
+                        Text(AmountPrivacy.mask).accessibilityLabel(AmountPrivacy.spokenMask)
+                    } else {
+                        MoneyText(minorUnits: account.balanceMinor, currency: account.currency)
                     }
-                } label: {
-                    Image(systemName: isAmountHidden ? "eye.slash.fill" : "eye.fill")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
                 }
-                .buttonStyle(.plain)
+                .font(AppTypography.amountSmall)
+                .lineLimit(1)
+
+                // The card's own eye does nothing while every amount is hidden.
+                if !amountsHidden {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            isAmountHidden.toggle()
+                        }
+                    } label: {
+                        Image(systemName: isAmountHidden ? "eye.slash.fill" : "eye.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isAmountHidden ? "Show balance" : "Hide balance")
+                }
             }
         }
         // Lead-align the content inside the fixed-width card (IOS-UI-36).

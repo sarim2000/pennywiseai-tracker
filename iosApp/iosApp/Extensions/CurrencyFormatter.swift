@@ -5,8 +5,8 @@ enum CurrencyFormatter {
     // Currencies that use Indian grouping (lakhs/crores): X,XX,XXX.XX
     private static let indianGroupingCurrencies: Set<String> = ["INR", "NPR", "PKR"]
 
-    // Zero-decimal currencies (no fractional units)
-    private static let zeroDecimalCurrencies: Set<String> = ["JPY", "KRW", "VND", "CLP", "ISK", "UGX"]
+    // Zero-decimal currencies (no fractional units shown, so none can be typed either)
+    static let zeroDecimalCurrencies: Set<String> = ["JPY", "KRW", "VND", "CLP", "ISK", "UGX"]
 
     private static let currencySymbols: [String: String] = [
         "INR": "₹",
@@ -60,6 +60,10 @@ enum CurrencyFormatter {
         "CLP": "CL$",
         "UYU": "$U"
     ]
+
+    /// The codes and symbols this formatter knows, for spotting amounts in free text.
+    static var knownCodes: [String] { Array(Set(currencySymbols.keys).union(zeroDecimalCurrencies)) }
+    static var knownSymbols: [String] { Array(currencySymbols.values) }
 
     static func symbol(for currencyCode: String) -> String {
         if let known = currencySymbols[currencyCode] {

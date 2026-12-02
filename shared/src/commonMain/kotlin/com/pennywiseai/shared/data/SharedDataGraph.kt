@@ -46,7 +46,7 @@ class SharedDataGraph private constructor(
             val database = factory.createDatabase()
             return SharedDataGraph(
                 database = database,
-                transactionRepository = RoomSharedTransactionRepository(database.transactionDao()),
+                transactionRepository = RoomSharedTransactionRepository(database.transactionDao(), database.ledgerDao()),
                 categoryRepository = RoomSharedCategoryRepository(database.categoryDao()),
                 subscriptionRepository = RoomSharedSubscriptionRepository(database.subscriptionDao()),
                 accountRepository = RoomSharedAccountRepository(database.accountBalanceDao(), database.cardDao(), database.transactionDao()),

@@ -1,5 +1,6 @@
 package com.pennywiseai.shared.domain.usecase
 
+import com.pennywiseai.shared.data.local.dao.DuplicateSmsTransactionException
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
 import com.pennywiseai.shared.data.local.entity.SharedMerchantMappingEntity
@@ -357,7 +358,14 @@ internal class FakeTransactions : SharedTransactionRepository {
             it.amountMinor == amountMinor && it.currency.equals(currency, ignoreCase = true) &&
                 it.occurredAtEpochMillis in startEpochMillis..endEpochMillis
         }
-    override suspend fun insert(transaction: SharedTransaction, opensAccount: Boolean, resolvesUnrecognizedSmsId: Long?): Long {
+    override suspend fun insert(
+        transaction: SharedTransaction,
+        opensAccount: Boolean,
+        resolvesUnrecognizedSmsId: Long?,
+        sourceSmsBody: String?
+    ): Long {
+        val hashes = listOfNotNull(transaction.transactionHash, sourceSmsBody?.let(AiSmsValidator::aiTransactionHash))
+        if (rows.any { it.transactionHash in hashes }) throw DuplicateSmsTransactionException()
         val id = rows.size + 1L
         rows += transaction.copy(id = id)
         return id

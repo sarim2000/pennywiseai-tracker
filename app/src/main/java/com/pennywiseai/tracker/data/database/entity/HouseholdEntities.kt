@@ -224,7 +224,7 @@ data class HouseholdBillEntity(
 
 /**
  * An append-only household event, keyed by the occurrence it settles
- * (`bill:{bill uid}:{due date}`, `settle:{from}:{to}:{nonce}`, `reversal:{settlement uid}`), so
+ * (`bill:{bill uid}:{due date}`, `settle:{from}:{to}:{nonce}`, `goal:{goal uid}:{nonce}`, `reversal:{event uid}`), so
  * two phones marking one occurrence converge on one row: the earliest mark wins. Carries an
  * amount only, never transaction details.
  */
@@ -246,6 +246,39 @@ data class HouseholdEventEntity(
     /** When it was marked, UTC epoch millis. */
     val at: Long,
     /** Author's signature, set once the mailbox took it, so a full catch-up can relay it. */
+    val signature: ByteArray? = null,
+    /**
+     * A goal contribution made in another currency (v79): what was put in, with [originalCurrency]. [amount]
+     * is then that converted into the goal's currency by the contributing phone, frozen so every phone agrees.
+     */
+    @ColumnInfo(name = "original_amount") val originalAmount: BigDecimal? = null,
+    @ColumnInfo(name = "original_currency") val originalCurrency: String? = null
+)
+
+/**
+ * A shared goal (an emergency fund, Umrah, school fees): [target] in one currency, by an optional
+ * [deadline]. Household-owned like a bill: any adult edits or ends it; highest (lamport, editor uid)
+ * wins. What's saved is the sum of its CONTRIBUTION events in [currency]. Separate from budgets
+ * (docs/adr/0001-goals-are-separate-from-budgets.md).
+ */
+@Entity(
+    tableName = "household_goal",
+    foreignKeys = [ForeignKey(entity = HouseholdEntity::class, parentColumns = ["id"], childColumns = ["household_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("household_id")]
+)
+data class HouseholdGoalEntity(
+    @PrimaryKey val uid: String,
+    @ColumnInfo(name = "household_id") val householdId: String,
+    val name: String,
+    /** Always read with [currency]. */
+    val target: BigDecimal,
+    val currency: String,
+    val deadline: LocalDate? = null,
+    val lamport: Long,
+    @ColumnInfo(name = "edited_by_member_uid") val editedByMemberUid: String,
+    /** Removed: no longer shown; its contributions stay. */
+    val tombstone: Boolean = false,
+    /** Editor's signature, set once the mailbox took it, so a full catch-up can relay it. */
     val signature: ByteArray? = null
 )
 
@@ -371,15 +404,18 @@ enum class HouseholdSyncStop {
 enum class HouseholdRole { ADULT, CHILD }
 enum class HouseholdSharingMode { SELECTED, ONE_POT }
 enum class HouseholdMembershipKind { CREATE, ADD, EPOCH, KEY_CHANGE, REPLACE, LEAVE, REMOVE }
-enum class HouseholdOutboxKind { ENTRY, CATEGORY, MEMBERSHIP, BUDGET, BILL, EVENT, HOUSEHOLD }
+enum class HouseholdOutboxKind { ENTRY, CATEGORY, MEMBERSHIP, BUDGET, BILL, EVENT, HOUSEHOLD, GOAL }
 
-/** Later layers add goal and allowance kinds. */
+/** Later layers add allowance kinds. */
 enum class HouseholdEventKind {
     BILL_PAID,
 
     /** Money that moved between two members, in the bank or as cash. */
     SETTLEMENT,
 
-    /** Takes back the settlement its uid names. */
-    REVERSAL
+    /** Takes back the settlement or contribution its uid names. */
+    REVERSAL,
+
+    /** Money its author put toward a shared goal, in the goal's currency. */
+    CONTRIBUTION
 }

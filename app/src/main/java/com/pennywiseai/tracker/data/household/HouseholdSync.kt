@@ -16,6 +16,7 @@ import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEventEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEventKind
+import com.pennywiseai.tracker.data.database.entity.HouseholdGoalEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdInboxEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMemberEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind
@@ -125,6 +126,8 @@ class HouseholdSync @Inject constructor(
     fun observeBills(householdId: String) = dao.observeBills(householdId)
 
     fun observeEvents(householdId: String) = dao.observeEvents(householdId)
+
+    fun observeGoals(householdId: String) = dao.observeGoals(householdId)
 
     fun observeCategoryMap() = dao.observeCategoryMap()
 
@@ -301,7 +304,7 @@ class HouseholdSync @Inject constructor(
                     b.copy(
                         householdId = hh.id,
                         // Shared as typed, less any account or reference number.
-                        name = HouseholdPublisher.wireMerchant(b.name.trim()).take(MAX_BILL_NAME),
+                        name = HouseholdPublisher.wireMerchant(b.name.trim()).take(MAX_NAME),
                         amount = b.amount?.let { BigDecimal(HouseholdPublisher.wireAmount(it)) },
                         lamport = (dao.maxLamport(hh.id) ?: 0) + 1,
                         editedByMemberUid = hh.myMemberUid,
@@ -368,6 +371,80 @@ class HouseholdSync @Inject constructor(
         }
         if (written) work.syncNow()
         return written
+    }
+
+    /** Adds a shared goal. Household-owned: either adult may change or remove it afterwards. */
+    suspend fun addGoal(name: String, target: BigDecimal, currency: String, deadline: LocalDate?) {
+        putGoal { hh -> HouseholdGoalEntity(UUID.randomUUID().toString(), hh.id, name, target, currency, deadline, 0, hh.myMemberUid) }
+    }
+
+    /** Changes a live goal as stored now (edit or remove); the latest edit wins everywhere. */
+    suspend fun editGoal(uid: String, change: (HouseholdGoalEntity) -> HouseholdGoalEntity) {
+        putGoal { dao.goal(uid)?.takeIf { !it.tombstone }?.let(change) }
+    }
+
+    private suspend fun putGoal(build: suspend (HouseholdEntity) -> HouseholdGoalEntity?) {
+        val hh = dao.household() ?: return
+        lock.withLock {
+            db.withTransaction {
+                val g = build(hh) ?: return@withTransaction
+                // A name I type to share, kept as typed ("Umrah 2027"); a target the partner's phone accepts too.
+                val name = g.name.trim().take(MAX_NAME)
+                val target = HouseholdApply.wire(g.target)
+                if (name.isBlank() || !CURRENCY.matches(g.currency) || target == null) return@withTransaction
+                val old = dao.goal(g.uid)
+                // The currency stays; and saving an unchanged form writes nothing, so it can't undo a partner's edit or removal.
+                if (old != null && old.currency != g.currency) return@withTransaction
+                if (old != null && old.name == name && old.target.compareTo(target) == 0 && old.deadline == g.deadline && old.tombstone == g.tombstone) return@withTransaction
+                dao.upsertGoal(
+                    g.copy(
+                        householdId = hh.id,
+                        name = name,
+                        target = target,
+                        lamport = (dao.maxLamport(hh.id) ?: 0) + 1,
+                        editedByMemberUid = hh.myMemberUid,
+                        signature = null
+                    )
+                )
+                queue(hh.id, HouseholdOutboxKind.GOAL, g.uid, System.currentTimeMillis())
+            }
+        }
+        work.syncNow()
+    }
+
+    /**
+     * Records that I put [amount] toward a goal, in its currency. One made in another currency passes what was
+     * put in as [original]/[originalCurrency]; [amount] is then its conversion, frozen here so every phone shows
+     * the same saved figure. Only recorded, never moved. Returns whether it was stored.
+     */
+    suspend fun contribute(goalUid: String, amount: BigDecimal, original: BigDecimal? = null, originalCurrency: String? = null): Boolean {
+        if ((original == null) != (originalCurrency == null)) return false
+        // Both as the partner's phone accepts them, or it would drop what this one counts.
+        val value = HouseholdApply.wire(amount) ?: return false
+        val from = original?.let { HouseholdApply.wire(it) ?: return false }
+        return addEvent { hh, now ->
+            val goal = dao.goal(goalUid)?.takeIf { !it.tombstone } ?: return@addEvent null
+            if (!HouseholdSettle.payable(value, goal.currency) || originalCurrency == goal.currency || (originalCurrency != null && !CURRENCY.matches(originalCurrency))) {
+                return@addEvent null
+            }
+            HouseholdEventEntity(
+                HouseholdGoals.contributionUid(goal.uid), hh.id, HouseholdEventKind.CONTRIBUTION, hh.myMemberUid,
+                amount = value, currency = goal.currency, at = now,
+                originalAmount = from, originalCurrency = originalCurrency
+            )
+        }
+    }
+
+    /** Takes a contribution back; if both phones do, they converge on one reversal. */
+    suspend fun undoContribution(contributionUid: String) {
+        addEvent { hh, now ->
+            val contribution = dao.event(contributionUid) ?: return@addEvent null
+            if (contribution.householdId != hh.id || contribution.kind != HouseholdEventKind.CONTRIBUTION || contribution.authorMemberUid != hh.myMemberUid) {
+                return@addEvent null
+            }
+            val uid = HouseholdGoals.reversalUid(contributionUid, hh.myMemberUid)
+            HouseholdEventEntity(uid, hh.id, HouseholdEventKind.REVERSAL, hh.myMemberUid, at = now)
+        }
     }
 
     /**
@@ -850,6 +927,7 @@ class HouseholdSync @Inject constructor(
             is BudgetRecord -> HouseholdApply.budget(dao.budget(rec.uid), rec, householdId)?.let { dao.upsertBudget(it) }
             is BillRecord -> HouseholdApply.bill(dao.bill(rec.uid), rec, householdId)?.let { dao.upsertBill(it) }
             is EventRecord -> HouseholdApply.event(dao.event(rec.uid), rec, householdId)?.let { dao.upsertEvent(it) }
+            is GoalRecord -> HouseholdApply.goal(dao.goal(rec.uid), rec, householdId)?.let { dao.upsertGoal(it) }
             is HouseholdNameRecord -> {
                 val creator = dao.log(householdId).firstOrNull { it.seq == 0L }?.subjectMemberUid
                 dao.household()?.let { HouseholdApply.household(it, rec, creator) }?.let { dao.updateHousehold(it) }
@@ -955,9 +1033,10 @@ class HouseholdSync @Inject constructor(
         val budgets = dao.budgets(householdId)
         val bills = dao.bills(householdId)
         val events = dao.events(householdId)
+        val goals = dao.goals(householdId)
         for ((requester, requestId) in requests.distinct()) {
             if (requester == me || !state.isActive(requester)) continue
-            val records = HouseholdSnapshot.records(requester, HouseholdSnapshot.fullScope(log, requester), hh, members, entries, categories, held, budgets, bills, events)
+            val records = HouseholdSnapshot.records(requester, HouseholdSnapshot.fullScope(log, requester), hh, members, entries, categories, held, budgets, bills, events, goals)
             HouseholdSnapshot.parts(requestId, requester, records).forEach { seal(householdId, token, state, listOf(it)) }
         }
     }
@@ -985,6 +1064,9 @@ class HouseholdSync @Inject constructor(
         val billUids = due.filter { it.kind == HouseholdOutboxKind.BILL }.map { it.recordUid }
         val bills = billUids.chunked(500).flatMap { dao.bills(it) }.filter { it.editedByMemberUid == me }.map { it.toRecord().signed(householdId, keys) }
         (billUids - bills.mapTo(HashSet()) { it.uid }).forEach { dao.deleteOutbox(householdId, HouseholdOutboxKind.BILL, it) }
+        val goalUids = due.filter { it.kind == HouseholdOutboxKind.GOAL }.map { it.recordUid }
+        val goals = goalUids.chunked(500).flatMap { dao.goals(it) }.filter { it.editedByMemberUid == me }.map { it.toRecord().signed(householdId, keys) }
+        (goalUids - goals.mapTo(HashSet()) { it.uid }).forEach { dao.deleteOutbox(householdId, HouseholdOutboxKind.GOAL, it) }
         // A payment is mine: held while paused, as entries are.
         val eventUids = if (paused) emptyList() else due.filter { it.kind == HouseholdOutboxKind.EVENT }.map { it.recordUid }
         val events = eventUids.chunked(500).flatMap { dao.events(it) }.filter { it.authorMemberUid == me }.map { it.toRecord().signed(householdId, keys) }
@@ -998,7 +1080,7 @@ class HouseholdSync @Inject constructor(
             listOfNotNull(edited?.let { HouseholdNameRecord(it.name, it.timeZone, it.nameLamport, me, split = it.defaultSplit.orEmpty()).signed(householdId, keys) })
         }
 
-        val batches = HouseholdSnapshot.chunks<HouseholdRecord>(spending + budgets + bills + events + household).map { chunk ->
+        val batches = HouseholdSnapshot.chunks<HouseholdRecord>(spending + budgets + bills + goals + events + household).map { chunk ->
             val id = UUID.randomUUID().toString()
             dao.stampOutbox(chunk.map { rowIds.getValue(it.uidOf(householdId)) }, id)
             id to chunk
@@ -1048,6 +1130,7 @@ class HouseholdSync @Inject constructor(
                             is BudgetRecord -> dao.setBudgetSignature(it.uid, it.lamport, unb64(it.sig))
                             is BillRecord -> dao.setBillSignature(it.uid, it.lamport, unb64(it.sig))
                             is EventRecord -> dao.setEventSignature(it.uid, it.author, unb64(it.sig))
+                            is GoalRecord -> dao.setGoalSignature(it.uid, it.lamport, unb64(it.sig))
                             is HouseholdNameRecord -> dao.setNameSignature(householdId, it.lamport, unb64(it.sig))
                             else -> Unit
                         }
@@ -1064,6 +1147,7 @@ class HouseholdSync @Inject constructor(
         is BudgetRecord -> uid
         is BillRecord -> uid
         is EventRecord -> uid
+        is GoalRecord -> uid
         is HouseholdNameRecord -> householdId
         else -> error("unexpected household outbox record")
     }
@@ -1149,7 +1233,7 @@ class HouseholdSync @Inject constructor(
         const val TAG = "HouseholdSync"
         const val EXPIRY_MARGIN_MS = 44L * 24 * 60 * 60 * 1000
         val CURRENCY = Regex("[A-Z]{3}")
-        const val MAX_BILL_NAME = 80
+        const val MAX_NAME = 80
 
         /** As [com.pennywiseai.tracker.worker.BillReminderWorker]'s morning run: no new reminder before it. */
         const val REMINDED_KEY = "bills_reminded"

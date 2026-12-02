@@ -5,6 +5,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.currency.CurrencyConversionService
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdAccount
 import com.pennywiseai.tracker.data.database.entity.HouseholdBillEntity
@@ -13,6 +14,7 @@ import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryMapEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdGoalEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMemberEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdPreviewRow
 import com.pennywiseai.tracker.data.database.entity.HouseholdShareDelay
@@ -20,6 +22,7 @@ import com.pennywiseai.tracker.data.database.entity.HouseholdSharingMode
 import com.pennywiseai.tracker.data.household.BillStatus
 import com.pennywiseai.tracker.data.household.HouseholdBills
 import com.pennywiseai.tracker.data.household.HouseholdCategories
+import com.pennywiseai.tracker.data.household.HouseholdGoals
 import com.pennywiseai.tracker.data.household.HouseholdMailbox
 import com.pennywiseai.tracker.data.household.HouseholdMonth
 import com.pennywiseai.tracker.data.household.HouseholdOverview
@@ -28,8 +31,10 @@ import com.pennywiseai.tracker.data.household.HouseholdSettle
 import com.pennywiseai.tracker.data.household.HouseholdSync
 import com.pennywiseai.tracker.data.household.PairingException
 import com.pennywiseai.tracker.data.household.SettleUp
+import com.pennywiseai.tracker.data.household.SharedGoal
 import com.pennywiseai.tracker.data.household.width
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
+import com.pennywiseai.tracker.domain.loan.SplitRules
 import com.pennywiseai.tracker.presentation.subscriptions.parseAmount
 import com.pennywiseai.tracker.ui.security.BiometricAuthManager
 import com.pennywiseai.tracker.utils.Money
@@ -56,6 +61,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
@@ -105,10 +111,11 @@ data class BroadeningPrompt(val change: Broadening, val preview: List<HouseholdP
  * positive, at most 18 whole digits.
  */
 private fun typedAmount(text: String): BigDecimal? {
-    val western = text.map { c ->
+    val western = text.mapNotNull { c ->
         when {
             c == '٫' -> '.'
-            c == '٬' -> ','
+            // Only ever groups: as a comma it would read as the point ("١٬٠٠٠" as 1.000).
+            c == '٬' -> null
             Character.isDigit(c) -> '0' + Character.digit(c, 10)
             else -> c
         }
@@ -166,12 +173,22 @@ data class HouseholdSettleState(
     val zone: ZoneId = ZoneId.systemDefault(),
 )
 
+/** The shared goals, with what each member put in. Empty until a household is active. */
+data class HouseholdGoalsState(
+    val goals: List<SharedGoal> = emptyList(),
+    val myUid: String = "",
+    /** Member uid → display name. */
+    val members: Map<String, String> = emptyMap(),
+    val zone: ZoneId = ZoneId.systemDefault(),
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HouseholdViewModel @Inject constructor(
     private val sync: HouseholdSync,
     private val pairing: HouseholdPairing,
     private val biometric: BiometricAuthManager,
+    private val conversion: CurrencyConversionService,
     preferences: UserPreferencesRepository,
 ) : ViewModel() {
 
@@ -254,6 +271,18 @@ class HouseholdViewModel @Inject constructor(
             )
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HouseholdSettleState())
+
+    val goals: StateFlow<HouseholdGoalsState> = sync.observeHousehold().flatMapLatest { hh ->
+        if (hh == null || hh.epoch == 0L) return@flatMapLatest flowOf(HouseholdGoalsState())
+        combine(sync.observeGoals(hh.id), sync.observeEvents(hh.id), sync.observeMembers(hh.id)) { goals, events, members ->
+            HouseholdGoalsState(
+                goals = HouseholdGoals.of(goals, events),
+                myUid = hh.myMemberUid,
+                members = members.associate { it.uid to it.displayName },
+                zone = runCatching { ZoneId.of(hh.timeZone) }.getOrDefault(ZoneId.systemDefault()),
+            )
+        }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HouseholdGoalsState())
 
     private data class Records(
         val entries: List<HouseholdEntryEntity>,
@@ -602,6 +631,60 @@ class HouseholdViewModel @Inject constructor(
     }
 
     fun undoSettlement(uid: String) = viewModelScope.launch(Dispatchers.IO) { sync.undoSettlement(uid) }
+
+    // ---- shared goals ----
+
+    /**
+     * Adds a goal ([old] null) or changes the fields that differ from [old], the goal as the form opened it, so a
+     * partner's edit synced meanwhile stands. Returns false when [target] isn't a positive amount whole in
+     * [currency]'s minor unit, so the form stays open rather than closing on a target that would round away.
+     */
+    fun saveGoal(old: HouseholdGoalEntity?, name: String, target: String, currency: String, deadline: LocalDate?): Boolean {
+        val value = typedAmount(target)?.takeIf { HouseholdSettle.payable(it, currency) } ?: return false
+        viewModelScope.launch(Dispatchers.IO) {
+            if (old == null) {
+                sync.addGoal(name, value, currency, deadline)
+                return@launch
+            }
+            sync.editGoal(old.uid) { live ->
+                live.copy(
+                    name = if (name != old.name) name else live.name,
+                    target = if (value.compareTo(old.target) != 0) value else live.target,
+                    deadline = if (deadline != old.deadline) deadline else live.deadline
+                )
+            }
+        }
+        return true
+    }
+
+    fun removeGoal(uid: String) = viewModelScope.launch(Dispatchers.IO) { sync.editGoal(uid) { it.copy(tombstone = true) } }
+
+    /**
+     * Records that I put [amount] in [currency] toward [goal]. Another currency is converted into the goal's
+     * here, at the app's latest rate, and frozen. Returns false when [amount] isn't a positive amount; [done] gets null
+     * once it's stored, else what to tell me.
+     */
+    fun contribute(goal: HouseholdGoalEntity, amount: String, currency: String, done: (Int?) -> Unit): Boolean {
+        val value = typedAmount(amount) ?: return false
+        if (currency == goal.currency && !HouseholdSettle.payable(value, currency)) return false
+        viewModelScope.launch {
+            done(
+                withContext(Dispatchers.IO) {
+                    if (currency == goal.currency) {
+                        return@withContext if (sync.contribute(goal.uid, value)) null else R.string.household_settle_failed
+                    }
+                    val rate = runCatching { conversion.getExchangeRate(currency, goal.currency) }.getOrNull() ?: return@withContext R.string.household_goal_no_rate
+                    // Rounded once, to the goal currency's minor unit as the partner's phone checks it.
+                    val converted = value.multiply(rate).setScale(SplitRules.fractionDigits(goal.currency), RoundingMode.HALF_UP)
+                    if (converted.signum() <= 0) return@withContext R.string.household_goal_too_small
+                    if (sync.contribute(goal.uid, converted, value, currency)) null else R.string.household_settle_failed
+                }
+            )
+        }
+        return true
+    }
+
+    fun undoContribution(uid: String) = viewModelScope.launch(Dispatchers.IO) { sync.undoContribution(uid) }
 
     // ---- leave and remove ----
 

@@ -7,6 +7,7 @@ import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEventEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEventKind
+import com.pennywiseai.tracker.data.database.entity.HouseholdGoalEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMemberEntity
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -100,16 +101,41 @@ object HouseholdApply {
         val amount = if (r.amount.isEmpty()) null else plainAmount(r.amount)?.takeIf { it.signum() >= 0 } ?: return null
         // An amount always has its currency, and a skip has neither.
         if ((amount == null) != r.currency.isEmpty() || (amount != null && (r.skipped || !CURRENCY.matches(r.currency)))) return null
+        // Only a contribution carries an original amount: positive, in another currency than the goal's.
+        val original = if (!r.converted) {
+            null
+        } else {
+            plainAmount(r.originalAmount)?.takeIf { it.signum() > 0 && CURRENCY.matches(r.originalCurrency) && r.originalCurrency != r.currency } ?: return null
+        }
         val fits = when (kind) {
             HouseholdEventKind.BILL_PAID -> OCCURRENCE.matchEntire(r.uid)?.let { isoDate(it.groupValues[1]) } != null
             HouseholdEventKind.SETTLEMENT -> HouseholdSettle.parties(r.uid) != null && amount != null && HouseholdSettle.payable(amount, r.currency)
-            HouseholdEventKind.REVERSAL -> HouseholdSettle.reversed(r.uid) != null && amount == null && !r.skipped
+            HouseholdEventKind.REVERSAL -> amount == null && !r.skipped &&
+                (HouseholdSettle.reversed(r.uid) != null || HouseholdGoals.reversed(r.uid, r.author) != null)
+            HouseholdEventKind.CONTRIBUTION -> HouseholdGoals.goalOf(r.uid) != null && amount != null && HouseholdSettle.payable(amount, r.currency)
         }
-        if (!fits) return null
-        // Only its author's phone mints a settlement's random uid, so a second record for one is a rewrite: the first stands.
-        if (existing != null && kind == HouseholdEventKind.SETTLEMENT) return null
+        if (!fits || (original != null && kind != HouseholdEventKind.CONTRIBUTION)) return null
+        // Only its author's phone mints a settlement's or contribution's random uid, so a second record for one is a rewrite: the first stands.
+        if (existing != null && (kind == HouseholdEventKind.SETTLEMENT || kind == HouseholdEventKind.CONTRIBUTION)) return null
         if (existing != null && !settles(r.skipped, r.at, r.author, r.sig, existing.skipped, existing.at, existing.authorMemberUid, existing.signature)) return null
-        return HouseholdEventEntity(r.uid, householdId, kind, r.author, r.skipped, amount, r.currency.ifEmpty { null }, r.at, unb64(r.sig))
+        return HouseholdEventEntity(
+            r.uid, householdId, kind, r.author, r.skipped, amount, r.currency.ifEmpty { null }, r.at, unb64(r.sig),
+            originalAmount = original, originalCurrency = r.originalCurrency.ifEmpty { null }
+        )
+    }
+
+    /**
+     * Household-owned shared goal: highest (lamport, edited_by) wins. Its name is 1–80 characters, its target a
+     * canonical positive plain decimal and its deadline "" or an ISO date. Its currency never changes, so every
+     * contribution keeps counting.
+     */
+    fun goal(existing: HouseholdGoalEntity?, r: GoalRecord, householdId: String): HouseholdGoalEntity? {
+        if (r.lamport !in 1..MAX_LAMPORT || r.name.isBlank() || r.name.length > MAX_NAME || !CURRENCY.matches(r.currency)) return null
+        if (existing != null && existing.currency != r.currency) return null
+        val target = plainAmount(r.amount)?.takeIf { it.signum() > 0 } ?: return null
+        val deadline = if (r.deadline.isEmpty()) null else isoDate(r.deadline) ?: return null
+        if (existing != null && !wins(r.lamport, r.editedBy, r.sig, existing.lamport, existing.editedByMemberUid, existing.signature)) return null
+        return HouseholdGoalEntity(r.uid, householdId, r.name, target, r.currency, deadline, r.lamport, r.editedBy, r.tombstone, unb64(r.sig))
     }
 
     /** Only the creator's first signed record can establish the zone. Later records repeat it. */
@@ -152,6 +178,9 @@ object HouseholdApply {
 
     /** A plain decimal that re-encodes to itself, so the stored row re-signs to the same bytes. */
     private fun plainAmount(s: String): BigDecimal? = if (AMOUNT.matches(s)) s.toBigDecimal().takeIf { it.toPlainString() == s } else null
+
+    /** [amount] as the wire carries it, or null when it isn't positive there or the partner's phone would refuse it. */
+    internal fun wire(amount: BigDecimal): BigDecimal? = plainAmount(HouseholdPublisher.wireAmount(amount))?.takeIf { it.signum() > 0 }
 
     /** Four-digit years only, so every due date stays in reach of an occurrence key and the date picker. */
     private fun isoDate(s: String): LocalDate? = try {

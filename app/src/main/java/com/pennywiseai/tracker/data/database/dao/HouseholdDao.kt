@@ -17,6 +17,7 @@ import com.pennywiseai.tracker.data.database.entity.HouseholdChoiceEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEventEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdGoalEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdInboxEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMemberEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipLogEntity
@@ -247,6 +248,7 @@ interface HouseholdDao {
         SELECT MAX(m) FROM (SELECT MAX(lamport) AS m FROM household_budget WHERE household_id = :householdId
           UNION ALL SELECT MAX(lamport) FROM household_category WHERE household_id = :householdId
           UNION ALL SELECT MAX(lamport) FROM household_bill WHERE household_id = :householdId
+          UNION ALL SELECT MAX(lamport) FROM household_goal WHERE household_id = :householdId
           UNION ALL SELECT name_lamport FROM household WHERE id = :householdId)
         """
     )
@@ -289,6 +291,26 @@ interface HouseholdDao {
 
     @Query("UPDATE household_event SET signature = :signature WHERE uid = :uid AND author_member_uid = :author AND signature IS NULL")
     suspend fun setEventSignature(uid: String, author: String, signature: ByteArray)
+
+    // shared goals (their contributions are events)
+
+    @Query("SELECT * FROM household_goal WHERE household_id = :householdId")
+    suspend fun goals(householdId: String): List<HouseholdGoalEntity>
+
+    @Query("SELECT * FROM household_goal WHERE household_id = :householdId")
+    fun observeGoals(householdId: String): Flow<List<HouseholdGoalEntity>>
+
+    @Query("SELECT * FROM household_goal WHERE uid IN (:uids)")
+    suspend fun goals(uids: List<String>): List<HouseholdGoalEntity>
+
+    @Query("SELECT * FROM household_goal WHERE uid = :uid")
+    suspend fun goal(uid: String): HouseholdGoalEntity?
+
+    @Upsert
+    suspend fun upsertGoal(goal: HouseholdGoalEntity)
+
+    @Query("UPDATE household_goal SET signature = :signature WHERE uid = :uid AND lamport = :lamport AND signature IS NULL")
+    suspend fun setGoalSignature(uid: String, lamport: Long, signature: ByteArray)
 
     // Mine / Ours
 

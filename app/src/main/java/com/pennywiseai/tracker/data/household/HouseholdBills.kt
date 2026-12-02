@@ -28,7 +28,9 @@ internal fun HouseholdEventEntity.toRecord() = EventRecord(
     amount = amount?.toPlainString().orEmpty(),
     currency = currency.orEmpty(),
     at = at,
-    sig = signature?.let(::b64).orEmpty()
+    sig = signature?.let(::b64).orEmpty(),
+    originalAmount = originalAmount?.toPlainString().orEmpty(),
+    originalCurrency = originalCurrency.orEmpty()
 )
 
 /** Where a shared bill stands on a given day. */

@@ -137,9 +137,9 @@ data class BillRecord(
 }
 
 /**
- * An append-only event keyed by its occurrence ([uid] = `bill:{bill uid}:{due date}`, `settle:{from}:{to}:{nonce}`
- * or `reversal:{settlement uid}`). Any member writes one; of two for one occurrence the earliest [at] wins
- * everywhere. An amount only, never transaction details.
+ * An append-only event keyed by its occurrence ([uid] = `bill:{bill uid}:{due date}`, `settle:{from}:{to}:{nonce}`,
+ * `goal:{goal uid}:{nonce}` or `reversal:{event uid}`). Any member writes one; of two for one occurrence the earliest
+ * [at] wins everywhere. An amount only, never transaction details.
  */
 @Serializable
 data class EventRecord(
@@ -151,11 +151,42 @@ data class EventRecord(
     val amount: String = "",
     val currency: String = "",
     val at: Long,
-    override val sig: String = ""
+    override val sig: String = "",
+    /** A contribution made in another currency: what was put in, with [originalCurrency]; [amount] is it converted. */
+    @SerialName("original_amount") val originalAmount: String = "",
+    @SerialName("original_currency") val originalCurrency: String = ""
 ) : HouseholdRecord {
     override val writer get() = author
+
+    /** Carries an original amount, which builds before goals can't check: it travels as a type they skip. */
+    val converted get() = originalAmount.isNotEmpty() || originalCurrency.isNotEmpty()
+
     override fun signedBytes(householdId: String) = canonical {
         tag("event").str(householdId).str(uid).str(kind).str(author).bool(skipped).str(amount).str(currency).u64(at)
+        // Only when set, so every event signed before goals still verifies.
+        if (converted) str(originalAmount).str(originalCurrency)
+    }
+    fun signed(householdId: String, keys: HouseholdDeviceKeys) = copy(sig = b64(keys.sign(signedBytes(householdId))))
+}
+
+/** Household-owned shared goal: highest (lamport, edited_by) wins. A [target] in [currency], by an optional [deadline]. */
+@Serializable
+data class GoalRecord(
+    val uid: String,
+    val name: String,
+    /** `BigDecimal.toPlainString()` of the target, always with [currency]. */
+    val amount: String,
+    val currency: String,
+    /** ISO date, or "" for none. */
+    val deadline: String = "",
+    val lamport: Long,
+    @SerialName("edited_by") val editedBy: String,
+    val tombstone: Boolean = false,
+    override val sig: String = ""
+) : HouseholdRecord {
+    override val writer get() = editedBy
+    override fun signedBytes(householdId: String) = canonical {
+        tag("goal").str(householdId).str(uid).str(name).str(amount).str(currency).str(deadline).u64(lamport).str(editedBy).bool(tombstone)
     }
     fun signed(householdId: String, keys: HouseholdDeviceKeys) = copy(sig = b64(keys.sign(signedBytes(householdId))))
 }
@@ -225,7 +256,8 @@ internal object RecordsJson {
             is CategoryRecord -> "category" to json.encodeToJsonElement(r)
             is BudgetRecord -> "budget" to json.encodeToJsonElement(r)
             is BillRecord -> "bill" to json.encodeToJsonElement(r)
-            is EventRecord -> "event" to json.encodeToJsonElement(r)
+            is EventRecord -> (if (r.converted) "event_fx" else "event") to json.encodeToJsonElement(r)
+            is GoalRecord -> "goal" to json.encodeToJsonElement(r)
             // With a split it signs bytes older builds can't check: a type they skip, so it can't sink the rest of a batch.
             is HouseholdNameRecord -> (if (r.split.isEmpty()) "household" else "household_split") to json.encodeToJsonElement(r)
             is ProfileRecord -> "member_profile" to json.encodeToJsonElement(r)
@@ -258,7 +290,8 @@ internal object RecordsJson {
         "category" -> json.decodeFromJsonElement<CategoryRecord>(obj)
         "budget" -> json.decodeFromJsonElement<BudgetRecord>(obj)
         "bill" -> json.decodeFromJsonElement<BillRecord>(obj)
-        "event" -> json.decodeFromJsonElement<EventRecord>(obj)
+        "event", "event_fx" -> json.decodeFromJsonElement<EventRecord>(obj)
+        "goal" -> json.decodeFromJsonElement<GoalRecord>(obj)
         "household", "household_split" -> json.decodeFromJsonElement<HouseholdNameRecord>(obj)
         "member_profile" -> json.decodeFromJsonElement<ProfileRecord>(obj)
         // Only signed records may sit inside a snapshot.

@@ -110,9 +110,10 @@ fun SpendingHeatmap(
     if (totalWeeks <= CALENDAR_MAX_WEEKS) {
         BoxWithConstraints(modifier.fillMaxWidth()) {
             val minWidth = Dimensions.Component.minTouchTarget * 7
-            val scroll = if (maxWidth < minWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier
+            val gridWidth = maxOf(maxWidth, minWidth)
+            val scroll = if (gridWidth > maxWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier
             Box(scroll) {
-                Column(modifier = Modifier.width(maxOf(maxWidth, minWidth))) {
+                Column(modifier = Modifier.width(gridWidth)) {
                     // Each day reads its own weekday out, so the header is for the eye only.
                     Row(modifier = Modifier.clearAndSetSemantics {}.padding(bottom = gap / 2)) {
                         dayLabels.forEach { label ->

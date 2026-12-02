@@ -135,7 +135,7 @@ class CategoriesViewModelTest {
         advanceUntilIdle()
 
         coVerify(exactly = 0) { repository.updateCategory(any(), any()) }
-        assertEquals(UiText.Res(R.string.categories_msg_already_exists, listOf("Travel")), viewModel.snackbarMessage.value)
+        assertEquals(UiText.Res(R.string.categories_msg_already_exists, listOf("Travel")), viewModel.saveError.value)
         assertTrue("the dialog stays open to pick another name", viewModel.showAddEditDialog.value)
     }
 

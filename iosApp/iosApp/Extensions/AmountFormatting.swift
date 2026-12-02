@@ -50,6 +50,24 @@ enum AmountFormatter {
         return decimalMarks.contains(separator) ? text.replacingOccurrences(of: ".", with: separator) : text
     }
 
+    /// An amount already in the ledger. Keep it when its field and currency are unchanged,
+    /// including fractional yen and won saved before entry validation was tightened.
+    struct ExistingEntry {
+        private let minorUnits: Int64
+        private let currency: String
+        let text: String
+
+        init(minorUnits: Int64, currency: String, locale: Locale = .current) {
+            self.minorUnits = minorUnits
+            self.currency = currency
+            self.text = AmountFormatter.editText(minorUnits: minorUnits, currency: currency, locale: locale)
+        }
+
+        func unchangedMinorUnits(field: String, currency: String) -> Int64? {
+            field == text && currency == self.currency ? minorUnits : nil
+        }
+    }
+
     enum Entry: Equatable {
         case amount(Int64)
         /// A real number with more decimals than [currency] keeps: refused, never rounded.

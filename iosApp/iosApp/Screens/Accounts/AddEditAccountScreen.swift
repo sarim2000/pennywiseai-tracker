@@ -14,7 +14,7 @@ struct AddEditAccountScreen: View {
     @State private var accountLast4 = ""
     @State private var accountType = "SAVINGS"
     @State private var balanceText = ""
-    @State private var originalBalanceText = ""
+    @State private var originalBalance: AmountFormatter.ExistingEntry?
     @State private var currency = CurrencyManager.shared.displayCurrency
 
     private let accountTypes = ["SAVINGS", "CURRENT", "CREDIT"]
@@ -86,8 +86,9 @@ struct AddEditAccountScreen: View {
                 accountLast4 = account.accountLast4
                 accountType = account.accountType ?? "SAVINGS"
                 currency = account.currency
-                balanceText = AmountFormatter.editText(minorUnits: account.balanceMinor, currency: account.currency)
-                originalBalanceText = balanceText
+                let balance = AmountFormatter.ExistingEntry(minorUnits: account.balanceMinor, currency: account.currency)
+                originalBalance = balance
+                balanceText = balance.text
             }
         }
     }
@@ -102,10 +103,8 @@ struct AddEditAccountScreen: View {
     /// A balance left as it opened saves as stored, even one finer than its currency is typed in
     /// now (a fractional yen saved before), so it can't block an unrelated edit.
     private var balanceMinor: Int64? {
-        if let account = editAccount, balanceText == originalBalanceText, currency == account.currency {
-            return account.balanceMinor
-        }
-        return AmountFormatter.minorUnits(field: balanceText, currency: currency)
+        originalBalance?.unchangedMinorUnits(field: balanceText, currency: currency)
+            ?? AmountFormatter.minorUnits(field: balanceText, currency: currency)
     }
 
     private func saveAccount() {

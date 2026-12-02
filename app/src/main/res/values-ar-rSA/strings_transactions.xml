@@ -233,6 +233,7 @@
     <string name="txn_list_filter_account">الحساب</string>
     <string name="txn_list_filter_category">الفئة</string>
     <string name="txn_list_filters">الفلاتر</string>
+    <string name="txn_list_remove_filter">إزالة الفلتر: %1$s</string>
     <string name="txn_filters_sort_by">الترتيب حسب</string>
     <string name="txn_filters_type">النوع</string>
     <string name="txn_filters_category_hint">اختر فئة أو أكثر؛ بدون اختيار تظهر كل الفئات</string>

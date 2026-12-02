@@ -1,5 +1,6 @@
 package com.pennywiseai.shared.domain.usecase
 
+import com.pennywiseai.shared.data.local.dao.DuplicateSmsTransactionException
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
@@ -59,8 +60,7 @@ class ImportBankSmsUseCase(
             is BankParseAttempt.Parsed -> attempt.sms
         }
 
-        // Two automations can match one message; the check-then-insert below must not interleave.
-        return saveLock.withLock { save(parsed, receivedAtEpochMillis) }
+        return saveLock.withLock { save(parsed, body, receivedAtEpochMillis) }
     }
 
     /**
@@ -77,10 +77,10 @@ class ImportBankSmsUseCase(
     ): BankSmsImportResult {
         val parsed = AiSmsValidator.validate(body, reading, knownBank)
             ?: return BankSmsImportResult.Unparsed(knownBank ?: reading.bankName?.trim().orEmpty())
-        return saveLock.withLock { save(parsed, receivedAtEpochMillis, note = AiSmsValidator.AI_NOTE) }
+        return saveLock.withLock { save(parsed, body, receivedAtEpochMillis, note = AiSmsValidator.AI_NOTE) }
     }
 
-    private suspend fun save(parsed: ParsedBankSms, receivedAt: Long, note: String? = null): BankSmsImportResult {
+    private suspend fun save(parsed: ParsedBankSms, body: String, receivedAt: Long, note: String? = null): BankSmsImportResult {
         // Federal Bank's balance-only alert has no spend in it (Android books it as a ₹0 expense).
         if (parsed.type == "BALANCE_UPDATE") {
             recordBalance(parsed, receivedAt, transactionId = null)
@@ -120,7 +120,11 @@ class ImportBankSmsUseCase(
             createdAtEpochMillis = now,
             updatedAtEpochMillis = now
         )
-        val id = transactionRepository.insert(transaction)
+        val id = try {
+            transactionRepository.insert(transaction, sourceSmsBody = body)
+        } catch (_: DuplicateSmsTransactionException) {
+            return BankSmsImportResult.Duplicate
+        }
         recordBalance(parsed, receivedAt, id)
         return BankSmsImportResult.Saved(transaction.copy(id = id))
     }

@@ -314,7 +314,7 @@ class PennyWiseSharedFacade {
     fun importBankSms(sender: String?, body: String, receivedAtEpochMillis: Long): BankSmsImportResult =
         runBlocking {
             graph.initialize()
-            importBankSmsUseCase.execute(sender, body, receivedAtEpochMillis).also { resolveHeldCopies(it, body) }
+            importBankSmsUseCase.execute(sender, body, receivedAtEpochMillis)
         }
 
     /** Saves the on-device model's reading of an SMS [importBankSms] couldn't parse, if it validates. */
@@ -323,17 +323,7 @@ class PennyWiseSharedFacade {
         runBlocking {
             graph.initialize()
             importBankSmsUseCase.executeAiReading(body, receivedAtEpochMillis, reading, knownBank)
-                .also { resolveHeldCopies(it, body) }
         }
-
-    /**
-     * A copy of [body] held for review earlier (a retry that failed first, a second automation)
-     * is now saved: adding the held one too would count it twice. Best effort, after the save.
-     */
-    private suspend fun resolveHeldCopies(result: BankSmsImportResult, body: String) {
-        if (result !is BankSmsImportResult.Saved) return
-        runCatching { graph.database.unrecognizedSmsDao().deleteWithBody(body) }
-    }
 
     // ── Bank texts no parser could read ──────────────────────
 

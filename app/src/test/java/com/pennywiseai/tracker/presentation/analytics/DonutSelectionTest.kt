@@ -40,9 +40,9 @@ class DonutSelectionTest {
     }
 
     @Test
-    fun `a name with the separators the scope uses still round-trips`() {
-        val saved = DonutSelection(AnalyticsGroupBy.TAG, "a|b, c", tagScope).encode()
-        assertEquals(DonutSelection(AnalyticsGroupBy.TAG, "a|b, c", tagScope), DonutSelection.decode(saved))
+    fun `a saved scope and name can both contain the record separator`() {
+        val selection = DonutSelection(AnalyticsGroupBy.TAG, "a|b, c\u001Fd", "$tagScope\u001F٣")
+        assertEquals(selection, DonutSelection.decode(selection.encode()))
     }
 
     @Test

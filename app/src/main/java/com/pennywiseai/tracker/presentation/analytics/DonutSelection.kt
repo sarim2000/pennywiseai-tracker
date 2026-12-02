@@ -257,7 +257,7 @@ private fun DonutLegendRow(
  * drops it, and so does a breakdown that no longer holds it.
  */
 internal data class DonutSelection(val group: AnalyticsGroupBy, val key: String, val scope: String) {
-    fun encode(): String = listOf(group.name, scope, key).joinToString(SEPARATOR)
+    fun encode(): String = "${group.name}$SEPARATOR${scope.length}$SEPARATOR$scope$key"
 
     /** The selected slice's key while it still belongs to [state] in [group] and [scope], else null. */
     fun keyIn(state: AnalyticsUiState, group: AnalyticsGroupBy, scope: String): String? {
@@ -280,7 +280,9 @@ internal data class DonutSelection(val group: AnalyticsGroupBy, val key: String,
         fun decode(saved: String?): DonutSelection? {
             val parts = saved?.split(SEPARATOR, limit = 3)?.takeIf { it.size == 3 } ?: return null
             val group = AnalyticsGroupBy.entries.firstOrNull { it.name == parts[0] } ?: return null
-            return DonutSelection(group, key = parts[2], scope = parts[1])
+            val payload = parts[2]
+            val scopeLength = parts[1].toIntOrNull()?.takeIf { it in 0..payload.length } ?: return null
+            return DonutSelection(group, key = payload.substring(scopeLength), scope = payload.substring(0, scopeLength))
         }
     }
 }

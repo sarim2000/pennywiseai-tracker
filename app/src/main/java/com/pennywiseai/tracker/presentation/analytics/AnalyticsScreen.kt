@@ -509,6 +509,8 @@ private fun BreakdownSection(
                             CurrencyFormatter.formatCurrency(uiState.refundNettedFromTotal, currency)
                         )
                     )
+                } else if (uiState.categoryBreakdown.isNotEmpty() && !uiState.categorySharesReconcile) {
+                    Footnote(stringResource(R.string.analytics_category_rounding_note))
                 }
             }
 

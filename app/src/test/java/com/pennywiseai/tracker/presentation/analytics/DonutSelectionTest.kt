@@ -92,10 +92,17 @@ class DonutSelectionTest {
     }
 
     @Test
+    fun `conversion rounding that changes category shares hides the unfocused donut`() {
+        val rounded = state.copy(totalSpending = BigDecimal("999.99"))
+        assertFalse(rounded.canShowDonut(AnalyticsGroupBy.CATEGORY))
+        assertTrue(rounded.copy(categoryFilter = "Food").canShowDonut(AnalyticsGroupBy.CATEGORY))
+    }
+
+    @Test
     fun `zeroed slices cannot hold a selection and an all zero breakdown has no donut`() {
         val selection = DonutSelection(AnalyticsGroupBy.CATEGORY, "Food", categoryScope)
         val zeroFood = state.categoryBreakdown.first().copy(amount = BigDecimal.ZERO)
-        val somePositive = state.copy(categoryBreakdown = listOf(zeroFood, state.categoryBreakdown.last()))
+        val somePositive = state.copy(totalSpending = BigDecimal("680"), categoryBreakdown = listOf(zeroFood, state.categoryBreakdown.last()))
         assertTrue(somePositive.canShowDonut(AnalyticsGroupBy.CATEGORY))
         assertNull(selection.keyIn(somePositive, AnalyticsGroupBy.CATEGORY, categoryScope))
         assertFalse(somePositive.copy(categoryBreakdown = listOf(zeroFood)).canShowDonut(AnalyticsGroupBy.CATEGORY))

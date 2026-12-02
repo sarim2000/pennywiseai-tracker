@@ -38,9 +38,13 @@ internal fun filterByCategories(
     transactions: List<TransactionEntity>,
     categories: Set<String>,
     splits: List<TransactionSplitEntity>,
+    refundsByBudgetCategory: Boolean = false,
 ): List<TransactionEntity> {
     val splitsByTxId = splits.groupBy { it.transactionId }
     return transactions.filter { tx ->
+        if (refundsByBudgetCategory && tx.isRefund()) {
+            return@filter categories.hasCategory(tx.budgetCategory.orEmpty())
+        }
         (splitsByTxId[tx.id]?.any { categories.hasCategory(it.category) } ?: categories.hasCategory(tx.category)) ||
             (tx.isRefund() && categories.hasCategory(tx.budgetCategory.orEmpty()))
     }

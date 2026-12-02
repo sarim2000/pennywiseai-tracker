@@ -85,7 +85,7 @@ class TrendDrillDownTest {
 
     @Test
     fun `a focused parent's own slice excludes children but the child slice keeps its category`() {
-        val focused = state.copy(focusedCategoryChildren = listOf("Dining", "Groceries"))
+        val focused = state.copy(categoryFilterChildren = setOf("Dining", "Groceries"))
         val direct = focused.categoryDrillDown("Food").inScopeOf(focused)
         val child = focused.categoryDrillDown("Dining").inScopeOf(focused)
 

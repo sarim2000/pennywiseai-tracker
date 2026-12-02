@@ -1310,6 +1310,7 @@ class TransactionsViewModel @Inject constructor(
         // available-categories auto-clear then dropped the filter and showed
         // everything (#749).
         val effectiveCategories = listedCategories(category, categories, this.categories.value.values.toList(), leftOut.value)
+        val refundsByBudgetCategory = typeFilter.netsRefunds && category != null && category == pinnedCategory
         val range = periodRange(period, cycleRange)
         val baseFlow = if (range == null) {
             transactionRepository.getAllTransactions()
@@ -1330,7 +1331,7 @@ class TransactionsViewModel @Inject constructor(
                 // this list is open re-evaluates the filter instead of leaving it stale.
                 transactionRepository.observeSplitsForActiveTransactions()
                     .map { allSplits ->
-                        filterByCategories(transactions, effectiveCategories, allSplits) to
+                        filterByCategories(transactions, effectiveCategories, allSplits, refundsByBudgetCategory) to
                             CategorySplitShares(effectiveCategories, allSplits)
                     }
             }

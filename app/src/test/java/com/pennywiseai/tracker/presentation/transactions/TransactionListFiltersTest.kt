@@ -358,6 +358,16 @@ class TransactionListFiltersTest {
     }
 
     @Test
+    fun `a spending figure qualifies a split refund only by its budget category`() {
+        val childRefund = refund(1, "Coffee")
+        val split = split(1, "Food")
+
+        assertEquals(listOf(1L), listed(childRefund, filter = setOf("Food"), splits = listOf(split)))
+        val scoped = filterByCategories(listOf(childRefund), setOf("Food"), listOf(split), refundsByBudgetCategory = true)
+        assertEquals(emptyList<Long>(), ids(scoped))
+    }
+
+    @Test
     fun `a refund still shows under its own category`() {
         assertEquals(listOf(1L), listed(refund(1, "Food"), filter = setOf("Refunds")))
     }

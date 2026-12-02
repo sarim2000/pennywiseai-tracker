@@ -35,7 +35,7 @@ internal fun TransactionsDrillDown.inScopeOf(state: AnalyticsUiState): Transacti
 internal fun AnalyticsUiState.categoryDrillDown(category: String, merchant: String? = null) = TransactionsDrillDown(
     category = category,
     merchant = merchant,
-    excludedCategories = focusedCategoryChildren.takeIf { category == categoryFilter }.orEmpty()
+    excludedCategories = categoryFilterChildren.takeIf { category == categoryFilter }.orEmpty().toList()
 )
 
 /** A drill-down into the days [start]..[end] (one day by default), whatever period Analytics shows. */

@@ -292,7 +292,7 @@ internal data class DonutSelection(val group: AnalyticsGroupBy, val key: String,
 /** Chart mode needs a drawable slice and shares that describe disjoint groups. */
 internal fun AnalyticsUiState.canShowDonut(group: AnalyticsGroupBy): Boolean =
     when (group) {
-        AnalyticsGroupBy.CATEGORY -> (categoryFilter != null || refundNettedFromTotal.signum() == 0) &&
+        AnalyticsGroupBy.CATEGORY -> categorySharesReconcile &&
             categoryBreakdown.any { it.amount.signum() > 0 }
         AnalyticsGroupBy.TAG -> !tagsOverlap && tagSharesReconcile && tagBreakdown.any { it.amount.signum() > 0 }
         else -> false
@@ -301,3 +301,7 @@ internal fun AnalyticsUiState.canShowDonut(group: AnalyticsGroupBy): Boolean =
 /** Tag buckets are gross, while the headline can be net of refunds. */
 internal val AnalyticsUiState.tagSharesReconcile: Boolean
     get() = tagBreakdown.sumOf { it.amount }.compareTo(totalSpending) == 0
+
+/** Focused views use the displayed category subtotal as the label denominator. */
+internal val AnalyticsUiState.categorySharesReconcile: Boolean
+    get() = categoryFilter != null || categoryBreakdown.sumOf { it.amount }.compareTo(totalSpending) == 0

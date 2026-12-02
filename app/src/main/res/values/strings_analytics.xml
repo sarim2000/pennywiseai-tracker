@@ -12,6 +12,7 @@
     <string name="analytics_toggle_view">Toggle View</string>
     <!-- %1$s = formatted refund amount -->
     <string name="analytics_refund_note">Total is net of %1$s in refunds. Category bars can\'t go below zero, so they may add up to more than the total shown.</string>
+    <string name="analytics_category_rounding_note">Converted category amounts can round differently from the spending total.</string>
     <string name="analytics_top_tags">Top Tags</string>
     <string name="analytics_top_merchants">Top Merchants</string>
     <string name="analytics_by_account">By Account</string>

@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.presentation.analytics
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -131,16 +132,36 @@ fun AnalyticsScreen(
     if (periodSelection != null && heroSelection == null && !uiState.isLoading) {
         LaunchedEffect(periodSelection) { periodSelection = null }
     }
+    // The donut slice selected in "Where it went", saved and checked the same way, with the
+    // grouping it was picked in. Only the chart view holds one.
+    var donutSelection by rememberSaveable { mutableStateOf<String?>(null) }
+    val donutScope = uiState.selectionScope(grouping = groupBy)
+    val donutShown = !AmountPrivacy.hidden && when (groupBy) {
+        AnalyticsGroupBy.CATEGORY -> categoryViewType == CategoryViewType.CHART
+        AnalyticsGroupBy.TAG -> tagViewType == CategoryViewType.CHART
+        else -> false
+    }
+    val selectedSlice = if (donutShown) {
+        DonutSelection.decode(donutSelection)?.keyIn(uiState, groupBy, donutScope)
+    } else null
+    if (donutSelection != null && selectedSlice == null && !uiState.isLoading) {
+        LaunchedEffect(donutSelection) { donutSelection = null }
+    }
     // Hiding amounts takes the charts away; showing them again doesn't bring a selection back.
     LaunchedEffect(AmountPrivacy.hidden) {
         if (AmountPrivacy.hidden) {
             trendSelection = null
+            donutSelection = null
             periodSelection = null
         }
     }
-    // Here rather than in the trend card, which leaves composition when scrolled away. An open
+    // Here rather than in the cards, which leave composition when scrolled away. An open
     // sheet or dialog takes Back first; navigation only once nothing is selected.
-    ClearSelectionOnBack(selected = selectedDay != null) { trendSelection = null }
+    ClearSelectionOnBack(selected = selectedDay != null || selectedSlice != null || heroSelection != null) {
+        trendSelection = null
+        donutSelection = null
+        periodSelection = null
+    }
     val scope = rememberCoroutineScope()
 
     // Remember scroll position across navigation
@@ -155,7 +176,6 @@ fun AnalyticsScreen(
     val drillDown: (TransactionsDrillDown) -> Unit = { group ->
         onNavigateToTransactions(group.inScopeOf(uiState))
     }
-    ClearSelectionOnBack(selected = heroSelection != null) { periodSelection = null }
 
     // Scroll behaviors for collapsible TopAppBar
     val scrollBehaviorSmall = TopAppBarDefaults.pinnedScrollBehavior()
@@ -245,7 +265,10 @@ fun AnalyticsScreen(
                         selectedPeriod = heroSelection,
                         onSelectPeriod = { day ->
                             periodSelection = day?.let { ScopedChartDate(it, periodScope).encode() }
-                            if (day != null) trendSelection = null
+                            if (day != null) {
+                                trendSelection = null
+                                donutSelection = null
+                            }
                         },
                         onSeePeriod = { period -> drillDown(daysDrillDown(period.start, period.end)) }
                     )
@@ -274,7 +297,15 @@ fun AnalyticsScreen(
                             }
                         },
                         drillDown = drillDown,
-                        onCategoryClick = { openCategory = it.name }
+                        onCategoryClick = { openCategory = it.name },
+                        selectedSlice = selectedSlice,
+                        onSelectSlice = { key ->
+                            donutSelection = key?.let { DonutSelection(groupBy, it, donutScope).encode() }
+                            if (key != null) {
+                                trendSelection = null
+                                periodSelection = null
+                            }
+                        }
                     )
                 }
             }
@@ -291,7 +322,10 @@ fun AnalyticsScreen(
                         selectedDay = selectedDay,
                         onSelectDay = { day ->
                             trendSelection = day?.let { ScopedChartDate(it, trendScope).encode() }
-                            if (day != null) periodSelection = null
+                            if (day != null) {
+                                periodSelection = null
+                                donutSelection = null
+                            }
                         },
                         drillDown = drillDown,
                         onOpenCalendar = onNavigateToCalendar
@@ -383,7 +417,9 @@ private fun BreakdownSection(
     onToggleTagView: () -> Unit,
     onGroupBySelected: (AnalyticsGroupBy) -> Unit,
     drillDown: (TransactionsDrillDown) -> Unit,
-    onCategoryClick: (CategoryData) -> Unit
+    onCategoryClick: (CategoryData) -> Unit,
+    selectedSlice: String?,
+    onSelectSlice: (String?) -> Unit
 ) {
     val motion = MaterialTheme.motionScheme
     val currency = uiState.currency
@@ -431,19 +467,24 @@ private fun BreakdownSection(
                     },
                     label = "category_view_transition"
                 ) { viewType ->
-                    when (viewType) {
-                        CategoryViewType.CHART -> if (!AmountPrivacy.hidden) ChartCard {
-                            CategoryPieChart(
+                    Box(Modifier.inertWhileLeaving(transition.targetState)) {
+                        when (viewType) {
+                            CategoryViewType.CHART -> if (!AmountPrivacy.hidden) ChartCard {
+                                CategoryPieChart(
+                                    categories = uiState.categoryBreakdown,
+                                    currency = currency,
+                                    selectedCategory = selectedSlice,
+                                    onSelect = onSelectSlice,
+                                    onDetails = onCategoryClick,
+                                    onSeeTransactions = { drillDown(TransactionsDrillDown(category = it.name)) }
+                                )
+                            }
+                            CategoryViewType.LIST -> CategoryBreakdownCard(
                                 categories = uiState.categoryBreakdown,
                                 currency = currency,
                                 onCategoryClick = onCategoryClick
                             )
                         }
-                        CategoryViewType.LIST -> CategoryBreakdownCard(
-                            categories = uiState.categoryBreakdown,
-                            currency = currency,
-                            onCategoryClick = onCategoryClick
-                        )
                     }
                 }
                 // Explain why the bars can sum above the headline total: refunds are
@@ -468,21 +509,23 @@ private fun BreakdownSection(
                     },
                     label = "tag_view_transition"
                 ) { viewType ->
-                    when (viewType) {
-                        CategoryViewType.CHART -> if (!AmountPrivacy.hidden) ChartCard {
-                            TagPieChart(
+                    Box(Modifier.inertWhileLeaving(transition.targetState)) {
+                        when (viewType) {
+                            CategoryViewType.CHART -> if (!AmountPrivacy.hidden) ChartCard {
+                                TagPieChart(
+                                    tags = uiState.tagBreakdown,
+                                    currency = currency,
+                                    selectedTag = selectedSlice,
+                                    onSelect = onSelectSlice,
+                                    onSeeTransactions = { tag -> drillDown(TransactionsDrillDown(tag = tag.name)) }
+                                )
+                            }
+                            CategoryViewType.LIST -> TagBreakdownCard(
                                 tags = uiState.tagBreakdown,
                                 currency = currency,
-                                onTagClick = { tag ->
-                                    if (!tag.isUntagged) drillDown(TransactionsDrillDown(tag = tag.name))
-                                }
+                                onTagClick = { tag -> drillDown(TransactionsDrillDown(tag = tag.name)) }
                             )
                         }
-                        CategoryViewType.LIST -> TagBreakdownCard(
-                            tags = uiState.tagBreakdown,
-                            currency = currency,
-                            onTagClick = { tag -> drillDown(TransactionsDrillDown(tag = tag.name)) }
-                        )
                     }
                 }
                 if (uiState.tagsOverlap) {
@@ -784,6 +827,10 @@ private fun dayReadoutLabel(day: LocalDate): String {
     val date = if (day.year == LocalDate.now().year) AppDates.dayMonthFormatter() else AppDates.dateFormatter()
     return stringResource(R.string.calendar_day_date, day.format(AppDates.pattern("EEE")), day.format(date))
 }
+
+/** A view fading out under the next one: still drawn, but it takes no touches and leaves the accessibility tree. */
+private fun Modifier.inertWhileLeaving(state: EnterExitState): Modifier =
+    if (state == EnterExitState.PostExit) blockTouches().clearAndSetSemantics {} else this
 
 /** A roomy flat card for a chart, matching the hero. */
 @Composable

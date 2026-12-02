@@ -255,6 +255,10 @@ object Dimensions {
         val insightsBarMaxWidth = 32.dp
         val insightsBarMinHeight = 12.dp
 
+        /** The "Where it went" donut and its ring; the hole fits a selected slice's readout. */
+        val insightsDonut = 200.dp
+        val insightsDonutRing = 12.dp
+
         /** One column of a spreadsheet preview (statement import's column mapping, #13). */
         val tableCellWidth = 112.dp
 

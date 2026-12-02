@@ -57,7 +57,6 @@
     <string name="analytics_summary_per_day">" /दिन"</string>
     <string name="analytics_summary_percent_of_total">कुल का %1$d%%</string>
     <!-- Pie charts -->
-    <string name="analytics_pie_unknown">अज्ञात</string>
     <!-- Breakdown cards -->
     <string name="analytics_spending_by_category">श्रेणी के हिसाब से खर्च</string>
     <string name="analytics_spending_by_tag">टैग के हिसाब से खर्च</string>

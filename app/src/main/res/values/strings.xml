@@ -126,6 +126,13 @@
     <string name="chart_period_show">Show %1$s</string>
     <!-- The readout under the hero chart names the selected period, then its days: "October · 1 Oct - 31 Oct" -->
     <string name="chart_period_readout">%1$s · %2$s</string>
+    <!-- The readout's action under the category donut: opens the selected category's detail sheet -->
+    <string name="chart_selection_details">Details</string>
+    <!-- What TalkBack reads for the Insights donut drawing; %1$s is its largest slice, e.g. "Food, 32%" -->
+    <string name="analytics_pie_summary_category">Category chart. Largest: %1$s</string>
+    <string name="analytics_pie_summary_tag">Tag chart. Largest: %1$s</string>
+    <!-- A donut slice and its share of the total, e.g. "Food, 32%" -->
+    <string name="analytics_pie_slice_share">%1$s, %2$d%%</string>
     <string name="insights_no_transactions">No transactions</string>
     <string name="insights_ask">Ask about your money</string>
 

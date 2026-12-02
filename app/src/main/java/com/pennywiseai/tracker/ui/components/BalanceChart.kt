@@ -30,6 +30,7 @@ import ir.ehsannarmani.compose_charts.models.LineProperties
 import ir.ehsannarmani.compose_charts.models.StrokeStyle
 import ir.ehsannarmani.compose_charts.models.ZeroLineProperties
 import java.math.BigDecimal
+import java.math.MathContext
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
@@ -64,10 +65,11 @@ fun BalanceChart(
     val chartLabel = PennyWiseText.chartLabel
 
     val chartValues = remember(smoothedHistory) {
-        smoothedHistory.map { it.balance.toDouble() }
+        smoothedHistory.map { it.point.balance.toDouble() }
     }
 
     val labels = remember(smoothedHistory) {
+        val smoothedHistory = smoothedHistory.map { it.point }
         val isYearly = smoothedHistory.size > 1 && smoothedHistory.all { it.timestamp.dayOfYear == 1 }
         val isMonthly = !isYearly && smoothedHistory.all { it.timestamp.dayOfMonth == 1 }
         val spansMultipleYears = if (smoothedHistory.isNotEmpty()) {
@@ -179,37 +181,60 @@ fun BalanceChart(
 }
 
 /**
- * Smooth balance data to reduce noise in the chart
- * Applies time-based aggregation and moving average smoothing
+ * One plotted point: a single balance, or the average of the [count] balances
+ * from [from] to [to] when [smoothBalanceData] thinned the history.
  */
-private fun smoothBalanceData(
+internal data class BalanceBucket(
+    val point: BalancePoint,
+    val from: LocalDateTime,
+    val to: LocalDateTime,
+    val count: Int
+) {
+    val isAverage: Boolean get() = count > 1
+}
+
+/**
+ * Thins a history sorted by time to about [maxPoints] by averaging the balances
+ * in each run of days. A run never spans a currency change: an average of a JOD
+ * and a USD balance is not a balance in either.
+ */
+internal fun smoothBalanceData(
     balanceHistory: List<BalancePoint>,
     maxPoints: Int = 50
-): List<BalancePoint> {
+): List<BalanceBucket> {
     if (balanceHistory.size <= maxPoints) {
-        return balanceHistory
+        return balanceHistory.map { BalanceBucket(it, it.timestamp, it.timestamp, 1) }
     }
 
-    val timeSpan = balanceHistory.last().timestamp.toLocalDate()
-        .toEpochDay() - balanceHistory.first().timestamp.toLocalDate().toEpochDay()
+    val firstDay = balanceHistory.first().timestamp.toLocalDate().toEpochDay()
+    val timeSpan = balanceHistory.last().timestamp.toLocalDate().toEpochDay() - firstDay
 
     val intervalDays = maxOf(1, (timeSpan / maxPoints).toInt())
 
-    val groupedData = balanceHistory.groupBy { point ->
-        val dayIndex = (point.timestamp.toLocalDate().toEpochDay() -
-            balanceHistory.first().timestamp.toLocalDate().toEpochDay()) / intervalDays
-        dayIndex
+    val groups = mutableListOf<MutableList<BalancePoint>>()
+    var lastKey: Pair<Long, String>? = null
+    balanceHistory.forEach { point ->
+        val key = (point.timestamp.toLocalDate().toEpochDay() - firstDay) / intervalDays to point.currency
+        if (key != lastKey) groups += mutableListOf<BalancePoint>()
+        groups.last() += point
+        lastKey = key
     }
 
-    return groupedData.map { (_, group) ->
-        val avgBalance = group.sumOf { it.balance } / group.size.toBigDecimal()
+    return groups.map { group ->
+        // Plain `/` keeps the dividend's scale, so the average of 0 and 1 would be 0.
+        val avgBalance = group.sumOf { it.balance }.divide(group.size.toBigDecimal(), MathContext.DECIMAL64)
         val middleIndex = group.size / 2
         val representativePoint = group[middleIndex]
 
-        BalancePoint(
-            timestamp = representativePoint.timestamp,
-            balance = avgBalance,
-            currency = representativePoint.currency
+        BalanceBucket(
+            point = BalancePoint(
+                timestamp = representativePoint.timestamp,
+                balance = avgBalance,
+                currency = representativePoint.currency
+            ),
+            from = group.first().timestamp,
+            to = group.last().timestamp,
+            count = group.size
         )
-    }.sortedBy { it.timestamp }
+    }
 }

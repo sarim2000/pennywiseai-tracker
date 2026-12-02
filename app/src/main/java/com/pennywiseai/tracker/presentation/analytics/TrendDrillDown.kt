@@ -1,0 +1,50 @@
+package com.pennywiseai.tracker.presentation.analytics
+
+import com.pennywiseai.tracker.presentation.common.TimePeriod
+import java.time.LocalDate
+
+/**
+ * This group scoped to what Analytics shows: the view's type, currency and filters, and
+ * its period, unless the group names its own (a heatmap day, a month of the trend opens
+ * as a custom range of its days).
+ */
+internal fun TransactionsDrillDown.inScopeOf(state: AnalyticsUiState): TransactionsDrillDown {
+    val (tag, alsoTag) = drillDownTags(tag, state.tagFilter)
+    val custom = state.dateRange.takeIf { state.period == TimePeriod.CUSTOM }
+    val ownPeriod = period != null
+    return copy(
+        category = category ?: state.categoryFilter,
+        account = account ?: state.accountFilter,
+        tag = tag,
+        alsoTag = alsoTag,
+        type = state.typeFilter.name,
+        period = if (ownPeriod) period else state.period.name,
+        currency = state.currency,
+        startDateEpochDay = if (ownPeriod) startDateEpochDay else custom?.first?.toEpochDay(),
+        endDateEpochDay = if (ownPeriod) endDateEpochDay else custom?.second?.toEpochDay()
+    )
+}
+
+/** A drill-down into the days [start]..[end] (one day by default), whatever period Analytics shows. */
+internal fun daysDrillDown(start: LocalDate, end: LocalDate = start) = TransactionsDrillDown(
+    period = TimePeriod.CUSTOM.name,
+    startDateEpochDay = start.toEpochDay(),
+    endDateEpochDay = end.toEpochDay()
+)
+
+/**
+ * The days behind the trend bucket starting on [bucket] (a day, a month or a year), cut to
+ * the [span] of days the trend covers, so the list holds what the figure counted.
+ */
+internal fun trendBucketDays(
+    bucket: LocalDate,
+    granularity: BarGranularity,
+    span: ClosedRange<LocalDate>
+): Pair<LocalDate, LocalDate> {
+    val last = when (granularity) {
+        BarGranularity.DAY -> bucket
+        BarGranularity.MONTH -> bucket.plusMonths(1).minusDays(1)
+        BarGranularity.YEAR -> bucket.plusYears(1).minusDays(1)
+    }
+    return maxOf(bucket, span.start) to minOf(last, span.endInclusive)
+}

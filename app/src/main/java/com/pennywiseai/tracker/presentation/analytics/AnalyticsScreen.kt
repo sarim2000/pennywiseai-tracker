@@ -63,6 +63,7 @@ data class TransactionsDrillDown(
     val alsoTag: String? = null,
     /** A [TransactionTypeFilter] name; null for all types. */
     val type: String? = null,
+    /** A [TimePeriod] name; null for the period Analytics shows. CUSTOM takes both epoch days. */
     val period: String? = null,
     val currency: String? = null,
     val startDateEpochDay: Long? = null,
@@ -111,21 +112,7 @@ fun AnalyticsScreen(
     )
     // A tapped row uses the scope of the figures on screen while new data loads.
     val drillDown: (TransactionsDrillDown) -> Unit = { group ->
-        val custom = uiState.dateRange.takeIf { uiState.period == TimePeriod.CUSTOM }
-        val (tag, alsoTag) = drillDownTags(group.tag, uiState.tagFilter)
-        onNavigateToTransactions(
-            group.copy(
-                category = group.category ?: uiState.categoryFilter,
-                account = group.account ?: uiState.accountFilter,
-                tag = tag,
-                alsoTag = alsoTag,
-                type = uiState.typeFilter.name,
-                period = uiState.period.name,
-                currency = uiState.currency,
-                startDateEpochDay = custom?.first?.toEpochDay(),
-                endDateEpochDay = custom?.second?.toEpochDay()
-            )
-        )
+        onNavigateToTransactions(group.inScopeOf(uiState))
     }
     val hasData = uiState.topMerchants.isNotEmpty() || uiState.categoryBreakdown.isNotEmpty()
     val showHero = uiState.totalSpending > BigDecimal.ZERO || uiState.transactionCount > 0

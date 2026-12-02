@@ -73,6 +73,7 @@ data class TransactionsDrillDown(
     val endDateEpochDay: Long? = null,
     /** Only [currency]'s own rows, even in unified mode: the figure was native. */
     val currencyOnly: Boolean = false,
+    val unifiedCurrencyPinned: Boolean = false,
     /** The profile the figure was worked out in; null for all of them. */
     val profileId: Long? = null
 )
@@ -111,8 +112,12 @@ fun AnalyticsScreen(
     // selection only belongs to those figures, so another period, filter, currency, profile or
     // chart drops it, and a restored one is checked against the view once that has loaded.
     var trendSelection by rememberSaveable { mutableStateOf<String?>(null) }
+    val hasData = uiState.topMerchants.isNotEmpty() || uiState.categoryBreakdown.isNotEmpty()
+    val showTrend = hasData && uiState.dailyTrend.size >= 2 && !AmountPrivacy.hidden
     val trendScope = uiState.selectionScope(chartType)
-    val selectedDay = ScopedChartDate.decode(trendSelection)?.trendDayIn(uiState, trendScope)
+    val selectedDay = ScopedChartDate.decode(trendSelection)
+        ?.takeIf { showTrend && chartType == ChartType.HEATMAP }
+        ?.trendDayIn(uiState, trendScope)
     if (trendSelection != null && selectedDay == null && !uiState.isLoading) {
         LaunchedEffect(trendSelection) { trendSelection = null }
     }
@@ -137,7 +142,6 @@ fun AnalyticsScreen(
     val drillDown: (TransactionsDrillDown) -> Unit = { group ->
         onNavigateToTransactions(group.inScopeOf(uiState))
     }
-    val hasData = uiState.topMerchants.isNotEmpty() || uiState.categoryBreakdown.isNotEmpty()
     val showHero = uiState.totalSpending > BigDecimal.ZERO || uiState.transactionCount > 0
 
     // Scroll behaviors for collapsible TopAppBar
@@ -256,7 +260,7 @@ fun AnalyticsScreen(
                 }
             }
 
-            if (hasData && uiState.dailyTrend.size >= 2 && !AmountPrivacy.hidden) {
+            if (showTrend) {
                 item(key = "trend") {
                     TrendSection(
                         chartType = chartType,

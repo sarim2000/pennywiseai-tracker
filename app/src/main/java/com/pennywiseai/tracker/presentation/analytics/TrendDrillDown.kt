@@ -26,6 +26,7 @@ internal fun TransactionsDrillDown.inScopeOf(state: AnalyticsUiState): Transacti
         // The list behind the figure: native mode counted one currency's own rows, and the
         // figure was worked out in this profile, whatever either becomes on the way.
         currencyOnly = !state.isUnifiedMode,
+        unifiedCurrencyPinned = state.isUnifiedMode,
         profileId = state.profileId
     )
 }

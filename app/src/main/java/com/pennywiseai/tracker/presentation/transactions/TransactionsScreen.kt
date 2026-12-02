@@ -88,6 +88,7 @@ fun TransactionsScreen(
     initialCustomStartEpochDay: Long? = null,
     initialCustomEndEpochDay: Long? = null,
     currencyOnly: Boolean = false,
+    unifiedCurrencyPinned: Boolean = false,
     // Only initialProfileId's rows (null for all), leaving the selected profile as it is
     profilePinned: Boolean = false,
     initialProfileId: Long? = null,
@@ -296,7 +297,9 @@ fun TransactionsScreen(
             initialTransactionType,
             initialAlsoTag
         )
-        if (currencyOnly) initialCurrency?.let(viewModel::pinCurrency)
+        if (currencyOnly || unifiedCurrencyPinned) {
+            initialCurrency?.let { viewModel.pinCurrency(it, unified = unifiedCurrencyPinned) }
+        }
         if (profilePinned) viewModel.pinProfile(initialProfileId)
         if (categoryPinned) initialCategory?.let(viewModel::pinCategory)
         rowProfileId?.let(viewModel::keepRowProfile)

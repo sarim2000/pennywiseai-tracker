@@ -78,6 +78,7 @@ class TransactionsViewModelPinTest {
     private val homeProfile = MutableStateFlow<Long?>(null)
 
     private val unified = MutableStateFlow(true)
+    private val display = MutableStateFlow("USD")
 
     @Before
     fun setUp() {
@@ -106,7 +107,7 @@ class TransactionsViewModelPinTest {
         val aliases = mockk<MerchantAliasRepository> { every { getAllAliases() } returns flowOf(emptyList()) }
         val prefs = mockk<UserPreferencesRepository> {
             every { baseCurrency } returns flowOf("USD")
-            every { displayCurrency } returns flowOf("USD")
+            every { displayCurrency } returns display
             every { unifiedCurrencyMode } returns unified
             every { selectedProfileId } returns homeProfile
             every { budgetCycleStartDay } returns flowOf(1)
@@ -213,6 +214,18 @@ class TransactionsViewModelPinTest {
         assertEquals("Travel", viewModel.categoryFilter.value)
         assertTrue(viewModel.isUnifiedMode.value)
         assertTrue(!viewModel.uiState.value.isLoading && viewModel.uiState.value.transactions.isEmpty())
+    }
+
+    @Test
+    fun `a list keeps the source figure's unified mode and currency after preferences change`() = runTest(dispatcher) {
+        viewModel.pinCurrency("JOD", unified = true)
+        unified.value = false
+        display.value = "EUR"
+        filtersSet.value = true
+        advanceUntilIdle()
+
+        assertTrue(viewModel.isUnifiedMode.value)
+        assertEquals("JOD", viewModel.selectedCurrency.value)
     }
 
     @Test

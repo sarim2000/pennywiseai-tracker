@@ -526,6 +526,7 @@ fun MainScreen(
                     initialTag = key.tag,
                     initialAlsoTag = key.alsoTag,
                     currencyOnly = key.currencyOnly,
+                    unifiedCurrencyPinned = key.unifiedCurrencyPinned,
                     profilePinned = key.profilePinned,
                     initialProfileId = key.profileId,
                     categoryPinned = key.categoryPinned,
@@ -642,6 +643,7 @@ fun MainScreen(
                                 // Exactly the figure tapped: its currency, profile and category,
                                 // even on a day or in a currency with no rows in them.
                                 currencyOnly = drill.currencyOnly,
+                                unifiedCurrencyPinned = drill.unifiedCurrencyPinned,
                                 profilePinned = true,
                                 profileId = drill.profileId,
                                 categoryPinned = true

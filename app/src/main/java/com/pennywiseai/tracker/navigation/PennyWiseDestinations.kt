@@ -33,6 +33,8 @@ data class Transactions(
     val alsoTag: String? = null,
     /** Only rows written in [currency], even in unified mode: the list behind one currency's figure. */
     val currencyOnly: Boolean = false,
+    /** Convert every matching row to the figure's [currency], even if preferences change. */
+    val unifiedCurrencyPinned: Boolean = false,
     /**
      * Only [profileId]'s rows (null for all profiles), whatever profile is selected: the list
      * behind a figure worked out in that profile. The selection itself is left as it is.

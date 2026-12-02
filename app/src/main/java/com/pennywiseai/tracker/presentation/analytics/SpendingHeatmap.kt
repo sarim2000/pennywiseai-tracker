@@ -1,11 +1,13 @@
 package com.pennywiseai.tracker.presentation.analytics
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -106,34 +108,38 @@ fun SpendingHeatmap(
     }
 
     if (totalWeeks <= CALENDAR_MAX_WEEKS) {
-        // Weekdays across, one row per week: each day a seventh of the card's width and a full
-        // 48dp tall, the visible cell inset in it by half the gap.
-        Column(modifier = modifier.fillMaxWidth()) {
-            // Each day reads its own weekday out, so the header is for the eye only.
-            Row(modifier = Modifier.clearAndSetSemantics {}.padding(bottom = gap / 2)) {
-                dayLabels.forEach { label ->
-                    Text(
-                        text = label,
-                        modifier = Modifier.weight(1f),
-                        style = textStyle,
-                        color = colors.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-            repeat(totalWeeks) { week ->
-                Row {
-                    repeat(7) { day ->
-                        val date = startDate.plusWeeks(week.toLong()).plusDays(day.toLong())
-                        val strong = ((amounts[date] ?: 0.0) / maxAmount) >= 0.5
-                        Day(date, Modifier.weight(1f).height(Dimensions.Component.minTouchTarget)) {
-                            if (date in firstDate..endDate) {
-                                Text(
-                                    text = date.dayOfMonth.toString(),
-                                    style = textStyle,
-                                    color = (if (strong) colors.onPrimary else colors.onSurfaceVariant)
-                                        .readableOn(listOf(cellColor(date)))
-                                )
+        BoxWithConstraints(modifier.fillMaxWidth()) {
+            val minWidth = Dimensions.Component.minTouchTarget * 7
+            val scroll = if (maxWidth < minWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier
+            Box(scroll) {
+                Column(modifier = Modifier.width(maxOf(maxWidth, minWidth))) {
+                    // Each day reads its own weekday out, so the header is for the eye only.
+                    Row(modifier = Modifier.clearAndSetSemantics {}.padding(bottom = gap / 2)) {
+                        dayLabels.forEach { label ->
+                            Text(
+                                text = label,
+                                modifier = Modifier.weight(1f),
+                                style = textStyle,
+                                color = colors.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                    repeat(totalWeeks) { week ->
+                        Row {
+                            repeat(7) { day ->
+                                val date = startDate.plusWeeks(week.toLong()).plusDays(day.toLong())
+                                val strong = ((amounts[date] ?: 0.0) / maxAmount) >= 0.5
+                                Day(date, Modifier.weight(1f).height(Dimensions.Component.minTouchTarget)) {
+                                    if (date in firstDate..endDate) {
+                                        Text(
+                                            text = date.dayOfMonth.toString(),
+                                            style = textStyle,
+                                            color = (if (strong) colors.onPrimary else colors.onSurfaceVariant)
+                                                .readableOn(listOf(cellColor(date)))
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -145,10 +151,9 @@ fun SpendingHeatmap(
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val availableWidth = maxWidth - Dimensions.Icon.medium - gap / 2
-        // Columns stretch to fill the width; rows stay capped so the strip never gets tall.
         // A pitch is a cell plus a gap, the touch slot of one day.
-        val pitchWidth = (availableWidth / totalWeeks).coerceAtLeast(Dimensions.Icon.inline + gap)
-        val pitchHeight = pitchWidth.coerceAtMost(Dimensions.Icon.large + gap)
+        val pitchHeight = Dimensions.Component.minTouchTarget
+        val pitchWidth = (availableWidth / totalWeeks).coerceAtLeast(pitchHeight)
         val gridFits = pitchWidth * totalWeeks <= availableWidth + gap / 2
         val scrollState = rememberLazyListState()
         LaunchedEffect(totalWeeks, gridFits) {
@@ -166,8 +171,7 @@ fun SpendingHeatmap(
                     }
                 }
             }
-            // Under the 48dp floor (a taller strip would dwarf the card); the values sheet is the
-            // roomier way in. Lazy, so TalkBack only walks the weeks composed.
+            // Lazy, so TalkBack only walks the weeks composed.
             LazyRow(state = scrollState) {
                 items(totalWeeks) { week ->
                     Column(modifier = Modifier.width(pitchWidth)) {

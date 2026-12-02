@@ -164,8 +164,10 @@ class TransactionsViewModel @Inject constructor(
     private val _isUnifiedMode = MutableStateFlow(false)
     val isUnifiedMode: StateFlow<Boolean> = _isUnifiedMode.asStateFlow()
 
-    // Set by a review's drill-down, which lists one currency's own rows even in unified mode.
-    private val pinnedCurrency = MutableStateFlow<String?>(null)
+    private data class CurrencyPin(val currency: String, val unified: Boolean)
+
+    // Keep the currency and mode the source figure used.
+    private val pinnedCurrency = MutableStateFlow<CurrencyPin?>(null)
 
     // Set by a drill-down into a figure in one category, which lists it even where it has no rows.
     private var pinnedCategory: String? = null
@@ -617,9 +619,9 @@ class TransactionsViewModel @Inject constructor(
             ) { unifiedMode, displayCurrency, pinned ->
                 Triple(unifiedMode, displayCurrency, pinned)
             }.collect { (unifiedMode, displayCurrency, pinned) ->
-                _isUnifiedMode.value = unifiedMode && pinned == null
+                _isUnifiedMode.value = pinned?.unified ?: unifiedMode
                 _selectedCurrency.value = when {
-                    pinned != null -> pinned
+                    pinned != null -> pinned.currency
                     unifiedMode -> displayCurrency
                     else -> baseCurrency
                 }
@@ -920,14 +922,14 @@ class TransactionsViewModel @Inject constructor(
     }
 
     /**
-     * Lists only rows written in [currency], with no conversion, even in unified mode.
+     * Keeps the source figure's [currency] and [unified] mode regardless of preferences.
      * The screen calls this on every return to it, so only the first call counts: a later
      * one must not undo a currency the user has since chosen. The guard lives here rather
      * than in saved UI state because a ViewModel rebuilt after process death needs the pin back.
      */
-    fun pinCurrency(currency: String) {
-        if (!pinnedCurrency.compareAndSet(null, currency)) return
-        _isUnifiedMode.value = false
+    fun pinCurrency(currency: String, unified: Boolean = false) {
+        if (!pinnedCurrency.compareAndSet(null, CurrencyPin(currency, unified))) return
+        _isUnifiedMode.value = unified
         _selectedCurrency.value = currency
     }
 
@@ -981,7 +983,7 @@ class TransactionsViewModel @Inject constructor(
      * A pinned list stays on its currency even with no rows there, so it never shows another
      * currency under the card it opened from. A currency the user picked later can still fall back.
      */
-    private fun isPinned(currency: String) = currency == pinnedCurrency.value
+    private fun isPinned(currency: String) = currency == pinnedCurrency.value?.currency
 
     /**
      * Sets a custom date range filter and switches the period to CUSTOM.

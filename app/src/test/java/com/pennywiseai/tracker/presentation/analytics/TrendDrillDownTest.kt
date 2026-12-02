@@ -47,6 +47,7 @@ class TrendDrillDownTest {
     fun `a unified view's drill-down lists every currency, converted`() {
         val drill = daysDrillDown(LocalDate.of(2026, 11, 14)).inScopeOf(state.copy(isUnifiedMode = true))
         assertFalse(drill.currencyOnly)
+        assertTrue(drill.unifiedCurrencyPinned)
         assertEquals("JOD", drill.currency)
     }
 

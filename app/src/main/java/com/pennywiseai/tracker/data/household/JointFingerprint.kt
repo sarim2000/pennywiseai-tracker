@@ -2,7 +2,6 @@ package com.pennywiseai.tracker.data.household
 
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
 import java.math.BigDecimal
-import kotlin.math.abs
 
 /**
  * The joint-account safety net (docs/household-protocol.md, "Joint accounts"). A
@@ -41,12 +40,23 @@ object JointFingerprint {
      * phone has already de-duplicated its SMS, so two of them are two purchases.
      */
     fun suggestedDuplicates(entries: List<HouseholdEntryEntity>): List<Pair<String, String>> {
-        val live = entries.filter { !it.tombstone && !it.jointFingerprint.isNullOrEmpty() }.sortedBy { it.uid }
-        val byFingerprint = live.groupBy { it.jointFingerprint }
-        return live.flatMap { a ->
-            byFingerprint.getValue(a.jointFingerprint)
-                .filter { b -> a.uid < b.uid && a.authorMemberUid != b.authorMemberUid && abs(a.occurredAt - b.occurredAt) <= WINDOW_MS }
-                .map { b -> a.uid to b.uid }
+        val groups = entries.filter { !it.tombstone && !it.jointFingerprint.isNullOrEmpty() }.groupBy { it.jointFingerprint }
+        val matched = HashSet<String>()
+        val pairs = mutableListOf<Pair<String, String>>()
+        for (group in groups.values) {
+            val ordered = group.sortedWith(compareBy<HouseholdEntryEntity> { it.occurredAt }.thenBy { it.uid })
+            for ((index, a) in ordered.withIndex()) {
+                if (a.uid in matched) continue
+                for (j in index + 1 until ordered.size) {
+                    val b = ordered[j]
+                    if (b.occurredAt - a.occurredAt > WINDOW_MS) break
+                    if (a.authorMemberUid == b.authorMemberUid || b.uid in matched) continue
+                    matched += b.uid
+                    pairs += if (a.uid < b.uid) a.uid to b.uid else b.uid to a.uid
+                    break
+                }
+            }
         }
+        return pairs.sortedWith(compareBy<Pair<String, String>> { it.first }.thenBy { it.second })
     }
 }

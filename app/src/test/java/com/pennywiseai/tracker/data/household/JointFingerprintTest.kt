@@ -66,4 +66,15 @@ class JointFingerprintTest {
         val later = b.publishes(9, upiDebit("500.00"), t0 + 2 * JointFingerprint.WINDOW_MS)
         assertEquals(emptyList<Pair<String, String>>(), JointFingerprint.suggestedDuplicates(listOf(entries[0], later)))
     }
+    @Test
+    fun `one matching report cannot suppress two purchases`() {
+        val first = a.publishes(1, upiDebit("500.00"), t0).copy(occurredAt = t0)
+        val report = b.publishes(2, upiDebit("500.00"), t0).copy(occurredAt = t0 + minute)
+        val second = a.publishes(3, upiDebit("500.00"), t0).copy(occurredAt = t0 + 30 * minute)
+
+        assertEquals(
+            listOf(first.uid to report.uid),
+            JointFingerprint.suggestedDuplicates(listOf(second, report, first))
+        )
+    }
 }

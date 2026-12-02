@@ -132,6 +132,13 @@ interface CategoryDao {
     @Query("UPDATE subscriptions SET category = :newName WHERE category = :oldName")
     suspend fun renameInSubscriptions(oldName: String, newName: String)
 
+    /** A Household mapping follows its category; one [newName] already has wins. */
+    @Query("UPDATE OR IGNORE household_category_map SET local_category = :newName WHERE local_category = :oldName")
+    suspend fun renameInHouseholdCategoryMap(oldName: String, newName: String)
+
+    @Query("DELETE FROM household_category_map WHERE local_category = :oldName")
+    suspend fun deleteHouseholdCategoryMap(oldName: String)
+
     /** Points every stored reference to [oldName] at [newName]. Call inside a transaction. */
     suspend fun renameReferences(oldName: String, newName: String) {
         renameInTransactions(oldName, newName)
@@ -148,5 +155,7 @@ interface CategoryDao {
         renameInMerchantMappings(oldName, newName)
         renameInRecurring(oldName, newName)
         renameInSubscriptions(oldName, newName)
+        renameInHouseholdCategoryMap(oldName, newName)
+        if (oldName != newName) deleteHouseholdCategoryMap(oldName)
     }
 }

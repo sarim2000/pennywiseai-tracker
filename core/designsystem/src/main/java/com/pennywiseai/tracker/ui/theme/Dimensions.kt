@@ -168,6 +168,9 @@ object Dimensions {
         /** The Pro "membership ring" edging Home's avatar. */
         val avatarRingWidth = 2.dp
 
+        /** The outline around a selected chart mark, such as a heatmap day. */
+        val chartSelectionRing = 2.dp
+
         /** Outline of an upcoming step dot in onboarding's progress row. */
         val stepDotRingWidth = 1.5.dp
 

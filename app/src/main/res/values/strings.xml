@@ -112,6 +112,8 @@
     <string name="insights_spending_trend">Spending trend</string>
     <string name="insights_type_trend">%1$s trend</string>
     <string name="insights_chart_values">View chart values</string>
+    <!-- Chart selection: the × on the readout under a chart, and what TalkBack offers on a selected mark -->
+    <string name="chart_selection_clear">Clear selection</string>
     <string name="insights_no_transactions">No transactions</string>
     <string name="insights_ask">Ask about your money</string>
 

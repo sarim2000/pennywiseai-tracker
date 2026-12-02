@@ -198,6 +198,12 @@ class PennyWiseApplication : Application(), Configuration.Provider {
             }
         }
 
+        // Built-ins added after this install was seeded (Charity, Rent, …).
+        applicationScope.launch {
+            runCatching { categoryRepository.addMissingBuiltins() }
+                .onFailure { android.util.Log.w("PennyWiseApp", "Adding new built-in categories failed", it) }
+        }
+
         // Mirror user category styles (color + emoji, #760) into CategoryMapping so
         // icon call sites outside ViewModels can render custom categories.
         applicationScope.launch {

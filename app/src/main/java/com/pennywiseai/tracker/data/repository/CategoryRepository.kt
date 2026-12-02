@@ -1,8 +1,10 @@
 package com.pennywiseai.tracker.data.repository
 
+import com.pennywiseai.shared.data.bootstrap.DefaultCategoryData
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.CategoryDao
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
+import com.pennywiseai.tracker.data.database.entity.builtinKey
 import com.pennywiseai.tracker.data.database.entity.hierarchical
 import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
@@ -115,4 +117,88 @@ class CategoryRepository @Inject constructor(
     suspend fun categoryExists(categoryName: String): Boolean {
         return categoryDao.categoryExists(categoryName)
     }
+
+    /**
+     * Makes [name] a category a transaction of this type can be filed under, from a
+     * picker's "Add category": creates it, or brings back a hidden one of that name
+     * (with its sub-categories / parent, like Settings, #374). Refuses a name taken
+     * by the other type, which the picker would filter out, or by a category under
+     * another parent, which would drop the parent the user picked.
+     */
+    suspend fun addForPick(name: String, color: String, isIncome: Boolean, icon: String?, parentId: Long?): AddForPick =
+        // One transaction: the startup built-in sync can't add this name (as the other
+        // type) between the check and the insert, which the unique name would then ignore.
+        database.withTransaction {
+            val existing = categoryDao.getCategoryByName(name)
+            when {
+                existing == null -> createCategory(name, color, isIncome, icon, parentId)
+                existing.isIncome != isIncome -> return@withTransaction AddForPick.OtherType(existing.isIncome)
+                parentId != null && existing.parentId != parentId -> return@withTransaction AddForPick.OtherParent
+                // Shown, not toggled: a second tap on Save must not hide it again.
+                existing.isHidden -> {
+                    categoryDao.setCategoryHidden(existing.id, false)
+                    categoryDao.setChildrenHidden(existing.id, false)
+                    existing.parentId?.let { categoryDao.setCategoryHidden(it, false) }
+                }
+            }
+            AddForPick.Ready
+        }
+
+    /**
+     * Adds the built-ins this install was seeded without (Charity, Rent, …) and
+     * moves every built-in into the seed order, so they sit with their kind and
+     * Others stays last. A built-in can't be deleted, so one missing was never
+     * added. Runs at each start; a no-op once nothing is missing.
+     */
+    suspend fun addMissingBuiltins() {
+        database.withTransaction {
+            val sync = builtinSync(categoryDao.getAllCategoriesList())
+            if (sync.added.isEmpty()) return@withTransaction
+            categoryDao.insertCategories(sync.added)
+            sync.reordered.forEach { categoryDao.updateCategory(it) }
+        }
+    }
+}
+
+/** What a picker's "Add category" came to ([CategoryRepository.addForPick]). */
+sealed interface AddForPick {
+    /** The name is now a visible category of the transaction's type. */
+    data object Ready : AddForPick
+    /** Taken by a category of the other type; [isIncome] is that one's. */
+    data class OtherType(val isIncome: Boolean) : AddForPick
+    /** Taken by a category under another parent. */
+    data object OtherParent : AddForPick
+}
+
+/** Built-ins to insert, and existing built-in rows with their new display order. */
+internal data class BuiltinSync(val added: List<CategoryEntity>, val reordered: List<CategoryEntity>)
+
+/**
+ * The seeds [existing] lacks — neither a built-in by that key (maybe renamed) nor
+ * a category of that name in any case ("rent"), which stays the user's — and, when any are added,
+ * the system rows whose order differs from the seed order. User categories keep
+ * theirs (999, after the built-ins).
+ */
+internal fun builtinSync(existing: List<CategoryEntity>): BuiltinSync {
+    val keys = existing.mapNotNullTo(HashSet()) { it.builtinKey }
+    val names = existing.mapTo(HashSet()) { it.name.lowercase() }
+    val order = DefaultCategoryData.ALL.withIndex().associate { (i, seed) -> seed.name to i + 1 }
+    val added = DefaultCategoryData.ALL
+        .filter { it.name !in keys && it.name.lowercase() !in names }
+        .map {
+            CategoryEntity(
+                name = it.name,
+                color = it.colorHex,
+                isSystem = true,
+                systemName = it.name,
+                isIncome = it.isIncome,
+                displayOrder = order.getValue(it.name)
+            )
+        }
+    if (added.isEmpty()) return BuiltinSync(emptyList(), emptyList())
+    val reordered = existing.mapNotNull { row ->
+        val wanted = row.builtinKey?.takeIf { row.isSystem }?.let(order::get)
+        if (wanted == null || wanted == row.displayOrder) null else row.copy(displayOrder = wanted)
+    }
+    return BuiltinSync(added, reordered)
 }

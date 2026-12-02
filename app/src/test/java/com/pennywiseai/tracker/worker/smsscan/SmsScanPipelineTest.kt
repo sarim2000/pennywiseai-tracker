@@ -91,6 +91,41 @@ class SmsScanPipelineTest {
     }
 
     @Test
+    fun `a card spend whose parse finishes late still counts in the card balance`() = scanTest {
+        // Card rows aren't shifted by a back-dated row (AccountBalanceRepository.insertSmsTransactionBalance),
+        // so each one moves from the row at or before it, exactly as the fake below does.
+        coEvery { h.balances.insertSmsTransactionBalance(any(), any(), any(), any(), any()) } answers {
+            val at = thirdArg<LocalDateTime>()
+            val before = h.builtBalances.filter { !it.timestamp.isAfter(at) }.maxByOrNull { it.timestamp }
+            arg<(BigDecimal?) -> AccountBalanceEntity>(4).invoke(before?.balance).also { h.builtBalances += it }
+        }
+        val older = scannedSms(
+            "AD-SBICRD-S",
+            "Rs.200.00 spent on your SBI Credit Card ending with 0001 at TESTSHOP on 15/11/26.",
+            id = 1L,
+            timestamp = 1_760_000_000_000L,
+        )
+        val newer = scannedSms(
+            "AD-SBICRD-S",
+            "Rs.300.00 spent on your SBI Credit Card ending with 0001 at TESTMART on 16/11/26.",
+            id = 2L,
+            timestamp = 1_760_000_000_500L,
+        )
+
+        h.scan(
+            listOf(older, newer),
+            classify = { sms ->
+                if (sms.id == older.id) Thread.sleep(300)
+                h.classifier.classify(sms)
+            },
+        )
+
+        val latest = h.builtBalances.maxBy { it.timestamp }
+        assertTrue(latest.isCreditCard)
+        assertEquals("both spends are owed", BigDecimal("500.00"), latest.balance.setScale(2))
+    }
+
+    @Test
     fun `a transaction the user deleted stays deleted on a rescan`() = scanTest {
         val inbox = listOf(hdfcDebit(1))
         h.scan(inbox)

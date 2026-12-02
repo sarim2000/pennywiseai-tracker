@@ -370,7 +370,12 @@ private fun DetailHero(
                 size = Dimensions.Icon.detailBadge,
                 glyphSize = Dimensions.Icon.detailBadgeGlyph,
                 shape = MaterialShapes.Cookie9Sided.toShape(),
-                unsorted = transaction.needsCategory(splitCount)
+                unsorted = transaction.needsCategory(splitCount),
+                splitCount = splitCount,
+                transfer = transaction.transactionType == TransactionType.TRANSFER,
+                backdrop = MaterialTheme.colorScheme.background,
+                cornerSize = Dimensions.Icon.detailCornerBadge,
+                cornerGlyphSize = Dimensions.Icon.detailCornerBadgeGlyph
             )
         }
 

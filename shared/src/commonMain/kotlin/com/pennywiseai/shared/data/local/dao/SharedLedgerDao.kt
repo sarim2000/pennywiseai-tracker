@@ -13,6 +13,7 @@ import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.domain.money.InvalidSplitException
 import com.pennywiseai.shared.domain.money.SplitParentChangeException
 import com.pennywiseai.shared.domain.money.TransactionSplits
+import com.pennywiseai.shared.domain.usecase.AiSmsValidator
 
 private const val TRANSFER = "TRANSFER"
 
@@ -37,20 +38,28 @@ abstract class SharedLedgerDao {
      * [opensAccount]: a manual add, so an account named on the row that has no balance yet opens at 0.
      * [resolvesUnrecognizedSmsId]: the waiting bank text this row was added from, removed in the
      * same write. If it's already gone (added or dismissed a moment ago), nothing is saved.
+     * [sourceSmsBody]: an automatic import consumes any copy of the message held for manual review.
      */
     @Transaction
     internal open suspend fun insert(
         row: SharedTransactionEntity,
         opensAccount: Boolean,
         now: Long,
-        resolvesUnrecognizedSmsId: Long?
+        resolvesUnrecognizedSmsId: Long?,
+        sourceSmsBody: String?
     ): Long {
+        if (sourceSmsBody != null && hasTransactionHash(AiSmsValidator.aiTransactionHash(sourceSmsBody))) {
+            throw DuplicateSmsTransactionException()
+        }
         if (resolvesUnrecognizedSmsId != null && deleteUnrecognizedSms(resolvesUnrecognizedSmsId) == 0) {
             throw UnrecognizedSmsGoneException()
         }
         if (opensAccount) requireAccountCurrency(row)
         if (opensAccount) openIfMissing(row, now)
         val id = insertRow(row)
+        // Roll back a pending review deletion or account creation on a hash collision.
+        if (id == -1L) throw DuplicateSmsTransactionException()
+        if (sourceSmsBody != null) deleteUnrecognizedSmsByBody(sourceSmsBody)
         rederive(row.bankName, row.accountLast4, now, userWrite = opensAccount)
         return id
     }
@@ -300,10 +309,16 @@ abstract class SharedLedgerDao {
     @Query("DELETE FROM shared_unrecognized_sms WHERE id = :id")
     protected abstract suspend fun deleteUnrecognizedSms(id: Long): Int
 
+    @Query("DELETE FROM shared_unrecognized_sms WHERE sms_body = :body")
+    protected abstract suspend fun deleteUnrecognizedSmsByBody(body: String)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM shared_transactions WHERE transaction_hash = :hash)")
+    protected abstract suspend fun hasTransactionHash(hash: String): Boolean
+
     @Query("SELECT * FROM shared_transactions WHERE id = :id LIMIT 1")
     protected abstract suspend fun byId(id: Long): SharedTransactionEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun insertRow(row: SharedTransactionEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -390,3 +405,6 @@ class TransactionGoneException : IllegalStateException("This transaction was del
 
 /** The bank text a row was being added from was already added or dismissed. */
 class UnrecognizedSmsGoneException : IllegalStateException("This message was already added or dismissed")
+
+/** A live or deleted row already carries this message's fingerprint. */
+internal class DuplicateSmsTransactionException : IllegalStateException()

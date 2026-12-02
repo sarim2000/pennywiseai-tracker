@@ -40,10 +40,6 @@ abstract class SharedUnrecognizedSmsDao {
     @Query("SELECT sms_body FROM shared_unrecognized_sms WHERE id = :id")
     abstract suspend fun bodyOf(id: Long): String?
 
-    /** Every waiting copy of [body]: another copy of it was just saved. */
-    @Query("DELETE FROM shared_unrecognized_sms WHERE sms_body = :body")
-    abstract suspend fun deleteWithBody(body: String): Int
-
     @Query("SELECT COUNT(*) FROM shared_unrecognized_sms WHERE sms_body = :body")
     protected abstract suspend fun countWithBody(body: String): Int
 

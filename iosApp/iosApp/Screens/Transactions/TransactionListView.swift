@@ -108,6 +108,7 @@ enum DatePeriodFilter: String, CaseIterable {
 struct TransactionListView: View {
     private let facade: PennyWiseSharedFacade
 
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @State private var transactions: [SharedRecentTransactionItem] = []
     @State private var searchText = ""
     @State private var selectedDatePeriod: DatePeriodFilter = .allTime
@@ -309,13 +310,14 @@ struct TransactionListView: View {
             }
         } message: {
             if let item = transactionToDelete {
+                let merchant = AmountPrivacy.spoken(AmountPrivacy.maskAmounts(in: item.merchantName, hidden: amountsHidden))
                 // Filtered to a category, a split row shows one part; deleting it deletes the whole purchase.
                 if item.transferPairId != nil {
-                    Text("\"\(item.merchantName)\" is one side of a transfer. This deletes both sides.")
+                    Text("\"\(merchant)\" is one side of a transfer. This deletes both sides.")
                 } else if transactions.first(where: { $0.transactionId == item.transactionId })?.splits.isEmpty == false {
-                    Text("\"\(item.merchantName)\" is split across categories. This deletes the whole transaction, not just this part.")
+                    Text("\"\(merchant)\" is split across categories. This deletes the whole transaction, not just this part.")
                 } else {
-                    Text("Are you sure you want to delete the transaction \"\(item.merchantName)\"?")
+                    Text("Are you sure you want to delete the transaction \"\(merchant)\"?")
                 }
             }
         }

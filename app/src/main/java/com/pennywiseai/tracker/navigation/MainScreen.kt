@@ -530,6 +530,7 @@ fun MainScreen(
                     profilePinned = key.profilePinned,
                     initialProfileId = key.profileId,
                     categoryPinned = key.categoryPinned,
+                    excludedCategories = key.excludedCategories,
                     focusSearch = key.focusSearch,
                     initialTransactionType = key.type,
                     // No back arrow for a plain tab tap; show it for a filtered
@@ -646,7 +647,8 @@ fun MainScreen(
                                 unifiedCurrencyPinned = drill.unifiedCurrencyPinned,
                                 profilePinned = true,
                                 profileId = drill.profileId,
-                                categoryPinned = true
+                                categoryPinned = true,
+                                excludedCategories = drill.excludedCategories
                             )
                         )
                     },

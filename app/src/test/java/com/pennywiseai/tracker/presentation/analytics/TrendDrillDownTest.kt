@@ -84,6 +84,19 @@ class TrendDrillDownTest {
     }
 
     @Test
+    fun `a focused parent's own slice excludes children but the child slice keeps its category`() {
+        val focused = state.copy(focusedCategoryChildren = listOf("Dining", "Groceries"))
+        val direct = focused.categoryDrillDown("Food").inScopeOf(focused)
+        val child = focused.categoryDrillDown("Dining").inScopeOf(focused)
+
+        assertEquals(listOf("Dining", "Groceries"), direct.excludedCategories)
+        assertEquals("Dining", child.category)
+        assertTrue(child.excludedCategories.isEmpty())
+        assertEquals(state.accountFilter, child.account)
+        assertEquals(state.tagFilter, child.tag)
+    }
+
+    @Test
     fun `scope distinguishes a null filter from a tag named null`() {
         val unfiltered = state.copy(tagFilter = null)
         val selection = ScopedChartDate(LocalDate.of(2026, 11, 14), unfiltered.selectionScope())

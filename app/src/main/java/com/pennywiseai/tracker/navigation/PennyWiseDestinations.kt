@@ -43,6 +43,8 @@ data class Transactions(
     val profileId: Long? = null,
     /** Keeps [category] on even when its days hold no rows in it: the list behind a figure in that category. */
     val categoryPinned: Boolean = false,
+    /** Subcategories counted separately from the selected figure. */
+    val excludedCategories: List<String> = emptyList(),
     // Set by an explicit open from Home ("See all", search): a new entry, so the
     // list's ViewModel starts over instead of keeping filters picked in the tab.
     val openId: Long = 0L

@@ -74,7 +74,9 @@ data class TransactionsDrillDown(
     val currencyOnly: Boolean = false,
     val unifiedCurrencyPinned: Boolean = false,
     /** The profile the figure was worked out in; null for all of them. */
-    val profileId: Long? = null
+    val profileId: Long? = null,
+    /** Categories counted separately from this slice (the focused parent's own spending). */
+    val excludedCategories: List<String> = emptyList()
 )
 
 /**
@@ -167,6 +169,17 @@ fun AnalyticsScreen(
     val listState = rememberSaveable(saver = LazyListState.Saver) {
         LazyListState()
     }
+
+    val focusCategory: ((CategoryData) -> Unit)? = if (uiState.categoryFilter == null) {
+        { category ->
+            openCategory = null
+            donutSelection = null
+            periodSelection = null
+            trendSelection = null
+            viewModel.setCategoryFilter(category.name)
+            scope.launch { listState.animateScrollToItem(0) }
+        }
+    } else null
 
     val periodChipLabel = selectedPeriod.chipLabel(
         budgetCycleStartDay, DateRangeUtils.formatDateRange(customDateRange), selectedPeriod.label
@@ -297,6 +310,7 @@ fun AnalyticsScreen(
                         },
                         drillDown = drillDown,
                         onCategoryClick = { openCategory = it.name },
+                        onFocusCategory = focusCategory,
                         selectedSlice = selectedSlice,
                         onSelectSlice = { key ->
                             donutSelection = key?.let { DonutSelection(groupBy, it, donutScope).encode() }
@@ -370,20 +384,13 @@ fun AnalyticsScreen(
                 currency = uiState.currency,
                 onMerchantClick = { merchant ->
                     openCategory = null
-                    drillDown(TransactionsDrillDown(category = name, merchant = merchant))
+                    drillDown(uiState.categoryDrillDown(name, merchant))
                 },
                 onSeeTransactions = {
                     openCategory = null
-                    drillDown(TransactionsDrillDown(category = name))
+                    drillDown(uiState.categoryDrillDown(name))
                 },
-                // Already scoped to one category: the page is this category's detail.
-                onFocus = if (uiState.categoryFilter == null) {
-                    {
-                        openCategory = null
-                        viewModel.setCategoryFilter(name)
-                        scope.launch { listState.animateScrollToItem(0) }
-                    }
-                } else null,
+                onFocus = focusCategory?.let { focus -> { focus(category) } },
                 onDismiss = { openCategory = null }
             )
         }
@@ -417,6 +424,7 @@ private fun BreakdownSection(
     onGroupBySelected: (AnalyticsGroupBy) -> Unit,
     drillDown: (TransactionsDrillDown) -> Unit,
     onCategoryClick: (CategoryData) -> Unit,
+    onFocusCategory: ((CategoryData) -> Unit)?,
     selectedSlice: String?,
     onSelectSlice: (String?) -> Unit
 ) {
@@ -478,7 +486,8 @@ private fun BreakdownSection(
                                     selectedCategory = selectedSlice,
                                     onSelect = onSelectSlice,
                                     onDetails = onCategoryClick,
-                                    onSeeTransactions = { drillDown(TransactionsDrillDown(category = it.name)) },
+                                    onSeeTransactions = { drillDown(uiState.categoryDrillDown(it.name)) },
+                                    onFocus = onFocusCategory,
                                     active = active
                                 )
                             }

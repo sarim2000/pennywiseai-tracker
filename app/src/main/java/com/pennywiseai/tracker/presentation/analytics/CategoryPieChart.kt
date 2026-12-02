@@ -37,7 +37,7 @@ import com.pennywiseai.tracker.ui.theme.readableOn
 /**
  * "Where it went" by category as a donut. A slice or its legend row selects the category in
  * place ([selectedCategory], hoisted to the screen); the readout opens its [onDetails] sheet
- * or [onSeeTransactions].
+ * or applies [onFocus] when browsing all categories.
  */
 @Composable
 fun CategoryPieChart(
@@ -48,7 +48,8 @@ fun CategoryPieChart(
     onDetails: (CategoryData) -> Unit,
     onSeeTransactions: (CategoryData) -> Unit,
     modifier: Modifier = Modifier,
-    active: Boolean = true
+    active: Boolean = true,
+    onFocus: ((CategoryData) -> Unit)? = null
 ) {
     if (categories.none { it.amount.signum() > 0 }) return
 
@@ -65,6 +66,7 @@ fun CategoryPieChart(
     }
     val details = stringResource(R.string.chart_selection_details)
     val seeTransactions = stringResource(R.string.chart_selection_see_transactions)
+    val focusLabel = stringResource(R.string.insights_category_focus)
     SelectableDonut(
         slices = slices,
         currency = currency,
@@ -72,7 +74,12 @@ fun CategoryPieChart(
         onSelect = onSelect,
         summaryRes = R.string.analytics_pie_summary_category,
         primaryAction = { slice -> byName[slice.key]?.let { ChartReadoutAction(details) { onDetails(it) } } },
-        secondaryAction = { slice -> byName[slice.key]?.let { ChartReadoutAction(seeTransactions) { onSeeTransactions(it) } } },
+        secondaryAction = { slice ->
+            byName[slice.key]?.let { category ->
+                if (onFocus != null) ChartReadoutAction(focusLabel) { onFocus(category) }
+                else ChartReadoutAction(seeTransactions) { onSeeTransactions(category) }
+            }
+        },
         centreBadge = { slice -> CategoryBadge(slice.key, byName[slice.key]?.color) },
         legendMarker = { slice, rowFill -> CategoryLegendMarker(slice, rowFill) },
         modifier = modifier,

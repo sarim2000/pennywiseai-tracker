@@ -292,7 +292,8 @@ internal data class DonutSelection(val group: AnalyticsGroupBy, val key: String,
 /** Chart mode needs a drawable slice and shares that describe disjoint groups. */
 internal fun AnalyticsUiState.canShowDonut(group: AnalyticsGroupBy): Boolean =
     when (group) {
-        AnalyticsGroupBy.CATEGORY -> categoryBreakdown.any { it.amount.signum() > 0 }
+        AnalyticsGroupBy.CATEGORY -> (categoryFilter != null || refundNettedFromTotal.signum() == 0) &&
+            categoryBreakdown.any { it.amount.signum() > 0 }
         AnalyticsGroupBy.TAG -> !tagsOverlap && tagSharesReconcile && tagBreakdown.any { it.amount.signum() > 0 }
         else -> false
     }

@@ -5,15 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.currency.CurrencyConversionService
-import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
-import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.database.entity.expandWithChildren
 import com.pennywiseai.tracker.data.database.entity.parentNameOf
-import com.pennywiseai.tracker.data.ledger.countingTransferPairsOnce
-import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
@@ -47,7 +43,6 @@ import java.math.BigDecimal
 import java.math.BigInteger
 import java.math.RoundingMode
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 
@@ -107,8 +102,7 @@ class AnalyticsViewModel @Inject constructor(
     // apply / filter-by-tag) stays free.
     val isProEntitled: StateFlow<Boolean> = entitlementGate.isProEntitled
 
-    // Colors plus the sub-category → parent map (#374): Analytics rolls each
-    // sub-category into its parent, and a parent filter includes its children.
+    // Colors and the sub-category → parent map for the unfiltered overview (#374).
     private class CategoryIndex(
         val colors: Map<String, String>,
         val parentOf: Map<String, String>,
@@ -274,11 +268,9 @@ class AnalyticsViewModel @Inject constructor(
     }.flatMapLatest { (triple, tagMap) ->
         val (filterState, balances, catIndex) = triple
         val categoryColorMap = catIndex.colors
-        // Roll sub-categories into their parent — except when the user filtered
-        // on a sub-category itself: then the row should be that leaf, not its parent.
-        // Only the selected sub-category is exempt; other children (e.g. the
-        // Groceries half of a Coffee/Groceries split) still roll into their parent.
-        val parentOf = catIndex.parentOf - listOfNotNull(filterState.categoryFilter)
+        // The filtered breakdown shows each category in the family separately.
+        val categoryFilterSet = filterState.categoryFilter?.let { catIndex.all.expandWithChildren(listOf(it)) }
+        val parentOf = if (categoryFilterSet == null) catIndex.parentOf else emptyMap()
         // Determine date range based on selected period. The two "month"
         // periods are special: they follow the user's custom budget cycle
         // (e.g. 25th → 24th) instead of the calendar month, so the analytics
@@ -376,7 +368,6 @@ class AnalyticsViewModel @Inject constructor(
 
                 // Apply category filter
                 // A parent category filter includes its sub-categories (#374).
-                val categoryFilterSet = filterState.categoryFilter?.let { catIndex.all.expandWithChildren(listOf(it)) }
                 val categoryFilteredWithSplits = categoryFilterSet?.let { set ->
                     filteredTransactionsWithSplits.filter { txWithSplits ->
                         txWithSplits.getAmountByCategory().keys
@@ -398,33 +389,6 @@ class AnalyticsViewModel @Inject constructor(
                 }
                 var totalSpending = counted.sumOf { it.money.amount }
 
-                // Build category breakdown considering splits
-                val categoryAmounts = mutableMapOf<String, BigDecimal>()
-                val categoryTransactionCounts = mutableMapOf<String, Int>()
-                // Each category's merchants, by the share of each row filed under it.
-                val categoryMerchants = mutableMapOf<String, MutableMap<String, MerchantData>>()
-
-                for (txWithSplits in categoryFilteredWithSplits) {
-                    val fromCurrency = txWithSplits.transaction.currency
-                    txWithSplits.getAmountByCategory().forEach { (category, amount) ->
-                        // Sub-categories roll up into their parent row (#374).
-                        val categoryName = category.ifEmpty { "Others" }.let { parentOf[it] ?: it }
-                        val converted = if (isUnified) {
-                            currencyConversionService.convertAmountOrNull(amount, fromCurrency, displayCurrency)
-                                ?: return@forEach // never-rated pair — skip, don't face-value (#670)
-                        } else {
-                            amount
-                        }
-                        categoryAmounts[categoryName] = (categoryAmounts[categoryName] ?: BigDecimal.ZERO) + converted
-                        categoryTransactionCounts[categoryName] = (categoryTransactionCounts[categoryName] ?: 0) + 1
-                        val tx = txWithSplits.transaction
-                        categoryMerchants.getOrPut(categoryName) { mutableMapOf() }
-                            .merge(tx.merchantName, MerchantData(tx.merchantName, converted, 1, tx.isRecurring)) { a, b ->
-                                MerchantData(a.name, a.amount + b.amount, a.transactionCount + 1, a.isSubscription || b.isSubscription)
-                            }
-                    }
-                }
-
                 // Net refunds out of the spend views (Expense, Spending) — see [refundNetting].
                 val refunds = refundNetting(
                     allTransactionsWithSplits, filterState.typeFilter, categoryFilterSet, parentOf
@@ -434,31 +398,22 @@ class AnalyticsViewModel @Inject constructor(
                         currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, displayCurrency)
                     } else tx.amount
                 }
-                refunds.byCategory.forEach { (category, refund) ->
-                    categoryAmounts[category] = netOf(categoryAmounts[category] ?: BigDecimal.ZERO, refund)
-                }
                 if (filterState.typeFilter.netsRefunds) totalSpending = netOf(totalSpending, refunds.total)
                 // Total refund value netted off the headline total. Used to explain the
                 // gap when the per-category floor leaves the bars summing above the total (#704).
                 val refundNettedTotal = refunds.total
 
-                val categoryBreakdown = categoryAmounts.map { (categoryName, categoryTotal) ->
-                    CategoryData(
-                        name = categoryName,
-                        amount = categoryTotal,
-                        // Clamp at 100%: when an over-refund pushes the total below a
-                        // category's floored spend, the raw ratio can exceed 100%, which
-                        // reads as nonsensical. A category is never "more than all spending".
-                        percentage = if (totalSpending > BigDecimal.ZERO) {
-                            (categoryTotal.divide(totalSpending, 4, java.math.RoundingMode.HALF_UP) * BigDecimal(100)).toFloat().coerceAtMost(100f)
-                        } else 0f,
-                        transactionCount = categoryTransactionCounts[categoryName] ?: 0,
-                        color = categoryColorMap[categoryName],
-                        topMerchants = categoryMerchants[categoryName].orEmpty().values
-                            .sortedByDescending { it.amount }
-                            .take(CATEGORY_TOP_MERCHANTS)
-                    )
-                }.sortedByDescending { it.amount }
+                val categoryBreakdown = calculateCategoryBreakdown(
+                    categoryFilteredWithSplits,
+                    categoryFilterSet,
+                    parentOf,
+                    categoryColorMap,
+                    refunds.byCategory,
+                    totalSpending
+                ) { amount, currency ->
+                    if (isUnified) currencyConversionService.convertAmountOrNull(amount, currency, displayCurrency)
+                    else amount
+                }
 
                 // When refunds over-net a category, its bar floors at zero while the full
                 // refund still comes off the total — so the bars can sum above the headline
@@ -633,6 +588,7 @@ class AnalyticsViewModel @Inject constructor(
                     dateRange = dateRange,
                     typeFilter = filterState.typeFilter,
                     categoryFilter = filterState.categoryFilter,
+                    focusedCategoryChildren = categoryFilterSet.orEmpty().filterNot { it == filterState.categoryFilter },
                     accountFilter = filterState.accountFilter,
                     tagFilter = filterState.tagFilter,
                     isLoading = false,
@@ -645,7 +601,8 @@ class AnalyticsViewModel @Inject constructor(
                     tagsOverlap = tagsOverlap,
                     dayOfWeekBreakdown = dayOfWeekBreakdown,
                     forecast = forecast,
-                    periodHistory = periodHistory
+                    periodHistory = periodHistory,
+                    categoryFilterChildren = categoryFilterSet.orEmpty() - listOfNotNull(filterState.categoryFilter)
                 )
             }
         }
@@ -830,6 +787,7 @@ data class AnalyticsUiState(
     val dateRange: Pair<LocalDate, LocalDate>? = null,
     val typeFilter: TransactionTypeFilter = TransactionTypeFilter.EXPENSE,
     val categoryFilter: String? = null,
+    val focusedCategoryChildren: List<String> = emptyList(),
     val accountFilter: String? = null,
     val tagFilter: String? = null,
     val isLoading: Boolean = true,
@@ -850,7 +808,9 @@ data class AnalyticsUiState(
     val forecast: SpendForecast? = null,
     // The selected period and the ones before it, for the Insights hero chart;
     // null for All time and custom ranges.
-    val periodHistory: PeriodHistory? = null
+    val periodHistory: PeriodHistory? = null,
+    /** Children of the filtered category, including those with no rows in the selected period. */
+    val categoryFilterChildren: Set<String> = emptySet()
 )
 
 internal data class PeriodNetSpend(val total: BigDecimal, val hasVisibleRows: Boolean)

@@ -31,6 +31,13 @@ internal fun TransactionsDrillDown.inScopeOf(state: AnalyticsUiState): Transacti
     )
 }
 
+/** A focused parent's own slice excludes the subcategories shown alongside it. */
+internal fun AnalyticsUiState.categoryDrillDown(category: String, merchant: String? = null) = TransactionsDrillDown(
+    category = category,
+    merchant = merchant,
+    excludedCategories = focusedCategoryChildren.takeIf { category == categoryFilter }.orEmpty()
+)
+
 /** A drill-down into the days [start]..[end] (one day by default), whatever period Analytics shows. */
 internal fun daysDrillDown(start: LocalDate, end: LocalDate = start) = TransactionsDrillDown(
     period = TimePeriod.CUSTOM.name,

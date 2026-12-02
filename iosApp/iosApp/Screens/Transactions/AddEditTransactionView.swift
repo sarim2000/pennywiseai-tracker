@@ -12,6 +12,7 @@ struct AddEditTransactionView: View {
 
     @State private var merchantName = ""
     @State private var amountText = ""
+    @State private var originalAmount: AmountFormatter.ExistingEntry?
     @State private var selectedType = "EXPENSE"
     @State private var selectedCategory = "Others"
     @State private var selectedCurrency = CurrencyManager.shared.displayCurrency
@@ -88,7 +89,8 @@ struct AddEditTransactionView: View {
 
     /// Nil when the typed amount can't be stored (Save stays off and says so).
     private var amountMinor: Int64? {
-        AmountFormatter.minorUnits(field: amountText, currency: selectedCurrency)
+        originalAmount?.unchangedMinorUnits(field: amountText, currency: selectedCurrency)
+            ?? AmountFormatter.minorUnits(field: amountText, currency: selectedCurrency)
     }
 
     var body: some View {
@@ -109,7 +111,7 @@ struct AddEditTransactionView: View {
                 Text("Amount")
             } footer: {
                 // Right under the field, so it shows while typing.
-                if let problem = AmountFormatter.entryProblem(field: amountText, currency: selectedCurrency) {
+                if amountMinor == nil, let problem = AmountFormatter.entryProblem(field: amountText, currency: selectedCurrency) {
                     Text(problem)
                         .foregroundStyle(.red)
                 }
@@ -210,7 +212,9 @@ struct AddEditTransactionView: View {
     private func loadExistingTransaction(_ id: Int64) {
         guard let txn = facade.getTransactionById(transactionId: id) else { return }
         merchantName = txn.merchantName
-        amountText = AmountFormatter.editText(minorUnits: txn.amountMinor, currency: txn.currency)
+        let amount = AmountFormatter.ExistingEntry(minorUnits: txn.amountMinor, currency: txn.currency)
+        originalAmount = amount
+        amountText = amount.text
         selectedType = txn.transactionType
         selectedCategory = txn.category
         selectedCurrency = txn.currency

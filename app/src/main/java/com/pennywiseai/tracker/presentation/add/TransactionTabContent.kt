@@ -467,6 +467,8 @@ fun TransactionTabContent(
         }
 
         addCategoryName?.let { initialName ->
+            // Why the last Add didn't land: the dialog stays open with it, over the field.
+            var addCategoryError by remember { mutableStateOf<UiText?>(null) }
             CategoryEditDialog(
                 defaultIsIncome = uiState.transactionType == TransactionType.INCOME,
                 lockType = true,
@@ -475,9 +477,14 @@ fun TransactionTabContent(
                 onDismiss = { addCategoryName = null },
                 onSave = { name, color, _, icon, parentId ->
                     // Close only once the category is created and selected, so the
-                    // modal dialog blocks Save / type changes until it lands.
-                    viewModel.createAndSelectCategory(name, color, icon, parentId) { addCategoryName = null }
-                }
+                    // modal dialog blocks Save / type changes until it lands. A conflict
+                    // keeps it open with the user's draft, as on Transaction details.
+                    addCategoryError = null
+                    viewModel.createAndSelectCategory(name, color, icon, parentId) { error ->
+                        if (error == null) addCategoryName = null else addCategoryError = error
+                    }
+                },
+                saveError = addCategoryError?.asString()
             )
         }
 

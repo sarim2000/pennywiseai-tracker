@@ -90,6 +90,9 @@
     <string name="settings_folder_backup_subtitle_pro">Pro · Sauvegardez une sauvegarde dans un dossier tous les jours à 2:00 AM</string>
     <string name="settings_folder_backup_subtitle_disabled">Enregistrez une sauvegarde dans un dossier tous les jours à 2:00 AM</string>
     <string name="settings_folder_backup_include_receipts_subtitle">Chaque sauvegarde quotidienne sera plus volumineuse</string>
+    <!-- Settings > Data > Automatic Folder Backup: lock each daily backup with a passphrase -->
+    <!-- Asked before turning off encryption for automatic folder backups -->
+    <!-- Shown when the saved passphrase for automatic backups couldn't be unlocked; backups retry later -->
     <string name="settings_backup_now_title">Sauvegarder maintenant</string>
     <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">Dernière sauvegarde : %1$s</string>
@@ -181,6 +184,7 @@
     <string name="settings_folder_select_first">Sélectionnez d\'abord un dossier de sauvegarde</string>
     <string name="settings_folder_not_writable">Impossible d\'écrire dans le dossier de sauvegarde sélectionné</string>
     <string name="settings_folder_backup_saved">Sauvegarde enregistrée dans le dossier</string>
+    <!-- The backup reached the folder, but the provider didn't confirm its file name -->
     <string name="settings_folder_backup_enabled">Sauvegarde automatique du dossier activée. Les sauvegardes s\'exécutent tous les jours à 2:00 AM.</string>
     <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">Enregistrer la sauvegarde</string>

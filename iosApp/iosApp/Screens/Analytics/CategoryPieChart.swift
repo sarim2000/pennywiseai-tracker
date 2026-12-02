@@ -4,12 +4,15 @@ struct CategoryPieChart: View {
     let categories: [CategoryBreakdownItem]
     @Environment(\.isAmoledActive) private var isAmoled
 
+    /// Slices are the categories above zero: one that refunds took to zero or below has no
+    /// share to draw (the Categories list still shows its signed figure).
     private var topCategories: [CategoryBreakdownItem] {
-        let top = Array(categories.prefix(7))
-        let otherTotal = categories.dropFirst(7).reduce(Int64(0)) { $0 + $1.totalMinor }
-        let otherCount = categories.dropFirst(7).reduce(0) { $0 + $1.count }
+        let slices = categories.filter { $0.totalMinor > 0 }
+        let top = Array(slices.prefix(7))
+        let otherTotal = slices.dropFirst(7).reduce(Int64(0)) { $0 + $1.totalMinor }
+        let otherCount = slices.dropFirst(7).reduce(0) { $0 + $1.count }
         if otherTotal > 0 {
-            let totalAll = categories.reduce(Int64(0)) { $0 + $1.totalMinor }
+            let totalAll = slices.reduce(Int64(0)) { $0 + $1.totalMinor }
             let pct = Double(otherTotal) / Double(max(totalAll, 1)) * 100.0
             return top + [CategoryBreakdownItem(
                 name: "Others",
@@ -27,7 +30,7 @@ struct CategoryPieChart: View {
             Text("Category Breakdown")
                 .font(AppTypography.headline)
 
-            if categories.isEmpty {
+            if topCategories.isEmpty {
                 emptyState
             } else {
                 HStack(alignment: .top, spacing: AppSpacing.md) {
@@ -46,7 +49,8 @@ struct CategoryPieChart: View {
     }
 
     private var emptyState: some View {
-        Text("No category data available")
+        // Categories that refunds took to zero or below still have rows, just nothing to draw.
+        Text(categories.isEmpty ? "No category data available" : "No category spending above zero to chart")
             .font(AppTypography.caption)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, minHeight: 120)
@@ -91,9 +95,11 @@ struct CategoryPieChart: View {
                         Text(item.name)
                             .font(AppTypography.caption)
                             .lineLimit(1)
-                        Text(item.percentLabel)
-                            .font(AppTypography.caption2)
-                            .foregroundStyle(.secondary)
+                        if let percent = item.percentLabel {
+                            Text(percent)
+                                .font(AppTypography.caption2)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
@@ -102,8 +108,10 @@ struct CategoryPieChart: View {
 }
 
 extension CategoryBreakdownItem {
-    /// Whole percent, or "<1%" for a slice too small to round to 1.
-    var percentLabel: String {
-        percentage > 0 && percentage < 1 ? "<1%" : "\(Int(percentage.rounded()))%"
+    /// Whole percent, or "<1%" for a slice too small to round to 1. Nil for a category at or
+    /// below zero (refunds beat its spend): it has no share.
+    var percentLabel: String? {
+        guard totalMinor > 0 else { return nil }
+        return percentage > 0 && percentage < 1 ? "<1%" : "\(Int(percentage.rounded()))%"
     }
 }

@@ -19,13 +19,15 @@ class SubscriptionsViewModel: ObservableObject {
         merchantName: String,
         amountMinor: Int64,
         category: String?,
-        currency: String
+        currency: String,
+        nextPayment: Date?
     ) -> Bool {
         let success = facade.createSubscription(
             merchantName: merchantName,
             amountMinor: amountMinor,
             category: category,
-            currency: currency
+            currency: currency,
+            nextPaymentEpochMillis: nextPayment.map { KotlinLong(value: $0.epochMillis) }
         )
         if success {
             loadSubscriptions()
@@ -38,14 +40,16 @@ class SubscriptionsViewModel: ObservableObject {
         merchantName: String,
         amountMinor: Int64,
         category: String?,
-        currency: String
+        currency: String,
+        nextPayment: Date?
     ) -> Bool {
         let success = facade.updateSubscription(
             id: id,
             merchantName: merchantName,
             amountMinor: amountMinor,
             category: category,
-            currency: currency
+            currency: currency,
+            nextPaymentEpochMillis: nextPayment.map { KotlinLong(value: $0.epochMillis) }
         )
         if success {
             loadSubscriptions()

@@ -6,6 +6,7 @@ struct SpendingSummaryCard: View {
     let expense: ConvertedTotal?
     let income: ConvertedTotal?
     let net: ConvertedTotal?
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
@@ -60,15 +61,16 @@ struct SpendingSummaryCard: View {
         }
     }
 
-    /// "Overspent ₹500" rather than "Saved -₹500" when spending beats income.
+    /// "Overspent ₹500" rather than "Saved -₹500" when spending beats income. While
+    /// amounts are hidden it's a plain "Net": the word and colour would give the sign away.
     @ViewBuilder
     private var savedColumn: some View {
         if let net {
             let overspent = net.amountMinor < 0
             SummaryColumn(
-                label: overspent ? "Overspent" : "Saved",
+                label: amountsHidden ? "Net" : overspent ? "Overspent" : "Saved",
                 total: net,
-                accentColor: overspent ? AppColors.expense : AppColors.income,
+                accentColor: amountsHidden ? .secondary : overspent ? AppColors.expense : AppColors.income,
                 negated: overspent
             )
         }

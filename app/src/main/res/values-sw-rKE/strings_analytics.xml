@@ -215,7 +215,6 @@
     <string name="category_edit_type_income">Mapato</string>
     <string name="category_edit_parent_label">Kategoria kuu (si lazima)</string>
     <string name="category_edit_parent_none">Hakuna</string>
-    <string name="category_edit_icon_label">Aikoni (emoji, si lazima)</string>
     <string name="category_edit_icon_placeholder">Gusa ili uchague emoji</string>
     <string name="category_edit_clear_icon">Ondoa aikoni</string>
     <string name="category_edit_color">Rangi</string>

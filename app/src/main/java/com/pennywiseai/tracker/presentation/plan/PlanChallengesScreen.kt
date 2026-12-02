@@ -59,6 +59,7 @@ import com.pennywiseai.tracker.domain.challenges.ChallengeOutcome
 import com.pennywiseai.tracker.domain.challenges.ChallengeProgress
 import com.pennywiseai.tracker.domain.challenges.ChallengeRun
 import com.pennywiseai.tracker.domain.challenges.DayStatus
+import com.pennywiseai.tracker.ui.components.EmojiGlyph
 import com.pennywiseai.tracker.ui.components.PinWidgetMenu
 import com.pennywiseai.tracker.ui.components.TrackingProblemCard
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
@@ -186,8 +187,12 @@ private fun ChallengeRun.description(): String = when (kind) {
 
 private fun ChallengeRun.icon(): ImageVector = when (kind) {
     ChallengeKind.NO_SPEND_DAYS -> Icons.Default.MoneyOff
-    ChallengeKind.CATEGORY_WEEK -> categoryName?.let { CategoryMapping.categories[it]?.icon } ?: Icons.Default.Category
+    ChallengeKind.CATEGORY_WEEK -> categoryName?.let { CategoryMapping.pickedIconFor(it) ?: CategoryMapping.categories[it]?.icon } ?: Icons.Default.Category
 }
+
+/** The category's keyboard emoji (#760), which the badges show in place of [icon]. */
+private fun ChallengeRun.emoji(): String? =
+    if (kind == ChallengeKind.CATEGORY_WEEK) categoryName?.let(CategoryMapping::emojiFor) else null
 
 /** A day as TalkBack reads it: "Thursday, 20 Nov: clean". */
 @Composable
@@ -237,8 +242,13 @@ private fun ActiveChallengeCard(
                         .background(scheme.surfaceContainerLowest),
                     contentAlignment = Alignment.Center,
                 ) {
-                    // On the neutral cookie, not the tertiary fill: its own ink stays visible in every scheme.
-                    Icon(run.icon(), contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(Dimensions.Icon.medium))
+                    val emoji = run.emoji()
+                    if (emoji != null) {
+                        EmojiGlyph(emoji, Dimensions.Icon.medium, decorative = true)
+                    } else {
+                        // On the neutral cookie, not the tertiary fill: its own ink stays visible in every scheme.
+                        Icon(run.icon(), contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(Dimensions.Icon.medium))
+                    }
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -460,7 +470,12 @@ private fun ChallengePresets(
                 val title = run.title()
                 val color = if (category == null) MaterialTheme.colorScheme.onSurfaceVariant else CategoryMapping.colorFor(category)
                 GroupedRow(position = ListItemPosition.from(i, presets.size)) {
-                    PlanIconBadge(icon = run.icon(), color = color, index = i)
+                    val emoji = run.emoji()
+                    if (emoji != null) {
+                        PlanShapeBadge(color = color, index = i) { EmojiGlyph(emoji, Dimensions.Icon.medium, decorative = true) }
+                    } else {
+                        PlanIconBadge(icon = run.icon(), color = color, index = i)
+                    }
                     RowLabels(title = title, subtitle = run.description(), titleMaxLines = 2, subtitleMaxLines = 3)
                     val startLabel = stringResource(R.string.challenge_start_description, title)
                     FilledTonalButton(onClick = { onStart(kind, category) }, enabled = canStart, shapes = ButtonDefaults.shapes()) {

@@ -118,7 +118,7 @@ private struct SubscriptionRow: View {
     var body: some View {
         HStack(spacing: AppSpacing.md) {
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                Text(subscription.merchantName)
+                MaskedText(subscription.merchantName)
                     .font(AppTypography.body)
                     .lineLimit(1)
 
@@ -136,17 +136,21 @@ private struct SubscriptionRow: View {
                     }
 
                     stateBadge
+
+                    if let millis = subscription.nextPaymentEpochMillis {
+                        Text("Next \(Date(epochMillis: millis.int64Value).formatted(date: .abbreviated, time: .omitted))")
+                            .font(AppTypography.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
             }
 
             Spacer()
 
-            Text(CurrencyFormatter.format(
-                amountMinor: subscription.amountMinor,
-                currencyCode: currencyCode
-            ))
-            .font(AppTypography.amountMedium)
-            .foregroundStyle(AppColors.expense)
+            MoneyText(minorUnits: subscription.amountMinor, currency: currencyCode)
+                .font(AppTypography.amountMedium)
+                .foregroundStyle(AppColors.expense)
         }
         .padding(.vertical, AppSpacing.xs)
     }

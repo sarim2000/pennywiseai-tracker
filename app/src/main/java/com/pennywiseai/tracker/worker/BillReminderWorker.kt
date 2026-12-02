@@ -21,6 +21,7 @@ import com.pennywiseai.tracker.data.database.dao.TransactionDao
 import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionState
+import com.pennywiseai.tracker.data.household.HouseholdSync
 import com.pennywiseai.tracker.data.repository.SubscriptionRepository
 import com.pennywiseai.tracker.domain.spending.RecurringCharge
 import com.pennywiseai.tracker.receiver.BillReminderActionReceiver
@@ -41,7 +42,7 @@ import java.util.concurrent.TimeUnit
  * (one created from a mandate SMS, or one an SMS charge already paid) gets the heads-up without
  * them: its SMS marks it paid, and a manual payment on top would count it twice. Users silence it from the system's
  * notification settings (channel "Bill reminders"). It is also the daily run that asks about a
- * trip with no end date ([TripNudgeChecker]).
+ * trip with no end date ([TripNudgeChecker]) and reminds about shared household bills ([HouseholdSync.remindBills]).
  */
 @HiltWorker
 class BillReminderWorker @AssistedInject constructor(
@@ -50,7 +51,8 @@ class BillReminderWorker @AssistedInject constructor(
     private val subscriptionRepository: SubscriptionRepository,
     private val transactionDao: TransactionDao,
     private val categoryDao: CategoryDao,
-    private val tripNudgeChecker: TripNudgeChecker
+    private val tripNudgeChecker: TripNudgeChecker,
+    private val householdSync: HouseholdSync
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
@@ -68,6 +70,8 @@ class BillReminderWorker @AssistedInject constructor(
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return Result.success()
         // The same morning run also asks whether a trip with no end date is still on.
         runCatching { tripNudgeChecker.check() }.onFailure { Log.e(TAG, "Trip nudge check failed", it) }
+        // Also restarts the household schedule if the app has only just upgraded to a household-specific worker.
+        runCatching { householdSync.remindBills() }.onFailure { Log.e(TAG, "Household bill check failed", it) }
         // Recurring income added by hand is stored as EXPENSE today; its category
         // still says income, so it isn't reminded (or booked) as a bill.
         val due = dueTomorrow(subscriptionRepository.getActiveSubscriptions().first(), LocalDate.now())

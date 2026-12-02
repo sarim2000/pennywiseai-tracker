@@ -101,7 +101,7 @@ struct TransactionDetailView: View {
             }
 
             Section("Details") {
-                detailRow("Merchant", txn.merchantName, icon: "storefront")
+                detailRow("Merchant", txn.merchantName, icon: "storefront", masksAmounts: true)
                 // A split row's categories are its parts, listed below.
                 if txn.splits.isEmpty {
                     detailRow("Category", txn.category, icon: "tag")

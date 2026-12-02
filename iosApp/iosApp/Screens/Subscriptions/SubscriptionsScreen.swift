@@ -118,7 +118,7 @@ private struct SubscriptionRow: View {
     var body: some View {
         HStack(spacing: AppSpacing.md) {
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                Text(subscription.merchantName)
+                MaskedText(subscription.merchantName)
                     .font(AppTypography.body)
                     .lineLimit(1)
 

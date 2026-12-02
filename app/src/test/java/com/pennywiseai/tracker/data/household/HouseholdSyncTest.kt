@@ -56,6 +56,7 @@ class HouseholdSyncTest {
         b.receive(editGroceries, editGroceries, publishGroceries)
 
         val honest = mailbox.toList()
+        val honestView = a.view()
 
         // Forged author: B signs an envelope that claims to be from A.
         val real = Envelope.decode(b.publish(b.entry("e0000000-0000-4000-8000-000000000003", 1, "1.00", "USD", "Forged")))
@@ -99,6 +100,7 @@ class HouseholdSyncTest {
         // edits before originals, records before the log), then all of it again in mailbox order.
         val late = SimulatedPhone(hh, b.uid, b.keys)
         late.receive(*honest.reversed().toTypedArray())
+        assertEquals(honestView, late.view())
         late.receive(*mailbox.toTypedArray())
 
         assertEquals(a.view(), b.view())

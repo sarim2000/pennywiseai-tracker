@@ -6,6 +6,7 @@ import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 import java.math.BigDecimal
+import java.time.LocalDateTime
 
 /*
  * Household tables (M1). The wire format they mirror is docs/household-protocol.md.
@@ -207,6 +208,20 @@ data class HouseholdAccountShareEntity(
     val delay: HouseholdShareDelay = HouseholdShareDelay.ASK,
     /** When sharing was last turned on; nothing created before it is published (no history backfill). */
     @ColumnInfo(name = "shared_since") val sharedSince: Long? = null
+)
+
+/** One of my accounts as the share settings key it ("" for transactions without one). */
+data class HouseholdAccount(
+    @ColumnInfo(name = "bank_name") val bankName: String,
+    @ColumnInfo(name = "account_last4") val accountLast4: String
+)
+
+/** A recent transaction as the setup preview shows it. */
+data class HouseholdPreviewRow(
+    @ColumnInfo(name = "amount") val amount: BigDecimal,
+    @ColumnInfo(name = "currency") val currency: String,
+    @ColumnInfo(name = "merchant_name") val merchantName: String,
+    @ColumnInfo(name = "date_time") val dateTime: LocalDateTime
 )
 
 /** How long after a transaction lands it goes to the household. */

@@ -7,6 +7,7 @@ import androidx.room3.Insert
 import androidx.room3.Query
 import androidx.room3.Update
 import androidx.room3.Upsert
+import com.pennywiseai.tracker.data.database.entity.HouseholdAccount
 import com.pennywiseai.tracker.data.database.entity.HouseholdAccountShareEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
@@ -16,7 +17,9 @@ import com.pennywiseai.tracker.data.database.entity.HouseholdMemberEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipLogEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdOutboxEntity
 import com.pennywiseai.tracker.data.database.entity.HouseholdOutboxKind
+import com.pennywiseai.tracker.data.database.entity.HouseholdPreviewRow
 import com.pennywiseai.tracker.data.database.entity.HouseholdShareDelay
+import com.pennywiseai.tracker.data.database.entity.HouseholdSharingMode
 import com.pennywiseai.tracker.data.database.entity.HouseholdSyncStop
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import kotlinx.coroutines.flow.Flow
@@ -32,7 +35,8 @@ data class HouseholdCandidate(
     @ColumnInfo(name = "date_time") val dateTime: LocalDateTime,
     @ColumnInfo(name = "created_at") val createdAt: LocalDateTime,
     @ColumnInfo(name = "delay") val delay: HouseholdShareDelay,
-    @ColumnInfo(name = "shared_since") val sharedSince: Long
+    @ColumnInfo(name = "shared_since") val sharedSince: Long,
+    @ColumnInfo(name = "message_derived") val messageDerived: Boolean
 )
 
 /** One of my live entries and what became of the transaction it came from (null: hard-deleted). */
@@ -80,16 +84,26 @@ interface HouseholdDao {
     @Query("UPDATE household SET epoch = :epoch WHERE id = :id")
     suspend fun setEpoch(id: String, epoch: Long)
 
+    @Query("UPDATE household SET sharing_mode = :mode WHERE id = :id")
+    suspend fun setSharingMode(id: String, mode: HouseholdSharingMode)
+
     @Query("UPDATE household SET catchup_request_id = :requestId, catchup_progress = :progress WHERE id = :id")
     suspend fun setCatchup(id: String, requestId: String?, progress: String?)
 
     @Query("UPDATE household SET mailbox_token = NULL WHERE id = :id")
     suspend fun clearToken(id: String)
 
+    /** Removes every household and, by cascade, its rows. V1 keeps one: pairing again replaces an ended one. */
+    @Query("DELETE FROM household")
+    suspend fun deleteHouseholds()
+
     // members and log
 
     @Query("SELECT * FROM household_member WHERE household_id = :householdId")
     suspend fun members(householdId: String): List<HouseholdMemberEntity>
+
+    @Query("SELECT * FROM household_member WHERE household_id = :householdId")
+    fun observeMembers(householdId: String): Flow<List<HouseholdMemberEntity>>
 
     @Upsert
     suspend fun upsertMember(member: HouseholdMemberEntity)
@@ -221,6 +235,27 @@ interface HouseholdDao {
     @Query("DELETE FROM household_account_share")
     suspend fun clearShares()
 
+    /** Accounts with spending a household could see, for the share settings. */
+    @Query(
+        """
+        SELECT DISTINCT IFNULL(bank_name, '') AS bank_name, IFNULL(account_number, '') AS account_last4 FROM transactions
+        WHERE is_deleted = 0 AND transaction_type IN ('EXPENSE', 'CREDIT') ORDER BY bank_name, account_last4
+        """
+    )
+    fun observeAccounts(): Flow<List<HouseholdAccount>>
+
+    /** The latest spending of one account (or of all with [anyAccount]) that sharing would send, behind the same Play gate. */
+    @Query(
+        """
+        SELECT amount, currency, merchant_name, date_time FROM transactions
+        WHERE is_deleted = 0 AND transaction_type IN ('EXPENSE', 'CREDIT')
+          AND (:anyAccount OR (IFNULL(bank_name, '') = :bankName AND IFNULL(account_number, '') = :accountLast4))
+          AND (:allowMessageDerived OR (sms_body IS NULL AND sms_sender IS NULL))
+        ORDER BY date_time DESC LIMIT 3
+        """
+    )
+    suspend fun preview(anyAccount: Boolean, bankName: String, accountLast4: String, allowMessageDerived: Boolean): List<HouseholdPreviewRow>
+
     /** Turning an account off: nothing it queued goes out, edits to published entries included (tombstones still do). */
     @Query(
         """
@@ -233,11 +268,12 @@ interface HouseholdDao {
 
     /**
      * A new delay for what the account hasn't sent yet, counted from when it was queued: "ask me"
-     * ([delayMillis] null) holds it for a tap, "now" releases what "ask me" held.
+     * ([delayMillis] null) holds it for a tap. What "ask me" held (no send time) waits for its own tap, so a later
+     * change never releases it; not called when leaving "ask me".
      */
     @Query(
         """
-        UPDATE household_outbox SET not_before = created_at + :delayMillis WHERE kind = 'ENTRY' AND record_uid IN (
+        UPDATE household_outbox SET not_before = created_at + :delayMillis WHERE kind = 'ENTRY' AND not_before IS NOT NULL AND record_uid IN (
           SELECT e.uid FROM household_entry e JOIN transactions t ON t.id = e.origin_transaction_id
           WHERE e.released_record IS NULL AND e.signature IS NULL AND IFNULL(t.bank_name, '') = :bankName AND IFNULL(t.account_number, '') = :accountLast4)
         """
@@ -252,7 +288,7 @@ interface HouseholdDao {
      */
     @Query(
         """
-        SELECT t.id, t.amount, t.currency, t.merchant_name, t.date_time, t.created_at, s.delay, s.shared_since
+        SELECT t.id, t.amount, t.currency, t.merchant_name, t.date_time, t.created_at, s.delay, s.shared_since, (t.sms_body IS NOT NULL OR t.sms_sender IS NOT NULL) AS message_derived
         FROM transactions t JOIN household_account_share s
           ON s.bank_name = IFNULL(t.bank_name, '') AND s.account_last4 = IFNULL(t.account_number, '')
         WHERE s.shared = 1 AND s.shared_since IS NOT NULL AND t.is_deleted = 0

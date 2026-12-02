@@ -102,7 +102,7 @@ internal object HouseholdPublisher {
 
     /**
      * A merchant as it leaves the phone: any word with 4+ digits (a reference, card or account number in a
-     * narration, alphanumeric or grouped) masked.
+     * narration, alphanumeric or grouped), and any run of short digit groups with 4+ digits in all, masked.
      */
     fun wireMerchant(merchant: String): String = merchant
         .replace(GROUPED_DIGITS) { match ->
@@ -113,6 +113,7 @@ internal object HouseholdPublisher {
     private val DIGITS = Regex("\\p{Nd}+")
     private val GROUPED_DIGITS = Regex("\\p{Nd}+(?:(?:[ \\t.\\-]+\\p{Nd}+|/\\p{Nd}{2,}))+")
     private val WORD = Regex("[\\p{L}\\p{Nd}]+")
+
 
     /**
      * An amount as the wire carries it: a plain decimal of at most 8 fraction

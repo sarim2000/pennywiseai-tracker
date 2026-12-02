@@ -4,21 +4,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import androidx.core.content.edit
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
-import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
-import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind
 import com.pennywiseai.tracker.data.database.entity.HouseholdShareDelay
-import com.pennywiseai.tracker.data.household.Envelope
-import com.pennywiseai.tracker.data.household.HouseholdCrypto
-import com.pennywiseai.tracker.data.household.HouseholdMailbox
+import com.pennywiseai.tracker.data.household.HouseholdPairing
 import com.pennywiseai.tracker.data.household.HouseholdSync
-import com.pennywiseai.tracker.data.household.LogEntry
-import com.pennywiseai.tracker.data.household.LogSignature
-import com.pennywiseai.tracker.data.household.MembershipState
-import com.pennywiseai.tracker.data.household.SignedLogEntry
-import com.pennywiseai.tracker.data.household.b64
-import com.pennywiseai.tracker.data.household.unb64
 import com.pennywiseai.tracker.worker.HouseholdSyncWorker
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -27,23 +16,19 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 import java.util.TimeZone
-import java.util.UUID
 
 /**
- * Debug-only (never in release builds) household trigger until the pairing UI
- * lands: pairs two emulators through adb instead of QR codes, and drives sync,
- * sharing and leave. Same DUMP guard as the other probes. Results go to logcat
- * under the tag HouseholdProbe.
+ * Debug-only (never in release builds) household trigger for scripted checks:
+ * pairs two emulators through adb with the real pairing codes (the codes are
+ * logged, not confirmed by anyone), and drives sync, sharing and leave. Same
+ * DUMP guard as the other probes. Results go to logcat under the tag HouseholdProbe.
  *
- *   A: --es cmd invite                       → logs INVITE <blob>
- *   B: --es cmd join --es blob <INVITE blob> → logs JOIN <blob>
- *   A: --es cmd confirm --es blob <JOIN blob>
+ *   A: --es cmd invite                       → logs INVITE <code>
+ *   B: --es cmd join --es blob <INVITE code> → logs JOIN <code>
+ *   A: --es cmd confirm --es blob <JOIN code>   (within 5 minutes of invite)
  *   --es cmd share --es bank <bank> --es last4 <last4> [--es delay NOW|DELAY_15|ASK] [--ez off true]
  *   --es cmd sync | release-all | leave | status
- *
- * No 6-digit code and no QR expiry here: the real pairing screen does those.
  */
 class HouseholdProbeReceiver : BroadcastReceiver() {
 
@@ -51,7 +36,7 @@ class HouseholdProbeReceiver : BroadcastReceiver() {
     @InstallIn(SingletonComponent::class)
     interface Deps {
         fun householdSync(): HouseholdSync
-        fun householdMailbox(): HouseholdMailbox
+        fun householdPairing(): HouseholdPairing
         fun database(): PennyWiseDatabase
     }
 
@@ -71,65 +56,23 @@ class HouseholdProbeReceiver : BroadcastReceiver() {
 
     private suspend fun run(context: Context, deps: Deps, intent: Intent) {
         val sync = deps.householdSync()
-        val mailbox = deps.householdMailbox()
+        val pairing = deps.householdPairing()
         val dao = deps.database().householdDao()
-        val keys = sync.keys
-        val prefs = context.getSharedPreferences("household_probe", Context.MODE_PRIVATE)
         when (intent.getStringExtra("cmd")) {
             "invite" -> {
-                val ch = mailbox.challenge()
-                val me = UUID.randomUUID().toString()
-                val token = HouseholdMailbox.newToken()
-                val issuedAt = System.currentTimeMillis()
-                prefs.edit { putString("invite", JSONObject().put("h", ch.householdId).put("c", ch.challenge).put("u", me).put("tok", keys.sealSecret(token)).put("t", issuedAt).toString()) }
-                val blob = JSONObject().put("h", ch.householdId).put("c", ch.challenge).put("t", issuedAt).put("u", me)
-                    .put("s", b64(keys.signingPublic)).put("a", b64(keys.agreementPublic)).put("th", HouseholdMailbox.tokenHash(token))
-                Log.i(TAG, "INVITE ${b64(blob.toString().toByteArray())}")
+                val inv = pairing.invite().also { openInvite = it }
+                Log.i(TAG, "INVITE ${inv.text}")
             }
             "join" -> {
-                val q = JSONObject(String(unb64(intent.getStringExtra("blob")!!)))
-                val hh = q.getString("h")
-                val me = UUID.randomUUID().toString()
-                val token = HouseholdMailbox.newToken()
-                val (_, add) = genesis(hh, q.getLong("t"), q.getString("u"), unb64(q.getString("s")), unb64(q.getString("a")), me, keys.signingPublic, keys.agreementPublic)
-                val roster = HouseholdMailbox.roster(
-                    hh,
-                    q.getString("c"),
-                    listOf(HouseholdMailbox.deviceId(unb64(q.getString("s"))) to q.getString("th"), HouseholdMailbox.deviceId(keys.signingPublic) to HouseholdMailbox.tokenHash(token))
-                )
-                sync.adopt(HouseholdEntity(id = hh, name = "", myMemberUid = me, epoch = 0, timeZone = TimeZone.getDefault().id, createdAt = System.currentTimeMillis()), token, emptyList())
-                val blob = JSONObject().put("u", me).put("s", b64(keys.signingPublic)).put("a", b64(keys.agreementPublic))
-                    .put("th", HouseholdMailbox.tokenHash(token)).put("e1", b64(add.sign(me, 1, keys).der)).put("r", b64(keys.sign(roster)))
-                Log.i(TAG, "JOIN ${b64(blob.toString().toByteArray())}")
+                val joining = pairing.join(intent.getStringExtra("blob")!!)
+                pairing.confirm(joining, intent.getStringExtra("name") ?: "B")
+                Log.i(TAG, "JOIN ${joining.text} CODE ${joining.code}")
             }
             "confirm" -> {
-                val inv = JSONObject(prefs.getString("invite", null)!!)
-                val q = JSONObject(String(unb64(intent.getStringExtra("blob")!!)))
-                val hh = inv.getString("h")
-                val me = inv.getString("u")
-                val token = keys.openSecret(inv.getString("tok"))
-                val bSign = unb64(q.getString("s"))
-                val (create, add) = genesis(hh, inv.getLong("t"), me, keys.signingPublic, keys.agreementPublic, q.getString("u"), bSign, unb64(q.getString("a")))
-                val e0 = SignedLogEntry.of(create, create.sign(me, 1, keys))
-                val e1 = SignedLogEntry.of(add, add.sign(me, 0, keys), LogSignature(q.getString("u"), 1, unb64(q.getString("e1"))))
-                val state = MembershipState(hh).apply(e0).apply(e1)
-                val epoch = state.nextEpoch(System.currentTimeMillis()).first
-                val e2 = SignedLogEntry.of(epoch, epoch.sign(me, 0, keys))
-                val devices = listOf(HouseholdMailbox.deviceId(keys.signingPublic) to HouseholdMailbox.tokenHash(token), HouseholdMailbox.deviceId(bSign) to q.getString("th"))
-                val roster = HouseholdMailbox.roster(hh, inv.getString("c"), devices)
-                mailbox.create(
-                    hh,
-                    inv.getString("c"),
-                    listOf(
-                        HouseholdMailbox.Device(b64(HouseholdMailbox.spki(keys.signingPublic)), devices[0].second, b64(keys.sign(roster))),
-                        HouseholdMailbox.Device(b64(HouseholdMailbox.spki(bSign)), devices[1].second, q.getString("r"))
-                    )
-                )
-                val genesis = listOf(e0, e1, e2)
-                mailbox.put(hh, token, 0, Envelope.log(hh, 0, me, keys, genesis).encode())
-                sync.adopt(HouseholdEntity(id = hh, name = "", myMemberUid = me, epoch = 0, timeZone = TimeZone.getDefault().id, createdAt = System.currentTimeMillis()), token, genesis)
-                prefs.edit { remove("invite") }
-                Log.i(TAG, "CONFIRMED $hh")
+                val accepted = pairing.accept(openInvite!!, intent.getStringExtra("blob")!!)
+                pairing.confirm(accepted, "Home", TimeZone.getDefault().id, intent.getStringExtra("name") ?: "A")
+                openInvite = null
+                Log.i(TAG, "CONFIRMED ${accepted.invitation.invite.householdId} CODE ${accepted.code}")
             }
             "share" -> {
                 val delay = HouseholdShareDelay.valueOf(intent.getStringExtra("delay") ?: "NOW")
@@ -149,7 +92,7 @@ class HouseholdProbeReceiver : BroadcastReceiver() {
                 val entries = dao.entries(hh.id)
                 Log.i(
                     TAG,
-                    "STATUS epoch=${hh.epoch} stopped=${hh.syncStopped} cursor=${hh.mailboxCursor} members=${members.size} " +
+                    "STATUS named=${hh.name.isNotEmpty()} tz=${hh.timeZone} epoch=${hh.epoch} stopped=${hh.syncStopped} cursor=${hh.mailboxCursor} members=${members.size} " +
                         "left=${members.count { it.leftAt != null }} mine=${entries.count { it.authorMemberUid == hh.myMemberUid && !it.tombstone }} " +
                         "partner=${entries.count { it.authorMemberUid != hh.myMemberUid && !it.tombstone }} tombstones=${entries.count { it.tombstone }} " +
                         "outbox=${dao.outbox(hh.id).size} log=${dao.log(hh.id).size} catchup=${hh.catchupRequestId != null} " +
@@ -159,14 +102,10 @@ class HouseholdProbeReceiver : BroadcastReceiver() {
         }
     }
 
-    /** Genesis entries 0 and 1, which both phones compute from the invite alone. */
-    private fun genesis(hh: String, at: Long, a: String, aSign: ByteArray, aAgree: ByteArray, b: String, bSign: ByteArray, bAgree: ByteArray) =
-        MembershipState(hh).next(HouseholdMembershipKind.CREATE, a, at, aSign, aAgree).let { create ->
-            // ADD's frame depends only on CREATE's body, so it can be built before anyone signed CREATE.
-            create to LogEntry(hh, 1, HouseholdCrypto.sha256(create.body), HouseholdMembershipKind.ADD, b, bSign, bAgree, epoch = 0, createdAt = at)
-        }
-
     private companion object {
         const val TAG = "HouseholdProbe"
+
+        /** A's open invite between the invite and confirm commands (this process only). */
+        var openInvite: HouseholdPairing.Invitation? = null
     }
 }

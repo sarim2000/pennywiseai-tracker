@@ -365,6 +365,8 @@ dependencies {
     implementation(libs.coil.compose)
     // On-device QR for split-bill UPI requests (#346): pure-Java encoder, no Play services, no network.
     implementation(libs.zxing.core)
+    // Household pairing scans the partner's QR with it; "enter code instead" works without a camera.
+    implementation(libs.zxing.android.embedded)
 
     // Haze blur effects
     implementation(libs.haze)

@@ -101,10 +101,14 @@ The tag makes a signature for one purpose useless for any other.
 
 Both phones are together and online. A is the inviter, B joins. The protocol version byte below is `1`.
 
-1. A asks the mailbox for a challenge (`POST /hh/challenge`) and picks a random `household_id`. A shows **QR1**:
+1. A asks the mailbox for a challenge (`POST /hh/challenge`), which also picks the `household_id`, and picks
+   its mailbox token. A shows **QR1**:
 
    `Q1 = tag(qr) || u8(1) || u8(1) || bytes(invite_id) || str(household_id) || bytes(challenge) ||
-   u64(issued_at) || str(A.member_uid) || bytes(A.sign) || bytes(A.agree)`
+   u64(issued_at) || str(A.member_uid) || bytes(A.sign) || bytes(A.agree) || bytes(A.token_hash)`
+
+   `challenge` is the mailbox's 32 bytes; `token_hash` is the 32-byte SHA-256 of the token's text, which the
+   mailbox registration roster carries (see [Mailbox routes](#mailbox-routes)).
 
    `invite_id` is 16 random bytes. QR1 is single use; A refuses a QR2 more than 5 minutes after `issued_at` on
    its own clock, and the mailbox challenge expires on the same schedule. B doesn't check clocks.
@@ -113,8 +117,8 @@ Both phones are together and online. A is the inviter, B joins. The protocol ver
    and the registration bytes, and shows **QR2**:
 
    `Q2 = tag(qr) || u8(1) || u8(2) || bytes(invite_id) || str(B.member_uid) || bytes(B.sign) || bytes(B.agree) ||
-   bytes(sig_B(entry 1)) || bytes(sig_B(register))`
-3. A scans QR2 and checks both of B's signatures.
+   bytes(B.token_hash) || bytes(sig_B(entry 1)) || bytes(sig_B(register))`
+3. A scans QR2, refuses it for another `invite_id`, and checks both of B's signatures.
 4. Both phones show `code = u32(first 4 bytes of SHA-256(tag(sas) || T))` mod 1,000,000, as six digits. Both
    people confirm it matches. A mismatch aborts the pairing on both sides.
 5. A writes the genesis log (entries 0, 1, 2), registers the household with the mailbox (`POST /hh`), takes a
@@ -122,7 +126,9 @@ Both phones are together and online. A is the inviter, B joins. The protocol ver
    fetches the log, checks that entries 0 and 1 are exactly the ones it computed from `T`, verifies and applies
    the rest, and unwraps the epoch key.
 
-QRs are base64url without padding.
+QRs are base64url without padding. Each screen also offers the same text to copy and paste ("enter code
+instead"), for a phone without a camera; the 6-digit comparison is what makes that safe. Code:
+`data/household/HouseholdPairing.kt` (`HouseholdPairingTest`).
 
 **Re-pair** (a member's lost phone, or a restore). The new phone is a new device identity, B′, with a fresh uid;
 it never inherits the lost phone's keys, so no one can take over another member's entries. A, a current adult,
@@ -425,8 +431,10 @@ Differences from the routes this doc first sketched, and what the phone does ins
 - **No server-side log check or `409`.** The mailbox stores log envelopes like any other. Two members appending
   at one `seq` at the same moment show up as a fork and stop the household on both phones. In a couple this needs
   both to leave at once; the check must move into the mailbox before families (M6).
-- **No add-device route.** A re-paired phone can't get a token for an existing household yet; re-pair and its
-  catch-up need that route (or a fresh registration) in the pairing layer.
+- **No add-device route.** A re-paired phone can't get a token for an existing household, so the kind-3
+  re-pair above isn't built. Until the mailbox has that route, a replacement phone (or one stopped by a
+  restore) pairs again from scratch: the remaining member leaves, both remove the ended household and pair a
+  new one. What was shared before stays only on the phones that still have it until they remove it.
 - A `401` once the log exists means the token is gone (I left, or the household was deleted): syncing stops.
 
 ## Sync client
@@ -440,12 +448,22 @@ Differences from the routes this doc first sketched, and what the phone does ins
   transactions table changes, instead of hooking each write path (`HouseholdPublisher`). An edit to a published
   entry goes out at once; a delete, or a change to a type that never publishes, is a tombstone. Turning an
   account off drops what it still holds (pending edits included) and recalls nothing; a new delay applies to what
-  hasn't gone out yet, counted from when it was queued (`ASK` holds it, `NOW` releases what `ASK` held). Pairing a
+  hasn't gone out yet, counted from when it was queued (`ASK` holds it; what `ASK` held stays held after a switch
+  to a shorter delay, each waiting for its own tap). Pairing a
   new household starts every account off. A merchant goes out with every word of 4+ digits masked, so a reference
   or account number in a narration doesn't leave the phone. An entry keeps its signature only once the mailbox
   took that revision, so catch-up never relays one that didn't go out. The Play build shares only rows that came
   from no SMS or bank notification until Play allows more; F-Droid and debug builds share both. CSV imports and
   recurring posts pass that gate too, so a positive manual-entry mark is needed before a Play pilot.
+- **Pause** (local, quiet): every shared account is turned off as above in one transaction, the running upload
+  is abandoned, and only then is the list kept on the phone (keyed by household) so resume turns the same
+  accounts back on from then; nothing from the paused time is sent. A crash midway leaves less shared, never
+  more. A mode of "one pot" turns every account on, each keeping its delay; an account first seen later starts
+  off like any other. The mode is never published either.
+- **Joiner's first log:** B keeps the hashes of entries 0 and 1 it computed at pairing; a log that opens with
+  anything else stops syncing as a fork (step 5 of [Pairing](#pairing-in-person)).
+- **Setup records:** the first sync after pairing sends my `member_profile` (revision 1), and the inviter's
+  `household` record (name and time zone, lamport 1), once each.
 - **When:** a sync as soon as something is due (expedited on Android 12+, ordinary work below), one at a delayed entry's due time (which starts the
   expedited one), on every app open, and every 15 minutes. Failures back off exponentially (WorkManager).
 - **Fork, identity, restore, end** stop syncing for good on this phone (`household.sync_stopped`): a fork; keys

@@ -9,6 +9,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicReference
 
 private const val TAG = "OptimizedSmsReaderWorker"
@@ -36,7 +38,7 @@ internal class SmsScanPipeline(
 
     suspend fun run(scanStartTime: Long, stats: ProcessingStats) = coroutineScope {
         val feed    = Channel<ScannedSms>(PARSE_CHANNEL_CAPACITY)
-        val results = Channel<ParseResult>(RESULT_CHANNEL_CAPACITY)
+        val results = Channel<IndexedValue<ParseResult>>(RESULT_CHANNEL_CAPACITY)
 
         // Stage 1 – Feed (streams SMS cursor + RCS directly into the channel). A read error
         // ends the feed instead of cancelling the scan, so the messages already read (up to
@@ -56,20 +58,27 @@ internal class SmsScanPipeline(
             }
         }
 
-        // Stage 2 – Parse (all available CPU cores)
+        // Stage 2 – Parse (all available CPU cores). Each message keeps its place in the
+        // feed (oldest first), so the saver can put the results back in that order.
+        val takeNext = Mutex()
+        var fed = 0
         val parserJobs = (1..parserConcurrency).map { id ->
             launch(Dispatchers.Default) {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_FOREGROUND)
                 Trace.beginSection("parse.$id")
                 try {
-                    for (sms in feed) {
-                        try {
-                            results.send(classify(sms))
+                    while (true) {
+                        val (index, sms) = takeNext.withLock {
+                            feed.receiveCatching().getOrNull()?.let { IndexedValue(fed++, it) }
+                        } ?: break
+                        val result = try {
+                            classify(sms)
                         } catch (e: Exception) {
                             if (e is CancellationException) throw e
                             Log.e(TAG, "Error parsing SMS from ${sms.sender}: ${e.message}")
-                            results.send(ParseResult.Discard(sms))
+                            ParseResult.Discard(sms)
                         }
+                        results.send(IndexedValue(index, result))
                     }
                 } finally {
                     Trace.endSection()
@@ -83,7 +92,9 @@ internal class SmsScanPipeline(
             results.close()
         }
 
-        // Stage 3 – Save (single sequential coroutine — no balance race conditions)
+        // Stage 3 – Save (single sequential coroutine, in feed order). Parsers finish out of
+        // order, and a card or loan row isn't moved by one back-dated after it, so a card
+        // spend saved after a newer one would drop out of the card's balance.
         // Balance updates run concurrently via a dedicated consumer so they never block the saver.
         val balanceUpdates = Channel<DeferredBalanceUpdate>(Channel.BUFFERED)
         val balanceUpdater = launch(Dispatchers.IO) {
@@ -101,60 +112,69 @@ internal class SmsScanPipeline(
             var widgetNeedsUpdate = false
             var lastReportTime = 0L
 
+            // ponytail: results that finish ahead of a slow parse wait here, unbounded; it stays a
+            // few entries while parses take similar time. Cap it only if one parse can stall.
+            val ahead = HashMap<Int, ParseResult>()
+            var nextIndex = 0
             Trace.beginSection("save")
             try {
-                for (result in results) {
-                    val p = stats.processed.incrementAndGet()
-                    stats.recordCompletion()
+                for ((index, parsed) in results) {
+                    ahead[index] = parsed
+                    while (true) {
+                        val result = ahead.remove(nextIndex) ?: break
+                        nextIndex++
+                        val p = stats.processed.incrementAndGet()
+                        stats.recordCompletion()
 
-                    // Each message counts in exactly one outcome (see SmsScanCounts).
-                    when (result) {
-                        is ParseResult.Discard            -> stats.discarded.incrementAndGet()
-                        is ParseResult.StoreUnrecognized  -> {
-                            stats.unrecognised.incrementAndGet()
-                            unrecognizedBatch.add(result.sms)
-                            if (unrecognizedBatch.size >= UNRECOGNIZED_BATCH_SIZE)
-                                flushUnrecognized(unrecognizedBatch, stats)
-                        }
-                        is ParseResult.SpecialNotification -> {
-                            try {
-                                result.onSave()
-                                stats.special.incrementAndGet()
-                            } catch (e: Exception) {
-                                if (e is CancellationException) throw e
-                                Log.e(TAG, "Error saving special notification: ${e.message}")
-                                stats.failed.incrementAndGet()
+                        // Each message counts in exactly one outcome (see SmsScanCounts).
+                        when (result) {
+                            is ParseResult.Discard            -> stats.discarded.incrementAndGet()
+                            is ParseResult.StoreUnrecognized  -> {
+                                stats.unrecognised.incrementAndGet()
+                                unrecognizedBatch.add(result.sms)
+                                if (unrecognizedBatch.size >= UNRECOGNIZED_BATCH_SIZE)
+                                    flushUnrecognized(unrecognizedBatch, stats)
                             }
-                        }
-                        is ParseResult.Transaction -> {
-                            stats.parsed.incrementAndGet()
-                            Trace.beginSection("saveTransaction")
-                            try {
-                                when (writer.saveTransaction(result.parsed, result.sms, stats, balanceUpdates)) {
-                                    SaveOutcome.SAVED -> {
-                                        stats.saved.incrementAndGet()
-                                        widgetNeedsUpdate = true
-                                    }
-                                    SaveOutcome.UPDATED_DUPLICATE -> {
-                                        stats.duplicates.incrementAndGet()
-                                        widgetNeedsUpdate = true
-                                    }
-                                    SaveOutcome.SKIPPED_DUPLICATE -> {
-                                        stats.duplicates.incrementAndGet()
-                                    }
-                                    SaveOutcome.EXCLUDED -> stats.excluded.incrementAndGet()
-                                    SaveOutcome.FAILED -> stats.failed.incrementAndGet()
+                            is ParseResult.SpecialNotification -> {
+                                try {
+                                    result.onSave()
+                                    stats.special.incrementAndGet()
+                                } catch (e: Exception) {
+                                    if (e is CancellationException) throw e
+                                    Log.e(TAG, "Error saving special notification: ${e.message}")
+                                    stats.failed.incrementAndGet()
                                 }
-                            } finally {
-                                Trace.endSection()
+                            }
+                            is ParseResult.Transaction -> {
+                                stats.parsed.incrementAndGet()
+                                Trace.beginSection("saveTransaction")
+                                try {
+                                    when (writer.saveTransaction(result.parsed, result.sms, stats, balanceUpdates)) {
+                                        SaveOutcome.SAVED -> {
+                                            stats.saved.incrementAndGet()
+                                            widgetNeedsUpdate = true
+                                        }
+                                        SaveOutcome.UPDATED_DUPLICATE -> {
+                                            stats.duplicates.incrementAndGet()
+                                            widgetNeedsUpdate = true
+                                        }
+                                        SaveOutcome.SKIPPED_DUPLICATE -> {
+                                            stats.duplicates.incrementAndGet()
+                                        }
+                                        SaveOutcome.EXCLUDED -> stats.excluded.incrementAndGet()
+                                        SaveOutcome.FAILED -> stats.failed.incrementAndGet()
+                                    }
+                                } finally {
+                                    Trace.endSection()
+                                }
                             }
                         }
-                    }
 
-                    val nowMs = System.currentTimeMillis()
-                    if (nowMs - lastReportTime >= 250L || p == 1 || p == stats.total) {
-                        onProgress(stats)
-                        lastReportTime = nowMs
+                        val nowMs = System.currentTimeMillis()
+                        if (nowMs - lastReportTime >= 250L || p == 1 || p == stats.total) {
+                            onProgress(stats)
+                            lastReportTime = nowMs
+                        }
                     }
                 }
             } finally {

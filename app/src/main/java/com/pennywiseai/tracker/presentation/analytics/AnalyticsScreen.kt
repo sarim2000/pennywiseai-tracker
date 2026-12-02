@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.*
@@ -695,8 +696,12 @@ private fun TrendSection(
         }
     }
     if (showValues) {
-        val points = if (chartType == ChartType.HEATMAP) dailyData else data
+        val heatmap = chartType == ChartType.HEATMAP
+        val points = remember(heatmap, dailyData, data) { (if (heatmap) dailyData else data).sortedBy { it.timestamp } }
         val frame = remember(points, currency) { BarFrame.from(points, currency) }
+        // The heatmap is always days; the line is days, months or years by the period's length.
+        val granularity = if (heatmap) BarGranularity.DAY else frame.granularity
+        val span = dailyData.first().timestamp.toLocalDate()..dailyData.last().timestamp.toLocalDate()
         ModalBottomSheet(
             onDismissRequest = { showValues = false },
             sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
@@ -714,13 +719,26 @@ private fun TrendSection(
                 }
                 items(frame.bars.size, key = { frame.bars[it].key }) { i ->
                     val bar = frame.bars[i]
-                    GroupedRow(position = ListItemPosition.from(i, frame.bars.size)) {
+                    GroupedRow(
+                        position = ListItemPosition.from(i, frame.bars.size),
+                        onClick = {
+                            showValues = false
+                            val (start, end) = trendBucketDays(bar.key.toLocalDate(), granularity, span)
+                            drillDown(daysDrillDown(start, end))
+                        },
+                        onClickLabel = seeTransactions
+                    ) {
                         RowLabels(
-                            title = if (chartType == ChartType.HEATMAP) {
+                            title = if (heatmap) {
                                 bar.key.toLocalDate().format(AppDates.dateFormatter())
                             } else bar.label,
-                            subtitle = CurrencyFormatter.formatCurrency(points[i].balance, currency),
+                            subtitle = CurrencyFormatter.formatCurrency(points[i].balance, points[i].currency),
                             titleMaxLines = Int.MAX_VALUE
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(Dimensions.Icon.inline)
                         )
                     }
                 }

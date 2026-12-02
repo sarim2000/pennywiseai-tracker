@@ -167,6 +167,9 @@ class TransactionsViewModel @Inject constructor(
     // Set by a review's drill-down, which lists one currency's own rows even in unified mode.
     private val pinnedCurrency = MutableStateFlow<String?>(null)
 
+    // Set by a drill-down into a figure in one category, which lists it even where it has no rows.
+    private var pinnedCategory: String? = null
+
     // Map of transactionId -> converted amount in display currency (for unified mode)
     private val _convertedAmounts = MutableStateFlow<Map<Long, BigDecimal>>(emptyMap())
     val convertedAmounts: StateFlow<Map<Long, BigDecimal>> = _convertedAmounts.asStateFlow()
@@ -671,7 +674,9 @@ class TransactionsViewModel @Inject constructor(
                 // Auto-clear category filter if the selected category no longer exists in available categories.
                 // Not on a pinned list: a review's category that fell to zero is empty, not every other category.
                 val currentFilter = _categoryFilter.value
-                if (currentFilter != null && currentFilter !in categories && pinnedCurrency.value == null) {
+                if (currentFilter != null && currentFilter !in categories && pinnedCurrency.value == null &&
+                    currentFilter != pinnedCategory
+                ) {
                     clearCategoryFilter()
                 }
             }
@@ -924,6 +929,16 @@ class TransactionsViewModel @Inject constructor(
         if (!pinnedCurrency.compareAndSet(null, currency)) return
         _isUnifiedMode.value = false
         _selectedCurrency.value = currency
+    }
+
+    /**
+     * Keeps the [category] filter on even when the period has no rows in it, so the list behind
+     * an Analytics figure in that category is empty rather than every other category. Unlike
+     * [pinCurrency] it leaves unified mode alone. Only the first call counts, and a category
+     * the user picks later can still fall away.
+     */
+    fun pinCategory(category: String) {
+        if (pinnedCategory == null) pinnedCategory = category
     }
 
     /**

@@ -4,7 +4,9 @@ import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.presentation.common.TimePeriod
 import com.pennywiseai.tracker.ui.components.BalancePoint
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -35,6 +37,15 @@ class TrendDrillDownTest {
         assertEquals("Bank_1234", drill.account)
         assertEquals("Trip", drill.tag)
         assertEquals("EXPENSE", drill.type)
+        assertEquals("JOD", drill.currency)
+        assertEquals(2L, drill.profileId)
+        assertTrue(drill.currencyOnly)
+    }
+
+    @Test
+    fun `a unified view's drill-down lists every currency, converted`() {
+        val drill = daysDrillDown(LocalDate.of(2026, 11, 14)).inScopeOf(state.copy(isUnifiedMode = true))
+        assertFalse(drill.currencyOnly)
         assertEquals("JOD", drill.currency)
     }
 

@@ -4,9 +4,9 @@ import com.pennywiseai.tracker.presentation.common.TimePeriod
 import java.time.LocalDate
 
 /**
- * This group scoped to what Analytics shows: the view's type, currency and filters, and
- * its period, unless the group names its own (a heatmap day, a month of the trend opens
- * as a custom range of its days).
+ * This group scoped to what Analytics shows: the view's type, currency (and its mode),
+ * profile and filters, and its period, unless the group names its own (a heatmap day, a
+ * month of the trend opens as a custom range of its days).
  */
 internal fun TransactionsDrillDown.inScopeOf(state: AnalyticsUiState): TransactionsDrillDown {
     val (tag, alsoTag) = drillDownTags(tag, state.tagFilter)
@@ -21,7 +21,11 @@ internal fun TransactionsDrillDown.inScopeOf(state: AnalyticsUiState): Transacti
         period = if (ownPeriod) period else state.period.name,
         currency = state.currency,
         startDateEpochDay = if (ownPeriod) startDateEpochDay else custom?.first?.toEpochDay(),
-        endDateEpochDay = if (ownPeriod) endDateEpochDay else custom?.second?.toEpochDay()
+        endDateEpochDay = if (ownPeriod) endDateEpochDay else custom?.second?.toEpochDay(),
+        // The list behind the figure: native mode counted one currency's own rows, and the
+        // figure was worked out in this profile, whatever either becomes on the way.
+        currencyOnly = !state.isUnifiedMode,
+        profileId = state.profileId
     )
 }
 

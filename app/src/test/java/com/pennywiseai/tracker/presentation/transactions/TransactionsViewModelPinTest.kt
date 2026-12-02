@@ -49,13 +49,16 @@ class TransactionsViewModelPinTest {
     private val october = LocalDate.of(2026, 10, 1) to LocalDate.of(2026, 10, 31)
     private val september = row(1, "Travel", LocalDate.of(2026, 9, 2))
     private val shopping = row(2, "Shopping", LocalDate.of(2026, 10, 3))
+    // A day with only another currency's spending.
+    private val euroDay = LocalDate.of(2026, 11, 5)
+    private val euroShopping = row(3, "Shopping", euroDay, currency = "EUR")
 
-    private fun row(id: Long, category: String, date: LocalDate) = TransactionEntity(
+    private fun row(id: Long, category: String, date: LocalDate, currency: String = "USD") = TransactionEntity(
         id = id,
         amount = BigDecimal.TEN,
         merchantName = "Test Shop",
         category = category,
-        currency = "USD",
+        currency = currency,
         transactionType = TransactionType.EXPENSE,
         dateTime = date.atTime(12, 0),
         transactionHash = "pin-$id",
@@ -74,10 +77,12 @@ class TransactionsViewModelPinTest {
     // The profile Home has selected.
     private val homeProfile = MutableStateFlow<Long?>(null)
 
+    private val unified = MutableStateFlow(true)
+
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
-        val rows = listOf(september, shopping)
+        val rows = listOf(september, shopping, euroShopping)
         val transactions = mockk<TransactionRepository> {
             every { getAllTransactions() } returns afterFiltersSet { rows }
             every { getTransactionsBetweenDates(any<LocalDateTime>(), any<LocalDateTime>()) } answers {
@@ -102,7 +107,7 @@ class TransactionsViewModelPinTest {
         val prefs = mockk<UserPreferencesRepository> {
             every { baseCurrency } returns flowOf("USD")
             every { displayCurrency } returns flowOf("USD")
-            every { unifiedCurrencyMode } returns flowOf(true)
+            every { unifiedCurrencyMode } returns unified
             every { selectedProfileId } returns homeProfile
             every { budgetCycleStartDay } returns flowOf(1)
             coEvery { getBudgetCycleStartDay() } returns 1
@@ -190,5 +195,40 @@ class TransactionsViewModelPinTest {
         withTimeout(10_000) { viewModel.categoryFilter.first { it == null } }
         val shown = withTimeout(10_000) { viewModel.uiState.first { it.transactions.isNotEmpty() } }
         assertEquals(listOf(shopping.id), shown.transactions.map { it.id })
+    }
+
+    private fun openTravelOn(day: LocalDate) = viewModel.applyInitialFilters(
+        "Travel", null, "CUSTOM", "USD", day.toEpochDay(), day.toEpochDay(),
+    )
+
+    @Test
+    fun `an Analytics day with nothing in its category lists nothing, still unified`() = runTest(dispatcher) {
+        // Analytics under a Travel filter, in unified mode: a day with only Shopping on it.
+        openTravelOn(shopping.dateTime.toLocalDate())
+        viewModel.pinCategory("Travel")
+        filtersSet.value = true
+
+        withTimeout(10_000) { viewModel.availableCategories.first { "Shopping" in it } }
+        advanceUntilIdle()
+        assertEquals("Travel", viewModel.categoryFilter.value)
+        assertTrue(viewModel.isUnifiedMode.value)
+        assertTrue(!viewModel.uiState.value.isLoading && viewModel.uiState.value.transactions.isEmpty())
+    }
+
+    @Test
+    fun `an Analytics day in native mode keeps its currency and category with no rows in either`() = runTest(dispatcher) {
+        unified.value = false
+        // USD and Travel in Analytics; the day only has EUR Shopping.
+        openTravelOn(euroDay)
+        viewModel.pinCurrency("USD")
+        viewModel.pinCategory("Travel")
+        filtersSet.value = true
+
+        withTimeout(10_000) { viewModel.availableCategories.first { "Shopping" in it } }
+        advanceUntilIdle()
+        assertEquals("Travel", viewModel.categoryFilter.value)
+        assertEquals("USD", viewModel.selectedCurrency.value)
+        assertTrue(!viewModel.isUnifiedMode.value)
+        assertTrue(!viewModel.uiState.value.isLoading && viewModel.uiState.value.transactions.isEmpty())
     }
 }

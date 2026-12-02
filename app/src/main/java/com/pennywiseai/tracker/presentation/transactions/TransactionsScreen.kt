@@ -91,6 +91,8 @@ fun TransactionsScreen(
     // Only initialProfileId's rows (null for all), leaving the selected profile as it is
     profilePinned: Boolean = false,
     initialProfileId: Long? = null,
+    // Keeps initialCategory on even where it has no rows
+    categoryPinned: Boolean = false,
     // The profile of the row a "More from"/"More in" link came from (see keepRowProfile)
     rowProfileId: Long? = null,
     // A budget's other lines, left out of initialCategory's list where they're its sub-categories (#1425)
@@ -296,6 +298,7 @@ fun TransactionsScreen(
         )
         if (currencyOnly) initialCurrency?.let(viewModel::pinCurrency)
         if (profilePinned) viewModel.pinProfile(initialProfileId)
+        if (categoryPinned) initialCategory?.let(viewModel::pinCategory)
         rowProfileId?.let(viewModel::keepRowProfile)
         initialCategory?.let { viewModel.leaveOutOf(it, excludedCategories) }
     }

@@ -69,7 +69,11 @@ data class TransactionsDrillDown(
     val period: String? = null,
     val currency: String? = null,
     val startDateEpochDay: Long? = null,
-    val endDateEpochDay: Long? = null
+    val endDateEpochDay: Long? = null,
+    /** Only [currency]'s own rows, even in unified mode: the figure was native. */
+    val currencyOnly: Boolean = false,
+    /** The profile the figure was worked out in; null for all of them. */
+    val profileId: Long? = null
 )
 
 /**

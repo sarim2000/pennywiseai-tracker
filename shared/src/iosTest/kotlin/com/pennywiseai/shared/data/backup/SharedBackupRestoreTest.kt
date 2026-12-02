@@ -1,0 +1,249 @@
+package com.pennywiseai.shared.data.backup
+
+import androidx.room3.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.pennywiseai.shared.data.local.SharedDatabase
+import com.pennywiseai.shared.data.local.entity.SharedCardEntity
+import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
+import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
+import com.pennywiseai.shared.data.model.SharedTransactionSplit
+import com.pennywiseai.shared.domain.money.InvalidSplitException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+/** Restore on a real Room database (iOS only: the Android target has no shared database). Synthetic values. */
+class SharedBackupRestoreTest {
+    private val db = Room.inMemoryDatabaseBuilder<SharedDatabase>()
+        .setDriver(BundledSQLiteDriver())
+        .setQueryCoroutineContext(Dispatchers.Default)
+        .build()
+    private val dao = db.backupDao()
+
+    @AfterTest
+    fun close() = db.close()
+
+    private val june1 = 1_780_272_000_000L
+    private val july1 = 1_782_864_000_000L
+
+    private fun snapshot(transactions: List<SharedBackupTransaction> = listOf(tx("Test Cafe", "hash-1"), tx("Test Shop", "hash-2"))) =
+        SharedBackupSnapshot(
+            categories = listOf(SharedBackupCategory("Food", "#336699", isIncome = false, isSystem = true, displayOrder = 1)),
+            accounts = listOf(
+                SharedBackupAccount("Test Bank", "0001", 125_005, "JOD", "SAVINGS", isCreditCard = false, updatedAtEpochMillis = june1)
+            ),
+            budgets = listOf(
+                SharedBackupBudget(
+                    name = "June",
+                    limitMinor = 300_000,
+                    periodType = "monthly",
+                    groupType = "LIMIT",
+                    currency = "JOD",
+                    isActive = true,
+                    startEpochMillis = june1,
+                    endEpochMillis = july1,
+                    categoryLimits = listOf(SharedBackupBudgetCategory("Food", 100_000))
+                )
+            ),
+            transactions = transactions
+        )
+
+    private fun tx(merchant: String, hash: String?) = SharedBackupTransaction(
+        merchantName = merchant,
+        category = "Food",
+        amountMinor = 10_005,
+        currency = "JOD",
+        transactionType = "EXPENSE",
+        occurredAtEpochMillis = june1 + 1_000,
+        note = null,
+        bankName = "Test Bank",
+        accountLast4 = "0001",
+        transactionHash = hash,
+        reference = null,
+        balanceAfterMinor = 115_000
+    )
+
+    @Test
+    fun aRestoreWritesEveryRowAsItIsWithItsBudgetDates() = runTest {
+        dao.replace(snapshot().toTables(nowEpochMillis = july1))
+
+        val read = dao.read().toSnapshot()
+        assertEquals(snapshot().categories, read.categories)
+        assertEquals(snapshot().accounts, read.accounts)
+        // The budget keeps its own month and its category limit, linked to the new budget id.
+        assertEquals(snapshot().budgets, read.budgets)
+        assertEquals(snapshot().transactions.toSet(), read.transactions.toSet())
+        // Rows go in directly: the account balance is the backup's, not moved by its transactions.
+        assertEquals(125_005L, read.accounts.single().balanceMinor)
+    }
+
+    @Test
+    fun restoringTheSameBackupTwiceLeavesOneCopy() = runTest {
+        dao.replace(snapshot().toTables(nowEpochMillis = july1))
+        dao.replace(snapshot().toTables(nowEpochMillis = july1 + 1))
+
+        val read = dao.read()
+        assertEquals(listOf(1, 1, 1, 2), listOf(read.categories.size, read.accounts.size, read.budgets.size, read.transactions.size))
+        assertEquals(1, read.budgets.single().second.size)
+    }
+
+    @Test
+    fun aLastRowThatFailsToWriteLeavesTheDatabaseAsItWas() = runTest {
+        dao.replace(snapshot().toTables(nowEpochMillis = july1))
+        val before = dao.read().toSnapshot()
+
+        // Valid JSON, but the last row repeats a hash, so its insert fails after every other row went in.
+        val broken = snapshot(listOf(tx("Other Cafe", "hash-9"), tx("Other Shop", "hash-10"), tx("Other Shop", "hash-10")))
+        val failure = assertFailsWith<Throwable> { dao.replace(broken.toTables(nowEpochMillis = july1 + 1)) }
+
+        // The repeated hash is what failed, not something before the first write.
+        assertTrue(failure.message.orEmpty().contains("shared_transactions.transaction_hash"), failure.message)
+        assertEquals(before, dao.read().toSnapshot())
+    }
+
+    @Test
+    fun aTypeThisBuildDoesNotKnowRefusesTheFileAndAKnownOneInAnyCaseIsKept() = runTest {
+        val unknown = snapshot(listOf(tx("Test Cafe", "hash-1").copy(transactionType = "INCOM")))
+        assertFailsWith<IllegalArgumentException> { unknown.toTables(nowEpochMillis = july1) }
+
+        dao.replace(snapshot(listOf(tx("Test Cafe", "hash-1").copy(transactionType = "income"))).toTables(nowEpochMillis = july1))
+        assertEquals(listOf("INCOME"), dao.read().transactions.map { it.transactionType })
+    }
+
+    @Test
+    fun subscriptionsAndCardsAreNotPartOfARestore() = runTest {
+        db.subscriptionDao().upsert(
+            SharedSubscriptionEntity(merchantName = "Test Stream", amountMinor = 4_990, currency = "JOD", createdAtEpochMillis = 0, updatedAtEpochMillis = 0)
+        )
+        db.cardDao().upsert(
+            SharedCardEntity(cardLast4 = "0002", bankName = "Test Bank", currency = "JOD", createdAtEpochMillis = 0, updatedAtEpochMillis = 0)
+        )
+
+        dao.replace(snapshot().toTables(nowEpochMillis = july1))
+
+        assertEquals(1, db.subscriptionDao().observeAll().first().size)
+        assertEquals(1, db.cardDao().observeAll().first().size)
+    }
+
+    @Test
+    fun anExportHoldsEachAccountsLatestBalanceAndNoDeletedRows() = runTest {
+        dao.replace(snapshot().toTables(nowEpochMillis = july1))
+        val balances = db.accountBalanceDao()
+        balances.insert(balances.getLatest("Test Bank", "0001")!!.copy(id = 0, timestampEpochMillis = july1, balanceMinor = 99_000))
+        val transactions = db.transactionDao()
+        val id = transactions.insert(
+            SharedTransactionEntity(amountMinor = 1, merchantName = "Gone", category = "Food", transactionType = "EXPENSE", occurredAtEpochMillis = june1)
+        )
+        transactions.softDelete(id, updatedAtEpochMillis = july1)
+
+        val read = dao.read().toSnapshot()
+        assertEquals(listOf(99_000L), read.accounts.map { it.balanceMinor })
+        assertEquals(setOf("Test Cafe", "Test Shop"), read.transactions.map { it.merchantName }.toSet())
+    }
+
+    @Test
+    fun anExportHoldsOneBalanceForAnAccountWhoseLatestTwoShareATime() = runTest {
+        dao.replace(snapshot().toTables(nowEpochMillis = july1))
+        val balances = db.accountBalanceDao()
+        val latest = balances.getLatest("Test Bank", "0001")!!
+        balances.insert(latest.copy(id = 0, timestampEpochMillis = july1, balanceMinor = 98_000))
+        balances.insert(latest.copy(id = 0, timestampEpochMillis = july1, balanceMinor = 99_000))
+
+        // The newer row wins the tie, as on the Accounts screen.
+        assertEquals(listOf(99_000L), dao.read().toSnapshot().accounts.map { it.balanceMinor })
+    }
+
+    @Test
+    fun aDeletedSmsRowStaysDeletedAcrossARestore() = runTest {
+        val transactions = db.transactionDao()
+        val id = transactions.insert(
+            SharedTransactionEntity(
+                amountMinor = 2_000, merchantName = "Removed", category = "Food", transactionType = "EXPENSE",
+                occurredAtEpochMillis = june1, transactionHash = "hash-removed"
+            )
+        )
+        transactions.softDelete(id, updatedAtEpochMillis = july1)
+
+        dao.replace(snapshot().toTables(nowEpochMillis = july1))
+
+        // The marker survives, so the same SMS arriving again is still a duplicate, and it stays hidden.
+        assertEquals(true, transactions.getByHash("hash-removed")?.isDeleted)
+        assertEquals(setOf("Test Cafe", "Test Shop"), dao.read().transactions.map { it.merchantName }.toSet())
+    }
+
+    @Test
+    fun aBackupThatHoldsADeletedRowBringsItBack() = runTest {
+        val transactions = db.transactionDao()
+        val id = transactions.insert(
+            SharedTransactionEntity(
+                amountMinor = 10_005, merchantName = "Test Cafe", category = "Food", transactionType = "EXPENSE",
+                occurredAtEpochMillis = june1, transactionHash = "hash-1"
+            )
+        )
+        transactions.softDelete(id, updatedAtEpochMillis = july1)
+
+        dao.replace(snapshot().toTables(nowEpochMillis = july1))
+
+        assertEquals(false, transactions.getByHash("hash-1")?.isDeleted)
+        assertEquals(2, dao.read().transactions.size)
+    }
+
+    @Test
+    fun aRefundAndAnExcludedRowKeepHowTheyCountAcrossARestore() = runTest {
+        val refund = tx("Test Shop", "hash-3").copy(transactionType = "INCOME", isRefund = true)
+        val excluded = tx("Test Cafe", "hash-4").copy(excludedFromAnalytics = true)
+        // A file can't make an expense a refund.
+        val notARefund = tx("Other Shop", "hash-5").copy(isRefund = true)
+
+        dao.replace(snapshot(listOf(refund, excluded, notARefund)).toTables(nowEpochMillis = july1))
+
+        val read = dao.read().toSnapshot().transactions.associateBy { it.transactionHash }
+        assertEquals(true, read["hash-3"]?.isRefund)
+        assertEquals(true, read["hash-4"]?.excludedFromAnalytics)
+        assertEquals(false, read["hash-4"]?.isRefund)
+        assertEquals(false, read["hash-5"]?.isRefund)
+    }
+
+    private val parts = listOf(SharedTransactionSplit("Food", 3_001), SharedTransactionSplit("Household", 7_004))
+
+    @Test
+    fun aSplitRoundTripsWithItsRowAndReplacesTheOldOnes() = runTest {
+        // A split already on this phone, on a row the restore replaces.
+        dao.replace(snapshot(listOf(tx("Old Market", "hash-old").copy(splits = parts))).toTables(nowEpochMillis = june1))
+
+        val split = tx("Test Market", "hash-3").copy(splits = parts)
+        dao.replace(snapshot(listOf(split, tx("Test Cafe", "hash-4"))).toTables(nowEpochMillis = july1))
+
+        val read = dao.read().toSnapshot().transactions.associateBy { it.transactionHash }
+        assertEquals(parts, read["hash-3"]?.splits)
+        assertEquals(emptyList(), read["hash-4"]?.splits)
+        // Only the restored row's two parts are left: the old row's went with it.
+        assertEquals(2, db.transactionSplitDao().observeForTransaction(dao.read().transactions.single { it.transactionHash == "hash-3" }.id).first().size)
+        val all = dao.read().transactions.sumOf { db.transactionSplitDao().observeForTransaction(it.id).first().size }
+        assertEquals(2, all)
+    }
+
+    @Test
+    fun aRestoredPartsCategoryIsTrimmedLikeASavedOne() = runTest {
+        val padded = listOf(SharedTransactionSplit(" Food ", 3_001), SharedTransactionSplit("Household", 7_004))
+        dao.replace(snapshot(listOf(tx("Test Market", "hash-3").copy(splits = padded))).toTables(nowEpochMillis = july1))
+
+        assertEquals(parts, dao.read().toSnapshot().transactions.single().splits)
+    }
+
+    @Test
+    fun aSplitThatDoesntAddUpRefusesTheWholeRestore() = runTest {
+        dao.replace(snapshot().toTables(nowEpochMillis = july1))
+        val before = dao.read().toSnapshot()
+
+        val broken = tx("Test Market", "hash-3").copy(splits = listOf(SharedTransactionSplit("Food", 3_001), SharedTransactionSplit("Household", 7_003)))
+        assertFailsWith<InvalidSplitException> { dao.replace(snapshot(listOf(tx("Other Cafe", "hash-9"), broken)).toTables(nowEpochMillis = july1 + 1)) }
+
+        assertEquals(before, dao.read().toSnapshot())
+    }
+}

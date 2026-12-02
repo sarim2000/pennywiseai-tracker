@@ -215,7 +215,6 @@
     <string name="category_edit_type_income">आम्दानी</string>
     <string name="category_edit_parent_label">मुख्य वर्ग (ऐच्छिक)</string>
     <string name="category_edit_parent_none">कुनै छैन</string>
-    <string name="category_edit_icon_label">आइकन (इमोजी, ऐच्छिक)</string>
     <string name="category_edit_icon_placeholder">इमोजी छान्न ट्याप गर्नुहोस्</string>
     <string name="category_edit_clear_icon">आइकन हटाउनुहोस्</string>
     <string name="category_edit_color">रङ</string>

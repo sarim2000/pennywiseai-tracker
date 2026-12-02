@@ -213,7 +213,6 @@
     <string name="category_edit_type_income">Ingreso</string>
     <string name="category_edit_parent_label">Categoría principal (opcional)</string>
     <string name="category_edit_parent_none">Ninguna</string>
-    <string name="category_edit_icon_label">Ícono (emoji, opcional)</string>
     <string name="category_edit_icon_placeholder">Toca para elegir un emoji</string>
     <string name="category_edit_clear_icon">Quitar ícono</string>
     <string name="category_edit_preview">Vista previa</string>

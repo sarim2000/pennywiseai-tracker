@@ -228,7 +228,6 @@
     <string name="category_edit_type_income">Даход</string>
     <string name="category_edit_parent_label">Бацькоўская катэгорыя (неабавязкова)</string>
     <string name="category_edit_parent_none">Няма</string>
-    <string name="category_edit_icon_label">Значок (эмодзі, неабавязкова)</string>
     <string name="category_edit_icon_placeholder">Націсніце, каб абраць эмодзі</string>
     <string name="category_edit_clear_icon">Прыбраць значок</string>
     <string name="category_edit_color">Колер</string>

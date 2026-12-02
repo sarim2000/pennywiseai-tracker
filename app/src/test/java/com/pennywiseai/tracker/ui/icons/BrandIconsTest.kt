@@ -11,4 +11,8 @@ class BrandIconsTest {
         assertEquals(R.drawable.ic_brand_central_bank_of_india, BrandIcons.getIconResource("Central Bank of India"))
         assertEquals(R.drawable.ic_brand_bank_of_india, BrandIcons.getIconResource("Bank of India"))
     }
+
+    @Test fun `National Bank of Egypt gets its logo`() {
+        assertEquals(R.drawable.ic_brand_nbe, BrandIcons.getIconResource("National Bank of Egypt"))
+    }
 }

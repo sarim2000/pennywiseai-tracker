@@ -234,7 +234,6 @@
     <string name="category_edit_type_income">Доход</string>
     <string name="category_edit_parent_label">Родительская категория (опционально)</string>
     <string name="category_edit_parent_none">Нет</string>
-    <string name="category_edit_icon_label">Значок (emoji, необязательно)</string>
     <string name="category_edit_icon_placeholder">Нажмите, чтобы выбрать эмодзи</string>
     <string name="category_edit_clear_icon">Очистить иконку</string>
     <string name="category_edit_color">Цвет</string>

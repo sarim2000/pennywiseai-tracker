@@ -13,8 +13,9 @@ struct SpendingTrendsChart: View {
         Double(MinorUnits.shared.factor(currency: CurrencyManager.shared.displayCurrency))
     }
 
+    /// The tallest bar either way: a day of refunds is a bar below zero.
     private var maxAmount: Int64 {
-        data.map(\.totalMinor).max() ?? 0
+        data.map { abs($0.totalMinor) }.max() ?? 0
     }
 
     var body: some View {

@@ -10,7 +10,10 @@ struct DocumentPicker: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
         let picker = UIDocumentPickerViewController(
-            forOpeningContentTypes: [UTType.json],
+            // Android saves backups as .pennywisebackup: let them be picked so the import
+            // can say why it won't read them instead of greying them out.
+            forOpeningContentTypes: [UTType.json, UTType(filenameExtension: "pennywisebackup", conformingTo: .data)]
+                .compactMap { $0 },
             asCopy: true
         )
         picker.delegate = context.coordinator

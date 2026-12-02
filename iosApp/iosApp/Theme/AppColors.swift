@@ -96,6 +96,8 @@ enum AppColors {
             return CategoryIconInfo(systemName: "plus.circle.fill", color: Color(hex: 0x388E3C))
         case "travel":
             return CategoryIconInfo(systemName: "airplane", color: Color(hex: 0x00BCD4))
+        case "transfer":
+            return CategoryIconInfo(systemName: "arrow.left.arrow.right", color: transfer)
         default:
             // Custom categories use the colour they were saved with.
             let stored = customCategoryHex[name.lowercased()]

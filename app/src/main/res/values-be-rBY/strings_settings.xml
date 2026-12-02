@@ -96,6 +96,9 @@
     <string name="settings_folder_backup_subtitle_pro">Pro · Захоўваць рэзервовую копію ў папку штодня ў 2:00</string>
     <string name="settings_folder_backup_subtitle_disabled">Захоўваць рэзервовую копію ў папку штодня ў 2:00</string>
     <string name="settings_folder_backup_include_receipts_subtitle">Кожная штодзённая копія будзе большай</string>
+    <!-- Settings > Data > Automatic Folder Backup: lock each daily backup with a passphrase -->
+    <!-- Asked before turning off encryption for automatic folder backups -->
+    <!-- Shown when the saved passphrase for automatic backups couldn't be unlocked; backups retry later -->
     <string name="settings_backup_now_title">Стварыць копію зараз</string>
     <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">Апошняя копія: %1$s</string>
@@ -201,6 +204,7 @@
     <string name="settings_folder_select_first">Спачатку абярыце папку для копій</string>
     <string name="settings_folder_not_writable">Нельга запісаць у абраную папку для копій</string>
     <string name="settings_folder_backup_saved">Копія захавана ў папку</string>
+    <!-- The backup reached the folder, but the provider didn't confirm its file name -->
     <string name="settings_folder_backup_enabled">Аўтаматычная копія ў папку ўключана. Копіі ствараюцца штодня ў 2:00.</string>
     <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">Захаваць копію</string>

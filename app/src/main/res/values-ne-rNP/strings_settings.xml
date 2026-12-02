@@ -93,6 +93,9 @@
     <string name="settings_folder_backup_subtitle_pro">Pro · हरेक दिन बिहान 2:00 बजे फोल्डरमा ब्याकअप सुरक्षित गर्नुहोस्</string>
     <string name="settings_folder_backup_subtitle_disabled">हरेक दिन बिहान 2:00 बजे फोल्डरमा ब्याकअप सुरक्षित गर्नुहोस्</string>
     <string name="settings_folder_backup_include_receipts_subtitle">हरेक दैनिक ब्याकअप ठूलो बनाउँछ</string>
+    <!-- Settings > Data > Automatic Folder Backup: lock each daily backup with a passphrase -->
+    <!-- Asked before turning off encryption for automatic folder backups -->
+    <!-- Shown when the saved passphrase for automatic backups couldn't be unlocked; backups retry later -->
     <string name="settings_backup_now_title">अहिले ब्याकअप गर्नुहोस्</string>
     <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">पछिल्लो ब्याकअप: %1$s</string>
@@ -184,6 +187,7 @@
     <string name="settings_folder_select_first">पहिले ब्याकअप फोल्डर छान्नुहोस्</string>
     <string name="settings_folder_not_writable">छानिएको ब्याकअप फोल्डरमा लेख्न सकिँदैन</string>
     <string name="settings_folder_backup_saved">ब्याकअप फोल्डरमा सुरक्षित भयो</string>
+    <!-- The backup reached the folder, but the provider didn't confirm its file name -->
     <string name="settings_folder_backup_enabled">स्वचालित फोल्डर ब्याकअप सुरु गरियो। ब्याकअप हरेक दिन बिहान 2:00 बजे चल्छ।</string>
     <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">ब्याकअप सुरक्षित गर्नुहोस्</string>

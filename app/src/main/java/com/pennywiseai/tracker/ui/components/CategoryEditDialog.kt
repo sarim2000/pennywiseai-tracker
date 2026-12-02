@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
@@ -21,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -196,11 +198,21 @@ fun CategoryEditDialog(
                     shape = RoundedField.shape
                 )
                 ExposedDropdownMenu(expanded = parentMenu, onDismissRequest = { parentMenu = false }, shape = MaterialTheme.shapes.large) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.category_edit_parent_none)) }, onClick = { parentId = null; parentMenu = false })
-                    parentCandidates.forEach { p ->
-                        DropdownMenuItem(
-                            text = { CategoryChip(category = p) },
-                            onClick = { parentId = p.id; parentMenu = false }
+                    val choices = listOf(null) + parentCandidates
+                    choices.forEachIndexed { index, parent ->
+                        SelectableDropdownMenuItem(
+                            selected = parentId == parent?.id,
+                            text = {
+                                if (parent == null) Text(stringResource(R.string.category_edit_parent_none))
+                                else CategoryChip(category = parent)
+                            },
+                            onClick = {
+                                parentId = parent?.id
+                                parentMenu = false
+                            },
+                            shapes = MenuDefaults.itemShape(index, choices.size),
+                            colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
+                            selectedLeadingIcon = { Icon(Icons.Filled.Check, contentDescription = null) }
                         )
                     }
                 }

@@ -5,7 +5,7 @@ import { b64url, fromB64url, json, randomHex, sha256Hex } from "./util";
 export { Household } from "./household";
 export { Registry } from "./registry";
 
-export const MAX_DEVICES = 8;
+const MAX_DEVICES = 8;
 const HOUSEHOLD_ID = /^[0-9a-f]{32}$/;
 const MAX_JSON_BYTES = 8 * 1024;
 // A missing Content-Length counts as too big: every body here is small and sent in one piece.
@@ -69,7 +69,7 @@ async function create(request: Request, env: Env, cap: number): Promise<Response
 
 	const spent = await env.REGISTRY.getByName("global").consume(householdId, challenge, await sha256Hex(roster.join("\n")), cap);
 	if (spent !== "ok") return json({ error: spent }, spent === "capacity" ? 503 : 401);
-	await env.HOUSEHOLD.getByName(householdId).create(registrations);
+	if (!(await env.HOUSEHOLD.getByName(householdId).create(registrations))) return json({ error: "household_ended" }, 410);
 	return json({ householdId, devices: registrations.map((r) => r.deviceId) }, 201);
 }
 

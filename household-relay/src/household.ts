@@ -20,9 +20,10 @@ export class Household extends DurableObject<Env> {
 	}
 
 	/** Called after the Worker checked every device's signature and spent the challenge. */
-	create(devices: Registration[]): void {
+	create(devices: Registration[]): boolean {
+		if (this.hasTable("ended")) return false;
 		// A retry of the same registration (the Registry lets only the same roster through) finds it done.
-		if (this.sql("SELECT 1 FROM sqlite_master WHERE name = 'device'").toArray().length > 0) return;
+		if (this.hasTable("device")) return true;
 		// Tables appear only here, so a request for an id nobody registered writes nothing.
 		// `sent` is the last seq handed to the device; `cursor` (its ack) can't pass it.
 		this.sql("CREATE TABLE device (device_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, cursor INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0)");
@@ -33,6 +34,7 @@ export class Household extends DurableObject<Env> {
 		this.sql("CREATE TRIGGER batch_out AFTER DELETE ON batch BEGIN UPDATE meta SET bytes = bytes - length(OLD.data); END");
 		this.sql("INSERT INTO meta (epoch, day, requests) VALUES (0, '', 0)");
 		for (const d of devices) this.sql("INSERT INTO device (device_id, token_hash) VALUES (?, ?)", d.deviceId, d.tokenHash);
+		return true;
 	}
 
 	async fetch(request: Request): Promise<Response> {
@@ -41,7 +43,7 @@ export class Household extends DurableObject<Env> {
 		if (!["PUT /batch", "GET /batch", "POST /ack", "DELETE /device", "DELETE /"].includes(route)) return json({ error: "not_found" }, 404);
 
 		const deviceId = await this.authenticate(request);
-		if (!deviceId) return json({ error: "unauthorized" }, 401);
+		if (!deviceId || !this.isMember(deviceId)) return json({ error: "unauthorized" }, 401);
 		// Leaving never hits the quota: a partner can't use it up to keep the other's token alive.
 		if (request.method !== "DELETE" && !this.countRequest()) return json({ error: "request_quota" }, 429);
 
@@ -66,11 +68,20 @@ export class Household extends DurableObject<Env> {
 		if (!BUCKETS.includes(data.byteLength)) return json({ error: "bad_size" }, 400);
 		// The device may have left while the body was arriving; nothing from it lands after that.
 		if (!this.isMember(deviceId)) return json({ error: "unauthorized" }, 401);
+		if (!this.sql("SELECT 1 FROM device WHERE device_id <> ? LIMIT 1", deviceId).toArray().length) {
+			return json({ error: "no_recipients" }, 409);
+		}
 
 		// The server can't verify epochs, so it only records the highest; phones reject stale ones.
 		const epoch = Number(epochHeader);
-		const stored = this.sql<{ n: number }>("SELECT bytes AS n FROM meta").one().n;
-		if (stored + data.byteLength > MAX_STORED_BYTES) return json({ error: "storage_quota" }, 429);
+		const exceedsQuota = () => this.sql<{ bytes: number }>("SELECT bytes FROM meta").one().bytes + data.byteLength > MAX_STORED_BYTES;
+		if (exceedsQuota()) {
+			this.expireBatches();
+			if (exceedsQuota()) {
+				await this.repairAlarm();
+				return json({ error: "storage_quota" }, 429);
+			}
+		}
 
 		this.sql("UPDATE meta SET epoch = MAX(epoch, ?)", epoch);
 		const { seq } = this.sql<{ seq: number }>(
@@ -81,7 +92,7 @@ export class Household extends DurableObject<Env> {
 			Date.now(),
 		).one();
 		// No alarm (first upload, or Cloudflare dropped one): expire what's due and schedule the next.
-		if ((await this.ctx.storage.getAlarm()) === null) await this.alarm();
+		await this.repairAlarm();
 		return json({ seq }, 201);
 	}
 
@@ -134,18 +145,36 @@ export class Household extends DurableObject<Env> {
 		return new Response(null, { status: 204 });
 	}
 
-	/** Deletes the household for every device, e.g. so a lost phone's token stops working. */
-	private async end(): Promise<Response> {
-		await this.ctx.storage.deleteAlarm();
-		await this.ctx.storage.deleteAll();
+	/** Wipes the mailbox and prevents a registration retry from recreating it. */
+	private end(): Response {
+		this.ctx.storage.transactionSync(() => {
+			this.sql("CREATE TABLE ended (marker INTEGER)");
+			this.sql("DROP TABLE batch");
+			this.sql("DROP TABLE device");
+			this.sql("DROP TABLE meta");
+		});
 		return new Response(null, { status: 204 });
 	}
 
 	/** Expiry: batches older than 45 days go even if a device never read them. */
 	async alarm(): Promise<void> {
-		this.sql("DELETE FROM batch WHERE created_at <= ?", Date.now() - BATCH_TTL_MS);
+		// A previously scheduled alarm can still fire after the household is wiped.
+		if (!this.hasTable("batch")) return;
+		this.expireBatches();
 		const oldest = this.sql<{ t: number | null }>("SELECT MIN(created_at) AS t FROM batch").one().t;
 		if (oldest !== null) await this.ctx.storage.setAlarm(oldest + BATCH_TTL_MS);
+	}
+
+	private expireBatches(): void {
+		this.sql("DELETE FROM batch WHERE created_at <= ?", Date.now() - BATCH_TTL_MS);
+	}
+
+	private async repairAlarm(): Promise<void> {
+		if ((await this.ctx.storage.getAlarm()) === null) await this.alarm();
+	}
+
+	private hasTable(name: string): boolean {
+		return this.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", name).toArray().length > 0;
 	}
 
 	/** A batch is gone once every device except its author has acknowledged it. */
@@ -160,22 +189,14 @@ export class Household extends DurableObject<Env> {
 	private async authenticate(request: Request): Promise<string | null> {
 		const token = (request.headers.get("Authorization") ?? "").match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
 		if (!token) return null;
-		try {
-			const row = this.sql<{ device_id: string }>("SELECT device_id FROM device WHERE token_hash = ?", await sha256Hex(token)).toArray()[0];
-			return row?.device_id ?? null;
-		} catch (e) {
-			// No tables: never registered, or everyone left. Don't keep the empty database the query opened.
-			if (String(e).includes("no such table")) await this.ctx.storage.deleteAll();
-			return null;
-		}
+		const hash = await sha256Hex(token);
+		if (!this.hasTable("device")) return null;
+		const row = this.sql<{ device_id: string }>("SELECT device_id FROM device WHERE token_hash = ?", hash).toArray()[0];
+		return row?.device_id ?? null;
 	}
 
 	private isMember(deviceId: string): boolean {
-		try {
-			return this.sql("SELECT 1 FROM device WHERE device_id = ?", deviceId).toArray().length > 0;
-		} catch {
-			return false; // The last device left and took the tables with it.
-		}
+		return this.hasTable("device") && this.sql("SELECT 1 FROM device WHERE device_id = ?", deviceId).toArray().length > 0;
 	}
 
 	/** Per-household daily request quota, counted in storage. */

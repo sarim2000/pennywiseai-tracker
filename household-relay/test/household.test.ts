@@ -61,11 +61,12 @@ async function challenge(ip = randomIp()) {
 async function newHousehold() {
 	const phones = [await newPhone(), await newPhone()];
 	const { householdId, challenge: c } = await challenge();
-	const res = await post("/hh", { householdId, challenge: c, devices: await Promise.all(phones.map((p) => registration(p, householdId, c, phones))) });
+	const register = { householdId, challenge: c, devices: await Promise.all(phones.map((p) => registration(p, householdId, c, phones))) };
+	const res = await post("/hh", register);
 	expect(res.status).toBe(201);
 	const { devices } = (await res.json()) as { devices: string[] };
 	const [a, b] = phones.map((p, i) => ({ deviceId: devices[i], auth: { Authorization: `Bearer ${p.token}`, "CF-Connecting-IP": randomIp() } }));
-	return { householdId, a, b };
+	return { householdId, register, a, b };
 }
 
 type Device = { auth: Record<string, string> };
@@ -256,6 +257,10 @@ describe("household mailbox", () => {
 		// Nobody is left to read A's batch, and B's token no longer works.
 		expect(await storedBatches(id)).toBe(0);
 		expect((await call(`/hh/${id}/batch`, { headers: b.auth })).status).toBe(401);
+		const refused = await upload(id, a);
+		expect(refused.status).toBe(409);
+		expect(await refused.json()).toEqual({ error: "no_recipients" });
+		expect(await storedBatches(id)).toBe(0);
 
 		expect((await call(`/hh/${id}/device`, { method: "DELETE", headers: a.auth })).status).toBe(204);
 		expect((await call(`/hh/${id}/batch`, { headers: a.auth })).status).toBe(401);
@@ -265,12 +270,33 @@ describe("household mailbox", () => {
 		expect(tables).toEqual([]);
 	});
 
-	it("lets a device delete the household so a lost phone's token stops working", async () => {
-		const { householdId: id, a, b } = await newHousehold();
+	it("blocks registration retries after the household is wiped", async () => {
+		const { householdId: id, register, a, b } = await newHousehold();
 		await upload(id, b);
+		expect((await post("/hh", register)).status).toBe(201);
+		expect(await storedBatches(id)).toBe(1);
 		expect((await call(`/hh/${id}`, { method: "DELETE", headers: b.auth })).status).toBe(204);
 		expect((await call(`/hh/${id}/batch`, { headers: a.auth })).status).toBe(401);
 		expect((await call(`/hh/${id}/batch`, { headers: b.auth })).status).toBe(401);
+		await runDurableObjectAlarm(env.HOUSEHOLD.getByName(id));
+		const retry = await post("/hh", register);
+		expect(retry.status).toBe(410);
+		expect(await retry.json()).toEqual({ error: "household_ended" });
+		expect((await upload(id, a)).status).toBe(401);
+	});
+
+	it("clears expired quota usage and repairs a missing alarm", async () => {
+		const { householdId: id, a } = await newHousehold();
+		const stub = env.HOUSEHOLD.getByName(id);
+		await upload(id, a);
+		await runInDurableObject(stub, async (_, state) => {
+			state.storage.sql.exec("UPDATE batch SET created_at = ?", Date.now() - BATCH_TTL_MS - 1);
+			state.storage.sql.exec("UPDATE meta SET bytes = ?", MAX_STORED_BYTES);
+			await state.storage.deleteAlarm();
+		});
+		expect((await upload(id, a)).status).toBe(201);
+		expect(await storedBatches(id)).toBe(1);
+		expect(await runInDurableObject(stub, (_, state) => state.storage.getAlarm())).not.toBeNull();
 	});
 
 	it("drops an upload whose device left while the body was arriving", async () => {

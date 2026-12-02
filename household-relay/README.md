@@ -18,7 +18,7 @@ Binary values are base64url without padding. Errors are JSON `{ "error": "<code>
 
 Pairing happens in person. One phone asks for a challenge, the phones swap the challenge, public keys and token hashes while pairing, each signs the same roster, and one of them creates the household.
 
-1. `POST /hh/challenge` → `201 { householdId, challenge, expiresIn }`. `householdId` is 32 hex characters, `challenge` is 32 random bytes, valid for 300 seconds and usable once.
+1. `POST /hh/challenge` → `201 { householdId, challenge, expiresIn }`. `householdId` is 32 hex characters, `challenge` is 32 random bytes, valid for up to 300 seconds and usable for one roster. The relay can evict it earlier at capacity. If registration returns `401 bad_challenge`, request a new challenge and have both devices sign the new roster.
 2. Each device picks a random 32-byte token, encoded as base64url (43 characters), and keeps it secret. `tokenHash` is the lowercase hex SHA-256 of that 43-character string. Every device then signs the same UTF-8 bytes, lines joined with `\n` and no trailing newline:
 
    ```
@@ -36,7 +36,7 @@ Pairing happens in person. One phone asks for a challenge, the phones swap the c
    { "householdId": "…", "challenge": "…",
      "devices": [{ "publicKey": "<X.509 SubjectPublicKeyInfo>", "tokenHash": "<hex>", "signature": "<DER>" }, …] }
    ```
-   with 2 to 8 distinct devices → `201 { householdId, devices: [deviceId, …] }`, in request order. A bad signature, a signature over a different roster, or a challenge that is unknown, expired or spent on another roster, gets `401`. Resending the same request before the challenge expires is safe (a lost response can be retried) and creates nothing new. When today's global creation cap is reached, the response is `503 capacity`.
+   with 2 to 8 distinct devices → `201 { householdId, devices: [deviceId, …] }`, in request order. A bad signature, a signature over a different roster, or a challenge that is unknown, expired or spent on another roster, gets `401`. Resending the same request can recover a lost response while the challenge is valid and the household still exists. An ended household returns `410 household_ended`. The relay retains an empty deletion marker under the random household ID to prevent an old registration retry from restoring its tokens. When today's global creation cap is reached, the response is `503 capacity`.
 
 A valid registration shows that the devices' keys signed a fresh challenge. It doesn't show that the caller is honest, so creation is also rate limited per IP and capped globally per day.
 
@@ -55,7 +55,7 @@ Every request needs `Authorization: Bearer <token>`. An unknown token, or a hous
 - `seq` increases and is never reused. The cursor is the last `seq` a `GET` returned, never the `seq` from a `PUT`. Page with `after` = the last `seq` received while `more` is true, then ack it.
 - A batch is deleted as soon as every device except its author has acked it, and isn't served once it's 45 days old, read or not. Gaps in `seq` are normal (a device never gets its own batches), so a phone can't spot an expired batch from the sequence. Instead, before recording a new fetch: if its previous complete fetch (`more` false) was 44 or more days ago, it may have missed batches and needs a full catch-up from its partner. Anything it missed was uploaded after that previous fetch.
 - The server can't verify epochs. It stores each batch's `X-Epoch` and reports the highest seen; the phones verify every epoch and batch signature and reject stale or unproven epochs themselves.
-- Other errors: `400 bad_size` (body not a bucket size), `400 bad_epoch` / `bad_cursor`, `413 too_large`, `429 rate_limited` (per IP), `429 request_quota` (2,000 requests per household per UTC day), `429 storage_quota` (32 MiB of unacknowledged batches per household).
+- Other errors: `409 no_recipients` (an upload has no remaining recipients), `400 bad_size` (body not a bucket size), `400 bad_epoch` / `bad_cursor`, `413 too_large`, `429 rate_limited` (per IP), `429 request_quota` (2,000 requests per household per UTC day), `429 storage_quota` (32 MiB of unacknowledged batches per household).
 
 ## Self-hosting
 

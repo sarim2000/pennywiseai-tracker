@@ -178,6 +178,8 @@ data class PeriodDetail(
     val paymentRows: List<TransactionEntity> = emptyList(),
     /** Card purchases across those cycles, every currency, with their splits: counted or not. */
     val cardRows: List<TransactionWithSplits> = emptyList(),
+    /** The type view the cycles' spend is counted as, for a list of what a cycle spent. */
+    val spendFilter: TransactionTypeFilter = TransactionTypeFilter.EXPENSE,
 )
 
 /** The [count] cycles ending with [range]'s, oldest first. */
@@ -221,6 +223,7 @@ internal suspend fun buildPeriodDetail(
         spendRows = analyticsRowsFor(rows, filter),
         paymentRows = rows.map { it.transaction }.filter { it.transactionType in RecurringCharge.SPEND_TYPES },
         cardRows = rows.filter { it.transaction.transactionType == TransactionType.CREDIT },
+        spendFilter = filter,
     )
 }
 

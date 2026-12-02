@@ -229,6 +229,9 @@ data class TransactionsWithFilter(
     val currencyOnly: Boolean = false,
     /** Every profile's rows, whatever profile is selected: the list behind a budget, which counts them all. */
     val allProfiles: Boolean = false,
+    /** Only [profileId]'s rows (null for every profile), whatever profile is selected: the list behind a figure worked out in it. */
+    val profilePinned: Boolean = false,
+    val profileId: Long? = null,
     /** A "More from"/"More in" row's profile: the list keeps to it when one profile is selected. */
     val rowProfileId: Long? = null,
     /** A budget's other lines, which count their own spend: left out of [category]'s list where they're its sub-categories (#1425). */

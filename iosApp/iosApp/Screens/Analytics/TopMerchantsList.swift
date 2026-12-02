@@ -45,7 +45,7 @@ struct TopMerchantsList: View {
                 .frame(width: 20)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(merchant.name)
+                MaskedText(merchant.name)
                     .font(AppTypography.body)
                     .lineLimit(1)
                 Text("\(merchant.count) \(merchant.count == 1 ? "transaction" : "transactions")")

@@ -1,16 +1,15 @@
 package com.pennywiseai.tracker.presentation.analytics
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,30 +18,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.ui.components.ChartReadout
 import com.pennywiseai.tracker.ui.components.ChartReadoutAction
-import com.pennywiseai.tracker.ui.components.ChartReadoutText
 import com.pennywiseai.tracker.ui.components.ChartSelectionReadout
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
-import com.pennywiseai.tracker.ui.components.dimmedMark
 import com.pennywiseai.tracker.ui.components.rememberSelectionHaptic
 import com.pennywiseai.tracker.ui.components.toggledSelection
 import com.pennywiseai.tracker.ui.theme.Dimensions
+import com.pennywiseai.tracker.ui.theme.PennyWiseText
 import com.pennywiseai.tracker.ui.theme.Spacing
-import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.CurrencyFormatter
-import ir.ehsannarmani.compose_charts.PieChart
-import ir.ehsannarmani.compose_charts.models.LabelHelperProperties
-import ir.ehsannarmani.compose_charts.models.Pie
 import java.math.BigDecimal
 
 // The "Where it went" donuts (category, tag) share this: a slice or its legend row selects
@@ -58,27 +60,13 @@ internal data class DonutSlice(
     /** The row's share in the list view, so the chart and the list agree. */
     val percentage: Float,
     val color: Color,
-    /** False for a slice with nowhere to go ("No tag"): taps on it do nothing and its row is static. */
+    /** False when this row has no arc or nowhere to go ("No tag"). */
     val selectable: Boolean = true
 )
 
-/** A selected slice keeps its colour and grows a little; the rest dim into the card. */
-private const val SELECTED_SLICE_SCALE = 1.06f
-
-/** The readout in the hole: the widest that keeps its corners off the ring. */
-private val HOLE_READOUT_WIDTH =
-    (Dimensions.Component.insightsDonut - Dimensions.Component.insightsDonutRing * 2) * 0.72f
-
-/** A slice's colour while [selectedKey] is selected (null: none is): every other slice dims into [surface]. */
-internal fun donutSliceColor(slice: DonutSlice, selectedKey: String?, surface: Color): Color =
-    if (selectedKey == null || slice.key == selectedKey) slice.color else slice.color.dimmedMark(surface)
-
 /**
- * A donut of [slices] with [selectedKey] selected in place (hoisted, so it outlives the
- * chart scrolling away): the hole reads the slice out, a card under the chart carries
- * [primaryAction] / [secondaryAction] and a clear (×), and the legend rows, TalkBack's
- * way in, select in step with the slices. [summaryRes] takes the largest slice and is
- * what TalkBack reads for the drawing itself.
+ * A donut with one hoisted selection. Its readout appears in the hole when it fits, and
+ * below it otherwise. The legend gives each selectable slice its own accessible action.
  */
 @Composable
 internal fun SelectableDonut(
@@ -91,77 +79,39 @@ internal fun SelectableDonut(
     secondaryAction: (DonutSlice) -> ChartReadoutAction?,
     centreBadge: @Composable (DonutSlice) -> Unit,
     legendMarker: @Composable (slice: DonutSlice, rowFill: Color) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    active: Boolean = true
 ) {
     val selected = slices.firstOrNull { it.selectable && it.key == selectedKey }
     val tick = rememberSelectionHaptic()
     val toggle: (DonutSlice) -> Unit = { slice ->
-        if (slice.selectable) {
+        if (active && slice.selectable) {
             tick()
             onSelect(toggledSelection(selected?.key, slice.key))
         }
     }
-    val summary = slices.maxByOrNull { it.amount }?.let { top ->
-        val item = if (AmountPrivacy.hidden) top.label
-        else stringResource(R.string.analytics_pie_slice_share, top.label, top.percentage.toInt())
-        stringResource(summaryRes, item)
-    }
-    // Slices are data: every sweep, colour and select pop runs on effects specs,
-    // so an arc never bounces past its share.
-    val motion = MaterialTheme.motionScheme
-    // The chart card's own surface, so a dimmed slice is an opaque mix with it.
     val surface = MaterialTheme.colorScheme.surfaceContainerLow
-    val pies = remember(slices, selected?.key, surface) {
-        slices.map { slice ->
-            Pie(
-                // Not drawn (the label helper is off): how a tapped slice finds its own.
-                label = slice.key,
-                data = slice.amount.toDouble(),
-                color = donutSliceColor(slice, selected?.key, surface),
-                selectedColor = slice.color,
-                selected = slice.key == selected?.key
-            )
-        }
+    val readout = selected?.let { slice ->
+        ChartReadout(
+            label = slice.label,
+            amount = CurrencyFormatter.formatCurrency(slice.amount, currency),
+            supporting = stringResource(R.string.analytics_percent, slice.percentage.toInt()),
+            primaryAction = primaryAction(slice),
+            secondaryAction = secondaryAction(slice)
+        )
     }
-
     Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        // Drawn and hit-tested in the same unmirrored space, so the ring runs clockwise in RTL
-        // too, as a clock does; the words around it mirror.
-        Box(contentAlignment = Alignment.Center) {
-            PieChart(
-                modifier = Modifier
-                    .size(Dimensions.Component.insightsDonut)
-                    .sweepIn()
-                    .clearAndSetSemantics { summary?.let { contentDescription = it } },
-                data = pies,
-                onPieClick = { pie -> slices.firstOrNull { it.key == pie.label }?.let(toggle) },
-                selectedScale = SELECTED_SLICE_SCALE,
-                // The default gap either side of the selected slice would swallow a small one.
-                selectedPaddingDegree = 0f,
-                scaleAnimEnterSpec = motion.fastEffectsSpec(),
-                colorAnimEnterSpec = motion.fastEffectsSpec(),
-                spaceDegreeAnimEnterSpec = motion.fastEffectsSpec(),
-                scaleAnimExitSpec = motion.fastEffectsSpec(),
-                colorAnimExitSpec = motion.fastEffectsSpec(),
-                spaceDegreeAnimExitSpec = motion.fastEffectsSpec(),
-                // The built-in label helper repeats the legend beside us, truncated to
-                // "Groc…" / "Mobi…" — unreadable, and it squeezes the donut.
-                labelHelperProperties = LabelHelperProperties(enabled = false),
-                style = Pie.Style.Stroke(width = Dimensions.Component.insightsDonutRing)
-            )
-            DonutHole(selected, currency, centreBadge)
-        }
+        DonutWithReadout(
+            readout = readout,
+            ring = { diameter ->
+                DonutRing(slices, selected?.key, diameter, surface, stringResource(summaryRes), active, toggle)
+            },
+            badge = { selected?.let { centreBadge(it) } }
+        )
 
         ChartSelectionReadout(
-            readout = selected?.let { slice ->
-                ChartReadout(
-                    label = slice.label,
-                    amount = CurrencyFormatter.formatCurrency(slice.amount, currency),
-                    primaryAction = primaryAction(slice),
-                    secondaryAction = secondaryAction(slice)
-                )
-            },
-            onClear = { onSelect(null) },
+            readout = readout.takeIf { active },
+            onClear = { if (active) onSelect(null) },
             modifier = Modifier.padding(top = Spacing.md),
             showText = false
         )
@@ -169,14 +119,15 @@ internal fun SelectableDonut(
         ExpandableGroupedList(
             items = slices.sortedByDescending { it.amount },
             modifier = Modifier.padding(top = Spacing.md),
-            visibleCount = 5
+            visibleCount = 5,
+            enabled = active
         ) { slice, position ->
             DonutLegendRow(
                 position = position,
                 slice = slice,
                 currency = currency,
-                isSelected = slice.key == selected?.key,
-                onClick = if (slice.selectable) ({ toggle(slice) }) else null,
+                isSelected = slice == selected,
+                onClick = if (active && slice.selectable) ({ toggle(slice) }) else null,
                 marker = legendMarker
             )
         }
@@ -184,37 +135,69 @@ internal fun SelectableDonut(
 }
 
 /**
- * The selected slice in the hole: its badge, name, amount and share. Empty with nothing
- * selected; a total there could disagree with the hero's (#704). The one fading out is
- * left out of the accessibility tree.
+ * Measure the full readout against a square inscribed in the hole, with breathing room
+ * from the stroke. The same live region moves below the ring if any line or the stack
+ * doesn't fit. There it can use the full card width and wrap long amounts and labels.
  */
 @Composable
-private fun DonutHole(
-    selected: DonutSlice?,
-    currency: String,
-    badge: @Composable (DonutSlice) -> Unit
+private fun DonutWithReadout(
+    readout: ChartReadout?,
+    ring: @Composable (diameter: Dp) -> Unit,
+    badge: @Composable () -> Unit
 ) {
-    Crossfade(
-        targetState = selected,
-        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "donut_hole"
-    ) { slice ->
-        if (slice == null) return@Crossfade
-        Column(
-            modifier = Modifier
-                .width(HOLE_READOUT_WIDTH)
-                .then(if (slice == selected) Modifier else Modifier.clearAndSetSemantics {}),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-        ) {
-            Box(Modifier.clearAndSetSemantics {}) { badge(slice) }
-            ChartReadoutText(
-                label = slice.label,
-                amount = CurrencyFormatter.formatCurrency(slice.amount, currency),
-                supporting = stringResource(R.string.analytics_percent, slice.percentage.toInt()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                labelMaxLines = 2
-            )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val diameter = minOf(
+            Dimensions.Component.insightsDonut,
+            (maxWidth - Dimensions.Component.minTouchTarget).coerceAtLeast(0.dp)
+        )
+        val holeSide = ((diameter - Dimensions.Component.insightsDonutRing * 2) * 0.7f - Spacing.xs)
+            .coerceAtLeast(0.dp)
+        val density = LocalDensity.current
+        val holePx = with(density) { holeSide.roundToPx() }
+        val labelStyle = MaterialTheme.typography.labelLarge
+        val amountStyle = PennyWiseText.amountMedium
+        val shareStyle = PennyWiseText.metadata
+        val measurer = rememberTextMeasurer()
+        val fits = readout?.let {
+            val bounds = Constraints(maxWidth = holePx)
+            val label = measurer.measure(it.label, labelStyle, maxLines = 2, constraints = bounds)
+            val amount = measurer.measure(it.amount, amountStyle, softWrap = false, constraints = bounds)
+            val support = it.supporting?.let { text ->
+                measurer.measure(text, shareStyle, softWrap = false, constraints = bounds)
+            }
+            val fixedHeight = with(density) { Dimensions.Icon.avatar.roundToPx() + 3 * Spacing.xxs.roundToPx() }
+            !label.hasVisualOverflow && !amount.hasVisualOverflow && support?.hasVisualOverflow != true &&
+                fixedHeight + label.size.height + amount.size.height + (support?.size?.height ?: 0) <= holePx
+        } ?: false
+        val colors = MaterialTheme.colorScheme
+        Layout(
+            content = {
+                ring(diameter)
+                Column(
+                    modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                ) {
+                    if (readout != null) {
+                        Box(Modifier.size(Dimensions.Icon.avatar).clearAndSetSemantics {}) { badge() }
+                        Text(readout.label, style = labelStyle, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                        Text(readout.amount, style = amountStyle, color = colors.onSurface, textAlign = TextAlign.Center)
+                        readout.supporting?.let {
+                            Text(it, style = shareStyle, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+            }
+        ) { measurables, constraints ->
+            val width = constraints.maxWidth
+            val chart = measurables.first().measure(Constraints(maxWidth = width, maxHeight = constraints.maxHeight))
+            val text = measurables[1].measure(Constraints(maxWidth = if (fits) holePx else width))
+            val belowHeight = if (fits) 0 else text.height
+            layout(width, chart.height + belowHeight) {
+                chart.placeRelative((width - chart.width) / 2, 0)
+                val y = if (fits) (chart.height - text.height) / 2 else chart.height
+                text.placeRelative((width - text.width) / 2, y)
+            }
         }
     }
 }
@@ -280,10 +263,12 @@ internal data class DonutSelection(val group: AnalyticsGroupBy, val key: String,
     fun keyIn(state: AnalyticsUiState, group: AnalyticsGroupBy, scope: String): String? {
         if (this.group != group || this.scope != scope) return null
         val shown = when (group) {
-            AnalyticsGroupBy.CATEGORY -> state.categoryBreakdown.any { it.name == key }
+            AnalyticsGroupBy.CATEGORY -> state.categoryBreakdown.any { it.name == key && it.amount.signum() > 0 }
             // "No tag" can't be selected, so the key is always a named tag, even one called "No tag".
             // Overlapping tags get no donut at all.
-            AnalyticsGroupBy.TAG -> !state.tagsOverlap && state.tagBreakdown.any { !it.isUntagged && it.name == key }
+            AnalyticsGroupBy.TAG -> !state.tagsOverlap && state.tagBreakdown.any {
+                !it.isUntagged && it.name == key && it.amount.signum() > 0
+            }
             else -> false
         }
         return key.takeIf { shown }
@@ -299,3 +284,11 @@ internal data class DonutSelection(val group: AnalyticsGroupBy, val key: String,
         }
     }
 }
+
+/** Chart mode needs a drawable slice and shares that describe disjoint groups. */
+internal fun AnalyticsUiState.canShowDonut(group: AnalyticsGroupBy): Boolean =
+    when (group) {
+        AnalyticsGroupBy.CATEGORY -> categoryBreakdown.any { it.amount.signum() > 0 }
+        AnalyticsGroupBy.TAG -> !tagsOverlap && tagBreakdown.any { it.amount.signum() > 0 }
+        else -> false
+    }

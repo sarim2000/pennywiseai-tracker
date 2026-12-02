@@ -2,7 +2,6 @@ package com.pennywiseai.tracker.presentation.analytics
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -136,9 +135,9 @@ fun AnalyticsScreen(
     // grouping it was picked in. Only the chart view holds one.
     var donutSelection by rememberSaveable { mutableStateOf<String?>(null) }
     val donutScope = uiState.selectionScope(grouping = groupBy)
-    val donutShown = !AmountPrivacy.hidden && when (groupBy) {
+    val donutShown = !AmountPrivacy.hidden && uiState.canShowDonut(groupBy) && when (groupBy) {
         AnalyticsGroupBy.CATEGORY -> categoryViewType == CategoryViewType.CHART
-        AnalyticsGroupBy.TAG -> tagViewType == CategoryViewType.CHART && !uiState.tagsOverlap
+        AnalyticsGroupBy.TAG -> tagViewType == CategoryViewType.CHART
         else -> false
     }
     val selectedSlice = if (donutShown) {
@@ -423,8 +422,7 @@ private fun BreakdownSection(
 ) {
     val motion = MaterialTheme.motionScheme
     val currency = uiState.currency
-    // Each tag's share counts rows other tags count too, so a donut of them would pass 100%.
-    val tagChartOffered = !uiState.tagsOverlap
+    val chartOffered = !AmountPrivacy.hidden && uiState.canShowDonut(groupBy)
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Layout.headerToContent)) {
         SectionHeaderV2(
             title = stringResource(R.string.analytics_where_it_went),
@@ -439,10 +437,10 @@ private fun BreakdownSection(
             )
             val viewType = when (groupBy) {
                 AnalyticsGroupBy.CATEGORY -> categoryViewType
-                AnalyticsGroupBy.TAG -> tagViewType.takeIf { tagChartOffered }
+                AnalyticsGroupBy.TAG -> tagViewType
                 else -> null
             }
-            if (viewType != null && !AmountPrivacy.hidden) {
+            if (viewType != null && chartOffered) {
                 IconButton(
                     onClick = if (groupBy == AnalyticsGroupBy.CATEGORY) onToggleCategoryView else onToggleTagView,
                     shapes = IconButtonDefaults.shapes()
@@ -460,8 +458,9 @@ private fun BreakdownSection(
 
         when (groupBy) {
             AnalyticsGroupBy.CATEGORY -> {
+                val targetView = categoryViewType.takeIf { chartOffered } ?: CategoryViewType.LIST
                 AnimatedContent(
-                    targetState = if (AmountPrivacy.hidden) CategoryViewType.LIST else categoryViewType,
+                    targetState = targetView,
                     transitionSpec = {
                         fadeIn(motion.defaultEffectsSpec()) togetherWith
                             fadeOut(motion.fastEffectsSpec()) using
@@ -469,22 +468,25 @@ private fun BreakdownSection(
                     },
                     label = "category_view_transition"
                 ) { viewType ->
-                    Box(Modifier.inertWhileLeaving(transition.targetState)) {
+                    val active = viewType == targetView
+                    Box(Modifier.inertWhileLeaving(active)) {
                         when (viewType) {
-                            CategoryViewType.CHART -> if (!AmountPrivacy.hidden) ChartCard {
+                            CategoryViewType.CHART -> if (chartOffered) ChartCard {
                                 CategoryPieChart(
                                     categories = uiState.categoryBreakdown,
                                     currency = currency,
                                     selectedCategory = selectedSlice,
                                     onSelect = onSelectSlice,
                                     onDetails = onCategoryClick,
-                                    onSeeTransactions = { drillDown(TransactionsDrillDown(category = it.name)) }
+                                    onSeeTransactions = { drillDown(TransactionsDrillDown(category = it.name)) },
+                                    active = active
                                 )
                             }
                             CategoryViewType.LIST -> CategoryBreakdownCard(
                                 categories = uiState.categoryBreakdown,
                                 currency = currency,
-                                onCategoryClick = onCategoryClick
+                                onCategoryClick = onCategoryClick,
+                                enabled = active
                             )
                         }
                     }
@@ -502,8 +504,9 @@ private fun BreakdownSection(
             }
 
             AnalyticsGroupBy.TAG -> {
+                val targetView = tagViewType.takeIf { chartOffered } ?: CategoryViewType.LIST
                 AnimatedContent(
-                    targetState = if (AmountPrivacy.hidden || !tagChartOffered) CategoryViewType.LIST else tagViewType,
+                    targetState = targetView,
                     transitionSpec = {
                         fadeIn(motion.defaultEffectsSpec()) togetherWith
                             fadeOut(motion.fastEffectsSpec()) using
@@ -511,21 +514,24 @@ private fun BreakdownSection(
                     },
                     label = "tag_view_transition"
                 ) { viewType ->
-                    Box(Modifier.inertWhileLeaving(transition.targetState)) {
+                    val active = viewType == targetView
+                    Box(Modifier.inertWhileLeaving(active)) {
                         when (viewType) {
-                            CategoryViewType.CHART -> if (!AmountPrivacy.hidden && tagChartOffered) ChartCard {
+                            CategoryViewType.CHART -> if (chartOffered) ChartCard {
                                 TagPieChart(
                                     tags = uiState.tagBreakdown,
                                     currency = currency,
                                     selectedTag = selectedSlice,
                                     onSelect = onSelectSlice,
-                                    onSeeTransactions = { tag -> drillDown(TransactionsDrillDown(tag = tag.name)) }
+                                    onSeeTransactions = { tag -> drillDown(TransactionsDrillDown(tag = tag.name)) },
+                                    active = active
                                 )
                             }
                             CategoryViewType.LIST -> TagBreakdownCard(
                                 tags = uiState.tagBreakdown,
                                 currency = currency,
-                                onTagClick = { tag -> drillDown(TransactionsDrillDown(tag = tag.name)) }
+                                onTagClick = { tag -> drillDown(TransactionsDrillDown(tag = tag.name)) },
+                                enabled = active
                             )
                         }
                     }
@@ -831,8 +837,8 @@ private fun dayReadoutLabel(day: LocalDate): String {
 }
 
 /** A view fading out under the next one: still drawn, but it takes no touches and leaves the accessibility tree. */
-private fun Modifier.inertWhileLeaving(state: EnterExitState): Modifier =
-    if (state == EnterExitState.PostExit) blockTouches().clearAndSetSemantics {} else this
+private fun Modifier.inertWhileLeaving(active: Boolean): Modifier =
+    if (active) this else blockTouches().clearAndSetSemantics {}
 
 /** A roomy flat card for a chart, matching the hero. */
 @Composable

@@ -30,11 +30,12 @@ fun TagPieChart(
     selectedTag: String?,
     onSelect: (String?) -> Unit,
     onSeeTransactions: (TagData) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    active: Boolean = true
 ) {
     if (tags.none { it.amount.signum() > 0 }) return
 
-    val byKey = tags.associateBy { it.sliceKey() }
+    val byName = tags.filterNot { it.isUntagged }.associateBy { it.name }
     val slices = tags.map { tag ->
         DonutSlice(
             key = tag.sliceKey(),
@@ -42,7 +43,7 @@ fun TagPieChart(
             amount = tag.amount,
             percentage = tag.percentage,
             color = tagColor(tag.name),
-            selectable = !tag.isUntagged
+            selectable = !tag.isUntagged && tag.amount.signum() > 0
         )
     }
     val seeTransactions = stringResource(R.string.chart_selection_see_transactions)
@@ -52,18 +53,19 @@ fun TagPieChart(
         selectedKey = selectedTag,
         onSelect = onSelect,
         summaryRes = R.string.analytics_pie_summary_tag,
-        primaryAction = { slice -> byKey[slice.key]?.let { ChartReadoutAction(seeTransactions) { onSeeTransactions(it) } } },
+        primaryAction = { slice -> byName[slice.key]?.let { ChartReadoutAction(seeTransactions) { onSeeTransactions(it) } } },
         secondaryAction = { null },
         centreBadge = { slice -> TintBadge(Icons.Default.Sell, slice.color) },
-        legendMarker = { slice, _ ->
+        legendMarker = { slice, rowFill ->
             Box(
                 modifier = Modifier
                     .size(Dimensions.Component.legendDot)
                     .clip(CircleShape)
-                    .background(slice.color)
+                    .background(slice.color.donutBaseOn(rowFill))
             )
         },
-        modifier = modifier
+        modifier = modifier,
+        active = active
     )
 }
 

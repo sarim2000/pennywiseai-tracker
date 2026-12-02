@@ -47,7 +47,8 @@ fun CategoryPieChart(
     onSelect: (String?) -> Unit,
     onDetails: (CategoryData) -> Unit,
     onSeeTransactions: (CategoryData) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    active: Boolean = true
 ) {
     if (categories.none { it.amount.signum() > 0 }) return
 
@@ -58,7 +59,8 @@ fun CategoryPieChart(
             label = categoryLabel(category.name),
             amount = category.amount,
             percentage = category.percentage,
-            color = CategoryMapping.colorFor(category.name, category.color)
+            color = CategoryMapping.colorFor(category.name, category.color),
+            selectable = category.amount.signum() > 0
         )
     }
     val details = stringResource(R.string.chart_selection_details)
@@ -73,7 +75,8 @@ fun CategoryPieChart(
         secondaryAction = { slice -> byName[slice.key]?.let { ChartReadoutAction(seeTransactions) { onSeeTransactions(it) } } },
         centreBadge = { slice -> CategoryBadge(slice.key, byName[slice.key]?.color) },
         legendMarker = { slice, rowFill -> CategoryLegendMarker(slice, rowFill) },
-        modifier = modifier
+        modifier = modifier,
+        active = active
     )
 }
 

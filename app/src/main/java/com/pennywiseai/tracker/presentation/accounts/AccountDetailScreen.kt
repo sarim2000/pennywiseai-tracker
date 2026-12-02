@@ -33,6 +33,7 @@ import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
+import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.domain.model.AccountType
 import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
@@ -179,6 +180,7 @@ fun AccountDetailScreen(
                 ) { transaction ->
                     AccountTransactionItem(
                         transaction = transaction,
+                        viewedAccountKey = TransferRows.accountKey(uiState.bankName, uiState.accountLast4),
                         primaryCurrency = uiState.primaryCurrency,
                         onClick = { onTransactionClick(transaction.id) },
                         modifier = Modifier.animateItem()
@@ -539,6 +541,8 @@ private fun DateRangeFilter(
 @Composable
 private fun AccountTransactionItem(
     transaction: TransactionEntity,
+    /** This screen's account, `"${bankName}_${accountLast4}"`: signs a transfer by its direction. */
+    viewedAccountKey: String,
     primaryCurrency: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -554,8 +558,11 @@ private fun AccountTransactionItem(
     val amountPrefix = when (transaction.transactionType) {
         TransactionType.INCOME -> "+"
         TransactionType.EXPENSE, TransactionType.CREDIT, TransactionType.INVESTMENT -> "-"
-        TransactionType.TRANSFER -> ""
+        TransactionType.TRANSFER -> TransferRows.transferSign(transaction, viewedAccountKey)
     }
+    // "Transfer ••5202 → ••0100" names both sides, so a transfer reads the same in either account's list.
+    val title = TransferRows.routeTitle(transaction, stringResource(R.string.txn_item_tag_transfer))
+        ?: transaction.merchantName
 
     Card(
         modifier = modifier
@@ -588,7 +595,7 @@ private fun AccountTransactionItem(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = transaction.merchantName,
+                        text = title,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -606,8 +613,9 @@ private fun AccountTransactionItem(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        // Show balance after if available
-                        transaction.balanceAfter?.let { balance ->
+                        // Show balance after if available, and only when it's this account's:
+                        // a transfer listed here by its other side carries that side's balance.
+                        transaction.balanceAfter?.takeIf { TransferRows.balanceAfterBelongsTo(transaction, viewedAccountKey) }?.let { balance ->
                             Text(
                                 text = stringResource(R.string.account_detail_balance_after, CurrencyFormatter.formatCurrency(balance, primaryCurrency)),
                                 style = MaterialTheme.typography.bodySmall,

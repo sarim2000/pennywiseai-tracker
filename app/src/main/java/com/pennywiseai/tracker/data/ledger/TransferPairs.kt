@@ -110,7 +110,7 @@ private fun dateGap(source: TransactionEntity, destination: TransactionEntity): 
     Duration.between(source.dateTime, destination.dateTime).abs()
 
 /** Matches the window that suggests a pair ([computeSelfTransferPairs]). */
-private val MATCH_WINDOW: Duration = Duration.ofMinutes(60)
+internal val MATCH_WINDOW: Duration = Duration.ofMinutes(60)
 
 /** Marking saves the two rows one after the other, so their updatedAt differs by milliseconds. */
 private val MARK_WINDOW: Duration = Duration.ofSeconds(1)

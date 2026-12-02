@@ -39,6 +39,7 @@ import com.pennywiseai.tracker.data.database.entity.ReimbursementStatus
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.formatAmount
+import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.data.ledger.countedAmount
 import com.pennywiseai.tracker.ui.LocalNavAnimatedVisibilityScope
 import com.pennywiseai.tracker.ui.LocalSharedTransitionScope
@@ -69,6 +70,8 @@ fun TransactionItem(
     showTypeLabel: Boolean = true,
     listItemPosition: ListItemPosition = ListItemPosition.Single,
     profileAccountKeys: Map<Long, Set<String>> = emptyMap(),
+    /** The account the list is filtered to (`"${bankName}_${accountLast4}"`), if any: signs a transfer by its direction. */
+    viewedAccountKey: String? = null,
     onClick: () -> Unit = {},
     /** Optional long-press handler — used for bulk-edit selection entry. */
     onLongClick: (() -> Unit)? = null,
@@ -111,6 +114,12 @@ fun TransactionItem(
     val description = transaction.description?.takeIf { it.isNotBlank() }
 
     val resources = LocalContext.current.resources
+    // For a paired self-transfer row, the event ("Transfer ••1234 → ••9999",
+    // "Transfer → 9999" / "Transfer from 1234") is more informative than the
+    // merchant name (often the user's own contact name), and stops the two legs
+    // from looking like duplicate rows in the list. Falls back to merchant otherwise.
+    val transferTitle = TransferRows.routeTitle(transaction, resources.getString(R.string.txn_item_tag_transfer))
+        ?: transferTitleOverride(transaction, resources)
     val unsorted = transaction.needsCategory(splitCount)
     val categoryText = when {
         unsorted -> resources.getString(R.string.home_section_unsorted)
@@ -118,7 +127,7 @@ fun TransactionItem(
             resources.getQuantityString(R.plurals.txn_detail_split_categories, splitCount, splitCount)
         else -> categoryLabel(transaction.category)
     }
-    val subtitle = remember(transaction, splitShare, categoryText, dateTimeText, isEffectivelyBusiness, AmountPrivacy.hidden) {
+    val subtitle = remember(transaction, splitShare, categoryText, dateTimeText, isEffectivelyBusiness, viewedAccountKey, AmountPrivacy.hidden) {
         buildList {
             // First, so a long description can't truncate it out of the one-line subtitle.
             if (splitShare != null) add(resources.getString(R.string.txn_item_tag_split_of, transaction.formatAmount()))
@@ -131,7 +140,7 @@ fun TransactionItem(
                 when (transaction.transactionType) {
                     TransactionType.CREDIT -> add(resources.getString(R.string.txn_item_tag_credit))
                     TransactionType.TRANSFER -> {
-                        if (transferTitleOverride(transaction, resources) == null) {
+                        if (transferTitle == null) {
                             add(resources.getString(R.string.txn_item_tag_transfer))
                         }
                     }
@@ -155,17 +164,18 @@ fun TransactionItem(
                 ReimbursementStatus.REIMBURSED -> add(resources.getString(R.string.txn_item_tag_reimbursed))
                 null -> {}
             }
-            transaction.balanceAfter?.let { balance ->
+            // The SMS's stated balance is its own account's: not shown in the other side's list.
+            transaction.balanceAfter?.takeIf { TransferRows.balanceAfterBelongsTo(transaction, viewedAccountKey) }?.let { balance ->
                 add(resources.getString(R.string.txn_item_balance_after, CurrencyFormatter.formatCurrency(balance, transaction.currency)))
             }
         }.joinToString(" \u00B7 ")
     }
 
-    val amountPrefix = remember(transaction.transactionType) {
+    val amountPrefix = remember(transaction, viewedAccountKey) {
         when (transaction.transactionType) {
             TransactionType.INCOME -> "+"
             TransactionType.EXPENSE, TransactionType.CREDIT, TransactionType.INVESTMENT -> "-"
-            TransactionType.TRANSFER -> ""
+            TransactionType.TRANSFER -> TransferRows.transferSign(transaction, viewedAccountKey)
         }
     }
 
@@ -180,12 +190,6 @@ fun TransactionItem(
     val sharedTransitionScope = LocalSharedTransitionScope.current
     val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current
     val merchantDisplay = LocalMerchantDisplay.current
-
-    // For a paired self-transfer row, the event ("Transfer → 9999" /
-    // "Transfer from 1234") is more informative than the merchant name (often
-    // the user's own contact name), and stops the two legs from looking like
-    // duplicate rows in the list. Falls back to merchant otherwise.
-    val transferTitle = transferTitleOverride(transaction, resources)
 
     ListItemCardV2(
         title = transferTitle ?: merchantDisplay(transaction.merchantName) ?: transaction.merchantName,
@@ -260,10 +264,11 @@ fun TransactionItem(
 }
 
 /**
- * For TRANSFER rows that have `fromAccount` and `toAccount` populated,
+ * For TRANSFER rows with only one of `fromAccount` / `toAccount` set,
  * synthesise a title that describes the event (which leg + the other
- * account's last-4) rather than the merchant. Returns null for any other
- * row, in which case the default merchant-as-title rendering wins.
+ * account's last-4) rather than the merchant. Rows with both get
+ * [TransferRows.routeTitle] instead. Returns null for any other row, in
+ * which case the default merchant-as-title rendering wins.
  */
 private fun transferTitleOverride(transaction: TransactionEntity, resources: Resources): String? {
     if (transaction.transactionType != TransactionType.TRANSFER) return null

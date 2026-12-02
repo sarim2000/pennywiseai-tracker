@@ -23,7 +23,6 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -47,6 +46,7 @@ import com.pennywiseai.tracker.data.household.HouseholdLine
 import com.pennywiseai.tracker.presentation.transactions.CurrencyDropdown
 import com.pennywiseai.tracker.ui.components.HideableMeter
 import com.pennywiseai.tracker.ui.components.RoundedField
+import com.pennywiseai.tracker.ui.components.WavyMeter
 import com.pennywiseai.tracker.ui.components.cards.GroupedColumn
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
@@ -55,7 +55,9 @@ import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
 import com.pennywiseai.tracker.ui.theme.Dimensions
+import com.pennywiseai.tracker.ui.theme.PennyWiseText
 import com.pennywiseai.tracker.ui.theme.Spacing
+import com.pennywiseai.tracker.ui.theme.warning
 import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
@@ -105,7 +107,7 @@ internal fun HouseholdMonthSection(overview: HouseholdOverviewState, paused: Boo
                         CurrencyFormatter.formatByCurrency(mapOf(it.currency to it), maskIfHidden = false, keepSign = budgeted)
                     }
                 }
-                Text(text, style = MaterialTheme.typography.headlineMedium)
+                Text(text, style = PennyWiseText.amountLarge)
             }
         }
     }
@@ -202,10 +204,11 @@ private fun LineSummary(line: HouseholdLine, overview: HouseholdOverviewState) {
     }
     if (budget != null && budget.amount.signum() > 0) HideableMeter(hidden = AmountPrivacy.hidden) {
         val progress = line.spent.toFloat() / budget.amount.toFloat()
-        LinearProgressIndicator(
-            progress = { progress.coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth(),
-            color = if (progress > 1f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+        WavyMeter(
+            fraction = progress,
+            color = if (progress > 1f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            dense = true
         )
     }
 }
@@ -263,7 +266,7 @@ private fun LineSheet(
                 GroupedColumn(position = ListItemPosition.from(i, line.entries.size)) {
                     EntryLine(entry, overview.zone, subtitleExtra = if (mine) stringResource(R.string.household_yours) else null)
                     if (entry.uid in suggested) {
-                        Text(stringResource(R.string.household_possible_duplicate), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
+                        Text(stringResource(R.string.household_possible_duplicate), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.warning)
                     }
                     if (mine) {
                         TextButton(onClick = { confirm = entry.uid }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.household_mark_duplicate)) }

@@ -298,21 +298,34 @@ internal fun balanceChartPoints(
     latest: AccountBalanceEntity?,
     bankName: String
 ): List<BalancePoint> {
+    if (latest == null) return emptyList()
     val parser = BankParserFactory.getParserByName(bankName)
     val bankCurrencies = parser?.getAccountCurrencies().orEmpty()
-    val evidence = history + listOfNotNull(latest)
+    val chartHistory = history.filter { it.timestamp <= latest.timestamp }
+    val evidence = chartHistory + latest
     val manualRows = evidence.filter { it.sourceType == "MANUAL" }.sortedBy { it.timestamp }
 
-    fun statedCurrency(row: AccountBalanceEntity): String? = row.currency.takeIf { currency ->
-        parser == null || currency in bankCurrencies || row.sourceType == "MANUAL" ||
-            manualRows.lastOrNull { it.timestamp <= row.timestamp }?.currency == currency
+    fun anchorOf(row: AccountBalanceEntity): AccountBalanceEntity? {
+        val index = manualRows.binarySearchBy(row.timestamp) { it.timestamp }
+        return manualRows.getOrNull(if (index < 0) -index - 2 else index)
     }
 
-    val stated = evidence.mapNotNull(::statedCurrency).toSet()
-    val inferred = stated.singleOrNull() ?: bankCurrencies.singleOrNull()?.takeIf { stated.isEmpty() }
-    fun currencyOf(row: AccountBalanceEntity) = statedCurrency(row) ?: inferred
-    val accountCurrency = latest?.let(::currencyOf) ?: return emptyList()
-    return history.filter { currencyOf(it) == accountCurrency }.map { row ->
+    fun statedCurrency(row: AccountBalanceEntity): String? = row.currency.takeIf { currency ->
+        parser == null || currency in bankCurrencies || anchorOf(row)?.currency == currency
+    }
+
+    // An edit supplies evidence for later snapshots. It cannot relabel earlier balances.
+    val currenciesByAnchor = evidence.groupBy { anchorOf(it)?.timestamp }
+        .mapValues { (_, rows) -> rows.mapNotNull(::statedCurrency).toSet() }
+
+    fun currencyOf(row: AccountBalanceEntity): String? {
+        statedCurrency(row)?.let { return it }
+        val stated = currenciesByAnchor[anchorOf(row)?.timestamp].orEmpty()
+        return stated.singleOrNull() ?: bankCurrencies.singleOrNull()?.takeIf { stated.isEmpty() }
+    }
+
+    val accountCurrency = currencyOf(latest) ?: return emptyList()
+    return chartHistory.filter { currencyOf(it) == accountCurrency }.map { row ->
         BalancePoint(timestamp = row.timestamp, balance = row.balance, currency = accountCurrency)
     }
 }

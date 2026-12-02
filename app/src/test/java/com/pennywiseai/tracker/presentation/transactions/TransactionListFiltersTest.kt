@@ -234,6 +234,12 @@ class TransactionListFiltersTest {
     }
 
     @Test
+    fun `a wallet account includes its bank's transactions with no account suffix`() {
+        val rows = listOf(tx(1, bank = "eMola", last4 = null), tx(2, bank = "eMola"), tx(3, bank = "M-Pesa", last4 = null))
+        assertEquals(listOf(1L), ids(filterTransactionsByAccount(rows, "eMola_WALLET")))
+    }
+
+    @Test
     fun `no account filter keeps every row`() {
         val rows = listOf(tx(1), tx(2, last4 = "5678"))
         assertEquals(rows, filterTransactionsByAccount(rows, null))

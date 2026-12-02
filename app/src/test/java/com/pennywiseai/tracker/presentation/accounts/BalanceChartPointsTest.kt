@@ -79,6 +79,18 @@ class BalanceChartPointsTest {
     }
 
     @Test
+    fun currencyEdit_doesNotRelabelLegacyBalancesBeforeIt() {
+        val history = listOf(row(0, "INR", "TRANSACTION"), row(1, "USD", "MANUAL"), row(90, "USD", "TRANSACTION"))
+
+        val points = balanceChartPoints(history, latest = history.last(), bankName = "Liv Bank")
+
+        assertEquals(listOf(start.plusDays(1), start.plusDays(90)), points.map { it.timestamp })
+        assertEquals(listOf("USD", "USD"), points.map { it.currency })
+        val recent = points.filter { it.timestamp >= start.plusDays(60) }
+        assertEquals("USD", recent.single().currency)
+    }
+
+    @Test
     fun noLatestBalance_plotsNothing() {
         assertTrue(balanceChartPoints(listOf(row(0, "AED", "SMS_BALANCE")), latest = null, bankName = "Liv Bank").isEmpty())
     }

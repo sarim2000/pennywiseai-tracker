@@ -137,8 +137,9 @@ data class BillRecord(
 }
 
 /**
- * An append-only event keyed by its occurrence ([uid] = `bill:{bill uid}:{due date}`). Any member writes
- * one; of two for one occurrence the earliest [at] wins everywhere. An amount only, never transaction details.
+ * An append-only event keyed by its occurrence ([uid] = `bill:{bill uid}:{due date}`, `settle:{from}:{to}:{nonce}`
+ * or `reversal:{settlement uid}`). Any member writes one; of two for one occurrence the earliest [at] wins
+ * everywhere. An amount only, never transaction details.
  */
 @Serializable
 data class EventRecord(
@@ -159,18 +160,24 @@ data class EventRecord(
     fun signed(householdId: String, keys: HouseholdDeviceKeys) = copy(sig = b64(keys.sign(signedBytes(householdId))))
 }
 
-/** Household-owned name; the time zone is fixed by the creator's first one. */
+/** Household-owned name and default split; the time zone is fixed by the creator's first one. */
 @Serializable
 data class HouseholdNameRecord(
     val name: String,
     @SerialName("time_zone") val timeZone: String,
     val lamport: Long,
     @SerialName("edited_by") val editedBy: String,
+    /** How we split what either of us pays: `{member uid}:{percent}` that member bears, or "" for half each. */
+    val split: String = "",
     override val sig: String = ""
 ) : HouseholdRecord {
     override val writer get() = editedBy
     override fun signedBytes(householdId: String) =
-        canonical { tag("household").str(householdId).str(name).str(timeZone).u64(lamport).str(editedBy) }
+        canonical {
+            tag("household").str(householdId).str(name).str(timeZone).u64(lamport).str(editedBy)
+            // Only when set, so a name signed before the split existed still verifies.
+            if (split.isNotEmpty()) str(split)
+        }
     fun signed(householdId: String, keys: HouseholdDeviceKeys) = copy(sig = b64(keys.sign(signedBytes(householdId))))
 }
 
@@ -219,7 +226,8 @@ internal object RecordsJson {
             is BudgetRecord -> "budget" to json.encodeToJsonElement(r)
             is BillRecord -> "bill" to json.encodeToJsonElement(r)
             is EventRecord -> "event" to json.encodeToJsonElement(r)
-            is HouseholdNameRecord -> "household" to json.encodeToJsonElement(r)
+            // With a split it signs bytes older builds can't check: a type they skip, so it can't sink the rest of a batch.
+            is HouseholdNameRecord -> (if (r.split.isEmpty()) "household" else "household_split") to json.encodeToJsonElement(r)
             is ProfileRecord -> "member_profile" to json.encodeToJsonElement(r)
             is CatchupRequest -> "catchup_request" to json.encodeToJsonElement(r)
             is SnapshotPart -> "snapshot_part" to JsonObject(
@@ -251,7 +259,7 @@ internal object RecordsJson {
         "budget" -> json.decodeFromJsonElement<BudgetRecord>(obj)
         "bill" -> json.decodeFromJsonElement<BillRecord>(obj)
         "event" -> json.decodeFromJsonElement<EventRecord>(obj)
-        "household" -> json.decodeFromJsonElement<HouseholdNameRecord>(obj)
+        "household", "household_split" -> json.decodeFromJsonElement<HouseholdNameRecord>(obj)
         "member_profile" -> json.decodeFromJsonElement<ProfileRecord>(obj)
         // Only signed records may sit inside a snapshot.
         "catchup_request" -> if (nested) null else json.decodeFromJsonElement<CatchupRequest>(obj).also {

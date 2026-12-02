@@ -55,26 +55,26 @@ final class AmountPrivacyTests: XCTestCase {
         XCTAssertEqual(AmountPrivacy.spoken("of ••••"), "of hidden amount")
     }
 
-    func testTheShortcutResultKeepsTheFigureButTheNotificationDoesNot() {
-        let hidden = BankSmsImport.savedOutcome(
-            amount: "JD 10.005", merchant: "Corner Cafe", isIncome: false, readByAI: false, id: 1, hidden: true
+    func testShortcutOutputsUseTheCurrentPrivacySetting() {
+        UserDefaults.standard.set(false, forKey: AmountPrivacy.storageKey)
+        let outcome = BankSmsImport.savedOutcome(
+            amount: "JD 10.005", merchant: "Taxi $25", isIncome: false, readByAI: false, id: 1
         )
-        XCTAssertEqual(hidden.message, "Saved JD 10.005 at Corner Cafe")
-        XCTAssertEqual(hidden.alert, "New expense at Corner Cafe")
-        XCTAssertEqual(hidden.dialog, "Saved an expense at Corner Cafe")
+        XCTAssertEqual(outcome.alert, "Spent JD 10.005 at Taxi $25")
+        XCTAssertEqual(outcome.dialog, outcome.message)
 
-        let shown = BankSmsImport.savedOutcome(
-            amount: "JD 10.005", merchant: "Corner Cafe", isIncome: false, readByAI: false, id: 1, hidden: false
-        )
-        XCTAssertEqual(shown.alert, "Spent JD 10.005 at Corner Cafe")
-        XCTAssertEqual(shown.dialog, shown.message)
+        // The intent may be waiting for notification permissions when the setting changes.
+        UserDefaults.standard.set(true, forKey: AmountPrivacy.storageKey)
+        XCTAssertEqual(outcome.message, "Saved JD 10.005 at Taxi $25")
+        XCTAssertEqual(outcome.alert, "New expense at Taxi ••••")
+        XCTAssertEqual(outcome.dialog, "Saved an expense at Taxi ••••")
 
         let ai = BankSmsImport.savedOutcome(
-            amount: "$40", merchant: "Payroll", isIncome: true, readByAI: true, id: 2, hidden: true
+            amount: "$40", merchant: "Payroll", isIncome: true, readByAI: true, id: 2
         )
         XCTAssertEqual(ai.message, "Read by AI: $40 from Payroll – check it")
-        XCTAssertFalse(ai.alert?.contains("40") ?? true, ai.alert ?? "")
-        XCTAssertFalse(ai.dialog.contains("40"), ai.dialog)
+        XCTAssertEqual(ai.alert, "Read by AI: income from Payroll – check it")
+        XCTAssertEqual(ai.dialog, ai.alert)
     }
 
     func testSiriLeavesTheFigureOutWhileHidden() {

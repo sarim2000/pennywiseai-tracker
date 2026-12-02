@@ -154,7 +154,7 @@ enum PendingAiSms {
             let outcome = await BankSmsImport.run(sender: entry.sender, body: entry.body, receivedAt: entry.receivedAt, allowQueue: false)
             if outcome.keepForRetry { continue }
             let removed = lock.withLock { save(load().filter { $0.id != entry.id }) }
-            if let alert = outcome.alert { await BankSmsImport.notify(alert) }
+            await BankSmsImport.notify(outcome)
             // If the entry can't be removed (disk full), stop: retrying it in a loop helps nobody.
             guard removed else { return }
         }

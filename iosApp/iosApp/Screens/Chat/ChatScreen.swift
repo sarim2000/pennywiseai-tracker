@@ -197,7 +197,7 @@ private struct ConfirmCard: View {
         let verb: String
         let amount: String
         let isIncome: Bool
-        let rows: [(String, String)]
+        let rows: [(label: String, value: String, masksAmounts: Bool)]
         let destructive: Bool
     }
 
@@ -210,7 +210,8 @@ private struct ConfirmCard: View {
                 title: income ? "Add this income?" : "Add this expense?", verb: "Add",
                 amount: AmountPrivacy.display(minorUnits: d.amountMinor, currency: d.currency, hidden: amountsHidden),
                 isIncome: income,
-                rows: [("Merchant", d.merchant), ("Category", d.category), ("Date", "Today"), ("Account", d.accountLabel)],
+                rows: [("Merchant", d.merchant, true), ("Category", d.category, false),
+                       ("Date", "Today", false), ("Account", d.accountLabel, false)],
                 destructive: false
             )
         case let delete as PendingChatAction.Delete:
@@ -221,8 +222,8 @@ private struct ConfirmCard: View {
                          rows: rows(of: delete.transaction), destructive: true)
         case let update as PendingChatAction.Update:
             var rows = rows(of: update.transaction)
-            if let m = update.newMerchant { rows.insert(("New merchant", m), at: 0) }
-            if let c = update.newCategory { rows.insert(("New category", c), at: 0) }
+            if let m = update.newMerchant { rows.insert(("New merchant", m, true), at: 0) }
+            if let c = update.newCategory { rows.insert(("New category", c, false), at: 0) }
             return Model(title: "Update this transaction?", verb: "Update",
                          amount: amount(of: update.transaction), isIncome: update.transaction.transactionType.name == "INCOME",
                          rows: rows, destructive: false)
@@ -236,11 +237,11 @@ private struct ConfirmCard: View {
         AmountPrivacy.display(minorUnits: t.amountMinor, currency: t.currency, hidden: amountsHidden)
     }
 
-    private func rows(of t: SharedTransaction) -> [(String, String)] {
+    private func rows(of t: SharedTransaction) -> [(label: String, value: String, masksAmounts: Bool)] {
         let date = Date(timeIntervalSince1970: TimeInterval(t.occurredAtEpochMillis) / 1000)
         let account = t.bankName.map { name in t.accountLast4.map { "\(name) ••\($0)" } ?? name } ?? "Cash / manual"
-        return [("Merchant", t.merchantName), ("Category", t.category),
-                ("Date", date.formatted(date: .abbreviated, time: .omitted)), ("Account", account)]
+        return [("Merchant", t.merchantName, true), ("Category", t.category, false),
+                ("Date", date.formatted(date: .abbreviated, time: .omitted), false), ("Account", account, false)]
     }
 
     var body: some View {
@@ -253,11 +254,14 @@ private struct ConfirmCard: View {
                 .accessibilityLabel(AmountPrivacy.spoken(m.amount))
                 .font(AppTypography.amountLarge)
                 .foregroundStyle(m.isIncome ? AppColors.income : AppColors.expense)
-            ForEach(m.rows, id: \.0) { label, value in
+            ForEach(m.rows, id: \.label) { row in
                 HStack(alignment: .firstTextBaseline) {
-                    Text(label).foregroundStyle(.secondary)
+                    Text(row.label).foregroundStyle(.secondary)
                     Spacer()
-                    Text(value).multilineTextAlignment(.trailing)
+                    Group {
+                        if row.masksAmounts { MaskedText(row.value) } else { Text(row.value) }
+                    }
+                    .multilineTextAlignment(.trailing)
                 }
                 .font(AppTypography.body)
             }

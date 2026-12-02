@@ -85,6 +85,13 @@ internal class ScanRunContext(
     /** (sender, body) of the SMS rows a rebuild deleted and is re-creating; empty otherwise. */
     val rebuiltMessages: Set<Pair<String, String>> = emptySet(),
 
+    /**
+     * (bank, last4) of every account that had a balance row when the scan started, taken
+     * before a rebuild wipes any. A rule may move a row onto one of these whatever order
+     * the messages come in; the deferred balance rows may not exist yet.
+     */
+    val trackedAccounts: Set<Pair<String, String>> = emptySet(),
+
     /** Cash wallets an ATM withdrawal is booked into (#1062); empty when that setting is off. */
     val atmCashWallets: List<AccountBalanceEntity> = emptyList(),
 )
@@ -129,6 +136,9 @@ internal class ScanTransactionWriter(
 ) {
     /** Cached at class level — eliminates a system call on every SMS timestamp conversion. */
     private val systemZone: ZoneId = ZoneId.systemDefault()
+
+    /** Accounts this scan has filed a row under as the SMS's own, a rule's target or not. Saver only. */
+    private val ownAccounts = HashSet<Pair<String, String>>()
 
     private fun Long.toLocalDateTime(): LocalDateTime =
         LocalDateTime.ofInstant(Instant.ofEpochMilli(this), systemZone)
@@ -234,13 +244,17 @@ internal class ScanTransactionWriter(
                     return@coroutineScope SaveOutcome.EXCLUDED
                 }
 
+                // Before the rules: a scan's balance rows land after its rows, so the guard
+                // below can't wait for them.
+                parsed.accountLast4?.let { ownAccounts += parsed.bankName to it }
                 val (withRules, ruleApps) = ruleEngine.evaluateRules(mapped, sms.body, activeRules)
                 val matchedSub = subscriptionRepository.matchTransactionToSubscription(withRules)
                 // The schedule advances only once the row commits (below) — a skipped
                 // duplicate or failed insert must leave next_payment_date alone.
                 val finalEntity = (if (matchedSub != null) withRules.copy(isRecurring = true) else withRules)
                     .keptOnTrackedAccount(parsed) { bank, account ->
-                        accountBalanceRepository.getBalanceCountForAccount(bank, account) > 0
+                        (bank to account) in scanContext.trackedAccounts || (bank to account) in ownAccounts ||
+                            accountBalanceRepository.getBalanceCountForAccount(bank, account) > 0
                     }
                     .withBalanceOf(parsed)
                 // A routed ATM withdrawal still debits the bank as the SMS's own type;

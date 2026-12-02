@@ -31,7 +31,7 @@ struct TransactionRow: View {
             }
 
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                Text(item.merchantName)
+                MaskedText(item.merchantName)
                     .font(AppTypography.body)
                     .foregroundStyle(.primary)
                     .lineLimit(1)

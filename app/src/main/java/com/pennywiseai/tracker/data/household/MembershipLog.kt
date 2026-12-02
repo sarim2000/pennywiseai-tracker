@@ -140,8 +140,8 @@ class MembershipState private constructor(
     val householdId: String,
     /** Every device the log ever named, retired ones included. */
     val members: Map<String, Member>,
-    /** Hash of each applied entry, by seq. */
-    private val hashes: List<ByteArray>,
+    val headSeq: Long,
+    val headHash: ByteArray,
     val epoch: Long,
     /** epoch → the `EPOCH` entry that carries its wraps and key hash. */
     private val epochs: Map<Long, LogEntry>,
@@ -151,10 +151,8 @@ class MembershipState private constructor(
     /** The state before the head entry, so a conflicting entry is judged by the rules at its own seq. */
     private val previous: MembershipState?
 ) {
-    constructor(householdId: String) : this(householdId, emptyMap(), emptyList(), 0, emptyMap(), null, false, null)
+    constructor(householdId: String) : this(householdId, emptyMap(), -1, ByteArray(0), 0, emptyMap(), null, false, null)
 
-    val headSeq: Long get() = hashes.size - 1L
-    val headHash: ByteArray get() = hashes.lastOrNull() ?: ByteArray(0)
     val active: List<Member> get() = members.values.filter { !it.retired }
 
     fun isActive(uid: String) = members[uid]?.retired == false
@@ -180,9 +178,9 @@ class MembershipState private constructor(
         return key
     }
 
-    private fun before(seq: Long): MembershipState {
+    private fun at(seq: Long): MembershipState {
         var s = this
-        while (s.headSeq >= seq) s = s.previous!!
+        while (s.headSeq > seq) s = s.previous!!
         return s
     }
 
@@ -215,10 +213,11 @@ class MembershipState private constructor(
         val e = signed.entry
         if (e.householdId != householdId) reject("log entry for another household")
         if (e.seq <= headSeq) {
-            if (hashes[e.seq.toInt()].contentEquals(signed.hash)) return this
+            val applied = at(e.seq)
+            if (applied.headHash.contentEquals(signed.hash)) return this
             // A fork only if it was valid where it sits and a current member signed it with their current key.
             // Junk, or a key retired by LEAVE, REPLACE or KEY_CHANGE (a lost phone), must not stop syncing.
-            before(e.seq).apply(signed)
+            checkNotNull(applied.previous).apply(signed)
             val bySitting = signed.signatures.any { s ->
                 isActive(s.signer) && HouseholdCrypto.verify(members.getValue(s.signer).signingKey, e.body, s.der)
             }
@@ -250,7 +249,7 @@ class MembershipState private constructor(
             if (!ok) reject("bad signature by ${s.signer}")
         }
         val bySubject = sigs.filter { it.signer == e.subject }.map { it.key }.toSet()
-        val otherSigner = sigs.firstOrNull { it.key == 0 && it.signer != e.subject }?.signer
+        val otherSigner = sigs.singleOrNull { it.key == 0 && it.signer != e.subject }?.signer
         val subjectIsMember = isActive(e.subject)
 
         val updated = members.toMutableMap()
@@ -262,7 +261,7 @@ class MembershipState private constructor(
             }
             ADD -> {
                 if (e.subject in members) reject("ADD of a uid the log already knows")
-                if (1 !in bySubject || otherSigner == null) reject("ADD needs a member's and the subject's signatures")
+                if (1 !in bySubject || otherSigner == null) reject("ADD needs exactly one current member and the subject to sign")
                 updated[e.subject] = Member(e.subject, e.subjectSign, e.subjectAgree)
             }
             EPOCH -> {
@@ -298,7 +297,7 @@ class MembershipState private constructor(
             LEAVE, REPLACE, KEY_CHANGE -> true
             else -> rotationDue
         }
-        return MembershipState(householdId, updated, hashes + signed.hash, e.epoch, newEpochs, e.kind to otherSigner, due, this)
+        return MembershipState(householdId, updated, e.seq, signed.hash, e.epoch, newEpochs, e.kind to otherSigner, due, this)
     }
 
     private fun Member.retire() = Member(uid, signingKey, agreementKey, pastSigningKeys, retired = true)

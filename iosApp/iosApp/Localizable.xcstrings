@@ -14370,6 +14370,296 @@
           }
         }
       }
+    },
+    "A connected AI app can suggest rule and merchant category changes alongside other supported edits. You review each request on this iPhone.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمكن لتطبيق ذكاء اصطناعي متصل اقتراح تغييرات على القواعد وفئات التجار، إلى جانب التعديلات الأخرى المدعومة. تراجع كل طلب على هذا الـ iPhone."
+          }
+        }
+      }
+    },
+    "Rules, Merchant Categories and Other Edits": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "القواعد وفئات التجار والتعديلات الأخرى"
+          }
+        }
+      }
+    },
+    "Ready for reviewed changes, including rules and merchant categories.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمكن الآن استقبال التغييرات الخاضعة للمراجعة، بما فيها القواعد وفئات التجار."
+          }
+        }
+      }
+    },
+    "This permanently removes the rule. Rule history entries to remove: %lld. Past transactions stay unchanged.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ستُحذف هذه القاعدة نهائيًا. عدد السجلات التي ستُحذف من سجل القاعدة: %lld. تبقى المعاملات السابقة كما هي."
+          }
+        }
+      }
+    },
+    "Review Rule Change": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مراجعة تغيير القاعدة"
+          }
+        }
+      }
+    },
+    "Create Rule": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إنشاء قاعدة"
+          }
+        }
+      }
+    },
+    "Delete Rule": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف القاعدة"
+          }
+        }
+      }
+    },
+    "Delete Rule…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف القاعدة…"
+          }
+        }
+      }
+    },
+    "Rule history entries": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سجلات تطبيق القاعدة"
+          }
+        }
+      }
+    },
+    "Past transactions stay unchanged.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تبقى المعاملات السابقة كما هي."
+          }
+        }
+      }
+    },
+    "Past Transactions": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المعاملات السابقة"
+          }
+        }
+      }
+    },
+    "Apply to past": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التطبيق على المعاملات السابقة"
+          }
+        }
+      }
+    },
+    "Only uncategorized matches": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المعاملات المطابقة غير المصنّفة فقط"
+          }
+        }
+      }
+    },
+    "All matching transactions": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جميع المعاملات المطابقة"
+          }
+        }
+      }
+    },
+    "Affected transactions": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المعاملات المتأثرة"
+          }
+        }
+      }
+    },
+    "Rule Name": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اسم القاعدة"
+          }
+        }
+      }
+    },
+    "Priority": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأولوية"
+          }
+        }
+      }
+    },
+    "Enabled": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مفعّل"
+          }
+        }
+      }
+    },
+    "Disabled": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "معطّل"
+          }
+        }
+      }
+    },
+    "Conditions": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الشروط"
+          }
+        }
+      }
+    },
+    "Actions": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الإجراءات"
+          }
+        }
+      }
+    },
+    "Set": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعيين"
+          }
+        }
+      }
+    },
+    "Review Merchant Categories": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مراجعة فئات التجار"
+          }
+        }
+      }
+    },
+    "Category for new transactions": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الفئة للمعاملات الجديدة"
+          }
+        }
+      }
+    },
+    "No existing mapping": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد فئة معيّنة"
+          }
+        }
+      }
+    },
+    "Source category for past transactions": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الفئة الأصلية للمعاملات السابقة"
+          }
+        }
+      }
+    },
+    "Affected transaction details": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تفاصيل المعاملات المتأثرة"
+          }
+        }
+      }
+    },
+    "saved merchant category": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فئة التاجر المحفوظة"
+          }
+        }
+      }
+    },
+    "saved merchant categories": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فئات التجار المحفوظة"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -172,3 +172,61 @@ final class CardAndAccountSettingsTests: XCTestCase {
     }
     """
 }
+
+extension CardAndAccountSettingsTests {
+    func testBalanceHistoryUsesOnlySameCurrencyAndTheLatestCheckpointAtEachTime() {
+        let history = [
+            SharedBalanceCheckpoint(id: 4, balanceMinor: 91_050, currency: "jod", timestampEpochMillis: 2_000),
+            SharedBalanceCheckpoint(id: 3, balanceMinor: 77_000, currency: "JOD", timestampEpochMillis: 2_000),
+            SharedBalanceCheckpoint(id: 8, balanceMinor: 500, currency: "USD", timestampEpochMillis: 3_000),
+            SharedBalanceCheckpoint(id: 1, balanceMinor: -2_005, currency: "JOD", timestampEpochMillis: 1_000),
+        ]
+        let points = AccountBalanceHistory.points(history, currency: "JOD")
+        XCTAssertEqual(points.map(\.id), [1, 4])
+        XCTAssertEqual(points.map(\.balanceMinor), [-2_005, 91_050])
+        XCTAssertEqual(AccountBalanceHistory.nearest(to: Date(epochMillis: 1_100), in: points)?.id, 1)
+        XCTAssertEqual(AccountBalanceHistory.nearest(to: Date(epochMillis: 1_900), in: points)?.id, 4)
+        XCTAssertEqual(AccountBalanceHistory.nearest(to: Date(epochMillis: 9_000), in: points)?.id, 4)
+        XCTAssertNil(AccountBalanceHistory.nearest(to: Date(), in: []))
+    }
+
+    func testBalanceSelectionUsesTheAccountCurrencyAndCivilDayAcrossDaylightSaving() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let formatter = ISO8601DateFormatter()
+
+        func row(
+            _ id: Int64, _ time: String, bank: String = "Test Bank", suffix: String? = "0123", currency: String = "JOD"
+        ) throws -> SharedRecentTransactionItem {
+            let timestamp = try XCTUnwrap(formatter.date(from: time)).epochMillis
+            return SharedRecentTransactionItem(
+                transactionId: id, merchantName: "Test Merchant", category: "Food", amountMinor: 1_005,
+                currency: currency, transactionType: "EXPENSE", occurredAtEpochMillis: timestamp,
+                note: nil, bankName: bank, accountLast4: suffix, isRefund: false, excludedFromAnalytics: false,
+                splits: [], transferPairId: nil, isTransferIn: false, reimbursementStatus: nil,
+                billShareMinor: 0, billRepaymentMinor: 0
+            )
+        }
+
+        let rows = try [
+            row(1, "2026-03-08T04:59:59Z"),
+            row(2, "2026-03-08T05:00:00Z"),
+            row(3, "2026-03-09T03:59:59Z", currency: "jod"),
+            row(4, "2026-03-09T04:00:00Z"),
+            row(5, "2026-03-08T16:00:00Z", bank: "Other Test Bank"),
+            row(6, "2026-03-08T16:00:00Z", suffix: "0456"),
+            row(7, "2026-03-08T16:00:00Z", currency: "USD"),
+            row(8, "2026-03-08T16:00:00Z", suffix: nil),
+            row(9, "2026-03-09T03:59:59Z"),
+        ]
+        let date = try XCTUnwrap(formatter.date(from: "2026-03-08T15:00:00Z"))
+        let selected = AccountBalanceHistory.transactions(
+            rows, bankName: "Test Bank", last4: "0123", currency: "JOD", on: date, calendar: calendar
+        )
+        XCTAssertEqual(selected.map(\.transactionId), [9, 3, 2])
+        let unnumbered = AccountBalanceHistory.transactions(
+            rows, bankName: "Test Bank", last4: "", currency: "JOD", on: date, calendar: calendar
+        )
+        XCTAssertEqual(unnumbered.map(\.transactionId), [8])
+    }
+}

@@ -1,3 +1,4 @@
+import Charts
 import Shared
 import SwiftUI
 import UIKit
@@ -67,7 +68,7 @@ struct AccountDetailScreen: View {
                         }
                     }
                     NavigationLink {
-                        BalanceHistoryScreen(account: account)
+                        BalanceHistoryScreen(account: account, facade: viewModel.facade)
                     } label: {
                         Label("Balance History", systemImage: "clock.arrow.circlepath")
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -350,32 +351,109 @@ private struct LowBalanceAlertEditor: View {
     }
 }
 
+enum AccountBalanceHistory {
+    struct Point: Identifiable {
+        let id: Int64
+        let date: Date
+        let balanceMinor: Int64
+    }
+
+    static func points(_ checkpoints: [SharedBalanceCheckpoint], currency: String) -> [Point] {
+        let ordered = checkpoints.filter { $0.currency.caseInsensitiveCompare(currency) == .orderedSame }
+            .sorted {
+                if $0.timestampEpochMillis != $1.timestampEpochMillis {
+                    return $0.timestampEpochMillis < $1.timestampEpochMillis
+                }
+                return $0.id > $1.id
+            }
+        // The latest checkpoint ID at a shared timestamp is the balance the ledger reports.
+        var seen = Set<Int64>()
+        return ordered.compactMap {
+            guard seen.insert($0.timestampEpochMillis).inserted else { return nil }
+            return Point(id: $0.id, date: Date(epochMillis: $0.timestampEpochMillis), balanceMinor: $0.balanceMinor)
+        }
+    }
+
+    static func nearest(to date: Date, in points: [Point]) -> Point? {
+        points.min {
+            abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date))
+        }
+    }
+
+    static func transactions(
+        _ rows: [SharedRecentTransactionItem], bankName: String, last4: String, currency: String,
+        on date: Date, calendar: Calendar = .current
+    ) -> [SharedRecentTransactionItem] {
+        guard let day = calendar.dateInterval(of: .day, for: date) else { return [] }
+        return rows.filter {
+            $0.bankName == bankName && ($0.accountLast4 ?? "") == last4 &&
+                $0.currency.caseInsensitiveCompare(currency) == .orderedSame &&
+                $0.occurredAtEpochMillis >= day.start.epochMillis && $0.occurredAtEpochMillis < day.end.epochMillis
+        }.sorted {
+            if $0.occurredAtEpochMillis != $1.occurredAtEpochMillis {
+                return $0.occurredAtEpochMillis > $1.occurredAtEpochMillis
+            }
+            return $0.transactionId > $1.transactionId
+        }
+    }
+}
+
 private struct BalanceHistoryScreen: View {
     let account: SharedAccountItem
-    private let facade = PennyWiseSharedFacade.companion.shared
+    let facade: PennyWiseSharedFacade
+
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var appLock = AppLockManager.shared
+    @ObservedObject private var profiles = LocalProfilesStore.shared
     @State private var checkpoints: [SharedBalanceCheckpoint] = []
+    @State private var points: [AccountBalanceHistory.Point] = []
+    @State private var cursor: SharedBalanceCheckpoint?
+    @State private var selectedID: Int64?
     @State private var hasMore = true
-    @State private var loading = true
+    @State private var loading = false
     @State private var loadFailed = false
+
+    private var canReadLedger: Bool {
+        scenePhase == .active && !appLock.isLocked && facade.isCurrentProfileScope &&
+            profiles.activeProfile.id == facade.profileId && !LocalProfilePreferences.isErasePending(facade.profileId)
+    }
+
+    private var needsPrivacyCover: Bool {
+        appLock.isLocked || !facade.isCurrentProfileScope || profiles.activeProfile.id != facade.profileId ||
+            (appLock.appLockEnabled && scenePhase != .active)
+    }
 
     var body: some View {
         List {
+            if !amountsHidden, !points.isEmpty {
+                Section {
+                    AccountBalanceTrend(points: points, currency: account.currency, selection: $selectedID)
+                    if let selected = points.first(where: { $0.id == selectedID }) {
+                        selectionRow(selected)
+                    }
+                } header: {
+                    Text("Balance Trend")
+                }
+            }
+
             Section {
                 ForEach(checkpoints, id: \.id) { checkpoint in
                     LabeledContent {
-                        AmountText(amountMinor: checkpoint.balanceMinor, currency: checkpoint.currency)
+                        AmountText(amountMinor: checkpoint.balanceMinor, currency: account.currency)
                     } label: {
                         Text(Date(epochMillis: checkpoint.timestampEpochMillis), format: .dateTime.year().month().day().hour().minute())
                     }
                 }
-                if loading {
+                if loading || (cursor == nil && hasMore && !loadFailed) {
                     ProgressView()
                 } else if loadFailed {
                     Button("Retry loading balances") { Task { await loadNextPage() } }
                 } else if checkpoints.isEmpty {
                     Text("No balance checkpoints")
                         .foregroundStyle(.secondary)
-                } else if hasMore {
+                }
+                if hasMore && !loading && !loadFailed && cursor != nil {
                     Button("Load more") { Task { await loadNextPage() } }
                 }
             } footer: {
@@ -384,25 +462,237 @@ private struct BalanceHistoryScreen: View {
         }
         .navigationTitle("Balance History")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            if checkpoints.isEmpty { await loadNextPage() }
+        .toolbar {
+            if canReadLedger { ToolbarItem(placement: .topBarTrailing) { HideAmountsButton() } }
+        }
+        .allowsHitTesting(!needsPrivacyCover)
+        .accessibilityHidden(needsPrivacyCover)
+        .overlay {
+            if needsPrivacyCover { Color(uiColor: .systemBackground).ignoresSafeArea() }
+        }
+        .task(id: canReadLedger) {
+            if canReadLedger, cursor == nil, hasMore { await loadNextPage() }
+        }
+        .onChange(of: needsPrivacyCover) { if $0 { selectedID = nil } }
+        .onChange(of: amountsHidden) { if $0 { selectedID = nil } }
+    }
+
+    private func selectionRow(_ point: AccountBalanceHistory.Point) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            LabeledContent {
+                MoneyText(minorUnits: point.balanceMinor, currency: account.currency)
+            } label: {
+                Text(point.date, format: .dateTime.year().month().day().hour().minute())
+            }
+            NavigationLink {
+                BalanceHistoryTransactions(account: account, facade: facade, date: point.date)
+            } label: {
+                Text("View Transactions on This Day")
+            }
+            .disabled(!canReadLedger)
+            Button("Clear Selection") { selectedID = nil }
+                .font(AppTypography.caption)
         }
     }
 
     private func loadNextPage() async {
+        guard canReadLedger, hasMore, !loading else { return }
         loading = true
         defer { loading = false }
         do {
             let more = try await facade.accountBalanceHistory(
                 bankName: account.bankName, accountLast4: account.accountLast4,
-                beforeTime: checkpoints.last?.timestampEpochMillis ?? .max,
-                beforeId: checkpoints.last?.id ?? .max
+                beforeTime: cursor?.timestampEpochMillis ?? .max, beforeId: cursor?.id ?? .max
             )
-            checkpoints.append(contentsOf: more)
+            guard !Task.isCancelled, canReadLedger else { return }
+            cursor = more.last ?? cursor
+            checkpoints += more.filter { $0.currency.caseInsensitiveCompare(account.currency) == .orderedSame }
+            points = AccountBalanceHistory.points(checkpoints, currency: account.currency)
             loadFailed = false
             hasMore = more.count == 50
         } catch {
-            loadFailed = true
+            if !Task.isCancelled && canReadLedger { loadFailed = true }
         }
+    }
+}
+
+private struct AccountBalanceTrend: View {
+    let points: [AccountBalanceHistory.Point]
+    let currency: String
+    @Binding var selection: Int64?
+
+    private var selected: AccountBalanceHistory.Point? { points.first { $0.id == selection } }
+    private var factor: Double { Double(MinorUnits.shared.factor(currency: currency)) }
+
+    var body: some View {
+        Chart {
+            ForEach(points) { point in
+                LineMark(x: .value("Date", point.date), y: .value("Balance", Double(point.balanceMinor) / factor))
+                    .foregroundStyle(Color.accentColor)
+                if points.count == 1 || point.id == selection {
+                    PointMark(x: .value("Date", point.date), y: .value("Balance", Double(point.balanceMinor) / factor))
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+            if let selected {
+                RuleMark(x: .value("Selected date", selected.date))
+                    .foregroundStyle(Color.secondary.opacity(0.55))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            }
+        }
+        .chartYScale(domain: .automatic(includesZero: false))
+        .chartXAxis {
+            AxisMarks(values: .automatic(desiredCount: 4)) { mark in
+                AxisGridLine()
+                if points.count > 1 && Calendar.current.component(.year, from: points[0].date) !=
+                    Calendar.current.component(.year, from: points[points.count - 1].date) {
+                    AxisValueLabel(format: .dateTime.month(.abbreviated).year(.twoDigits))
+                } else {
+                    AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+                }
+            }
+        }
+        .chartYAxis {
+            AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { mark in
+                AxisGridLine()
+                if let value = mark.as(Double.self), let minor = Int64(exactly: (value * factor).rounded()) {
+                    AxisValueLabel {
+                        MoneyText(minorUnits: minor, currency: currency).font(.caption2)
+                    }
+                }
+            }
+        }
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                Rectangle()
+                    .fill(.clear)
+                    .contentShape(Rectangle())
+                    .gesture(SpatialTapGesture().onEnded { value in
+                        select(at: value.location, proxy: proxy, geometry: geometry, toggle: true)
+                    })
+                    .simultaneousGesture(DragGesture(minimumDistance: AppSpacing.sm).onChanged { value in
+                        guard abs(value.translation.width) > abs(value.translation.height),
+                              plotFrame(proxy, geometry).contains(value.startLocation) else { return }
+                        select(at: value.location, proxy: proxy, geometry: geometry, toggle: false)
+                    })
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(height: 192)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Balance Trend")
+        .accessibilityValue(accessibilityValue)
+        .accessibilityAdjustableAction { direction in
+            guard !points.isEmpty else { return }
+            let current = points.firstIndex { $0.id == selection }
+            switch direction {
+            case .increment: selection = points[min((current ?? -1) + 1, points.count - 1)].id
+            case .decrement: selection = points[max((current ?? points.count) - 1, 0)].id
+            @unknown default: break
+            }
+        }
+    }
+
+    private var accessibilityValue: String {
+        guard let point = selected else { return String(localized: "Choose a balance checkpoint.") }
+        let time = point.date.formatted(date: .abbreviated, time: .shortened)
+        let balance = AmountFormatter.format(minorUnits: point.balanceMinor, currency: currency)
+        return String(localized: "\(time), \(balance)")
+    }
+
+    private func plotFrame(_ proxy: ChartProxy, _ geometry: GeometryProxy) -> CGRect {
+        if #available(iOS 17, *) {
+            return proxy.plotFrame.map { geometry[$0] } ?? .null
+        }
+        return geometry[proxy.plotAreaFrame]
+    }
+
+    private func select(at location: CGPoint, proxy: ChartProxy, geometry: GeometryProxy, toggle: Bool) {
+        let plot = plotFrame(proxy, geometry)
+        guard toggle ? plot.contains(location) : !plot.isNull else { return }
+        if points.count == 1, let point = points.first {
+            selection = toggle && selection == point.id ? nil : point.id
+            return
+        }
+        let x = min(max(location.x - plot.minX, 0), plot.width)
+        guard let date: Date = proxy.value(atX: x), let point = AccountBalanceHistory.nearest(to: date, in: points) else { return }
+        selection = toggle && selection == point.id ? nil : point.id
+    }
+}
+
+private struct BalanceHistoryTransactions: View {
+    let account: SharedAccountItem
+    let facade: PennyWiseSharedFacade
+    let date: Date
+
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var appLock = AppLockManager.shared
+    @ObservedObject private var profiles = LocalProfilesStore.shared
+    @State private var rows: [SharedRecentTransactionItem]?
+    @State private var reloadID = UUID()
+
+    private struct LoadRequest: Hashable {
+        let canRead: Bool
+        let revision: UUID
+    }
+
+    private var canReadLedger: Bool {
+        scenePhase == .active && !appLock.isLocked && facade.isCurrentProfileScope &&
+            profiles.activeProfile.id == facade.profileId && !LocalProfilePreferences.isErasePending(facade.profileId)
+    }
+
+    private var needsPrivacyCover: Bool {
+        appLock.isLocked || !facade.isCurrentProfileScope || profiles.activeProfile.id != facade.profileId ||
+            (appLock.appLockEnabled && scenePhase != .active)
+    }
+
+    var body: some View {
+        List {
+            if let rows {
+                if rows.isEmpty {
+                    Text("No transactions for this account and currency on this day.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(rows) { row in
+                        NavigationLink {
+                            TransactionDetailView(transactionId: row.transactionId, facade: facade, onUpdate: { reloadID = UUID() })
+                        } label: {
+                            TransactionRow(item: row)
+                        }
+                    }
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle(date.formatted(date: .abbreviated, time: .omitted))
+        .navigationBarTitleDisplayMode(.inline)
+        .accessibilityHidden(needsPrivacyCover)
+        .allowsHitTesting(!needsPrivacyCover)
+        .overlay {
+            if needsPrivacyCover { Color(uiColor: .systemBackground).ignoresSafeArea() }
+        }
+        .task(id: LoadRequest(canRead: canReadLedger, revision: reloadID)) {
+            if canReadLedger { await load() }
+        }
+        .onChange(of: needsPrivacyCover) { if $0 { rows = nil } }
+    }
+
+    private func load() async {
+        guard canReadLedger else { return }
+        let ledger = facade
+        let bank = account.bankName
+        let suffix = account.accountLast4
+        let currency = account.currency
+        let localDay = date
+        let result = await Task.detached(priority: .userInitiated) {
+            AccountBalanceHistory.transactions(
+                ledger.getAccountTransactions(bankName: bank, accountLast4: suffix),
+                bankName: bank, last4: suffix, currency: currency, on: localDay
+            )
+        }.value
+        guard !Task.isCancelled, canReadLedger else { return }
+        rows = result
     }
 }

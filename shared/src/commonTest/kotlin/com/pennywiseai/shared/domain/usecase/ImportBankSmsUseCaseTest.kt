@@ -195,9 +195,9 @@ class ImportBankSmsUseCaseTest {
         assertEquals(emptyList(), transactions.rows)
         assertEquals(emptyList(), accounts.balances)
 
-        // The Android Amount condition isn't supported by this iPhone editor.
+        // An unsupported condition cannot turn a capture rule into a partial block.
         rules.rows[1] = rules.rows[1].copy(
-            conditionsJson = """[{"field":"AMOUNT","operator":"GREATER_THAN","value":"1","logicalOperator":"AND"}]"""
+            conditionsJson = """[{"field":"SMS_TEXT","operator":"CONTAINS","value":"Update","logicalOperator":"AND"}]"""
         )
         assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT))
         assertEquals(1, accounts.balances.size)
@@ -456,6 +456,25 @@ class ImportBankSmsUseCaseTest {
         val saved = assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_UPI, RECEIVED_AT))
 
         assertEquals("Food & Dining", saved.transaction.category)
+    }
+
+    @Test
+    fun amountRuleCanBlockAnSmsBeforeAnyLedgerWrite() = runTest {
+        rules.rows += SharedRuleEntity(
+            id = "fixture-amount-block", name = "Fixture amount block", priority = 0,
+            conditionsJson = """[{"field":"AMOUNT","operator":"LESS_THAN","value":"450.001"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"BLOCK","value":""}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 0, updatedAtEpochMillis = 0
+        )
+        val inr = useCase.execute("AX-HDFCBK-S", HDFC_UPI, RECEIVED_AT)
+        assertEquals(BankSmsImportResult.BlockedByRule, inr)
+        assertEquals(emptyList(), transactions.rows)
+        assertEquals(emptyList(), accounts.balances)
+        val message = "A Trx using Card XXXX0000 from TEST STORE for JOD 450.002 " +
+            "on 20-Jun-2026 at 14:21 GMT+3. Available balance is JOD 999.125."
+        val jod = assertIs<BankSmsImportResult.Saved>(useCase.execute("ArabBank", message, RECEIVED_AT))
+        assertEquals(450_002L, jod.transaction.amountMinor)
+        assertEquals("JOD", jod.transaction.currency)
     }
 
     @Test

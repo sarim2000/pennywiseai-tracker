@@ -484,6 +484,7 @@ private struct RuleRow: View {
     let rule: SharedRuleItem
     let usageCount: Int32?
     let onToggle: (Bool) -> Void
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
 
     var body: some View {
         HStack(spacing: AppSpacing.md) {
@@ -501,6 +502,7 @@ private struct RuleRow: View {
                 HStack(spacing: AppSpacing.sm) {
                     if let keyword = extractKeyword(from: rule.conditionsJson) {
                         Label(keyword, systemImage: "text.magnifyingglass")
+                            .accessibilityLabel(AmountPrivacy.spoken(keyword))
                             .font(AppTypography.caption2)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -541,7 +543,7 @@ private struct RuleRow: View {
     }
 
     private func extractKeyword(from json: String) -> String? {
-        RuleEditorCondition.read(json)?.map(\.value).joined(separator: " · ")
+        RuleEditorCondition.read(json)?.map { $0.displayValue(hidingAmounts: amountsHidden) }.joined(separator: " · ")
     }
 
     private func extractCategory(from json: String) -> String? {

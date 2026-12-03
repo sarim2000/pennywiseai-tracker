@@ -1,5 +1,6 @@
 package com.pennywiseai.shared.domain.usecase
 
+import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.statement.SharedStatementImportResult
@@ -93,6 +94,34 @@ class ImportStatementUseCaseTest {
         assertTrue(result.rows[0].category != "Salary")
         assertEquals("Salary", result.rows[1].category)
         assertEquals("Others", result.rows[2].category)
+    }
+
+    @Test
+    fun amountRuleClassifiesStatementRowsSeparatelyInTheirStoredCurrency() = runTest {
+        val rules = FakeRules()
+        rules.rows += SharedRuleEntity(
+            id = "fixture-amount-rule", name = "Fixture amount rule", priority = 0,
+            conditionsJson = """[{"field":"AMOUNT","operator":"LESS_THAN","value":"12.3499"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Fixture Amount Match"}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 0, updatedAtEpochMillis = 0
+        )
+        val classified = ImportStatementUseCase(
+            transactions, ruleRepository = rules, merchantMappingRepository = null,
+            categoryRepository = null, references = { emptyList() }, write = { _, _ -> 0 }
+        )
+        val row = SliceSharedStatementParser().parse(STATEMENT).single()
+        assertEquals(1_235L, row.amountMinor)
+        val result = classified.previewRows(
+            listOf(
+                row.copy(category = "Fixture Existing"),
+                row.copy(currency = "JOD", category = "Fixture Existing"),
+                row.copy(currency = "JOD", category = "Fixture Exported", preserveClassification = true)
+            ),
+            invalidRows = 0
+        )
+        assertEquals(listOf("Fixture Existing", "Fixture Amount Match", "Fixture Exported"), result.rows.map { it.category })
+        assertEquals(listOf("INR", "JOD", "JOD"), result.rows.map { it.currency })
+        assertTrue(result.rows.all { it.amountMinor == 1_235L })
     }
 
     @Test

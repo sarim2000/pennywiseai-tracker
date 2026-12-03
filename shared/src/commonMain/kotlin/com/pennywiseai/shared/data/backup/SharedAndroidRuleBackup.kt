@@ -2,6 +2,7 @@ package com.pennywiseai.shared.data.backup
 
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.model.SharedTransactionType
+import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
@@ -124,6 +125,7 @@ private fun supportedCondition(condition: JsonObject): JsonObject? {
     return when (condition.ruleString("field")) {
         "CATEGORY", "MERCHANT", "BANK_NAME" -> condition.takeIf { comparison in textOperators }
         "TYPE" -> if (comparison in typeOperators) condition.normalizedType(value) else null
+        "AMOUNT" -> condition.takeIf { SharedRuleEvaluator.supportsAmountCondition(comparison, value) }
         else -> null
     }
 }

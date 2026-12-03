@@ -174,15 +174,17 @@ class ImportBankSmsUseCase internal constructor(
                 val kind = categoryRepository.observeCategories().first().firstOrNull { it.name == category }?.isIncome
                 MerchantClassifier.canApply(merchant, kind, type.name)
             }
+        // Evaluate against the same currency-tagged amount that would be written to the ledger.
+        val amountMinor = toMinor(parsed.amount, parsed.currency)
         val rules = ruleRepository.observeRules().first()
-        val subject = SharedRuleEvaluator.Subject(merchant, parsed.bankName, mappedCategory ?: defaultCategory, type.name)
+        val subject = SharedRuleEvaluator.Subject(
+            merchant, parsed.bankName, mappedCategory ?: defaultCategory, type.name, amountMinor, parsed.currency
+        )
         if (SharedRuleEvaluator.blocksBankCapture(rules, subject)) return BankSmsImportResult.BlockedByRule
         val rule = SharedRuleEvaluator.firstMatch(rules, subject)
         val finalType = rule?.transactionType?.let { raw -> SharedTransactionType.entries.firstOrNull { it.name == raw } } ?: type
 
-        // The bridge and the AI validator already cap the digits; a figure that still can't be
-        // stored is no transaction rather than a wrapped one.
-        val amountMinor = toMinor(parsed.amount, parsed.currency) ?: return BankSmsImportResult.Unparsed(parsed.bankName)
+        if (amountMinor == null) return BankSmsImportResult.Unparsed(parsed.bankName)
         val now = currentTimeMillis()
         val transaction = SharedTransaction(
             amountMinor = amountMinor,

@@ -34,6 +34,7 @@ internal data class SharedRuleApplicationDraft(
 object SharedRuleEvaluator {
 
     private val json = Json { ignoreUnknownKeys = true }
+    private val amountComparisons = setOf("LESS_THAN", "GREATER_THAN", "EQUALS")
 
     /** What a matched rule wants to change; null fields mean "leave as is". */
     data class Adjustment(
@@ -56,8 +57,15 @@ object SharedRuleEvaluator {
         val merchant: String,
         val bank: String? = null,
         val category: String? = null,
-        val type: String? = null
+        val type: String? = null,
+        val amountMinor: Long? = null,
+        val currency: String? = null
     )
+
+    fun isValidAmountThreshold(value: String): Boolean = RuleAmountThreshold.parse(value) != null
+
+    internal fun supportsAmountCondition(operator: String?, value: String): Boolean =
+        operator in amountComparisons && isValidAmountThreshold(value)
 
     /** A historical application is restricted to category edits so ledger balances stay intact. */
     internal fun historicalCategory(rule: SharedRuleItem, subject: Subject): String? {
@@ -142,28 +150,12 @@ object SharedRuleEvaluator {
         var result = false
         for ((index, raw) in conditions.withIndex()) {
             val condition = raw as? JsonObject ?: return false
-            val field = condition.stringOrNull("field")
             val logical = condition.stringOrNull("logicalOperator") ?: "AND"
             if (logical !in setOf("AND", "OR")) return false
-            val text = when (field) {
-                "MERCHANT" -> subject.merchant.trim()
-                "BANK_NAME" -> subject.bank.orEmpty()
-                "CATEGORY" -> subject.category.orEmpty()
-                "TYPE" -> subject.type.orEmpty()
-                else -> return false
-            }
             val value = condition.stringOrNull("value")?.takeIf { it.isNotBlank() } ?: return false
+            val field = condition.stringOrNull("field")
             val operator = condition.stringOrNull("operator")
-            if (field == "TYPE" &&
-                (SharedTransactionType.entries.none { it.name == value } || operator !in setOf("EQUALS", "NOT_EQUALS"))
-            ) return false
-            val matched = when (operator) {
-                "CONTAINS" -> text.contains(value, ignoreCase = true)
-                "EQUALS" -> text.equals(value, ignoreCase = true)
-                "NOT_EQUALS" -> !text.equals(value, ignoreCase = true)
-                "STARTS_WITH" -> text.startsWith(value, ignoreCase = true)
-                else -> return false
-            }
+            val matched = matchesCondition(field, operator, value, subject) ?: return false
             result = when {
                 index == 0 -> matched
                 logical == "OR" -> result || matched
@@ -171,6 +163,40 @@ object SharedRuleEvaluator {
             }
         }
         return result
+    }
+
+    private fun matchesCondition(field: String?, operator: String?, value: String, subject: Subject): Boolean? {
+        if (field == "AMOUNT") {
+            if (operator !in amountComparisons) return null
+            val threshold = RuleAmountThreshold.parse(value) ?: return null
+            val amount = subject.amountMinor ?: return null
+            val currency = subject.currency?.takeIf { code -> code.length == 3 && code.all { it in 'A'..'Z' || it in 'a'..'z' } }
+                ?: return null
+            val comparison = threshold.compareTransactionAmount(amount, currency)
+            return when (operator) {
+                "LESS_THAN" -> comparison < 0
+                "GREATER_THAN" -> comparison > 0
+                "EQUALS" -> comparison == 0
+                else -> null
+            }
+        }
+        val text = when (field) {
+            "MERCHANT" -> subject.merchant.trim()
+            "BANK_NAME" -> subject.bank.orEmpty()
+            "CATEGORY" -> subject.category.orEmpty()
+            "TYPE" -> subject.type.orEmpty()
+            else -> return null
+        }
+        if (field == "TYPE" &&
+            (SharedTransactionType.entries.none { it.name == value } || operator !in setOf("EQUALS", "NOT_EQUALS"))
+        ) return null
+        return when (operator) {
+            "CONTAINS" -> text.contains(value, ignoreCase = true)
+            "EQUALS" -> text.equals(value, ignoreCase = true)
+            "NOT_EQUALS" -> !text.equals(value, ignoreCase = true)
+            "STARTS_WITH" -> text.startsWith(value, ignoreCase = true)
+            else -> null
+        }
     }
 
     private fun parseActions(actions: JsonArray): Pair<String?, String?>? {

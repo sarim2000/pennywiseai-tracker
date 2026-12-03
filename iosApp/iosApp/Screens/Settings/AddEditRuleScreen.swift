@@ -7,6 +7,7 @@ struct RuleEditorCondition: Identifiable, Codable {
         case bank = "BANK_NAME"
         case category = "CATEGORY"
         case type = "TYPE"
+        case amount = "AMOUNT"
 
         var title: LocalizedStringKey {
             switch self {
@@ -14,12 +15,14 @@ struct RuleEditorCondition: Identifiable, Codable {
             case .bank: return "Bank"
             case .category: return "Category"
             case .type: return "Transaction type"
+            case .amount: return "Amount"
             }
         }
 
         var operators: [Comparison] {
             switch self {
             case .type: return [.equals, .notEquals]
+            case .amount: return [.lessThan, .greaterThan, .equals]
             default: return [.contains, .equals, .startsWith]
             }
         }
@@ -30,6 +33,8 @@ struct RuleEditorCondition: Identifiable, Codable {
         case equals = "EQUALS"
         case notEquals = "NOT_EQUALS"
         case startsWith = "STARTS_WITH"
+        case lessThan = "LESS_THAN"
+        case greaterThan = "GREATER_THAN"
 
         var title: LocalizedStringKey {
             switch self {
@@ -37,6 +42,8 @@ struct RuleEditorCondition: Identifiable, Codable {
             case .equals: return "Equals"
             case .notEquals: return "Does not equal"
             case .startsWith: return "Starts with"
+            case .lessThan: return "Less than"
+            case .greaterThan: return "Greater than"
             }
         }
     }
@@ -66,6 +73,31 @@ struct RuleEditorCondition: Identifiable, Codable {
         comparison = try container.decode(Comparison.self, forKey: .comparison)
         value = try container.decode(String.self, forKey: .value)
         logicalOperator = try container.decodeIfPresent(Join.self, forKey: .logicalOperator) ?? .and
+        if field == .amount, !validAmount {
+            throw DecodingError.dataCorruptedError(forKey: .value, in: container, debugDescription: "Invalid amount condition.")
+        }
+    }
+
+    var validAmount: Bool {
+        field.operators.contains(comparison) && SharedRuleEvaluator.shared.isValidAmountThreshold(value: value)
+    }
+
+    func displayValue(hidingAmounts: Bool) -> String {
+        field == .amount && hidingAmounts ? AmountPrivacy.mask : value
+    }
+
+    /// The rule's threshold is kept as decimal text and has no currency-specific rounding.
+    func forLocalSave(locale: Locale) -> Self {
+        var condition = self
+        condition.value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if field == .amount {
+            let separator = locale.decimalSeparator ?? "."
+            condition.value = condition.value
+                .replacingOccurrences(of: separator, with: ".")
+                .replacingOccurrences(of: "٫", with: ".")
+                .replacingOccurrences(of: "−", with: "-")
+        }
+        return condition
     }
 
     static func read(_ json: String) -> [Self]? {
@@ -115,6 +147,8 @@ struct AddEditRuleScreen: View {
     var onSave: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @State private var ruleName = ""
     @State private var conditions = [RuleEditorCondition()]
     @State private var selectedCategory = ""
@@ -202,6 +236,15 @@ struct AddEditRuleScreen: View {
                     }
                     if condition.field == .type {
                         typePicker("Match type", selection: $condition.value, keepCurrent: false)
+                    } else if condition.field == .amount {
+                        Group {
+                            if amountsHidden {
+                                SecureField("Match amount", text: $condition.value)
+                            } else {
+                                TextField("Match amount", text: $condition.value)
+                            }
+                        }
+                        .keyboardType(.numbersAndPunctuation)
                     } else {
                         TextField("Match value", text: $condition.value)
                     }
@@ -223,7 +266,12 @@ struct AddEditRuleScreen: View {
         } header: {
             Text("Match Conditions")
         } footer: {
-            Text("Conditions are evaluated from top to bottom, using the And or Or you choose.")
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                Text("Conditions are evaluated from top to bottom, using the And or Or you choose.")
+                if conditions.contains(where: { $0.field == .amount }) {
+                    Text("Amount conditions compare each transaction in its own currency.")
+                }
+            }
         }
     }
 
@@ -240,16 +288,14 @@ struct AddEditRuleScreen: View {
 
     private var isValid: Bool {
         !unsupportedRule && !ruleName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        conditions.allSatisfy { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } &&
+        conditions.map { $0.forLocalSave(locale: locale) }.allSatisfy {
+            $0.field == .amount ? $0.validAmount : !$0.value.isEmpty
+        } &&
         (blocksCapture || !selectedCategory.isEmpty || !selectedType.isEmpty)
     }
 
     private func save() {
-        let cleaned = conditions.map { condition in
-            var copy = condition
-            copy.value = condition.value.trimmingCharacters(in: .whitespacesAndNewlines)
-            return copy
-        }
+        let cleaned = conditions.map { $0.forLocalSave(locale: locale) }
         let actions: [RuleEditorAction] = blocksCapture ? [.captureBlock] : [
             selectedCategory.isEmpty ? nil : RuleEditorAction(field: "CATEGORY", value: selectedCategory),
             selectedType.isEmpty ? nil : RuleEditorAction(field: "TYPE", value: selectedType)

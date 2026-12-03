@@ -63,7 +63,9 @@ internal class ImportStatementUseCase(
             val originalCategory = parsed.category ?: merchantMappingRepository?.getByMerchant(merchant)?.category
                 ?.takeIf { MerchantClassifier.canApply(merchant, categoryKinds[it], parsed.transactionType.name) }
                 ?: SharedCategoryMapping.determineCategory(merchant, parsed.transactionType.name)
-            val subject = SharedRuleEvaluator.Subject(merchant, parsed.bankName, originalCategory, parsed.transactionType.name)
+            val subject = SharedRuleEvaluator.Subject(
+                merchant, parsed.bankName, originalCategory, parsed.transactionType.name, parsed.amountMinor, currency
+            )
             val adjustment = if (parsed.preserveClassification) null else SharedRuleEvaluator.firstMatch(rules, subject)
             val type = adjustment?.transactionType?.let { raw -> SharedTransactionType.entries.firstOrNull { it.name == raw } }
                 ?: parsed.transactionType

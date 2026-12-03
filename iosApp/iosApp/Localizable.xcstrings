@@ -1,6 +1,66 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "manual exchange rates": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أسعار الصرف اليدوية"
+          }
+        }
+      }
+    },
+    "manual exchange rate": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سعر صرف يدوي"
+          }
+        }
+      }
+    },
+    "Skipping moves this bill to its next scheduled date.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ينقل التخطّي استحقاق هذه الفاتورة إلى موعدها المجدول التالي."
+          }
+        }
+      }
+    },
+    "Skip This Time": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تخطَّ هذه المرّة"
+          }
+        }
+      }
+    },
+    "Skip Bill Cycle": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تخطّي دورة الفاتورة"
+          }
+        }
+      }
+    },
+    "Due Date": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تاريخ الاستحقاق"
+          }
+        }
+      }
+    },
     "Transaction date": {
       "localizations": {
         "ar": {

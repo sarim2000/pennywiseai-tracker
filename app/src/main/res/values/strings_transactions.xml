@@ -150,6 +150,7 @@
     <string name="txn_detail_remember_not_now">Not now</string>
     <string name="txn_detail_remember_saved">Got it, I\'ll remember</string>
     <string name="txn_detail_error_update_category">Couldn\'t change the category: %1$s</string>
+    <string name="txn_detail_currency_not_in_balance">In %1$s, so it won\'t change this account\'s %2$s balance.</string>
     <string name="txn_detail_field_amount">Amount</string>
     <string name="txn_detail_field_merchant">Merchant</string>
     <string name="txn_detail_field_alias">Display alias (Optional)</string>

@@ -14740,6 +14740,26 @@
           }
         }
       }
+    },
+    "Imported rules apply to future captures. iPhone checks blocking rules first and then uses the first matching rule. Past transactions keep their classifications.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُطبَّق القواعد المستوردة على المعاملات الواردة مستقبلاً. يتحقق iPhone أولاً من قواعد الحظر، ثم يطبّق أول قاعدة مطابقة. تحتفظ المعاملات السابقة بتصنيفاتها."
+          }
+        }
+      }
+    },
+    "Smart rules added: %d.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "القواعد الذكية المضافة: %d."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

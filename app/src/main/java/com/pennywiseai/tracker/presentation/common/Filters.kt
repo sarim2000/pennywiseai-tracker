@@ -6,9 +6,12 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.res.stringResource
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.domain.model.BudgetCycle
+import com.pennywiseai.tracker.domain.model.filterTrackedByProfile
+import com.pennywiseai.tracker.domain.model.isTracked
 import com.pennywiseai.tracker.utils.DateRangeUtils
 import java.time.LocalDate
 import java.time.YearMonth
@@ -134,6 +137,38 @@ fun filterTransactionsByAccount(
         "${tx.bankName}_${tx.accountNumber}" == accountKey ||
             wallet ||
             TransferRows.isListedUnder(tx, accountKey, transactions)
+    }
+}
+
+/**
+ * The tracked rows ([isTracked]) of the account [accountKey], as the Transactions list
+ * shows them. A transfer listed under the account from its other side
+ * ([TransferRows.isListedUnder]) is filed under that other account, so it is judged by
+ * the viewed account instead: kept while the viewed account isn't ignored and is in
+ * [profileId] (a profile set on the row itself still wins). The account's details
+ * screen lists it the same way, so the two lists agree.
+ *
+ * With no account filter this is [filterTrackedByProfile] alone.
+ */
+fun filterTrackedTransactionsByAccount(
+    transactions: List<TransactionEntity>,
+    accountKey: String?,
+    profileId: Long?,
+    ignoredAccountKeys: Set<String>,
+    profileAccountKeys: Map<Long, Set<String>>,
+): List<TransactionEntity> {
+    if (accountKey.isNullOrBlank()) {
+        return filterTrackedByProfile(transactions, profileId, ignoredAccountKeys, profileAccountKeys)
+    }
+    val accountProfile = profileAccountKeys.entries.firstOrNull { (_, keys) -> accountKey in keys }?.key
+        ?: ProfileEntity.PERSONAL_ID
+    val accountIgnored = accountKey in ignoredAccountKeys
+    return filterTransactionsByAccount(transactions, accountKey).filter { tx ->
+        if ("${tx.bankName}_${tx.accountNumber}" == accountKey) {
+            tx.isTracked(profileId, ignoredAccountKeys, profileAccountKeys)
+        } else {
+            !accountIgnored && (profileId == null || (tx.profileId ?: accountProfile) == profileId)
+        }
     }
 }
 

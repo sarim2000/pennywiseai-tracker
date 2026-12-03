@@ -9,6 +9,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.repository.aggregateBudgetCategorySpending
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.model.filterTrackedByProfile
+import com.pennywiseai.tracker.presentation.common.filterTrackedTransactionsByAccount
 import com.pennywiseai.tracker.presentation.common.filterTransactionsByAccount
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -243,6 +244,61 @@ class TransactionListFiltersTest {
     fun `no account filter keeps every row`() {
         val rows = listOf(tx(1), tx(2, last4 = "5678"))
         assertEquals(rows, filterTransactionsByAccount(rows, null))
+    }
+
+    // ─── Tracked rows of one account ─────────────────────────────────────────
+
+    /** A manual transfer filed under its source "Test Bank ••[from]" into "Test Bank ••[to]". */
+    private fun transfer(id: Long, from: String, to: String, profileId: Long? = null) =
+        tx(id, type = TransactionType.TRANSFER, last4 = from, profileId = profileId).copy(
+            fromBankName = "Test Bank",
+            fromAccount = from,
+            toBankName = "Test Bank",
+            toAccount = to,
+        )
+
+    private val target = "Test Bank_1234"
+
+    @Test
+    fun `a transfer from an ignored account still shows under its tracked target`() {
+        val rows = listOf(transfer(1, from = "0000", to = "1234"))
+        assertEquals(listOf(1L), ids(filterTrackedTransactionsByAccount(rows, target, null, setOf(ignoredKey), emptyMap())))
+    }
+
+    @Test
+    fun `an ignored account shows none of its transfers, either way`() {
+        val rows = listOf(transfer(1, from = "0000", to = "1234"), transfer(2, from = "1234", to = "0000"))
+        assertEquals(emptyList<Long>(), ids(filterTrackedTransactionsByAccount(rows, ignoredKey, null, setOf(ignoredKey), emptyMap())))
+    }
+
+    @Test
+    fun `a transfer from another profile's account shows under the target in the target's profile`() {
+        val rows = listOf(transfer(1, from = "0000", to = "1234"))
+        val profiles = mapOf(3L to setOf(ignoredKey), ProfileEntity.PERSONAL_ID to setOf(target))
+        assertEquals(listOf(1L), ids(filterTrackedTransactionsByAccount(rows, target, ProfileEntity.PERSONAL_ID, emptySet(), profiles)))
+        assertEquals(emptyList<Long>(), ids(filterTrackedTransactionsByAccount(rows, target, 3, emptySet(), profiles)))
+    }
+
+    @Test
+    fun `a profile set on the transfer itself wins over the target account's`() {
+        val rows = listOf(transfer(1, from = "0000", to = "1234", profileId = 3))
+        val profiles = mapOf(ProfileEntity.PERSONAL_ID to setOf(target))
+        assertEquals(emptyList<Long>(), ids(filterTrackedTransactionsByAccount(rows, target, ProfileEntity.PERSONAL_ID, emptySet(), profiles)))
+        assertEquals(listOf(1L), ids(filterTrackedTransactionsByAccount(rows, target, 3, emptySet(), profiles)))
+    }
+
+    @Test
+    fun `the account's own rows are still judged by the account`() {
+        val rows = listOf(tx(1), transfer(2, from = "1234", to = "0000"))
+        val profiles = mapOf(3L to setOf(target))
+        assertEquals(listOf(1L, 2L), ids(filterTrackedTransactionsByAccount(rows, target, 3, emptySet(), profiles)))
+        assertEquals(emptyList<Long>(), ids(filterTrackedTransactionsByAccount(rows, target, ProfileEntity.PERSONAL_ID, emptySet(), profiles)))
+    }
+
+    @Test
+    fun `with no account filter only tracked rows are kept`() {
+        val rows = listOf(transfer(1, from = "0000", to = "1234"), tx(2))
+        assertEquals(listOf(2L), ids(filterTrackedTransactionsByAccount(rows, null, null, setOf(ignoredKey), emptyMap())))
     }
 
     // ─── Tag ─────────────────────────────────────────────────────────────────

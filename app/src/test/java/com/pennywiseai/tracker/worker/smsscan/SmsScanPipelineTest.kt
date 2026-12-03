@@ -37,6 +37,7 @@ import org.junit.Before
 import org.junit.Test
 import java.math.BigDecimal
 import java.time.LocalDateTime
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 
 class SmsScanPipelineTest {
@@ -454,6 +455,53 @@ class SmsScanPipelineTest {
         // The feed buffer, the result buffer, one held by each parser and the one being saved.
         val bound = SmsScanPipeline.PARSE_CHANNEL_CAPACITY + SmsScanPipeline.RESULT_CHANNEL_CAPACITY + parsers + 2
         assertTrue("sent $sent messages past a blocked saver (bound $bound)", sent <= bound)
+    }
+
+    @Test
+    fun `results waiting behind a slow first parse also stay bounded`() = scanTest {
+        val parsers = 3
+        val bound = SmsScanPipeline.PARSE_CHANNEL_CAPACITY + SmsScanPipeline.RESULT_CHANNEL_CAPACITY + parsers + 1
+        val inbox = (1..bound * 2).map(::hdfcDebit)
+        val source = ListSmsSource(inbox)
+        val firstParse = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val stats = ProcessingStats(total = inbox.size)
+        val job = launch(Dispatchers.Default) {
+            h.pipeline(source, parserConcurrency = parsers, classify = { sms ->
+                if (sms.id == inbox.first().id) {
+                    firstParse.complete(Unit)
+                    release.await()
+                }
+                ParseResult.Discard(sms)
+            }).run(0L, stats)
+        }
+
+        try {
+            firstParse.await()
+            while (source.sent.get() < bound) delay(10)
+            delay(300)
+            assertEquals("everything behind the first message must wait", 0, stats.processed.get())
+            assertEquals("the feed stops when the pending slots and channel fill", bound, source.sent.get())
+        } finally {
+            release.countDown()
+        }
+        job.join()
+        assertEquals(inbox.size, stats.processed.get())
+    }
+
+    @Test
+    fun `a parser cancellation aborts the scan without leaving a missing index`() = scanTest {
+        val inbox = (1..2_000).map(::hdfcDebit)
+        val source = ListSmsSource(inbox)
+        val failure = runCatching {
+            withTimeout(5_000) {
+                h.pipeline(source, classify = { sms ->
+                    if (sms.id == inbox.first().id) throw CancellationException("fixture parse cancelled")
+                    ParseResult.Discard(sms)
+                }).run(0L, ProcessingStats(total = inbox.size))
+            }
+        }.exceptionOrNull()
+        assertEquals("fixture parse cancelled", failure?.message)
     }
 
     @Test

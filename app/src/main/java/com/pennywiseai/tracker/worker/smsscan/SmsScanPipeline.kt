@@ -4,12 +4,16 @@ import android.os.Process
 import android.os.Trace
 import android.util.Log
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicReference
 
@@ -37,6 +41,16 @@ internal class SmsScanPipeline(
     }
 
     suspend fun run(scanStartTime: Long, stats: ProcessingStats) = coroutineScope {
+        val scan = this
+        fun launchStage(dispatcher: CoroutineDispatcher, stage: suspend CoroutineScope.() -> Unit) = launch(dispatcher) {
+            try {
+                stage()
+            } catch (cancellation: CancellationException) {
+                // A child cancelling by itself would leave a mandatory index or stage missing.
+                scan.cancel(cancellation)
+                throw cancellation
+            }
+        }
         val feed    = Channel<ScannedSms>(PARSE_CHANNEL_CAPACITY)
         val results = Channel<IndexedValue<ParseResult>>(RESULT_CHANNEL_CAPACITY)
 
@@ -44,7 +58,7 @@ internal class SmsScanPipeline(
         // ends the feed instead of cancelling the scan, so the messages already read (up to
         // both channels' worth) are saved; a bad row can't keep the ones before it out.
         val feedError = AtomicReference<Exception?>(null)
-        launch(Dispatchers.IO) {
+        launchStage(Dispatchers.IO) {
             try {
                 source.streamTo(feed, scanStartTime) {
                     stats.notRead.incrementAndGet()
@@ -60,17 +74,26 @@ internal class SmsScanPipeline(
 
         // Stage 2 – Parse (all available CPU cores). Each message keeps its place in the
         // feed (oldest first), so the saver can put the results back in that order.
+        // A slot belongs to a message until it is saved. This also bounds parsed
+        // results held outside the channel while an earlier parse is still running.
+        val pendingSlots = Semaphore(RESULT_CHANNEL_CAPACITY + parserConcurrency + 1)
         val takeNext = Mutex()
         var fed = 0
         val parserJobs = (1..parserConcurrency).map { id ->
-            launch(Dispatchers.Default) {
+            launchStage(Dispatchers.Default) {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_FOREGROUND)
                 Trace.beginSection("parse.$id")
                 try {
                     while (true) {
-                        val (index, sms) = takeNext.withLock {
+                        pendingSlots.acquire()
+                        val entry = takeNext.withLock {
                             feed.receiveCatching().getOrNull()?.let { IndexedValue(fed++, it) }
-                        } ?: break
+                        }
+                        if (entry == null) {
+                            pendingSlots.release()
+                            break
+                        }
+                        val (index, sms) = entry
                         val result = try {
                             classify(sms)
                         } catch (e: Exception) {
@@ -87,7 +110,7 @@ internal class SmsScanPipeline(
         }
 
         // Close results once all parsers finish
-        launch(Dispatchers.Default) {
+        launchStage(Dispatchers.Default) {
             parserJobs.joinAll()   // joinAll() preferred over forEach { it.join() }
             results.close()
         }
@@ -97,7 +120,7 @@ internal class SmsScanPipeline(
         // spend saved after a newer one would drop out of the card's balance.
         // Balance updates run concurrently via a dedicated consumer so they never block the saver.
         val balanceUpdates = Channel<DeferredBalanceUpdate>(Channel.BUFFERED)
-        val balanceUpdater = launch(Dispatchers.IO) {
+        val balanceUpdater = launchStage(Dispatchers.IO) {
             for (update in balanceUpdates) {
                 try { writer.applyBalanceUpdate(update) } catch (e: Exception) {
                     if (e is CancellationException) throw e
@@ -106,14 +129,12 @@ internal class SmsScanPipeline(
             }
         }
 
-        val saver = launch(Dispatchers.IO) {
+        val saver = launchStage(Dispatchers.IO) {
             Process.setThreadPriority(Process.THREAD_PRIORITY_FOREGROUND)
             val unrecognizedBatch = ArrayList<ScannedSms>(UNRECOGNIZED_BATCH_SIZE)
             var widgetNeedsUpdate = false
             var lastReportTime = 0L
 
-            // ponytail: results that finish ahead of a slow parse wait here, unbounded; it stays a
-            // few entries while parses take similar time. Cap it only if one parse can stall.
             val ahead = HashMap<Int, ParseResult>()
             var nextIndex = 0
             Trace.beginSection("save")
@@ -175,6 +196,7 @@ internal class SmsScanPipeline(
                             onProgress(stats)
                             lastReportTime = nowMs
                         }
+                        pendingSlots.release()
                     }
                 }
             } finally {

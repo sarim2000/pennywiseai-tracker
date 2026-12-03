@@ -1,6 +1,6 @@
 import { TOOLS, textResult, type ToolResult } from "./tools";
 
-export type ReviewedVersion = 2 | 3 | 4 | 5 | 6;
+export type ReviewedVersion = 2 | 3 | 4 | 5 | 6 | 7;
 export const REVIEWED_HEADER = "X-PennyWise-Reviewed-Writes";
 export const PROPOSE_CATEGORY = "propose_create_category";
 export const PROPOSE_ALIASES = "propose_set_merchant_aliases";
@@ -112,7 +112,7 @@ const REVIEWED_TOOLS = [
 ] as const;
 
 export function isReviewedVersion(value: unknown): value is ReviewedVersion {
-	return value === 2 || value === 3 || value === 4 || value === 5 || value === 6;
+	return value === 2 || value === 3 || value === 4 || value === 5 || value === 6 || value === 7;
 }
 
 export function requestedReviewedVersion(value: string | null): ReviewedVersion | null {
@@ -126,13 +126,17 @@ export function reviewedTools(version: ReviewedVersion) {
 	if (version < 5) return base;
 	return [
 		...base.slice(0, -1),
-		...planningReviewTools(),
+		...planningReviewTools(version),
 		...(version >= 6 ? classificationReviewTools : []),
 		base[base.length - 1],
 	];
 }
 
 export function supportsReviewedProposal(version: ReviewedVersion, proposal: ReviewedProposal): boolean {
+	if (proposal.name === "create_budget" || proposal.name === "update_budget") {
+		const categories = proposal.arguments.categories;
+		return version >= 5 && (version >= 7 || !Array.isArray(categories) || !categories.some(hasBudgetMatchType));
+	}
 	return proposal.name === "create_category" ||
 		(proposal.name === "set_merchant_aliases" && version >= 3) ||
 		(proposal.name === "update_transactions" && version >= 4) ||
@@ -233,11 +237,30 @@ const planningDescriptions: Record<PlanningAction, string> = {
 	delete_goal: "Propose deleting a goal by the ID from list_goals. The phone shows the goal and the recorded contributions that would be removed.",
 };
 
-function planningReviewTools() {
+const investmentMatchType = "INVESTMENT";
+const typedBudgetCategories = {
+	type: "array",
+	maxItems: 50,
+	description: "Scope the budget to these buckets. Omitting categories makes a new budget track all spending and keeps an existing budget's scope. An empty list tracks all spending. Include at most one transaction-type bucket.",
+	items: strictObject({
+		name: { ...textField, description: "A category name from list_categories or a display label for the typed bucket. An ordinary category may have the same name as the typed bucket." },
+		limit: {
+			type: "string", pattern: "^[0-9]+(\\.[0-9]+)?$",
+			description: "An optional share of this budget's limit in the same currency, as a plain decimal string. Zero omits a separate limit.",
+		},
+		match_type: {
+			...stringEnum([investmentMatchType]),
+			description: "Use INVESTMENT to count investment transactions regardless of category. Omit this field to match an ordinary category by its name.",
+		},
+	}, ["name"]),
+};
+
+function planningReviewTools(version: ReviewedVersion) {
 	return TOOLS.flatMap((tool) => {
 		if (!isPlanningAction(tool.name)) return [];
 		const schema = tool.inputSchema;
 		if (!("required" in schema)) return [];
+		const budgetWrite = tool.name === "create_budget" || tool.name === "update_budget";
 		const currency = { type: "string", pattern: "^[A-Z]{3}$" };
 		const amount = { type: "string", pattern: "^[0-9]+(\\.[0-9]+)?$", description:
 			tool.name === "create_budget" ? "The amount in the chosen currency, or the phone’s display currency when currency is omitted." :
@@ -251,7 +274,8 @@ function planningReviewTools() {
 				properties: {
 					...schema.properties,
 					...(tool.name === "create_budget" ? { currency } : {}),
-					...(tool.name === "create_budget" || tool.name === "update_budget" ? { limit: amount } : {}),
+					...(budgetWrite ? { limit: amount } : {}),
+					...(version >= 7 && budgetWrite ? { categories: typedBudgetCategories } : {}),
 					...(tool.name === "create_goal" || tool.name === "update_goal" ? { currency: { ...currency,
 						description: tool.name === "create_goal" ? "The phone’s display currency when omitted." : "Only an unfunded goal can change currency." } } : {}),
 					idempotency_key: { type: "string", format: "uuid" },
@@ -441,15 +465,22 @@ function validPlanningField(key: string, value: unknown): boolean {
 		case "end_date":
 		case "deadline": return calendarDate(value);
 		case "rollover": return typeof value === "boolean";
-		case "categories": return Array.isArray(value) && value.length <= 50 && value.every(validBudgetCategory);
+		case "categories": return Array.isArray(value) && value.length <= 50 && value.every(validBudgetCategory) &&
+			value.filter(hasBudgetMatchType).length <= 1;
 		default: return false;
 	}
 }
 
+function hasBudgetMatchType(raw: unknown): boolean {
+	const category = record(raw);
+	return category !== null && Object.hasOwn(category, "match_type");
+}
+
 function validBudgetCategory(raw: unknown): boolean {
 	const category = record(raw);
-	return category !== null && Object.keys(category).every((field) => field === "name" || field === "limit") &&
-		aliasText(category.name, false) && (!("limit" in category) || decimal(category.limit, true));
+	return category !== null && Object.keys(category).every((field) => ["name", "limit", "match_type"].includes(field)) &&
+		aliasText(category.name, false) && (!("limit" in category) || decimal(category.limit, true)) &&
+		(!hasBudgetMatchType(category) || category.match_type === investmentMatchType);
 }
 
 function transactionID(value: unknown): value is string {

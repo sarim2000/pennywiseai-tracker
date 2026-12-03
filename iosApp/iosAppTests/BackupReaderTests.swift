@@ -595,17 +595,12 @@ final class BackupReaderTests: XCTestCase {
 
     @MainActor
     func testAndroidBackupManagerAttachesAReceiptToAnExistingLiveTransaction() async throws {
-        let facade = PennyWiseSharedFacade.companion.shared
+        let facade = isolatedRestoreLedger()
         let receiptDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = TransactionReceiptStore(directory: receiptDirectory)
         defer { try? FileManager.default.removeItem(at: receiptDirectory) }
         let reference = "synthetic-receipt-\(UUID().uuidString)"
         let merchant = "Receipt QA \(reference)"
-        defer {
-            if let row = facade.getAllTransactions().first(where: { $0.merchantName == merchant }) {
-                _ = facade.deleteTransaction(transactionId: row.transactionId)
-            }
-        }
         let pdf = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 16, height: 16)).pdfData { page in
             page.beginPage()
         }
@@ -701,9 +696,8 @@ final class BackupReaderTests: XCTestCase {
 
     @MainActor
     func testAndroidBackupPreflightDoesNotWriteAndConfirmedMergeIsIdempotent() async throws {
-        let facade = PennyWiseSharedFacade.companion.shared
+        let facade = isolatedRestoreLedger()
         let before = try XCTUnwrap(facade.exportBackupSnapshot())
-        defer { _ = facade.restoreBackup(snapshot: before) }
         let hash = "test-android-merge-\(UUID().uuidString)"
         let data = Data("""
         {
@@ -731,7 +725,7 @@ final class BackupReaderTests: XCTestCase {
         try data.write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
 
-        let manager = ExportImportManager()
+        let manager = ExportImportManager(facade: facade)
         await manager.importBackup(from: url).value
         XCTAssertNil(manager.importRefusal)
         XCTAssertEqual(manager.pendingRestore?.isMerge, true)
@@ -1052,8 +1046,9 @@ final class BackupReaderTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(facade.exportBackupSnapshot()), before)
     }
 
+    @MainActor
     func testARestoreThatFailsOnItsLastRowChangesNothing() throws {
-        let facade = PennyWiseSharedFacade.companion.shared
+        let facade = isolatedRestoreLedger()
         // Every stored row a backup covers, so a same-sized replacement can't pass for no change.
         let before = try XCTUnwrap(facade.exportBackupSnapshot())
         func tx(_ hash: String) -> SharedBackupTransaction {
@@ -1079,6 +1074,20 @@ final class BackupReaderTests: XCTestCase {
         XCTAssertNotNil(result.error)
         XCTAssertEqual(result.transactions, 0)
         XCTAssertEqual(try XCTUnwrap(facade.exportBackupSnapshot()), before)
+    }
+
+    @MainActor
+    private func isolatedRestoreLedger() -> PennyWiseSharedFacade {
+        let profiles = PennyWiseSharedFacade.companion
+        let previous = profiles.shared.profileId
+        let id = UUID().uuidString.lowercased()
+        let facade = profiles.facadeForProfile(profileId: id)
+        profiles.selectProfile(profileId: id)
+        addTeardownBlock {
+            profiles.selectProfile(profileId: previous)
+            try await facade.clearProfileLedger()
+        }
+        return facade
     }
 
     private func refusal(_ data: Data) -> BackupReader.Refusal? {

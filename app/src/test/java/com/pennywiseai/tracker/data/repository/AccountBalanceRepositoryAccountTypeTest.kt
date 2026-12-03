@@ -578,6 +578,57 @@ class AccountBalanceRepositoryAccountTypeTest {
         assertEquals(1, balanceRows.size)
     }
 
+    /** The correction a transaction edit adds: no SMS, stamped when the edit was made. */
+    private fun editRow(txn: TransactionEntity, balance: String, hoursAgo: Long) =
+        liveDebitRow(txn, balance).copy(timestamp = LocalDateTime.now().minusHours(hoursAgo), smsSource = null)
+
+    @Test
+    fun `a card whose spend was edited is rebuilt with the new amount`() = runBlocking {
+        // Booked as 1000, edited to 1200.
+        val spend = cardTxn(1, daysAgo = 1, TransactionType.EXPENSE, "1200.00")
+        cardTransactions += spend
+        balanceRows += liveDebitRow(spend, "-1000.00")
+        balanceRows += editRow(spend, "-1200.00", hoursAgo = 1)
+
+        markCredit()
+
+        assertOwed("1200.00")
+        assertEquals(2, balanceRows.size)
+    }
+
+    @Test
+    fun `a spend edited twice is rebuilt with its latest amount`() = runBlocking {
+        // Booked as 1000, edited to 1200, then to 900; another spend booked in between.
+        val spend = cardTxn(1, daysAgo = 3, TransactionType.EXPENSE, "900.00")
+        val other = cardTxn(2, daysAgo = 2, TransactionType.EXPENSE, "100.00")
+        cardTransactions += spend
+        cardTransactions += other
+        balanceRows += liveDebitRow(spend, "-1000.00")
+        balanceRows += liveDebitRow(other, "-1100.00")
+        balanceRows += editRow(spend, "-1300.00", hoursAgo = 2)
+        balanceRows += editRow(spend, "-1000.00", hoursAgo = 1)
+
+        markCredit()
+
+        assertOwed("1000.00")
+        assertEquals(3, balanceRows.size)
+    }
+
+    @Test
+    fun `a figure the user corrected after an edit is relabelled, not rebuilt`() = runBlocking {
+        val spend = cardTxn(1, daysAgo = 1, TransactionType.EXPENSE, "1200.00")
+        cardTransactions += spend
+        balanceRows += liveDebitRow(spend, "-1000.00")
+        // The edit's correction, then changed in Balance History.
+        balanceRows += editRow(spend, "-1200.00", hoursAgo = 1).copy(balance = BigDecimal("-1500.00"))
+
+        markCredit()
+
+        assertEquals(2, balanceRows.size)
+        assertTrue(balanceRows.all { it.isCreditCard })
+        assertEquals(0, BigDecimal("-1500.00").compareTo(repository.getLatestBalance("Test Bank", "4321")!!.balance))
+    }
+
     @Test
     fun `clearing local history keeps an account whose transactions were recorded by hand`() = runBlocking {
         cardTransactions += cardTxn(1, daysAgo = 1, TransactionType.EXPENSE, "1000.00").copy(smsBody = null)

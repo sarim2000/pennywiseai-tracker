@@ -438,8 +438,13 @@ open class AccountBalanceRepository @Inject constructor(
      * True when [rows] are exactly what the live receiver writes for an
      * unlinked debit card's [transactions]: each a TRANSACTION row of one of
      * them, holding the figure that transaction gave from the row before it.
-     * A row the user corrected in Balance History keeps its source and
-     * transaction but not that figure, so the account is not rebuilt over it.
+     *
+     * A transaction's first row is the one it was booked with. Any later row of
+     * the same transaction is a correction an edit added (stamped when the edit
+     * was made), so the first row is checked against the amount the transaction
+     * had then: today's figure less what those corrections added since. A row the
+     * user corrected in Balance History keeps its source and transaction but not
+     * that figure, so the account is not rebuilt over it.
      */
     private fun isUntouchedLiveDebitAccount(
         rows: List<AccountBalanceEntity>,
@@ -447,20 +452,39 @@ open class AccountBalanceRepository @Inject constructor(
     ): Boolean {
         if (transactions.isEmpty() || rows.isEmpty()) return false
         val byId = transactions.associateBy { it.id }
+        val sorted = rows.sortedWith(compareBy<AccountBalanceEntity> { it.timestamp }.thenBy { it.id })
+        if (sorted.any { it.sourceType != "TRANSACTION" || it.transactionId !in byId }) return false
+
+        val booked = mutableSetOf<Long>()
+        val editsAfter = mutableMapOf<Long, BigDecimal>()
+        var previous: BigDecimal? = null
+        for (row in sorted) {
+            val txnId = row.transactionId!!
+            if (!booked.add(txnId)) {
+                val moved = row.balance - (previous ?: return false)
+                editsAfter[txnId] = (editsAfter[txnId] ?: BigDecimal.ZERO) + moved
+            }
+            previous = row.balance
+        }
+
+        val checked = mutableSetOf<Long>()
         var before: BigDecimal? = null
-        for (row in rows.sortedWith(compareBy<AccountBalanceEntity> { it.timestamp }.thenBy { it.id })) {
-            if (row.sourceType != "TRANSACTION") return false
-            val txn = row.transactionId?.let(byId::get) ?: return false
-            val expected = BalanceCalculator.balanceAfter(
-                explicitBalance = txn.balanceAfter,
-                isCreditCard = row.isCreditCard,
-                transactionType = txn.ledgerType(),
-                transactionAmount = txn.amount,
-                transactionCurrency = txn.currency,
-                accountCurrency = row.currency,
-                currentBalance = before
-            )
-            if (expected.compareTo(row.balance) != 0) return false
+        for (row in sorted) {
+            val txn = byId.getValue(row.transactionId!!)
+            if (checked.add(txn.id)) {
+                val now = BalanceCalculator.balanceAfter(
+                    explicitBalance = txn.balanceAfter,
+                    isCreditCard = row.isCreditCard,
+                    transactionType = txn.ledgerType(),
+                    transactionAmount = txn.amount,
+                    transactionCurrency = txn.currency,
+                    accountCurrency = row.currency,
+                    currentBalance = before
+                )
+                // A stated balance is the bank's figure whatever the amount became.
+                val expected = if (txn.balanceAfter != null) now else now - (editsAfter[txn.id] ?: BigDecimal.ZERO)
+                if (expected.compareTo(row.balance) != 0) return false
+            }
             before = row.balance
         }
         return true

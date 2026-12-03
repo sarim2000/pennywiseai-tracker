@@ -13540,6 +13540,156 @@
           }
         }
       }
+    },
+    "Allow Reviewed Proposals": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "السماح بالاقتراحات الخاضعة للمراجعة"
+          }
+        }
+      }
+    },
+    "A connected AI app can suggest new categories or changes to merchant display names. You review each request on this iPhone.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمكن لتطبيق ذكاء اصطناعي متصل اقتراح فئات جديدة أو تغييرات على الأسماء المعروضة للتجار. تراجع كل طلب على هذا الـ iPhone."
+          }
+        }
+      }
+    },
+    "Categories and Merchant Names": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الفئات وأسماء التجار"
+          }
+        }
+      }
+    },
+    "Categories Only (Compatible Mode)": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الفئات فقط (وضع التوافق)"
+          }
+        }
+      }
+    },
+    "Applying approved changes…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ تطبيق التغييرات الموافق عليها…"
+          }
+        }
+      }
+    },
+    "Ready for category and merchant display name proposals.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمكن الآن استقبال اقتراحات الفئات والأسماء المعروضة للتجار."
+          }
+        }
+      }
+    },
+    "Review Merchant Display Names": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مراجعة الأسماء المعروضة للتجار"
+          }
+        }
+      }
+    },
+    "Original merchant": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اسم التاجر الأصلي"
+          }
+        }
+      }
+    },
+    "Before": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قبل"
+          }
+        }
+      }
+    },
+    "After": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بعد"
+          }
+        }
+      }
+    },
+    "Remove the custom display name": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إزالة الاسم المخصّص"
+          }
+        }
+      }
+    },
+    "Show amounts to review the full names.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أظهر المبالغ لمراجعة الأسماء كاملة."
+          }
+        }
+      }
+    },
+    "Show Amounts": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار المبالغ"
+          }
+        }
+      }
+    },
+    "Approve Display Names": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الموافقة على الأسماء المعروضة"
+          }
+        }
+      }
+    },
+    "Display names apply to existing and future transactions with the same merchant name.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُستخدم الأسماء المعروضة في المعاملات الحالية والمستقبلية التي تحمل اسم التاجر نفسه."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

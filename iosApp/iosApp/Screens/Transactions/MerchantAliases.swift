@@ -22,6 +22,11 @@ final class MerchantAliasStore: ObservableObject {
         return store
     }
 
+    static func refreshAfterReviewedCommit(facade: PennyWiseSharedFacade) async {
+        guard facade.isCurrentProfileScope, let store = stores[facade.profileId], store.facade === facade else { return }
+        await store.reloadAfterRestore()
+    }
+
     static func eraseCachedProfile(_ profileID: String) {
         let store = stores.removeValue(forKey: profileID)
         store?.aliases = [:]

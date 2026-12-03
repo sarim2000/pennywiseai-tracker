@@ -62,12 +62,12 @@ extension AIRelayProtocolTests {
              "grantId":"\(grant)","idempotencyKey":"\(key)","name":"create_category","arguments":\(arguments)}
             """)
         }
-        guard case let .propose(route, _, _, proposal)? = frame(arguments: #"{"name":" Test Category ","is_income":true}"#) else {
+        guard case let .propose(route, _, _, .category(proposal))? = frame(arguments: #"{"name":" Test Category ","is_income":true}"#) else {
             return XCTFail("Expected a reviewed category frame")
         }
         XCTAssertEqual(route.call, call)
-        XCTAssertEqual(proposal?.name, "Test Category")
-        XCTAssertEqual(proposal?.isIncome, true)
+        XCTAssertEqual(proposal.name, "Test Category")
+        XCTAssertEqual(proposal.isIncome, true)
         XCTAssertNil(frame(arguments: #"{"name":"Test Category"}"#, version: 1))
         for invalid in [
             #"{"name":"Test Category","is_income":1}"#,
@@ -84,14 +84,15 @@ extension AIRelayProtocolTests {
         let clock = ReviewTestClock()
         var writes = 0
         let session = AIRelayReviewedSession(deadline: 180, now: { clock.now }) { proposal in
-            AIRelayPreparedCategory(proposal: proposal, alreadyExists: false) { permit in
+            self.reviewPreparedCategory(proposal) { permit in
                 guard permit.isValid else { return .refused }
                 writes += 1
                 return .applied
             }
         }
         let route = reviewRoute()
-        let proposal = try XCTUnwrap(AIRelayCategoryProposal(arguments: ["name": "Test Category"]))
+        let category = try XCTUnwrap(AIRelayCategoryProposal(arguments: ["name": "Test Category"]))
+        let proposal = AIRelayReviewedProposal.category(category)
         let key = UUID().uuidString
         let grant = String(repeating: "a", count: 32)
         let notNegotiated = await session.stage(route: route, grant: grant, key: key, proposal: proposal)
@@ -107,7 +108,7 @@ extension AIRelayProtocolTests {
         session.acknowledge(route: route, operation: UUID().uuidString)
         XCTAssertNil(session.prompt)
         session.acknowledge(route: route, operation: staged.operation)
-        XCTAssertEqual(session.prompt?.proposal, proposal)
+        XCTAssertEqual(session.prompt?.details, .category(category, alreadyExists: false))
         let otherGrant = String(repeating: "b", count: 32)
         XCTAssertEqual(session.status(route: route, grant: otherGrant, operation: staged.operation).status, .refused)
 
@@ -118,17 +119,17 @@ extension AIRelayProtocolTests {
         let replay = await session.stage(route: reviewRoute(session: route.session), grant: grant, key: key.lowercased(), proposal: proposal)
         XCTAssertEqual(replay, AIRelayReviewReply(operation: staged.operation, status: .applied))
         let changed = AIRelayCategoryProposal(arguments: ["name": "Different category"])
-        let conflict = await session.stage(route: route, grant: grant, key: key, proposal: changed)
+        let conflict = await session.stage(route: route, grant: grant, key: key, proposal: changed.map(AIRelayReviewedProposal.category))
         XCTAssertEqual(conflict.status, .refused)
         let packet = try replay.packet(for: route, staging: false)
-        XCTAssertFalse(packet.contains(proposal.name))
+        XCTAssertFalse(packet.contains(category.name))
     }
 
     @MainActor
     func testUnacknowledgedProposalExpiresWithoutBecomingActionable() async throws {
         let clock = ReviewTestClock()
         let session = AIRelayReviewedSession(deadline: 180, now: { clock.now }) { proposal in
-            AIRelayPreparedCategory(proposal: proposal, alreadyExists: false) { _ in
+            self.reviewPreparedCategory(proposal) { _ in
                 XCTFail("An expired proposal must never invoke the writer")
                 return .refused
             }
@@ -137,7 +138,8 @@ extension AIRelayProtocolTests {
         session.negotiate(session: route.session)
         let key = UUID().uuidString
         let grant = String(repeating: "a", count: 32)
-        let proposal = try XCTUnwrap(AIRelayCategoryProposal(arguments: ["name": "Test Category"]))
+        let category = try XCTUnwrap(AIRelayCategoryProposal(arguments: ["name": "Test Category"]))
+        let proposal = AIRelayReviewedProposal.category(category)
         let staged = await session.stage(route: route, grant: grant, key: key, proposal: proposal)
         clock.advance(by: 6)
         session.acknowledge(route: route, operation: staged.operation)
@@ -156,7 +158,7 @@ extension AIRelayProtocolTests {
         let (continueWrite, unblock) = AsyncStream<Void>.makeStream()
         var writes = 0
         let oldSession = AIRelayReviewedSession(deadline: 180, now: { clock.now }) { proposal in
-            AIRelayPreparedCategory(proposal: proposal, alreadyExists: false) { permit in
+            self.reviewPreparedCategory(proposal) { permit in
                 reportReady.yield(())
                 reportReady.finish()
                 for await _ in continueWrite { break }
@@ -169,7 +171,8 @@ extension AIRelayProtocolTests {
         oldSession.negotiate(session: route.session)
         let key = UUID().uuidString
         let grant = String(repeating: "a", count: 32)
-        let proposal = try XCTUnwrap(AIRelayCategoryProposal(arguments: ["name": "Test Category"]))
+        let category = try XCTUnwrap(AIRelayCategoryProposal(arguments: ["name": "Test Category"]))
+        let proposal = AIRelayReviewedProposal.category(category)
         let staged = await oldSession.stage(route: route, grant: grant, key: key, proposal: proposal)
         oldSession.acknowledge(route: route, operation: staged.operation)
         let writing = Task { await oldSession.approve(operation: staged.operation) }
@@ -178,7 +181,7 @@ extension AIRelayProtocolTests {
         oldSession.close()
 
         let newSession = AIRelayReviewedSession(deadline: 180, now: { clock.now }) { proposal in
-            AIRelayPreparedCategory(proposal: proposal, alreadyExists: false) { _ in
+            self.reviewPreparedCategory(proposal) { _ in
                 XCTFail("An old operation cannot be approved on the new socket")
                 return .refused
             }
@@ -199,7 +202,7 @@ extension AIRelayProtocolTests {
     func testDeniedOperationRemainsCancelledOnReplay() async throws {
         let clock = ReviewTestClock()
         let session = AIRelayReviewedSession(deadline: 180, now: { clock.now }) { proposal in
-            AIRelayPreparedCategory(proposal: proposal, alreadyExists: false) { _ in
+            self.reviewPreparedCategory(proposal) { _ in
                 XCTFail("Declining must never invoke the writer")
                 return .refused
             }
@@ -208,7 +211,8 @@ extension AIRelayProtocolTests {
         session.negotiate(session: route.session)
         let grant = String(repeating: "a", count: 32)
         let key = UUID().uuidString
-        let proposal = try XCTUnwrap(AIRelayCategoryProposal(arguments: ["name": "Test Category"]))
+        let category = try XCTUnwrap(AIRelayCategoryProposal(arguments: ["name": "Test Category"]))
+        let proposal = AIRelayReviewedProposal.category(category)
         let staged = await session.stage(route: route, grant: grant, key: key, proposal: proposal)
         session.acknowledge(route: route, operation: staged.operation)
         session.reject(operation: staged.operation)
@@ -224,7 +228,7 @@ extension AIRelayProtocolTests {
         let clock = ReviewTestClock()
         var writes = 0
         let session = AIRelayReviewedSession(deadline: 180, now: { clock.now }) { proposal in
-            AIRelayPreparedCategory(proposal: proposal, alreadyExists: false) { permit in
+            self.reviewPreparedCategory(proposal) { permit in
                 guard permit.isValid else { return .refused }
                 writes += 1
                 clock.advance(by: 61)
@@ -235,7 +239,8 @@ extension AIRelayProtocolTests {
         session.negotiate(session: route.session)
         let grant = String(repeating: "a", count: 32)
         let key = UUID().uuidString
-        let proposal = try XCTUnwrap(AIRelayCategoryProposal(arguments: ["name": "Test Category"]))
+        let category = try XCTUnwrap(AIRelayCategoryProposal(arguments: ["name": "Test Category"]))
+        let proposal = AIRelayReviewedProposal.category(category)
         let staged = await session.stage(route: route, grant: grant, key: key, proposal: proposal)
         session.acknowledge(route: route, operation: staged.operation)
         await session.approve(operation: staged.operation)
@@ -244,8 +249,15 @@ extension AIRelayProtocolTests {
         XCTAssertEqual(writes, 1)
     }
 
-    private func reviewRoute(session: String = UUID().uuidString) -> AIRelayReviewedFrame.Route {
-        AIRelayReviewedFrame.Route(session: session, call: UUID().uuidString)
+    private func reviewPreparedCategory(
+        _ proposal: AIRelayReviewedProposal, apply: @escaping @MainActor (AIRelayApprovalPermit) async -> AIRelayReviewStatus
+    ) -> AIRelayPreparedReview {
+        guard case let .category(category) = proposal else { preconditionFailure("Expected a category proposal") }
+        return AIRelayPreparedReview(proposal: proposal, details: .category(category, alreadyExists: false), apply: apply)
+    }
+
+    private func reviewRoute(session: String = UUID().uuidString, version: AIRelayReviewedVersion = .categories) -> AIRelayReviewedFrame.Route {
+        AIRelayReviewedFrame.Route(session: session, call: UUID().uuidString, version: version)
     }
 }
 
@@ -263,5 +275,126 @@ private final class ReviewTestClock: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         current += value
+    }
+}
+
+extension AIRelayProtocolTests {
+    func testReviewedAliasesRequireV3AndValidateAllRowsInUTF16() throws {
+        let merchant = "Test Merchant"
+        let fullLengthAlias = String(repeating: "😀", count: 50)
+        let valid = [["merchant": merchant, "alias": fullLengthAlias], ["merchant": "Test Second", "alias": ""]]
+        let session = UUID().uuidString
+        let call = UUID().uuidString
+
+        func frame(_ rows: [[String: Any]], version: Int = 3) throws -> AIRelayReviewedFrame? {
+            let packet: [String: Any] = [
+                "type": "reviewed_propose", "version": version, "sessionId": session, "id": call,
+                "grantId": String(repeating: "a", count: 32), "idempotencyKey": UUID().uuidString,
+                "name": "set_merchant_aliases", "arguments": ["aliases": rows],
+            ]
+            return AIRelayReviewedFrame(String(decoding: try JSONSerialization.data(withJSONObject: packet), as: UTF8.self))
+        }
+        guard case let .propose(route, _, _, .merchantAliases(changes))? = try frame(valid) else {
+            return XCTFail("Expected the negotiated alias operation")
+        }
+        XCTAssertEqual(route.version, .categoriesAndAliases)
+        XCTAssertEqual(changes.map(\.alias), [fullLengthAlias, ""])
+        guard case .propose(_, _, _, nil)? = try frame(valid, version: 2) else {
+            return XCTFail("Version 2 must refuse alias proposals")
+        }
+        let invalid: [[[String: Any]]] = [
+            [],
+            (0..<21).map { ["merchant": "Merchant \($0)", "alias": "Test"] },
+            [["merchant": merchant, "alias": fullLengthAlias + "a"]],
+            [["merchant": String(repeating: "😀", count: 51), "alias": "Test"]],
+            [["merchant": "   ", "alias": "Test"]],
+            [["merchant": merchant, "alias": "  "]],
+            [["merchant": merchant, "alias": "Test", "before": "Unexpected"]],
+            [["merchant": merchant, "alias": 1]],
+            [["merchant": merchant, "alias": "Bad\u{202E}Alias"]],
+            [["merchant": merchant, "alias": "One"], ["merchant": "test merchant", "alias": "Two"]],
+        ]
+        for rows in invalid {
+            guard case .propose(_, _, _, nil)? = try frame(rows) else {
+                return XCTFail("Invalid batch was not refused")
+            }
+        }
+    }
+
+    @MainActor
+    func testAliasBatchShowsExactBeforeAfterOnlyAfterMatchingVersionAckAndAppliesOnce() async throws {
+        let clock = ReviewTestClock()
+        let requests = [
+            AIRelayMerchantAliasChange(merchant: "Test Cafe", alias: "Reviewed Cafe"),
+            AIRelayMerchantAliasChange(merchant: "Test Shop", alias: ""),
+        ]
+        let proposal = AIRelayReviewedProposal.merchantAliases(requests)
+        let items = [
+            AIRelayMerchantAliasReviewItem(merchant: "Test Cafe", previousAlias: "Old Cafe", alias: "Reviewed Cafe"),
+            AIRelayMerchantAliasReviewItem(merchant: "Test Shop", previousAlias: "Old Shop", alias: nil),
+        ]
+        var applied = 0
+        let session = AIRelayReviewedSession(version: .categoriesAndAliases, deadline: 180, now: { clock.now }) { command in
+            XCTAssertEqual(command, proposal)
+            return AIRelayPreparedReview(proposal: command, details: .merchantAliases(items)) { permit in
+                guard permit.isValid else { return .refused }
+                applied += 1
+                return .applied
+            }
+        }
+        let route = reviewRoute(version: .categoriesAndAliases)
+        let v2Route = AIRelayReviewedFrame.Route(session: route.session, call: route.call)
+        let key = UUID().uuidString
+        let grant = String(repeating: "a", count: 32)
+        session.negotiate(session: route.session, version: .categories)
+        XCTAssertFalse(session.isNegotiated)
+        session.negotiate(session: route.session, version: .categoriesAndAliases)
+        let refused = await session.stage(route: v2Route, grant: grant, key: key, proposal: proposal)
+        XCTAssertEqual(refused.status, .refused)
+        let staged = await session.stage(route: route, grant: grant, key: key, proposal: proposal)
+        XCTAssertEqual(staged.status, .pending)
+        session.acknowledge(route: v2Route, operation: staged.operation)
+        XCTAssertNil(session.prompt)
+        await session.approve(operation: staged.operation)
+        XCTAssertEqual(applied, 0)
+        session.acknowledge(route: route, operation: staged.operation)
+        XCTAssertEqual(session.prompt?.details, .merchantAliases(items))
+        await session.approve(operation: staged.operation)
+        await session.approve(operation: staged.operation)
+        XCTAssertEqual(applied, 1)
+        let replay = await session.stage(route: route, grant: grant, key: key, proposal: proposal)
+        XCTAssertEqual(replay.status, .applied)
+        XCTAssertEqual(replay.operation, staged.operation)
+        let packet = try replay.packet(for: route, staging: false)
+        XCTAssertFalse(packet.contains("Reviewed Cafe"))
+        XCTAssertFalse(packet.contains("Old Shop"))
+        let result = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(packet.utf8)) as? [String: Any])
+        XCTAssertEqual(result["version"] as? Int, 3)
+    }
+
+    @MainActor
+    func testAliasDraftWithADifferentRequestedNameCannotBeApproved() async throws {
+        let clock = ReviewTestClock()
+        let route = reviewRoute(version: .categoriesAndAliases)
+        let session = AIRelayReviewedSession(version: .categoriesAndAliases, deadline: 180, now: { clock.now }) { command in
+            let mismatched = AIRelayMerchantAliasReviewItem(merchant: "Test Merchant", previousAlias: "Old", alias: "Other")
+            return AIRelayPreparedReview(proposal: command, details: .merchantAliases([mismatched])) { _ in
+                XCTFail("An unfaithful preview cannot write")
+                return .refused
+            }
+        }
+        session.negotiate(session: route.session, version: .categoriesAndAliases)
+        let command = AIRelayReviewedProposal.merchantAliases([AIRelayMerchantAliasChange(merchant: "Test Merchant", alias: "Requested")])
+        let staged = await session.stage(route: route, grant: String(repeating: "a", count: 32), key: UUID().uuidString, proposal: command)
+        XCTAssertEqual(staged.status, .refused)
+        session.acknowledge(route: route, operation: staged.operation)
+        XCTAssertNil(session.prompt)
+    }
+
+    func testMaskedMerchantNamesCannotBeApproved() {
+        let item = AIRelayMerchantAliasReviewItem(merchant: "Test Cafe", previousAlias: "Old Cafe", alias: "Cafe 42.50")
+        let details = AIRelayReviewDetails.merchantAliases([item])
+        XCTAssertFalse(details.isFullyVisible(hidingAmounts: true))
+        XCTAssertTrue(details.isFullyVisible(hidingAmounts: false))
     }
 }

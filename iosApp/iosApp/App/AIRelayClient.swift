@@ -210,20 +210,46 @@ final class AIRelayClient: ObservableObject {
     static func forLedger(_ facade: PennyWiseSharedFacade) -> AIRelayClient {
         if let client = clients[facade.profileId] { return client }
         let client = AIRelayClient(facade: facade) { proposal in
-            let draft = try await facade.prepareRelayCategoryCreation(name: proposal.name, isIncome: proposal.isIncome)
-            return AIRelayPreparedCategory(proposal: proposal, alreadyExists: draft.alreadyExists, apply: { permit in
-                do {
-                    let result = try await facade.commitRelayCategoryCreation(draft: draft, isAuthorized: {
-                        KotlinBoolean(value: permit.isValid)
-                    })
-                    if result == .created { return .applied }
-                    if result == .unchanged { return .unchanged }
-                    if result == .stale { return .stale }
-                    return .refused
-                } catch {
-                    return .refused
+            switch proposal {
+            case let .category(category):
+                let draft = try await facade.prepareRelayCategoryCreation(name: category.name, isIncome: category.isIncome)
+                return AIRelayPreparedReview(proposal: proposal, details: .category(category, alreadyExists: draft.alreadyExists)) { permit in
+                    do {
+                        let result = try await facade.commitRelayCategoryCreation(draft: draft, isAuthorized: {
+                            KotlinBoolean(value: permit.isValid)
+                        })
+                        if result == .created { return .applied }
+                        if result == .unchanged { return .unchanged }
+                        if result == .stale { return .stale }
+                        return .refused
+                    } catch {
+                        return .refused
+                    }
                 }
-            })
+            case let .merchantAliases(changes):
+                let draft = try await facade.prepareRelayMerchantAliases(changes: changes.map {
+                    SharedRelayMerchantAliasChange(merchant: $0.merchant, alias: $0.alias)
+                })
+                let items = draft.changes.map {
+                    AIRelayMerchantAliasReviewItem(merchant: $0.merchant, previousAlias: $0.previousAlias, alias: $0.alias)
+                }
+                return AIRelayPreparedReview(proposal: proposal, details: .merchantAliases(items)) { permit in
+                    do {
+                        let result = try await facade.applyRelayMerchantAliases(draft: draft, isAuthorized: {
+                            KotlinBoolean(value: permit.isValid)
+                        })
+                        if result == .applied {
+                            await MerchantAliasStore.refreshAfterReviewedCommit(facade: facade)
+                            return .applied
+                        }
+                        if result == .unchanged { return .unchanged }
+                        if result == .stale { return .stale }
+                        return .refused
+                    } catch {
+                        return .refused
+                    }
+                }
+            }
         }
         clients[facade.profileId] = client
         return client
@@ -242,7 +268,8 @@ final class AIRelayClient: ObservableObject {
     @Published private(set) var online = false
     @Published private(set) var reviewOwner: UUID?
     @Published private(set) var reviewReady = false
-    @Published private(set) var reviewPrompt: AIRelayCategoryReview?
+    @Published private(set) var reviewVersion: AIRelayReviewedVersion?
+    @Published private(set) var reviewPrompt: AIRelayReviewPrompt?
     @Published private(set) var reviewApplying = false
     @Published private(set) var busy = false
     @Published var problem: String?
@@ -255,16 +282,16 @@ final class AIRelayClient: ObservableObject {
     private var sessionDeadline: TimeInterval?
     private var reviewedSession: AIRelayReviewedSession?
     private var approvalTask: Task<Void, Never>?
-    private let prepareCategory: AIRelayReviewedSession.Prepare
+    private let prepareReview: AIRelayReviewedSession.Prepare
     private var reviewWatches: Set<AnyCancellable> = []
     private var reviewNotifications: [NSObjectProtocol] = []
     private var management: Task<Void, Never>?
     private var managementID: UUID?
     var server: AIRelayServer? { registration?.endpoint }
 
-    private init(facade: PennyWiseSharedFacade, prepareCategory: @escaping AIRelayReviewedSession.Prepare) {
+    private init(facade: PennyWiseSharedFacade, prepareReview: @escaping AIRelayReviewedSession.Prepare) {
         self.facade = facade
-        self.prepareCategory = prepareCategory
+        self.prepareReview = prepareReview
         vault = AIRelayKeychain(profileID: facade.profileId)
     }
 
@@ -339,20 +366,20 @@ final class AIRelayClient: ObservableObject {
         }
     }
 
-    func start(minutes: Int) { start(minutes: minutes, reviewedOwner: nil) }
+    func start(minutes: Int) { start(minutes: minutes, reviewedOwner: nil, version: nil) }
 
-    func startReviewed(minutes: Int, owner: UUID) {
+    func startReviewed(minutes: Int, owner: UUID, version: AIRelayReviewedVersion) {
         guard AIRelayAccess.reviewedWritesAvailable else { return }
-        start(minutes: minutes, reviewedOwner: owner)
+        start(minutes: minutes, reviewedOwner: owner, version: version)
     }
 
-    private func start(minutes: Int, reviewedOwner: UUID?) {
+    private func start(minutes: Int, reviewedOwner: UUID?, version: AIRelayReviewedVersion?) {
         guard active, !busy, socket == nil, [15, 30, 60].contains(minutes), let registration else { return }
         problem = nil
         do {
             var request = try registration.endpoint.request(["device", "connect"], method: "GET",
                                                             credentials: registration.credentials, socket: true)
-            if reviewedOwner != nil { request.setValue("2", forHTTPHeaderField: "X-PennyWise-Reviewed-Writes") }
+            if let version { request.setValue(String(version.rawValue), forHTTPHeaderField: "X-PennyWise-Reviewed-Writes") }
             let delegate = AIRelayDelegate { [weak self] task in
                 Task { @MainActor in
                     guard let self, self.socket === task, self.active else { return }
@@ -368,11 +395,12 @@ final class AIRelayClient: ObservableObject {
             let deadline = ProcessInfo.processInfo.systemUptime + duration
             sessionDeadline = deadline
             sessionEnds = Date().addingTimeInterval(duration)
-            if let reviewedOwner {
-                let review = AIRelayReviewedSession(deadline: deadline, now: { ProcessInfo.processInfo.systemUptime },
-                                                   prepare: prepareCategory)
+            if let reviewedOwner, let version {
+                let review = AIRelayReviewedSession(version: version, deadline: deadline,
+                                                   now: { ProcessInfo.processInfo.systemUptime }, prepare: prepareReview)
                 reviewedSession = review
                 reviewOwner = reviewedOwner
+                reviewVersion = version
                 observeReviewLifecycle(review)
             }
             socket.resume()
@@ -413,6 +441,7 @@ final class AIRelayClient: ObservableObject {
         reviewedSession = nil
         reviewOwner = nil
         reviewReady = false
+        reviewVersion = nil
         reviewPrompt = nil
         reviewApplying = false
         approvalTask?.cancel()
@@ -482,20 +511,20 @@ final class AIRelayClient: ObservableObject {
     private func handleReviewed(_ frame: AIRelayReviewedFrame, review: AIRelayReviewedSession, socket: URLSessionWebSocketTask) async throws {
         guard replyAllowed(socket), reviewedSession === review else { return }
         switch frame {
-        case let .ready(session):
-            review.negotiate(session: session)
+        case let .ready(session, version):
+            review.negotiate(session: session, version: version)
             reviewReady = review.isNegotiated
         case let .propose(route, grant, key, proposal):
-            guard review.matches(session: route.session) else { return }
+            guard review.matches(route) else { return }
             let reply = await review.stage(route: route, grant: grant, key: key, proposal: proposal)
-            guard replyAllowed(socket), reviewedSession === review, review.matches(session: route.session) else { return }
+            guard replyAllowed(socket), reviewedSession === review, review.matches(route) else { return }
             try await socket.send(.string(try reply.packet(for: route, staging: true)))
             reviewPrompt = review.prompt
         case let .acknowledge(route, operation):
             review.acknowledge(route: route, operation: operation)
             reviewPrompt = review.prompt
         case let .status(route, grant, operation):
-            guard review.matches(session: route.session) else { return }
+            guard review.matches(route) else { return }
             let reply = review.status(route: route, grant: grant, operation: operation)
             try await socket.send(.string(try reply.packet(for: route, staging: false)))
             reviewPrompt = review.prompt
@@ -514,17 +543,22 @@ final class AIRelayClient: ObservableObject {
 
     func approveReview(_ id: String, owner: UUID) {
         guard reviewOwner == owner, approvalTask == nil, let socket, replyAllowed(socket),
-              let review = reviewedSession, review.prompt?.id == id else { return }
+              let review = reviewedSession, let prompt = review.prompt, prompt.id == id,
+              prompt.details.isFullyVisible(hidingAmounts: AmountPrivacy.isHidden) else { return }
         approvalTask = Task { [weak self, weak review] in
-            guard let self, let review, self.reviewedSession === review, self.replyAllowed(socket) else { return }
+            guard let self, let review, self.reviewedSession === review else { return }
+            defer {
+                if self.reviewedSession === review {
+                    self.reviewApplying = false
+                    self.approvalTask = nil
+                    self.reviewPrompt = review.prompt
+                }
+            }
+            guard self.replyAllowed(socket), let prompt = review.prompt, prompt.id == id,
+                  prompt.details.isFullyVisible(hidingAmounts: AmountPrivacy.isHidden) else { return }
             await review.approve(operation: id) {
                 self.reviewApplying = true
                 self.reviewPrompt = nil
-            }
-            if self.reviewedSession === review {
-                self.reviewApplying = false
-                self.approvalTask = nil
-                self.reviewPrompt = review.prompt
             }
         }
     }
@@ -629,6 +663,17 @@ final class AIRelayClient: ObservableObject {
         configuration.timeoutIntervalForRequest = 20
         configuration.timeoutIntervalForResource = 65 * 60
         return configuration
+    }
+}
+
+extension AIRelayReviewDetails {
+    func isFullyVisible(hidingAmounts: Bool) -> Bool {
+        guard hidingAmounts, case let .merchantAliases(items) = self else { return true }
+        return items.allSatisfy { item in
+            [item.merchant, item.previousAlias, item.alias].compactMap { $0 }.allSatisfy { name in
+                AmountPrivacy.maskAmounts(in: name, hidden: true) == name
+            }
+        }
     }
 }
 

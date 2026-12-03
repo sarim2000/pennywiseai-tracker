@@ -61,6 +61,10 @@ enum AIRelayReviewedVersion: Int {
     case includingTransactions = 4
     case includingPlanning = 5
     case includingRules = 6
+    case includingInvestmentBudgets = 7
+
+    var supportsRules: Bool { rawValue >= Self.includingRules.rawValue }
+    var supportsInvestmentBuckets: Bool { self == .includingInvestmentBudgets }
 
     var messageSizeLimit: Int { rawValue >= Self.includingTransactions.rawValue ? 256 * 1024 : 64 * 1024 }
 }
@@ -158,9 +162,13 @@ struct AIRelayPlanningProposal: Equatable, Sendable {
     let argumentsJSON: String
     let targetID: Int64?
     let requestedCurrency: String?
+    let allowsInvestmentBuckets: Bool
+    let requestedInvestmentBucket: Bool?
 
-    init?(operation: AIRelayPlanningOperation, arguments: [String: Any]) {
+    init?(operation: AIRelayPlanningOperation, arguments: [String: Any], allowsInvestmentBuckets: Bool = false) {
         self.operation = operation
+        self.allowsInvestmentBuckets = allowsInvestmentBuckets
+        var hasInvestmentBucket: Bool?
         let fields = Set(arguments.keys)
         if operation.creates {
             guard arguments["name"] != nil, arguments[operation.isBudget ? "limit" : "target_amount"] != nil else { return nil }
@@ -203,10 +211,18 @@ struct AIRelayPlanningProposal: Equatable, Sendable {
             case "rollover":
                 guard let flag = raw as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else { return nil }
             case "categories":
-                guard let rows = raw as? [[String: Any]], rows.count <= 50, rows.allSatisfy({ row in
-                    Set(row.keys).isSubset(of: ["name", "limit"]) && Self.isLabel(row["name"]) &&
-                        (row["limit"].map(Self.isDecimal) ?? true)
-                }) else { return nil }
+                guard let rows = raw as? [[String: Any]], rows.count <= 50 else { return nil }
+                var investmentCount = 0
+                for row in rows {
+                    guard Set(row.keys).isSubset(of: ["name", "limit", "match_type"]),
+                          Self.isLabel(row["name"]), row["limit"].map(Self.isDecimal) ?? true else { return nil }
+                    if let matchType = row["match_type"] {
+                        guard allowsInvestmentBuckets, matchType as? String == "INVESTMENT" else { return nil }
+                        investmentCount += 1
+                    }
+                }
+                guard investmentCount <= 1 else { return nil }
+                hasInvestmentBucket = investmentCount == 1
             case "id": break // Checked against the operation before validating optional fields.
             default: return nil
             }
@@ -214,6 +230,7 @@ struct AIRelayPlanningProposal: Equatable, Sendable {
         guard let data = try? JSONSerialization.data(withJSONObject: arguments, options: [.sortedKeys]) else { return nil }
         argumentsJSON = String(decoding: data, as: UTF8.self)
         requestedCurrency = (arguments["currency"] as? String)?.uppercased()
+        requestedInvestmentBucket = hasInvestmentBucket
     }
 
     fileprivate static func isLabel(_ raw: Any?) -> Bool {
@@ -256,6 +273,9 @@ struct AIRelayBudgetReviewState: Equatable {
     struct Category: Equatable {
         let name: String
         let limitMinor: Int64
+        let matchType: String?
+
+        var isInvestment: Bool { matchType == "INVESTMENT" }
     }
 
     let id: Int64?
@@ -271,13 +291,16 @@ struct AIRelayBudgetReviewState: Equatable {
     let rollover: Bool
     let categories: [Category]
 
+    var hasInvestmentBucket: Bool { categories.contains(where: \.isInvestment) }
+
     var canPresent: Bool {
         AIRelayPlanningProposal.isLabel(name) && AIRelayPlanningProposal.isCurrency(currency) &&
             ["limit", "target", "expected"].contains(kind) && ["weekly", "monthly", "one_time"].contains(period) &&
             (weekStartDay.map { (1...7).contains($0) } ?? true) &&
             (monthStartDay.map { $0 == -1 || (1...31).contains($0) } ?? true) &&
-            limitMinor >= 0 && categories.count <= 50 && categories.allSatisfy {
-                AIRelayPlanningProposal.isLabel($0.name) && $0.limitMinor >= 0
+            limitMinor >= 0 && categories.count <= 50 && categories.filter(\.isInvestment).count <= 1 &&
+            categories.allSatisfy {
+                AIRelayPlanningProposal.isLabel($0.name) && $0.limitMinor >= 0 && ($0.matchType == nil || $0.isInvestment)
             } && [startDate, endDate].compactMap { $0 }.allSatisfy { AIRelayPlanningDate.parse($0) != nil }
     }
 }
@@ -310,8 +333,10 @@ struct AIRelayBudgetReview: Equatable {
     let resetsRollover: Bool
 
     func matches(_ request: AIRelayPlanningProposal) -> Bool {
-        operation == request.operation && operation.isBudget &&
-            [before, after].compactMap { $0 }.allSatisfy(\.canPresent) &&
+        let states = [before, after].compactMap { $0 }
+        return operation == request.operation && operation.isBudget &&
+            states.allSatisfy { $0.canPresent && (request.allowsInvestmentBuckets || !$0.hasInvestmentBucket) } &&
+            (request.requestedInvestmentBucket.map { after?.hasInvestmentBucket == $0 } ?? true) &&
             planningReviewMatches(request, before: before.map { ($0.id, $0.currency) }, after: after.map { ($0.id, $0.currency) }) &&
             deletedCategoryCount >= 0 && deletedHistoryCount >= 0 &&
             (operation.deletes || (deletedCategoryCount == 0 && deletedHistoryCount == 0)) &&
@@ -604,7 +629,7 @@ enum AIRelayReviewedProposal: Equatable, Sendable {
             let changes = rows.compactMap(AIRelayTransactionChange.init(wire:))
             guard changes.count == rows.count, Set(changes.map(\.id)).count == changes.count else { return nil }
             self = .transactions(changes)
-        case "categorize_merchants" where version == .includingRules:
+        case "categorize_merchants" where version.supportsRules:
             guard Set(arguments.keys) == ["mappings"], let rows = arguments["mappings"] as? [[String: Any]],
                   (1...20).contains(rows.count) else { return nil }
             let mappings = rows.compactMap(AIRelayMerchantCategoryChange.init(wire:))
@@ -613,9 +638,11 @@ enum AIRelayReviewedProposal: Equatable, Sendable {
         default:
             if version.rawValue >= AIRelayReviewedVersion.includingPlanning.rawValue,
                let operation = AIRelayPlanningOperation(rawValue: name),
-               let proposal = AIRelayPlanningProposal(operation: operation, arguments: arguments) {
+               let proposal = AIRelayPlanningProposal(
+                   operation: operation, arguments: arguments, allowsInvestmentBuckets: version.supportsInvestmentBuckets
+               ) {
                 self = .planning(proposal)
-            } else if version == .includingRules, let operation = AIRelayRuleOperation(rawValue: name),
+            } else if version.supportsRules, let operation = AIRelayRuleOperation(rawValue: name),
                       let proposal = AIRelayRuleProposal(operation: operation, arguments: arguments) {
                 self = .rule(proposal)
             } else {
@@ -629,8 +656,10 @@ enum AIRelayReviewedProposal: Equatable, Sendable {
         case .category: true
         case .merchantAliases: version != .categories
         case .transactions: version.rawValue >= AIRelayReviewedVersion.includingTransactions.rawValue
-        case .planning: version.rawValue >= AIRelayReviewedVersion.includingPlanning.rawValue
-        case .rule, .merchantCategories: version == .includingRules
+        case .planning(let proposal):
+            version.rawValue >= AIRelayReviewedVersion.includingPlanning.rawValue &&
+                proposal.allowsInvestmentBuckets == version.supportsInvestmentBuckets
+        case .rule, .merchantCategories: version.supportsRules
         }
     }
 
@@ -747,7 +776,7 @@ enum AIRelayReviewedFrame {
     case status(Route, grant: String, operation: String)
 
     init?(_ text: String) {
-        guard text.utf8.count <= AIRelayReviewedVersion.includingRules.messageSizeLimit,
+        guard text.utf8.count <= AIRelayReviewedVersion.includingInvestmentBudgets.messageSizeLimit,
               let fields = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
               let rawVersion = fields["version"] as? Int, let version = AIRelayReviewedVersion(rawValue: rawVersion),
               text.utf8.count <= version.messageSizeLimit,

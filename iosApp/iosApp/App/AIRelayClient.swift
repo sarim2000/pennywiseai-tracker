@@ -367,7 +367,10 @@ final class AIRelayClient: ObservableObject {
         let currency = CurrencyManager.shared.displayCurrency
         if operation.isBudget {
             let editor = facade.reviewedBudgetEdits()
-            let draft = try await editor.prepare(operation: operation.rawValue, argumentsJson: change.argumentsJSON, defaultCurrency: currency)
+            let draft = try await editor.prepare(
+                operation: operation.rawValue, argumentsJson: change.argumentsJSON, defaultCurrency: currency,
+                allowsInvestmentBuckets: change.allowsInvestmentBuckets
+            )
             guard draft.operation == operation.rawValue else { throw AIRelayFailure.invalidResponse }
             let review = AIRelayBudgetReview(
                 operation: operation, before: draft.before.map(budgetState), after: draft.after.map(budgetState),
@@ -421,7 +424,7 @@ final class AIRelayClient: ObservableObject {
             weekStartDay: state.weekStartDay.map { Int($0.int32Value) },
             monthStartDay: state.monthStartDay.map { Int($0.int32Value) },
             startDate: state.startDate, endDate: state.endDate, rollover: state.rollover,
-            categories: state.categories.map { .init(name: $0.name, limitMinor: $0.limitMinor) }
+            categories: state.categories.map { .init(name: $0.name, limitMinor: $0.limitMinor, matchType: $0.matchType) }
         )
     }
 

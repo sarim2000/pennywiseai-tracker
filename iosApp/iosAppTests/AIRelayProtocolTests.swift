@@ -719,3 +719,110 @@ extension AIRelayProtocolTests {
         XCTAssertFalse(historical.isFullyVisible(hidingAmounts: true))
     }
 }
+
+extension AIRelayProtocolTests {
+    func testV7BudgetWireKeepsSameNameBucketsAndExactDecimals() throws {
+        let categories = [
+            ["name": "Investments", "limit": "7.125"],
+            ["name": "Investments", "limit": "9.005", "match_type": "INVESTMENT"],
+        ]
+        let arguments: [String: Any] = ["name": "Test Budget", "limit": "30.005", "currency": "JOD", "categories": categories]
+        let sessionID = UUID().uuidString
+        let frame: [String: Any] = [
+            "type": "reviewed_propose", "version": 7, "sessionId": sessionID, "id": UUID().uuidString,
+            "grantId": String(repeating: "e", count: 32), "idempotencyKey": UUID().uuidString,
+            "name": "create_budget", "arguments": arguments,
+        ]
+        let body = try JSONSerialization.data(withJSONObject: frame)
+        guard case let .propose(route, _, _, .planning(proposal))? = AIRelayReviewedFrame(String(decoding: body, as: UTF8.self)) else {
+            return XCTFail("Expected a v7 budget proposal")
+        }
+        XCTAssertEqual(route.version, .includingInvestmentBudgets)
+        XCTAssertEqual(route.session, sessionID)
+        XCTAssertEqual(proposal.operation, .createBudget)
+        XCTAssertTrue(proposal.allowsInvestmentBuckets)
+        XCTAssertEqual(proposal.requestedInvestmentBucket, true)
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: Data(proposal.argumentsJSON.utf8)) as? NSDictionary, arguments as NSDictionary)
+        for version: AIRelayReviewedVersion in [.includingPlanning, .includingRules] {
+            XCTAssertNil(AIRelayReviewedProposal(name: "create_budget", arguments: arguments, version: version))
+        }
+        XCTAssertFalse(AIRelayReviewedProposal.planning(proposal).isSupported(in: .includingRules))
+        XCTAssertTrue(AIRelayReviewedProposal.planning(proposal).isSupported(in: .includingInvestmentBudgets))
+
+        for rows: [[String: Any]] in [
+            [categories[1], ["name": "Another label", "match_type": "INVESTMENT"]],
+            [["name": "Investments", "match_type": "EXPENSE"]],
+            [["name": "Investments", "match_type": NSNull()]],
+            [["name": "Investments", "match_type": "INVESTMENT", "limit": 9.005]],
+        ] {
+            var edited = arguments
+            edited["categories"] = rows
+            XCTAssertNil(AIRelayReviewedProposal(name: "create_budget", arguments: edited, version: .includingInvestmentBudgets))
+        }
+    }
+
+    func testV7InheritsV6ProposalCapabilities() {
+        let proposals: [(String, [String: Any])] = [
+            ("create_category", ["name": "Test Category"]),
+            ("set_merchant_aliases", ["aliases": [["merchant": "Test Cafe", "alias": "Test Label"]]]),
+            ("update_transactions", ["updates": [["id": "9", "tags": ["Test tag"]]]]),
+            ("categorize_merchants", ["mappings": [["merchant": "Test Cafe", "category": "Food"]]]),
+            ("create_rule", [
+                "name": "Test rule", "conditions": [["field": "MERCHANT", "operator": "CONTAINS", "value": "Test Cafe"]],
+                "actions": [["field": "CATEGORY", "actionType": "SET", "value": "Food"]],
+                "apply_to_past": "uncategorized",
+            ]),
+            ("update_rule", ["id": "test-rule", "name": "Test Updated Rule"]),
+            ("delete_rule", ["id": "test-rule"]),
+            ("update_goal", ["id": "1", "name": "Test Goal"]),
+            ("update_budget", ["id": "1", "categories": [["name": "Investments"]]]),
+        ]
+        for (name, arguments) in proposals {
+            for version: AIRelayReviewedVersion in [.includingRules, .includingInvestmentBudgets] {
+                XCTAssertTrue(AIRelayReviewedProposal(name: name, arguments: arguments, version: version)?
+                    .isSupported(in: version) == true, name)
+            }
+        }
+    }
+
+    func testV7BudgetReviewDistinguishesTypedBucketAndFencesOlderMetadataAndDeletion() throws {
+        let literal = AIRelayBudgetReviewState.Category(name: "Investments", limitMinor: 7_125, matchType: nil)
+        let typed = AIRelayBudgetReviewState.Category(name: "Investments", limitMinor: 9_005, matchType: "INVESTMENT")
+        XCTAssertEqual(literal.name, typed.name)
+        XCTAssertFalse(literal.isInvestment)
+        XCTAssertTrue(typed.isInvestment)
+        XCTAssertNotEqual(literal, typed)
+        func state(_ categories: [AIRelayBudgetReviewState.Category]) -> AIRelayBudgetReviewState {
+            AIRelayBudgetReviewState(
+                id: 20, name: "Test Budget", currency: "JOD", kind: "limit", limitMinor: 30_005,
+                period: "monthly", weekStartDay: nil, monthStartDay: 1, startDate: nil, endDate: nil,
+                rollover: false, categories: categories
+            )
+        }
+        let before = state([literal, typed])
+        let edited = AIRelayBudgetReview(operation: .updateBudget, before: before, after: before,
+                                        deletedCategoryCount: 0, deletedHistoryCount: 0, resetsRollover: false)
+        let deletion = AIRelayBudgetReview(operation: .deleteBudget, before: before, after: nil,
+                                          deletedCategoryCount: 2, deletedHistoryCount: 0, resetsRollover: false)
+        for review in [edited, deletion] {
+            let arguments = review.operation.deletes ? ["id": "20"] : ["id": "20", "name": "Test Budget"]
+            let legacy = try XCTUnwrap(AIRelayPlanningProposal(operation: review.operation, arguments: arguments))
+            let current = try XCTUnwrap(AIRelayPlanningProposal(
+                operation: review.operation, arguments: arguments, allowsInvestmentBuckets: true
+            ))
+            XCTAssertFalse(review.matches(legacy))
+            XCTAssertTrue(review.matches(current))
+            XCTAssertFalse(AIRelayReviewDetails.budget(review).isFullyVisible(hidingAmounts: true))
+        }
+        XCTAssertTrue(AIRelayReviewDetails.budget(deletion).requiresDestructiveConfirmation)
+
+        let requested = try XCTUnwrap(AIRelayPlanningProposal(operation: .updateBudget, arguments: [
+            "id": "20", "categories": [["name": "Investments", "match_type": "INVESTMENT"]],
+        ], allowsInvestmentBuckets: true))
+        let missingTypedBucket = AIRelayBudgetReview(operation: .updateBudget, before: before, after: state([literal]),
+                                                    deletedCategoryCount: 0, deletedHistoryCount: 0, resetsRollover: false)
+        XCTAssertFalse(missingTypedBucket.matches(requested))
+        XCTAssertFalse(state([typed, typed]).canPresent)
+        XCTAssertFalse(state([.init(name: "Fallback", limitMinor: 1, matchType: "EXPENSE")]).canPresent)
+    }
+}

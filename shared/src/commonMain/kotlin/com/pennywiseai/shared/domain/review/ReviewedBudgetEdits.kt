@@ -11,7 +11,9 @@ import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
 import com.pennywiseai.shared.data.util.currentTimeMillis
+import com.pennywiseai.shared.domain.money.BudgetBucketKey
 import com.pennywiseai.shared.domain.money.BudgetCycles
+import com.pennywiseai.shared.domain.money.BudgetSpending
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -30,7 +32,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlin.time.Instant
 
-data class SharedReviewedBudgetCategory(val name: String, val limitMinor: Long)
+data class SharedReviewedBudgetCategory(val name: String, val limitMinor: Long, val matchType: String? = null)
 
 data class SharedReviewedBudgetState(
     val id: Long?,
@@ -75,51 +77,64 @@ internal data class ReviewedBudgetCategoryOption(val id: Long, val name: String,
 /** Staging reads the live budget and category options together. The complete write waits for local approval. */
 class ReviewedBudgetEdits internal constructor(private val scope: SharedLedgerScope) {
     @Throws(Exception::class)
-    suspend fun prepare(operation: String, argumentsJson: String, defaultCurrency: String): SharedReviewedBudgetDraft =
-        withContext(Dispatchers.Default) {
-            val request = ReviewedBudgetRequest.parse(operation, argumentsJson)
-            val selection = SharedDataGraph.currentSelection()
-            check(isCurrent(selection)) { "This ledger session has ended." }
-            val zone = TimeZone.currentSystemDefault()
-            val database = scope.graph().database
-            val snapshot = database.withReadTransaction {
-                val dao = database.budgetDao()
-                val before = request.id?.let {
-                    requireNotNull(dao.byId(it)?.takeIf { budget -> budget.isActive }) { "This budget is no longer available." }
-                }
-                val beforeLimits = before?.let { dao.categoriesForBudget(it.id).sortedBy { limit -> limit.id } }.orEmpty()
-                if (request.operation == "delete_budget") {
-                    return@withReadTransaction ReviewedBudgetSnapshot(before, beforeLimits, null, emptyList(), emptySet(), emptySet())
-                }
-                val categories = database.categoryDao().listCategories()
-                val currency = before?.currency ?: request.createCurrency(defaultCurrency)
-                val afterLimits = request.limits(categories, currency) ?: beforeLimits.asReviewCategories()
-                val after = request.updatedBudget(before, currency, currentTimeMillis(), zone)
-                require(dao.activeBudgetNamesExcept(after.id).none { it.equals(after.name, ignoreCase = true) }) {
-                    "A budget with this name already exists."
-                }
-                val watchedNames = (beforeLimits.map { it.categoryName } + afterLimits.map { it.name }).map { it.lowercase() }.toSet()
-                val afterWithRollover = after.copy(rolloverSinceEpochMillis = BudgetCycles.rolloverSince(
-                    before, after, beforeLimits.asReviewCategories().limitMap(), afterLimits.limitMap(), request.rolloverEnabled(before, after)
-                ))
-                ReviewedBudgetSnapshot(before, beforeLimits, afterWithRollover, afterLimits, watchedNames, categoryOptions(categories, watchedNames))
+    suspend fun prepare(
+        operation: String,
+        argumentsJson: String,
+        defaultCurrency: String,
+        allowsInvestmentBuckets: Boolean = false
+    ): SharedReviewedBudgetDraft = withContext(Dispatchers.Default) {
+        val request = ReviewedBudgetRequest.parse(operation, argumentsJson, allowsInvestmentBuckets)
+        val selection = SharedDataGraph.currentSelection()
+        check(isCurrent(selection)) { "This ledger session has ended." }
+        val zone = TimeZone.currentSystemDefault()
+        val database = scope.graph().database
+        val snapshot = database.withReadTransaction {
+            val dao = database.budgetDao()
+            val before = request.id?.let {
+                requireNotNull(dao.byId(it)?.takeIf { budget -> budget.isActive }) { "This budget is no longer available." }
             }
-            currentCoroutineContext().ensureActive()
-            check(isCurrent(selection) && TimeZone.currentSystemDefault() == zone) { "This ledger session has changed." }
-            SharedReviewedBudgetDraft(
-                operation = request.operation,
-                before = snapshot.before?.asReviewState(snapshot.beforeLimits.asReviewCategories(), zone),
-                after = snapshot.after?.asReviewState(snapshot.afterLimits, zone),
-                deletedCategoryCount = if (snapshot.after == null) snapshot.beforeLimits.size else 0,
-                deletedHistoryCount = 0,
-                resetsRollover = snapshot.before?.rolloverSinceEpochMillis != null && snapshot.after?.rolloverSinceEpochMillis != null &&
-                    snapshot.before.rolloverSinceEpochMillis != snapshot.after.rolloverSinceEpochMillis,
-                snapshot = snapshot,
-                scope = scope,
-                selection = selection,
-                zone = zone
-            )
+            val beforeLimits = before?.let { dao.categoriesForBudget(it.id).sortedBy { limit -> limit.id } }.orEmpty()
+            val typedLimits = beforeLimits.filter { it.matchType.isNotEmpty() }
+            require(allowsInvestmentBuckets || typedLimits.isEmpty()) { "This budget needs a review that can show investment buckets." }
+            require(typedLimits.size <= 1 && typedLimits.all { it.matchType == BudgetSpending.INVESTMENT }) {
+                "This budget has an unsupported transaction-type bucket."
+            }
+            if (request.operation == "delete_budget") {
+                return@withReadTransaction ReviewedBudgetSnapshot(before, beforeLimits, null, emptyList(), emptySet(), emptySet())
+            }
+            val categories = database.categoryDao().listCategories()
+            val currency = before?.currency ?: request.createCurrency(defaultCurrency)
+            val beforeCategories = beforeLimits.asReviewCategories()
+            val afterLimits = request.limits(categories, currency) ?: beforeCategories
+            val after = request.updatedBudget(before, currency, currentTimeMillis(), zone)
+            require(dao.activeBudgetNamesExcept(after.id).none { it.equals(after.name, ignoreCase = true) }) {
+                "A budget with this name already exists."
+            }
+            val previousLimits = beforeCategories.limitMap()
+            val nextLimits = afterLimits.limitMap()
+            val watchedNames = (previousLimits.keys + nextLimits.keys).filterIsInstance<BudgetBucketKey.Category>()
+                .mapTo(mutableSetOf()) { it.name.lowercase() }
+            val afterWithRollover = after.copy(rolloverSinceEpochMillis = BudgetCycles.rolloverSince(
+                before, after, previousLimits, nextLimits, request.rolloverEnabled(before, after)
+            ))
+            ReviewedBudgetSnapshot(before, beforeLimits, afterWithRollover, afterLimits, watchedNames, categoryOptions(categories, watchedNames))
         }
+        currentCoroutineContext().ensureActive()
+        check(isCurrent(selection) && TimeZone.currentSystemDefault() == zone) { "This ledger session has changed." }
+        SharedReviewedBudgetDraft(
+            operation = request.operation,
+            before = snapshot.before?.asReviewState(snapshot.beforeLimits.asReviewCategories(), zone),
+            after = snapshot.after?.asReviewState(snapshot.afterLimits, zone),
+            deletedCategoryCount = if (snapshot.after == null) snapshot.beforeLimits.size else 0,
+            deletedHistoryCount = 0,
+            resetsRollover = snapshot.before?.rolloverSinceEpochMillis != null && snapshot.after?.rolloverSinceEpochMillis != null &&
+                snapshot.before.rolloverSinceEpochMillis != snapshot.after.rolloverSinceEpochMillis,
+            snapshot = snapshot,
+            scope = scope,
+            selection = selection,
+            zone = zone
+        )
+    }
 
     @Throws(Exception::class)
     suspend fun apply(
@@ -150,9 +165,11 @@ class ReviewedBudgetEdits internal constructor(private val scope: SharedLedgerSc
                 currentCoroutineContext().ensureActive()
                 if (!canCommit()) throw AuthorizationExpired()
 
-                val previousLimits = snapshot.beforeLimits.asReviewCategories().limitMap()
+                val previousCategories = snapshot.beforeLimits.asReviewCategories()
+                val previousLimits = previousCategories.limitMap()
                 val nextLimits = snapshot.afterLimits.limitMap()
-                val categoriesChanged = previousLimits != nextLimits
+                // A type bucket's label is saved, even when its spending scope and rollover stay the same.
+                val categoriesChanged = previousCategories != snapshot.afterLimits
                 if (after == null) {
                     // Category rows cascade. No transaction row belongs to a budget.
                     dao.deleteBudget(checkNotNull(before).id)
@@ -174,7 +191,10 @@ class ReviewedBudgetEdits internal constructor(private val scope: SharedLedgerSc
                         dao.deleteBudgetCategories(id)
                         if (snapshot.afterLimits.isNotEmpty()) {
                             dao.insertBudgetCategories(snapshot.afterLimits.map {
-                                SharedBudgetCategoryEntity(budgetId = id, categoryName = it.name, budgetAmountMinor = it.limitMinor)
+                                SharedBudgetCategoryEntity(
+                                    budgetId = id, categoryName = it.name, budgetAmountMinor = it.limitMinor,
+                                    matchType = it.matchType.orEmpty()
+                                )
                             })
                         }
                     }
@@ -205,11 +225,14 @@ private fun categoryOptions(categories: List<SharedCategoryEntity>, watchedNames
     }
 }
 
-private fun List<SharedBudgetCategoryEntity>.asReviewCategories() = map {
-    SharedReviewedBudgetCategory(it.categoryName, it.budgetAmountMinor)
-}.sortedBy { it.name }
+private val reviewedBudgetCategoryOrder = compareBy<SharedReviewedBudgetCategory>({ it.name }, { it.matchType.orEmpty() })
 
-private fun List<SharedReviewedBudgetCategory>.limitMap() = associate { it.name to it.limitMinor }
+private fun List<SharedBudgetCategoryEntity>.asReviewCategories() = map {
+    SharedReviewedBudgetCategory(it.categoryName, it.budgetAmountMinor, it.matchType.ifEmpty { null })
+}.sortedWith(reviewedBudgetCategoryOrder)
+
+private fun List<SharedReviewedBudgetCategory>.limitMap() =
+    associate { BudgetBucketKey.of(it.name, it.matchType) to it.limitMinor }
 
 private fun SharedBudgetEntity.asReviewState(categories: List<SharedReviewedBudgetCategory>, zone: TimeZone): SharedReviewedBudgetState {
     val period = periodType.lowercase()
@@ -224,7 +247,12 @@ private fun SharedBudgetEntity.asReviewState(categories: List<SharedReviewedBudg
     )
 }
 
-internal class ReviewedBudgetRequest private constructor(val operation: String, val id: Long?, private val fields: JsonObject) {
+internal class ReviewedBudgetRequest private constructor(
+    val operation: String,
+    val id: Long?,
+    private val fields: JsonObject,
+    private val allowsInvestmentBuckets: Boolean
+) {
     private val period = fields.text("period")?.let {
         when (it) {
             "weekly", "monthly" -> it
@@ -294,24 +322,38 @@ internal class ReviewedBudgetRequest private constructor(val operation: String, 
         val items = requireNotNull(wire as? JsonArray) { "categories must be a list." }
         require(items.size <= 50) { "A budget can cover up to 50 categories." }
         val known = categories.filterNot { it.isIncome }
-        val seen = mutableSetOf<String>()
+        val seen = mutableSetOf<BudgetBucketKey>()
         return items.map { item ->
             val fields = requireNotNull(item as? JsonObject) { "Each category needs a name and an optional limit." }
-            require(fields.keys.all { it == "name" || it == "limit" }) { "Each category needs a name and an optional limit." }
-            val name = requireNotNull(fields.text("name")) { "Give the name of an expense category." }
-            require(!name.equals("Investments", ignoreCase = true)) { "The Investments transaction-type bucket is unavailable here." }
-            val chosen = requireNotNull(known.firstOrNull { it.name == name }
-                ?: known.singleOrNull { it.name.equals(name, ignoreCase = true) }) { "Choose an existing expense category." }
-            require(seen.add(chosen.name.lowercase())) { "A category is listed more than once." }
+            require(fields.keys.all { it == "name" || it == "limit" || it == "match_type" }) { "A budget line contains an unsupported field." }
+            val matchType = fields["match_type"]?.let {
+                require(allowsInvestmentBuckets) { "This review does not support investment buckets." }
+                require(it is JsonPrimitive && it.isString && it.content == BudgetSpending.INVESTMENT) {
+                    "The supported transaction-type bucket is INVESTMENT."
+                }
+                BudgetSpending.INVESTMENT
+            }
+            val name = requireNotNull(fields.text("name")) { "Give a name for this budget line." }
+            val label = if (matchType == null) {
+                require(allowsInvestmentBuckets || !name.equals("Investments", ignoreCase = true)) {
+                    "The Investments transaction-type bucket is unavailable here."
+                }
+                requireNotNull(known.firstOrNull { it.name == name }
+                    ?: known.singleOrNull { it.name.equals(name, ignoreCase = true) }) { "Choose an existing expense category." }.name
+            } else {
+                require(validInvestmentLabel(name)) { "Give the investment bucket a visible name on one line." }
+                name
+            }
+            require(seen.add(BudgetBucketKey.of(label.lowercase(), matchType))) { "A budget line is listed more than once." }
             val amount = fields.text("limit")?.let { ReviewedPlanningMoney.minor(it, currency, allowZero = true) } ?: 0
-            SharedReviewedBudgetCategory(chosen.name, amount)
-        }.sortedBy { it.name }
+            SharedReviewedBudgetCategory(label, amount, matchType)
+        }.sortedWith(reviewedBudgetCategoryOrder)
     }
 
     companion object {
         private val fields = setOf("name", "limit", "period", "week_start_day", "month_start_day", "start_date", "end_date", "rollover", "categories")
 
-        fun parse(operation: String, argumentsJson: String): ReviewedBudgetRequest {
+        fun parse(operation: String, argumentsJson: String, allowsInvestmentBuckets: Boolean = false): ReviewedBudgetRequest {
             require(argumentsJson.length <= 32_768) { "The budget proposal is too large." }
             val verb = operation.removePrefix("propose_")
             val allowed = when (verb) {
@@ -329,10 +371,16 @@ internal class ReviewedBudgetRequest private constructor(val operation: String, 
                 }
             } else null
             require(verb != "update_budget" || args.size > 1) { "Choose a budget field to change." }
-            return ReviewedBudgetRequest(verb, id, args)
+            return ReviewedBudgetRequest(verb, id, args, allowsInvestmentBuckets)
         }
     }
 }
+
+private fun validInvestmentLabel(name: String): Boolean =
+    name.any { !it.isWhitespace() && it.category != CharCategory.FORMAT } && name.none {
+        it.category == CharCategory.LINE_SEPARATOR || it.category == CharCategory.PARAGRAPH_SEPARATOR ||
+            (it.category == CharCategory.FORMAT && it != '\u200C' && it != '\u200D')
+    }
 
 private fun day(millis: Long, zone: TimeZone): LocalDate = Instant.fromEpochMilliseconds(millis).toLocalDateTime(zone).date
 

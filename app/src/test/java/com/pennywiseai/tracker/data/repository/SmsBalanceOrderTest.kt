@@ -289,6 +289,18 @@ class SmsBalanceOrderTest {
     }
 
     @Test
+    fun `replacing a card's first row keeps the limit of the rows after it`() {
+        cardScan(listOf(1, 2))
+        sms(3, at(3, 10, 0), TransactionType.CREDIT, "100.00", card = true) // copies the limit
+        // The scan replaces spend 1 with a read of the same charge that states the owed, and no available.
+        runBlocking { repo.removeSmsTransactionBalances(1) }
+        sms(1, at(1, 10, 0), TransactionType.CREDIT, "100.00", statedBalance = "100.00", card = true)
+
+        assertEquals(listOf("100.00", "200.00", "300.00"), cardState().map { it.second })
+        assertEquals(BigDecimal("10000.00"), latest().creditLimit)
+    }
+
+    @Test
     fun `a wider card scan without stated limits shifts the later owed and keeps the limit`() {
         anchor(at(1, 9, 0), "0.00", creditLimit = "10000.00")
         cardScan(listOf(4, 5, 6), withLimit = false)

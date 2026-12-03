@@ -100,9 +100,12 @@ open class AccountBalanceRepository @Inject constructor(
         for (row in accountBalanceDao.getBalancesForTransaction(transactionId).sortedByDescending { it.timestamp }) {
             accountBalanceDao.deleteBalanceById(row.id)
             val before = accountBalanceDao.getBalanceAtOrBefore(row.bankName, row.accountLast4, row.timestamp)
+            val delta = (before?.balance ?: BigDecimal.ZERO) - row.balance
             shiftDerivedRowsAfter(
-                row.bankName, row.accountLast4, row.timestamp, (before?.balance ?: BigDecimal.ZERO) - row.balance, rebuildStartedAt,
-                limits = if (row.isLiability) row.creditLimit to before?.creditLimit else null
+                row.bankName, row.accountLast4, row.timestamp, delta, rebuildStartedAt,
+                // With no limit before it, the limit moves with the balance, as inserting the row moved it:
+                // handing on "no limit" would wipe the limit of every row after.
+                limits = if (row.isLiability) row.creditLimit to (before?.creditLimit ?: row.creditLimit?.plus(delta)) else null
             )
         }
     }

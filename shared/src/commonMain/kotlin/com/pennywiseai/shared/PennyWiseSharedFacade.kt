@@ -87,6 +87,7 @@ import com.pennywiseai.shared.domain.review.ReviewedBudgetEdits
 import com.pennywiseai.shared.domain.review.ReviewedMerchantCategories
 import com.pennywiseai.shared.domain.review.ReviewedTransactionEdits
 import com.pennywiseai.shared.domain.review.SharedReviewedGoalEdits
+import com.pennywiseai.shared.domain.review.SharedReviewedRuleEdits
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import com.pennywiseai.shared.domain.tags.Tags
 import com.pennywiseai.shared.domain.trips.InvalidTripException
@@ -425,6 +426,8 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
     fun reviewedMerchantCategories(): ReviewedMerchantCategories = ReviewedMerchantCategories(scope)
 
     fun reviewedGoalEdits(): SharedReviewedGoalEdits = SharedReviewedGoalEdits(scope)
+
+    fun reviewedRuleEdits(): SharedReviewedRuleEdits = SharedReviewedRuleEdits(scope)
 
     internal val ledgerScope: SharedLedgerScope get() = scope
 

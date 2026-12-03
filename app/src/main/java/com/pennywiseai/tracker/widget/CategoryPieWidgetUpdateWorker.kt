@@ -169,6 +169,7 @@ class CategoryPieWidgetUpdateWorker @AssistedInject constructor(
             val sliceTotal = ranked.fold(othersCategory) { acc, e -> acc + e.value }
             val categories = categoryRepository.getAllCategories().first()
             val colorOverrides = categories.associate { it.name to it.color }
+            val categoryByName = categories.associateBy { it.name }
 
             val top = ranked.take(MAX_SLICES)
             val otherTotal = ranked.drop(MAX_SLICES)
@@ -181,12 +182,15 @@ class CategoryPieWidgetUpdateWorker @AssistedInject constructor(
             val ctx = applicationContext.inAppLanguage()
             val slices = buildList {
                 top.forEach { (name, amount) ->
+                    val glyph = categoryGlyphRef(name, "", categoryByName)
                     add(
                         CategoryPieSlice(
                             name = CategoryMapping.label(ctx, name, categories),
                             colorArgb = CategoryMapping.colorFor(name, colorOverrides[name])
                                 .toArgb().toLong(),
-                            percent = percentOf(amount)
+                            percent = percentOf(amount),
+                            icon = glyph.icon,
+                            builtinKey = glyph.builtinKey
                         )
                     )
                 }

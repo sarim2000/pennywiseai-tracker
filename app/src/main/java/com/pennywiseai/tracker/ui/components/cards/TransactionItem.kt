@@ -3,13 +3,16 @@ package com.pennywiseai.tracker.ui.components.cards
 import android.content.res.Resources
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.automirrored.filled.Help
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,7 +29,10 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import com.pennywiseai.tracker.R
@@ -43,6 +49,7 @@ import com.pennywiseai.tracker.ui.LocalNavAnimatedVisibilityScope
 import com.pennywiseai.tracker.ui.LocalSharedTransitionScope
 import com.pennywiseai.tracker.ui.components.BrandLogo
 import com.pennywiseai.tracker.ui.components.EmojiGlyph
+import com.pennywiseai.tracker.ui.icons.BrandIcons
 import com.pennywiseai.tracker.ui.icons.IconProvider
 import com.pennywiseai.tracker.ui.icons.IconResource
 import com.pennywiseai.tracker.ui.icons.categoryLabel
@@ -225,7 +232,15 @@ fun TransactionItem(
                 category = transaction.category,
                 modifier = iconModifier,
                 rowFill = containerColor,
-                unsorted = unsorted
+                unsorted = unsorted,
+                splitCount = splitCount,
+                transfer = transaction.transactionType == TransactionType.TRANSFER,
+                // The subtitle names the category, or the split when there's no parent to name.
+                contentDescription = if (splitCount > 0 && !isUnsortedCategory(transaction.category)) {
+                    pluralStringResource(R.plurals.txn_detail_split_categories, splitCount, splitCount)
+                } else {
+                    null
+                }
             )
         },
         trailingContent = {
@@ -313,11 +328,29 @@ fun TransactionEntity.needsCategory(splitCount: Int = 0): Boolean =
 val ColorScheme.unsorted: Color
     get() = tertiary.readableOn(neutralSurfaces)
 
+/** What the small badge on a merchant logo shows. */
+enum class AvatarCorner { Category, NeedsCategory, Split }
+
 /**
- * A transaction's leading badge: its category glyph on a wash of the category
- * colour, a brand logo when one is bundled, or a "?" on [unsorted] for a row that
- * still needs a category. The row uses a circle; the detail screen passes an
- * Expressive cookie [shape] at a larger [size].
+ * The badge on a merchant logo: a status the logo would otherwise hide, else the
+ * category the user gave the row. None without a logo ([hasLogo] false), where the
+ * category is the avatar's own glyph, on a transfer, and for a category that is no
+ * choice of the user's (blank, "Uncategorized", Others).
+ */
+fun avatarCorner(hasLogo: Boolean, category: String, unsorted: Boolean, split: Boolean, transfer: Boolean): AvatarCorner? = when {
+    !hasLogo -> null
+    unsorted -> AvatarCorner.NeedsCategory
+    split -> AvatarCorner.Split
+    transfer || isUnsortedCategory(category) -> null
+    else -> AvatarCorner.Category
+}
+
+/**
+ * A transaction's leading badge. A bundled merchant logo leads, with the category (or the
+ * row's status) as a small [TransactionCornerBadge] at its bottom end. Without a logo: a
+ * "?" on [unsorted] for a row that still needs a category, else the split or transfer
+ * glyph, else the category glyph, each on a wash of its colour. The row uses a circle;
+ * the detail screen passes an Expressive cookie [shape] at a larger [size].
  */
 @Composable
 fun TransactionAvatar(
@@ -329,55 +362,149 @@ fun TransactionAvatar(
     shape: Shape = CircleShape,
     rowFill: Color? = null,
     unsorted: Boolean = isUnsortedCategory(category),
+    /** How many categories the row is split across; 0 when it isn't. */
+    splitCount: Int = 0,
+    transfer: Boolean = false,
+    /** What the avatar sits on: the corner badge's ring and wash are drawn in it. */
+    backdrop: Color = rowFill ?: MaterialTheme.colorScheme.surfaceContainerLow,
+    cornerSize: Dp = Dimensions.Icon.cornerBadge,
+    cornerGlyphSize: Dp = Dimensions.Icon.cornerBadgeGlyph,
+    /** Read out for the avatar; null keeps it silent beside a title and category already read. */
+    contentDescription: String? = null,
     logoShape: Shape = MaterialTheme.shapes.extraSmall,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    // Not remembered: it reads the live user category styles, as BrandIcon does.
-    val icon = IconProvider.getTransactionIcon(merchantName, category)
-    val base = modifier.size(size).clip(shape)
-    when {
-        unsorted && icon !is IconResource.DrawableResource -> Box(
-            modifier = base.background(colorScheme.unsorted),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.Help,
-                contentDescription = stringResource(R.string.home_section_unsorted),
-                tint = colorScheme.unsorted.bestInk(),
-                modifier = Modifier.size(glyphSize)
-            )
-        }
-        icon is IconResource.DrawableResource -> Box(
-            modifier = base.background(colorScheme.surfaceContainerHighest),
-            contentAlignment = Alignment.Center
-        ) {
-            BrandLogo(
-                resId = icon.resId,
-                contentDescription = merchantName,
-                modifier = Modifier.size(glyphSize),
-                shape = logoShape,
-            )
-        }
-        icon is IconResource.VectorIcon -> {
-            val wash = icon.tint.copy(alpha = Dimensions.Alpha.categoryTint)
-            Box(modifier = base.background(wash), contentAlignment = Alignment.Center) {
+    // Not remembered: these read the live user category styles, so a changed icon shows at once.
+    val logo = BrandIcons.getIconResource(merchantName)
+    val icon = when {
+        logo != null -> IconResource.DrawableResource(logo)
+        splitCount > 0 -> IconResource.VectorIcon(Icons.AutoMirrored.Filled.CallSplit, colorScheme.primary)
+        transfer -> IconResource.VectorIcon(Icons.Default.SwapHoriz, colorScheme.transfer)
+        else -> IconProvider.getCategoryIcon(merchantName, category)
+    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .clearAndSetSemantics { contentDescription?.let { this.contentDescription = it } }
+    ) {
+        val base = Modifier.matchParentSize().clip(shape)
+        when {
+            unsorted && icon !is IconResource.DrawableResource -> Box(
+                modifier = base.background(colorScheme.unsorted),
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(
-                    imageVector = icon.icon,
-                    contentDescription = categoryLabel(category),
-                    tint = if (rowFill != null) {
-                        icon.tint.copy(alpha = 1f).readableOn(listOf(wash.compositeOver(rowFill)), GRAPHIC_CONTRAST)
-                    } else {
-                        colorScheme.inkOnWash(icon.tint, Dimensions.Alpha.categoryTint, GRAPHIC_CONTRAST)
-                    },
+                    imageVector = Icons.AutoMirrored.Filled.Help,
+                    contentDescription = null,
+                    tint = colorScheme.unsorted.bestInk(),
                     modifier = Modifier.size(glyphSize)
                 )
             }
+            icon is IconResource.DrawableResource -> Box(
+                modifier = base.background(colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.Center
+            ) {
+                BrandLogo(
+                    resId = icon.resId,
+                    contentDescription = null,
+                    modifier = Modifier.size(glyphSize),
+                    shape = logoShape,
+                )
+            }
+            icon is IconResource.VectorIcon -> {
+                val wash = icon.tint.copy(alpha = Dimensions.Alpha.categoryTint)
+                Box(modifier = base.background(wash), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon.icon,
+                        contentDescription = null,
+                        tint = if (rowFill != null) {
+                            icon.tint.copy(alpha = 1f).readableOn(listOf(wash.compositeOver(rowFill)), GRAPHIC_CONTRAST)
+                        } else {
+                            colorScheme.inkOnWash(icon.tint, Dimensions.Alpha.categoryTint, GRAPHIC_CONTRAST)
+                        },
+                        modifier = Modifier.size(glyphSize)
+                    )
+                }
+            }
+            icon is IconResource.Emoji -> Box(
+                modifier = base.background(icon.tint.copy(alpha = Dimensions.Alpha.categoryTint)),
+                contentAlignment = Alignment.Center
+            ) {
+                EmojiGlyph(icon.emoji, glyphSize)
+            }
         }
-        icon is IconResource.Emoji -> Box(
-            modifier = base.background(icon.tint.copy(alpha = Dimensions.Alpha.categoryTint)),
-            contentAlignment = Alignment.Center
-        ) {
-            EmojiGlyph(icon.emoji, glyphSize)
+        TransactionCornerBadge(
+            merchantName = merchantName,
+            category = category,
+            backdrop = backdrop,
+            modifier = Modifier.align(Alignment.BottomEnd),
+            unsorted = unsorted,
+            splitCount = splitCount,
+            transfer = transfer,
+            size = cornerSize,
+            glyphSize = cornerGlyphSize
+        )
+    }
+}
+
+/**
+ * The [avatarCorner] badge for [merchantName]'s logo, ringed in [backdrop] so it reads
+ * where it overlaps the logo. Place it at the bottom end of the logo; it draws nothing
+ * when the merchant has no bundled logo or no corner applies. [describe] reads it out,
+ * for rows that don't name the category in text.
+ */
+@Composable
+fun TransactionCornerBadge(
+    merchantName: String,
+    category: String,
+    backdrop: Color,
+    modifier: Modifier = Modifier,
+    unsorted: Boolean = false,
+    splitCount: Int = 0,
+    transfer: Boolean = false,
+    size: Dp = Dimensions.Icon.cornerBadge,
+    glyphSize: Dp = Dimensions.Icon.cornerBadgeGlyph,
+    describe: Boolean = false,
+) {
+    val corner = avatarCorner(
+        hasLogo = BrandIcons.getIconResource(merchantName) != null,
+        category = category,
+        unsorted = unsorted,
+        split = splitCount > 0,
+        transfer = transfer
+    ) ?: return
+    val colorScheme = MaterialTheme.colorScheme
+    val icon = when (corner) {
+        AvatarCorner.NeedsCategory -> IconResource.VectorIcon(Icons.AutoMirrored.Filled.Help, colorScheme.unsorted)
+        AvatarCorner.Split -> IconResource.VectorIcon(Icons.AutoMirrored.Filled.CallSplit, colorScheme.primary)
+        AvatarCorner.Category -> IconProvider.getCategoryIcon(merchantName, category)
+    }
+    val tint = icon.tint.copy(alpha = 1f)
+    // "Needs a category" keeps its solid fill, as on the full-size badge; the rest wash.
+    val fill = if (corner == AvatarCorner.NeedsCategory) tint
+    else tint.copy(alpha = Dimensions.Alpha.categoryTint).compositeOver(backdrop)
+    val description = when {
+        !describe -> null
+        corner == AvatarCorner.NeedsCategory -> stringResource(R.string.home_section_unsorted)
+        corner == AvatarCorner.Split -> pluralStringResource(R.plurals.txn_detail_split_categories, splitCount, splitCount)
+        else -> categoryLabel(category)
+    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .background(fill, CircleShape)
+            .border(Dimensions.Component.dividerThickness, backdrop, CircleShape)
+            .clearAndSetSemantics { description?.let { contentDescription = it } },
+        contentAlignment = Alignment.Center
+    ) {
+        when (icon) {
+            is IconResource.VectorIcon -> Icon(
+                imageVector = icon.icon,
+                contentDescription = null,
+                tint = if (corner == AvatarCorner.NeedsCategory) fill.bestInk() else tint.readableOn(listOf(fill), GRAPHIC_CONTRAST),
+                modifier = Modifier.size(glyphSize)
+            )
+            is IconResource.Emoji -> EmojiGlyph(icon.emoji, glyphSize, decorative = true)
         }
     }
 }

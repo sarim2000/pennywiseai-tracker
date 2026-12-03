@@ -82,6 +82,23 @@ final class PeriodSpendingTests: XCTestCase {
         }
     }
 
+    func testTrackingThresholdsAndAnInterruptedStreak() throws {
+        let cal = calendar("UTC")
+        func day(_ month: Int) throws -> Date {
+            try XCTUnwrap(cal.date(from: DateComponents(year: 2026, month: month, day: 1)))
+        }
+        let recurring = try [day(1), day(2), day(3)]
+        let achievements = TrackingAchievement.calculate(
+            recorded: recurring + Array(repeating: try day(1), count: 97),
+            goalDates: try [day(1), day(2), day(3)],
+            today: try day(6),
+            calendar: cal
+        )
+        XCTAssertEqual(achievements.map(\.tier), [1, 1, 2])
+        XCTAssertEqual(achievements.map(\.progress), [100, 0, 3])
+        XCTAssertEqual(achievements.map(\.nextThreshold), [500, 6, 5])
+    }
+
     func testReviewShowsCurrenciesThatOnlyHadSpendingInThePriorPeriod() {
         let usd = SharedRecentTransactionItem(
             transactionId: 2, merchantName: "Review fixture", category: "Others", amountMinor: 2_000,
@@ -249,7 +266,8 @@ final class PeriodSpendingTests: XCTestCase {
         let budgetId = facade.createBudget(
             name: merchantPrefix + "Budget", limitMinor: 100_000, periodType: "MONTHLY",
             startEpochMillis: month.startEpochMillis, endEpochMillis: month.endEpochMillis,
-            groupType: "LIMIT", currency: "JOD", categoryLimits: [SharedBudgetCategoryBreakdown(categoryName: "Shopping", limitMinor: 60_000, spentMinor: 0)]
+            groupType: "LIMIT", currency: "JOD", categoryLimits: [SharedBudgetCategoryBreakdown(categoryName: "Shopping", limitMinor: 60_000, spentMinor: 0)],
+            repeatAnchor: nil, rolloverEnabled: false, weekendRegion: ""
         )
         XCTAssertEqual(facade.getBudgetDetail(budgetId: budgetId)?.spentMinor, 30_005)
 
@@ -285,7 +303,8 @@ final class PeriodSpendingTests: XCTestCase {
             groupType: "LIMIT", currency: "JOD",
             categoryLimits: ["Food & Dining", "Travel"].map {
                 SharedBudgetCategoryBreakdown(categoryName: $0, limitMinor: 100_000, spentMinor: 0)
-            }
+            },
+            repeatAnchor: nil, rolloverEnabled: false, weekendRegion: ""
         )
         let budget = try XCTUnwrap(facade.getBudgetDetail(budgetId: budgetId))
         // Travel's refund beats its spend, so Travel used 0; it doesn't reach into Food.
@@ -296,7 +315,8 @@ final class PeriodSpendingTests: XCTestCase {
         let everyCategoryId = facade.createBudget(
             name: merchantPrefix + "Every Category", limitMinor: 200_000, periodType: "MONTHLY",
             startEpochMillis: month.startEpochMillis, endEpochMillis: month.endEpochMillis,
-            groupType: "LIMIT", currency: "JOD", categoryLimits: []
+            groupType: "LIMIT", currency: "JOD", categoryLimits: [],
+            repeatAnchor: nil, rolloverEnabled: false, weekendRegion: ""
         )
         XCTAssertEqual(facade.getBudgetDetail(budgetId: everyCategoryId)?.spentMinor, 100_000)
     }
@@ -343,7 +363,8 @@ final class PeriodSpendingTests: XCTestCase {
         let budgetId = facade.createBudget(
             name: merchantPrefix + "Budget", limitMinor: 100_000, periodType: "MONTHLY",
             startEpochMillis: month.startEpochMillis, endEpochMillis: month.endEpochMillis,
-            groupType: "LIMIT", currency: "JOD", categoryLimits: []
+            groupType: "LIMIT", currency: "JOD", categoryLimits: [],
+            repeatAnchor: nil, rolloverEnabled: false, weekendRegion: ""
         )
         XCTAssertEqual(facade.getBudgetDetail(budgetId: budgetId)?.spentMinor, 12_005)
 

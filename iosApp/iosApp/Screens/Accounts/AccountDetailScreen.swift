@@ -53,14 +53,10 @@ struct AccountDetailScreen: View {
             NavigationStack {
                 AddEditAccountScreen(
                     viewModel: viewModel,
-                    editBankName: bankName,
-                    editAccountLast4: accountLast4,
                     editAccount: currentAccount,
-                    onSave: {
+                    onSave: { savedBank in
                         viewModel.loadAccounts()
-                        if let updated = viewModel.accounts.first(where: { $0.accountLast4 == accountLast4 }) {
-                            bankName = updated.bankName
-                        }
+                        bankName = savedBank
                         viewModel.loadAccountTransactions(
                             bankName: bankName,
                             accountLast4: accountLast4

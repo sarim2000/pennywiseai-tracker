@@ -21,6 +21,11 @@ struct SubscriptionsScreen: View {
                 } label: {
                     Label("Bill Calendar", systemImage: "calendar")
                 }
+                NavigationLink {
+                    RecurringTemplatesScreen()
+                } label: {
+                    Label("Recurring Transactions", systemImage: "arrow.clockwise")
+                }
                 Toggle(isOn: Binding(get: { remindersEnabled }, set: setReminderEnabled)) {
                     Label("Due-date Reminders", systemImage: "bell")
                 }

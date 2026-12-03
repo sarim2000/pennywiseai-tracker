@@ -70,6 +70,9 @@ abstract class SharedLoanDao {
         if (code != loan.currency && countPayments(id) > 0) {
             throw InvalidLoanException("This loan has payments in ${loan.currency}, so its currency can't change.")
         }
+        if (direction != loan.direction && payments(id).any { it.transactionId != null }) {
+            throw InvalidLoanException("Unlink this loan’s transaction payments before changing its direction.")
+        }
         updateLoan(
             loan.copy(
                 personName = personName.trim(),
@@ -123,7 +126,10 @@ abstract class SharedLoanDao {
     protected abstract suspend fun loanByUid(uid: String): SharedLoanEntity?
 
     @Query("SELECT * FROM shared_loan_payments WHERE uid = :uid")
-    protected abstract suspend fun paymentByUid(uid: String): SharedLoanPaymentEntity?
+    internal abstract suspend fun paymentByUid(uid: String): SharedLoanPaymentEntity?
+
+    @Query("UPDATE shared_loan_payments SET transaction_id = NULL WHERE id = :id")
+    internal abstract suspend fun unlinkPayment(id: Long)
 
     @Query("SELECT COUNT(*) FROM shared_loan_payments WHERE loan_id = :loanId")
     protected abstract suspend fun countPayments(loanId: Long): Int

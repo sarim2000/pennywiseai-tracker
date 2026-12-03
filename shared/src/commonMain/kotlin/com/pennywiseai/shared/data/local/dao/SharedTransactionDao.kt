@@ -76,6 +76,12 @@ interface SharedTransactionDao {
             excluded_from_analytics = :excludedFromAnalytics,
             updated_at_epoch_millis = :updatedAtEpochMillis
         WHERE id = :id AND is_deleted = 0
+          AND (
+            :isRefund = 0 OR transaction_type != 'INCOME' OR (
+              NOT EXISTS(SELECT 1 FROM shared_goal_contributions WHERE transaction_id = :id) AND
+              NOT EXISTS(SELECT 1 FROM shared_loan_payments WHERE transaction_id = :id)
+            )
+          )
     """
     )
     suspend fun setCounting(id: Long, isRefund: Boolean, excludedFromAnalytics: Boolean, updatedAtEpochMillis: Long): Int

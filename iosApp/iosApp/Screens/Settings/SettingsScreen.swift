@@ -4,6 +4,8 @@ import Shared
 struct SettingsScreen: View {
     @ObservedObject private var appLockManager = AppLockManager.shared
     @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
+    @AppStorage(WidgetSnapshotPublisher.enabledKey) private var widgetFinancialDetailsEnabled = false
+    @AppStorage(BudgetAlerts.enabledKey) private var budgetAlertsEnabled = false
     @StateObject private var exportImportManager = ExportImportManager()
     @State private var showingDocumentPicker = false
     @State private var showingStatementPicker = false
@@ -14,6 +16,8 @@ struct SettingsScreen: View {
     @State private var aiStatus = OnDeviceAI.status
     @State private var unrecognizedCount = 0
     @State private var backupPassphrase = ""
+    @State private var showingBackupProtection = false
+    @State private var pendingBackupExport: BackupProtectionSheet.Selection?
 
     var body: some View {
         List {
@@ -109,6 +113,18 @@ struct SettingsScreen: View {
                             .foregroundStyle(.green)
                     }
                 }
+                Toggle(isOn: $budgetAlertsEnabled) {
+                    Label {
+                        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                            Text("Budget Alerts")
+                            Text("Show an in-app notice when a spending budget reaches 80% or its limit.")
+                                .font(AppTypography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "bell.badge").foregroundStyle(.green)
+                    }
+                }
 
                 NavigationLink {
                     SubscriptionsScreen()
@@ -193,6 +209,18 @@ struct SettingsScreen: View {
                         Image(systemName: "clock.arrow.circlepath")
                             .foregroundStyle(.purple)
                     }
+                }
+
+                NavigationLink {
+                    TrackingAchievementsScreen()
+                } label: {
+                    Label("Achievements", systemImage: "medal")
+                }
+
+                NavigationLink {
+                    SpendingChallengesScreen()
+                } label: {
+                    Label("Spending Challenges", systemImage: "flag.checkered")
                 }
             }
 
@@ -306,14 +334,20 @@ struct SettingsScreen: View {
                     }
                 }
 
+                NavigationLink {
+                    BankMessageAccountsScreen()
+                } label: {
+                    Label("Bank Message Accounts", systemImage: "building.columns")
+                }
+
                 Button {
-                    exportImportManager.exportBackup()
+                    showingBackupProtection = true
                 } label: {
                     Label {
                         VStack(alignment: .leading, spacing: AppSpacing.xs) {
                             Text("Export Backup")
                                 .font(AppTypography.body)
-                            Text("Save your data as a JSON file")
+                            Text("Save an encrypted or plain backup with receipts")
                                 .font(AppTypography.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -343,6 +377,12 @@ struct SettingsScreen: View {
                 }
                 .tint(.primary)
                 .disabled(exportImportManager.isImporting)
+
+                NavigationLink {
+                    FolderBackupScreen()
+                } label: {
+                    Label("Automatic Folder Backups", systemImage: "folder.badge.clock")
+                }
             }
 
             // MARK: - Privacy & Security
@@ -360,6 +400,20 @@ struct SettingsScreen: View {
                     } icon: {
                         Image(systemName: "eye.slash.fill")
                             .foregroundStyle(.gray)
+                    }
+                }
+
+                Toggle(isOn: $widgetFinancialDetailsEnabled) {
+                    Label {
+                        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                            Text("Show Financial Details in Widgets")
+                            Text("Widgets hide these details when App Lock or Hide Amounts is on.")
+                                .font(AppTypography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "rectangle.grid.1x2")
+                            .foregroundStyle(.blue)
                     }
                 }
 
@@ -401,6 +455,11 @@ struct SettingsScreen: View {
             // MARK: - Support
 
             Section("Support") {
+                NavigationLink {
+                    ParserReportScreen()
+                } label: {
+                    Label("Report Bank Parser Issue", systemImage: "envelope.badge.shield.half.filled")
+                }
                 NavigationLink {
                     FAQScreen()
                 } label: {
@@ -477,6 +536,47 @@ struct SettingsScreen: View {
                 exportImportManager.importBackup(from: url)
             }
         }
+        .sheet(isPresented: $showingBackupProtection, onDismiss: {
+            guard let selection = pendingBackupExport else { return }
+            pendingBackupExport = nil
+            if !appLockManager.isLocked {
+                exportImportManager.exportBackup(passphrase: selection.passphrase, format: selection.format)
+            }
+        }) {
+            BackupProtectionSheet { mode in pendingBackupExport = mode }
+        }
+        .onChange(of: appLockManager.isLocked) { locked in
+            guard locked else { return }
+            pendingBackupExport = nil
+            showingBackupProtection = false
+            backupPassphrase = ""
+            exportImportManager.cancelPassphrase()
+            exportImportManager.discardPortableExport()
+        }
+        .sheet(item: $exportImportManager.portableExport, onDismiss: exportImportManager.discardPortableExport) { export in
+            NavigationStack {
+                Form {
+                    Section("Included") { Text(export.summary) }
+                    if !export.omitted.isEmpty {
+                        Section("Omitted") { Text(export.omitted) }
+                    }
+                    Section {
+                        ShareLink(item: export.url) {
+                            Label("Save or Share", systemImage: "square.and.arrow.up")
+                        }
+                    } footer: {
+                        Text("Import with Merge on Android. Match the time zone used to export this file (\(export.zone)).")
+                    }
+                }
+                .navigationTitle("Android Export Preview")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { exportImportManager.portableExport = nil }
+                    }
+                }
+            }
+        }
         .fileImporter(isPresented: $showingStatementPicker, allowedContentTypes: StatementDocument.contentTypes) { result in
             switch result {
             case .success(let url): statementDocument = StatementDocument(url: url)
@@ -515,7 +615,7 @@ struct SettingsScreen: View {
                     Section {
                         SecureField("Passphrase", text: $backupPassphrase)
                     } footer: {
-                        Text("Enter the passphrase used to encrypt the backup on Android.")
+                        Text("Enter the passphrase used to encrypt this backup.")
                     }
                 }
                 .navigationTitle("Unlock Backup")
@@ -584,4 +684,113 @@ struct SettingsScreen: View {
         }
     }
 
+}
+
+private struct BankMessageAccountsScreen: View {
+    @AppStorage(BankMessagePreferences.storageKey) private var stored = Data()
+    @State private var accounts: [SharedAccountItem] = []
+
+    var body: some View {
+        List {
+            Section {
+                if accounts.isEmpty {
+                    Text("Add an account or import its first bank message to manage it here.")
+                }
+                ForEach(accounts, id: \.accountKey) { account in
+                    let key = BankMessagePreferences.Account(bank: account.bankName, last4: account.accountLast4)
+                    Toggle(isOn: allowsMessages(key)) {
+                        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                            Text(account.bankName)
+                            Text("••\(account.accountLast4) · \(account.currency)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } footer: {
+                Text("Turn an account off to skip new bank messages when PennyWise can identify it.")
+            }
+        }
+        .navigationTitle("Bank Message Accounts")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            accounts = PennyWiseSharedFacade.companion.shared.getAllAccounts().filter { !$0.accountLast4.isEmpty }
+        }
+    }
+
+    private func allowsMessages(_ key: BankMessagePreferences.Account) -> Binding<Bool> {
+        Binding(get: {
+            !BankMessagePreferences.entries(in: stored).contains {
+                $0.bank.caseInsensitiveCompare(key.bank) == .orderedSame && $0.last4 == key.last4
+            }
+        }, set: { enabled in
+            var entries = BankMessagePreferences.entries(in: stored)
+            if enabled {
+                entries = entries.filter { $0.bank.caseInsensitiveCompare(key.bank) != .orderedSame || $0.last4 != key.last4 }
+            } else {
+                entries.insert(key)
+            }
+            if let encoded = try? JSONEncoder().encode(entries) { stored = encoded }
+        })
+    }
+}
+
+private struct BackupProtectionSheet: View {
+    struct Selection {
+        let passphrase: String?
+        let format: BackupExportFormat
+    }
+
+    let onExport: (Selection) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var encrypted = true
+    @State private var format = BackupExportFormat.iphone
+    @State private var passphrase = ""
+    @State private var confirmation = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Format", selection: $format) {
+                        Text("iPhone Backup").tag(BackupExportFormat.iphone)
+                        Text("Android Ledger").tag(BackupExportFormat.android)
+                    }
+                } footer: {
+                    if format == .android {
+                        Text("Import with Merge into a fresh Android ledger using the same time zone. If transactions already overlap, check their splits and transfers after import.")
+                        Text("This file carries transactions, categories, tags and splits. Choose iPhone Backup to keep planning data, balance history, receipts and settings.")
+                    }
+                }
+                Section {
+                    Toggle("Encrypt backup", isOn: $encrypted)
+                    if encrypted {
+                        SecureField("Passphrase", text: $passphrase).textContentType(.newPassword)
+                        SecureField("Confirm passphrase", text: $confirmation).textContentType(.newPassword)
+                    }
+                } footer: {
+                    if encrypted {
+                        Text("Use at least \(AndroidBackupReader.minimumNewPassphraseLength) characters. You’ll need this passphrase to restore the backup.")
+                    } else {
+                        Text("Anyone who opens an unencrypted backup can read its transactions and receipts.")
+                    }
+                }
+            }
+            .navigationTitle("Export Backup")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Export") {
+                        onExport(Selection(passphrase: encrypted ? passphrase : nil, format: format))
+                        passphrase = ""
+                        confirmation = ""
+                        dismiss()
+                    }
+                    .disabled(encrypted && (passphrase.utf16.count < AndroidBackupReader.minimumNewPassphraseLength ||
+                                            passphrase != confirmation))
+                }
+            }
+        }
+    }
 }

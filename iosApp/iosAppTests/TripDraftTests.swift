@@ -125,6 +125,12 @@ final class TripDraftTests: XCTestCase {
         XCTAssertFalse(period.contains(epochMillis: nextMidnight.epochMillis))
     }
 
+    func testAnUndatedGroupStartsWithoutSelectingAnyTransactions() {
+        let candidates = TripCandidates(rows: [row(1), row(2)], suggest: false)
+        XCTAssertEqual(candidates.rows.count, 2)
+        XCTAssertTrue(candidates.selectedIds.isEmpty)
+    }
+
     func testSpendingAndRefundsStartTickedAndOtherIncomeDoesnt() {
         var candidates = TripCandidates(rows: [row(3), row(2, type: "INCOME"), row(1, type: "INCOME", refund: true)])
         XCTAssertEqual(candidates.selectedIds, [3, 1])

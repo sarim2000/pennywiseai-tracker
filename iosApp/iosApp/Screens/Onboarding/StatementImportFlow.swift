@@ -4,6 +4,13 @@ import SwiftUI
 struct StatementImportFlow: View {
     let document: StatementDocument
     let onImported: (String) -> Void
+    private let onCommitted: (() -> Void)?
+
+    init(document: StatementDocument, onCommitted: (() -> Void)? = nil, onImported: @escaping (String) -> Void) {
+        self.document = document
+        self.onImported = onImported
+        self.onCommitted = onCommitted
+    }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -468,6 +475,7 @@ struct StatementImportFlow: View {
                 selectedIndices: selected.sorted().map { KotlinInt(value: Int32($0)) }
             )
             if let success = result as? SharedStatementImportResult.Success {
+                onCommitted?()
                 let count = Int(success.imported)
                 let skipped = Int(success.skippedDuplicates)
                 let summary = skipped == 0

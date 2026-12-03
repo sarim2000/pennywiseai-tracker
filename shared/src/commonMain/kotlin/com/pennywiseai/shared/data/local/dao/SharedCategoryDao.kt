@@ -4,6 +4,7 @@ import androidx.room3.Dao
 import androidx.room3.Insert
 import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
+import androidx.room3.Transaction
 import androidx.room3.Update
 import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
 import kotlinx.coroutines.flow.Flow
@@ -25,8 +26,33 @@ interface SharedCategoryDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(categories: List<SharedCategoryEntity>)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(category: SharedCategoryEntity): Long
+
+    @Query("SELECT COALESCE(MAX(display_order), 998) FROM shared_categories WHERE is_system = 0")
+    suspend fun lastCustomOrder(): Int
+
+    @Transaction
+    suspend fun appendCustom(category: SharedCategoryEntity): Long {
+        require(!category.isSystem)
+        val nextOrder = (lastCustomOrder().toLong() + 1).coerceIn(999, Int.MAX_VALUE.toLong()).toInt()
+        return insert(category.copy(displayOrder = nextOrder))
+    }
+
+    @Query("SELECT id FROM shared_categories WHERE is_system = 0")
+    suspend fun customCategoryIds(): List<Long>
+
+    @Query("UPDATE shared_categories SET display_order = :position WHERE id = :id AND is_system = 0")
+    suspend fun updateCustomOrder(id: Long, position: Int)
+
+    @Transaction
+    suspend fun reorderCustomCategories(ids: List<Long>): Boolean {
+        // A restore or another editor may have changed the categories since this list loaded.
+        val current = customCategoryIds()
+        if (ids.size != current.size || ids.toSet() != current.toSet()) return false
+        ids.forEachIndexed { index, id -> updateCustomOrder(id, 999 + index) }
+        return true
+    }
 
     @Update
     suspend fun update(category: SharedCategoryEntity)

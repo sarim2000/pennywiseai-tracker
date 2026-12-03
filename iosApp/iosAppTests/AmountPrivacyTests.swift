@@ -55,6 +55,20 @@ final class AmountPrivacyTests: XCTestCase {
         XCTAssertEqual(AmountPrivacy.spoken("of ••••"), "of hidden amount")
     }
 
+    #if canImport(FoundationModels)
+    func testLocalHistoryDropsSourceIdsAndCanBeDeleted() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let history = LocalChatHistory(url: directory.appendingPathComponent("latest.json"))
+        try history.write([ChatLine(text: "Synthetic question", isUser: true, sourceIds: [123])])
+        XCTAssertEqual(try history.read().map(\.text), ["Synthetic question"])
+        XCTAssertEqual(try history.read().map(\.sourceIds), [[]])
+        try history.clear()
+        XCTAssertTrue(try history.read().isEmpty)
+        try history.clear()
+    }
+    #endif
+
     func testShortcutOutputsUseTheCurrentPrivacySetting() {
         UserDefaults.standard.set(false, forKey: AmountPrivacy.storageKey)
         let outcome = BankSmsImport.savedOutcome(

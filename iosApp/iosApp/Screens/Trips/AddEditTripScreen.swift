@@ -43,7 +43,7 @@ struct AddEditTripScreen: View {
                 }
             }
         }
-        .navigationTitle(editing == nil ? "New Trip" : "Edit Trip")
+        .navigationTitle(editing == nil ? "New Trip or Group" : "Edit Trip or Group")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {

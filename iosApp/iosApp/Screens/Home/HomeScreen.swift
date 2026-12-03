@@ -93,6 +93,9 @@ struct HomeScreen: View {
         .onReceive(NotificationCenter.default.publisher(for: .statementImportDidCommit)) { _ in
             viewModel.loadHome()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .automaticTransactionsDidPost)) { _ in
+            viewModel.loadHome()
+        }
         // Midnight passed with the app open: the same.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             viewModel.loadHome()

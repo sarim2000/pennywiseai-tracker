@@ -170,13 +170,19 @@ struct BankSmsSetupScreen: View {
     }
 }
 
-private struct PasteBankSmsScreen: View {
-    @State private var message = ""
+struct PasteBankSmsScreen: View {
+    let onResolved: (() -> Void)?
+    @State private var message: String
     @State private var sender = ""
     @State private var preview: BankSmsPreview?
     @State private var receivedAt: Int64 = 0
     @State private var feedback: String?
     @State private var saving = false
+
+    init(initialMessage: String = "", onResolved: (() -> Void)? = nil) {
+        self.onResolved = onResolved
+        _message = State(initialValue: initialMessage)
+    }
 
     private var bodyText: String { message.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var senderHint: String? {
@@ -241,6 +247,10 @@ private struct PasteBankSmsScreen: View {
         let outcome = await BankSmsImport.run(sender: senderHint, body: bodyText, receivedAt: receivedAt, allowQueue: false, holdUnread: false)
         if outcome.automationStatus != .retry { preview = nil }
         feedback = outcome.dialog
+        switch outcome.automationStatus {
+        case .saved, .duplicate, .balance: onResolved?()
+        default: break
+        }
     }
 
     private func clearPreview() {

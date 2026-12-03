@@ -112,7 +112,7 @@ struct TripDetailScreen: View {
                 summary(trip)
             } footer: {
                 if trip.startEpochMillis == nil {
-                    Text("Add a transaction to this trip from its details, or give the trip dates to add the ones from those days.")
+                    Text("Add any ungrouped transactions here. Choose dates when you want to narrow the list to a trip.")
                 }
             }
 
@@ -173,16 +173,14 @@ struct TripDetailScreen: View {
             .font(AppTypography.caption)
             .foregroundStyle(.secondary)
 
-            if trip.startEpochMillis != nil {
-                Button {
-                    showingAdd = true
-                } label: {
-                    Label("Add from These Dates", systemImage: "plus")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+            Button {
+                showingAdd = true
+            } label: {
+                Label(trip.startEpochMillis == nil ? "Add Transactions" : "Add from These Dates", systemImage: "plus")
+                    .frame(maxWidth: .infinity)
             }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
         }
         .padding(.vertical, AppSpacing.sm)
     }
@@ -197,24 +195,37 @@ struct AddTripTransactionsSheet: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     @Environment(\.dismiss) private var dismiss
     @State private var candidates = TripCandidates(rows: [])
+    @State private var search = ""
     @State private var loaded = false
     @State private var error: String?
     /// One write per sheet: a second tap while it closes must not try again.
     @State private var saved = false
 
+    private var filteredRows: [SharedRecentTransactionItem] {
+        let value = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? candidates.rows : candidates.rows.filter {
+            $0.merchantName.localizedCaseInsensitiveContains(value) || $0.category.localizedCaseInsensitiveContains(value)
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
-                if loaded && candidates.rows.isEmpty {
+                if !loaded {
+                    ProgressView()
+                } else if candidates.rows.isEmpty {
                     EmptyStateView(
                         title: "Nothing to Add",
                         systemImage: "tray",
-                        message: "Every transaction from these days is already in a trip, or there are none."
+                        message: "No ungrouped transactions are available."
                     )
                     .listRowBackground(Color.clear)
+                } else if filteredRows.isEmpty {
+                    Text("No transactions match your search.")
+                        .foregroundStyle(.secondary)
                 } else {
                     Section {
-                        ForEach(candidates.rows, id: \.transactionId) { row in
+                        ForEach(filteredRows, id: \.transactionId) { row in
                             Button {
                                 candidates.toggle(row)
                             } label: {
@@ -232,12 +243,13 @@ struct AddTripTransactionsSheet: View {
                     } header: {
                         if let dates = TripDraft.datesLabel(of: trip) { Text(dates) }
                     } footer: {
-                        Text("A transaction already in another trip stays there. Move it from its details.")
+                        Text("A grouped transaction can be moved from its details.")
                     }
                 }
             }
             .navigationTitle("Add Transactions")
             .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $search, prompt: "Merchant or category")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -258,9 +270,11 @@ struct AddTripTransactionsSheet: View {
         }
         // Sheets don't inherit the TabView's tint.
         .tint(themeManager.accentColor)
-        .onAppear {
+        .task {
             guard !loaded else { return }
-            candidates = TripCandidates(rows: viewModel.candidates(for: trip))
+            let rows = await viewModel.candidates(for: trip)
+            guard !Task.isCancelled else { return }
+            candidates = TripCandidates(rows: rows, suggest: trip.startEpochMillis != nil)
             loaded = true
         }
     }

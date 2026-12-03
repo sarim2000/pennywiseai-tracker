@@ -5,6 +5,7 @@ import androidx.room3.Insert
 import androidx.room3.Query
 import androidx.room3.Transaction
 import com.pennywiseai.shared.data.backup.SharedBackupExtras
+import com.pennywiseai.shared.data.backup.SharedBackupLinks
 import com.pennywiseai.shared.data.backup.SharedBackupMergeResult
 import com.pennywiseai.shared.data.backup.SharedBackupTables
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
@@ -16,6 +17,8 @@ import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
+import com.pennywiseai.shared.data.local.entity.SharedMerchantAliasEntity
+import com.pennywiseai.shared.data.local.entity.SharedRecurringTemplateEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTagEntity
@@ -32,6 +35,8 @@ import com.pennywiseai.shared.domain.goals.SavingsGoals
 import com.pennywiseai.shared.domain.loans.InvalidLoanException
 import com.pennywiseai.shared.domain.loans.Loans
 import com.pennywiseai.shared.domain.money.InvalidSplitException
+import com.pennywiseai.shared.domain.money.LinkedMovementKind
+import com.pennywiseai.shared.domain.money.LinkedMovements
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.tags.Tags
 import com.pennywiseai.shared.domain.trips.InvalidTripException
@@ -55,8 +60,9 @@ abstract class SharedBackupDao {
         val payments = loanPayments().groupBy { it.loanId }
         return SharedBackupTables(
             categories = categories(),
-            // The latest row's opening says whether the account is manual (SharedLedgerDao), so it goes as is.
-            accounts = latestBalances(),
+            // Keep each checkpoint and its order. The last row's opening still
+            // determines whether the ledger derives this account's balance.
+            accounts = allBalances(),
             budgets = budgets().map { it to limits[it.id].orEmpty() },
             transactions = transactions,
             transactionSplits = transactions.map { parts[it.id].orEmpty() },
@@ -65,7 +71,13 @@ abstract class SharedBackupDao {
             trips = trips(),
             goals = goals().map { it to contributions[it.id].orEmpty() },
             loans = loans().map { it to payments[it.id].orEmpty() },
-            extras = SharedBackupExtras(subscriptions(), rules(), cards())
+            extras = SharedBackupExtras(
+                subscriptions = subscriptions(),
+                rules = rules(),
+                cards = cards(),
+                recurringTemplates = recurringTemplates(),
+                merchantAliases = merchantAliases()
+            )
         )
     }
 
@@ -75,7 +87,7 @@ abstract class SharedBackupDao {
      * row throws and rolls the whole restore back, so the database is either the backup or as it was.
      */
     @Transaction
-    internal open suspend fun replace(tables: SharedBackupTables) {
+    internal open suspend fun replace(tables: SharedBackupTables): List<Long> {
         validate(tables)
         // Every part, tag link and trip link hangs off a transaction this replaces (or off a
         // deleted marker, which has none to count). Removed here, not left to the cascade. Tags go
@@ -99,6 +111,10 @@ abstract class SharedBackupDao {
             insertBudgetCategories(limits.map { it.copy(budgetId = budgetId) })
         }
         val ids = insertTransactions(tables.transactions)
+        val linkedPositions = (tables.goalSourcePositions.values + tables.loanSourcePositions.values).distinct()
+        val planningLinks = SharedBackupLinks(linkedPositions.mapNotNull { position ->
+            tables.transactions.getOrNull(position)?.let { position to it.copy(id = ids[position]) }
+        }.toMap())
         tables.transactionSplits.forEachIndexed { i, parts ->
             if (parts.isNotEmpty()) insertSplits(parts.map { it.copy(id = 0, transactionId = ids[i]) })
         }
@@ -128,7 +144,10 @@ abstract class SharedBackupDao {
             deleteGoals()
             goals.forEach { (goal, contributions) ->
                 val goalId = insertGoal(goal.copy(id = 0))
-                if (contributions.isNotEmpty()) insertGoalContributions(contributions.map { it.copy(id = 0, goalId = goalId) })
+                if (contributions.isNotEmpty()) insertGoalContributions(contributions.map { row ->
+                    val source = planningLinks.sourceId(tables.goalSourcePositions[row.uid], LinkedMovementKind.GOAL, goal.currency, row.amountMinor)
+                    row.copy(id = 0, goalId = goalId, transactionId = source)
+                })
             }
         }
         // The same for loans.
@@ -138,7 +157,11 @@ abstract class SharedBackupDao {
             deleteLoans()
             loans.forEach { (loan, payments) ->
                 val loanId = insertLoan(loan.copy(id = 0))
-                if (payments.isNotEmpty()) insertLoanPayments(payments.map { it.copy(id = 0, loanId = loanId) })
+                val kind = LinkedMovements.loanRepaymentKind(loan.direction)
+                if (payments.isNotEmpty()) insertLoanPayments(payments.map { row ->
+                    val source = planningLinks.sourceId(tables.loanSourcePositions[row.uid], kind, loan.currency, row.amountMinor)
+                    row.copy(id = 0, loanId = loanId, transactionId = source)
+                })
             }
         }
         tables.extras?.subscriptions?.let {
@@ -153,6 +176,15 @@ abstract class SharedBackupDao {
             deleteCards()
             insertCards(it)
         }
+        tables.extras?.recurringTemplates?.let {
+            deleteRecurringTemplates()
+            insertRecurringTemplates(it)
+        }
+        tables.extras?.merchantAliases?.let {
+            deleteMerchantAliases()
+            insertMerchantAliases(it)
+        }
+        return ids
     }
 
     private fun validate(tables: SharedBackupTables) {
@@ -241,18 +273,32 @@ abstract class SharedBackupDao {
             cardKeys.add(it.bankName to it.cardLast4).also { added -> if (!added) counts.existing++ }
         }
         if (newCards.isNotEmpty()) insertCards(newCards)
+        val recurringKeys = recurringTemplates().mapTo(mutableSetOf()) { it.uid }
+        val newRecurringTemplates = tables.extras?.recurringTemplates.orEmpty().filter {
+            recurringKeys.add(it.uid).also { added -> if (!added) counts.existing++ }
+        }.map { it.copy(isActive = false) }
+        if (newRecurringTemplates.isNotEmpty()) insertRecurringTemplates(newRecurringTemplates)
+        val aliasKeys = merchantAliases().mapTo(mutableSetOf()) { it.merchantKey }
+        val newAliases = tables.extras?.merchantAliases.orEmpty().filter {
+            aliasKeys.add(it.merchantKey).also { added -> if (!added) counts.existing++ }
+        }
+        if (newAliases.isNotEmpty()) insertMerchantAliases(newAliases)
+        val planningLinks = mergePlanningLinks(tables, counts)
         return SharedBackupMergeResult(
             transactions = insertedTransactions.size,
             categories = newCategories.size,
             accounts = newAccounts.size,
             budgets = insertedBudgets,
-            goals = mergeGoals(tables, counts),
-            loans = mergeLoans(tables, counts),
+            goals = mergeGoals(tables, counts, planningLinks),
+            loans = mergeLoans(tables, counts, planningLinks),
             trips = insertedTrips,
             subscriptions = newSubscriptions.size,
             cards = newCards.size,
             existingRows = counts.existing,
-            skippedRows = counts.skipped
+            skippedRows = counts.skipped,
+            recurringTemplates = newRecurringTemplates.size,
+            merchantAliases = newAliases.size,
+            unlinkedMovements = counts.unlinkedMovements
         )
     }
 
@@ -356,7 +402,23 @@ abstract class SharedBackupDao {
         }
     }
 
-    private suspend fun mergeGoals(tables: SharedBackupTables, counts: MergeCounts): Int {
+    private suspend fun mergePlanningLinks(tables: SharedBackupTables, counts: MergeCounts): SharedBackupLinks {
+        val positions = (tables.goalSourcePositions.values + tables.loanSourcePositions.values).distinct()
+        if (positions.isEmpty()) return SharedBackupLinks(emptyMap())
+        val hashes = positions.mapNotNull { position ->
+            tables.transactions.getOrNull(position)?.transactionHash?.let { position to it }
+        }.toMap()
+        val byHash = hashes.values.distinct().chunked(HASH_CHUNK)
+            .flatMap { liveTransactionsForHashes(it) }.associateBy { it.transactionHash }
+        val sources = hashes.mapNotNull { (position, hash) -> byHash[hash]?.let { position to it } }.toMap()
+        val allocated = (
+            goalContributions().mapNotNull { row -> row.transactionId?.let { it to row.amountMinor } } +
+                loanPayments().mapNotNull { row -> row.transactionId?.let { it to row.amountMinor } }
+            ).groupBy({ it.first }, { it.second })
+        return SharedBackupLinks(sources, allocated) { counts.unlinkedMovements++ }
+    }
+
+    private suspend fun mergeGoals(tables: SharedBackupTables, counts: MergeCounts, planningLinks: SharedBackupLinks): Int {
         val localGoals = goals().associateBy { it.uid }.toMutableMap()
         val localContributions = goalContributions().groupBy { it.goalId }.toMutableMap()
         val contributionUids = localContributions.values.flatten().mapTo(mutableSetOf()) { it.uid }
@@ -379,7 +441,10 @@ abstract class SharedBackupDao {
             if (!goal.currency.equals(target.currency, ignoreCase = true) || SavingsGoals.savedProblem(saved) != null) {
                 counts.skipped += distinct.size
             } else if (distinct.isNotEmpty()) {
-                val mapped = distinct.map { it.copy(goalId = target.id) }
+                val mapped = distinct.map { row ->
+                    val source = planningLinks.sourceId(tables.goalSourcePositions[row.uid], LinkedMovementKind.GOAL, target.currency, row.amountMinor)
+                    row.copy(goalId = target.id, transactionId = source)
+                }
                 insertGoalContributions(mapped)
                 localContributions[target.id] = current + mapped
                 contributionUids += mapped.map { it.uid }
@@ -388,13 +453,17 @@ abstract class SharedBackupDao {
         return inserted
     }
 
-    private suspend fun mergeLoans(tables: SharedBackupTables, counts: MergeCounts): Int {
+    private suspend fun mergeLoans(tables: SharedBackupTables, counts: MergeCounts, planningLinks: SharedBackupLinks): Int {
         val loanUids = loans().mapTo(mutableSetOf()) { it.uid }
         var inserted = 0
         tables.loans.orEmpty().forEach { (loan, payments) ->
             if (loanUids.add(loan.uid)) {
                 val id = insertLoan(loan)
-                if (payments.isNotEmpty()) insertLoanPayments(payments.map { it.copy(loanId = id) })
+                val kind = LinkedMovements.loanRepaymentKind(loan.direction)
+                if (payments.isNotEmpty()) insertLoanPayments(payments.map { row ->
+                    val source = planningLinks.sourceId(tables.loanSourcePositions[row.uid], kind, loan.currency, row.amountMinor)
+                    row.copy(loanId = id, transactionId = source)
+                })
                 inserted++
             } else {
                 counts.existing++
@@ -403,7 +472,7 @@ abstract class SharedBackupDao {
         return inserted
     }
 
-    private class MergeCounts(var existing: Int = 0, var skipped: Int = 0)
+    private class MergeCounts(var existing: Int = 0, var skipped: Int = 0, var unlinkedMovements: Int = 0)
 
     private data class BudgetMergeKey(val name: String, val currency: String, val groupType: String)
 
@@ -420,7 +489,10 @@ abstract class SharedBackupDao {
     @Query("SELECT * FROM shared_categories ORDER BY display_order ASC, name ASC")
     protected abstract suspend fun categories(): List<SharedCategoryEntity>
 
-    // Each account's latest snapshot, the newer id winning a tie on time, so the file holds one row per account.
+    @Query("SELECT * FROM shared_account_balances ORDER BY bank_name, account_last4, timestamp_epoch_millis, id")
+    protected abstract suspend fun allBalances(): List<SharedAccountBalanceEntity>
+
+    // Each account's latest snapshot, the newer id winning a tie on time.
     @Query("""
         SELECT * FROM shared_account_balances b
         WHERE b.id = (
@@ -445,6 +517,9 @@ abstract class SharedBackupDao {
     @Query("SELECT transaction_hash FROM shared_transactions WHERE transaction_hash IN (:hashes)")
     protected abstract suspend fun existingTransactionHashes(hashes: List<String>): List<String>
 
+    @Query("SELECT * FROM shared_transactions WHERE is_deleted = 0 AND transaction_hash IN (:hashes)")
+    protected abstract suspend fun liveTransactionsForHashes(hashes: List<String>): List<SharedTransactionEntity>
+
     @Query("SELECT DISTINCT transfer_pair_id FROM shared_transactions WHERE transfer_pair_id IN (:ids)")
     protected abstract suspend fun existingTransferPairs(ids: List<String>): List<String>
 
@@ -460,6 +535,18 @@ abstract class SharedBackupDao {
     @Query("SELECT * FROM shared_cards ORDER BY updated_at_epoch_millis DESC, id DESC")
     protected abstract suspend fun cards(): List<SharedCardEntity>
 
+    @Query("SELECT * FROM shared_recurring_templates ORDER BY uid")
+    protected abstract suspend fun recurringTemplates(): List<SharedRecurringTemplateEntity>
+
+    @Query("SELECT * FROM shared_merchant_aliases ORDER BY merchant_key")
+    protected abstract suspend fun merchantAliases(): List<SharedMerchantAliasEntity>
+
+    @Query("DELETE FROM shared_merchant_aliases")
+    protected abstract suspend fun deleteMerchantAliases()
+
+    @Insert
+    protected abstract suspend fun insertMerchantAliases(rows: List<SharedMerchantAliasEntity>)
+
     @Query("DELETE FROM shared_subscriptions")
     protected abstract suspend fun deleteSubscriptions()
 
@@ -469,6 +556,9 @@ abstract class SharedBackupDao {
     @Query("DELETE FROM shared_cards")
     protected abstract suspend fun deleteCards()
 
+    @Query("DELETE FROM shared_recurring_templates")
+    protected abstract suspend fun deleteRecurringTemplates()
+
     @Insert
     protected abstract suspend fun insertSubscriptions(rows: List<SharedSubscriptionEntity>)
 
@@ -477,6 +567,9 @@ abstract class SharedBackupDao {
 
     @Insert
     protected abstract suspend fun insertCards(rows: List<SharedCardEntity>)
+
+    @Insert
+    protected abstract suspend fun insertRecurringTemplates(rows: List<SharedRecurringTemplateEntity>)
 
     @Query("UPDATE shared_account_balances SET balance_minor = :balance, timestamp_epoch_millis = :timestamp WHERE id = :id")
     protected abstract suspend fun setMergedBalance(id: Long, balance: Long, timestamp: Long)

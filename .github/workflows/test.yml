@@ -213,7 +213,19 @@ jobs:
     - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
     - name: Check formatting of changed files
-      run: ./gradlew spotlessCheck --continue
+      shell: bash
+      run: |
+        log="$(mktemp)"
+        trap 'rm -f "$log"' EXIT
+        if ./gradlew spotlessCheck --continue 2>&1 | tee "$log"; then
+          exit 0
+        fi
+        if rg -q 'Received status code 429 from server' "$log"; then
+          sleep 15
+          ./gradlew spotlessCheck --continue
+        else
+          exit 1
+        fi
 
   workflow-lint:
     name: Workflow Lint

@@ -1,11 +1,15 @@
 package com.pennywiseai.shared
 
+import androidx.room3.withWriteTransaction
 import com.pennywiseai.shared.data.SharedDataGraph
+import com.pennywiseai.shared.data.backup.SharedBackupExport
 import com.pennywiseai.shared.data.backup.SharedBackupMergeResult
 import com.pennywiseai.shared.data.backup.SharedBackupRestoreResult
 import com.pennywiseai.shared.data.backup.SharedBackupSnapshot
 import com.pennywiseai.shared.data.backup.toSnapshot
 import com.pennywiseai.shared.data.backup.toTables
+import com.pennywiseai.shared.data.local.dao.SharedBulkTransactionAction
+import com.pennywiseai.shared.data.local.dao.SharedBulkTransactionResult
 import com.pennywiseai.shared.data.local.dao.TransactionGoneException
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
@@ -14,6 +18,7 @@ import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
+import com.pennywiseai.shared.data.local.entity.SharedMerchantAliasEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTripEntity
 import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
@@ -33,6 +38,8 @@ import com.pennywiseai.shared.domain.goals.SavingsGoals
 import com.pennywiseai.shared.domain.loans.InvalidLoanException
 import com.pennywiseai.shared.domain.loans.Loans
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
+import com.pennywiseai.shared.domain.merchants.MerchantAliasNames
+import com.pennywiseai.shared.domain.money.BudgetCycles
 import com.pennywiseai.shared.domain.money.CurrencyConverter
 import com.pennywiseai.shared.domain.money.CurrencyTotal
 import com.pennywiseai.shared.domain.money.InvalidSplitException
@@ -43,11 +50,13 @@ import com.pennywiseai.shared.domain.money.SpendingPeriod
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.money.toItem
 import com.pennywiseai.shared.domain.reimbursements.Reimbursements
+import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import com.pennywiseai.shared.domain.trips.InvalidTripException
 import com.pennywiseai.shared.domain.trips.Trips
 import com.pennywiseai.shared.domain.usecase.AiSmsReading
 import com.pennywiseai.shared.domain.usecase.BankSmsImportResult
 import com.pennywiseai.shared.domain.usecase.CreateManualTransactionUseCase
+import com.pennywiseai.shared.domain.usecase.IgnoredSmsAccount
 import com.pennywiseai.shared.domain.usecase.ImportBankSmsUseCase
 import com.pennywiseai.shared.domain.usecase.ImportStatementUseCase
 import com.pennywiseai.shared.domain.usecase.ManualTransactionInput
@@ -61,6 +70,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZone
 
 data class SharedCategoryItem(
     val id: Long,
@@ -83,9 +93,14 @@ data class SharedBudgetItem(
     val categoryBreakdowns: List<SharedBudgetCategoryBreakdown>,
     /** The budget's own period, so its label names that period, not today's month. */
     val startEpochMillis: Long = 0,
-    val endEpochMillis: Long = 0
+    val endEpochMillis: Long = 0,
+    val baseLimitMinor: Long = limitMinor,
+    val rolloverMinor: Long = 0,
+    val repeatAnchor: Int? = null,
+    val rolloverEnabled: Boolean = false,
+    val weekendRegion: String = ""
 ) {
-    val percentUsed: Int get() = MoneyTotals.percentUsed(spentMinor, limitMinor)
+    val percentUsed: Int get() = if (limitMinor == 0L && rolloverMinor < 0) 100 else MoneyTotals.percentUsed(spentMinor, limitMinor)
 }
 
 data class SharedBudgetCategoryBreakdown(
@@ -281,7 +296,8 @@ data class SharedGoalContributionItem(
     val amountMinor: Long,
     val currency: String,
     val occurredAtEpochMillis: Long,
-    val note: String?
+    val note: String?,
+    val transactionId: Long? = null
 )
 
 /**
@@ -312,7 +328,8 @@ data class SharedLoanPaymentItem(
     val amountMinor: Long,
     val currency: String,
     val occurredAtEpochMillis: Long,
-    val note: String?
+    val note: String?,
+    val transactionId: Long? = null
 )
 
 class PennyWiseSharedFacade {
@@ -353,6 +370,14 @@ class PennyWiseSharedFacade {
             importBankSmsUseCase.execute(sender, body, receivedAtEpochMillis)
         }
 
+    @Throws(Exception::class)
+    suspend fun importBankSmsWithAccountPreferences(
+        sender: String?, body: String, receivedAtEpochMillis: Long, ignoredAccounts: List<IgnoredSmsAccount>
+    ): BankSmsImportResult = withContext(Dispatchers.Default) {
+        graph.initialize()
+        importBankSmsUseCase.execute(sender, body, receivedAtEpochMillis, ignoredAccounts)
+    }
+
     /** Saves the on-device model's reading of an SMS [importBankSms] couldn't parse, if it validates. */
     @Throws(Exception::class)
     fun importAiReadSms(body: String, receivedAtEpochMillis: Long, reading: AiSmsReading, knownBank: String?): BankSmsImportResult =
@@ -360,6 +385,14 @@ class PennyWiseSharedFacade {
             graph.initialize()
             importBankSmsUseCase.executeAiReading(body, receivedAtEpochMillis, reading, knownBank)
         }
+
+    @Throws(Exception::class)
+    suspend fun importAiReadSmsWithAccountPreferences(
+        body: String, receivedAtEpochMillis: Long, reading: AiSmsReading, knownBank: String?, ignoredAccounts: List<IgnoredSmsAccount>
+    ): BankSmsImportResult = withContext(Dispatchers.Default) {
+        graph.initialize()
+        importBankSmsUseCase.executeAiReading(body, receivedAtEpochMillis, reading, knownBank, ignoredAccounts)
+    }
 
     // ── Bank texts no parser could read ──────────────────────
 
@@ -695,6 +728,26 @@ class PennyWiseSharedFacade {
         emptyList()
     }
 
+    @Throws(Exception::class)
+    suspend fun listMerchantAliases(): List<SharedMerchantAliasEntity> = withContext(Dispatchers.Default) {
+        graph.database.merchantAliasDao().list()
+    }
+
+    /** Changes the presentation name only. A blank alias removes the override. */
+    @Throws(Exception::class)
+    suspend fun setMerchantDisplayAlias(merchantName: String, alias: String?) = withContext(Dispatchers.Default) {
+        val name = merchantName.trim()
+        val key = MerchantAliasNames.key(name)
+        require(key.isNotEmpty()) { "Choose a merchant name." }
+        val dao = graph.database.merchantAliasDao()
+        if (alias.isNullOrBlank()) {
+            dao.delete(key)
+        } else {
+            val text = requireNotNull(MerchantAliasNames.validatedAlias(alias)) { "The display name is too long." }
+            dao.upsert(SharedMerchantAliasEntity(key, name, text, currentTimeMillis()))
+        }
+    }
+
     /**
      * The names of the tags the row carries, by name. Null when they couldn't be read, so an
      * editor doesn't take a failed read for "no tags" and save over the real ones.
@@ -826,6 +879,19 @@ class PennyWiseSharedFacade {
         }
     }
 
+    @Throws(Exception::class)
+    suspend fun bulkEditTransactions(
+        transactionIds: List<Long>,
+        action: SharedBulkTransactionAction,
+        category: String?
+    ): SharedBulkTransactionResult = withContext(Dispatchers.Default) {
+        graph.database.ledgerDao().bulkEdit(transactionIds, action, category, currentTimeMillis())
+    }
+
+    @Throws(Exception::class)
+    suspend fun missingReceiptTransactions(transactionIds: List<Long>): List<Long> =
+        withContext(Dispatchers.Default) { graph.database.ledgerDao().missingReceiptTransactions(transactionIds) }
+
     fun getAllCategories(): List<SharedCategoryItem> {
         return try {
             runBlocking {
@@ -840,7 +906,7 @@ class PennyWiseSharedFacade {
         return try {
             runBlocking {
                 val now = currentTimeMillis()
-                graph.categoryRepository.insertCategory(
+                val id = graph.categoryRepository.insertCategory(
                     com.pennywiseai.shared.data.model.SharedCategory(
                         name = name,
                         colorHex = colorHex,
@@ -851,7 +917,7 @@ class PennyWiseSharedFacade {
                         updatedAtEpochMillis = now
                     )
                 )
-                true
+                id > 0
             }
         } catch (_: Throwable) {
             false
@@ -888,61 +954,98 @@ class PennyWiseSharedFacade {
         }
     }
 
-    // ── Budget methods ──────────────────────────────────────────
-
-    fun getAllBudgets(): List<SharedBudgetItem> {
-        return try {
-            runBlocking {
-                val budgets = graph.budgetRepository.observeBudgets().first()
-                val transactions = graph.transactionRepository.observeTransactions().first().map { it.toItem() }
-                budgets.map { budget ->
-                    val categories = graph.budgetRepository.observeBudgetCategories(budget.id).first()
-                    val categoryNames = categories.map { it.categoryName }.toSet()
-                    // The budget's window as one period: spend is what Home and Analytics count.
-                    val period = SpendingPeriod(budget.startEpochMillis, budget.endEpochMillis)
-                    // A split row counts in each budget category through its own part.
-                    val periodTxns = PeriodSpending.categoryRows(PeriodSpending.totals(transactions, period).spendRows).filter { txn ->
-                        // Only the budget's own currency counts toward its limit.
-                        txn.currency == budget.currency &&
-                            (categoryNames.isEmpty() || txn.category in categoryNames)
-                    }
-                    // A refund gives back what its own category used. A gauge never reads below
-                    // empty, so a category whose refunds beat its spending used 0.
-                    fun used(rows: List<SharedRecentTransactionItem>) =
-                        rows.sumOf { PeriodSpending.spendMinor(it) ?: 0L }.coerceAtLeast(0L)
-                    val breakdowns = categories.map { cat ->
-                        val catSpent = used(periodTxns.filter { it.category == cat.categoryName })
-                        SharedBudgetCategoryBreakdown(cat.categoryName, cat.budgetAmountMinor, catSpent)
-                    }
-                    // The total is its category lines added up (every category's, when it has
-                    // none), so a refund larger than one category's spend can't hide another's.
-                    val totalSpent = if (categories.isEmpty()) {
-                        periodTxns.groupBy { it.category }.values.sumOf { used(it) }
-                    } else {
-                        breakdowns.sumOf { it.spentMinor }
-                    }
-                    SharedBudgetItem(
-                        id = budget.id,
-                        name = budget.name,
-                        limitMinor = budget.limitMinor,
-                        spentMinor = totalSpent,
-                        periodType = budget.periodType,
-                        groupType = budget.groupType,
-                        currency = budget.currency,
-                        isActive = budget.isActive,
-                        categoryBreakdowns = breakdowns,
-                        startEpochMillis = budget.startEpochMillis,
-                        endEpochMillis = budget.endEpochMillis
-                    )
-                }
-            }
-        } catch (_: Throwable) {
-            emptyList()
-        }
+    fun reorderCustomCategories(ids: List<Long>): Boolean = try {
+        runBlocking { graph.database.categoryDao().reorderCustomCategories(ids) }
+    } catch (_: Exception) {
+        false
     }
 
-    fun getBudgetDetail(budgetId: Long): SharedBudgetItem? {
-        return getAllBudgets().firstOrNull { it.id == budgetId }
+    // ── Budget methods ──────────────────────────────────────────
+
+    fun getAllBudgets(): List<SharedBudgetItem> = try {
+        runBlocking {
+            val now = currentTimeMillis()
+            val zone = TimeZone.currentSystemDefault()
+            val budgets = graph.budgetRepository.observeBudgets().first()
+            val transactions = graph.transactionRepository.observeTransactions().first().map { it.toItem() }
+            budgets.map { budget ->
+                val categories = graph.budgetRepository.observeBudgetCategories(budget.id).first()
+                budgetItem(budget, categories, transactions, BudgetCycles.resolve(budget, now, zone), zone)
+            }
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    fun getBudgetDetail(budgetId: Long): SharedBudgetItem? = getAllBudgets().firstOrNull { it.id == budgetId }
+
+    /** Earlier windows are calculated from the ledger and the budget's current settings. */
+    fun getBudgetHistory(budgetId: Long): List<SharedBudgetItem> = try {
+        runBlocking {
+            val budget = graph.budgetRepository.observeBudgets().first().firstOrNull { it.id == budgetId }
+                ?: return@runBlocking emptyList()
+            if (budget.repeatAnchor == null) return@runBlocking emptyList()
+            val zone = TimeZone.currentSystemDefault()
+            val categories = graph.budgetRepository.observeBudgetCategories(budget.id).first()
+            val transactions = graph.transactionRepository.observeTransactions().first().map { it.toItem() }
+            val current = BudgetCycles.resolve(budget, currentTimeMillis(), zone)
+            val past = BudgetCycles.resolve(budget, current.startEpochMillis - 1, zone)
+            generateSequence(past) { window ->
+                BudgetCycles.resolve(budget, window.startEpochMillis - 1, zone).takeIf { it.startEpochMillis < window.startEpochMillis }
+            }.take(12).map { budgetItem(budget, categories, transactions, it, zone) }.toList()
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    private fun budgetItem(
+        budget: SharedBudgetEntity,
+        categories: List<SharedBudgetCategoryEntity>,
+        transactions: List<SharedRecentTransactionItem>,
+        period: SpendingPeriod,
+        zone: TimeZone
+    ): SharedBudgetItem {
+        val selected = categories.mapTo(mutableSetOf()) { it.categoryName }
+        fun spending(window: SpendingPeriod): Map<String, Long> {
+            val rows = transactions.filter { it.currency == budget.currency && window.contains(it.occurredAtEpochMillis) }
+            // A split spends in each category, and a refund reduces only its own category.
+            return PeriodSpending.categoryRows(rows)
+                .filter { selected.isEmpty() || it.category in selected }
+                .groupBy { it.category }
+                .mapValues { (_, line) -> line.sumOf { PeriodSpending.spendMinor(it) ?: 0L }.coerceAtLeast(0L) }
+        }
+        val spendingByCategory = spending(period)
+        val carry = budget.rolloverSinceEpochMillis?.takeIf {
+            budget.groupType == "LIMIT" && budget.repeatAnchor != null
+        }?.let { since ->
+            val previous = BudgetCycles.resolve(budget, period.startEpochMillis - 1, zone)
+            val previousSpend = if (previous.startEpochMillis < period.startEpochMillis && previous.endEpochMillis > since) {
+                spending(previous).values.sum()
+            } else {
+                null
+            }
+            BudgetCycles.rollover(budget.limitMinor, previousSpend)
+        } ?: 0L
+        return SharedBudgetItem(
+            id = budget.id,
+            name = budget.name,
+            limitMinor = BudgetCycles.effectiveLimit(budget.limitMinor, carry),
+            spentMinor = spendingByCategory.values.sum(),
+            periodType = budget.periodType,
+            groupType = budget.groupType,
+            currency = budget.currency,
+            isActive = budget.isActive,
+            categoryBreakdowns = categories.map {
+                SharedBudgetCategoryBreakdown(it.categoryName, it.budgetAmountMinor, spendingByCategory[it.categoryName] ?: 0L)
+            },
+            startEpochMillis = period.startEpochMillis,
+            endEpochMillis = period.endEpochMillis,
+            baseLimitMinor = budget.limitMinor,
+            rolloverMinor = carry,
+            repeatAnchor = budget.repeatAnchor,
+            rolloverEnabled = budget.rolloverSinceEpochMillis != null,
+            weekendRegion = budget.weekendRegion
+        )
     }
 
     fun createBudget(
@@ -953,41 +1056,33 @@ class PennyWiseSharedFacade {
         endEpochMillis: Long,
         groupType: String = "LIMIT",
         currency: String = "INR",
-        categoryLimits: List<SharedBudgetCategoryBreakdown> = emptyList()
-    ): Long {
-        return try {
-            runBlocking {
-                val now = currentTimeMillis()
-                val budgetId = graph.budgetRepository.upsertBudget(
-                    SharedBudgetEntity(
-                        name = name.trim(),
-                        limitMinor = limitMinor,
-                        periodType = periodType,
-                        startEpochMillis = startEpochMillis,
-                        endEpochMillis = endEpochMillis,
-                        groupType = groupType,
-                        currency = currency,
-                        createdAtEpochMillis = now,
-                        updatedAtEpochMillis = now
-                    )
-                )
-                if (categoryLimits.isNotEmpty()) {
-                    graph.budgetRepository.replaceBudgetCategories(
-                        budgetId = budgetId,
-                        categories = categoryLimits.map { cl ->
-                            SharedBudgetCategoryEntity(
-                                budgetId = budgetId,
-                                categoryName = cl.categoryName,
-                                budgetAmountMinor = cl.limitMinor
-                            )
-                        }
-                    )
-                }
-                budgetId
-            }
-        } catch (_: Throwable) {
-            -1L
+        categoryLimits: List<SharedBudgetCategoryBreakdown> = emptyList(),
+        repeatAnchor: Int? = null,
+        rolloverEnabled: Boolean = false,
+        weekendRegion: String = ""
+    ): Long = try {
+        runBlocking {
+            val now = currentTimeMillis()
+            saveBudget(
+                SharedBudgetEntity(
+                    name = name.trim(),
+                    limitMinor = limitMinor,
+                    periodType = periodType,
+                    startEpochMillis = startEpochMillis,
+                    endEpochMillis = endEpochMillis,
+                    groupType = groupType,
+                    currency = currency,
+                    createdAtEpochMillis = now,
+                    updatedAtEpochMillis = now,
+                    repeatAnchor = repeatAnchor,
+                    weekendRegion = weekendRegion
+                ),
+                categoryLimits,
+                rolloverEnabled
+            )
         }
+    } catch (_: Exception) {
+        -1L
     }
 
     fun updateBudget(
@@ -999,40 +1094,75 @@ class PennyWiseSharedFacade {
         endEpochMillis: Long,
         groupType: String = "LIMIT",
         currency: String = "INR",
-        categoryLimits: List<SharedBudgetCategoryBreakdown> = emptyList()
-    ): Boolean {
-        return try {
-            runBlocking {
-                val now = currentTimeMillis()
-                graph.budgetRepository.upsertBudget(
-                    SharedBudgetEntity(
-                        id = id,
-                        name = name.trim(),
-                        limitMinor = limitMinor,
-                        periodType = periodType,
-                        startEpochMillis = startEpochMillis,
-                        endEpochMillis = endEpochMillis,
-                        groupType = groupType,
-                        currency = currency,
-                        createdAtEpochMillis = now,
-                        updatedAtEpochMillis = now
-                    )
-                )
-                graph.budgetRepository.replaceBudgetCategories(
-                    budgetId = id,
-                    categories = categoryLimits.map { cl ->
-                        SharedBudgetCategoryEntity(
-                            budgetId = id,
-                            categoryName = cl.categoryName,
-                            budgetAmountMinor = cl.limitMinor
-                        )
-                    }
-                )
-                true
-            }
-        } catch (_: Throwable) {
-            false
+        categoryLimits: List<SharedBudgetCategoryBreakdown> = emptyList(),
+        repeatAnchor: Int? = null,
+        rolloverEnabled: Boolean = false,
+        weekendRegion: String = ""
+    ): Boolean = try {
+        runBlocking {
+            val now = currentTimeMillis()
+            saveBudget(
+                SharedBudgetEntity(
+                    id = id,
+                    name = name.trim(),
+                    limitMinor = limitMinor,
+                    periodType = periodType,
+                    startEpochMillis = startEpochMillis,
+                    endEpochMillis = endEpochMillis,
+                    groupType = groupType,
+                    currency = currency,
+                    createdAtEpochMillis = now,
+                    updatedAtEpochMillis = now,
+                    repeatAnchor = repeatAnchor,
+                    weekendRegion = weekendRegion
+                ),
+                categoryLimits,
+                rolloverEnabled
+            ) > 0
         }
+    } catch (_: Exception) {
+        false
+    }
+
+    private suspend fun saveBudget(
+        draft: SharedBudgetEntity,
+        categoryLimits: List<SharedBudgetCategoryBreakdown>,
+        rolloverEnabled: Boolean
+    ): Long = graph.database.withWriteTransaction {
+        require(draft.limitMinor >= 0 && draft.name.isNotBlank())
+        require(draft.repeatAnchor == null || BudgetCycles.supportsAnchor(draft.periodType, draft.repeatAnchor))
+        val dao = graph.database.budgetDao()
+        val before = if (draft.id != 0L) {
+            dao.byId(draft.id) ?: return@withWriteTransaction -1L
+        } else {
+            null
+        }
+        val rolloverSince = if (rolloverEnabled && draft.groupType == "LIMIT" && draft.repeatAnchor != null) {
+            val oldLimits = before?.let { dao.categoriesForBudget(it.id) }.orEmpty()
+            val sameLimits = oldLimits.associate { it.categoryName to it.budgetAmountMinor } ==
+                categoryLimits.associate { it.categoryName to it.limitMinor }
+            val sameScope = before != null && sameLimits && before.limitMinor == draft.limitMinor &&
+                before.periodType == draft.periodType && before.groupType == draft.groupType &&
+                before.currency == draft.currency && before.repeatAnchor == draft.repeatAnchor &&
+                before.weekendRegion == draft.weekendRegion
+            if (sameScope) before.rolloverSinceEpochMillis ?: draft.updatedAtEpochMillis else draft.updatedAtEpochMillis
+        } else {
+            null
+        }
+        val budgetId = graph.budgetRepository.upsertBudget(
+            draft.copy(
+                createdAtEpochMillis = before?.createdAtEpochMillis ?: draft.createdAtEpochMillis,
+                isActive = before?.isActive ?: draft.isActive,
+                rolloverSinceEpochMillis = rolloverSince
+            )
+        )
+        graph.budgetRepository.replaceBudgetCategories(
+            budgetId = budgetId,
+            categories = categoryLimits.map {
+                SharedBudgetCategoryEntity(budgetId = budgetId, categoryName = it.categoryName, budgetAmountMinor = it.limitMinor)
+            }
+        )
+        budgetId
     }
 
     fun deleteBudget(id: Long): Boolean {
@@ -1100,6 +1230,36 @@ class PennyWiseSharedFacade {
         } catch (_: Throwable) {
             false
         }
+    }
+
+    @Throws(Exception::class)
+    suspend fun editAccount(
+        oldBankName: String,
+        newBankName: String,
+        accountLast4: String,
+        accountType: String,
+        balanceMinor: Long,
+        currency: String
+    ) = withContext(Dispatchers.Default) {
+        val now = currentTimeMillis()
+        graph.database.ledgerDao().editAccount(
+            oldBankName,
+            com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity(
+                bankName = newBankName.trim(),
+                accountLast4 = accountLast4,
+                timestampEpochMillis = now,
+                balanceMinor = balanceMinor,
+                accountType = accountType,
+                isCreditCard = accountType == "CREDIT",
+                currency = currency,
+                createdAtEpochMillis = now
+            )
+        )
+    }
+
+    @Throws(Exception::class)
+    suspend fun mergeAccounts(source: SharedAccountItem, target: SharedAccountItem) = withContext(Dispatchers.Default) {
+        graph.database.ledgerDao().mergeAccounts(source.bankName, source.accountLast4, target.bankName, target.accountLast4)
     }
 
     fun deleteAccount(bankName: String, accountLast4: String): Boolean {
@@ -1185,6 +1345,20 @@ class PennyWiseSharedFacade {
         }
     }
 
+    @Throws(Exception::class)
+    suspend fun saveManagedCard(
+        id: Long?,
+        cardLast4: String,
+        cardType: String,
+        bankName: String,
+        link: String?,
+        isActive: Boolean
+    ) = withContext(Dispatchers.Default) {
+        require(cardLast4.length == 4 && cardLast4.all { it in '0'..'9' } && bankName.isNotBlank())
+        require(cardType in setOf("CREDIT", "DEBIT"))
+        graph.database.ledgerDao().writeManagedCard(id, cardLast4, cardType, bankName.trim(), link, isActive, currentTimeMillis())
+    }
+
     // ── Savings goals ────────────────────────────────────────
     // Goal tracking only: nothing here writes a transaction or moves an account balance.
 
@@ -1206,7 +1380,7 @@ class PennyWiseSharedFacade {
         runBlocking {
             val (goal, contributions) = graph.database.goalDao().goalWithContributions(goalId) ?: return@runBlocking emptyList()
             contributions.map {
-                SharedGoalContributionItem(it.id, it.goalId, it.amountMinor, goal.currency, it.occurredAtEpochMillis, it.note)
+                SharedGoalContributionItem(it.id, it.goalId, it.amountMinor, goal.currency, it.occurredAtEpochMillis, it.note, it.transactionId)
             }
         }
     } catch (_: Throwable) {
@@ -1326,7 +1500,7 @@ class PennyWiseSharedFacade {
     fun getLoanPayments(loanId: Long): List<SharedLoanPaymentItem> = try {
         runBlocking {
             val (loan, payments) = graph.database.loanDao().loanWithPayments(loanId) ?: return@runBlocking emptyList()
-            payments.map { SharedLoanPaymentItem(it.id, it.loanId, it.amountMinor, loan.currency, it.occurredAtEpochMillis, it.note) }
+            payments.map { SharedLoanPaymentItem(it.id, it.loanId, it.amountMinor, loan.currency, it.occurredAtEpochMillis, it.note, it.transactionId) }
         }
     } catch (_: Throwable) {
         emptyList()
@@ -1580,12 +1754,14 @@ class PennyWiseSharedFacade {
     // ── Backup methods ───────────────────────────────────────
 
     /** The backed-up collections, read in one transaction. Null if the read failed. */
-    fun exportBackupSnapshot(): SharedBackupSnapshot? {
-        return try {
-            runBlocking { graph.database.backupDao().read().toSnapshot() }
-        } catch (_: Throwable) {
-            null
-        }
+    fun exportBackupSnapshot(): SharedBackupSnapshot? = exportBackupWithIds()?.snapshot
+
+    /** One database snapshot with row IDs for iOS receipt export. IDs never appear in the file. */
+    fun exportBackupWithIds(): SharedBackupExport? = try {
+        val tables = runBlocking { graph.database.backupDao().read() }
+        SharedBackupExport(tables.toSnapshot(), tables.transactions.map { it.id })
+    } catch (_: Exception) {
+        null
     }
 
     /**
@@ -1595,7 +1771,7 @@ class PennyWiseSharedFacade {
      */
     fun restoreBackup(snapshot: SharedBackupSnapshot): SharedBackupRestoreResult {
         return try {
-            runBlocking { graph.database.backupDao().replace(snapshot.toTables(currentTimeMillis())) }
+            val ids = runBlocking { graph.database.backupDao().replace(snapshot.toTables(currentTimeMillis())) }
             SharedBackupRestoreResult(
                 transactions = snapshot.transactions.size,
                 categories = snapshot.categories.size,
@@ -1604,7 +1780,8 @@ class PennyWiseSharedFacade {
                 error = null,
                 goals = snapshot.goals?.size ?: 0,
                 loans = snapshot.loans?.size ?: 0,
-                trips = snapshot.trips?.size ?: 0
+                trips = snapshot.trips?.size ?: 0,
+                transactionIds = ids
             )
         } catch (t: Throwable) {
             SharedBackupRestoreResult(0, 0, 0, 0, error = t.message ?: "Unknown error")
@@ -1794,6 +1971,27 @@ class PennyWiseSharedFacade {
     }
 
     // ── Rule CRUD methods ──────────────────────────────────────
+
+    @Throws(Exception::class)
+    suspend fun mergeImportedRules(rules: List<SharedRuleItem>): Int = withContext(Dispatchers.Default) {
+        graph.database.ledgerDao().mergeImportedRules(rules, currentTimeMillis())
+    }
+
+    @Throws(Exception::class)
+    suspend fun previewHistoricalCategoryRule(rule: SharedRuleItem): List<SharedRecentTransactionItem> =
+        withContext(Dispatchers.Default) {
+            graph.transactionRepository.observeTransactions().first().mapNotNull { row ->
+                if (row.transactionType.name == "TRANSFER" || row.splits.isNotEmpty()) return@mapNotNull null
+                val subject = SharedRuleEvaluator.Subject(row.merchantName, row.bankName, row.category, row.transactionType.name)
+                if (SharedRuleEvaluator.historicalCategory(rule, subject) == null) null else row.toItem()
+            }
+        }
+
+    @Throws(Exception::class)
+    suspend fun applyHistoricalCategoryRule(rule: SharedRuleItem, transactionIds: List<Long>): Int =
+        withContext(Dispatchers.Default) {
+            graph.database.ledgerDao().applyHistoricalCategoryRule(rule, transactionIds, currentTimeMillis())
+        }
 
     fun getAllRules(): List<SharedRuleItem> {
         return try {

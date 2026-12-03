@@ -6,7 +6,11 @@ import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import androidx.room3.Transaction
 import androidx.room3.Update
+import com.pennywiseai.shared.SharedRuleItem
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
+import com.pennywiseai.shared.data.local.entity.SharedCardEntity
+import com.pennywiseai.shared.data.local.entity.SharedRecurringTemplateEntity
+import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
@@ -17,11 +21,19 @@ import com.pennywiseai.shared.data.repository.mapper.toEntity
 import com.pennywiseai.shared.data.statement.SharedStatementBalanceCheck
 import com.pennywiseai.shared.data.statement.SharedStatementCandidate
 import com.pennywiseai.shared.domain.money.InvalidSplitException
+import com.pennywiseai.shared.domain.money.LinkedMovements
+import com.pennywiseai.shared.domain.money.LinkedSourceChangeException
 import com.pennywiseai.shared.domain.money.MoneyTotals
+import com.pennywiseai.shared.domain.money.RecurringCadence
+import com.pennywiseai.shared.domain.money.RecurringSchedule
 import com.pennywiseai.shared.domain.money.SplitParentChangeException
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.reimbursements.Reimbursements
+import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import com.pennywiseai.shared.domain.usecase.AiSmsValidator
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
 
 private const val TRANSFER = "TRANSFER"
 
@@ -199,6 +211,16 @@ abstract class SharedLedgerDao {
         ) {
             throw SplitParentChangeException()
         }
+        if (old != null && (
+                old.amountMinor != row.amountMinor || old.currency != row.currency ||
+                    old.transactionType != row.transactionType || old.isRefund != row.isRefund
+                ) && !LinkedMovements.canKeepSource(
+                old.transactionType, row.transactionType, old.currency, row.currency,
+                row.amountMinor, row.isRefund, movementAmounts(row.id)
+            )
+        ) {
+            throw LinkedSourceChangeException()
+        }
         updateRow(row)
         // A transfer isn't spending, so it can't stay in a trip (Trips.canJoin).
         if (row.transactionType == TRANSFER) deleteTripLink(row.id)
@@ -216,14 +238,122 @@ abstract class SharedLedgerDao {
     internal open suspend fun softDelete(id: Long, now: Long) {
         val old = byId(id)?.takeUnless { it.isDeleted } ?: return
         val rows = old.transferPairId?.let { liveLegs(it) }?.takeIf { it.isNotEmpty() } ?: listOf(old)
+        softDeleteRows(rows, now)
+    }
+
+    @Query("SELECT * FROM shared_transaction_rules WHERE id = :id")
+    protected abstract suspend fun ruleById(id: String): SharedRuleEntity?
+
+    @Query("SELECT name FROM shared_transaction_rules")
+    protected abstract suspend fun ruleNames(): List<String>
+
+    @Insert
+    protected abstract suspend fun insertImportedRule(rule: SharedRuleEntity)
+
+    @Transaction
+    internal open suspend fun mergeImportedRules(rules: List<SharedRuleItem>, now: Long): Int {
+        val names = ruleNames().map { it.trim().lowercase() }.toMutableSet()
+        var count = 0
+        for (rule in rules) {
+            val name = rule.name.trim()
+            if (!names.add(name.lowercase())) continue
+            insertImportedRule(
+                SharedRuleEntity(
+                    id = rule.id,
+                    name = name,
+                    priority = rule.priority,
+                    conditionsJson = rule.conditionsJson,
+                    actionsJson = rule.actionsJson,
+                    isActive = rule.isEnabled,
+                    isSystemTemplate = false,
+                    createdAtEpochMillis = now,
+                    updatedAtEpochMillis = now
+                )
+            )
+            count++
+        }
+        return count
+    }
+
+    @Transaction
+    internal open suspend fun applyHistoricalCategoryRule(rule: SharedRuleItem, ids: List<Long>, now: Long): Int {
+        val current = ruleById(rule.id)
+        require(
+            current?.isActive == true && current.conditionsJson == rule.conditionsJson && current.actionsJson == rule.actionsJson
+        ) { "The rule changed. Open a new preview." }
+        var changed = 0
+        for (chunk in ids.distinct().chunked(500)) {
+            val splitIds = selectedSplitIds(chunk).toSet()
+            for (row in selectedLiveRows(chunk)) {
+                if (row.transactionType == TRANSFER || row.id in splitIds) continue
+                val subject = SharedRuleEvaluator.Subject(row.merchantName, row.bankName, row.category, row.transactionType)
+                val category = SharedRuleEvaluator.historicalCategory(rule, subject) ?: continue
+                require(categoryExists(category)) { "The rule's category no longer exists." }
+                updateRow(row.copy(category = category, updatedAtEpochMillis = now))
+                changed++
+            }
+        }
+        return changed
+    }
+
+    @Transaction
+    internal open suspend fun bulkEdit(
+        ids: List<Long>,
+        action: SharedBulkTransactionAction,
+        category: String?,
+        now: Long
+    ): SharedBulkTransactionResult {
+        val selected = ids.distinct()
+        val rows = selected.chunked(500).flatMap { selectedLiveRows(it) }
+        if (action == SharedBulkTransactionAction.DELETE) {
+            val pairs = rows.mapNotNull { it.transferPairId }.distinct()
+            val deleted = (rows + pairs.flatMap { liveLegs(it) }).distinctBy { it.id }
+            softDeleteRows(deleted, now)
+            return SharedBulkTransactionResult(deleted.size, selected.size - rows.size, deleted.map { it.id })
+        }
+
+        val eligible = if (action == SharedBulkTransactionAction.CATEGORY) {
+            require(!category.isNullOrBlank() && categoryExists(category)) { "Choose an existing category" }
+            val splitIds = selected.chunked(500).flatMap { selectedSplitIds(it) }.toSet()
+            rows.filter { it.transactionType != TRANSFER && it.id !in splitIds }
+        } else {
+            rows.filter { it.transactionType != TRANSFER }
+        }
+        val changed = when (action) {
+            SharedBulkTransactionAction.CATEGORY -> eligible.mapNotNull { row ->
+                if (row.category == category) null else row.copy(category = checkNotNull(category), updatedAtEpochMillis = now)
+            }
+            SharedBulkTransactionAction.INCLUDE_ANALYTICS, SharedBulkTransactionAction.EXCLUDE_ANALYTICS -> {
+                val excluded = action == SharedBulkTransactionAction.EXCLUDE_ANALYTICS
+                eligible.mapNotNull { row ->
+                    if (row.excludedFromAnalytics == excluded) null else row.copy(excludedFromAnalytics = excluded, updatedAtEpochMillis = now)
+                }
+            }
+            SharedBulkTransactionAction.DELETE -> error("Delete has already been handled")
+        }
+        for (row in changed) updateRow(row)
+        return SharedBulkTransactionResult(changed.size, selected.size - eligible.size)
+    }
+
+    private suspend fun softDeleteRows(rows: List<SharedTransactionEntity>, now: Long) {
+        if (rows.isEmpty()) return
         rows.forEach {
             markDeleted(it.id, now)
             deleteSplits(it.id)
             deleteTagLinks(it.id)
             deleteTripLink(it.id)
+            unlinkGoalMovements(it.id)
+            unlinkLoanMovements(it.id)
         }
         deleteUnusedTags()
-        rows.forEach { rederive(it.bankName, it.accountLast4, now, userWrite = true) }
+        rows.map { it.bankName to it.accountLast4.orEmpty() }.distinct().forEach { (bank, last4) ->
+            rederive(bank, last4, now, userWrite = true)
+        }
+    }
+
+    internal suspend fun missingReceiptTransactions(ids: List<Long>): List<Long> {
+        val live = ids.chunked(500).flatMap { existingLiveIds(it) }.toSet()
+        return ids.filterNot(live::contains)
     }
 
     /**
@@ -294,6 +424,56 @@ abstract class SharedLedgerDao {
      */
     @Transaction
     internal open suspend fun saveAccount(row: SharedAccountBalanceEntity) {
+        writeAccount(row)
+    }
+
+    @Transaction
+    internal open suspend fun editAccount(oldBank: String, row: SharedAccountBalanceEntity) {
+        val existing = requireNotNull(latestBalance(oldBank, row.accountLast4)) { "The account no longer exists." }
+        if (oldBank != row.bankName) {
+            require(!hasAccountActivity(row.bankName, row.accountLast4, "")) { "An account with those details already exists." }
+            require(latestBalance(row.bankName, row.accountLast4) == null) { "An account with those details already exists." }
+            renameBalanceRows(oldBank, row.bankName, row.accountLast4)
+            moveAccountRows(oldBank, row.accountLast4, row.bankName, row.accountLast4)
+            renameLinkedCards(oldBank, row.bankName, row.accountLast4)
+            moveRecurringAccount(oldBank, row.accountLast4, row.bankName, row.accountLast4)
+        }
+        if (!existing.currency.equals(row.currency, ignoreCase = true)) {
+            require(!hasAccountActivity(row.bankName, row.accountLast4, row.currency)) {
+                "The currency of an account with transactions cannot be changed."
+            }
+        }
+        writeAccount(row)
+    }
+
+    @Transaction
+    internal open suspend fun mergeAccounts(sourceBank: String, sourceLast4: String, targetBank: String, targetLast4: String) {
+        require(sourceBank != targetBank || sourceLast4 != targetLast4) { "Choose two different accounts." }
+        val source = requireNotNull(latestBalance(sourceBank, sourceLast4)) { "The source account no longer exists." }
+        val target = requireNotNull(latestBalance(targetBank, targetLast4)) { "The destination account no longer exists." }
+        require(!source.isCreditCard && !target.isCreditCard && source.currency.equals(target.currency, ignoreCase = true)) {
+            "Choose two bank accounts in the same currency."
+        }
+        require(!hasLinkedTransferBetween(sourceBank, sourceLast4, targetBank, targetLast4)) {
+            "These accounts are linked by a transfer."
+        }
+        require(sourceBank == targetBank || !hasLinkedCards(sourceBank, sourceLast4)) {
+            "Unlink cards from the source account before merging across banks."
+        }
+        if (target.openingBalanceMinor != null) {
+            require(!hasAccountActivity(sourceBank, sourceLast4, target.currency)) {
+                "The source contains transactions in another currency."
+            }
+        }
+        moveAccountRows(sourceBank, sourceLast4, targetBank, targetLast4)
+        moveRecurringAccount(sourceBank, sourceLast4, targetBank, targetLast4)
+        if (sourceBank == targetBank) moveLinkedCards(sourceBank, sourceLast4, targetLast4)
+        deleteBalanceRows(sourceBank, sourceLast4)
+        // Match Android's duplicate repair: preserve the destination balance and its history.
+        if (target.openingBalanceMinor != null) writeAccount(target)
+    }
+
+    private suspend fun writeAccount(row: SharedAccountBalanceEntity) {
         val existing = latestBalance(row.bankName, row.accountLast4)
         val newest = maxOf(row.timestampEpochMillis, existing?.timestampEpochMillis ?: row.timestampEpochMillis)
         if (existing != null && existing.openingBalanceMinor == null) {
@@ -315,6 +495,74 @@ abstract class SharedLedgerDao {
             )
         }
     }
+
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM shared_transactions WHERE is_deleted = 0 AND bank_name = :bank
+        AND COALESCE(account_last4, '') = :last4 AND UPPER(currency) != UPPER(:expectedCurrency))
+    """)
+    protected abstract suspend fun hasAccountActivity(bank: String, last4: String, expectedCurrency: String): Boolean
+
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM shared_transactions a JOIN shared_transactions b ON a.transfer_pair_id = b.transfer_pair_id
+        WHERE a.is_deleted = 0 AND b.is_deleted = 0 AND a.bank_name = :sourceBank AND COALESCE(a.account_last4, '') = :sourceLast4
+        AND b.bank_name = :targetBank AND COALESCE(b.account_last4, '') = :targetLast4)
+    """)
+    protected abstract suspend fun hasLinkedTransferBetween(sourceBank: String, sourceLast4: String, targetBank: String, targetLast4: String): Boolean
+
+    @Query("SELECT EXISTS(SELECT 1 FROM shared_cards WHERE bank_name = :bank AND account_last4 = :last4)")
+    protected abstract suspend fun hasLinkedCards(bank: String, last4: String): Boolean
+
+    @Query("UPDATE shared_account_balances SET bank_name = :target WHERE bank_name = :source AND account_last4 = :last4")
+    protected abstract suspend fun renameBalanceRows(source: String, target: String, last4: String)
+
+    @Query("DELETE FROM shared_account_balances WHERE bank_name = :bank AND account_last4 = :last4")
+    protected abstract suspend fun deleteBalanceRows(bank: String, last4: String)
+
+    @Query("""
+        UPDATE shared_transactions SET bank_name = :targetBank, account_last4 = NULLIF(:targetLast4, '')
+        WHERE bank_name = :sourceBank AND COALESCE(account_last4, '') = :sourceLast4
+    """)
+    protected abstract suspend fun moveAccountRows(sourceBank: String, sourceLast4: String, targetBank: String, targetLast4: String)
+
+    @Query("""
+        UPDATE shared_recurring_templates SET bank_name = :targetBank, account_last4 = NULLIF(:targetLast4, '')
+        WHERE bank_name = :sourceBank AND COALESCE(account_last4, '') = :sourceLast4
+    """)
+    protected abstract suspend fun moveRecurringAccount(sourceBank: String, sourceLast4: String, targetBank: String, targetLast4: String)
+
+    @Query("UPDATE shared_cards SET bank_name = :target WHERE bank_name = :source AND (account_last4 = :last4 OR card_last4 = :last4)")
+    protected abstract suspend fun renameLinkedCards(source: String, target: String, last4: String)
+
+    @Query("UPDATE shared_cards SET account_last4 = :targetLast4 WHERE bank_name = :bank AND account_last4 = :sourceLast4")
+    protected abstract suspend fun moveLinkedCards(bank: String, sourceLast4: String, targetLast4: String)
+
+    @Transaction
+    internal open suspend fun writeManagedCard(id: Long?, cardLast4: String, cardType: String, bank: String, last4: String?, active: Boolean, now: Long) {
+        val current = id?.let { requireNotNull(managedCardById(it)) { "The card no longer exists." } }
+        val existing = managedCardByIdentity(bank, cardLast4)
+        require(existing == null || existing.id == id) { "A card with those details already exists." }
+        val account = last4?.let { requireNotNull(latestBalance(bank, it)) { "The linked account no longer exists." } }
+        require(account?.isCreditCard != true) { "Choose a bank account for this link." }
+        val updated = SharedCardEntity(
+            id = current?.id ?: 0L, cardLast4 = cardLast4, cardType = cardType, bankName = bank,
+            accountLast4 = last4, isActive = active, lastBalanceMinor = current?.lastBalanceMinor,
+            currency = current?.currency ?: account?.currency ?: "INR",
+            createdAtEpochMillis = current?.createdAtEpochMillis ?: now, updatedAtEpochMillis = now
+        )
+        if (current == null) insertManagedCard(updated) else updateManagedCard(updated)
+    }
+
+    @Query("SELECT * FROM shared_cards WHERE id = :id")
+    protected abstract suspend fun managedCardById(id: Long): SharedCardEntity?
+
+    @Query("SELECT * FROM shared_cards WHERE bank_name = :bank AND card_last4 = :last4")
+    protected abstract suspend fun managedCardByIdentity(bank: String, last4: String): SharedCardEntity?
+
+    @Insert
+    protected abstract suspend fun insertManagedCard(card: SharedCardEntity)
+
+    @Update
+    protected abstract suspend fun updateManagedCard(card: SharedCardEntity)
 
     /** The pair id, after checking [from] and [to] are its out and in legs, for the same money. */
     private fun requirePair(from: SharedTransactionEntity, to: SharedTransactionEntity): String {
@@ -454,6 +702,54 @@ abstract class SharedLedgerDao {
     @Query("UPDATE shared_subscriptions SET next_payment_epoch_millis = :nextDue, updated_at_epoch_millis = :now WHERE id = :id")
     protected abstract suspend fun advanceSubscription(id: Long, nextDue: Long?, now: Long)
 
+    /**
+     * The schedule cursor and the generated ledger entry commit together. A retry,
+     * a restored row, or an occurrence a user deleted cannot make a second entry.
+     */
+    @Transaction
+    internal open suspend fun materializeRecurring(uid: String, today: LocalDate, timeZone: TimeZone, now: Long): Boolean {
+        val template = recurringByUid(uid)?.takeIf { it.isActive } ?: return false
+        val firstDue = SharedRecurringTemplateEntity.canonicalDate(template.nextDueDate)
+        check(firstDue != null && template.valid())
+        val cadence = RecurringCadence.valueOf(template.cadence)
+        val occurrence = RecurringSchedule.due(firstDue, today, cadence, template.dayOfMonth) ?: return false
+        val hash = "recurring:$uid:${occurrence.due}"
+        val inserted = if (hasTransactionHash(hash)) {
+            false
+        } else {
+            val bankName = template.bankName
+            if (bankName != null) {
+                val account = latestBalance(bankName, template.accountLast4.orEmpty())
+                check(account != null && !account.isCreditCard && account.currency == template.currency)
+            }
+            val row = SharedTransactionEntity(
+                amountMinor = template.amountMinor,
+                merchantName = template.merchantName,
+                category = template.category,
+                transactionType = template.transactionType,
+                occurredAtEpochMillis = occurrence.due.atStartOfDayIn(timeZone).toEpochMilliseconds(),
+                note = template.note,
+                currency = template.currency,
+                transactionHash = hash,
+                bankName = bankName,
+                accountLast4 = template.accountLast4,
+                createdAtEpochMillis = now,
+                updatedAtEpochMillis = now
+            )
+            val didInsert = insertRow(row) != -1L
+            if (didInsert) rederive(bankName, template.accountLast4, now, userWrite = true)
+            didInsert
+        }
+        advanceRecurring(uid, occurrence.next.toString(), maxOf(now, template.updatedAtEpochMillis + 1))
+        return inserted
+    }
+
+    @Query("SELECT * FROM shared_recurring_templates WHERE uid = :uid")
+    protected abstract suspend fun recurringByUid(uid: String): SharedRecurringTemplateEntity?
+
+    @Query("UPDATE shared_recurring_templates SET next_due_date = :nextDue, updated_at_epoch_millis = :now WHERE uid = :uid")
+    protected abstract suspend fun advanceRecurring(uid: String, nextDue: String, now: Long)
+
     @Query("DELETE FROM shared_unrecognized_sms WHERE id = :id")
     protected abstract suspend fun deleteUnrecognizedSms(id: Long): Int
 
@@ -464,7 +760,43 @@ abstract class SharedLedgerDao {
     protected abstract suspend fun hasTransactionHash(hash: String): Boolean
 
     @Query("SELECT * FROM shared_transactions WHERE id = :id LIMIT 1")
-    protected abstract suspend fun byId(id: Long): SharedTransactionEntity?
+    internal abstract suspend fun byId(id: Long): SharedTransactionEntity?
+
+    @Query(
+        """
+        SELECT amount_minor FROM shared_goal_contributions WHERE transaction_id = :id
+        UNION ALL
+        SELECT amount_minor FROM shared_loan_payments WHERE transaction_id = :id
+        """
+    )
+    internal abstract suspend fun movementAmounts(id: Long): List<Long>
+
+    @Query(
+        """
+        SELECT transaction_id AS transactionId, amount_minor AS amountMinor FROM shared_goal_contributions WHERE transaction_id IS NOT NULL
+        UNION ALL
+        SELECT transaction_id AS transactionId, amount_minor AS amountMinor FROM shared_loan_payments WHERE transaction_id IS NOT NULL
+        """
+    )
+    internal abstract suspend fun movementAllocations(): List<SharedMovementAllocation>
+
+    @Query("UPDATE shared_goal_contributions SET transaction_id = NULL WHERE transaction_id = :id")
+    protected abstract suspend fun unlinkGoalMovements(id: Long)
+
+    @Query("UPDATE shared_loan_payments SET transaction_id = NULL WHERE transaction_id = :id")
+    protected abstract suspend fun unlinkLoanMovements(id: Long)
+
+    @Query("SELECT * FROM shared_transactions WHERE is_deleted = 0 AND id IN (:ids)")
+    protected abstract suspend fun selectedLiveRows(ids: List<Long>): List<SharedTransactionEntity>
+
+    @Query("SELECT id FROM shared_transactions WHERE is_deleted = 0 AND id IN (:ids)")
+    protected abstract suspend fun existingLiveIds(ids: List<Long>): List<Long>
+
+    @Query("SELECT DISTINCT transaction_id FROM shared_transaction_splits WHERE transaction_id IN (:ids)")
+    protected abstract suspend fun selectedSplitIds(ids: List<Long>): List<Long>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM shared_categories WHERE name = :name)")
+    protected abstract suspend fun categoryExists(name: String): Boolean
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun insertRow(row: SharedTransactionEntity): Long
@@ -539,6 +871,21 @@ abstract class SharedLedgerDao {
     @Update
     protected abstract suspend fun updateBalance(row: SharedAccountBalanceEntity)
 }
+
+internal data class SharedMovementAllocation(val transactionId: Long, val amountMinor: Long)
+
+enum class SharedBulkTransactionAction {
+    CATEGORY,
+    INCLUDE_ANALYTICS,
+    EXCLUDE_ANALYTICS,
+    DELETE
+}
+
+data class SharedBulkTransactionResult(
+    val affected: Int,
+    val skipped: Int,
+    val deletedTransactionIds: List<Long> = emptyList()
+)
 
 /** A manual write named an account the user keeps in [accountCurrency], in another currency. */
 class AccountCurrencyMismatchException(val accountCurrency: String) :

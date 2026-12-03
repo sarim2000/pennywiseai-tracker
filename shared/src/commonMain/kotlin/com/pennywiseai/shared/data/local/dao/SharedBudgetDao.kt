@@ -14,6 +14,9 @@ interface SharedBudgetDao {
     @Query("SELECT * FROM shared_budgets ORDER BY updated_at_epoch_millis DESC")
     fun observeAllBudgets(): Flow<List<SharedBudgetEntity>>
 
+    @Query("SELECT * FROM shared_budgets WHERE id = :id")
+    suspend fun byId(id: Long): SharedBudgetEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertBudget(budget: SharedBudgetEntity): Long
 
@@ -25,6 +28,9 @@ interface SharedBudgetDao {
 
     @Query("SELECT * FROM shared_budget_categories WHERE budget_id = :budgetId")
     fun observeCategoriesForBudget(budgetId: Long): Flow<List<SharedBudgetCategoryEntity>>
+
+    @Query("SELECT * FROM shared_budget_categories WHERE budget_id = :budgetId")
+    suspend fun categoriesForBudget(budgetId: Long): List<SharedBudgetCategoryEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBudgetCategories(categories: List<SharedBudgetCategoryEntity>)

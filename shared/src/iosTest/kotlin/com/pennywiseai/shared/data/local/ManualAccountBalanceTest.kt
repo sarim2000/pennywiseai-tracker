@@ -2,11 +2,16 @@ package com.pennywiseai.shared.data.local
 
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.pennywiseai.shared.SharedRuleItem
 import com.pennywiseai.shared.data.backup.toSnapshot
 import com.pennywiseai.shared.data.backup.toTables
+import com.pennywiseai.shared.data.local.dao.SharedBulkTransactionAction
 import com.pennywiseai.shared.data.local.dao.TransactionGoneException
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
+import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
+import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
+import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.repository.RoomSharedAccountRepository
 import com.pennywiseai.shared.data.repository.RoomSharedCategoryRepository
@@ -72,6 +77,44 @@ class ManualAccountBalanceTest {
     private suspend fun balance(bank: String = "Test Wallet", last4: String = "0001") = balances.getLatest(bank, last4)?.balanceMinor
 
     @Test
+    fun mergePreservesDestinationBalanceAndMovesLedgerOwnership() = runTest {
+        openAccount("Test Source", "0001", 50_000)
+        openAccount("Test Target", "0002", 100_000)
+        val id = add(input(5_000, bank = "Test Source"))
+        assertFails { ledger.mergeAccounts("Test Source", "0001", "Test Target", "9999") }
+        assertEquals(45_000L, balance("Test Source", "0001"))
+
+        ledger.mergeAccounts("Test Source", "0001", "Test Target", "0002")
+
+        assertNull(balance("Test Source", "0001"))
+        assertEquals(100_000L, balance("Test Target", "0002"))
+        assertEquals("Test Target", transactions.getById(id)?.bankName)
+        assertEquals("0002", transactions.getById(id)?.accountLast4)
+        add(input(1_000, bank = "Test Target", last4 = "0002"))
+        assertEquals(99_000L, balance("Test Target", "0002"))
+    }
+
+    @Test
+    fun historicalRuleAppliesOnlySelectedRowsThatStillMatch() = runTest {
+        val ids = List(3) { add(input(100, bank = null, last4 = null).copy(merchantName = "Test Restaurant $it")) }
+        val rule = SharedRuleItem(
+            id = "rule-demo", name = "Test Rule", priority = 100, isEnabled = true,
+            conditionsJson = """[{"field":"MERCHANT","operator":"STARTS_WITH","value":"Test Restaurant"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Travel"}]"""
+        )
+        db.categoryDao().insert(
+            SharedCategoryEntity(name = "Travel", colorHex = "#234567", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
+        )
+        assertEquals(1, ledger.mergeImportedRules(listOf(rule), 1))
+        assertEquals(0, ledger.mergeImportedRules(listOf(rule.copy(id = "same-name-other-id")), 2))
+        assertIs<TransactionMutationResult.Success>(update.execute(ids[1], input(100, bank = null, last4 = null)))
+
+        assertEquals(1, ledger.applyHistoricalCategoryRule(rule, ids.take(2), 3))
+        assertEquals(listOf("Travel", "Food", "Food"), ids.map { transactions.getById(it)?.category })
+        assertEquals(0, ledger.applyHistoricalCategoryRule(rule, ids.take(2), 4))
+    }
+
+    @Test
     fun statementRollsBackAllSelectedRowsIfOneBalanceCannotBeStored() = runTest {
         openAccount("Test Wallet", "0001", Long.MAX_VALUE - 100)
         val income = SharedTransaction(
@@ -129,6 +172,46 @@ class ManualAccountBalanceTest {
         transactions.softDelete(income, 2_000L)
         assertEquals(100_000L, balance())
         assertEquals(1, balances.getDistinctAccounts().count { it.bankName == "Test Wallet" })
+    }
+
+    @Test
+    fun bulkCategoryAndAnalyticsEditsKeepSplitAmountsAndBalances() = runTest {
+        openAccount("Test Wallet", "0001", 100_000)
+        val regular = add(input(10_000))
+        val split = add(input(12_005))
+        ledger.replaceSplits(split, listOf(SharedTransactionSplit("Food", 5_001), SharedTransactionSplit("Travel", 7_004)), 1_001)
+        db.categoryDao().insert(SharedCategoryEntity(name = "Test Group", colorHex = "#446688", createdAtEpochMillis = 1, updatedAtEpochMillis = 1))
+
+        val recategorized = ledger.bulkEdit(listOf(regular, split, regular, Long.MAX_VALUE), SharedBulkTransactionAction.CATEGORY, "Test Group", 2_000)
+        val excluded = ledger.bulkEdit(listOf(regular, split), SharedBulkTransactionAction.EXCLUDE_ANALYTICS, null, 3_000)
+
+        assertEquals(1, recategorized.affected)
+        assertEquals(2, recategorized.skipped)
+        assertEquals("Test Group", transactions.getById(regular)?.category)
+        assertEquals("Food", transactions.getById(split)?.category)
+        assertEquals(2, excluded.affected)
+        assertEquals(listOf(5_001L, 7_004L), transactions.getById(split)?.splits?.map { it.amountMinor })
+        assertEquals(77_995L, balance())
+    }
+
+    @Test
+    fun selectingEitherTransferLegDeletesBothAndReportsBothReceiptIds() = runTest {
+        openAccount("Test Wallet", "0001", 100_000)
+        openAccount("Test Savings", "0002", 50_000)
+        val from = SharedTransactionEntity(
+            amountMinor = 20_000, merchantName = "Test Transfer", category = "Transfer", transactionType = "TRANSFER",
+            occurredAtEpochMillis = 1_000, currency = "JOD", bankName = "Test Wallet", accountLast4 = "0001", transferPairId = "test-bulk-pair"
+        )
+        val to = from.copy(bankName = "Test Savings", accountLast4 = "0002", isTransferIn = true)
+        assertTrue(ledger.insertTransfer(from, to, 1_000))
+        val ids = db.transactionDao().getLiveTransferLegs("test-bulk-pair").map { it.id }
+        val result = ledger.bulkEdit(listOf(ids.first()), SharedBulkTransactionAction.DELETE, null, 2_000)
+
+        assertEquals(2, result.affected)
+        assertEquals(ids.toSet(), result.deletedTransactionIds.toSet())
+        assertTrue(db.transactionDao().getLiveTransferLegs("test-bulk-pair").isEmpty())
+        assertEquals(100_000L, balance())
+        assertEquals(50_000L, balance("Test Savings", "0002"))
     }
 
     @Test

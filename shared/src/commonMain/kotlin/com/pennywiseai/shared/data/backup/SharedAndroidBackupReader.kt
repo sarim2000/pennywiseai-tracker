@@ -1,10 +1,16 @@
 package com.pennywiseai.shared.data.backup
 
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
+import com.pennywiseai.shared.data.local.entity.SharedMerchantAliasEntity
+import com.pennywiseai.shared.data.local.entity.SharedRecurringTemplateEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.domain.goals.SavingsGoals
+import com.pennywiseai.shared.domain.merchants.MerchantAliasNames
+import com.pennywiseai.shared.domain.money.BudgetCycles
+import com.pennywiseai.shared.domain.money.LinkedMovementKind
+import com.pennywiseai.shared.domain.money.LinkedMovements
 import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.tags.Tags
@@ -87,7 +93,12 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         skipped += categoryLimits.filterKeys { it !in budgets }.values.sumOf { it.size }
 
         val contributions = rows("goal_contributions") { row -> row.id("goalId") to row }.groupBy({ it.first }, { it.second })
-        val goals = rows("goals") { row -> row.id() to goal(row, contributions[row.id()].orEmpty()) }.distinctById()
+        val sourcePositions = transactionsById.entries.withIndex().associate { entry ->
+            entry.value.key to IndexedValue(entry.index, entry.value.value)
+        }
+        val goals = rows("goals") { row ->
+            row.id() to goal(row, contributions[row.id()].orEmpty(), sourcePositions)
+        }.distinctById()
         skipped += contributions.filterKeys { it !in goals }.values.sumOf { it.size }
 
         val snapshot = SharedBackupSnapshot(
@@ -100,7 +111,9 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
             trips = trips.values.toList(),
             extras = SharedBackupExtras(
                 subscriptions = rows("subscriptions", ::subscription),
-                cards = rows("cards", ::card)
+                cards = rows("cards", ::card),
+                recurringTemplates = rows("recurring_transactions", ::recurringTemplate),
+                merchantAliases = rows("merchant_aliases", ::merchantAlias)
             )
         )
         val unsupported = database.mapNotNull { (key, value) ->
@@ -131,6 +144,17 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
             isIncome = row.bool("isIncome"),
             isSystem = row.bool("isSystem"),
             displayOrder = row.primitive("displayOrder")?.intOrNull ?: 999
+        )
+    }
+
+    private fun merchantAlias(row: JsonObject): SharedMerchantAliasEntity {
+        val merchantName = row.required("merchantName").trim()
+        val alias = requireNotNull(MerchantAliasNames.validatedAlias(row.required("alias")))
+        return SharedMerchantAliasEntity(
+            merchantKey = MerchantAliasNames.key(merchantName),
+            merchantName = merchantName,
+            alias = alias,
+            updatedAtEpochMillis = row.string("updatedAt")?.let(::moment) ?: 0
         )
     }
 
@@ -204,7 +228,14 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         val start = LocalDate.parse(row.required("startDate"))
         val end = LocalDate.parse(row.required("endDate"))
         require(end >= start)
-        if (row.hasAny("weekStartDay", "monthStartDay", "rolloverEnabled", "includeAllCategories")) omitted++
+        if (row.hasAny("includeAllCategories")) omitted++
+        val anchor = when (period) {
+            "weekly" -> row.primitive("weekStartDay")?.intOrNull ?: 1
+            "monthly" -> row.primitive("monthStartDay")?.intOrNull ?: 1
+            else -> null
+        }.takeIf { BudgetCycles.supportsAnchor(period, it) }
+        val rollover = row.string("rolloverSince")?.takeIf { row.bool("rolloverEnabled") && anchor != null && group == "LIMIT" }
+            ?.let { date(it, zone) }
         val categories = validRows(limits) { item ->
             if (item.hasAny("matchType")) omitted++
             SharedBackupBudgetCategory(item.required("categoryName"), item.moneyOrZero("budgetAmount", currency).also { require(it >= 0) })
@@ -220,23 +251,64 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
             isActive = row.bool("isActive", default = true),
             startEpochMillis = start.atStartOfDayIn(zone).toEpochMilliseconds(),
             endEpochMillis = end.plus(1, DateTimeUnit.DAY).atStartOfDayIn(zone).toEpochMilliseconds(),
-            categoryLimits = unique
+            categoryLimits = unique,
+            repeatAnchor = anchor,
+            rolloverSinceEpochMillis = rollover,
+            weekendRegion = when (zone.id) {
+                "Asia/Amman" -> "JO"
+                "Asia/Riyadh" -> "SA"
+                "Asia/Baghdad" -> "IQ"
+                "Asia/Gaza", "Asia/Hebron" -> "PS"
+                "Asia/Tehran" -> "IR"
+                "Asia/Kabul" -> "AF"
+                "Africa/Cairo" -> "EG"
+                "Asia/Dhaka" -> "BD"
+                else -> ""
+            }
         )
+    }
+
+    private fun recurringTemplate(row: JsonObject): SharedRecurringTemplateEntity {
+        val currency = row.currency()
+        val merchant = row.required("merchantName")
+        val due = SharedRecurringTemplateEntity.canonicalDate(row.required("nextDueDate"))
+        require(due != null)
+        val created = row.string("createdAt")
+        if (row.primitive("profileId")?.longOrNull?.let { it != PERSONAL_PROFILE_ID } == true) omitted++
+        return SharedRecurringTemplateEntity(
+            uid = row.string("uid") ?: row.androidId("recurring", created.orEmpty(), merchant),
+            merchantName = merchant,
+            amountMinor = row.money("amount", currency),
+            currency = currency,
+            category = row.string("category") ?: "Others",
+            transactionType = row.string("transactionType") ?: "EXPENSE",
+            cadence = row.string("frequency") ?: "MONTHLY",
+            dayOfMonth = row.primitive("dayOfMonth")?.intOrNull ?: due.day,
+            nextDueDate = due.toString(),
+            bankName = row.string("bankName"),
+            accountLast4 = row.string("accountLast4"),
+            note = row.string("note"),
+            isActive = false,
+            updatedAtEpochMillis = row.string("updatedAt")?.let(::moment) ?: 0L
+        ).also { require(it.valid()) }
     }
 
     private fun trip(row: JsonObject): SharedBackupTrip {
         val name = row.required("name")
         val start = row.string("tripStart")?.let { date(it.substringBefore('T'), TimeZone.UTC) }
         val end = row.string("tripEnd")?.let { date(it.substringBefore('T'), TimeZone.UTC) }
-        // Android uses the same table for dated trips and general transaction groups.
-        require(start != null || end != null)
-        require(Trips.tripProblem(name, start, end) == null)
+        // Android's open-ended trips still import their explicit membership.
+        // iOS groups can have no dates or two dates, so do not invent a last day.
+        val openEnded = start != null && end == null
+        if (openEnded) omitted++
+        val first = start.takeUnless { openEnded }
+        require(Trips.tripProblem(name, first, end) == null)
         val created = row.string("createdAt")
         return SharedBackupTrip(
             uid = row.androidId("trip", created.orEmpty(), name),
             name = name,
             note = row.string("note"),
-            startEpochMillis = start,
+            startEpochMillis = first,
             endEpochMillis = end,
             createdAtEpochMillis = created?.let(::moment) ?: start ?: 0L
         )
@@ -266,7 +338,11 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         val pair = row.string("transferPairId")?.takeIf { type == "TRANSFER" }
         val from = row.matchesAccount("fromAccount", "fromBankName")
         val to = row.matchesAccount("toAccount", "toBankName")
-        if (row.hasAny("loanId", "reimbursedById", "receiptPath", "budgetCategory", "budgetImpactType", "isRecurring") ||
+        val budgetImpact = row.string("budgetImpactType")
+        val androidRefund = type == "INCOME" && budgetImpact == "DEDUCT_SPENT"
+        if (row.hasAny("loanId", "reimbursedById", "receiptPath", "isRecurring") ||
+            (row.string("budgetCategory")?.let { !androidRefund || it != row.string("category") } == true) ||
+            (budgetImpact != null && !androidRefund) ||
             (groupId != null && tripUid == null) ||
             row.primitive("profileId")?.longOrNull?.let { it != PERSONAL_PROFILE_ID } == true ||
             (type == "TRANSFER" && pair == null && row.hasAny("fromAccount", "toAccount"))
@@ -284,7 +360,7 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
             transactionHash = hash,
             reference = row.string("reference"),
             balanceAfterMinor = row.string("balanceAfter")?.let { exactMinor(it, currency) },
-            isRefund = row.bool("isRefund"),
+            isRefund = row.bool("isRefund") || androidRefund,
             excludedFromAnalytics = row.bool("excludedFromAnalytics"),
             splits = usableParts.orEmpty(),
             transferPairId = pair,
@@ -308,7 +384,11 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         }
     }
 
-    private fun goal(row: JsonObject, contributions: List<JsonObject>): SharedBackupGoal {
+    private fun goal(
+        row: JsonObject,
+        contributions: List<JsonObject>,
+        sources: Map<Long, IndexedValue<SharedBackupTransaction>>
+    ): SharedBackupGoal {
         val currency = row.currency()
         val name = row.required("name")
         val target = row.money("targetAmount", currency)
@@ -318,13 +398,23 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         val entries = validRows(contributions) { item ->
             val amount = item.money("amount", currency)
             require(amount != 0L)
-            if (item.hasAny("transactionId", "originalCurrency")) omitted++
+            val source = item.primitive("transactionId")?.longOrNull?.let { sources[it] }
+            val originalCurrency = item.string("originalCurrency")
+            val originalAmount = item.string("originalAmount")
+            val linked = source?.takeIf {
+                amount > 0 && amount <= it.value.amountMinor &&
+                    LinkedMovements.eligible(LinkedMovementKind.GOAL, it.value.transactionType, it.value.isRefund, it.value.currency, currency) &&
+                    (originalCurrency == null || originalCurrency.equals(currency, ignoreCase = true)) &&
+                    (originalAmount == null || optional { exactMinor(originalAmount, currency) } == amount)
+            }
+            if (linked == null && item.hasAny("transactionId", "originalCurrency")) omitted++
             val whenMade = item.required("date")
             SharedBackupGoalContribution(
                 uid = item.string("uid") ?: item.androidId("goal-contribution", whenMade, amount.toString()),
                 amountMinor = amount,
                 occurredAtEpochMillis = date(whenMade, zone),
-                note = item.string("note")
+                note = item.string("note"),
+                sourceTransactionIndex = linked?.index
             )
         }
         require(SavingsGoals.savedProblem(SavingsGoals.savedMinor(saved, entries.map { it.amountMinor })) == null)
@@ -414,9 +504,17 @@ private fun JsonObject.currency(): String = (string("currency") ?: "INR").trim()
 private fun JsonObject.money(key: String, currency: String): Long = exactMinor(required(key), currency)
 private fun JsonObject.moneyOrZero(key: String, currency: String): Long = string(key)?.let { exactMinor(it, currency) } ?: 0
 private fun JsonObject.hasAny(vararg keys: String): Boolean = keys.any { string(it)?.let { value -> value != "false" } == true }
-private fun JsonObject.matchesAccount(account: String, bank: String): Boolean =
-    string(account) != null && string("accountNumber") == string(account) &&
-        string(bank).let { it == null || string("bankName") == it }
+private fun JsonObject.matchesAccount(account: String, bank: String): Boolean {
+    val route = primitive(account)?.takeIf { it.isString }?.contentOrNull ?: return false
+    val own = primitive("accountNumber")?.takeIf { it.isString }?.contentOrNull ?: return false
+    if (route != own) return false
+    val routeBank = string(bank)
+    return if (route.isBlank()) {
+        route.isEmpty() && routeBank != null && routeBank == string("bankName")
+    } else {
+        routeBank == null || routeBank == string("bankName")
+    }
+}
 
 private fun JsonObject.androidId(kind: String, date: String, name: String): String =
     if (date.isBlank()) "android:$kind:${id()}:name:$name" else "android:$kind:${id()}:created:$date"
@@ -429,10 +527,14 @@ private val amountPattern = Regex("""-?[0-9]+(?:\.[0-9]+)?""")
 
 private fun exactMinor(amount: String, currency: String): Long {
     require(amountPattern.matches(amount))
-    // MinorUnits.fromPlain truncates, which is useful for SMS input but would lose backup money.
     val digits = MinorUnits.digits(currency)
-    require(amount.substringAfter('.', "").drop(digits).all { it == '0' })
-    return requireNotNull(MinorUnits.fromPlain(amount, currency))
+    val fraction = amount.substringAfter('.', "")
+    require(fraction.drop(digits).all { it == '0' })
+    // Scale the decimal as text to retain the full signed Long range without rounding.
+    val whole = amount.removePrefix("-").substringBefore('.')
+    val scaled = (whole + fraction.take(digits).padEnd(digits, '0')).trimStart('0').ifEmpty { "0" }
+    val sign = if (amount.startsWith('-')) "-" else ""
+    return requireNotNull((sign + scaled).toLongOrNull())
 }
 
 private inline fun <T> optional(block: () -> T): T? = try {

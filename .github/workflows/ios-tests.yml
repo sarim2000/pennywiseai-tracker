@@ -16,6 +16,7 @@ on:
   pull_request:
     branches: [main]
     paths: *ios_paths
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -44,7 +45,9 @@ jobs:
           xcodebuild -version
           device="$(
             xcrun simctl list devices available --json |
-              jq -er '[.devices | to_entries | sort_by(.key) | reverse[] | .value[] | select(.name | startswith("iPhone"))][0].udid'
+            jq -er '[.devices | to_entries | map(select(.key | test("iOS-[0-9-]+$"))) |
+              sort_by(.key | capture("iOS-(?<version>[0-9-]+)$").version | split("-") | map(tonumber)) |
+              reverse[] | .value[] | select(.name | startswith("iPhone"))][0].udid'
           )"
           echo "device=$device" >> "$GITHUB_OUTPUT"
       - name: Run Kotlin/Native tests

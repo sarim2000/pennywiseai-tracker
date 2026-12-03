@@ -1,5 +1,6 @@
 package com.pennywiseai.shared.domain.rules
 
+import com.pennywiseai.shared.SharedRuleItem
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import kotlinx.serialization.json.Json
@@ -40,6 +41,24 @@ object SharedRuleEvaluator {
         val category: String? = null,
         val type: String? = null
     )
+
+    /** A historical application is restricted to category edits so ledger balances stay intact. */
+    internal fun historicalCategory(rule: SharedRuleItem, subject: Subject): String? {
+        if (!rule.isEnabled) return null
+        val record = SharedRuleEntity(
+            id = rule.id,
+            name = rule.name,
+            priority = rule.priority,
+            conditionsJson = rule.conditionsJson,
+            actionsJson = rule.actionsJson,
+            isActive = true,
+            isSystemTemplate = false,
+            createdAtEpochMillis = 0,
+            updatedAtEpochMillis = 0
+        )
+        val action = adjustmentIfMatched(record, subject) ?: return null
+        return action.category?.takeIf { action.transactionType == null && it != subject.category }
+    }
 
     /**
      * Returns the adjustment from the first matching active rule, or null.

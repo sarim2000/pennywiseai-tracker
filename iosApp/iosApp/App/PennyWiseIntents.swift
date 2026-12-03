@@ -144,6 +144,38 @@ struct PennyWiseShortcuts: AppShortcutsProvider {
     }
 }
 
+enum BankMessagePreferences {
+    static let storageKey = "excludedBankMessageAccounts"
+
+    struct Account: Hashable, Codable, Sendable {
+        let bank: String
+        let last4: String
+    }
+
+    static func entries(in data: Data) -> Set<Account> {
+        (try? JSONDecoder().decode(Set<Account>.self, from: data)) ?? []
+    }
+
+    static func ignoredAccounts() -> [IgnoredSmsAccount] {
+        entries(in: UserDefaults.standard.data(forKey: storageKey) ?? Data()).map {
+            IgnoredSmsAccount(bankName: $0.bank, accountLast4: $0.last4)
+        }
+    }
+
+    static func ignores(bank: String, last4: String, defaults: UserDefaults = .standard) -> Bool {
+        entries(in: defaults.data(forKey: storageKey) ?? Data()).contains {
+            $0.bank.caseInsensitiveCompare(bank) == .orderedSame && $0.last4 == last4
+        }
+    }
+
+    static func preserveIgnoreAfterRename(from: String, to: String, last4: String, defaults: UserDefaults = .standard) {
+        guard from != to, ignores(bank: from, last4: last4, defaults: defaults) else { return }
+        var ignored = entries(in: defaults.data(forKey: storageKey) ?? Data())
+        ignored.insert(Account(bank: to, last4: last4))
+        if let data = try? JSONEncoder().encode(ignored) { defaults.set(data, forKey: storageKey) }
+    }
+}
+
 /// Runs the shared ImportBankSmsUseCase and words the result. Used by the intent
 /// and by the setup screen's sample test.
 enum BankSmsImport {
@@ -215,7 +247,9 @@ enum BankSmsImport {
         let at = receivedAt ?? Int64(Date().timeIntervalSince1970 * 1000)
         var result: BankSmsImportResult
         do {
-            result = try facade.importBankSms(sender: sender, body: body, receivedAtEpochMillis: at)
+            result = try await facade.importBankSmsWithAccountPreferences(
+                sender: sender, body: body, receivedAtEpochMillis: at, ignoredAccounts: BankMessagePreferences.ignoredAccounts()
+            )
         } catch {
             var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil, status: .retry)
             outcome.keepForRetry = true // a retry queue's entry is the only copy
@@ -228,8 +262,12 @@ enum BankSmsImport {
             do {
                 let reading = try await AiSmsReader.read(body)
                 modelRead = true
-                let aiResult = try facade.importAiReadSms(body: body, receivedAtEpochMillis: at, reading: reading, knownBank: knownBank)
-                if aiResult is BankSmsImportResult.Saved || aiResult is BankSmsImportResult.Duplicate { result = aiResult }
+                let aiResult = try await facade.importAiReadSmsWithAccountPreferences(
+                    body: body, receivedAtEpochMillis: at, reading: reading, knownBank: knownBank,
+                    ignoredAccounts: BankMessagePreferences.ignoredAccounts()
+                )
+                if aiResult is BankSmsImportResult.Saved || aiResult is BankSmsImportResult.Duplicate ||
+                    aiResult is BankSmsImportResult.IgnoredAccount { result = aiResult }
             } catch {
                 if allowQueue {
                     if PendingAiSms.enqueue(sender: sender, body: body, receivedAtEpochMillis: at) {
@@ -261,6 +299,8 @@ enum BankSmsImport {
             )
         case is BankSmsImportResult.Duplicate:
             return Outcome(message: "Already saved", alert: nil, savedTransactionId: nil, status: .duplicate)
+        case is BankSmsImportResult.IgnoredAccount:
+            return Outcome(message: "Bank message skipped for an ignored account", alert: nil, savedTransactionId: nil)
         case is BankSmsImportResult.BalanceOnly:
             return Outcome(message: "Balance updated, no transaction in this message", alert: nil, savedTransactionId: nil, status: .balance)
         case let unparsed as BankSmsImportResult.Unparsed where unparsed.reviewable && holdUnread:

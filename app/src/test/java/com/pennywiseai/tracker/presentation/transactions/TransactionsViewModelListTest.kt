@@ -30,7 +30,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
-import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -41,6 +40,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -107,6 +107,10 @@ class TransactionsViewModelListTest {
     private val ledgerRows = MutableStateFlow<List<TransactionEntity>>(emptyList())
     private val ledgerSplits = MutableStateFlow<List<TransactionSplitEntity>>(emptyList())
 
+    // Room starts observing on collection, not on the DAO call, so count collections.
+    private var ledgerCollections = 0
+    private var splitCollections = 0
+
     private fun start(
         rows: List<TransactionEntity>,
         tagNames: List<String> = emptyList(),
@@ -123,9 +127,10 @@ class TransactionsViewModelListTest {
         val transactions = mockk<TransactionRepository> {
             every { getAllTransactions() } returns filtersSet.combine(ledgerRows) { ready, latest -> latest.takeIf { ready } }
                 .filterNotNull()
+                .onStart { ledgerCollections++ }
             // Only for the VM's first run, on its default period, which selectPeriod below replaces.
             every { getTransactionsBetweenDates(any<LocalDateTime>(), any<LocalDateTime>()) } returns afterFiltersSet { rows }
-            every { observeSplitsForActiveTransactions() } returns ledgerSplits
+            every { observeSplitsForActiveTransactions() } returns ledgerSplits.onStart { splitCollections++ }
             every { getAllCurrencies() } returns flowOf(rows.map { it.currency }.distinct())
             every { observeRecentCategoryUsage() } returns flowOf(emptyList())
             every { getCurrenciesForPeriod(any(), any()) } returns flowOf(rows.map { it.currency }.distinct())
@@ -250,8 +255,8 @@ class TransactionsViewModelListTest {
 
         viewModel.setCategoryFilter("Groceries")
         assertListed(listOf(3L))
-        verify(exactly = 1) { repo.getAllTransactions() }
-        verify(exactly = 1) { repo.observeSplitsForActiveTransactions() }
+        assertEquals(1, ledgerCollections)
+        assertEquals(1, splitCollections)
     }
 
     @Test

@@ -285,6 +285,8 @@ fun TransactionsScreen(
 
     // Apply initial filters only once when screen is first created
     LaunchedEffect(Unit) {
+        // Before the filters: each one re-filters the list, and the pin isn't a flow that would.
+        if (categoryPinned) initialCategory?.let(viewModel::pinCategory)
         viewModel.applyInitialFilters(
             initialCategory,
             initialMerchant,
@@ -301,7 +303,6 @@ fun TransactionsScreen(
             initialCurrency?.let { viewModel.pinCurrency(it, unified = unifiedCurrencyPinned) }
         }
         if (profilePinned) viewModel.pinProfile(initialProfileId)
-        if (categoryPinned) initialCategory?.let(viewModel::pinCategory)
         rowProfileId?.let(viewModel::keepRowProfile)
         initialCategory?.let { viewModel.leaveOutOf(it, excludedCategories) }
     }

@@ -177,6 +177,13 @@ class CanaraBankParser : BaseIndianBankParser() {
             return false
         }
 
+        // Skip credit card bill payment confirmations ("Payment of INR X received
+        // for CanaraBank CreditCard 1234") — a transfer from the user's own
+        // account, not income. Matches HDFC / ICICI.
+        if (lowerMessage.contains("received for canarabank creditcard")) {
+            return false
+        }
+
         // Defer to the base class first. It accepts the standard keyword forms
         // ("paid thru", "has been debited/credited") AND — importantly — rejects
         // OTP / promotional / payment-request / reminder messages. The previous

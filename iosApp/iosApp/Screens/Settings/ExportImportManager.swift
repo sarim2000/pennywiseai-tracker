@@ -1060,7 +1060,8 @@ struct BackupPayload: Codable {
             },
             extras: version >= 11 ? extras?.snapshot(version: version, nowEpochMillis: nowMillis) : nil
         )
-        guard restored.hasValidCardStatementPayments(), restored.hasValidMerchantMappings() else { return .failure(.unreadable) }
+        guard restored.hasValidRuleLocalTimestamps(), restored.hasValidCardStatementPayments(),
+              restored.hasValidMerchantMappings() else { return .failure(.unreadable) }
         return .success(restored)
     }
 }

@@ -298,15 +298,15 @@
       "balance": null
     },
     "Canara Bank": {
-      "sender": "VK-CANBNK-S",
-      "message": "Dear Customer, Acct XXX123 Dr. INR 260.00 on 06/07/26 to SAMPLE MART; UPI: 123456789012; Bal INR 12,345.67.Not you? SMS BLOCKUPI to XXXXXXXXXX-CanaraBank",
+      "sender": "JD-CANBNK-S",
+      "message": "A/c XX123 Cr INR 1,00,000.00 on 30/11/26 from TEST PAYER; IMPS: 123456789012; Bal INR 1,05,000.00-CanaraBank",
       "currency": "INR",
-      "amount": "260.00",
-      "type": "EXPENSE",
-      "merchant": "SAMPLE MART",
+      "amount": "100000.00",
+      "type": "INCOME",
+      "merchant": "TEST PAYER",
       "accountLast4": "123",
       "reference": "123456789012",
-      "balance": "12345.67"
+      "balance": "105000.00"
     },
     "Central Bank of India": {
       "sender": "JD-CENTBK-S",

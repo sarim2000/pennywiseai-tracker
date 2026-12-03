@@ -73,6 +73,9 @@ fun Application.configureRouting() {
             BelarusbankParser(),
             // Mashreq Egypt (Egypt) — the web tester advertises its "Mashreq NEO" sample.
             MashreqEgyptParser(),
+            // Qatar — QNB (#1600) and Doha Bank (#1601).
+            QNBParser(),
+            DohaBankParser(),
             // Banque Misr (Egypt) — the web tester advertises its "Banque Misr" sample.
             BanqueMisrParser()
         )

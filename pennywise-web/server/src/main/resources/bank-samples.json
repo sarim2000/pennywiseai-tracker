@@ -462,6 +462,17 @@
       "reference": "February 21, 2025",
       "balance": null
     },
+    "Doha Bank": {
+      "sender": "DohaBank",
+      "message": "QA Visa Infinite card *1234 debited QAR 22 at SUNLIFE PHARMACY AL NOOR QA on 11/27 08:31. Available limit QAR 31554.62 For enquiries call 00000000",
+      "currency": "QAR",
+      "amount": "22",
+      "type": "CREDIT",
+      "merchant": "SUNLIFE PHARMACY AL NOOR",
+      "accountLast4": "1234",
+      "reference": null,
+      "balance": null
+    },
     "Emirates Islamic": {
       "sender": "EI SMS",
       "message": "Online Banking Transfer From Account: 123XXX12XXX12 Amount: AED 12,123.00 Date: 21/12/2024 20:12 Available Balance: AED 123,123.12",
@@ -1044,6 +1055,17 @@
       "accountLast4": "0000",
       "reference": "000000000004",
       "balance": "9000.00"
+    },
+    "QNB Qatar": {
+      "sender": "QNB",
+      "message": "Your EUR Wallet has been used for a purchase for EUR 9.5 approx. at TEST MERCHANT and the available balance is EUR 4714.41.",
+      "currency": "EUR",
+      "amount": "9.5",
+      "type": "EXPENSE",
+      "merchant": "TEST MERCHANT",
+      "accountLast4": null,
+      "reference": null,
+      "balance": "4714.41"
     },
     "SVC Co-operative Bank": {
       "sender": "SVC",

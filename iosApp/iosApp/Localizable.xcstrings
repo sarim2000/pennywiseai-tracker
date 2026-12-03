@@ -6261,6 +6261,26 @@
         }
       }
     },
+    "More Categories": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فئات إضافية"
+          }
+        }
+      }
+    },
+    "Week of %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أسبوع %@"
+          }
+        }
+      }
+    },
     "Couldn’t create the PDF report": {
       "localizations": {
         "ar": {

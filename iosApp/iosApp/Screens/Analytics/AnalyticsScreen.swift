@@ -49,12 +49,16 @@ struct AnalyticsScreen: View {
                     // Spending trends bar chart. Bar heights and the axis give the
                     // figures away, so the charts sit out while amounts are hidden.
                     if !viewModel.dailySpending.isEmpty && !amountsHidden {
-                        SpendingTrendsChart(data: viewModel.dailySpending, bucket: viewModel.chartBucket)
+                        SpendingTrendsChart(data: viewModel.dailySpending, bucket: viewModel.chartBucket) { date, title in
+                            drillDown = AnalyticsDrillDown(title: title, transactions: viewModel.transactions(forChartBucket: date))
+                        }
                     }
 
                     // Category pie chart
                     if viewModel.selectedGrouping == .category, !viewModel.categoryBreakdown.isEmpty && !amountsHidden {
-                        CategoryPieChart(categories: viewModel.categoryBreakdown)
+                        CategoryPieChart(categories: viewModel.categoryBreakdown) { categories, title in
+                            drillDown = AnalyticsDrillDown(title: title, transactions: viewModel.transactions(forChartCategories: categories))
+                        }
                     }
 
                     groupedBreakdown

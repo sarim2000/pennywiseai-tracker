@@ -244,9 +244,10 @@ struct CategoryBreakdownItem: Identifiable {
 }
 
 struct DailySpendingItem: Identifiable {
-    let id = UUID()
     let date: Date
     let totalMinor: Int64
+    let hasTransactions: Bool
+    var id: Date { date }
 }
 
 struct MerchantRankingItem: Identifiable {
@@ -299,6 +300,7 @@ class AnalyticsViewModel: ObservableObject {
     /// and merchant rows can drill through to their underlying transactions.
     @Published var periodTransactions: [SharedRecentTransactionItem] = []
     private var categoryParents: [String: String] = [:]
+    private var chartTransactions: [SharedRecentTransactionItem] = []
 
     var currentPeriod: SpendingPeriod { customPeriod ?? selectedPeriod.period }
 
@@ -356,6 +358,21 @@ class AnalyticsViewModel: ObservableObject {
 
     func transactions(forMerchant merchant: String) -> [SharedRecentTransactionItem] {
         periodTransactions.filter { $0.merchantName == merchant }
+    }
+
+    func transactions(forChartBucket date: Date, calendar: Calendar = .current) -> [SharedRecentTransactionItem] {
+        guard let interval = calendar.dateInterval(of: chartBucket, for: date) else { return [] }
+        return chartTransactions.filter {
+            let timestamp = Date(epochMillis: $0.occurredAtEpochMillis)
+            return timestamp >= interval.start && timestamp < interval.end
+        }
+    }
+
+    func transactions(forChartCategories categories: Set<String>) -> [SharedRecentTransactionItem] {
+        PeriodSpending.shared.categoryRows(rows: chartTransactions).filter { row in
+            let name = row.category.isEmpty ? "Others" : row.category
+            return categories.contains(categoryParents[name] ?? name)
+        }
     }
 
     func selectPeriod(_ period: AnalyticsPeriod) {
@@ -483,6 +500,7 @@ class AnalyticsViewModel: ObservableObject {
             guard let signed = filter.signedMinor(txn) else { return nil }
             return converter.convert(amountMinor: signed, currency: txn.currency).map { (txn, $0.int64Value) }
         }
+        chartTransactions = charted.map(\.txn)
 
         // Category breakdown (follows the chip selection). A split row counts each part in its
         // own category, shared out of the row's one converted amount, so the slices add up to
@@ -560,7 +578,8 @@ class AnalyticsViewModel: ObservableObject {
         while current <= effectiveEnd {
             dailyItems.append(DailySpendingItem(
                 date: current,
-                totalMinor: bucketTotals[current] ?? 0
+                totalMinor: bucketTotals[current] ?? 0,
+                hasTransactions: bucketTotals[current] != nil
             ))
             guard let next = calendar.date(byAdding: bucket, value: 1, to: current) else { break }
             // Back to the bucket's start: a range that starts at a skipped midnight (01:00)

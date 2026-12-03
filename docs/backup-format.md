@@ -284,6 +284,27 @@ time zone. Older archives omit it. Those rows can match rules on the ledger
 date without inventing a transaction clock. Portable Android exports retain
 the existing transaction timestamp.
 
+## Manual exchange rates and portable trip exclusions
+
+iPhone v22 backups store the profile’s manual exchange rates by directed currency pair.
+The rate is an exact integer in millionths of the destination unit for one source unit.
+A native restore replaces the manual rates when the section is present, including
+clearing them for an empty list. Older backups leave the profile’s manual rates in place.
+Other cached rates remain unless a restored manual rate takes that same pair.
+
+Android Ledger export and Android-to-iPhone import preserve explicit custom rates
+with up to six meaningful decimal places. Merge keeps an existing pair on the
+destination. Market caches and custom rates that cannot be represented exactly
+are counted in the Android import preview. Android requires a dated rate expiry.
+The iPhone’s non-expiring manual rates use a far-future expiry in the Android
+archive, and the iPhone recognizes its own archive’s no-expiry marker.
+
+A portable trip exclusion carries the exported trip ID and the same hash written
+on the excluded transaction. For a hashless iPhone row it uses that row’s stable
+portable hash. The export counts exclusions with missing or ambiguous trips or
+transactions, and contradictions with explicit trip membership. Android may
+also skip an exclusion if its destination group cannot remain a trip.
+
 ## Savings goals (#914)
 
 Two tables, both in `DatabaseSnapshot` with defaulted lists, plus defaulted

@@ -134,7 +134,9 @@ internal class AndroidBackupProfileIndex(private val root: JsonObject, private v
         val ownedGroups = transactions.mapNotNullTo(mutableSetOf()) { it.row.number("groupId") }
         selectRows("transaction_groups") { it.number("id") in relatedGroups || (includeShared && it.number("id") !in ownedGroups) }
         if (isolationNeeded) {
-            selectRows("trip_exclusions") { it.number("groupId") in relatedGroups && it.text("transactionHash") in acceptedHashes }
+            val selectedGroups = (scoped["transaction_groups"] as? JsonArray).orEmpty()
+                .mapNotNull { (it as? JsonObject)?.number("id") }.toSet()
+            selectRows("trip_exclusions") { it.number("groupId") in selectedGroups && it.text("transactionHash") in acceptedHashes }
             selectRows("transaction_splits") { it.number("transactionId") in acceptedIDs }
             selectRows("transaction_tag_cross_refs") { it.number("transactionId") in acceptedIDs }
         }
@@ -188,8 +190,10 @@ internal class AndroidBackupProfileIndex(private val root: JsonObject, private v
         if (!includeShared) {
             selectRows("budgets") { false }
             selectRows("budget_categories") { false }
-            val rules = scoped.remove("rules")
-            if (rules != null && rules != JsonNull) omit("rules", (rules as? JsonArray)?.size ?: 1)
+            for (section in listOf("exchange_rates", "rules")) {
+                val rows = scoped.remove(section)
+                if (rows != null && rows != JsonNull) omit(section, (rows as? JsonArray)?.size ?: 1)
+            }
             val merchants = accepted.mapNotNullTo(mutableSetOf()) { it.text("merchantName")?.trim()?.lowercase() }
             selectRows("merchant_aliases") { it.text("merchantName")?.trim()?.lowercase() in merchants }
             val classifierKeys = accepted.mapNotNullTo(mutableSetOf()) { it.text("merchantName")?.let(MerchantClassifier::key) }

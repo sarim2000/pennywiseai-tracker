@@ -5,6 +5,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.pennywiseai.shared.SharedRuleItem
 import com.pennywiseai.shared.data.local.SharedDatabase
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
+import com.pennywiseai.shared.data.local.entity.SharedExchangeRateEntity
 import com.pennywiseai.shared.data.local.entity.SharedMerchantAliasEntity
 import com.pennywiseai.shared.data.local.entity.SharedMerchantMappingEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
@@ -148,6 +149,69 @@ class SharedBackupRestoreTest {
         })
         assertFailsWith<IllegalArgumentException> { dao.replace(invalid.toTables(july1)) }
         assertEquals(archive.budgets, dao.read().toSnapshot().budgets)
+    }
+
+    @Test
+    fun nativeManualRatesRoundTripExactlyAndAnAbsentSectionProtectsLocalOverrides() = runTest {
+        val rates = db.exchangeRateDao()
+        val original = SharedBackupManualExchangeRate("USD", "JOD", 709_125, june1 + 125)
+        val updated = SharedBackupManualExchangeRate("EUR", "JOD", 766_321, june1 + 1)
+        val market = SharedExchangeRateEntity(
+            fromCurrency = "GBP", toCurrency = "JOD", rateMicros = 899_845, provider = "Fixture Market",
+            updatedAtEpochMillis = june1, expiresAtEpochMillis = july1
+        )
+        rates.upsert(original.toEntity())
+        val marketId = rates.upsert(market)
+        val legacy = SharedBackupSnapshot(categories = emptyList(), accounts = emptyList(), budgets = emptyList(), transactions = emptyList())
+        val archived = dao.read().toSnapshot()
+        assertEquals(listOf(original), archived.extras?.manualExchangeRates)
+
+        dao.replace(legacy.toTables(july1))
+        assertEquals(original, rates.getRate("USD", "JOD")?.toManualBackup())
+        dao.replace(legacy.copy(extras = SharedBackupExtras(manualExchangeRates = listOf(updated))).toTables(july1))
+        assertNull(rates.getRate("USD", "JOD"))
+        assertEquals(updated, rates.getRate("EUR", "JOD")?.toManualBackup())
+        assertEquals(market.copy(id = marketId), rates.getRate("GBP", "JOD"))
+
+        dao.replace(archived.toTables(july1))
+        assertEquals(listOf(original), dao.read().toSnapshot().extras?.manualExchangeRates)
+        assertFailsWith<IllegalArgumentException> {
+            dao.replace(legacy.copy(extras = SharedBackupExtras(manualExchangeRates = listOf(updated.copy(rateMicros = 0)))).toTables(july1))
+        }
+        assertEquals(original, rates.getRate("USD", "JOD")?.toManualBackup())
+        dao.replace(legacy.copy(extras = SharedBackupExtras(manualExchangeRates = emptyList())).toTables(july1))
+        assertNull(rates.getRate("USD", "JOD"))
+        assertEquals(market.copy(id = marketId), rates.getRate("GBP", "JOD"))
+    }
+
+    @Test
+    fun androidManualRateMergePreservesEveryExistingDirectedPairAndIsIdempotent() = runTest {
+        val rates = db.exchangeRateDao()
+        val existing = SharedBackupManualExchangeRate("USD", "JOD", 709_125, june1)
+        rates.upsert(existing.toEntity())
+        rates.upsert(SharedExchangeRateEntity(
+            fromCurrency = "GBP", toCurrency = "JOD", rateMicros = 701_512, provider = "Fixture Market",
+            updatedAtEpochMillis = june1, expiresAtEpochMillis = july1
+        ))
+        val reverse = SharedBackupManualExchangeRate("JOD", "USD", 1_410_197, june1 + 101, july1 + 25)
+        val archived = SharedBackupSnapshot(
+            categories = emptyList(), accounts = emptyList(), budgets = emptyList(), transactions = emptyList(),
+            extras = SharedBackupExtras(manualExchangeRates = listOf(
+                existing.copy(rateMicros = 709_999),
+                SharedBackupManualExchangeRate("GBP", "JOD", 899_811, june1 + 101),
+                reverse
+            ))
+        )
+        val result = dao.mergeAndroid(archived.toTables(july1))
+        assertEquals(1, result.manualExchangeRates)
+        assertEquals(2, result.existingRows)
+        assertEquals(existing, rates.getRate("USD", "JOD")?.toManualBackup())
+        assertEquals(701_512L, rates.getRate("GBP", "JOD")?.rateMicros)
+        assertEquals(false, rates.getRate("GBP", "JOD")?.isCustomRate)
+        assertEquals(reverse, rates.getRate("JOD", "USD")?.toManualBackup())
+        val repeated = dao.mergeAndroid(archived.toTables(july1))
+        assertEquals(0, repeated.manualExchangeRates)
+        assertEquals(3, repeated.existingRows)
     }
 
     @Test

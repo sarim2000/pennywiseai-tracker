@@ -19,12 +19,12 @@ internal class SharedAndroidPlanningExport(
     private val snapshot: SharedBackupSnapshot,
     private val zone: TimeZone,
     private val madeAt: String,
-    private val transactionIds: Set<Long>,
+    private val exportedHashes: Map<Long, String>,
     private val omit: (String, Int) -> Unit
 ) {
     private val trips = snapshot.trips.orEmpty().distinctBy { it.uid }
     private val groupIds = trips.mapIndexed { index, trip -> trip.uid to index.toLong() + 1 }.toMap()
-    private val loanExport by lazy { SharedAndroidLoanExport(snapshot, zone, transactionIds, omit) }
+    private val loanExport by lazy { SharedAndroidLoanExport(snapshot, zone, exportedHashes.keys, omit) }
 
     fun transactionGroup(uid: String): Long? = groupIds[uid]
 
@@ -38,6 +38,11 @@ internal class SharedAndroidPlanningExport(
     fun sections(): Map<String, List<JsonObject>> {
         val (budgets, limits) = budgets()
         val (goals, contributions) = goals()
+        val exclusions = tripExclusions()
+        val rates = snapshot.extras?.manualExchangeRates.orEmpty()
+        val pairCounts = rates.groupingBy { it.pair }.eachCount()
+        val rateRows = rates.filter { pairCounts[it.pair] == 1 }.mapNotNull { it.androidBackupRow(zone) }
+        omit("unrepresentable manual exchange rates", rates.size - rateRows.size)
         omit("duplicate transaction groups", snapshot.trips.orEmpty().size - trips.size)
         omit("reported available credit", snapshot.extras?.cards.orEmpty().count { it.reportedCredit != null })
         omit("card statement payment links", snapshot.extras?.cardStatementPayments.orEmpty().size)
@@ -58,6 +63,8 @@ internal class SharedAndroidPlanningExport(
                     timestamps(trip.createdAtEpochMillis)
                 }
             },
+            "trip_exclusions" to exclusions,
+            "exchange_rates" to rateRows,
             "goals" to goals,
             "goal_contributions" to contributions,
             "loans" to loanExport.loans,
@@ -69,6 +76,41 @@ internal class SharedAndroidPlanningExport(
             "merchant_mappings" to merchantMappings(),
             "rules" to rules()
         ).filterValues { it.isNotEmpty() }
+    }
+
+    private fun tripExclusions(): List<JsonObject> {
+        val groups = snapshot.trips.orEmpty()
+        val uidCounts = groups.groupingBy { it.uid }.eachCount()
+        val hashPositions = snapshot.transactions.withIndex().mapNotNull { (index, row) ->
+            row.transactionHash?.takeIf { it.isNotBlank() }?.let { it to index }
+        }.groupBy({ it.first }, { it.second })
+        val seen = mutableSetOf<Pair<Long, String>>()
+        return groups.flatMap { group ->
+            val groupId = groupIds[group.uid]?.takeIf {
+                uidCounts[group.uid] == 1 && group.uid.isNotBlank() && group.startEpochMillis != null
+            }
+            group.exclusions.mapNotNull { exclusion ->
+                val sourceHash = exclusion.transactionHash
+                val sourceIndex = exclusion.sourceTransactionIndex
+                val position = when {
+                    sourceIndex != null && sourceHash == null -> sourceIndex
+                    sourceIndex == null && sourceHash != null -> hashPositions[sourceHash]?.singleOrNull()
+                    else -> null
+                }
+                val exportedHash = position?.let { exportedHashes[it.toLong() + 1] }
+                val transaction = position?.let(snapshot.transactions::getOrNull)
+                val known = transaction != null && transaction.tripUid != group.uid &&
+                    (sourceHash == null || sourceHash == exportedHash)
+                if (groupId == null || exportedHash == null || !known || !seen.add(groupId to exportedHash)) {
+                    omit("unrepresentable trip exclusions", 1)
+                    return@mapNotNull null
+                }
+                buildJsonObject {
+                    put("groupId", groupId)
+                    put("transactionHash", exportedHash)
+                }
+            }
+        }
     }
 
     private fun accounts(): List<JsonObject> {
@@ -201,7 +243,7 @@ internal class SharedAndroidPlanningExport(
                     contribution.note?.let { put("note", it) }
                     contribution.sourceTransactionIndex?.let { position ->
                         val transactionId = position.toLong() + 1
-                        if (transactionId in transactionIds) {
+                        if (transactionId in exportedHashes) {
                             put("transactionId", transactionId)
                             putMoney("originalAmount", contribution.amountMinor, goal.currency)
                             put("originalCurrency", goal.currency)

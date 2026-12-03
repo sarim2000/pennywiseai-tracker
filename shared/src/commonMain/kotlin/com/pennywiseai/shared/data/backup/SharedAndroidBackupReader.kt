@@ -184,6 +184,10 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         val mappings = rows("merchant_mappings", ::merchantMapping)
         val uniqueMappings = mappings.sortedByDescending { it.updatedAtEpochMillis }.distinctBy { it.merchantName }
         skipped += mappings.size - uniqueMappings.size
+        val rateRows = rows("exchange_rates") { it }
+        val candidates = rateRows.mapNotNull { it.readAndroidManualExchangeRate(zone, isPortableIPhone) }
+        val pairCounts = candidates.groupingBy { it.pair }.eachCount()
+        val rates = candidates.filter { pairCounts[it.pair] == 1 }
         val ruleRows = rows("rules") { it }
         val ruleIds = ruleRows.mapNotNull { (it["id"] as? JsonPrimitive)?.takeIf { id -> id.isString }?.content }
             .groupingBy { it }.eachCount()
@@ -205,7 +209,8 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
                 recurringTemplates = rows("recurring_transactions", ::recurringTemplate),
                 merchantAliases = rows("merchant_aliases", ::merchantAlias),
                 billShares = loanProjection.shares.takeIf { it.isNotEmpty() },
-                merchantMappings = uniqueMappings.takeIf { "merchant_mappings" in database }
+                merchantMappings = uniqueMappings.takeIf { "merchant_mappings" in database },
+                manualExchangeRates = rates.takeIf { "exchange_rates" in database }
             )
         )
         val unsupported = database.mapNotNull { (key, value) ->
@@ -220,6 +225,7 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         if (rejectedReceipts > 0) unsupported["receipts"] = rejectedReceipts
         if (unsupportedBudgetTypes > 0) unsupported["transaction_type_budget_buckets"] = unsupportedBudgetTypes
         if (ruleRows.size > rules.size) unsupported["unsupported_smart_rules"] = ruleRows.size - rules.size
+        if (rateRows.size > rates.size) unsupported["unsupported_or_market_exchange_rates"] = rateRows.size - rates.size
         val preferences = root["preferences"] as? JsonObject
         val appPreferences = preferences?.get("app") as? JsonObject
         val taughtTemplates = (appPreferences?.get("taught_templates") as? JsonArray)

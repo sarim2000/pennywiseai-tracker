@@ -16,6 +16,8 @@ import com.pennywiseai.shared.data.backup.SharedBackupTripExclusion
 import com.pennywiseai.shared.data.backup.eligibleForAccounts
 import com.pennywiseai.shared.data.backup.hasValidCardStatementPayments
 import com.pennywiseai.shared.data.backup.supportedAndroidBackupRule
+import com.pennywiseai.shared.data.backup.toManualBackup
+import com.pennywiseai.shared.data.backup.validManualRates
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity
 import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity.Companion.canonicalBank
@@ -25,6 +27,7 @@ import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
 import com.pennywiseai.shared.data.local.entity.SharedCardStatementPaymentEntity
 import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
+import com.pennywiseai.shared.data.local.entity.SharedExchangeRateEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
@@ -129,7 +132,8 @@ abstract class SharedBackupDao {
                 billShares = billShares.takeIf { it.isNotEmpty() },
                 accountCaptureAliases = captureAliases().eligibleForAccounts(balances, cards),
                 cardStatementPayments = statementPayments.takeIf { it.isNotEmpty() },
-                merchantMappings = merchantMappings()
+                merchantMappings = merchantMappings(),
+                manualExchangeRates = manualExchangeRates().map { it.toManualBackup() }
             )
         )
     }
@@ -252,6 +256,10 @@ abstract class SharedBackupDao {
             deleteSubscriptions()
             insertSubscriptions(it)
         }
+        tables.extras?.manualExchangeRates?.let { rates ->
+            deleteManualExchangeRates()
+            if (rates.isNotEmpty()) upsertManualExchangeRates(rates.map { it.toEntity() })
+        }
         tables.extras?.rules?.let {
             deleteRules()
             insertRules(it)
@@ -290,6 +298,7 @@ abstract class SharedBackupDao {
     }
 
     private fun validate(tables: SharedBackupTables) {
+        require(tables.extras?.manualExchangeRates.orEmpty().validManualRates()) { "This backup has invalid manual exchange rates." }
         validateBillShares(tables)
         require(tables.hasValidCardStatementPayments()) { "A card statement payment in this backup has an invalid source or card." }
         // A split that doesn't add up to its row is a damaged file: refuse it before writing anything.
@@ -488,6 +497,12 @@ abstract class SharedBackupDao {
             mappingKeys.add(MerchantClassifier.key(it.merchantName)).also { added -> if (!added) counts.existing++ }
         }
         if (newMappings.isNotEmpty()) insertMerchantMappings(newMappings)
+        val incomingRates = tables.extras?.manualExchangeRates.orEmpty()
+        val addedRates = if (incomingRates.isEmpty()) emptyList() else {
+            val pairs = allExchangeRates().mapTo(mutableSetOf()) { it.fromCurrency to it.toCurrency }
+            incomingRates.filter { rates -> pairs.add(rates.pair).also { if (!it) counts.existing++ } }
+        }
+        if (addedRates.isNotEmpty()) upsertManualExchangeRates(addedRates.map { it.toEntity() })
         val planning = mergePlanning(tables, counts)
         return SharedBackupMergeResult(
             transactions = insertedTransactions.size,
@@ -508,7 +523,8 @@ abstract class SharedBackupDao {
                 .map { (position, row) -> SharedBackupReceiptTarget(position, row.id) },
             billShares = planning.billShares,
             merchantMappings = newMappings.size,
-            rules = newRules
+            rules = newRules,
+            manualExchangeRates = addedRates.size
         )
     }
 
@@ -906,6 +922,18 @@ abstract class SharedBackupDao {
 
     @Insert
     protected abstract suspend fun insertMerchantMappings(rows: List<SharedMerchantMappingEntity>)
+
+    @Query("SELECT * FROM shared_exchange_rates WHERE is_custom_rate = 1 ORDER BY from_currency, to_currency")
+    protected abstract suspend fun manualExchangeRates(): List<SharedExchangeRateEntity>
+
+    @Query("SELECT * FROM shared_exchange_rates")
+    protected abstract suspend fun allExchangeRates(): List<SharedExchangeRateEntity>
+
+    @Query("DELETE FROM shared_exchange_rates WHERE is_custom_rate = 1")
+    protected abstract suspend fun deleteManualExchangeRates()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    protected abstract suspend fun upsertManualExchangeRates(rows: List<SharedExchangeRateEntity>)
 
     @Query("DELETE FROM shared_subscriptions")
     protected abstract suspend fun deleteSubscriptions()

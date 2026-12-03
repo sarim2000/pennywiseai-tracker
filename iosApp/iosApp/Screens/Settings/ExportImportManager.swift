@@ -91,6 +91,9 @@ final class ExportImportManager: ObservableObject {
             if let mappings = snapshot.extras?.merchantMappings {
                 parts.append(Self.count(mappings.count, String(localized: "saved merchant category"), plural: String(localized: "saved merchant categories")))
             }
+            if let rates = snapshot.extras?.manualExchangeRates {
+                parts.append(Self.count(rates.count, String(localized: "manual exchange rate"), plural: String(localized: "manual exchange rates")))
+            }
             return ListFormatter.localizedString(byJoining: parts)
         }
 
@@ -170,6 +173,11 @@ final class ExportImportManager: ObservableObject {
                 replaced.append(String(localized: "saved merchant categories"))
             } else {
                 kept.append(String(localized: "saved merchant categories"))
+            }
+            if snapshot.extras?.manualExchangeRates != nil {
+                replaced.append(String(localized: "manual exchange rates"))
+            } else {
+                kept.append(String(localized: "manual exchange rates"))
             }
             if snapshot.goals != nil { replaced.append("savings goals") } else { kept.append("savings goals") }
             if snapshot.loans != nil { replaced.append("loans") } else { kept.append("loans") }
@@ -559,7 +567,7 @@ final class ExportImportManager: ObservableObject {
         let added = [
             result.transactions, result.categories, result.accounts, result.budgets, result.goals,
             result.loans, result.trips, result.subscriptions, result.cards, result.recurringTemplates, result.merchantAliases,
-            result.billShares, result.merchantMappings, result.rules,
+            result.billShares, result.merchantMappings, result.rules, result.manualExchangeRates,
         ].reduce(0) { $0 + Int($1) }
         let skipped = Int(preview.skippedRows) + preview.unsupportedSections.values.reduce(0) { $0 + $1.intValue } + Int(result.skippedRows)
         var summary = "Added \(added). Already present: \(result.existingRows). Skipped: \(skipped)."
@@ -687,6 +695,7 @@ enum BackupReader {
         guard version <= BackupPayload.currentVersion else { return .failure(.newerVersion(version)) }
         guard let payload = try? decoder.decode(BackupPayload.self, from: data) else { return .failure(.unreadable) }
         if let issue = payload.budgetBucketProblem { return .failure(issue) }
+        if payload.version >= 22, payload.extras?.validManualExchangeRates == false { return .failure(.unreadable) }
         if payload.version >= 14, !CategoryBackup.validParents(in: payload.categories) { return .failure(.unreadable) }
         if payload.version >= 16, payload.extras?.validAccountCaptureAliases(in: payload.accounts) == false {
             return .failure(.unreadable)
@@ -798,7 +807,8 @@ struct BackupPayload: Codable {
     /// v18: income and expense subscription schedules.
     /// v20: card statement payment links and their ledger sources.
     /// v21: explicit transaction-type budget buckets.
-    static let currentVersion = 21
+    /// v22: exact manual exchange rates.
+    static let currentVersion = 22
 
     let version: Int
     let exportDate: String
@@ -867,6 +877,7 @@ struct BackupPayload: Codable {
     /// carried dates get this month (device calendar) and `now`.
     func snapshot(now: Date = Date(), calendar: Calendar = .current) -> Result<SharedBackupSnapshot, BackupReader.Refusal> {
         if let issue = budgetBucketProblem { return .failure(issue) }
+        if version >= 22, extras?.validManualExchangeRates == false { return .failure(.unreadable) }
         if version >= 13, extras?.validMerchantAliases == false { return .failure(.unreadable) }
         if version >= 15, extras?.validCardStatements == false { return .failure(.unreadable) }
         if version >= 17, extras?.validReportedCardCredit == false { return .failure(.unreadable) }
@@ -1063,6 +1074,7 @@ struct BackupExtras: Codable {
     let accountCaptureAliases: [AccountCaptureAliasBackup]?
     let cardStatementPayments: [CardStatementPaymentBackup]?
     let merchantMappings: [MerchantMappingBackup]?
+    let manualExchangeRates: [ManualExchangeRateBackup]?
 
     init(_ extras: SharedBackupExtras) {
         subscriptions = extras.subscriptions?.map(SubscriptionBackup.init)
@@ -1074,6 +1086,13 @@ struct BackupExtras: Codable {
         accountCaptureAliases = extras.accountCaptureAliases?.map(AccountCaptureAliasBackup.init)
         cardStatementPayments = extras.cardStatementPayments?.map(CardStatementPaymentBackup.init)
         merchantMappings = extras.merchantMappings?.map(MerchantMappingBackup.init)
+        manualExchangeRates = extras.manualExchangeRates?.map(ManualExchangeRateBackup.init)
+    }
+
+    var validManualExchangeRates: Bool {
+        let rows = manualExchangeRates ?? []
+        let pairs = Set(rows.map { "\($0.fromCurrency):\($0.toCurrency)" })
+        return pairs.count == rows.count && rows.allSatisfy { $0.row.isValid() }
     }
 
     var validMerchantAliases: Bool {
@@ -1123,7 +1142,31 @@ struct BackupExtras: Codable {
             billShares: version >= 15 ? billShares?.map(\.row) : nil,
             accountCaptureAliases: version >= 16 ? accountCaptureAliases?.map(\.row) : nil,
             cardStatementPayments: version >= 20 ? cardStatementPayments?.map(\.row) : nil,
-            merchantMappings: version >= 20 ? merchantMappings?.map(\.row) : nil
+            merchantMappings: version >= 20 ? merchantMappings?.map(\.row) : nil,
+            manualExchangeRates: version >= 22 ? manualExchangeRates?.map(\.row) : nil
+        )
+    }
+}
+
+struct ManualExchangeRateBackup: Codable {
+    let fromCurrency: String
+    let toCurrency: String
+    let rateMicros: Int64
+    let updatedAtEpochMillis: Int64
+    let expiresAtEpochMillis: Int64
+
+    init(_ rate: SharedBackupManualExchangeRate) {
+        fromCurrency = rate.fromCurrency
+        toCurrency = rate.toCurrency
+        rateMicros = rate.rateMicros
+        updatedAtEpochMillis = rate.updatedAtEpochMillis
+        expiresAtEpochMillis = rate.expiresAtEpochMillis
+    }
+
+    var row: SharedBackupManualExchangeRate {
+        SharedBackupManualExchangeRate(
+            fromCurrency: fromCurrency, toCurrency: toCurrency, rateMicros: rateMicros,
+            updatedAtEpochMillis: updatedAtEpochMillis, expiresAtEpochMillis: expiresAtEpochMillis
         )
     }
 }

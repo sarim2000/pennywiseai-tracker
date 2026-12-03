@@ -59,8 +59,9 @@ enum AIRelayReviewedVersion: Int {
     case categories = 2
     case categoriesAndAliases = 3
     case includingTransactions = 4
+    case includingPlanning = 5
 
-    var messageSizeLimit: Int { self == .includingTransactions ? 256 * 1024 : 64 * 1024 }
+    var messageSizeLimit: Int { rawValue >= Self.includingTransactions.rawValue ? 256 * 1024 : 64 * 1024 }
 }
 
 struct AIRelayTransactionChange: Equatable, Sendable {
@@ -132,10 +133,223 @@ struct AIRelayTransactionReviewItem: Equatable, Identifiable {
     }
 }
 
+enum AIRelayPlanningOperation: String, Equatable, Sendable {
+    case createBudget = "create_budget"
+    case updateBudget = "update_budget"
+    case deleteBudget = "delete_budget"
+    case createGoal = "create_goal"
+    case updateGoal = "update_goal"
+    case deleteGoal = "delete_goal"
+
+    var isBudget: Bool {
+        switch self {
+        case .createBudget, .updateBudget, .deleteBudget: true
+        case .createGoal, .updateGoal, .deleteGoal: false
+        }
+    }
+
+    var creates: Bool { self == .createBudget || self == .createGoal }
+    var deletes: Bool { self == .deleteBudget || self == .deleteGoal }
+}
+
+struct AIRelayPlanningProposal: Equatable, Sendable {
+    let operation: AIRelayPlanningOperation
+    let argumentsJSON: String
+    let targetID: Int64?
+    let requestedCurrency: String?
+
+    init?(operation: AIRelayPlanningOperation, arguments: [String: Any]) {
+        self.operation = operation
+        let fields = Set(arguments.keys)
+        if operation.creates {
+            guard arguments["name"] != nil, arguments[operation.isBudget ? "limit" : "target_amount"] != nil else { return nil }
+            targetID = nil
+        } else {
+            guard let raw = arguments["id"] as? String, let id = Int64(raw), id > 0, String(id) == raw else { return nil }
+            targetID = id
+        }
+
+        if operation.deletes {
+            guard fields == ["id"] else { return nil }
+        } else {
+            let allowed: Set<String> = operation.isBudget
+                ? ["name", "limit", "period", "week_start_day", "month_start_day", "start_date", "end_date", "rollover", "categories"]
+                : ["name", "target_amount", "currency", "deadline"]
+            let additional: Set<String>
+            switch operation {
+            case .createBudget: additional = ["currency"]
+            case .createGoal: additional = ["already_saved"]
+            default: additional = ["id"]
+            }
+            guard fields.isSubset(of: allowed.union(additional)),
+                  operation.creates || fields.count > 1 else { return nil }
+        }
+        for (key, raw) in arguments {
+            switch key {
+            case "name":
+                guard Self.isLabel(raw) else { return nil }
+            case "currency":
+                guard let currency = raw as? String, Self.isCurrency(currency) else { return nil }
+            case "limit", "target_amount", "already_saved":
+                guard Self.isDecimal(raw) else { return nil }
+            case "period":
+                guard let period = raw as? String, ["weekly", "monthly", "one_time"].contains(period) else { return nil }
+            case "week_start_day", "month_start_day":
+                guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                      let day = raw as? Int, (1...(key == "week_start_day" ? 7 : 31)).contains(day) else { return nil }
+            case "start_date", "end_date", "deadline":
+                guard let date = raw as? String, AIRelayPlanningDate.parse(date) != nil else { return nil }
+            case "rollover":
+                guard let flag = raw as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else { return nil }
+            case "categories":
+                guard let rows = raw as? [[String: Any]], rows.count <= 50, rows.allSatisfy({ row in
+                    Set(row.keys).isSubset(of: ["name", "limit"]) && Self.isLabel(row["name"]) &&
+                        (row["limit"].map(Self.isDecimal) ?? true)
+                }) else { return nil }
+            case "id": break // Checked against the operation before validating optional fields.
+            default: return nil
+            }
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: arguments, options: [.sortedKeys]) else { return nil }
+        argumentsJSON = String(decoding: data, as: UTF8.self)
+        requestedCurrency = (arguments["currency"] as? String)?.uppercased()
+    }
+
+    fileprivate static func isLabel(_ raw: Any?) -> Bool {
+        guard let text = raw as? String, text.utf16.count <= 100,
+              text.unicodeScalars.allSatisfy(AIRelayTransactionChange.allowsLabelScalar) else { return false }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.contains(where: AIRelayReviewText.allowed)
+    }
+
+    fileprivate static func isCurrency(_ text: String) -> Bool {
+        text.utf8.count == 3 && text.utf8.allSatisfy { (65...90).contains($0) || (97...122).contains($0) }
+    }
+
+    private static func isDecimal(_ raw: Any) -> Bool {
+        guard let text = raw as? String, (1...64).contains(text.utf8.count) else { return false }
+        let tokens = text.split(separator: ".", omittingEmptySubsequences: false)
+        return (1...2).contains(tokens.count) && tokens.allSatisfy { token in
+            !token.isEmpty && token.utf8.allSatisfy { (48...57).contains($0) }
+        }
+    }
+}
+
+enum AIRelayPlanningDate {
+    static func parse(_ text: String) -> Date? {
+        let bytes = Array(text.utf8)
+        guard bytes.count == 10, bytes[4] == 45, bytes[7] == 45,
+              bytes.enumerated().allSatisfy({ $0.offset == 4 || $0.offset == 7 || (48...57).contains($0.element) })
+        else { return nil }
+        let parts = text.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3, parts[0] > 0 else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let values = DateComponents(year: parts[0], month: parts[1], day: parts[2])
+        guard let date = calendar.date(from: values),
+              calendar.dateComponents([.year, .month, .day], from: date) == values else { return nil }
+        return date
+    }
+}
+
+struct AIRelayBudgetReviewState: Equatable {
+    struct Category: Equatable {
+        let name: String
+        let limitMinor: Int64
+    }
+
+    let id: Int64?
+    let name: String
+    let currency: String
+    let kind: String
+    let limitMinor: Int64
+    let period: String
+    let weekStartDay: Int?
+    let monthStartDay: Int?
+    let startDate: String?
+    let endDate: String?
+    let rollover: Bool
+    let categories: [Category]
+
+    var canPresent: Bool {
+        AIRelayPlanningProposal.isLabel(name) && AIRelayPlanningProposal.isCurrency(currency) &&
+            ["limit", "target", "expected"].contains(kind) && ["weekly", "monthly", "one_time"].contains(period) &&
+            (weekStartDay.map { (1...7).contains($0) } ?? true) &&
+            (monthStartDay.map { $0 == -1 || (1...31).contains($0) } ?? true) &&
+            limitMinor >= 0 && categories.count <= 50 && categories.allSatisfy {
+                AIRelayPlanningProposal.isLabel($0.name) && $0.limitMinor >= 0
+            } && [startDate, endDate].compactMap { $0 }.allSatisfy { AIRelayPlanningDate.parse($0) != nil }
+    }
+}
+
+struct AIRelayGoalReviewState: Equatable {
+    let id: Int64?
+    let name: String
+    let currency: String
+    let targetMinor: Int64
+    let alreadySavedMinor: Int64
+    let savedMinor: Int64
+    let dueDate: String?
+    let contributionCount: Int
+    let linkedTransactionCount: Int
+    let isArchived: Bool
+
+    var canPresent: Bool {
+        AIRelayPlanningProposal.isLabel(name) && AIRelayPlanningProposal.isCurrency(currency) &&
+            targetMinor >= 0 && alreadySavedMinor >= 0 && contributionCount >= 0 && linkedTransactionCount >= 0 &&
+            (dueDate.map { AIRelayPlanningDate.parse($0) != nil } ?? true)
+    }
+}
+
+struct AIRelayBudgetReview: Equatable {
+    let operation: AIRelayPlanningOperation
+    let before: AIRelayBudgetReviewState?
+    let after: AIRelayBudgetReviewState?
+    let deletedCategoryCount: Int
+    let deletedHistoryCount: Int
+    let resetsRollover: Bool
+
+    func matches(_ request: AIRelayPlanningProposal) -> Bool {
+        operation == request.operation && operation.isBudget &&
+            [before, after].compactMap { $0 }.allSatisfy(\.canPresent) &&
+            planningReviewMatches(request, before: before.map { ($0.id, $0.currency) }, after: after.map { ($0.id, $0.currency) }) &&
+            deletedCategoryCount >= 0 && deletedHistoryCount >= 0 &&
+            (operation.deletes || (deletedCategoryCount == 0 && deletedHistoryCount == 0)) &&
+            (!resetsRollover || (operation == .updateBudget && after?.rollover == true))
+    }
+}
+
+struct AIRelayGoalReview: Equatable {
+    let operation: AIRelayPlanningOperation
+    let before: AIRelayGoalReviewState?
+    let after: AIRelayGoalReviewState?
+
+    func matches(_ request: AIRelayPlanningProposal) -> Bool {
+        operation == request.operation && !operation.isBudget &&
+            [before, after].compactMap { $0 }.allSatisfy(\.canPresent) &&
+            planningReviewMatches(request, before: before.map { ($0.id, $0.currency) }, after: after.map { ($0.id, $0.currency) })
+    }
+}
+
+private func planningReviewMatches(
+    _ request: AIRelayPlanningProposal, before: (id: Int64?, currency: String)?, after: (id: Int64?, currency: String)?
+) -> Bool {
+    let operation = request.operation
+    if operation.creates {
+        guard before == nil, let after, after.id == nil else { return false }
+        return request.requestedCurrency.map { after.currency.uppercased() == $0 } ?? true
+    }
+    guard let before, before.id == request.targetID else { return false }
+    if operation.deletes { return after == nil }
+    guard let after, after.id == request.targetID else { return false }
+    let expectedCurrency = request.requestedCurrency ?? before.currency.uppercased()
+    return after.currency.uppercased() == expectedCurrency
+}
+
 enum AIRelayReviewedProposal: Equatable, Sendable {
     case category(AIRelayCategoryProposal)
     case merchantAliases([AIRelayMerchantAliasChange])
     case transactions([AIRelayTransactionChange])
+    case planning(AIRelayPlanningProposal)
 
     init?(name: String, arguments: [String: Any], version: AIRelayReviewedVersion) {
         switch name {
@@ -160,14 +374,16 @@ enum AIRelayReviewedProposal: Equatable, Sendable {
                 changes.append(AIRelayMerchantAliasChange(merchant: merchant, alias: alias))
             }
             self = .merchantAliases(changes)
-        case "update_transactions" where version == .includingTransactions:
+        case "update_transactions" where version.rawValue >= AIRelayReviewedVersion.includingTransactions.rawValue:
             guard Set(arguments.keys) == ["updates"], let rows = arguments["updates"] as? [[String: Any]],
                   (1...100).contains(rows.count) else { return nil }
             let changes = rows.compactMap(AIRelayTransactionChange.init(wire:))
             guard changes.count == rows.count, Set(changes.map(\.id)).count == changes.count else { return nil }
             self = .transactions(changes)
         default:
-            return nil
+            guard version == .includingPlanning, let operation = AIRelayPlanningOperation(rawValue: name),
+                  let proposal = AIRelayPlanningProposal(operation: operation, arguments: arguments) else { return nil }
+            self = .planning(proposal)
         }
     }
 
@@ -175,13 +391,16 @@ enum AIRelayReviewedProposal: Equatable, Sendable {
         switch self {
         case .category: true
         case .merchantAliases: version != .categories
-        case .transactions: version == .includingTransactions
+        case .transactions: version.rawValue >= AIRelayReviewedVersion.includingTransactions.rawValue
+        case .planning: version == .includingPlanning
         }
     }
 
     var reviewInterval: TimeInterval {
-        if case .transactions = self { return 300 }
-        return 60
+        switch self {
+        case .transactions, .planning: 300
+        case .category, .merchantAliases: 60
+        }
     }
 }
 
@@ -194,6 +413,16 @@ enum AIRelayReviewDetails: Equatable {
     case category(AIRelayCategoryProposal, alreadyExists: Bool)
     case merchantAliases([AIRelayMerchantAliasReviewItem])
     case transactions([AIRelayTransactionReviewItem])
+    case budget(AIRelayBudgetReview)
+    case goal(AIRelayGoalReview)
+
+    var requiresDestructiveConfirmation: Bool {
+        switch self {
+        case let .budget(review): review.operation.deletes
+        case let .goal(review): review.operation.deletes
+        default: false
+        }
+    }
 }
 
 struct AIRelayPreparedReview {
@@ -210,6 +439,10 @@ struct AIRelayPreparedReview {
             return prepared.count == requested.count && zip(prepared, requested).allSatisfy { $0.matches($1) }
         case let (.transactions(requested), .transactions(prepared)):
             return prepared.count == requested.count && zip(prepared, requested).allSatisfy { $0.matches($1) }
+        case let (.planning(requested), .budget(prepared)):
+            return prepared.matches(requested)
+        case let (.planning(requested), .goal(prepared)):
+            return prepared.matches(requested)
         default:
             return false
         }
@@ -267,7 +500,7 @@ enum AIRelayReviewedFrame {
     case status(Route, grant: String, operation: String)
 
     init?(_ text: String) {
-        guard text.utf8.count <= AIRelayReviewedVersion.includingTransactions.messageSizeLimit,
+        guard text.utf8.count <= AIRelayReviewedVersion.includingPlanning.messageSizeLimit,
               let fields = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
               let rawVersion = fields["version"] as? Int, let version = AIRelayReviewedVersion(rawValue: rawVersion),
               text.utf8.count <= version.messageSizeLimit,
@@ -468,10 +701,11 @@ final class AIRelayReviewedSession {
         finish(current, status: .cancelled)
     }
 
-    func approve(operation: String, onClaim: @MainActor () -> Void = {}) async {
+    func approve(operation: String, confirmedDeletion: Bool = false, onClaim: @MainActor () -> Void = {}) async {
         expire()
         guard !Task.isCancelled, sessionPermit.isValid, let current, var record = records[current], record.id == operation,
-              case .ready = record.phase, let draft = record.prepared else { return }
+              case .ready = record.phase, let draft = record.prepared,
+              !draft.details.requiresDestructiveConfirmation || confirmedDeletion else { return }
         let permit = AIRelayApprovalPermit(deadline: record.expires, now: now, parent: sessionPermit)
         record.phase = .applying(permit)
         record.prepared = nil

@@ -14030,6 +14030,346 @@
           }
         }
       }
+    },
+    "A connected AI app can suggest changes to budgets, goals, transaction details, categories and merchant display names. You review each request on this iPhone.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمكن لتطبيق ذكاء اصطناعي متصل اقتراح تغييرات على الميزانيات والأهداف وتفاصيل المعاملات والفئات والأسماء المعروضة للتجار. تراجع كل طلب على هذا الـ iPhone."
+          }
+        }
+      }
+    },
+    "Confirm permanent deletion": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تأكيد الحذف النهائي"
+          }
+        }
+      }
+    },
+    "Delete Budget": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف الميزانية"
+          }
+        }
+      }
+    },
+    "Delete Goal": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف الهدف"
+          }
+        }
+      }
+    },
+    "This permanently removes the budget and the category limits shown in the review. Existing transactions stay in your ledger.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سيؤدي هذا إلى حذف الميزانية وحدود الفئات المعروضة في المراجعة نهائيًا. تبقى المعاملات الحالية في سجلك."
+          }
+        }
+      }
+    },
+    "This permanently removes the goal and the recorded contributions shown in the review. Existing transactions stay in your ledger.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سيؤدي هذا إلى حذف الهدف والمساهمات المسجّلة المعروضة في المراجعة نهائيًا. تبقى المعاملات الحالية في سجلك."
+          }
+        }
+      }
+    },
+    "Budgets, Goals and Other Edits": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الميزانيات والأهداف والتعديلات الأخرى"
+          }
+        }
+      }
+    },
+    "Ready for budget, goal, transaction, category and merchant display name proposals.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمكن الآن استقبال اقتراحات تتعلّق بالميزانيات والأهداف والمعاملات والفئات والأسماء المعروضة للتجار."
+          }
+        }
+      }
+    },
+    "Review Budget Change": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مراجعة تغيير الميزانية"
+          }
+        }
+      }
+    },
+    "Review Goal Change": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مراجعة تغيير الهدف"
+          }
+        }
+      }
+    },
+    "Rollover restarts with the updated budget.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يبدأ ترحيل الرصيد من جديد مع الميزانية المحدّثة."
+          }
+        }
+      }
+    },
+    "Items to Remove": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "العناصر التي ستُحذف"
+          }
+        }
+      }
+    },
+    "Category limits": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حدود الفئات"
+          }
+        }
+      }
+    },
+    "Saved history entries": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سجلات الفترات المحفوظة"
+          }
+        }
+      }
+    },
+    "Existing transactions stay in your ledger.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تبقى المعاملات الحالية في سجلك."
+          }
+        }
+      }
+    },
+    "Budget type": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نوع الميزانية"
+          }
+        }
+      }
+    },
+    "Week starts on": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بداية الأسبوع"
+          }
+        }
+      }
+    },
+    "Month starts on": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يوم بداية الشهر"
+          }
+        }
+      }
+    },
+    "All spending": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كل الإنفاق"
+          }
+        }
+      }
+    },
+    "No separate allowance": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دون مخصّص مستقل"
+          }
+        }
+      }
+    },
+    "Recorded contributions": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المساهمات المسجّلة"
+          }
+        }
+      }
+    },
+    "Linked transactions retained": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المعاملات المرتبطة التي ستبقى"
+          }
+        }
+      }
+    },
+    "Saved So Far": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المدّخر حتى الآن"
+          }
+        }
+      }
+    },
+    "Show amounts to review this change.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أظهر المبالغ لمراجعة هذا التغيير."
+          }
+        }
+      }
+    },
+    "Delete Budget…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف الميزانية…"
+          }
+        }
+      }
+    },
+    "Delete Goal…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف الهدف…"
+          }
+        }
+      }
+    },
+    "Approve Change": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الموافقة على التغيير"
+          }
+        }
+      }
+    },
+    "Budget": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الميزانية"
+          }
+        }
+      }
+    },
+    "Start Date": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تاريخ البداية"
+          }
+        }
+      }
+    },
+    "End Date": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تاريخ النهاية"
+          }
+        }
+      }
+    },
+    "On": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تشغيل"
+          }
+        }
+      }
+    },
+    "Goal": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الهدف"
+          }
+        }
+      }
+    },
+    "Status": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الحالة"
+          }
+        }
+      }
+    },
+    "Create Goal": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إنشاء هدف"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

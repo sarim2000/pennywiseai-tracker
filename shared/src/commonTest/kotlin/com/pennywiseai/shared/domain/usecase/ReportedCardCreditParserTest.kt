@@ -85,6 +85,63 @@ class ReportedCardCreditParserTest {
         }
     }
 
+    @Test
+    fun emiratesIslamicKeepsCardAvailabilityOutOfTheBalanceEvenWhenTheFieldIsInvalid() {
+        val message = """
+            Credit Card Purchase
+            Card Ending: 1234
+            At: TEST SHOP
+            Amount: EUR 20.00
+            Date: 21/12/2024, 20:12
+            Available Limit: AED 5,000.00
+        """.trimIndent()
+        val parsed = parse(message, "EI SMS")
+        assertEquals("EUR", parsed.currency)
+        assertEquals("20.00", parsed.amount)
+        assertNull(parsed.balance)
+        val available = assertNotNull(parsed.reportedCredit(100))
+        assertEquals("AED", available.currency)
+        assertEquals(500_000L, available.availableMinor)
+        val invalid = parse(message.replace("5,000.00", "5,00.00"), "EI SMS")
+        assertNull(invalid.balance)
+        assertNull(invalid.reportedCredit(100))
+        val depositBalance = parse(
+            message.replace("Credit Card Purchase", "Debit Card Purchase").replace("Available Limit", "Available Balance"),
+            "EI SMS"
+        )
+        assertEquals("5000.00", depositBalance.balance)
+        assertNull(depositBalance.reportedCredit(100))
+    }
+
+    @Test
+    fun standardCharteredPakistanKeepsAvailableLimitOutOfTheAccountBalance() {
+        val purchase = "Dear Client, PKR 19.98 have been paid at TEST SHOP on 23-03-26 using Credit Card no 1234. " +
+            "Avail Limit PKR5174.79. SCBPL"
+        val parsed = parse(purchase, "9220")
+        assertEquals("19.98", parsed.amount)
+        assertEquals("CREDIT", parsed.type)
+        assertNull(parsed.balance)
+        val available = assertNotNull(parsed.reportedCredit(100))
+        assertEquals("PKR", available.currency)
+        assertEquals(517_479L, available.availableMinor)
+        val debit = parse(purchase.replace("Credit Card", "Debit Card"), "9220")
+        assertNull(debit.balance)
+        assertNull(debit.reportedCredit(100))
+    }
+
+    @Test
+    fun emiratesNbdTakesTheReportedCurrencyFromItsCreditField() {
+        val purchase = "Purchase of USD 100.00 with Credit Card ending 1234 at TEST SHOP. Avl Cr. Limit is AED 10,000.00"
+        val parsed = parse(purchase, "ENBD")
+        assertEquals("USD", parsed.currency)
+        assertEquals("100.00", parsed.amount)
+        assertNull(parsed.balance)
+        val available = assertNotNull(parsed.reportedCredit(100))
+        assertEquals("AED", available.currency)
+        assertEquals(1_000_000L, available.availableMinor)
+        assertNull(parse(purchase + ". Avl Cr. Limit is USD 10,000.00", "ENBD").reportedCredit(100))
+    }
+
     private fun parse(message: String, sender: String = "DubaiFirst") =
         assertIs<BankParseAttempt.Parsed>(parseBankSms(sender, message, 100)).sms
 }

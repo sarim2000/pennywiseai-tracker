@@ -95,6 +95,93 @@ final class LedgerRelayToolsTests: XCTestCase {
         XCTAssertNil(try decode(resultText(write))["transactions"])
     }
 
+    func testSubscriptionReadPreservesIncomeDirectionAndExactCurrency() throws {
+        let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.timeZone = zone
+        day.dateFormat = "yyyy-MM-dd"
+        func subscription(direction: String, state: String) -> SharedSubscriptionItem {
+            SharedSubscriptionItem(
+                id: 1, merchantName: "Test Schedule", amountMinor: 1_025, category: nil, currency: "JOD", state: state,
+                nextPaymentEpochMillis: KotlinLong(value: self.day), createdAtEpochMillis: 0, billingCadence: "MONTHLY",
+                billingAnchorDay: nil, automaticallyMatch: false, lastPaidAtEpochMillis: nil, updatedAtEpochMillis: 0,
+                direction: direction
+            )
+        }
+        let income = try XCTUnwrap(LedgerRelayTools.subscriptionRecord(subscription(direction: "INCOME", state: "ACTIVE"), day: day))
+        XCTAssertEqual(income["direction"] as? String, "INCOME")
+        XCTAssertEqual(income["amount"] as? [String: String], ["amount": "1.025", "currency": "JOD"])
+        XCTAssertEqual(income["next_payment"] as? String, "2026-07-10")
+        XCTAssertEqual(LedgerRelayTools.subscriptionRecord(subscription(direction: "EXPENSE", state: "ACTIVE"), day: day)?["direction"] as? String, "EXPENSE")
+        XCTAssertNil(LedgerRelayTools.subscriptionRecord(subscription(direction: "INCOME", state: "PAUSED"), day: day))
+    }
+
+    func testRuleListUsesAndroidEnvelopeAndNeverSerializesUnsupportedPrivateConditions() throws {
+        let visible = rule(id: "legacy", conditions: #"{"type":"merchant_contains","value":"Test Store"}"#)
+        let hidden = rule(id: "hidden", conditions: #"[{"field":"SMS_TEXT","operator":"CONTAINS","value":"synthetic private SMS"}]"#)
+        let hiddenAction = SharedRuleItem(
+            id: "private-action", name: "Test Private Action",
+            conditionsJson: visible.conditionsJson,
+            actionsJson: #"[{"field":"NARRATION","actionType":"SET","value":"synthetic private note"}]"#,
+            isEnabled: true, priority: 10
+        )
+        let envelope = LedgerRelayTools.ruleList([visible, hidden, hiddenAction])
+        XCTAssertEqual(envelope["version"] as? Int, 1)
+        XCTAssertEqual(envelope["omitted_rules"] as? Int, 2)
+        let exported = try XCTUnwrap((envelope["rules"] as? [[String: Any]])?.first)
+        XCTAssertEqual(exported["id"] as? String, "legacy")
+        XCTAssertEqual(exported["isActive"] as? Bool, true)
+        XCTAssertEqual((exported["conditions"] as? [[String: String]])?.first?["field"], "MERCHANT")
+        XCTAssertEqual((exported["actions"] as? [[String: String]])?.first?["value"], "Food")
+        let wire = String(decoding: try JSONSerialization.data(withJSONObject: envelope), as: UTF8.self)
+        XCTAssertFalse(wire.contains("synthetic private"))
+    }
+
+    func testRulePreviewValidatesScopeOfRuleAndCountsWithoutExposingRows() throws {
+        let stored = rule(id: "stored")
+        let proposed = try LedgerRelayTools.categoryRulePreview(
+            arguments: [
+                "id": "stored", "name": "Test Revised Rule",
+                "actions": [["field": "CATEGORY", "actionType": "SET", "value": "travel"]]
+            ],
+            rules: [stored], categories: ["Food", "Travel"]
+        )
+        XCTAssertEqual(proposed.rule.id, "stored")
+        XCTAssertEqual(RuleEditorAction.read(proposed.rule.actionsJson)?.first?.value, "Travel")
+        let rows = [row(1, category: "Others"), row(2, category: ""), row(3, category: "Test Category"),
+                    row(4, category: "Others", excluded: true)]
+        let count = LedgerRelayTools.categoryRulePreviewResult(proposed, rows: rows)
+        XCTAssertEqual(count["past_transactions_would_update"] as? Int, 2)
+        XCTAssertEqual(count["apply_to_past"] as? String, "uncategorized")
+        XCTAssertNil(count["transactions"])
+
+        let all = try LedgerRelayTools.categoryRulePreview(
+            arguments: ["id": "stored", "apply_to_past": "all"], rules: [stored], categories: ["Food"]
+        )
+        XCTAssertEqual(LedgerRelayTools.categoryRulePreviewResult(all, rows: rows)["past_transactions_would_update"] as? Int, 4)
+
+        let refused: [[String: Any]] = [
+            ["id": "unknown"], ["id": "stored", "apply_to_past": "none"], ["id": "stored", "dry_run": true],
+            ["id": "stored", "conditions": [["field": "AMOUNT", "operator": "GREATER_THAN", "value": "5"]]],
+            ["id": "stored", "conditions": [["field": "SMS_TEXT", "operator": "CONTAINS", "value": "synthetic"]]],
+            ["id": "stored", "actions": [["field": "TAGS", "actionType": "ADD_TAG", "value": "Fixture"]]]
+        ]
+        for args in refused {
+            XCTAssertThrowsError(try LedgerRelayTools.categoryRulePreview(arguments: args, rules: [stored], categories: ["Food"]))
+        }
+        let disabled = SharedRuleItem(id: "off", name: "Test Disabled", conditionsJson: stored.conditionsJson,
+                                      actionsJson: stored.actionsJson, isEnabled: false, priority: 100)
+        XCTAssertThrowsError(try LedgerRelayTools.categoryRulePreview(arguments: ["id": "off"], rules: [disabled], categories: ["Food"]))
+    }
+
+    private func rule(
+        id: String, conditions: String = #"[{"field":"MERCHANT","operator":"CONTAINS","value":"Test"}]"#
+    ) -> SharedRuleItem {
+        SharedRuleItem(id: id, name: "Test Rule", conditionsJson: conditions,
+                       actionsJson: #"[{"field":"CATEGORY","actionType":"SET","value":"Food"}]"#,
+                       isEnabled: true, priority: 100)
+    }
+
     private func row(
         _ id: Int64, merchant: String = "Test Shop", bank: String? = nil, account: String? = nil,
         time: Int64? = nil, minor: Int64 = 8_125, currency: String = "JOD", category: String = "Food",

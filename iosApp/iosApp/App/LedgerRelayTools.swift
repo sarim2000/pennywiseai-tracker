@@ -29,16 +29,16 @@ enum LedgerRelayTools {
                     ] as [String: Any]
                 }]
             case "list_subscriptions":
-                body = ["subscriptions": facade.getAllSubscriptions().filter { $0.state == "ACTIVE" }.map { row in
-                    var item: [String: Any] = [
-                        "merchant": row.merchantName, "amount": money(Decimal(row.amountMinor), row.currency),
-                        "direction": "EXPENSE"
-                    ]
-                    item["billing_cycle"] = row.billingCadence
-                    item["category"] = row.category
-                    if let due = row.nextPaymentEpochMillis { item["next_payment"] = request.day.string(from: date(due.int64Value)) }
-                    return item
-                }]
+                body = ["subscriptions": facade.getAllSubscriptions().compactMap { subscriptionRecord($0, day: request.day) }]
+            case "list_rules":
+                body = ruleList(try await facade.listRelayRules())
+            case "preview_rule":
+                let plan = try categoryRulePreview(
+                    arguments: arguments, rules: try await facade.listRelayRules(),
+                    categories: facade.getAllCategories().map(\.name)
+                )
+                let rows = try await facade.previewHistoricalCategoryRule(rule: plan.rule)
+                body = categoryRulePreviewResult(plan, rows: rows)
             case "list_goals":
                 body = ["goals": facade.getGoals().map { row in
                     let status = row.isArchived ? "archived" : (row.savedMinor >= row.targetMinor ? "reached" : "active")
@@ -68,6 +68,151 @@ enum LedgerRelayTools {
         } catch {
             return response(["error": "PennyWise couldn’t read this ledger. Check the active profile and try again."], isError: true)
         }
+    }
+
+    static func subscriptionRecord(_ row: SharedSubscriptionItem, day: DateFormatter) -> [String: Any]? {
+        guard row.state == "ACTIVE" else { return nil }
+        var record: [String: Any] = [
+            "merchant": row.merchantName, "amount": money(Decimal(row.amountMinor), row.currency),
+            "direction": row.direction
+        ]
+        record["billing_cycle"] = row.billingCadence
+        record["category"] = row.category
+        if let due = row.nextPaymentEpochMillis { record["next_payment"] = day.string(from: date(due.int64Value)) }
+        return record
+    }
+
+    static func ruleList(_ rules: [SharedRuleItem]) -> [String: Any] {
+        let entries: [[String: Any]] = rules.compactMap { rule in
+            guard let conditions = RuleEditorCondition.read(rule.conditionsJson), validConditions(conditions),
+                  let actions = RuleEditorAction.read(rule.actionsJson), validActions(actions)
+            else { return nil }
+            return [
+                "id": rule.id, "name": rule.name, "description": NSNull(), "priority": rule.priority, "isActive": rule.isEnabled,
+                "conditions": conditions.map {
+                    ["field": $0.field.rawValue, "operator": $0.comparison.rawValue, "value": $0.value,
+                     "logicalOperator": $0.logicalOperator.rawValue]
+                },
+                "actions": actions.map { ["field": $0.field, "actionType": $0.actionType, "value": $0.value] }
+            ]
+        }
+        var result: [String: Any] = ["version": 1, "rules": entries]
+        if entries.count != rules.count { result["omitted_rules"] = rules.count - entries.count }
+        return result
+    }
+
+    struct CategoryRulePreview {
+        let rule: SharedRuleItem
+        let mode: String
+    }
+
+    /// Reuses the in-app category preview. Refuses rules the iPhone cannot evaluate completely.
+    static func categoryRulePreview(
+        arguments: [String: Any], rules: [SharedRuleItem], categories: [String]
+    ) throws -> CategoryRulePreview {
+        let accepted: Set<String> = ["id", "name", "description", "priority", "conditions", "actions", "apply_to_past"]
+        guard Set(arguments.keys).isSubset(of: accepted) else { throw Failure.invalidArguments }
+        let mode: String
+        if let raw = arguments["apply_to_past"] {
+            if let text = raw as? String, ["all", "uncategorized"].contains(text) {
+                mode = text
+            } else if let number = raw as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID(), number.boolValue {
+                mode = "uncategorized"
+            } else {
+                throw Failure.invalidArguments
+            }
+        } else {
+            mode = "uncategorized"
+        }
+        // A description never affects the preview and is not returned to the caller.
+        if let description = arguments["description"], !(description is String), !(description is NSNull) {
+            throw Failure.invalidArguments
+        }
+
+        let id = try ruleText(arguments, "id")
+        let existing = id.flatMap { target in rules.first { $0.id == target } }
+        if id != nil && existing == nil { throw Failure.invalidRule }
+        let priorConditions = existing.flatMap { RuleEditorCondition.read($0.conditionsJson) }
+        let priorActions = existing.flatMap { RuleEditorAction.read($0.actionsJson) }
+        if let existing {
+            guard existing.isEnabled, let priorConditions, validConditions(priorConditions),
+                  let priorActions, validActions(priorActions) else { throw Failure.invalidRule }
+        }
+        guard let name = try ruleText(arguments, "name") ?? existing?.name else { throw Failure.invalidRule }
+        if rules.contains(where: { $0.id != id && key($0.name) == key(name) }) { throw Failure.invalidRule }
+
+        let priority: Int32
+        if let raw = arguments["priority"] {
+            guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                  let value = Int32(exactly: number.doubleValue) else { throw Failure.invalidArguments }
+            priority = value
+        } else {
+            priority = existing?.priority ?? 100
+        }
+        let conditions = try ruleFields(
+            arguments["conditions"], keys: ["field", "operator", "value", "logicalOperator"], as: RuleEditorCondition.self
+        ) ?? priorConditions
+        let actions = try ruleFields(
+            arguments["actions"], keys: ["field", "actionType", "value"], as: RuleEditorAction.self
+        ) ?? priorActions
+        guard let conditions, validConditions(conditions),
+              let actions, actions.allSatisfy({ $0.field == "CATEGORY" && $0.actionType == "SET" }),
+              let last = actions.last, let category = categories.first(where: { key($0) == key(last.value) })
+        else { throw Failure.invalidRule }
+        let encoder = JSONEncoder()
+        let rule = SharedRuleItem(
+            id: existing?.id ?? "relay-preview", name: name,
+            conditionsJson: String(decoding: try encoder.encode(conditions), as: UTF8.self),
+            actionsJson: String(decoding: try encoder.encode([RuleEditorAction(field: "CATEGORY", value: category)]), as: UTF8.self),
+            isEnabled: true, priority: priority
+        )
+        return CategoryRulePreview(rule: rule, mode: mode)
+    }
+
+    static func categoryRulePreviewResult(_ preview: CategoryRulePreview, rows: [SharedRecentTransactionItem]) -> [String: Any] {
+        let count = preview.mode == "all" ? rows.count : rows.filter { row in
+            let category = key(row.category)
+            let allocated = row.transactionType == "INCOME" ? row.billRepaymentMinor : row.billShareMinor
+            return (category.isEmpty || category == "others") && !row.excludedFromAnalytics && row.amountMinor > max(allocated, 0)
+        }.count
+        return ["rule": preview.rule.name, "past_transactions_would_update": count, "apply_to_past": preview.mode]
+    }
+
+    private static let transactionTypes: Set<String> = ["EXPENSE", "INCOME", "TRANSFER", "CREDIT", "INVESTMENT"]
+
+    private static func validConditions(_ conditions: [RuleEditorCondition]) -> Bool {
+        !conditions.isEmpty && conditions.allSatisfy {
+            !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                $0.field.operators.contains($0.comparison) &&
+                ($0.field != .type || transactionTypes.contains($0.value))
+        }
+    }
+
+    private static func validActions(_ actions: [RuleEditorAction]) -> Bool {
+        RuleEditorAction.supported(actions) && actions.allSatisfy {
+            $0.isCaptureBlock || ($0.field == "CATEGORY" && !key($0.value).isEmpty) ||
+                ($0.field == "TYPE" && transactionTypes.contains($0.value))
+        }
+    }
+
+    private static func ruleFields<T: Decodable>(_ raw: Any?, keys: Set<String>, as type: T.Type) throws -> [T]? {
+        guard let raw else { return nil }
+        guard let fields = raw as? [[String: Any]], fields.allSatisfy({ Set($0.keys).isSubset(of: keys) }),
+              let data = try? JSONSerialization.data(withJSONObject: fields),
+              let decoded = try? JSONDecoder().decode([T].self, from: data)
+        else { throw Failure.invalidRule }
+        return decoded
+    }
+
+    private static func ruleText(_ arguments: [String: Any], _ field: String) throws -> String? {
+        guard let value = arguments[field] else { return nil }
+        guard let text = value as? String else { throw Failure.invalidArguments }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let limit = field == "name" ? 100 : 300
+        guard !trimmed.isEmpty, trimmed.utf16.count <= limit,
+              !trimmed.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
+        else { throw Failure.invalidArguments }
+        return trimmed
     }
 
     /// Used by the route and fixture tests, with no reads or writes outside this snapshot.
@@ -292,13 +437,14 @@ enum LedgerRelayTools {
     }
 
     private enum Failure: Error {
-        case unsupported, invalidDates, invalidArguments, inactive
+        case unsupported, invalidDates, invalidArguments, invalidRule, inactive
 
         var message: String {
             switch self {
             case .unsupported: "This tool is unavailable on iPhone. The iPhone supports read-only ledger tools."
             case .invalidDates: "Give from and to as YYYY-MM-DD, in chronological order."
             case .invalidArguments: "One or more arguments are unsupported or invalid. Check the tool’s accepted filters."
+            case .invalidRule: "The iPhone can preview active rules with supported conditions that set an existing category."
             case .inactive: "The active PennyWise profile changed or the session ended. Start the session again."
             }
         }
@@ -330,11 +476,12 @@ enum LedgerRelayTools {
             self.calendar = calendar
             day = Self.formatter("yyyy-MM-dd", calendar: calendar)
             dateTime = Self.formatter("yyyy-MM-dd'T'HH:mm:ss", calendar: calendar)
-            let lists = ["list_accounts", "list_categories", "list_subscriptions", "list_budgets", "list_goals"]
+            let lists = ["list_accounts", "list_categories", "list_subscriptions", "list_budgets", "list_goals", "list_rules"]
             if lists.contains(name) {
                 guard arguments.isEmpty else { throw Failure.invalidArguments }
                 return
             }
+            if name == "preview_rule" { return }
             guard name == "search_transactions" || name == "spending_summary" else { throw Failure.unsupported }
             let search = name == "search_transactions"
             let common: Set<String> = ["from", "to", "tag", "type", "account", "limit", "exclude_categories", "exclude_tags"]

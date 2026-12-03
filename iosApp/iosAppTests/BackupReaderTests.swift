@@ -315,7 +315,10 @@ final class BackupReaderTests: XCTestCase {
         let pending = ExportImportManager.PendingRestore(snapshot: try BackupReader.read(json(version: 5)).get().snapshot().get())
         XCTAssertNil(pending.snapshot.goals)
         XCTAssertFalse(pending.summary.contains("goal"), pending.summary)
-        XCTAssertTrue(pending.message.contains("recurring templates, savings goals and loans stay as they are"), pending.message)
+        XCTAssertTrue(
+            pending.message.contains("recurring templates, saved merchant categories, savings goals and loans stay as they are"),
+            pending.message
+        )
     }
 
     func testABackupWithGoalsSaysItReplacesThem() throws {
@@ -324,7 +327,10 @@ final class BackupReaderTests: XCTestCase {
         let pending = ExportImportManager.PendingRestore(snapshot: try BackupReader.read(data).get().snapshot().get())
         XCTAssertTrue(pending.summary.contains("0 savings goals"), pending.summary)
         XCTAssertTrue(pending.message.contains("accounts, savings goals, loans and trips on this iPhone"), pending.message)
-        XCTAssertTrue(pending.message.contains("Subscriptions, rules, cards and recurring templates stay as they are."), pending.message)
+        XCTAssertTrue(
+            pending.message.contains("Subscriptions, rules, cards, recurring templates and saved merchant categories stay as they are."),
+            pending.message
+        )
     }
 
     func testALoanSurvivesExportAndReadInThreeDecimals() throws {

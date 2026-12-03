@@ -1,3 +1,4 @@
+import com.pennywiseai.parser.core.ParsedAvailableCredit
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.bank.StandardCharteredBankParser
 import com.pennywiseai.parser.core.test.ExpectedTransaction
@@ -233,7 +234,8 @@ class StandardCharteredBankParserTest {
                     type = TransactionType.CREDIT,
                     merchant = "ATM Cash Withdrawal",
                     isFromCard = true,
-                    balance = BigDecimal("18062.81"),
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("18062.81"), "PKR"),
+                    expectNullBalance = true,
                     accountLast4 = "0141"
                 )
             ),
@@ -269,7 +271,8 @@ class StandardCharteredBankParserTest {
                     type = TransactionType.CREDIT,
                     merchant = "FOOD PANDA KARACHI PAK",
                     isFromCard = true,
-                    balance = BigDecimal("5174.79"),
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("5174.79"), "PKR"),
+                    expectNullBalance = true,
                     accountLast4 = "0141"
                 )
             ),

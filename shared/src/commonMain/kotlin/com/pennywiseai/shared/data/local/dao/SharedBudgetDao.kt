@@ -17,6 +17,9 @@ interface SharedBudgetDao {
     @Query("SELECT * FROM shared_budgets WHERE id = :id")
     suspend fun byId(id: Long): SharedBudgetEntity?
 
+    @Query("SELECT name FROM shared_budgets WHERE is_active = 1 AND id <> :excludedId")
+    suspend fun activeBudgetNamesExcept(excludedId: Long): List<String>
+
     @Query("""
         SELECT b.* FROM shared_budgets b
         WHERE b.is_active = 1 AND b.group_type = 'LIMIT'

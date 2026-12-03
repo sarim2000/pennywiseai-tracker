@@ -83,7 +83,9 @@ import com.pennywiseai.shared.domain.money.SubscriptionRecognition
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.money.toItem
 import com.pennywiseai.shared.domain.reimbursements.Reimbursements
+import com.pennywiseai.shared.domain.review.ReviewedBudgetEdits
 import com.pennywiseai.shared.domain.review.ReviewedTransactionEdits
+import com.pennywiseai.shared.domain.review.SharedReviewedGoalEdits
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import com.pennywiseai.shared.domain.tags.Tags
 import com.pennywiseai.shared.domain.trips.InvalidTripException
@@ -416,6 +418,10 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
 
     fun billSharing(): BillSharing = BillSharing(scope)
     fun reviewedTransactionEdits(): ReviewedTransactionEdits = ReviewedTransactionEdits(scope)
+
+    fun reviewedBudgetEdits(): ReviewedBudgetEdits = ReviewedBudgetEdits(scope)
+
+    fun reviewedGoalEdits(): SharedReviewedGoalEdits = SharedReviewedGoalEdits(scope)
 
     internal val ledgerScope: SharedLedgerScope get() = scope
 
@@ -1574,18 +1580,12 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         } else {
             null
         }
-        val rolloverSince = if (rolloverEnabled && draft.groupType == "LIMIT" && draft.repeatAnchor != null) {
-            val oldLimits = before?.let { dao.categoriesForBudget(it.id) }.orEmpty()
-            val sameLimits = oldLimits.associate { it.categoryName to it.budgetAmountMinor } ==
-                categoryLimits.associate { it.categoryName to it.limitMinor }
-            val sameScope = before != null && sameLimits && before.limitMinor == draft.limitMinor &&
-                before.periodType == draft.periodType && before.groupType == draft.groupType &&
-                before.currency == draft.currency && before.repeatAnchor == draft.repeatAnchor &&
-                before.weekendRegion == draft.weekendRegion
-            if (sameScope) before.rolloverSinceEpochMillis ?: draft.updatedAtEpochMillis else draft.updatedAtEpochMillis
-        } else {
-            null
-        }
+        val oldLimits = before?.takeIf { rolloverEnabled && draft.groupType == "LIMIT" && draft.repeatAnchor != null }
+            ?.let { dao.categoriesForBudget(it.id) }.orEmpty()
+        val rolloverSince = BudgetCycles.rolloverSince(
+            before, draft, oldLimits.associate { it.categoryName to it.budgetAmountMinor },
+            categoryLimits.associate { it.categoryName to it.limitMinor }, rolloverEnabled
+        )
         val budgetId = graph.budgetRepository.upsertBudget(
             draft.copy(
                 createdAtEpochMillis = before?.createdAtEpochMillis ?: draft.createdAtEpochMillis,

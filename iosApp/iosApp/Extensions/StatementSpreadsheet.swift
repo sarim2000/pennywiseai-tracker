@@ -231,7 +231,7 @@ enum StatementSpreadsheetRows {
             result.rows.append(makeRow(
                 source: source, date: date, amount: amount, currency: currency, type: type,
                 merchant: cell("merchant"), note: cell("description"), category: cell("category"),
-                bank: cell("bank"), last4: cell("account").map { String($0.suffix(4)) },
+                bank: cell("bank"), last4: cell("account").flatMap(exportedAccountSuffix),
                 reference: cell("reference"),
                 balance: cell("balance after").flatMap { exactMinor($0, currency: currency) },
                 preservesCategory: true
@@ -307,6 +307,12 @@ enum StatementSpreadsheetRows {
             sourceRow: KotlinInt(value: Int32(source)), usesLegacyPdfHash: false,
             preserveClassification: preservesCategory, ruleLocalTimestamp: date.ruleLocalTimestamp
         )
+    }
+
+    private static func exportedAccountSuffix(_ value: String) -> String? {
+        // A description ending in four digits is not an account number or masked suffix.
+        guard value.range(of: #"^(?:[0-9]{4,}|[Xx*•]+[ -]?[0-9]{4})$"#, options: .regularExpression) != nil else { return nil }
+        return String(value.suffix(4))
     }
 
     private static func transactionType(_ value: String, bankDirection: Bool = false) -> SharedTransactionType? {

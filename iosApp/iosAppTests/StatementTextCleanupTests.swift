@@ -94,6 +94,19 @@ final class StatementTextCleanupTests: XCTestCase {
         XCTAssertEqual(row.ruleLocalTimestamp, "2026-09-18T12:00")
     }
 
+    func testExportedAccountsRequireADigitOnlyNumberOrKnownMask() throws {
+        let csv = """
+        Date,Time,Merchant,Category,Type,Amount,Currency,Bank,Account
+        2026-09-18,12:00:00,Fixture one,Food,Expense,1.235,JOD,Fixture Bank,XX1234
+        2026-09-18,12:00:00,Fixture two,Food,Expense,1.235,JOD,Fixture Bank,00005678
+        2026-09-18,12:00:00,Fixture three,Food,Expense,1.235,JOD,Fixture Bank,Unknown1234
+        """
+        let table = try StatementSpreadsheet.readCSV(Data(csv.utf8))
+        let rows = StatementSpreadsheetRows.exported(table, defaultCurrency: "JOD").rows
+        XCTAssertEqual(rows.map(\.accountLast4), ["1234", "5678", nil])
+        XCTAssertTrue(rows.allSatisfy { $0.bankName == "Fixture Bank" })
+    }
+
     func testMappedCSVReadsSplitAmountsAndRejectsTwoSidedRow() throws {
         let csv = """
         Statement for Sample Account

@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Match account": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مطابقة الحساب"
+          }
+        }
+      }
+    },
+    "Account conditions require a named bank and the last four account digits.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتطلّب شروط الحساب اسم البنك وآخر أربعة أرقام من الحساب."
+          }
+        }
+      }
+    },
     "manual exchange rates": {
       "localizations": {
         "ar": {

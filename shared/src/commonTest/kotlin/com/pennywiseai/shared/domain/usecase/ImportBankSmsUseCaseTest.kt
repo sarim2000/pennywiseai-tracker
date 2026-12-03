@@ -68,6 +68,47 @@ class ImportBankSmsUseCaseTest {
     }
 
     @Test
+    fun accountRulesSeeTheRoutedPairWithoutChangingBankNamePredicates() = runTest {
+        rules.rows += SharedRuleEntity(
+            id = "fixture-account-rule", name = "Fixture account", priority = 1,
+            conditionsJson = """[{"field":"ACCOUNT","operator":"EQUALS","value":"Fixture Bank||0987"},
+                {"field":"BANK_NAME","operator":"EQUALS","value":"HDFC Bank"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Groceries"}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+        )
+        val routed = ImportBankSmsUseCase(
+            transactions, accounts, mappings, rules, FakeCategories(),
+            captureAlias = { bank, last4, currency ->
+                SharedAccountCaptureAliasEntity(bank.lowercase(), last4, currency, "Fixture Bank", "0987")
+            }
+        )
+        val saved = assertIs<BankSmsImportResult.Saved>(routed.execute("AX-HDFCBK-S", HDFC_UPI, RECEIVED_AT)).transaction
+        assertEquals("Groceries", saved.category)
+        assertEquals("Fixture Bank", saved.bankName)
+        assertEquals("0987", saved.accountLast4)
+    }
+
+    @Test
+    fun aiDerivedAccountIdentityDoesNotTriggerANegatedBlockRule() = runTest {
+        rules.rows += SharedRuleEntity(
+            id = "fixture-account-block", name = "Fixture account block", priority = 1,
+            conditionsJson = """[{"field":"ACCOUNT","operator":"NOT_EQUALS","value":"Other Bank||5678"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"BLOCK","value":""}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+        )
+        val reading = AiSmsReading(
+            amount = "10.00", currency = "JOD", type = "expense", merchant = "Fixture shop",
+            accountLast4 = "1234", bankName = "Fixture Bank", isBankTransaction = true
+        )
+        val result = useCase.executeAiReading(
+            "Fixture account 1234 paid JOD 10.00 at Fixture shop.", RECEIVED_AT, reading, knownBank = null
+        )
+        val saved = assertIs<BankSmsImportResult.Saved>(result).transaction
+        assertEquals("1234", saved.accountLast4)
+        assertEquals("Fixture Bank", saved.bankName)
+    }
+
+    @Test
     fun ignoredAccountSkipsBothTransactionAndReportedBalance() = runTest {
         val ignored = listOf(IgnoredSmsAccount(bankName = "hdfc bank", accountLast4 = "9999"))
         val outcome = useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT, ignored)

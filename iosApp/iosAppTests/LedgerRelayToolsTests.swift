@@ -227,6 +227,23 @@ final class LedgerRelayToolsTests: XCTestCase {
         ))
     }
 
+    func testLocalAccountRulesAreValidButExcludedFromTheRelay() throws {
+        let conditions = #"[{"field":"ACCOUNT","operator":"NOT_EQUALS","value":"Fixture Bank||1234"}]"#
+        let stored = rule(id: "private-account", conditions: conditions)
+        let decoded = try XCTUnwrap(RuleEditorCondition.read(conditions)?.first)
+        XCTAssertEqual(decoded.field, .account)
+        XCTAssertTrue(decoded.validAccount)
+        XCTAssertEqual(decoded.displayValue(hidingAmounts: false), "Fixture Bank ••1234")
+        XCTAssertNil(RuleEditorCondition.read(#"[{"field":"ACCOUNT","operator":"EQUALS","value":"Fixture Bank||12"}]"#))
+        let envelope = LedgerRelayTools.ruleList([rule(id: "visible"), stored])
+        XCTAssertEqual(envelope["omitted_rules"] as? Int, 1)
+        let shown = try XCTUnwrap(envelope["rules"] as? [[String: Any]])
+        XCTAssertEqual(shown.compactMap { $0["id"] as? String }, ["visible"])
+        XCTAssertThrowsError(try LedgerRelayTools.categoryRulePreview(
+            arguments: ["id": stored.id], rules: [stored], categories: ["Food"]
+        ))
+    }
+
     private func rule(
         id: String, conditions: String = #"[{"field":"MERCHANT","operator":"CONTAINS","value":"Test"}]"#
     ) -> SharedRuleItem {

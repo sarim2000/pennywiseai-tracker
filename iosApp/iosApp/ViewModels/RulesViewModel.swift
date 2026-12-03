@@ -6,6 +6,7 @@ class RulesViewModel: ObservableObject {
 
     @Published var rules: [SharedRuleItem] = []
     @Published var categories: [String] = []
+    @Published private(set) var accountRuleValues: [String] = []
     @Published private(set) var ruleUsage: [String: Int32]?
 
     func loadRules() {
@@ -27,6 +28,23 @@ class RulesViewModel: ObservableObject {
 
     func loadCategories() {
         categories = facade.getAllCategories().map { $0.name }
+    }
+
+    @MainActor
+    func loadAccountsForRules() async {
+        let ledger = facade
+        let accounts = await Task.detached { ledger.getAllAccounts() }.value
+        guard !Task.isCancelled, ledger.isCurrentProfileScope,
+              ledger.profileId == PennyWiseSharedFacade.companion.shared.profileId else { return }
+        let ignored = BankMessagePreferences.ignoredAccounts(profileID: ledger.profileId)
+        let values = accounts.compactMap { account -> String? in
+            guard !ignored.contains(where: {
+                $0.bankName.caseInsensitiveCompare(account.bankName) == .orderedSame && $0.accountLast4 == account.accountLast4
+            }) else { return nil }
+            return SharedRuleEvaluator.shared.accountConditionValue(bankName: account.bankName, accountLast4: account.accountLast4)
+        }
+        var seen = Set<String>()
+        accountRuleValues = values.sorted().filter { seen.insert($0.lowercased()).inserted }
     }
 
     func createRule(

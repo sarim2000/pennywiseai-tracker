@@ -104,6 +104,26 @@ class StatementBlockRulesTest {
     }
 
     @Test
+    fun aLateAccountRuleRechecksNamedRowsButDoesNotBlockUnknownStatementAccounts() = runTest {
+        val named = row("Fixture purchase", "Others", "0001")
+        val unknown = row("Fixture wallet", "Others", "0002").copy(bankName = "UPI (PhonePe)")
+        val preview = statements.previewRows(listOf(named, unknown), invalidRows = 0)
+        editor.upsert(
+            rule(
+                "fixture-account-block",
+                """[{"field":"ACCOUNT","operator":"NOT_EQUALS","value":"Fixture Bank||0003"}]""",
+                """[{"field":"CATEGORY","actionType":"BLOCK","value":""}]"""
+            )
+        )
+        val selection = listOf(0, 1)
+        val changed = assertIs<SharedStatementImportResult.RulesChanged>(statements.commit(preview, selection))
+        assertEquals(listOf(true, false), changed.preview.rows.map { it.isBlocked })
+        assertTrue(graph.transactionRepository.observeTransactions().first().isEmpty())
+        assertEquals(1, assertIs<SharedStatementImportResult.Success>(statements.commit(changed.preview, selection)).imported)
+        assertEquals("Fixture wallet", graph.transactionRepository.observeTransactions().first().single().merchantName)
+    }
+
+    @Test
     fun aNewBlockRuleCannotApplyAnAlreadyReviewedClosingBalance() = runTest {
         ledger.saveAccount(
             SharedAccountBalanceEntity(

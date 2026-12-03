@@ -87,6 +87,29 @@ class SharedAndroidRuleBackupTest {
     }
 
     @Test
+    fun namedAccountPredicatesRoundTripInTheirAndroidWireFormat() {
+        val conditions = """[{"field":"ACCOUNT","operator":"NOT_EQUALS","value":"Fixture Bank||0123"}]"""
+        val safe = rule("fixture-account-rule", conditions = conditions)
+        val malformed = listOf(
+            rule("fixture-wallet-rule", conditions = conditions.replace("0123", "WALLET")),
+            rule("fixture-short-rule", conditions = conditions.replace("0123", "123")),
+            rule("fixture-condition-rule", conditions = conditions.replace("NOT_EQUALS", "CONTAINS"))
+        )
+        val preview = SharedAndroidBackupReader.parse(archive(listOf(safe) + malformed), "Asia/Amman")
+        assertEquals(3, preview.unsupportedSections["unsupported_smart_rules"])
+        val snapshot = assertNotNull(preview.snapshot)
+        val restored = assertNotNull(snapshot.extras?.rules).single()
+        assertEquals(conditions, restored.conditionsJson)
+        assertNull(SharedRuleEvaluator.firstMatch(listOf(restored), SharedRuleEvaluator.Subject("Fixture Shop", bank = "Fixture Bank")))
+        val otherAccount = SharedRuleEvaluator.Subject("Fixture Shop", accountKey = "Fixture Bank||0124")
+        assertEquals("Fixture Transport", SharedRuleEvaluator.firstMatch(listOf(restored), otherAccount)?.category)
+        val result = exportRules(listOf(restored))
+        assertTrue(result.omittedSections.isEmpty())
+        val again = SharedAndroidBackupReader.parse(assertNotNull(result.json), "Asia/Amman")
+        assertEquals(listOf(restored), again.snapshot?.extras?.rules)
+    }
+
+    @Test
     fun portableIPhoneRuleDatesRoundTripWithTheExportZone() {
         val original = SharedRuleEntity(
             id = "rule-from-iphone", name = "Fixture Portable Rule", priority = 17,

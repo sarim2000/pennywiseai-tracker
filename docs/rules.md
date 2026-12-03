@@ -79,6 +79,16 @@ amount, date, time, hour, ISO weekday and day of month conditions. Time is
 entered as a 24-hour clock. Weekday 1 is Monday and 7 is Sunday. A block skips
 the captured transaction and any balance reported with it.
 
+The iPhone also supports local `ACCOUNT` conditions with `EQUALS` or
+`NOT_EQUALS`. The picker uses tracked accounts in the current ledger and
+exports the same `BankName||Last4` value as Android. A rule compares the whole
+bank name, ignoring case, and four account digits. SMS account redirects use
+the saved destination. An explicitly named statement account, a selected
+spreadsheet account, or a known pair on a saved row can match. Missing or
+partial suffixes, generic statement bank labels, wallet tokens and AI-derived
+SMS identities satisfy neither comparison. Account criteria stay out of AI
+relay rule listings and proposals.
+
 Date and clock matching use the transaction's interpreted civil date and time.
 GPay, PhonePe and Paytm statement rows preserve their India Standard Time
 clock when the file supplies one. Slice and ICICI rows preserve only the

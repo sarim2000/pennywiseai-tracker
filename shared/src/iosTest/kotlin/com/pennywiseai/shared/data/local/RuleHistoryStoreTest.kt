@@ -136,6 +136,29 @@ class RuleHistoryStoreTest {
         assertEquals("Others", ledger.byId(dateOnly)?.category)
     }
 
+    @Test
+    fun historicalAccountNegationMatchesOnlyAnEstablishedLedgerPair() = runTest {
+        val accountRule = rule.copy(
+            conditionsJson = """[{"field":"ACCOUNT","operator":"NOT_EQUALS","value":"Fixture Bank||9999"}]"""
+        )
+        database.ruleDao().upsert(accountRule)
+        database.categoryDao().insert(
+            SharedCategoryEntity(name = "Groceries", colorHex = "#ffffff", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
+        )
+        val recorded = transaction("fixture-known-account", "Others").copy(bankName = "Fixture Bank", accountLast4 = "0123")
+        val rows = listOf(
+            recorded,
+            recorded.copy(transactionHash = "fixture-no-account", bankName = null),
+            recorded.copy(transactionHash = "fixture-generic-bank", bankName = "UPI (PhonePe)"),
+            recorded.copy(transactionHash = "ai_fixture"),
+            recorded.copy(transactionHash = "fixture-token", accountLast4 = "WALLET")
+        )
+        val ids = rows.map { ledger.insert(it.toEntity(), false, 2, null, null) }
+        assertEquals(1, ledger.applyHistoricalCategoryRule(accountRule.toItem(), ids, 3))
+        assertEquals(listOf("Groceries", "Others", "Others", "Others", "Others"), ids.map { ledger.byId(it)?.category })
+        assertEquals(listOf(ids.first()), history.recent(rule.id).map { it.transactionId })
+    }
+
     private fun SharedRuleEntity.toItem() = com.pennywiseai.shared.SharedRuleItem(
         id = id, name = name, conditionsJson = conditionsJson, actionsJson = actionsJson, isEnabled = isActive, priority = priority
     )

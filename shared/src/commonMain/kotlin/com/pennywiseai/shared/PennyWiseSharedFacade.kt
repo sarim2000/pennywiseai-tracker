@@ -90,6 +90,7 @@ import com.pennywiseai.shared.domain.review.ReviewedMerchantCategories
 import com.pennywiseai.shared.domain.review.ReviewedTransactionEdits
 import com.pennywiseai.shared.domain.review.SharedReviewedGoalEdits
 import com.pennywiseai.shared.domain.review.SharedReviewedRuleEdits
+import com.pennywiseai.shared.domain.rules.RuleAccountIdentity
 import com.pennywiseai.shared.domain.rules.RuleCalendarTime
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import com.pennywiseai.shared.domain.rules.withCategoryReferencesRenamed
@@ -2721,7 +2722,8 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
                 if (row.transactionType.name == "TRANSFER" || row.splits.isNotEmpty()) return@mapNotNull null
                 val subject = SharedRuleEvaluator.Subject(
                     row.merchantName, row.bankName, row.category, row.transactionType.name, row.amountMinor, row.currency,
-                    RuleCalendarTime.storedOrDate(row.ruleLocalTimestamp, row.occurredAtEpochMillis, zone)
+                    RuleCalendarTime.storedOrDate(row.ruleLocalTimestamp, row.occurredAtEpochMillis, zone),
+                    accountKey = RuleAccountIdentity.ledgerKey(row.bankName, row.accountLast4, row.transactionHash)
                 )
                 if (SharedRuleEvaluator.historicalCategory(rule, subject) == null) null else row.toItem()
             }

@@ -186,27 +186,11 @@ class CanaraBankParser : BaseIndianBankParser() {
             return true
         }
 
-        // The compact debit form ("Dr. INR 500") carries no standard keyword, so
-        // the base class drops it. Accept it here — but not when it appears
-        // inside an OTP / promotional body that merely quotes a "Dr. INR" figure.
-        // Same OTP / reminder / promo guard the base class applies.
-        if (isNonTransactionMessage(message)) {
-            return false
-        }
-
-        if (COMPACT_DEBIT_PATTERN.containsMatchIn(message) || COMPACT_CREDIT_PATTERN.containsMatchIn(message)) {
-            val looksNonTransactional = lowerMessage.contains("otp") ||
-                lowerMessage.contains("one time password") ||
-                lowerMessage.contains("verification code") ||
-                lowerMessage.contains("offer") ||
-                lowerMessage.contains("discount") ||
-                lowerMessage.contains("win ") ||
-                lowerMessage.contains("has requested") ||
-                lowerMessage.contains("payment request")
-            return !looksNonTransactional
-        }
-
-        return false
+        // The compact forms ("Dr. INR 500" / "Cr INR 500") carry no standard keyword,
+        // so the base class drops them. Accept them here — but not inside an OTP /
+        // promo / reminder body that merely quotes such a figure (base-class guard).
+        return !isNonTransactionMessage(message) &&
+            (COMPACT_DEBIT_PATTERN.containsMatchIn(message) || COMPACT_CREDIT_PATTERN.containsMatchIn(message))
     }
 
     override fun extractTransactionType(message: String): TransactionType? {

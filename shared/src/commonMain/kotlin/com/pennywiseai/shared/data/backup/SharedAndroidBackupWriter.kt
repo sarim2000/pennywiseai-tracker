@@ -21,7 +21,8 @@ data class SharedAndroidBackupWriteResult(
     val omittedSections: Map<String, Int> = emptyMap(),
     val error: String? = null,
     val receipts: Int = 0,
-    val planningSections: Map<String, Int> = emptyMap()
+    val planningSections: Map<String, Int> = emptyMap(),
+    val adjustedBudgetBucketLabels: Int = 0
 )
 
 /** A bounded, platform-validated attachment at a zero-based source transaction position. */
@@ -175,7 +176,8 @@ private class PortableLedger(
                 planningSections.forEach { (section, rows) -> put(section, rows.size) }
                 if (repaymentCount > 0) put("loan_repayment_links", repaymentCount)
                 if (templates.isNotEmpty()) put("bank_message_templates", templates.size)
-            }
+            },
+            adjustedBudgetBucketLabels = planning.adjustedBudgetBucketLabels
         )
     }
 

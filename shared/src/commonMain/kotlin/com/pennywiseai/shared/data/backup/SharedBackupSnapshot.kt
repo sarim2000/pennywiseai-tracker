@@ -225,8 +225,23 @@ data class SharedBackupBudget(
 
 data class SharedBackupBudgetCategory(
     val categoryName: String,
-    val limitMinor: Long
-)
+    val limitMinor: Long,
+    val matchType: String? = null
+) {
+    internal val bucketKey: Pair<String?, String> get() = matchType to if (matchType == null) categoryName else ""
+}
+
+internal const val INVESTMENT_BUDGET_TYPE = "INVESTMENT"
+internal const val INVESTMENT_BUDGET_LABEL = "Investments"
+internal const val IOS_ORIGINAL_BUDGET_CATEGORY = "iosOriginalCategoryName"
+
+/** Android v1.3 keys a budget's categories on their labels, including the labels used for transaction types. */
+internal fun androidTypedBudgetLabel(label: String, occupied: Set<String>): String {
+    if (label !in occupied) return label
+    val base = "$label (transaction type)"
+    if (base !in occupied) return base
+    return generateSequence(2) { it + 1 }.map { "$base $it" }.first { it !in occupied }
+}
 
 /**
  * [transactionHash] and [reference] keep a restored SMS row from being imported again.
@@ -370,6 +385,11 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
     },
     budgets = budgets.mapIndexed { index, budget ->
         require(budget.repeatAnchor == null || BudgetCycles.supportsAnchor(budget.periodType, budget.repeatAnchor))
+        val limits = budget.categoryLimits
+        require(limits.all {
+            it.matchType == null || (it.matchType == INVESTMENT_BUDGET_TYPE && it.categoryName.isNotBlank() && it.limitMinor >= 0)
+        }) { "A transaction-type budget bucket in this backup is invalid or unsupported." }
+        require(limits.distinctBy { it.bucketKey }.size == limits.size) { "A budget in this backup repeats a bucket." }
         SharedBudgetEntity(
             name = budget.name,
             limitMinor = budget.limitMinor,
@@ -385,9 +405,11 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             createdAtEpochMillis = nowEpochMillis,
             // The list sorts newest first; one millisecond apart keeps the backup's order.
             updatedAtEpochMillis = nowEpochMillis - index
-        ) to budget.categoryLimits.map {
+        ) to limits.map {
             // budgetId is filled in once the budget row exists.
-            SharedBudgetCategoryEntity(budgetId = 0, categoryName = it.categoryName, budgetAmountMinor = it.limitMinor)
+            SharedBudgetCategoryEntity(
+                budgetId = 0, categoryName = it.categoryName, budgetAmountMinor = it.limitMinor, matchType = it.matchType.orEmpty()
+            )
         }
     },
     transactions = transactions.map {
@@ -555,7 +577,7 @@ private fun SharedBackupTables.snapshotWithPositions(positions: Map<Long, Int>):
             isActive = budget.isActive,
             startEpochMillis = budget.startEpochMillis,
             endEpochMillis = budget.endEpochMillis,
-            categoryLimits = limits.map { SharedBackupBudgetCategory(it.categoryName, it.budgetAmountMinor) },
+            categoryLimits = limits.map { SharedBackupBudgetCategory(it.categoryName, it.budgetAmountMinor, it.matchType.ifEmpty { null }) },
             repeatAnchor = budget.repeatAnchor,
             rolloverSinceEpochMillis = budget.rolloverSinceEpochMillis,
             weekendRegion = budget.weekendRegion

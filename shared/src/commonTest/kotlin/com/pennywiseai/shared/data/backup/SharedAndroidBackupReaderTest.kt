@@ -8,6 +8,44 @@ import kotlin.test.assertTrue
 
 class SharedAndroidBackupReaderTest {
     @Test
+    fun typedBudgetRowsKeepExactAmountsAndUnsupportedOnlyParentsDoNotTrackEverything() {
+        val preview = SharedAndroidBackupReader.parse(
+            """
+            {"_format":"PennyWise Backup v1.3","database":{
+              "budgets":[
+                {"id":1,"name":"Test Mixed Plan","limitAmount":"55.010","currency":"JOD","periodType":"MONTHLY",
+                 "startDate":"2026-06-01","endDate":"2026-06-30","monthStartDay":1,"groupType":"TARGET","isActive":false},
+                {"id":2,"name":"Test Only Unsupported","limitAmount":"18.019","currency":"JOD","periodType":"CUSTOM",
+                 "startDate":"2026-06-01","endDate":"2026-07-02","groupType":"LIMIT","includeAllCategories":false}
+              ],
+              "budget_categories":[
+                {"id":11,"budgetId":1,"categoryName":"Investments","budgetAmount":"2.001","matchType":null},
+                {"id":12,"budgetId":1,"categoryName":"Investments","budgetAmount":"3.002","matchType":"INVESTMENT"},
+                {"id":13,"budgetId":1,"categoryName":"Future Match","budgetAmount":"4.003","matchType":"CREDIT"},
+                {"id":14,"budgetId":1,"categoryName":"Malformed Match","budgetAmount":"5.540","matchType":4},
+                {"id":15,"budgetId":2,"categoryName":"Unsupported Match","budgetAmount":"18.019","matchType":"INCOME"}
+              ]
+            }}
+            """.trimIndent(), "UTC"
+        )
+        assertNull(preview.error)
+        assertEquals(3, preview.unsupportedSections["transaction_type_budget_buckets"])
+        assertEquals(1, preview.skippedRows)
+        val budget = assertNotNull(preview.snapshot).budgets.single()
+        assertEquals("TARGET", budget.groupType)
+        assertEquals("JOD", budget.currency)
+        assertEquals(55_010L, budget.limitMinor)
+        assertEquals(false, budget.isActive)
+        assertEquals(1_780_272_000_000L, budget.startEpochMillis)
+        assertEquals(1_782_864_000_000L, budget.endEpochMillis)
+        assertEquals(1, budget.repeatAnchor)
+        assertEquals(
+            listOf(SharedBackupBudgetCategory("Investments", 2_001), SharedBackupBudgetCategory("Investments", 3_002, "INVESTMENT")),
+            budget.categoryLimits
+        )
+    }
+
+    @Test
     fun takesIncomeDirectionAndDefaultsOlderSubscriptionsToExpenses() {
         val preview = SharedAndroidBackupReader.parse(
             """

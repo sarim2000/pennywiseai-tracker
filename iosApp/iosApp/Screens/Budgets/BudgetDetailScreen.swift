@@ -140,7 +140,8 @@ struct BudgetDetailScreen: View {
 
     private func categoryBreakdownSection(_ budget: BudgetItem) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            Text("Category Breakdown")
+            Text(budget.categoryBreakdowns.contains { $0.bucket.isInvestment }
+                 ? LocalizedStringKey("Budget Breakdown") : LocalizedStringKey("Category Breakdown"))
                 .font(AppTypography.headline)
                 .padding(.horizontal, AppSpacing.xs)
 
@@ -153,12 +154,9 @@ struct BudgetDetailScreen: View {
     private func categoryRow(_ cat: BudgetCategoryBreakdown, currency: String) -> some View {
         VStack(spacing: AppSpacing.sm) {
             HStack {
-                Circle()
-                    .fill(AppColors.categoryColor(for: cat.categoryName))
-                    .frame(width: 10, height: 10)
-                Text(cat.categoryName)
+                BudgetBucketLabel(bucket: cat.bucket, categoryTitle: cat.categoryName)
                     .font(AppTypography.body)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 MoneyText(minorUnits: cat.spentMinor, currency: currency)
                     .font(AppTypography.amountSmall)
@@ -254,6 +252,17 @@ private struct BudgetHistoryScreen: View {
                                     if budget.rolloverEnabled {
                                         LabeledContent("Rollover") {
                                             MoneyText(minorUnits: budget.rolloverMinor, currency: budget.currency)
+                                        }
+                                    }
+                                    if budget.categoryBreakdowns.contains(where: { $0.bucket.isInvestment }) {
+                                        DisclosureGroup("Budget Breakdown") {
+                                            ForEach(budget.categoryBreakdowns) { bucket in
+                                                LabeledContent {
+                                                    MoneyText(minorUnits: bucket.spentMinor, currency: budget.currency)
+                                                } label: {
+                                                    BudgetBucketLabel(bucket: bucket.bucket, categoryTitle: bucket.categoryName)
+                                                }
+                                            }
                                         }
                                     }
                                 }

@@ -88,6 +88,31 @@ class SharedBackupRestoreTest {
     }
 
     @Test
+    fun budgetBucketRestoreAndMergeKeepTypedAndSameNameOrdinaryRowsDistinct() = runTest {
+        val archive = snapshot().let { source ->
+            source.copy(budgets = source.budgets.map {
+                it.copy(categoryLimits = listOf(
+                    SharedBackupBudgetCategory("Investments", 11_005),
+                    SharedBackupBudgetCategory("Investments", 20_010, "INVESTMENT")
+                ))
+            })
+        }
+        dao.replace(archive.copy(budgets = emptyList()).toTables(july1))
+        assertEquals(1, dao.mergeAndroid(archive.toTables(july1)).budgets)
+        assertEquals(0, dao.mergeAndroid(archive.toTables(july1)).budgets)
+        val exported = dao.read().toSnapshot()
+        assertEquals(archive.budgets, exported.budgets)
+        dao.replace(exported.toTables(july1))
+        assertEquals(archive.budgets, dao.read().toSnapshot().budgets)
+
+        val invalid = archive.copy(budgets = archive.budgets.map {
+            it.copy(categoryLimits = listOf(SharedBackupBudgetCategory("Fixture unsupported", 5, "INCOME")))
+        })
+        assertFailsWith<IllegalArgumentException> { dao.replace(invalid.toTables(july1)) }
+        assertEquals(archive.budgets, dao.read().toSnapshot().budgets)
+    }
+
+    @Test
     fun nativeCardStatementPaymentRestoreRemapsBothLedgerRowsAndTheCard() = runTest {
         val archive = cardStatementArchive()
         val firstIds = dao.replace(archive.toTables(july1))

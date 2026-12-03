@@ -33,6 +33,9 @@ internal class SharedAndroidPlanningExport(
 
     val loanRepaymentCount: Int get() = loanExport.repayments.size
 
+    var adjustedBudgetBucketLabels: Int = 0
+        private set
+
     fun sections(): Map<String, List<JsonObject>> {
         val (budgets, limits) = budgets()
         val (goals, contributions) = goals()
@@ -126,12 +129,31 @@ internal class SharedAndroidPlanningExport(
                 omit("unsupported budgets", 1)
                 return@mapIndexedNotNull null
             }
-            budget.categoryLimits.forEach { limit ->
+            val supported = budget.categoryLimits.filter {
+                it.matchType == null || it.matchType == INVESTMENT_BUDGET_TYPE
+            }
+            omit("unsupported transaction-type budget buckets", budget.categoryLimits.size - supported.size)
+            val valid = supported.filter { it.matchType == null || (it.categoryName.isNotBlank() && it.limitMinor >= 0) }
+            omit("invalid transaction-type budget buckets", supported.size - valid.size)
+            val unique = valid.distinctBy { it.bucketKey }
+            omit("duplicate budget buckets", valid.size - unique.size)
+            if (budget.categoryLimits.isNotEmpty() && unique.isEmpty()) {
+                omit("budgets without supported buckets", 1)
+                return@mapIndexedNotNull null
+            }
+            val ordinaryNames = unique.filter { it.matchType == null }.mapTo(mutableSetOf()) { it.categoryName }
+            unique.forEach { limit ->
+                val label = if (limit.matchType == null) limit.categoryName else androidTypedBudgetLabel(limit.categoryName, ordinaryNames)
+                if (label != limit.categoryName) adjustedBudgetBucketLabels++
                 categories += buildJsonObject {
                     put("id", categories.size.toLong() + 1)
                     put("budgetId", id)
-                    put("categoryName", limit.categoryName)
+                    put("categoryName", label)
                     putMoney("budgetAmount", limit.limitMinor, budget.currency)
+                    limit.matchType?.let { put("matchType", it) }
+                    if (limit.categoryName == INVESTMENT_BUDGET_LABEL && label != limit.categoryName) {
+                        put(IOS_ORIGINAL_BUDGET_CATEGORY, limit.categoryName)
+                    }
                 }
             }
             buildJsonObject {
@@ -143,7 +165,7 @@ internal class SharedAndroidPlanningExport(
                 put("periodType", if (budget.repeatAnchor == null) "CUSTOM" else period)
                 put("groupType", group)
                 put("isActive", budget.isActive)
-                put("includeAllCategories", budget.categoryLimits.isEmpty())
+                put("includeAllCategories", unique.isEmpty())
                 put("startDate", day(budget.startEpochMillis).toString())
                 put("endDate", day(budget.endEpochMillis - 1).toString())
                 if (period == "WEEKLY") budget.repeatAnchor?.let { put("weekStartDay", it) }

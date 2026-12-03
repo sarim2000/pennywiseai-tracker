@@ -410,7 +410,7 @@ final class PeriodSpendingTests: XCTestCase {
         let budgetId = facade.createBudget(
             name: merchantPrefix + "Budget", limitMinor: 100_000, periodType: "MONTHLY",
             startEpochMillis: month.startEpochMillis, endEpochMillis: month.endEpochMillis,
-            groupType: "LIMIT", currency: "JOD", categoryLimits: [SharedBudgetCategoryBreakdown(categoryName: "Shopping", limitMinor: 60_000, spentMinor: 0)],
+            groupType: "LIMIT", currency: "JOD", categoryLimits: [SharedBudgetCategoryBreakdown(categoryName: "Shopping", limitMinor: 60_000, spentMinor: 0, matchType: nil)],
             repeatAnchor: nil, rolloverEnabled: false, weekendRegion: ""
         )
         XCTAssertEqual(facade.getBudgetDetail(budgetId: budgetId)?.spentMinor, 30_005)
@@ -446,7 +446,7 @@ final class PeriodSpendingTests: XCTestCase {
             startEpochMillis: month.startEpochMillis, endEpochMillis: month.endEpochMillis,
             groupType: "LIMIT", currency: "JOD",
             categoryLimits: ["Food & Dining", "Travel"].map {
-                SharedBudgetCategoryBreakdown(categoryName: $0, limitMinor: 100_000, spentMinor: 0)
+                SharedBudgetCategoryBreakdown(categoryName: $0, limitMinor: 100_000, spentMinor: 0, matchType: nil)
             },
             repeatAnchor: nil, rolloverEnabled: false, weekendRegion: ""
         )
@@ -463,6 +463,64 @@ final class PeriodSpendingTests: XCTestCase {
             repeatAnchor: nil, rolloverEnabled: false, weekendRegion: ""
         )
         XCTAssertEqual(facade.getBudgetDetail(budgetId: everyCategoryId)?.spentMinor, 100_000)
+    }
+
+    func testInvestmentBucketIdentitySurvivesAnImportedLabelAndANameCollision() {
+        let literal = BudgetBucket(categoryName: "Investments")
+        let imported = BudgetBucket(categoryName: "استثمارات", matchType: "INVESTMENT")
+        XCTAssertNotEqual(literal.id, BudgetBucket.investments.id)
+        XCTAssertEqual(imported.id, BudgetBucket.investments.id)
+        XCTAssertEqual(imported.sharedLimit(12_345).categoryName, "استثمارات")
+        XCTAssertEqual(imported.sharedLimit(12_345).matchType, "INVESTMENT")
+        XCTAssertNil(literal.sharedLimit(10_005).matchType)
+    }
+
+    func testInvestmentBucketAndSameNamedCategoryUseDistinctSharedTotalsInDetailPaceAndHistory() throws {
+        let calendar = calendar(TimeZone.current.identifier)
+        let current = SpendingPeriod.month(containing: Date(), calendar: calendar)
+        let dayBefore = current.start.addingTimeInterval(-1)
+        let previous = SpendingPeriod.month(containing: dayBefore, calendar: calendar)
+        let firstDay = current.start.addingTimeInterval(3_600)
+        let laterDay = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: firstDay))
+        let previousDay = previous.start.addingTimeInterval(3_600)
+
+        func add(_ name: String, _ minor: Int64, type: String, category: String, at date: Date, currency: String = "KWD") {
+            _ = facade.addTransactionAndLoadHome(
+                merchantName: merchantPrefix + name, category: category, amountMinor: minor, note: nil,
+                currency: currency, transactionType: type, occurredAtEpochMillis: date.epochMillis,
+                bankName: nil, accountLast4: nil
+            )
+        }
+        add("Virtual Investment", 12_345, type: "INVESTMENT", category: "Other", at: firstDay)
+        add("Investment With Same Category", 1_001, type: "INVESTMENT", category: "Investments", at: firstDay)
+        add("Literal Investment Expense", 5_005, type: "EXPENSE", category: "Investments", at: firstDay)
+        add("Expense Outside Scope", 99_000, type: "EXPENSE", category: "Other", at: firstDay)
+        add("Investment Currency Outside Scope", 25_500, type: "INVESTMENT", category: "Other", at: firstDay, currency: "USD")
+        add("Subsequent Investment", 2_000, type: "INVESTMENT", category: "Other", at: laterDay)
+        add("Completed Period Investment", 4_005, type: "INVESTMENT", category: "Other", at: previousDay)
+        add("Completed Period Literal", 3_001, type: "EXPENSE", category: "Investments", at: previousDay)
+
+        let budgetId = facade.createBudget(
+            name: merchantPrefix + "Investment Scope", limitMinor: 100_000, periodType: "monthly",
+            startEpochMillis: current.startEpochMillis, endEpochMillis: current.endEpochMillis,
+            groupType: "LIMIT", currency: "KWD",
+            categoryLimits: [BudgetBucket(categoryName: "Investments").sharedLimit(35_000),
+                             BudgetBucket.investments.sharedLimit(65_000)],
+            repeatAnchor: KotlinInt(value: 1), rolloverEnabled: false, weekendRegion: ""
+        )
+        XCTAssertGreaterThan(budgetId, 0)
+        let budget = try XCTUnwrap(facade.getBudgetDetail(budgetId: budgetId))
+        XCTAssertEqual(budget.categoryBreakdowns.count, 2)
+        XCTAssertEqual(budget.categoryBreakdowns.first { $0.matchType == nil }?.spentMinor, 5_005)
+        XCTAssertEqual(budget.categoryBreakdowns.first { $0.matchType == "INVESTMENT" }?.spentMinor, 15_346)
+        XCTAssertEqual(budget.spentMinor, 20_351)
+        let day = SpendingPeriod.day(containing: firstDay, calendar: calendar)
+        XCTAssertEqual(facade.getBudgetSpending(budgetId: budgetId, period: day)?.int64Value, 18_351)
+        let completed = try XCTUnwrap(facade.getBudgetHistory(budgetId: budgetId).first {
+            $0.startEpochMillis == previous.startEpochMillis
+        })
+        XCTAssertEqual(completed.spentMinor, 7_006)
+        XCTAssertEqual(completed.categoryBreakdowns.first { $0.matchType == "INVESTMENT" }?.spentMinor, 4_005)
     }
 
     func testTheListFiltersARefundUnderExpenseNotIncome() {

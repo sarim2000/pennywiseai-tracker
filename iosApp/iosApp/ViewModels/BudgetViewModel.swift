@@ -67,12 +67,37 @@ struct BudgetSpendPace {
     }
 }
 
+struct BudgetBucket: Identifiable {
+    enum ID: Hashable {
+        case category(String)
+        case transactionType(String)
+    }
+
+    static let investments = BudgetBucket(categoryName: "Investments", matchType: "INVESTMENT")
+
+    let categoryName: String
+    var matchType: String? = nil
+
+    var id: ID {
+        matchType.map(ID.transactionType) ?? .category(categoryName)
+    }
+
+    var isInvestment: Bool { matchType == "INVESTMENT" }
+
+    func sharedLimit(_ amountMinor: Int64) -> SharedBudgetCategoryBreakdown {
+        SharedBudgetCategoryBreakdown(categoryName: categoryName, limitMinor: amountMinor, spentMinor: 0, matchType: matchType)
+    }
+}
+
 struct BudgetCategoryBreakdown: Identifiable {
-    var id: String { categoryName }
+    var id: BudgetBucket.ID { bucket.id }
+    var bucket: BudgetBucket { BudgetBucket(categoryName: categoryName, matchType: matchType) }
+
     let categoryName: String
     let limitMinor: Int64
     let spentMinor: Int64
     var percentUsed: Int = 0
+    var matchType: String? = nil
 
     var progress: Double {
         guard limitMinor > 0 else { return 0 }
@@ -121,24 +146,8 @@ class BudgetViewModel: ObservableObject {
             startEpochMillis: span.startEpochMillis,
             endEpochMillis: min(SpendingPeriod.day(containing: now, calendar: calendar).endEpochMillis, span.endEpochMillis)
         )
-        let categories = Set(budget.categoryBreakdowns.map(\.categoryName))
-        let parents = CategoryHierarchy.shared.parents(categories: facade.getAllCategories())
-        let rows = PeriodSpending.shared.categoryRows(rows: facade.getPeriodTotals(period: elapsed).spendRows)
-        var byLine: [String: Decimal] = [:]
-        for row in rows where row.currency == budget.currency {
-            let ownLine = categories.contains(row.category)
-            let label = ownLine ? row.category : parents[row.category] ?? row.category
-            guard categories.isEmpty || categories.contains(label),
-                  let minor = PeriodSpending.shared.spendMinor(row: row, includeCardSpend: false)?.int64Value else { continue }
-            byLine[label, default: .zero] += Decimal(minor)
-        }
-        let spent = byLine.values.reduce(Decimal.zero) { $0 + max(0, $1) }
-        if spent <= Decimal(Int64.max) {
-            spendPace = BudgetSpendPace(
-                budget: budget, spentToDate: NSDecimalNumber(decimal: spent).int64Value, today: now, calendar: calendar
-            )
-        } else {
-            spendPace = nil
+        spendPace = facade.getBudgetSpending(budgetId: id, period: elapsed).flatMap { spent in
+            BudgetSpendPace(budget: budget, spentToDate: spent.int64Value, today: now, calendar: calendar)
         }
     }
 
@@ -155,18 +164,12 @@ class BudgetViewModel: ObservableObject {
         endEpochMillis: Int64,
         groupType: String,
         currency: String,
-        categoryLimits: [(String, Int64)],
+        categoryLimits: [(BudgetBucket, Int64)],
         repeatAnchor: Int?,
         rolloverEnabled: Bool,
         weekendRegion: String
     ) -> Bool {
-        let breakdowns = categoryLimits.map { pair in
-            SharedBudgetCategoryBreakdown(
-                categoryName: pair.0,
-                limitMinor: pair.1,
-                spentMinor: 0
-            )
-        }
+        let breakdowns = categoryLimits.map { bucket, amount in bucket.sharedLimit(amount) }
         let result = facade.createBudget(
             name: name,
             limitMinor: limitMinor,
@@ -196,18 +199,12 @@ class BudgetViewModel: ObservableObject {
         endEpochMillis: Int64,
         groupType: String,
         currency: String,
-        categoryLimits: [(String, Int64)],
+        categoryLimits: [(BudgetBucket, Int64)],
         repeatAnchor: Int?,
         rolloverEnabled: Bool,
         weekendRegion: String
     ) -> Bool {
-        let breakdowns = categoryLimits.map { pair in
-            SharedBudgetCategoryBreakdown(
-                categoryName: pair.0,
-                limitMinor: pair.1,
-                spentMinor: 0
-            )
-        }
+        let breakdowns = categoryLimits.map { bucket, amount in bucket.sharedLimit(amount) }
         let success = facade.updateBudget(
             id: id,
             name: name,
@@ -251,7 +248,8 @@ class BudgetViewModel: ObservableObject {
                     categoryName: cat.categoryName,
                     limitMinor: cat.limitMinor,
                     spentMinor: cat.spentMinor,
-                    percentUsed: Int(cat.percentUsed)
+                    percentUsed: Int(cat.percentUsed),
+                    matchType: cat.matchType
                 )
             },
             startEpochMillis: shared.startEpochMillis,

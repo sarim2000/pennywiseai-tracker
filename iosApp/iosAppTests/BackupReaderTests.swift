@@ -770,18 +770,68 @@ final class BackupReaderTests: XCTestCase {
     /// 2026-06-15T00:00Z, inside June 2026 (UTC).
     private let midJune = Date(timeIntervalSince1970: 1_781_481_600)
 
-    private func budgetJSON(dates: String) -> Data {
+    private func budgetJSON(
+        dates: String,
+        version: Int = 2,
+        buckets: String = #"[{"categoryName": "Food", "limitMinor": 2000}]"#
+    ) -> Data {
         Data("""
         {
-          "version": 2,
+          "version": \(version),
           "exportDate": "2026-06-15T00:00:00Z",
           "transactions": [],
           "categories": [],
           "budgets": [{"name": "Test Budget", "limitMinor": 5000, "periodType": "monthly", "groupType": "LIMIT",
-                       "currency": "JOD", "isActive": true, "categoryBreakdowns": [{"categoryName": "Food", "limitMinor": 2000}]\(dates)}],
+                       "currency": "JOD", "isActive": true, "categoryBreakdowns": \(buckets)\(dates)}],
           "accounts": []
         }
         """.utf8)
+    }
+
+    func testV21RestoresAndWritesTypedAndOrdinaryBucketsWithTheSameName() throws {
+        let dates = #", "startEpochMillis": 1772323200000, "endEpochMillis": 1775001600000, "repeatAnchor": 1"#
+        let buckets = """
+        [{"categoryName":"Investments","limitMinor":2001},
+         {"categoryName":"Investments","limitMinor":3002,"matchType":"INVESTMENT"}]
+        """
+        let data = budgetJSON(dates: dates, version: 21, buckets: buckets)
+        let snapshot = try BackupReader.read(data).get().snapshot(now: midJune, calendar: utc).get()
+        let exported = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: midJune))
+        let payload = try BackupReader.read(exported).get()
+        XCTAssertEqual(payload.version, 21)
+        let restored = try XCTUnwrap(payload.snapshot(now: midJune, calendar: utc).get().budgets.first)
+        XCTAssertEqual(restored.startEpochMillis, 1_772_323_200_000)
+        XCTAssertEqual(restored.endEpochMillis, 1_775_001_600_000)
+        XCTAssertEqual(restored.limitMinor, 5_000)
+        XCTAssertEqual(restored.currency, "JOD")
+        XCTAssertEqual(restored.groupType, "LIMIT")
+        XCTAssertEqual(restored.repeatAnchor?.int32Value, 1)
+        XCTAssertEqual(restored.categoryLimits.map(\.categoryName), ["Investments", "Investments"])
+        XCTAssertEqual(restored.categoryLimits.map(\.limitMinor), [2_001, 3_002])
+        XCTAssertEqual(restored.categoryLimits.map(\.matchType), [nil, "INVESTMENT"])
+    }
+
+    func testOldBudgetBucketDefaultsAndUnsupportedTypeRefusals() throws {
+        for version in 1...20 {
+            let payload = try BackupReader.read(budgetJSON(dates: "", version: version)).get()
+            let budget = try XCTUnwrap(payload.snapshot(now: midJune, calendar: utc).get().budgets.first)
+            XCTAssertNil(budget.categoryLimits.first?.matchType)
+        }
+        for (version, bucketType) in [(20, "INVESTMENT"), (21, "INCOME"), (21, ""), (21, "investment")] {
+            let buckets = """
+            [{"categoryName":"Investments","limitMinor":2000,"matchType":"\(bucketType)"}]
+            """
+            XCTAssertThrowsError(try BackupReader.read(budgetJSON(dates: "", version: version, buckets: buckets)).get()) {
+                XCTAssertEqual($0 as? BackupReader.Refusal, .unsupportedBudgetBuckets)
+            }
+        }
+        let duplicateTypes = """
+        [{"categoryName":"Investments","limitMinor":2000,"matchType":"INVESTMENT"},
+         {"categoryName":"Other Investing","limitMinor":3000,"matchType":"INVESTMENT"}]
+        """
+        XCTAssertThrowsError(try BackupReader.read(budgetJSON(dates: "", version: 21, buckets: duplicateTypes)).get()) {
+            XCTAssertEqual($0 as? BackupReader.Refusal, .unreadable)
+        }
     }
 
     func testABudgetKeepsTheDatesItWasBackedUpWith() throws {

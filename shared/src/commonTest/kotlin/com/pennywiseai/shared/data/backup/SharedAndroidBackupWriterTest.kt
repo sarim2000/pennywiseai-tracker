@@ -18,6 +18,58 @@ import kotlin.test.assertTrue
 
 class SharedAndroidBackupWriterTest {
     @Test
+    fun typedBudgetWireLabelsRespectAndroidUniquenessAndRoundTripCurrencyAndType() {
+        val budget = SharedBackupBudget(
+            name = "Test Planning", limitMinor = 10_005, periodType = "monthly", groupType = "TARGET", currency = "JOD",
+            isActive = false, startEpochMillis = 1_780_272_000_000, endEpochMillis = 1_782_864_000_000, repeatAnchor = 1,
+            categoryLimits = listOf(
+                SharedBackupBudgetCategory("Investments", 3_501),
+                SharedBackupBudgetCategory("Investments (transaction type)", 2_500),
+                SharedBackupBudgetCategory("Investments", 4_004, "INVESTMENT")
+            )
+        )
+        val payload = snapshot(emptyList()).copy(budgets = listOf(budget))
+        val result = SharedAndroidBackupWriter.encode(SharedBackupExport(payload, emptyList()), source, "UTC", midnight)
+        val wire = database(result)
+        val limits = wire.rows("budget_categories")
+        assertEquals(listOf("Investments", "Investments (transaction type)", "Investments (transaction type) 2"), limits.map { it.string("categoryName") })
+        assertEquals(listOf(null, null, "INVESTMENT"), limits.map { it.string("matchType") })
+        assertEquals(listOf("3.501", "2.500", "4.004"), limits.map { it.string("budgetAmount") })
+        assertEquals("Investments", limits.last().string("iosOriginalCategoryName"))
+        assertEquals(1, result.adjustedBudgetBucketLabels)
+        val portableBudget = wire.rows("budgets").single()
+        assertEquals("TARGET", portableBudget.string("groupType"))
+        assertEquals("2026-06-15T00:00:00", portableBudget.string("createdAt"))
+        assertEquals("2026-06-15T00:00:00", portableBudget.string("updatedAt"))
+        assertEquals("false", portableBudget.string("includeAllCategories"))
+
+        val exported = assertNotNull(result.json)
+        val recovered = SharedAndroidBackupReader.parse(exported, "UTC")
+        assertEquals(listOf(budget), recovered.snapshot?.budgets)
+        assertEquals(0, recovered.skippedRows)
+        val renamedWire = exported.replace("Investments (transaction type) 2", "Test Alternate Typed Label")
+        val other = SharedAndroidBackupReader.parse(renamedWire, "UTC")
+        assertEquals("Test Alternate Typed Label", other.snapshot?.budgets?.single()?.categoryLimits?.last()?.categoryName)
+        assertEquals("INVESTMENT", other.snapshot?.budgets?.single()?.categoryLimits?.last()?.matchType)
+    }
+
+    @Test
+    fun incapableTypedBudgetExportReportsTheOmissionAndNeverLooksUnscoped() {
+        val unknown = SharedBackupBudgetCategory("Test Future Type", 22_000, "TRANSFER")
+        val budget = SharedBackupBudget(
+            name = "Test Planning", limitMinor = 22_000, periodType = "custom", groupType = "LIMIT", currency = "JOD",
+            isActive = true, startEpochMillis = 1_780_272_000_000, endEpochMillis = 1_782_864_000_000,
+            categoryLimits = listOf(unknown)
+        )
+        val payload = snapshot(emptyList()).copy(budgets = listOf(budget))
+        val result = SharedAndroidBackupWriter.encode(SharedBackupExport(payload, emptyList()), source, "UTC", midnight)
+        assertNull(database(result)["budgets"])
+        assertNull(database(result)["budget_categories"])
+        assertEquals(1, result.omittedSections["unsupported transaction-type budget buckets"])
+        assertEquals(1, result.omittedSections["budgets without supported buckets"])
+    }
+
+    @Test
     fun learnedMerchantCategoriesUseAndroidFieldsAndRoundTripWithTimestamps() {
         val mapping = SharedMerchantMappingEntity("Test Market", "Food", midnight, midnight + 90_125)
         val payload = snapshot(emptyList()).copy(extras = SharedBackupExtras(merchantMappings = listOf(mapping)))

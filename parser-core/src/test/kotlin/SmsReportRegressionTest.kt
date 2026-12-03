@@ -1,3 +1,4 @@
+import com.pennywiseai.parser.core.ParsedAvailableCredit
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.test.ExpectedTransaction
 import com.pennywiseai.parser.core.test.ParserTestUtils
@@ -13,7 +14,6 @@ import java.math.BigDecimal
  * so the sender→parser dispatch is covered too.
  */
 class SmsReportRegressionTest {
-
 
     @TestFactory
     fun `reported messages parse correctly`(): List<DynamicTest> {
@@ -125,8 +125,7 @@ class SmsReportRegressionTest {
                     currency = "INR",
                     type = TransactionType.INCOME
                 )
-            )
-            ,
+            ),
             SimpleTestCase(
                 description = "Kotak NEFT credit names the sender and keeps the UTR",
                 bankName = "Kotak Bank",
@@ -217,7 +216,8 @@ class SmsReportRegressionTest {
                     amount = BigDecimal("100"),
                     currency = "USD",
                     type = TransactionType.CREDIT,
-                    creditLimit = BigDecimal("57888.3")
+                    creditLimit = BigDecimal("57888.3"),
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("57888.3"), "INR")
                 ),
                 shouldHandle = true
             ) + SimpleTestCase(
@@ -229,7 +229,8 @@ class SmsReportRegressionTest {
                 expected = ExpectedTransaction(
                     amount = BigDecimal("10"),
                     currency = "USD",
-                    type = TransactionType.CREDIT
+                    type = TransactionType.CREDIT,
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("35182.45"), "INR")
                 ),
                 shouldHandle = true
             ) + SimpleTestCase(
@@ -242,7 +243,8 @@ class SmsReportRegressionTest {
                     amount = BigDecimal("1202.00"),
                     currency = "GBP",
                     type = TransactionType.CREDIT,
-                    merchant = "TESTCOLLEGE"
+                    merchant = "TESTCOLLEGE",
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("330022.99"), "INR")
                 ),
                 shouldHandle = true
             ) + SimpleTestCase(

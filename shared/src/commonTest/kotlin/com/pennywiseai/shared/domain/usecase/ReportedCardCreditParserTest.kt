@@ -29,8 +29,64 @@ class ReportedCardCreditParserTest {
         assertNull(parse(message).reportedCredit(0))
     }
 
-    private fun parse(message: String) =
-        assertIs<BankParseAttempt.Parsed>(parseBankSms("DubaiFirst", message, 100)).sms
+    @Test
+    fun bangladeshCardAvailabilityIsObservedWithoutConvertingAnAccountDeposit() {
+        val purchase = "BDT 1,234.50 transaction was made on card ending 1234 at TEST SHOP on 18-Sep-26. " +
+            "Available credit: BDT 50,000.00. Enquiries:12345"
+        val parsed = parse(purchase, "StanChartBD")
+        assertEquals("CREDIT", parsed.type)
+        assertEquals("1234.50", parsed.amount)
+        assertNull(parsed.balance)
+        val reported = assertNotNull(parsed.reportedCredit(100))
+        assertEquals("BDT", reported.currency)
+        assertEquals(5_000_000L, reported.availableMinor)
+        val deposit = "Dear Client, BDT 100.00 was deposited to Acc. ending xxxxxxx5678 on 02-Nov-26. " +
+            "Available balance is now BDT 200.00. For enquiries, please call 12345."
+        val depositRow = parse(deposit, "StanChartBD")
+        assertEquals("200.00", depositRow.balance)
+        assertNull(depositRow.reportedCredit(100))
+    }
+
+    @Test
+    fun arabicEgyptianCreditAvailabilityRequiresACreditCardAndExplicitEgyptianPounds() {
+        val message = "تم خصم 100.50 جم من بطاقة الائتمان رقم 1111 عند TEST SHOP " +
+            "يوم 09-10 الساعة 10:11 المتاح 9000.00 جم"
+        val purchase = parse(message, "BanK-AlAhly")
+        assertEquals("EXPENSE", purchase.type)
+        assertNull(purchase.balance)
+        val reported = assertNotNull(purchase.reportedCredit(100))
+        assertEquals("EGP", reported.currency)
+        assertEquals(900_000L, reported.availableMinor)
+        val debit = parse(message.replace("الائتمان", "الخصم المباشر"), "BanK-AlAhly")
+        assertEquals("9000.00", debit.balance)
+        assertNull(debit.reportedCredit(100))
+        assertNull(parse(message.replace("9000.00 جم", "9000.00 USD"), "BanK-AlAhly").reportedCredit(100))
+    }
+
+    @Test
+    fun englishCrossCurrencyPurchasesKeepSeparateAvailableCreditCurrencies() {
+        val samples = listOf(
+            Triple("CIB", "EGP", "Your credit card ending with#1234 was charged for USD 20.00 at TEST SHOP " +
+                "on 01/01/30 at 10:00. Card available limit is EGP 1,500.05."),
+            Triple("JM-ICICIT-S", "INR", "USD 20.00 spent using ICICI Bank Card XX1234 on 01-Jan-30 on TEST SHOP. " +
+                "Avl Limit: INR 1,500.05."),
+            Triple("AX-AXISBK-S", "INR", "Spent USD 20.00 Axis Bank Card no. XX1234 01-01-30 10:00:00 IST " +
+                "TEST SHOP Avl Limit: INR 1,500.05")
+        )
+        for ((sender, availabilityCurrency, message) in samples) {
+            val parsed = parse(message, sender)
+            assertEquals("USD", parsed.currency)
+            assertEquals("20.00", parsed.amount)
+            assertNull(parsed.balance)
+            val reported = assertNotNull(parsed.reportedCredit(100), sender)
+            assertEquals(availabilityCurrency, reported.currency)
+            assertEquals(150_005L, reported.availableMinor)
+            assertEquals("1234", reported.cardLast4)
+        }
+    }
+
+    private fun parse(message: String, sender: String = "DubaiFirst") =
+        assertIs<BankParseAttempt.Parsed>(parseBankSms(sender, message, 100)).sms
 }
 
 internal fun dubaiFirstMessage(usd: String, availableAed: String) =

@@ -296,6 +296,8 @@ class ImportBankSmsUseCase internal constructor(
     }
 }
 
+internal data class ParsedBankAvailableCredit(val amount: String, val currency: String)
+
 /** What parser-core read from one SMS, flattened to common types (amounts as plain decimals, the currency's places). */
 internal data class ParsedBankSms(
     val amount: String,
@@ -310,18 +312,19 @@ internal data class ParsedBankSms(
     val currency: String,
     val accountCurrency: String?,
     val isMobileWallet: Boolean,
-    val reportedAvailableCredit: String? = null
+    val reportedAvailableCredit: ParsedBankAvailableCredit? = null
 ) {
     fun reportedCredit(receivedAt: Long): ReportedCardCredit? {
-        val value = reportedAvailableCredit ?: return null
+        val observed = reportedAvailableCredit ?: return null
         val suffix = accountLast4?.takeIf { it.length == 4 && it.all { digit -> digit in '0'..'9' } } ?: return null
-        val cardCurrency = accountCurrency ?: currency
-        // Initially Dubai First's verified available amounts are in AED. A USD
-        // purchase may carry an AED observation and keeps its own original currency.
-        if (!isFromCard || type != "CREDIT" || cardCurrency != "AED" || receivedAt <= 0) return null
+        // The typed observation identifies a credit card, even when the parser
+        // historically classifies its purchase as EXPENSE (National Bank of Egypt).
+        if (!isFromCard || isMobileWallet || (type != "CREDIT" && type != "EXPENSE") || receivedAt <= 0) return null
+        val cardCurrency = observed.currency
+        if (cardCurrency.length != 3 || cardCurrency.any { it !in 'A'..'Z' }) return null
         val digits = MinorUnits.digits(cardCurrency)
-        if (value.substringAfter('.', "").drop(digits).any { it != '0' }) return null
-        val minor = ImportBankSmsUseCase.toMinor(value, cardCurrency)?.takeIf { it >= 0 } ?: return null
+        if (observed.amount.substringAfter('.', "").drop(digits).any { it != '0' }) return null
+        val minor = ImportBankSmsUseCase.toMinor(observed.amount, cardCurrency)?.takeIf { it >= 0 } ?: return null
         return ReportedCardCredit(bankName, suffix, cardCurrency, minor, receivedAt)
     }
 }

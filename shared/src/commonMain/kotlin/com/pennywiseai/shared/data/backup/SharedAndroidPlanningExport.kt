@@ -64,6 +64,7 @@ internal class SharedAndroidPlanningExport(
             "cards" to cards(),
             "recurring_transactions" to templates(),
             "merchant_aliases" to aliases(),
+            "merchant_mappings" to merchantMappings(),
             "rules" to rules()
         ).filterValues { it.isNotEmpty() }
     }
@@ -279,6 +280,14 @@ internal class SharedAndroidPlanningExport(
             put("merchantName", alias.merchantName)
             put("alias", alias.alias)
             timestamps(alias.updatedAtEpochMillis)
+        }
+    }
+
+    private fun merchantMappings(): List<JsonObject> = snapshot.extras?.merchantMappings.orEmpty().map { mapping ->
+        buildJsonObject {
+            put("merchantName", mapping.merchantName)
+            put("category", mapping.category)
+            timestamps(mapping.createdAtEpochMillis, mapping.updatedAtEpochMillis)
         }
     }
 

@@ -29,6 +29,7 @@ import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
 import com.pennywiseai.shared.data.local.entity.SharedMerchantAliasEntity
+import com.pennywiseai.shared.data.local.entity.SharedMerchantMappingEntity
 import com.pennywiseai.shared.data.local.entity.SharedRecurringTemplateEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
@@ -46,6 +47,7 @@ import com.pennywiseai.shared.domain.goals.InvalidGoalException
 import com.pennywiseai.shared.domain.goals.SavingsGoals
 import com.pennywiseai.shared.domain.loans.InvalidLoanException
 import com.pennywiseai.shared.domain.loans.Loans
+import com.pennywiseai.shared.domain.merchants.MerchantClassifier
 import com.pennywiseai.shared.domain.money.BillShareRules
 import com.pennywiseai.shared.domain.money.InvalidSplitException
 import com.pennywiseai.shared.domain.money.LinkedMovementKind
@@ -125,7 +127,8 @@ abstract class SharedBackupDao {
                 merchantAliases = merchantAliases(),
                 billShares = billShares.takeIf { it.isNotEmpty() },
                 accountCaptureAliases = captureAliases().eligibleForAccounts(balances, cards),
-                cardStatementPayments = statementPayments.takeIf { it.isNotEmpty() }
+                cardStatementPayments = statementPayments.takeIf { it.isNotEmpty() },
+                merchantMappings = merchantMappings()
             )
         )
     }
@@ -277,6 +280,10 @@ abstract class SharedBackupDao {
         tables.extras?.merchantAliases?.let {
             deleteMerchantAliases()
             insertMerchantAliases(it)
+        }
+        tables.extras?.merchantMappings?.let {
+            deleteMerchantMappings()
+            insertMerchantMappings(it)
         }
         return ids
     }
@@ -472,6 +479,13 @@ abstract class SharedBackupDao {
             aliasKeys.add(it.merchantKey).also { added -> if (!added) counts.existing++ }
         }
         if (newAliases.isNotEmpty()) insertMerchantAliases(newAliases)
+        val mappingKeys = merchantMappings().mapTo(mutableSetOf()) { MerchantClassifier.key(it.merchantName) }
+        val newMappings = tables.extras?.merchantMappings.orEmpty().sortedWith(
+            compareByDescending<SharedMerchantMappingEntity> { it.updatedAtEpochMillis }.thenBy { it.merchantName }
+        ).filter {
+            mappingKeys.add(MerchantClassifier.key(it.merchantName)).also { added -> if (!added) counts.existing++ }
+        }
+        if (newMappings.isNotEmpty()) insertMerchantMappings(newMappings)
         val planning = mergePlanning(tables, counts)
         return SharedBackupMergeResult(
             transactions = insertedTransactions.size,
@@ -490,7 +504,8 @@ abstract class SharedBackupDao {
             unlinkedMovements = counts.unlinkedMovements,
             receiptTransactions = resolveLiveTransactions(tables, receiptPositions)
                 .map { (position, row) -> SharedBackupReceiptTarget(position, row.id) },
-            billShares = planning.billShares
+            billShares = planning.billShares,
+            merchantMappings = newMappings.size
         )
     }
 
@@ -850,6 +865,15 @@ abstract class SharedBackupDao {
 
     @Insert
     protected abstract suspend fun insertMerchantAliases(rows: List<SharedMerchantAliasEntity>)
+
+    @Query("SELECT * FROM shared_merchant_mappings ORDER BY merchant_name")
+    protected abstract suspend fun merchantMappings(): List<SharedMerchantMappingEntity>
+
+    @Query("DELETE FROM shared_merchant_mappings")
+    protected abstract suspend fun deleteMerchantMappings()
+
+    @Insert
+    protected abstract suspend fun insertMerchantMappings(rows: List<SharedMerchantMappingEntity>)
 
     @Query("DELETE FROM shared_subscriptions")
     protected abstract suspend fun deleteSubscriptions()

@@ -88,6 +88,9 @@ final class ExportImportManager: ObservableObject {
             if let aliases = snapshot.extras?.merchantAliases {
                 parts.append(Self.count(aliases.count, "merchant display name"))
             }
+            if let mappings = snapshot.extras?.merchantMappings {
+                parts.append(Self.count(mappings.count, String(localized: "saved merchant category"), plural: String(localized: "saved merchant categories")))
+            }
             return ListFormatter.localizedString(byJoining: parts)
         }
 
@@ -159,6 +162,11 @@ final class ExportImportManager: ObservableObject {
             }
             if snapshot.extras?.merchantAliases != nil {
                 replaced.append("merchant display names")
+            }
+            if snapshot.extras?.merchantMappings != nil {
+                replaced.append(String(localized: "saved merchant categories"))
+            } else {
+                kept.append(String(localized: "saved merchant categories"))
             }
             if snapshot.goals != nil { replaced.append("savings goals") } else { kept.append("savings goals") }
             if snapshot.loans != nil { replaced.append("loans") } else { kept.append("loans") }
@@ -544,7 +552,7 @@ final class ExportImportManager: ObservableObject {
         let added = [
             result.transactions, result.categories, result.accounts, result.budgets, result.goals,
             result.loans, result.trips, result.subscriptions, result.cards, result.recurringTemplates, result.merchantAliases,
-            result.billShares,
+            result.billShares, result.merchantMappings,
         ].reduce(0) { $0 + Int($1) }
         let skipped = Int(preview.skippedRows) + preview.unsupportedSections.values.reduce(0) { $0 + $1.intValue } + Int(result.skippedRows)
         var summary = "Added \(added). Already present: \(result.existingRows). Skipped: \(skipped)."
@@ -1011,7 +1019,7 @@ struct BackupPayload: Codable {
             },
             extras: version >= 11 ? extras?.snapshot(version: version, nowEpochMillis: nowMillis) : nil
         )
-        guard restored.hasValidCardStatementPayments() else { return .failure(.unreadable) }
+        guard restored.hasValidCardStatementPayments(), restored.hasValidMerchantMappings() else { return .failure(.unreadable) }
         return .success(restored)
     }
 }
@@ -1025,6 +1033,7 @@ struct BackupExtras: Codable {
     let billShares: [BillShareBackup]?
     let accountCaptureAliases: [AccountCaptureAliasBackup]?
     let cardStatementPayments: [CardStatementPaymentBackup]?
+    let merchantMappings: [MerchantMappingBackup]?
 
     init(_ extras: SharedBackupExtras) {
         subscriptions = extras.subscriptions?.map(SubscriptionBackup.init)
@@ -1035,6 +1044,7 @@ struct BackupExtras: Codable {
         billShares = extras.billShares?.map(BillShareBackup.init)
         accountCaptureAliases = extras.accountCaptureAliases?.map(AccountCaptureAliasBackup.init)
         cardStatementPayments = extras.cardStatementPayments?.map(CardStatementPaymentBackup.init)
+        merchantMappings = extras.merchantMappings?.map(MerchantMappingBackup.init)
     }
 
     var validMerchantAliases: Bool {
@@ -1083,7 +1093,8 @@ struct BackupExtras: Codable {
             merchantAliases: version >= 13 ? merchantAliases?.compactMap(\.row) : nil,
             billShares: version >= 15 ? billShares?.map(\.row) : nil,
             accountCaptureAliases: version >= 16 ? accountCaptureAliases?.map(\.row) : nil,
-            cardStatementPayments: version >= 20 ? cardStatementPayments?.map(\.row) : nil
+            cardStatementPayments: version >= 20 ? cardStatementPayments?.map(\.row) : nil,
+            merchantMappings: version >= 20 ? merchantMappings?.map(\.row) : nil
         )
     }
 }
@@ -1207,6 +1218,27 @@ struct MerchantAliasBackup: Codable {
         let key = MerchantAliasNames.shared.key(merchant: merchantName)
         guard !key.isEmpty, let name = MerchantAliasNames.shared.validatedAlias(value: alias) else { return nil }
         return SharedMerchantAliasEntity(merchantKey: key, merchantName: merchantName, alias: name, updatedAtEpochMillis: updatedAtEpochMillis)
+    }
+}
+
+struct MerchantMappingBackup: Codable {
+    let merchantName: String
+    let category: String
+    let createdAtEpochMillis: Int64
+    let updatedAtEpochMillis: Int64
+
+    init(_ row: SharedMerchantMappingEntity) {
+        merchantName = row.merchantName
+        category = row.category
+        createdAtEpochMillis = row.createdAtEpochMillis
+        updatedAtEpochMillis = row.updatedAtEpochMillis
+    }
+
+    var row: SharedMerchantMappingEntity {
+        SharedMerchantMappingEntity(
+            merchantName: merchantName, category: category,
+            createdAtEpochMillis: createdAtEpochMillis, updatedAtEpochMillis: updatedAtEpochMillis
+        )
     }
 }
 

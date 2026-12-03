@@ -1,5 +1,6 @@
 package com.pennywiseai.shared.data.backup
 
+import com.pennywiseai.shared.domain.merchants.MerchantClassifier
 import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -189,8 +190,13 @@ internal class AndroidBackupProfileIndex(private val root: JsonObject, private v
             selectRows("budget_categories") { false }
             val merchants = accepted.mapNotNullTo(mutableSetOf()) { it.text("merchantName")?.trim()?.lowercase() }
             selectRows("merchant_aliases") { it.text("merchantName")?.trim()?.lowercase() in merchants }
+            val classifierKeys = accepted.mapNotNullTo(mutableSetOf()) { it.text("merchantName")?.let(MerchantClassifier::key) }
+            selectRows("merchant_mappings") { it.text("merchantName")?.let(MerchantClassifier::key) in classifierKeys }
             val categories = mutableSetOf<String>()
             accepted.flatMapTo(categories) { listOfNotNull(it.text("category"), it.text("budgetCategory")) }
+            (scoped["merchant_mappings"] as? JsonArray).orEmpty().mapNotNullTo(categories) { row ->
+                (row as? JsonObject)?.text("category")
+            }
             rows("transaction_splits").filter { it.number("transactionId") in acceptedIDs }
                 .mapNotNullTo(categories) { it.text("category") }
             val scopedRecurring = recurring.filter { it.profile == id }.map { it.row }

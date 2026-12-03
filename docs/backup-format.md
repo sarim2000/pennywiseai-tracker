@@ -181,6 +181,20 @@ iPhone backups leave it unchanged. When merging an Android backup, an alias
 already on the iPhone wins. Portable Android ledger exports report omitted
 alias records. Use a native iPhone backup to preserve them.
 
+### Saved merchant categories on iPhone
+
+Native iPhone backups can include `extras.merchantMappings` with the original
+merchant name, category and creation and update timestamps. Older backups
+without the collection keep the iPhone’s saved categories. An explicitly
+empty collection clears them during a native restore.
+
+Portable Android v1.3 backups carry these records in `database.merchant_mappings`.
+When merging on iPhone, an existing saved category wins for a matching
+merchant. Multi-profile imports without **Include shared items** keep
+mappings for the merchants present in the selected profile and include their
+target categories. A mapping applies to future eligible captures. Restoring
+it leaves the categories of existing transactions as stored in the archive.
+
 ### iPhone folder backups
 
 Choose a folder in Files, then save the folder backup settings. **Back Up Now**

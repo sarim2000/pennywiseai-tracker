@@ -5,6 +5,29 @@ import XCTest
 
 /// Which picked files restore and which are refused before anything is written. Every value is made up.
 final class BackupReaderTests: XCTestCase {
+    func testSavedMerchantCategoryArchiveDistinguishesAbsentEmptyAndPresentMappings() throws {
+        func archive(_ extras: String) -> Data {
+            Data("""
+            {
+              "version": 20, "exportDate": "2026-06-15T00:00:00Z",
+              "transactions": [], "budgets": [], "categories": [], "accounts": [],
+              "extras": \(extras)
+            }
+            """.utf8)
+        }
+        let row = #"{"merchantName":"Test Cafe","category":"Food","createdAtEpochMillis":1000,"updatedAtEpochMillis":2000}"#
+        let older = try BackupReader.read(archive("{}")).get().snapshot().get()
+        XCTAssertNil(older.extras?.merchantMappings)
+        let empty = try BackupReader.read(archive(#"{"merchantMappings":[]}"#)).get().snapshot().get()
+        XCTAssertEqual(empty.extras?.merchantMappings?.count, 0)
+        let restored = try BackupReader.read(archive(#"{"merchantMappings":[\#(row)]}"#)).get().snapshot().get()
+        let mapping = try XCTUnwrap(restored.extras?.merchantMappings?.first)
+        XCTAssertEqual(mapping.merchantName, "Test Cafe")
+        XCTAssertEqual(mapping.category, "Food")
+        XCTAssertEqual(mapping.updatedAtEpochMillis, 2000)
+        XCTAssertThrowsError(try BackupReader.read(archive(#"{"merchantMappings":[\#(row),\#(row)]}"#)).get().snapshot().get())
+    }
+
     func testNativeCaptureRoutesRequireTheExpectedLiveAccountAndVersion() throws {
         func archive(version: Int, last4: String = "2002", isCreditCard: Bool = false) -> Data {
             Data("""

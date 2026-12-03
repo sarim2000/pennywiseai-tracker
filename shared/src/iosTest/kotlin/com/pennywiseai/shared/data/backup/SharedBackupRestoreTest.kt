@@ -5,6 +5,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.pennywiseai.shared.data.local.SharedDatabase
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
 import com.pennywiseai.shared.data.local.entity.SharedMerchantAliasEntity
+import com.pennywiseai.shared.data.local.entity.SharedMerchantMappingEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
@@ -355,6 +356,31 @@ class SharedBackupRestoreTest {
         dao.replace(exported.toTables(july1))
         assertEquals(listOf(local), db.merchantAliasDao().list())
         assertEquals(setOf("Test Cafe", "Test Shop"), dao.read().transactions.map { it.merchantName }.toSet())
+    }
+
+    @Test
+    fun savedMerchantCategoriesSurviveNativeRestoreAndMergeWithoutOverwritingLocalLearning() = runTest {
+        val local = SharedMerchantMappingEntity("Test Cafe", "Food", june1, june1)
+        db.merchantMappingDao().upsert(local)
+        dao.replace(snapshot().toTables(july1))
+        val exported = dao.read().toSnapshot()
+        assertEquals(listOf(local), exported.extras?.merchantMappings)
+
+        val latest = SharedMerchantMappingEntity("Test Market", "Groceries", june1, july1)
+        val older = SharedMerchantMappingEntity("TEST MARKET", "Food", june1, june1)
+        val conflicting = SharedMerchantMappingEntity("TEST CAFE", "Entertainment", july1, july1)
+        val incoming = snapshot().copy(extras = SharedBackupExtras(merchantMappings = listOf(older, conflicting, latest)))
+        val first = dao.mergeAndroid(incoming.toTables(july1))
+        assertEquals(1, first.merchantMappings)
+        assertEquals(listOf(local, latest), db.merchantMappingDao().observeAll().first())
+        assertEquals(0, dao.mergeAndroid(incoming.toTables(july1)).merchantMappings)
+        assertEquals(exported.transactions, dao.read().toSnapshot().transactions)
+
+        dao.replace(exported.toTables(july1))
+        assertEquals(listOf(local), db.merchantMappingDao().observeAll().first())
+        val cleared = exported.copy(extras = assertNotNull(exported.extras).copy(merchantMappings = emptyList()))
+        dao.replace(cleared.toTables(july1))
+        assertEquals(emptyList(), db.merchantMappingDao().observeAll().first())
     }
 
     @Test

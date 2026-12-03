@@ -99,4 +99,59 @@ class CurrencyGroupedTotalsTest {
         // A refund in another currency never comes off this one, nor opens a bucket of its own.
         assertEquals(setOf("USD"), usd.totalsByCurrency.keys)
     }
+
+    // ─── Transfers in and out of one account ─────────────────────────────────
+
+    /** A transfer filed under its source "Test Bank ••[from]" into "Test Bank ••[to]". */
+    private fun transfer(amount: String, from: String, to: String) =
+        tx(amount, TransactionType.TRANSFER).copy(
+            bankName = "Test Bank",
+            accountNumber = from,
+            fromBankName = "Test Bank",
+            fromAccount = from,
+            toBankName = "Test Bank",
+            toAccount = to,
+        )
+
+    private val viewed = "Test Bank_1002"
+
+    @Test
+    fun anAccountsTransfersSplitIntoInAndOut() {
+        val rows = listOf(transfer("100", "1001", "1002"), transfer("30", "1002", "3003"), transfer("50", "3003", "1002"))
+        val usd = calculateCurrencyGroupedTotals(rows, viewedAccountKey = viewed).totalsByCurrency.getValue("USD")
+        assertSame("150", usd.transferIn)
+        assertSame("30", usd.transferOut)
+        // The single figure is unchanged.
+        assertSame("180", usd.transfer)
+    }
+
+    @Test
+    fun aTransferWithTheAccountOnBothSidesCountsInNeither() {
+        val rows = listOf(transfer("7", "1002", "1002"), transfer("100", "1001", "1002"))
+        val usd = calculateCurrencyGroupedTotals(rows, viewedAccountKey = viewed).totalsByCurrency.getValue("USD")
+        assertSame("100", usd.transferIn)
+        assertSame("0", usd.transferOut)
+    }
+
+    @Test
+    fun withNoAccountInViewTransfersHaveNoDirection() {
+        val usd = calculateCurrencyGroupedTotals(listOf(transfer("100", "1001", "1002"))).totalsByCurrency.getValue("USD")
+        assertEquals(null, usd.transferIn)
+        assertEquals(null, usd.transferOut)
+    }
+
+    @Test
+    fun anAccountInViewWithNoTransfersReadsZeroEachWay() {
+        val usd = calculateCurrencyGroupedTotals(listOf(tx("10")), viewedAccountKey = viewed).totalsByCurrency.getValue("USD")
+        assertSame("0", usd.transferIn)
+        assertSame("0", usd.transferOut)
+    }
+
+    @Test
+    fun inAndOutStayInTheirOwnCurrency() {
+        val rows = listOf(transfer("100", "1001", "1002"), transfer("500", "1001", "1002").copy(currency = "INR"))
+        val totals = calculateCurrencyGroupedTotals(rows, viewedAccountKey = viewed).totalsByCurrency
+        assertSame("100", totals.getValue("USD").transferIn)
+        assertSame("500", totals.getValue("INR").transferIn)
+    }
 }

@@ -169,4 +169,39 @@ class ResolveFilteredTotalsTest {
         // Unified, only the source leg (₹830 = $8.30) counts: not $8.30 + $10.
         assertSame("8.30", resolveFilteredTotals(groupedRows, "USD", isUnified = true, rates("INR" to "0.01")).transfer)
     }
+
+    // ─── Transfers in and out of one account ─────────────────────────────────
+
+    private fun withDirection(bucket: Pair<String, CurrencyTotals>, transferIn: String, transferOut: String) =
+        bucket.first to bucket.second.copy(transferIn = BigDecimal(transferIn), transferOut = BigDecimal(transferOut))
+
+    @Test
+    fun `one currency passes its in and out through`() = runTest {
+        val totals = resolveFilteredTotals(grouped(withDirection(bucket("USD"), "210", "30")), "USD", isUnified = false, rates())
+        assertSame("210", totals.transferIn!!)
+        assertSame("30", totals.transferOut!!)
+    }
+
+    @Test
+    fun `unified converts in and out each, and skips a currency with no rate`() = runTest {
+        val totals = resolveFilteredTotals(
+            grouped(
+                withDirection(bucket("INR"), "1000", "500"),
+                withDirection(bucket("USD"), "10", "4"),
+                withDirection(bucket("AED"), "99", "99"),
+            ),
+            "USD",
+            isUnified = true,
+            rates("INR" to "0.01"),
+        )
+        assertSame("20", totals.transferIn!!)
+        assertSame("9", totals.transferOut!!)
+    }
+
+    @Test
+    fun `with no account in view in and out stay unset`() = runTest {
+        val totals = resolveFilteredTotals(mixed, "USD", isUnified = true, rates("INR" to "0.01"))
+        assertEquals(null, totals.transferIn)
+        assertEquals(null, totals.transferOut)
+    }
 }

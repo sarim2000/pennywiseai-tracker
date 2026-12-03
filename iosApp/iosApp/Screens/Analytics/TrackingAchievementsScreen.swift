@@ -109,6 +109,7 @@ struct TrackingAchievement: Identifiable {
 }
 
 struct TrackingAchievementsScreen: View {
+    private let facade = PennyWiseSharedFacade.companion.shared
     @State private var achievements: [TrackingAchievement]?
 
     var body: some View {
@@ -153,8 +154,8 @@ struct TrackingAchievementsScreen: View {
     }
 
     private func load() async {
+        let facade = facade
         let data = await Task.detached {
-            let facade = PennyWiseSharedFacade.companion.shared
             let now = Date()
             let dates = facade.getAllTransactions().map { Date(epochMillis: $0.occurredAtEpochMillis) }
             let goals = facade.getGoals().compactMap { goal in

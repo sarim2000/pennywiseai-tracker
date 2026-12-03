@@ -4,6 +4,7 @@ import SwiftUI
 import Vision
 
 struct ShareInboxSurface: ViewModifier {
+    var facade = PennyWiseSharedFacade.companion.shared
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var appLock = AppLockManager.shared
     @AppStorage("hasCompletedOnboarding") private var onboarded = false
@@ -35,7 +36,7 @@ struct ShareInboxSurface: ViewModifier {
                 }
             }
             .sheet(isPresented: $showing) {
-                ShareInboxScreen(items: $items)
+                ShareInboxScreen(items: $items, facade: facade)
             }
             .task(id: scenePhase) {
                 if scenePhase == .active { await reload() }
@@ -54,6 +55,7 @@ struct ShareInboxSurface: ViewModifier {
 
 private struct ShareInboxScreen: View {
     @Binding var items: [ShareInbox.Item]
+    let facade: PennyWiseSharedFacade
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var appLock = AppLockManager.shared
@@ -96,7 +98,7 @@ private struct ShareInboxScreen: View {
             }
         }
         .sheet(item: $statement) { document in
-            StatementImportFlow(document: document, onCommitted: {
+            StatementImportFlow(document: document, facade: facade, onCommitted: {
                 // Only this document's successful commit resolves its queued item, including
                 // when its closing-balance review keeps the preview open.
                 if let item = items.first(where: { $0.url == document.url }) { resolve(item) }
@@ -120,7 +122,7 @@ private struct ShareInboxScreen: View {
             }
         } else {
             NavigationLink {
-                SharedItemReview(item: item) { resolve(item) }
+                SharedItemReview(item: item, facade: facade) { resolve(item) }
             } label: {
                 label(item)
             }
@@ -149,6 +151,7 @@ private struct ShareInboxScreen: View {
 
 private struct SharedItemReview: View {
     let item: ShareInbox.Item
+    let facade: PennyWiseSharedFacade
     let onResolved: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var recognized: String?
@@ -160,20 +163,20 @@ private struct SharedItemReview: View {
         Group {
             if let recognized {
                 if item.kind == .text {
-                    PasteBankSmsScreen(initialMessage: recognized, onResolved: complete)
+                    PasteBankSmsScreen(initialMessage: recognized, facade: facade, onResolved: complete)
                 } else {
                     List {
                         Section("Recognized Text") { MaskedText(recognized) }
                         Section {
                             NavigationLink("Review as a transaction") {
                                 AddEditTransactionView(
-                                    facade: PennyWiseSharedFacade.companion.shared,
+                                    facade: facade,
                                     onSave: { resolved = true; onResolved() },
                                     sharedDraft: draft
                                 )
                             }
                             NavigationLink("Review as a bank message") {
-                                PasteBankSmsScreen(initialMessage: recognized, onResolved: complete)
+                                PasteBankSmsScreen(initialMessage: recognized, facade: facade, onResolved: complete)
                             }
                         }
                     }

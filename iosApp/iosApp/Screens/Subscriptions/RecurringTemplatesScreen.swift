@@ -2,6 +2,7 @@ import Shared
 import SwiftUI
 
 struct RecurringTemplatesScreen: View {
+    var facade = PennyWiseSharedFacade.companion.shared
     @State private var templates: [SharedRecurringTemplateEntity] = []
     @State private var editor: Editor?
     @State private var removing: SharedRecurringTemplateEntity?
@@ -59,7 +60,7 @@ struct RecurringTemplatesScreen: View {
             Task { await reload() }
         }
         .sheet(item: $editor) { selection in
-            RecurringTemplateEditor(template: selection.template, onSave: { Task { await reload() } })
+            RecurringTemplateEditor(template: selection.template, facade: facade, onSave: { Task { await reload() } })
         }
         .alert("Delete Template?", isPresented: Binding(
             get: { removing != nil },
@@ -71,7 +72,7 @@ struct RecurringTemplatesScreen: View {
                 removing = nil
                 Task {
                     do {
-                        try await RecurringTemplates.shared.delete(uid: row.uid)
+                        try await RecurringTemplates.shared.forLedger(facade: facade).delete(uid: row.uid)
                         await reload()
                     } catch {
                         self.error = String(localized: "Couldn’t delete the template.")
@@ -94,7 +95,7 @@ struct RecurringTemplatesScreen: View {
     private func reload() async {
         defer { loading = false }
         do {
-            templates = try await RecurringTemplates.shared.list()
+            templates = try await RecurringTemplates.shared.forLedger(facade: facade).list()
         } catch {
             self.error = String(localized: "Couldn’t load recurring transactions.")
         }
@@ -125,6 +126,7 @@ struct RecurringTemplatesScreen: View {
 
 private struct RecurringTemplateEditor: View {
     let template: SharedRecurringTemplateEntity?
+    let facade: PennyWiseSharedFacade
     let onSave: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -247,7 +249,6 @@ private struct RecurringTemplateEditor: View {
     }
 
     private func load() {
-        let facade = PennyWiseSharedFacade.companion.shared
         categories = facade.getAllCategories()
         accounts = facade.getAllAccounts()
         guard let template else {
@@ -286,7 +287,8 @@ private struct RecurringTemplateEditor: View {
         Task {
             defer { saving = false }
             do {
-                let saved = try await RecurringTemplates.shared.save(template: row, expectedRevision: revision)
+                let saved = try await RecurringTemplates.shared.forLedger(facade: facade)
+                    .save(template: row, expectedRevision: revision)
                 guard saved.boolValue else {
                     saveError = true
                     return

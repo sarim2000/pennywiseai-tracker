@@ -22,7 +22,10 @@ enum AppTab: String, CaseIterable {
 }
 
 struct MainTabView: View {
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @Binding var showQuickAdd: Bool
+    let profile: LocalLedgerProfile
+    let facade: PennyWiseSharedFacade
 
     @State private var selectedTab: AppTab = .home
     @ObservedObject private var themeManager = ThemeManager.shared
@@ -55,7 +58,8 @@ struct MainTabView: View {
                 TabView(selection: $selectedTab) {
                     NavigationStack {
                         HomeScreen(onSeeAllTransactions: { selectedTab = .transactions })
-                            .navigationTitle("PennyWise")
+                            .navigationTitle(profile.id == LocalLedgerProfile.personalID ? "PennyWise" :
+                                AmountPrivacy.maskAmounts(in: profile.name, hidden: amountsHidden))
                     }
                     .tabItem {
                         Label(AppTab.home.title, systemImage: AppTab.home.icon)
@@ -63,7 +67,7 @@ struct MainTabView: View {
                     .tag(AppTab.home)
 
                     NavigationStack {
-                        TransactionListView(facade: PennyWiseSharedFacade.companion.shared)
+                        TransactionListView(facade: facade)
                     }
                     .tabItem {
                         Label(AppTab.transactions.title, systemImage: AppTab.transactions.icon)
@@ -107,7 +111,7 @@ struct MainTabView: View {
                     set: { showQuickAdd = $0 }
                 )) {
                     NavigationStack {
-                        AddEditTransactionView(facade: PennyWiseSharedFacade.companion.shared, showsCancel: true)
+                        AddEditTransactionView(facade: facade, showsCancel: true)
                     }
                     // Sheets don't inherit the TabView's tint.
                     .tint(themeManager.accentColor)
@@ -130,15 +134,16 @@ struct MainTabView: View {
                 aiStatus = OnDeviceAI.status
                 if !showsChat && selectedTab == .chat { selectedTab = .home }
                 // Bank texts the model couldn't read in the background.
-                Task { await PendingAiSms.processAll() }
+                Task { await PendingAiSms.processAllProfiles() }
             }
-            .task { await PendingAiSms.processAll() }
+            .task { await PendingAiSms.processAllProfiles() }
             .task(id: scenePhase == .active && !appLockManager.isLocked) {
                 guard scenePhase == .active, !appLockManager.isLocked else { return }
-                if let result = try? await RecurringTemplates.shared.catchUp(), result.written > 0, !Task.isCancelled {
+                let templates = RecurringTemplates.shared.forLedger(facade: facade)
+                if let result = try? await templates.catchUp(), result.written > 0, !Task.isCancelled {
                     NotificationCenter.default.post(name: .automaticTransactionsDidPost, object: nil)
                 }
-                if !Task.isCancelled { await TransactionReceiptStore.shared.purgeDeletedTransactions() }
+                if !Task.isCancelled { await TransactionReceiptStore.forProfile(facade.profileId).purgeDeletedTransactions() }
             }
         } else {
             OnboardingScreen {

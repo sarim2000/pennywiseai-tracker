@@ -118,6 +118,7 @@ struct TransactionListView: View {
     @State private var selectedAccounts: Set<LedgerAccountFilter> = []
     @State private var sortOrder: TransactionSortOrder = .newestFirst
     @State private var categories: [String] = []
+    @State private var categoryTree = CategoryTree()
     @State private var tags: [SharedTagItem] = []
     @State private var selectedTag: SharedTagItem? = nil
     /// The rows carrying [selectedTag], read when it is picked and on every reload.
@@ -221,7 +222,10 @@ struct TransactionListView: View {
             result = result.filter { selectedAccounts.contains(LedgerAccountFilter($0)) }
         }
         if !selectedCategories.isEmpty {
-            result = PeriodSpending.shared.categoryRows(rows: result).filter { selectedCategories.contains($0.category) }
+            result = PeriodSpending.shared.categoryRows(rows: result).filter { row in
+                selectedCategories.contains(row.category) ||
+                    (categoryTree.parents[row.category].map(selectedCategories.contains) ?? false)
+            }
         }
 
         switch sortOrder {
@@ -339,7 +343,7 @@ struct TransactionListView: View {
         .onReceive(NotificationCenter.default.publisher(for: .automaticTransactionsDidPost)) { _ in
             reloadTransactions()
         }
-        .task { await TransactionReceiptStore.shared.purgeDeletedTransactions() }
+        .task { await TransactionReceiptStore.forLedger(facade).purgeDeletedTransactions() }
         .onChange(of: visibleTransactionIDs) { ids in selection.formIntersection(ids) }
         .navigationDestination(isPresented: Binding(
             get: { editingTransactionId != nil },
@@ -554,9 +558,10 @@ struct TransactionListView: View {
     }
 
     private var moreFilters: some View {
-        let categoryNames = Set(categories).union(transactions.flatMap { row in
-            [row.category] + row.splits.map(\.category)
-        }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let known = Set(categories)
+        let extra = Set(transactions.flatMap { row in [row.category] + row.splits.map(\.category) })
+            .subtracting(known).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let categoryNames = categories + extra
         let currencies = Set(transactions.map { $0.currency.uppercased() }).sorted()
         let accounts = Set(transactions.map(LedgerAccountFilter.init)).sorted {
             $0.name.localizedStandardCompare($1.name) == .orderedAscending
@@ -566,12 +571,12 @@ struct TransactionListView: View {
                 if !categoryNames.isEmpty {
                     Section {
                         ForEach(categoryNames, id: \.self) { category in
-                            Toggle(category, isOn: filterChoice(category, in: $selectedCategories))
+                            Toggle(categoryTree.title(for: category), isOn: filterChoice(category, in: $selectedCategories))
                         }
                     } header: {
                         Text("Categories")
                     } footer: {
-                        Text("Totals include only the matching parts of split transactions.")
+                        Text("A parent includes its subcategories. Totals count only matching parts of split transactions.")
                     }
                 }
                 if !currencies.isEmpty {
@@ -734,7 +739,7 @@ struct TransactionListView: View {
             List {
                 Section {
                     ForEach(categories, id: \.self) { category in
-                        Button(category) {
+                        Button(categoryTree.title(for: category)) {
                             choosingCategory = false
                             applyEdit(.category, to: selectedVisibleIDs, category: category)
                         }
@@ -770,7 +775,7 @@ struct TransactionListView: View {
                     action: action,
                     category: category
                 )
-                await TransactionReceiptStore.shared.removeDeleted(result.deletedTransactionIds.map(\.int64Value))
+                await TransactionReceiptStore.forLedger(facade).removeDeleted(result.deletedTransactionIds.map(\.int64Value))
                 reloadTransactions()
                 endSelection()
                 if result.affected > 0 { UINotificationFeedbackGenerator().notificationOccurred(.success) }
@@ -871,9 +876,10 @@ struct TransactionListView: View {
     private func reloadTransactions() {
         transactions = facade.getAllTransactions()
         converter = CurrencyManager.shared.converter(using: facade)
-        let snapshot = facade.initializeAndLoadHome()
-        let snapshotCategories = snapshot.categories
-        categories = snapshotCategories.isEmpty ? ["Others"] : snapshotCategories
+        _ = facade.initializeAndLoadHome()
+        categoryTree = CategoryTree(facade.getAllCategories())
+        categories = categoryTree.ordered.map(\.name)
+        if categories.isEmpty { categories = ["Others"] }
         tags = facade.getTags()
         // A tag nothing carries any more is gone: stop filtering by it.
         selectTag(selectedTag.flatMap { picked in tags.first { $0.id == picked.id } })

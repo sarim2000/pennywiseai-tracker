@@ -5,6 +5,21 @@ import XCTest
 /// One spending rule behind Home, Analytics, budgets and the chat. Every merchant and amount
 /// here is made up, and the rows sit in January 2001 so they never touch a real month.
 final class PeriodSpendingTests: XCTestCase {
+    func testMonthEndOutlookSubtractsBillsThenAppliesTightestSameCurrencyCap() {
+        let outlook = CashOutlook.estimate(
+            balances: [CurrencyTotal(currency: "JOD", amountMinor: 20_000), CurrencyTotal(currency: "USD", amountMinor: 5_000)],
+            commitments: [CurrencyTotal(currency: "JOD", amountMinor: 7_000), CurrencyTotal(currency: "USD", amountMinor: 8_001)],
+            caps: [CurrencyTotal(currency: "JOD", amountMinor: 14_000), CurrencyTotal(currency: "JOD", amountMinor: 10_000)],
+            spending: [CurrencyTotal(currency: "JOD", amountMinor: 2_505)],
+            monthDays: 30, elapsedDays: 10
+        )
+        XCTAssertEqual(outlook.rows.map(\.currency), ["JOD", "USD"])
+        XCTAssertEqual(outlook.rows.map(\.available), [10_000, -3_001])
+        XCTAssertEqual(outlook.rows.first?.projected, 7_515)
+        XCTAssertNil(outlook.rows.last?.budgetCap)
+        XCTAssertNil(outlook.rows.last?.projected)
+    }
+
     private let facade = PennyWiseSharedFacade.companion.shared
     private let merchantPrefix = "P7 Test "
 
@@ -104,7 +119,7 @@ final class PeriodSpendingTests: XCTestCase {
             transactionId: 2, merchantName: "Review fixture", category: "Others", amountMinor: 2_000,
             currency: "USD", transactionType: "EXPENSE", occurredAtEpochMillis: 0,
             note: nil, bankName: nil, accountLast4: nil, isRefund: false, excludedFromAnalytics: false,
-            splits: [], transferPairId: nil, isTransferIn: false, reimbursementStatus: nil
+            splits: [], transferPairId: nil, isTransferIn: false, reimbursementStatus: nil, billShareMinor: 0, billRepaymentMinor: 0
         )
         let current = PeriodSpending.shared.totals(rows: [row("EXPENSE", 800)])
         let previous = PeriodSpending.shared.totals(rows: [row("EXPENSE", 1_000), usd])
@@ -120,7 +135,7 @@ final class PeriodSpendingTests: XCTestCase {
                 transactionId: id, merchantName: merchantPrefix + "Group", category: "Others", amountMinor: amount,
                 currency: currency, transactionType: refund ? "INCOME" : "EXPENSE", occurredAtEpochMillis: 0,
                 note: nil, bankName: nil, accountLast4: nil, isRefund: refund, excludedFromAnalytics: false,
-                splits: [], transferPairId: nil, isTransferIn: false, reimbursementStatus: nil
+                splits: [], transferPairId: nil, isTransferIn: false, reimbursementStatus: nil, billShareMinor: 0, billRepaymentMinor: 0
             )
         }
         let groups = AnalyticsGrouping.tag.breakdown(
@@ -159,7 +174,7 @@ final class PeriodSpendingTests: XCTestCase {
             transactionId: 0, merchantName: merchantPrefix + "Row", category: "Others", amountMinor: minor,
             currency: "JOD", transactionType: type, occurredAtEpochMillis: 0, note: nil, bankName: nil,
             accountLast4: nil, isRefund: refund, excludedFromAnalytics: excluded, splits: splits,
-            transferPairId: nil, isTransferIn: false, reimbursementStatus: nil
+            transferPairId: nil, isTransferIn: false, reimbursementStatus: nil, billShareMinor: 0, billRepaymentMinor: 0
         )
     }
 
@@ -173,6 +188,23 @@ final class PeriodSpendingTests: XCTestCase {
         XCTAssertEqual(parts.compactMap { AnalyticsTypeFilter.expense.signedMinor($0) }, [3_001, 7_004])
         // The row itself is counted once wherever totals are taken.
         XCTAssertEqual(AnalyticsTypeFilter.expense.signedMinor(split), 10_005)
+    }
+
+    func testCategoryGroupingRollsBothSplitChildrenIntoOneParent() throws {
+        let split = row("EXPENSE", 10_005, splits: [
+            SharedTransactionSplit(category: "Test Groceries", amountMinor: 3_001),
+            SharedTransactionSplit(category: "Test Cafe", amountMinor: 7_004)
+        ])
+        let groups = AnalyticsGrouping.category.breakdown(
+            rows: [split],
+            filter: .expense,
+            categoryParents: ["Test Groceries": "Test Food", "Test Cafe": "Test Food"]
+        )
+        XCTAssertEqual(groups.count, 1)
+        let parent = try XCTUnwrap(groups.first)
+        XCTAssertEqual(parent.title, "Test Food")
+        XCTAssertEqual(parent.totals, [CurrencyTotal(currency: "JOD", amountMinor: 10_005)])
+        XCTAssertEqual(Set(parent.transactions.map(\.category)), ["Test Groceries", "Test Cafe"])
     }
 
     func testASplitRowsConvertedAmountIsSharedOutSoTheSlicesAddUpToIt() {

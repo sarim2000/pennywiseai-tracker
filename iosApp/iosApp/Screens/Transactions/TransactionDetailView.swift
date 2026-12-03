@@ -166,7 +166,7 @@ struct TransactionDetailView: View {
                 }
             }
 
-            TransactionReceiptSection(transactionID: txn.transactionId)
+            TransactionReceiptSection(transactionID: txn.transactionId, facade: facade)
 
             tagSection
 
@@ -175,7 +175,15 @@ struct TransactionDetailView: View {
                 tripSection
             }
 
-            splitSection(txn)
+            if txn.billShareMinor == 0 {
+                splitSection(txn)
+            }
+            if txn.transactionType == "EXPENSE", txn.amountMinor > 0, txn.splits.isEmpty {
+                BillShareSection(context: .transaction(txn), facade: facade) {
+                    loadTransaction()
+                    onUpdate?()
+                }
+            }
 
             // Money out someone pays back. A transfer is neither.
             if transfer == nil, ReimbursementState.isOffered(for: txn) {
@@ -405,7 +413,7 @@ struct TransactionDetailView: View {
                 let result = try await facade.bulkEditTransactions(
                     transactionIds: [KotlinLong(value: transactionId)], action: .delete_, category: nil
                 )
-                await TransactionReceiptStore.shared.removeDeleted(result.deletedTransactionIds.map(\.int64Value))
+                await TransactionReceiptStore.forLedger(facade).removeDeleted(result.deletedTransactionIds.map(\.int64Value))
                 onUpdate?()
                 dismiss()
             } catch {

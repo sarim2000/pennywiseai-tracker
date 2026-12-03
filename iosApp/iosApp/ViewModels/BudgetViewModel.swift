@@ -88,10 +88,12 @@ class BudgetViewModel: ObservableObject {
     @Published var selectedBudget: BudgetItem?
     @Published private(set) var spendPace: BudgetSpendPace?
     @Published var categories: [String] = []
+    @Published private(set) var categoryTree = CategoryTree()
 
     func history(for id: Int64) async -> [BudgetItem] {
+        let facade = self.facade
         let items = await Task.detached {
-            PennyWiseSharedFacade.companion.shared.getBudgetHistory(budgetId: id)
+            facade.getBudgetHistory(budgetId: id)
         }.value
         return items.map(mapBudget)
     }
@@ -120,19 +122,29 @@ class BudgetViewModel: ObservableObject {
             endEpochMillis: min(SpendingPeriod.day(containing: now, calendar: calendar).endEpochMillis, span.endEpochMillis)
         )
         let categories = Set(budget.categoryBreakdowns.map(\.categoryName))
-        let rows = PeriodSpending.shared.categoryRows(rows: facade.getPeriodTotals(period: elapsed).spendRows).filter {
-            $0.currency == budget.currency && (categories.isEmpty || categories.contains($0.category))
+        let parents = CategoryHierarchy.shared.parents(categories: facade.getAllCategories())
+        let rows = PeriodSpending.shared.categoryRows(rows: facade.getPeriodTotals(period: elapsed).spendRows)
+        var byLine: [String: Decimal] = [:]
+        for row in rows where row.currency == budget.currency {
+            let ownLine = categories.contains(row.category)
+            let label = ownLine ? row.category : parents[row.category] ?? row.category
+            guard categories.isEmpty || categories.contains(label),
+                  let minor = PeriodSpending.shared.spendMinor(row: row, includeCardSpend: false)?.int64Value else { continue }
+            byLine[label, default: .zero] += Decimal(minor)
         }
-        let spent = Dictionary(grouping: rows, by: \.category).values.reduce(Int64(0)) { total, entries in
-            let categorySpent = entries.compactMap { PeriodSpending.shared.spendMinor(row: $0, includeCardSpend: false)?.int64Value }
-                .reduce(Int64(0), +)
-            return total + max(0, categorySpent)
+        let spent = byLine.values.reduce(Decimal.zero) { $0 + max(0, $1) }
+        if spent <= Decimal(Int64.max) {
+            spendPace = BudgetSpendPace(
+                budget: budget, spentToDate: NSDecimalNumber(decimal: spent).int64Value, today: now, calendar: calendar
+            )
+        } else {
+            spendPace = nil
         }
-        spendPace = BudgetSpendPace(budget: budget, spentToDate: spent, today: now, calendar: calendar)
     }
 
     func loadCategories() {
-        categories = facade.getAllCategories().map { $0.name }
+        categoryTree = CategoryTree(facade.getAllCategories())
+        categories = categoryTree.ordered.map(\.name)
     }
 
     func createBudget(

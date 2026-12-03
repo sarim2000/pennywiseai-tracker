@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 extension SharedRuleItem: @retroactive Identifiable {}
 
 struct RulesScreen: View {
+    private let facade = PennyWiseSharedFacade.companion.shared
+
     @StateObject private var viewModel = RulesViewModel()
     @State private var showAddRule = false
     @State private var editingRule: SharedRuleItem?
@@ -158,7 +160,7 @@ struct RulesScreen: View {
         do {
             let url = try result.get()
             let rules = try await Task.detached(priority: .utility) { try RuleFile.read(url) }.value
-            let added = try await PennyWiseSharedFacade.companion.shared.mergeImportedRules(rules: rules).intValue
+            let added = try await facade.mergeImportedRules(rules: rules).intValue
             viewModel.loadRules()
             let skipped = rules.count - added
             fileMessage = String(localized: "Added \(added) rules. Skipped \(skipped) with an existing name.")

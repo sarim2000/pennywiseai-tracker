@@ -2,7 +2,9 @@
 
 package com.pennywiseai.shared.domain.usecase
 
+import com.pennywiseai.shared.PennyWiseSharedFacade
 import com.pennywiseai.shared.data.SharedDataGraph
+import com.pennywiseai.shared.data.SharedLedgerScope
 import com.pennywiseai.shared.data.local.entity.SharedRecurringTemplateEntity
 import com.pennywiseai.shared.data.util.currentTimeMillis
 import kotlinx.coroutines.CancellationException
@@ -13,8 +15,31 @@ import kotlin.time.Instant
 data class RecurringCatchUpResult(val written: Int, val failed: Int)
 
 object RecurringTemplates {
+    fun forProfile(profileId: String): ScopedRecurringTemplates =
+        ScopedRecurringTemplates(SharedDataGraph.scope(profileId))
+
+    fun forLedger(facade: PennyWiseSharedFacade): ScopedRecurringTemplates =
+        ScopedRecurringTemplates(facade.ledgerScope)
+
     @Throws(Exception::class)
-    suspend fun list(): List<SharedRecurringTemplateEntity> = SharedDataGraph.getInstance().database.recurringTemplateDao().list()
+    suspend fun list(): List<SharedRecurringTemplateEntity> = forProfile(SharedDataGraph.activeProfileId()).list()
+
+    @Throws(Exception::class)
+    suspend fun save(template: SharedRecurringTemplateEntity, expectedRevision: Long?): Boolean =
+        forProfile(SharedDataGraph.activeProfileId()).save(template, expectedRevision)
+
+    @Throws(Exception::class)
+    suspend fun delete(uid: String) = forProfile(SharedDataGraph.activeProfileId()).delete(uid)
+
+    @Throws(Exception::class)
+    suspend fun catchUp(): RecurringCatchUpResult = forProfile(SharedDataGraph.activeProfileId()).catchUp()
+}
+
+class ScopedRecurringTemplates internal constructor(private val scope: SharedLedgerScope) {
+    private val graph get() = scope.graph()
+
+    @Throws(Exception::class)
+    suspend fun list(): List<SharedRecurringTemplateEntity> = graph.database.recurringTemplateDao().list()
 
     @Throws(Exception::class)
     suspend fun save(template: SharedRecurringTemplateEntity, expectedRevision: Long?): Boolean {
@@ -25,17 +50,17 @@ object RecurringTemplates {
             note = template.note?.trim()?.ifEmpty { null }
         )
         if (!cleaned.valid()) return false
-        return SharedDataGraph.getInstance().database.recurringTemplateDao().save(cleaned, expectedRevision, currentTimeMillis())
+        return graph.database.recurringTemplateDao().save(cleaned, expectedRevision, currentTimeMillis())
     }
 
     @Throws(Exception::class)
     suspend fun delete(uid: String) {
-        SharedDataGraph.getInstance().database.recurringTemplateDao().delete(uid)
+        graph.database.recurringTemplateDao().delete(uid)
     }
 
     @Throws(Exception::class)
     suspend fun catchUp(): RecurringCatchUpResult {
-        val db = SharedDataGraph.getInstance().database
+        val db = graph.database
         val now = currentTimeMillis()
         val zone = TimeZone.currentSystemDefault()
         val today = Instant.fromEpochMilliseconds(now).toLocalDateTime(zone).date

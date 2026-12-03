@@ -32,9 +32,14 @@ struct AddBankSmsIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        let outcome = await BankSmsImport.run(sender: sender, body: message)
-        BankSmsAutomationStatus.record(outcome.automationStatus)
-        await BankSmsImport.notify(outcome)
+        let facade = LocalProfilePreferences.shortcutFacade
+        let outcome = await BankSmsImport.run(sender: sender, body: message, facade: facade)
+        let shouldNotify = await MainActor.run {
+            guard facade.isCurrentProfileScope, !LocalProfilePreferences.isErasePending(facade.profileId) else { return false }
+            BankSmsAutomationStatus.record(outcome.automationStatus, profileID: facade.profileId)
+            return true
+        }
+        if shouldNotify { await BankSmsImport.notify(outcome) }
         return .result(value: outcome.message, dialog: IntentDialog(stringLiteral: outcome.dialog))
     }
 }
@@ -56,12 +61,14 @@ enum BankSmsAutomationStatus: String {
         }
     }
 
-    static func record(_ status: Self) {
-        UserDefaults.standard.set(["date": Date(), "status": status.rawValue], forKey: storageKey)
+    static func record(_ status: Self, profileID: String = LocalLedgerProfile.personalID) {
+        let key = LocalProfilePreferences.key(storageKey, profileId: profileID)
+        UserDefaults.standard.set(["date": Date(), "status": status.rawValue], forKey: key)
     }
 
-    static func latest() -> (Date, Self)? {
-        guard let record = UserDefaults.standard.dictionary(forKey: storageKey),
+    static func latest(profileID: String = LocalLedgerProfile.personalID) -> (Date, Self)? {
+        let key = LocalProfilePreferences.key(storageKey, profileId: profileID)
+        guard let record = UserDefaults.standard.dictionary(forKey: key),
               let date = record["date"] as? Date,
               let key = record["status"] as? String,
               let status = Self(rawValue: key) else { return nil }
@@ -95,13 +102,19 @@ struct LogExpenseIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        let logged = Self.log(amount: amount, merchant: merchant, category: category)
+        let logged = Self.log(amount: amount, merchant: merchant, category: category, facade: LocalProfilePreferences.shortcutFacade)
         return .result(value: logged.message, dialog: IntentDialog(stringLiteral: logged.dialog))
     }
 
     /// Goes through the same manual-add path as the add-transaction screen. [message] keeps the
     /// amount; [dialog] leaves it out while amounts are hidden (Siri reads it aloud).
-    static func log(amount: Double, merchant: String, category: String?) -> (message: String, dialog: String) {
+    static func log(
+        amount: Double, merchant: String, category: String?, facade: PennyWiseSharedFacade = LocalProfilePreferences.shortcutFacade
+    ) -> (message: String, dialog: String) {
+        guard facade.isCurrentProfileScope, !LocalProfilePreferences.isErasePending(facade.profileId) else {
+            let line = "This profile is being erased. Try again once it’s ready."
+            return (line, line)
+        }
         let name = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
         let currency = UserDefaults.standard.string(forKey: "displayCurrency") ?? "INR"
         // A Shortcut can pass a calculated value: reject NaN/inf/huge before Int64() traps on it.
@@ -109,7 +122,6 @@ struct LogExpenseIntent: AppIntent {
             let line = "Give an amount above zero and a merchant"
             return (line, line)
         }
-        let facade = PennyWiseSharedFacade.companion.shared
         _ = facade.initializeAndLoadHome() // seeds categories if the app has never been opened
 
         // A spoken category is matched to an existing one; otherwise the merchant picks it, as for SMS.
@@ -156,23 +168,28 @@ enum BankMessagePreferences {
         (try? JSONDecoder().decode(Set<Account>.self, from: data)) ?? []
     }
 
-    static func ignoredAccounts() -> [IgnoredSmsAccount] {
-        entries(in: UserDefaults.standard.data(forKey: storageKey) ?? Data()).map {
+    static func ignoredAccounts(profileID: String) -> [IgnoredSmsAccount] {
+        let key = LocalProfilePreferences.key(storageKey, profileId: profileID)
+        return entries(in: UserDefaults.standard.data(forKey: key) ?? Data()).map {
             IgnoredSmsAccount(bankName: $0.bank, accountLast4: $0.last4)
         }
     }
 
-    static func ignores(bank: String, last4: String, defaults: UserDefaults = .standard) -> Bool {
-        entries(in: defaults.data(forKey: storageKey) ?? Data()).contains {
+    static func ignores(bank: String, last4: String, profileID: String = LocalLedgerProfile.personalID, defaults: UserDefaults = .standard) -> Bool {
+        let key = LocalProfilePreferences.key(storageKey, profileId: profileID)
+        return entries(in: defaults.data(forKey: key) ?? Data()).contains {
             $0.bank.caseInsensitiveCompare(bank) == .orderedSame && $0.last4 == last4
         }
     }
 
-    static func preserveIgnoreAfterRename(from: String, to: String, last4: String, defaults: UserDefaults = .standard) {
-        guard from != to, ignores(bank: from, last4: last4, defaults: defaults) else { return }
-        var ignored = entries(in: defaults.data(forKey: storageKey) ?? Data())
+    static func preserveIgnoreAfterRename(
+        from: String, to: String, last4: String, profileID: String = LocalLedgerProfile.personalID, defaults: UserDefaults = .standard
+    ) {
+        guard from != to, ignores(bank: from, last4: last4, profileID: profileID, defaults: defaults) else { return }
+        let key = LocalProfilePreferences.key(storageKey, profileId: profileID)
+        var ignored = entries(in: defaults.data(forKey: key) ?? Data())
         ignored.insert(Account(bank: to, last4: last4))
-        if let data = try? JSONEncoder().encode(ignored) { defaults.set(data, forKey: storageKey) }
+        if let data = try? JSONEncoder().encode(ignored) { defaults.set(data, forKey: key) }
     }
 }
 
@@ -241,15 +258,29 @@ enum BankSmsImport {
     /// reads like a transaction after all that is held for the user to add ([holdUnread]; off
     /// for the setup screen's sample).
     static func run(
-        sender: String?, body: String, receivedAt: Int64? = nil, allowQueue: Bool = true, holdUnread: Bool = true
+        sender: String?, body: String, receivedAt: Int64? = nil, allowQueue: Bool = true, holdUnread: Bool = true,
+        facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared, confirmTaught: Bool = false
     ) async -> Outcome {
-        let facade = PennyWiseSharedFacade.companion.shared
+        let profileID = facade.profileId
+        guard facade.isCurrentProfileScope, !LocalProfilePreferences.isErasePending(profileID) else {
+            var outcome = Outcome(message: "This profile is being erased. Try again once it’s ready.", alert: nil, savedTransactionId: nil, status: .retry)
+            outcome.keepForRetry = true
+            return outcome
+        }
         let at = receivedAt ?? Int64(Date().timeIntervalSince1970 * 1000)
         var result: BankSmsImportResult
         do {
-            result = try await facade.importBankSmsWithAccountPreferences(
-                sender: sender, body: body, receivedAtEpochMillis: at, ignoredAccounts: BankMessagePreferences.ignoredAccounts()
-            )
+            let ignored = BankMessagePreferences.ignoredAccounts(profileID: profileID)
+            if confirmTaught {
+                result = try await facade.confirmTaughtBankSms(
+                    catalog: TaughtBankSmsPreferences.raw(profileId: profileID), sender: sender, body: body,
+                    receivedAtEpochMillis: at, ignoredAccounts: ignored
+                )
+            } else {
+                result = try await facade.importBankSmsWithAccountPreferences(
+                    sender: sender, body: body, receivedAtEpochMillis: at, ignoredAccounts: ignored
+                )
+            }
         } catch {
             var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil, status: .retry)
             outcome.keepForRetry = true // a retry queue's entry is the only copy
@@ -257,6 +288,23 @@ enum BankSmsImport {
         }
 
         let knownBank = (result as? BankSmsImportResult.Unparsed)?.bankName
+        if confirmTaught, result is BankSmsImportResult.NotATransaction {
+            return Outcome(message: "This template no longer matches. Preview the message again.", alert: nil, savedTransactionId: nil)
+        }
+        if holdUnread, result is BankSmsImportResult.NotATransaction || knownBank != nil,
+           let taught = TaughtBankSms.shared.preview(
+                catalog: TaughtBankSmsPreferences.raw(profileId: profileID), sender: sender, body: body, receivedAt: at
+           ) {
+            let isNew: Bool
+            do {
+                isNew = try facade.holdUnrecognizedSms(sender: sender, body: body, receivedAtEpochMillis: at)
+            } catch {
+                var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil, status: .retry)
+                outcome.keepForRetry = true
+                return outcome
+            }
+            return heldOutcome(bankName: taught.bankName, isNew: isNew)
+        }
         if result is BankSmsImportResult.NotATransaction || knownBank != nil, OnDeviceAI.isAvailable {
             var modelRead = false
             do {
@@ -264,13 +312,13 @@ enum BankSmsImport {
                 modelRead = true
                 let aiResult = try await facade.importAiReadSmsWithAccountPreferences(
                     body: body, receivedAtEpochMillis: at, reading: reading, knownBank: knownBank,
-                    ignoredAccounts: BankMessagePreferences.ignoredAccounts()
+                    ignoredAccounts: BankMessagePreferences.ignoredAccounts(profileID: profileID)
                 )
                 if aiResult is BankSmsImportResult.Saved || aiResult is BankSmsImportResult.Duplicate ||
                     aiResult is BankSmsImportResult.IgnoredAccount { result = aiResult }
             } catch {
                 if allowQueue {
-                    if PendingAiSms.enqueue(sender: sender, body: body, receivedAtEpochMillis: at) {
+                    if PendingAiSms.enqueue(sender: sender, body: body, receivedAtEpochMillis: at, facade: facade) {
                         return Outcome(message: "PennyWise AI will read this message when you next open the app", alert: nil, savedTransactionId: nil, status: .queued)
                     }
                     // The queue is full or can't be written: a text held for review below isn't lost.

@@ -26,5 +26,9 @@ data class SharedTransaction(
     /** PENDING or REIMBURSED on money out someone pays back; null otherwise. Written only by the reimbursement writes. */
     val reimbursementStatus: String? = null,
     /** The categories the amount is split across, in order; empty when it isn't split. Read only: written by replaceSplits. */
-    val splits: List<SharedTransactionSplit> = emptyList()
+    val splits: List<SharedTransactionSplit> = emptyList(),
+    /** Amount owed by others on this expense, in the transaction's original currency. */
+    val billShareMinor: Long = 0,
+    /** Incoming repayments to loans that originated as shares of a bill. */
+    val billRepaymentMinor: Long = 0
 )

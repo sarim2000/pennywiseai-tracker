@@ -33,7 +33,9 @@ data class SharedLoanEntity(
     @ColumnInfo(name = "created_at_epoch_millis")
     val createdAtEpochMillis: Long,
     @ColumnInfo(name = "updated_at_epoch_millis")
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    @ColumnInfo(name = "is_archived", defaultValue = "0")
+    val isArchived: Boolean = false
 )
 
 /**

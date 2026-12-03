@@ -370,6 +370,51 @@ class SharedDatabaseMigrationTest {
         assertEquals(listOf(1005L), column("shared_goal_contributions", "amount_minor"))
     }
 
+    @Test
+    fun versionFourteenKeepsExistingCategoriesFlatAndDetachesDeletedParents() = runTest {
+        connection.execSQL("PRAGMA foreign_keys = ON")
+        V2_TABLES.forEach { connection.execSQL(it) }
+        SharedDatabase.TRIP_TABLES.forEach { connection.execSQL(it) }
+        connection.execSQL(
+            "CREATE TABLE shared_categories (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "name TEXT NOT NULL, color_hex TEXT NOT NULL, is_system INTEGER NOT NULL DEFAULT 0, " +
+                "is_income INTEGER NOT NULL DEFAULT 0, display_order INTEGER NOT NULL DEFAULT 0, " +
+                "created_at_epoch_millis INTEGER NOT NULL, updated_at_epoch_millis INTEGER NOT NULL)"
+        )
+        connection.execSQL(
+            "INSERT INTO shared_categories (id, name, color_hex, display_order, created_at_epoch_millis, updated_at_epoch_millis) " +
+                "VALUES (1, 'Test Food', '#123456', 1, 10, 11), (2, 'Test Cafe', '#336699', 2, 20, 21)"
+        )
+        SharedDatabase.MIGRATION_13_14.migrate(connection)
+        assertEquals(listOf(null, null), column("shared_categories", "parent_id"))
+        assertEquals(listOf(1L, 2L), column("shared_categories", "display_order"))
+        connection.execSQL("UPDATE shared_categories SET parent_id = 1 WHERE id = 2")
+        assertEquals(listOf(null, 1L), column("shared_categories", "parent_id"))
+        connection.execSQL("DELETE FROM shared_categories WHERE id = 1")
+        assertEquals(listOf(null), column("shared_categories", "parent_id"))
+        assertEquals(listOf("Test Cafe"), textColumn("shared_categories", "name"))
+    }
+
+    @Test
+    fun versionFifteenAddsBillSharesWithoutArchivingAnExistingLoan() = runTest {
+        V2_TABLES.forEach { connection.execSQL(it) }
+        SharedDatabase.LOAN_TABLES.forEach { connection.execSQL(it) }
+        connection.execSQL(
+            "INSERT INTO shared_loans (id, uid, person_name, direction, amount_minor, currency, occurred_at_epoch_millis, " +
+                "created_at_epoch_millis, updated_at_epoch_millis) VALUES (1, 'fixture', 'Loan fixture', 'LENT', 1005, 'JOD', 0, 0, 0)"
+        )
+        SharedDatabase.MIGRATION_14_15.migrate(connection)
+        assertEquals(listOf(0L), column("shared_loans", "is_archived"))
+        assertEquals(listOf(1005L), column("shared_loans", "amount_minor"))
+        val rows = connection.prepare("SELECT COUNT(*) FROM shared_bill_shares")
+        try {
+            rows.step()
+            assertEquals(0L, rows.getLong(0))
+        } finally {
+            rows.close()
+        }
+    }
+
     private fun textColumn(table: String, column: String): List<String?> {
         val statement = connection.prepare("SELECT $column FROM $table ORDER BY id")
         try {

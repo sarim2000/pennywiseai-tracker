@@ -71,7 +71,20 @@ struct UnrecognizedSmsScreen: View {
         }
         .sheet(item: $reviewing, onDismiss: load) { message in
             NavigationStack {
-                AddEditTransactionView(facade: facade, showsCancel: true, reviewing: message)
+                if TaughtBankSms.shared.preview(
+                    catalog: TaughtBankSmsPreferences.raw(profileId: facade.profileId), sender: message.sender,
+                    body: message.body, receivedAt: message.receivedAtEpochMillis
+                ) != nil {
+                    PasteBankSmsScreen(
+                        initialMessage: message.body, initialSender: message.sender, messageReceivedAt: message.receivedAtEpochMillis,
+                        facade: facade, onResolved: { reviewing = nil }
+                    )
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Done") { reviewing = nil } }
+                    }
+                } else {
+                    AddEditTransactionView(facade: facade, showsCancel: true, reviewing: message)
+                }
             }
         }
         .sheet(item: $reporting) { message in

@@ -20,7 +20,7 @@ final class SpendingCalendarTests: XCTestCase {
             transactionId: 0, merchantName: "Calendar Test Shop", category: "Others", amountMinor: minor,
             currency: currency, transactionType: type, occurredAtEpochMillis: date.epochMillis, note: nil,
             bankName: nil, accountLast4: nil, isRefund: refund, excludedFromAnalytics: excluded, splits: [],
-            transferPairId: nil, isTransferIn: false, reimbursementStatus: nil
+            transferPairId: nil, isTransferIn: false, reimbursementStatus: nil, billShareMinor: 0, billRepaymentMinor: 0
         )
     }
 

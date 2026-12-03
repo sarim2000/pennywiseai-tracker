@@ -31,7 +31,7 @@ struct RecordLoanPaymentSheet: View {
             Section {
                 NavigationLink {
                     PlanningTransactionPicker(
-                        load: { try await PlanningLinks.shared.loanCandidates(loanId: loan.id) },
+                        load: { try await viewModel.planning.loanCandidates(loanId: loan.id) },
                         onSelect: selectSource
                     )
                 } label: {
@@ -125,7 +125,7 @@ struct RecordLoanPaymentSheet: View {
             Task {
                 defer { saving = false }
                 do {
-                    if let problem = try await PlanningLinks.shared.addLoanRepayment(
+                    if let problem = try await viewModel.planning.addLoanRepayment(
                         uid: uid, loanId: loan.id, transactionId: source.transaction.transactionId,
                         amountMinor: amount, note: draft.note
                     ) {

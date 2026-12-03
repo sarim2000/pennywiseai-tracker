@@ -99,6 +99,7 @@ class SharedAndroidBackupReaderTest {
                 {"id":1,"name":"Test Group"},
                 {"id":2,"name":"Test Open Trip","tripStart":"2026-07-01T00:00:00"}
               ],
+              "trip_exclusions":[{"groupId":2,"transactionHash":"old-exclusion"}],
               "transactions":[
                 {"id":9,"amount":"1.25","currency":"JOD","merchantName":"Test First","category":"Food",
                  "transactionType":"EXPENSE","transactionHash":"group-fixture","dateTime":"2026-07-03T00:00:00","groupId":1},
@@ -112,9 +113,12 @@ class SharedAndroidBackupReaderTest {
         val snapshot = assertNotNull(preview.snapshot)
         val groups = assertNotNull(snapshot.trips)
         assertEquals(0, preview.skippedRows)
-        assertEquals(1, preview.omittedDetails)
+        assertEquals(0, preview.omittedDetails)
         assertEquals(groups.map { it.uid }, snapshot.transactions.map { it.tripUid })
-        assertTrue(groups.all { it.startEpochMillis == null && it.endEpochMillis == null })
+        assertNull(groups.first().startEpochMillis)
+        assertEquals(1782864000000L, groups.last().startEpochMillis)
+        assertTrue(groups.all { it.endEpochMillis == null && !it.automaticAssignment })
+        assertEquals(listOf(SharedBackupTripExclusion(transactionHash = "old-exclusion")), groups.last().exclusions)
     }
 
     @Test

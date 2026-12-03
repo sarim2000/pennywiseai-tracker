@@ -10,18 +10,26 @@ import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionWithSplits
 import kotlinx.coroutines.flow.Flow
 
+// A loan created by BillSharing has the first share's UID built into its
+// stable loan UID. Keep ordinary loans out, even when a bill was added later.
+private const val TRANSACTION_WITH_BILL_REPAYMENT =
+    "SELECT t.*, COALESCE((SELECT SUM(p.amount_minor) FROM shared_loan_payments p " +
+        "INNER JOIN shared_loans l ON p.loan_id = l.id WHERE p.transaction_id = t.id AND EXISTS (" +
+        "SELECT 1 FROM shared_bill_shares s WHERE s.loan_id = l.id AND l.uid = 'bill:' || s.uid" +
+        ")), 0) AS bill_repayment_minor FROM shared_transactions t "
+
 @Dao
 interface SharedTransactionDao {
     /** Live rows with their split parts, read together. A deleted row's parts are never read. */
     @Transaction
-    @Query("SELECT * FROM shared_transactions WHERE is_deleted = 0 ORDER BY occurred_at_epoch_millis DESC")
+    @Query(TRANSACTION_WITH_BILL_REPAYMENT + "WHERE t.is_deleted = 0 ORDER BY t.occurred_at_epoch_millis DESC")
     fun observeTransactions(): Flow<List<SharedTransactionWithSplits>>
 
     /** Live reimbursable expenses, waiting or paid back, newest first, with their split parts. */
     @Transaction
     @Query(
-        "SELECT * FROM shared_transactions WHERE is_deleted = 0 AND reimbursement_status IS NOT NULL " +
-            "ORDER BY occurred_at_epoch_millis DESC"
+        TRANSACTION_WITH_BILL_REPAYMENT + "WHERE t.is_deleted = 0 AND t.reimbursement_status IS NOT NULL " +
+            "ORDER BY t.occurred_at_epoch_millis DESC"
     )
     suspend fun getReimbursable(): List<SharedTransactionWithSplits>
 
@@ -29,7 +37,7 @@ interface SharedTransactionDao {
     suspend fun getById(id: Long): SharedTransactionEntity?
 
     @Transaction
-    @Query("SELECT * FROM shared_transactions WHERE id = :id LIMIT 1")
+    @Query(TRANSACTION_WITH_BILL_REPAYMENT + "WHERE t.id = :id LIMIT 1")
     suspend fun getWithSplitsById(id: Long): SharedTransactionWithSplits?
 
     /** A transfer's live legs, the side money leaves first. */

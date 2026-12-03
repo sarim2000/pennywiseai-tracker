@@ -21,3 +21,29 @@ Share one text message, PDF, CSV, XLSX or photo from an app that exposes the ite
 The inbox holds up to eight items with a combined limit of 36 MiB. Each file or photo can use up to 12 MiB, and a text item up to 16 KiB. Pending items are protected with `NSFileProtectionComplete` and excluded from backups. Saving or discarding clears the item. Items older than seven days are removed on the next inbox access.
 
 On a signed iPhone, confirm the widget details update after a change, hide under device lock, and disappear after turning off the widget preference, hiding amounts or enabling App Lock. Test Quick Add with App Lock enabled and verify Share intake from Files and Photos. Source apps determine whether their text can be shared. When the source only supports copying, paste the text in PennyWise.
+
+## Local profiles and erasure
+
+**Settings → Local Profiles** opens a different local ledger when you select a
+profile. Personal retains the iPhone's existing database and app-private file
+locations. A newly added profile uses a separate local database and separate
+receipt, chat history, bank intake, and folder-backup locations. Display
+preferences, amount hiding, App Lock, and system permissions apply to the
+installation. Switch profiles before opening a report or restoring a backup
+to choose which ledger it reads or replaces.
+
+The **Shortcut destination** applies to both bank-message automation and the
+Siri expense action. It starts at Personal and remains selected when you browse
+another profile. Shared files and images stay in the review inbox until you
+choose an active profile and confirm the import. The widget publisher discards
+its previous snapshot on a profile switch and requests a new timeline. WidgetKit
+controls when a cached widget redraws.
+
+**Erase This Profile’s Data** clears the selected ledger after confirmation.
+It also erases its local receipts, retry messages, private chat history,
+reminders, and folder backup configuration and passphrases. Copies previously
+exported to Files remain available. **Delete This Profile** also removes an added
+profile from the list. If a deleted profile was the Shortcut destination,
+Personal becomes the destination. Shortcuts report that an erasure in progress
+makes that profile temporarily unavailable. If the app closes during erasure,
+PennyWise resumes the pending operation after the next unlock.

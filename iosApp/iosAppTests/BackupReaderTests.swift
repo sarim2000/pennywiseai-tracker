@@ -5,6 +5,26 @@ import XCTest
 
 /// Which picked files restore and which are refused before anything is written. Every value is made up.
 final class BackupReaderTests: XCTestCase {
+    func testNativeHierarchyRestoresParentsOnlyInTheNewArchiveVersion() throws {
+        func categoryBackup(version: Int, childIncome: Bool = false) -> Data {
+            Data("""
+            {
+              "version": \(version), "exportDate": "2026-06-15T00:00:00Z",
+              "transactions": [], "budgets": [], "accounts": [],
+              "categories": [
+                {"name": "Test Cafe", "colorHex": "#335599", "isIncome": \(childIncome), "isSystem": false, "displayOrder": 1000, "parentName": "Test Food"},
+                {"name": "Test Food", "colorHex": "#335599", "isIncome": false, "isSystem": true, "displayOrder": 2}
+              ]
+            }
+            """.utf8)
+        }
+        let current = try BackupReader.read(categoryBackup(version: 14)).get().snapshot().get()
+        XCTAssertEqual(current.categories.first?.parentName, "Test Food")
+        let older = try BackupReader.read(categoryBackup(version: 13)).get().snapshot().get()
+        XCTAssertNil(older.categories.first?.parentName)
+        XCTAssertThrowsError(try BackupReader.read(categoryBackup(version: 14, childIncome: true)).get())
+    }
+
     func testPWENCWriterRoundTripsMultipleFramesAndRejectsACorruptedFinalTag() throws {
         let plain = Data((0..<150_000).map { UInt8(truncatingIfNeeded: $0) })
         let passphrase = "synthetic café passphrase"
@@ -169,9 +189,13 @@ final class BackupReaderTests: XCTestCase {
         let trip = SharedBackupTrip(
             uid: "trip-1", name: "Test Trip", note: "Test note",
             startEpochMillis: KotlinLong(value: 1_781_481_600_000), endEpochMillis: KotlinLong(value: 1_781_740_800_000),
-            createdAtEpochMillis: 1_781_481_600_000
+            createdAtEpochMillis: 1_781_481_600_000, automaticAssignment: true,
+            exclusions: [SharedBackupTripExclusion(transactionHash: "test-excluded-hash", sourceTransactionIndex: nil)]
         )
-        let undated = SharedBackupTrip(uid: "trip-2", name: "Test Undated Trip", note: nil, startEpochMillis: nil, endEpochMillis: nil, createdAtEpochMillis: 1_781_481_600_000)
+        let undated = SharedBackupTrip(
+            uid: "trip-2", name: "Test Undated Trip", note: nil, startEpochMillis: nil, endEpochMillis: nil,
+            createdAtEpochMillis: 1_781_481_600_000, automaticAssignment: false, exclusions: []
+        )
         let hotel = SharedBackupTransaction(
             merchantName: "Test Hotel", category: "Travel", amountMinor: 10_005, currency: "JOD",
             transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
@@ -264,7 +288,8 @@ final class BackupReaderTests: XCTestCase {
             note: "Test note", occurredAtEpochMillis: 1_781_481_600_000, createdAtEpochMillis: 1_781_481_600_000,
             payments: [
                 SharedBackupLoanPayment(uid: "p-1", amountMinor: 20_001, occurredAtEpochMillis: 1_781_568_000_000, note: nil, sourceTransactionIndex: nil),
-            ]
+            ],
+            isArchived: false
         )
         let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [], goals: [], loans: [loan], trips: nil, extras: nil)
         let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
@@ -393,6 +418,79 @@ final class BackupReaderTests: XCTestCase {
         // A future build may add sections (goals, splits…) that this one would silently drop.
         let future = BackupPayload.currentVersion + 1
         XCTAssertEqual(refusal(json(version: future)), .newerVersion(future))
+    }
+
+    @MainActor
+    func testAndroidReceiptMergeValidatesFilesAndPreservesExistingAttachments() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bounds = CGRect(x: 0, y: 0, width: 12, height: 12)
+        let pdf = UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
+            context.beginPage()
+            context.cgContext.fill(bounds)
+        }
+        let photo = try XCTUnwrap(UIGraphicsImageRenderer(bounds: bounds).image { context in
+            UIColor.red.setFill()
+            context.cgContext.fill(bounds)
+        }.jpegData(compressionQuality: 0.85))
+        let archive = TransactionReceiptStore.androidArchive([
+            SharedAndroidBackupReceipt(transactionIndex: 0, dataBase64: pdf.base64EncodedString()),
+            SharedAndroidBackupReceipt(transactionIndex: 1, dataBase64: photo.base64EncodedString()),
+            SharedAndroidBackupReceipt(transactionIndex: 2, dataBase64: "JVBERi0=")
+        ])
+        XCTAssertEqual(archive.items.map(\.transactionIndex), [0, 1])
+        XCTAssertEqual(archive.omitted, 1)
+        let store = TransactionReceiptStore(directory: root)
+        let initial = await store.merge(archive.items, transactionIDs: [0: 3])
+        XCTAssertEqual(initial.added, 1)
+        XCTAssertEqual(initial.skipped, 1)
+        let retry = await store.merge(archive.items, transactionIDs: [0: 3, 1: 3])
+        XCTAssertEqual(retry.existing, 2)
+        let saved = try await store.load(3)
+        XCTAssertEqual(saved.kind, .pdf)
+        XCTAssertEqual(saved.data, pdf)
+    }
+
+    @MainActor
+    func testAndroidBackupManagerAttachesAReceiptToAnExistingLiveTransaction() async throws {
+        let facade = PennyWiseSharedFacade.companion.shared
+        let receiptDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = TransactionReceiptStore(directory: receiptDirectory)
+        defer { try? FileManager.default.removeItem(at: receiptDirectory) }
+        let reference = "synthetic-receipt-\(UUID().uuidString)"
+        let merchant = "Receipt QA \(reference)"
+        defer {
+            if let row = facade.getAllTransactions().first(where: { $0.merchantName == merchant }) {
+                _ = facade.deleteTransaction(transactionId: row.transactionId)
+            }
+        }
+        let pdf = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 16, height: 16)).pdfData { page in
+            page.beginPage()
+        }
+        let backup = Data("""
+        {"_format":"PennyWise Backup v1.3","database":{"transactions":[
+          {"id":1,"dateTime":"2025-12-08T09:30:00","transactionHash":"\(reference)",
+           "merchantName":"\(merchant)","amount":"2.125","currency":"JOD","transactionType":"EXPENSE",
+           "category":"Food","receiptPath":"receipts/synthetic.pdf"}
+         ]},"receipts":[{"path":"receipts/synthetic.pdf","data_base64":"\(pdf.base64EncodedString())"}]}
+        """.utf8)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(reference).pennywisebackup")
+        try backup.write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let manager = ExportImportManager(facade: facade, receiptStore: store)
+        await manager.importBackup(from: file).value
+        XCTAssertEqual(manager.pendingRestore?.receipts.count, 1)
+        XCTAssertFalse(facade.getAllTransactions().contains { $0.merchantName == merchant })
+        await manager.confirmRestore().value
+        let row = try XCTUnwrap(facade.getAllTransactions().first { $0.merchantName == merchant })
+        let first = try await store.load(row.transactionId)
+        XCTAssertEqual(first.data, pdf)
+        XCTAssertTrue(manager.statusMessage?.contains("Receipts added: 1") == true)
+
+        await manager.importBackup(from: file).value
+        await manager.confirmRestore().value
+        XCTAssertEqual(facade.getAllTransactions().filter { $0.merchantName == merchant }.count, 1)
+        XCTAssertTrue(manager.statusMessage?.contains("Kept existing: 1") == true)
     }
 
     func testAnAndroidBackupIsRecognisedByItsFormatHeader() {
@@ -696,7 +794,7 @@ final class BackupReaderTests: XCTestCase {
         }
         // Every row is valid on its own; the last repeats a hash, so its insert fails after the rest went in.
         let snapshot = SharedBackupSnapshot(
-            categories: [SharedBackupCategory(name: "Test Category", colorHex: "#336699", isIncome: false, isSystem: false, displayOrder: 0)],
+            categories: [SharedBackupCategory(name: "Test Category", colorHex: "#336699", isIncome: false, isSystem: false, displayOrder: 0, parentName: nil)],
             accounts: [],
             budgets: [],
             transactions: [tx("test-hash-1"), tx("test-hash-2"), tx("test-hash-2")],

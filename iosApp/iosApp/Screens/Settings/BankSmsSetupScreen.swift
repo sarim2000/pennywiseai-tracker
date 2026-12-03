@@ -9,7 +9,8 @@ struct BankSmsSetupScreen: View {
     @State private var testResult: String?
     @State private var notificationStatus: UNAuthorizationStatus = .authorized
     @State private var copied: String?
-    @State private var lastRun = BankSmsAutomationStatus.latest()
+    @State private var lastRun: (Date, BankSmsAutomationStatus)?
+    private let facade = PennyWiseSharedFacade.companion.shared
 
     // Most-used Indian banks first. `phrase` appears in the bank's transaction texts (checked
     // against parser-core's sample SMS); `id` is what the parser matches as the sender (canHandle).
@@ -48,11 +49,11 @@ struct BankSmsSetupScreen: View {
                     Text("Waiting for your first shortcut run")
                         .foregroundStyle(.secondary)
                 }
-                NavigationLink("Paste a bank message") { PasteBankSmsScreen() }
+                NavigationLink("Paste a bank message") { PasteBankSmsScreen(facade: facade) }
             } header: {
                 Text("Tracking status")
             } footer: {
-                Text("This status shows when PennyWise last received a message from Shortcuts.")
+                Text("This status is for this profile. Set the shortcut destination in Local Profiles.")
             }
 
             Section {
@@ -165,23 +166,33 @@ struct BankSmsSetupScreen: View {
 
     @MainActor
     private func refreshStatus() async {
-        lastRun = BankSmsAutomationStatus.latest()
+        lastRun = BankSmsAutomationStatus.latest(profileID: facade.profileId)
         notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 }
 
 struct PasteBankSmsScreen: View {
     let onResolved: (() -> Void)?
+    private let facade: PennyWiseSharedFacade
+    private let messageReceivedAt: Int64?
     @State private var message: String
-    @State private var sender = ""
+    @State private var sender: String
     @State private var preview: BankSmsPreview?
+    @State private var taughtPreview = false
     @State private var receivedAt: Int64 = 0
     @State private var feedback: String?
     @State private var saving = false
 
-    init(initialMessage: String = "", onResolved: (() -> Void)? = nil) {
+    init(
+        initialMessage: String = "", initialSender: String = "", messageReceivedAt: Int64? = nil,
+        facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared,
+        onResolved: (() -> Void)? = nil
+    ) {
+        self.facade = facade
         self.onResolved = onResolved
+        self.messageReceivedAt = messageReceivedAt
         _message = State(initialValue: initialMessage)
+        _sender = State(initialValue: initialSender)
     }
 
     private var bodyText: String { message.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -215,6 +226,10 @@ struct PasteBankSmsScreen: View {
                     } else {
                         Text("Balance update")
                     }
+                    if taughtPreview {
+                        Text("Read using your bank message template. Check the amount and payee before saving.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Button(preview.amountMinor == nil ? "Update balance" : "Save transaction") {
                         Task { await save() }
                     }
@@ -233,8 +248,13 @@ struct PasteBankSmsScreen: View {
     }
 
     private func read() {
-        let at = Date().epochMillis
-        let result = ImportBankSmsUseCase.companion.preview(sender: senderHint, body: bodyText, receivedAt: at)
+        let at = messageReceivedAt ?? Date().epochMillis
+        let supported = ImportBankSmsUseCase.companion.preview(sender: senderHint, body: bodyText, receivedAt: at)
+        let taught = supported == nil ? TaughtBankSms.shared.preview(
+            catalog: TaughtBankSmsPreferences.raw(profileId: facade.profileId), sender: senderHint, body: bodyText, receivedAt: at
+        ) : nil
+        let result = supported ?? taught
+        taughtPreview = taught != nil
         receivedAt = at
         preview = result
         feedback = result == nil ? String(localized: "No supported bank transaction was found. Check the message or add it manually.") : nil
@@ -244,7 +264,10 @@ struct PasteBankSmsScreen: View {
         guard preview != nil, !saving else { return }
         saving = true
         defer { saving = false }
-        let outcome = await BankSmsImport.run(sender: senderHint, body: bodyText, receivedAt: receivedAt, allowQueue: false, holdUnread: false)
+        let outcome = await BankSmsImport.run(
+            sender: senderHint, body: bodyText, receivedAt: receivedAt, allowQueue: false, holdUnread: false, facade: facade,
+            confirmTaught: taughtPreview
+        )
         if outcome.automationStatus != .retry { preview = nil }
         feedback = outcome.dialog
         switch outcome.automationStatus {
@@ -255,6 +278,7 @@ struct PasteBankSmsScreen: View {
 
     private func clearPreview() {
         preview = nil
+        taughtPreview = false
         feedback = nil
     }
 }

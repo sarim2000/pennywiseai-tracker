@@ -60,7 +60,7 @@ enum AnalyticsTypeFilter: String, CaseIterable {
         case .expense: return rule.spendMinor(row: row, includeCardSpend: false)?.int64Value
         // Expense + card spend, like Android's Spending view.
         case .spending: return rule.spendMinor(row: row, includeCardSpend: true)?.int64Value
-        case .income: return rule.countsAsIncome(row: row) ? row.amountMinor : nil
+        case .income: return rule.incomeMinor(row: row)?.int64Value
         }
     }
 
@@ -84,6 +84,7 @@ enum AnalyticsGrouping: String, CaseIterable, Identifiable {
         rows: [SharedRecentTransactionItem],
         filter: AnalyticsTypeFilter,
         tagsByTransaction: [Int64: [String]] = [:],
+        categoryParents: [String: String] = [:],
         calendar: Calendar = .current
     ) -> [AnalyticsGroup] {
         enum Key: Hashable {
@@ -95,7 +96,9 @@ enum AnalyticsGrouping: String, CaseIterable, Identifiable {
 
         func keys(for row: SharedRecentTransactionItem) -> [Key] {
             switch self {
-            case .category: return [.named(row.category.isEmpty ? String(localized: "Others") : row.category)]
+            case .category:
+                let category = row.category.isEmpty ? String(localized: "Others") : row.category
+                return [.named(categoryParents[category] ?? category)]
             case .merchant: return [.named(row.merchantName)]
             case .account:
                 guard let bank = row.bankName, !bank.isEmpty else { return [.unassigned] }
@@ -295,6 +298,7 @@ class AnalyticsViewModel: ObservableObject {
     /// The period's transactions after the type-filter chip — kept so category
     /// and merchant rows can drill through to their underlying transactions.
     @Published var periodTransactions: [SharedRecentTransactionItem] = []
+    private var categoryParents: [String: String] = [:]
 
     var currentPeriod: SpendingPeriod { customPeriod ?? selectedPeriod.period }
 
@@ -308,6 +312,7 @@ class AnalyticsViewModel: ObservableObject {
         // One fetch: the summary always needs both sides (income vs spend),
         // the lists then apply the chip in memory.
         let totals = facade.getPeriodTotals(period: period)
+        categoryParents = CategoryHierarchy.shared.parents(categories: facade.getAllCategories())
         originalSpent = originalSpendingTotals(totals.spendRows)
         let filtered = totals.rows.filter { selectedTypeFilter.includes($0) }
         periodTransactions = filtered
@@ -343,7 +348,10 @@ class AnalyticsViewModel: ObservableObject {
     /// A split row shows as its part in this category, the amount the category's figure counts.
     func transactions(inCategory category: String) -> [SharedRecentTransactionItem] {
         PeriodSpending.shared.categoryRows(rows: periodTransactions)
-            .filter { ($0.category.isEmpty ? "Others" : $0.category) == category }
+            .filter { row in
+                let name = row.category.isEmpty ? "Others" : row.category
+                return name == category || categoryParents[name] == category
+            }
     }
 
     func transactions(forMerchant merchant: String) -> [SharedRecentTransactionItem] {
@@ -387,7 +395,8 @@ class AnalyticsViewModel: ObservableObject {
         groupedTransactions = selectedGrouping.breakdown(
             rows: periodTransactions,
             filter: selectedTypeFilter,
-            tagsByTransaction: tagsByTransaction
+            tagsByTransaction: tagsByTransaction,
+            categoryParents: categoryParents
         )
     }
 
@@ -480,9 +489,13 @@ class AnalyticsViewModel: ObservableObject {
         // the same figure as the summary and the trends.
         var categoryTotals: [String: (total: Decimal, count: Int)] = [:]
         for (txn, minor) in charted {
-            for (cat, share) in Self.categoryShares(of: txn, convertedMinor: minor) {
-                let existing = categoryTotals[cat] ?? (total: 0, count: 0)
-                categoryTotals[cat] = (total: existing.total + Decimal(share), count: existing.count + 1)
+            var shares: [String: Decimal] = [:]
+            for (category, share) in Self.categoryShares(of: txn, convertedMinor: minor) {
+                shares[categoryParents[category] ?? category, default: .zero] += Decimal(share)
+            }
+            for (category, share) in shares {
+                let existing = categoryTotals[category] ?? (total: 0, count: 0)
+                categoryTotals[category] = (total: existing.total + share, count: existing.count + 1)
             }
         }
 

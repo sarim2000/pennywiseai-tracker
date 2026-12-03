@@ -1,7 +1,7 @@
 import Shared
 import SwiftUI
 
-/// A new trip, or a trip's own fields. Its dates only suggest transactions to add.
+/// Creates or edits a dated trip or an undated group.
 struct AddEditTripScreen: View {
     @ObservedObject var viewModel: TripsViewModel
     var editing: SharedTripItem?
@@ -32,14 +32,23 @@ struct AddEditTripScreen: View {
             Section {
                 Toggle("Dates", isOn: $draft.hasDates.animation())
                 if draft.hasDates {
-                    DatePicker("First Day", selection: $draft.firstDay, displayedComponents: .date)
-                    DatePicker("Last Day", selection: $draft.lastDay, in: draft.firstDay..., displayedComponents: .date)
+                    DatePicker("First Day", selection: Binding(get: { draft.firstDay }, set: { date in
+                        draft.firstDay = date
+                        if draft.lastDay < date { draft.lastDay = date }
+                    }), displayedComponents: .date)
+                    Toggle("Set Last Day", isOn: $draft.hasLastDay.animation())
+                    if draft.hasLastDay {
+                        DatePicker("Last Day", selection: $draft.lastDay, in: draft.firstDay..., displayedComponents: .date)
+                    }
+                    Toggle("Automatically Add Spending", isOn: $draft.automaticAssignment)
                 }
             } footer: {
                 if let problem = draft.datesProblem {
                     Text(problem).foregroundStyle(.red)
-                } else {
-                    Text("With dates, you can add the transactions from those days in one go. Changing them later doesn't move any in or out.")
+                } else if draft.hasDates && draft.automaticAssignment {
+                    Text("While this trip is active, new expenses and card purchases dated within its window are added automatically.")
+                } else if draft.hasDates {
+                    Text("Use the trip’s dates to review transactions you can add together.")
                 }
             }
         }

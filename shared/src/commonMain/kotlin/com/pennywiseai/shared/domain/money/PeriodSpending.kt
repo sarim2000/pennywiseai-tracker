@@ -79,14 +79,20 @@ object PeriodSpending {
     fun spendMinor(row: SharedRecentTransactionItem, includeCardSpend: Boolean = false): Long? = when {
         !counts(row) -> null
         isRefund(row) -> -row.amountMinor
-        isSpend(row.transactionType) -> row.amountMinor
+        isSpend(row.transactionType) ->
+            if (row.billShareMinor > 0) BillShareRules.personalSpend(row.amountMinor, row.billShareMinor) else row.amountMinor
         includeCardSpend && isCardSpend(row.transactionType) -> row.amountMinor
         else -> null
     }
 
-    /** Whether [row] is income: INCOME that counts and isn't a refund. */
-    fun countsAsIncome(row: SharedRecentTransactionItem): Boolean =
-        counts(row) && isIncome(row.transactionType) && !isRefund(row)
+    /** Personal income, after the portion explicitly linked to a shared bill is repaid. */
+    fun incomeMinor(row: SharedRecentTransactionItem): Long? {
+        if (!counts(row) || !isIncome(row.transactionType) || isRefund(row)) return null
+        if (row.billRepaymentMinor <= 0) return row.amountMinor
+        return BillShareRules.personalSpend(row.amountMinor, row.billRepaymentMinor).takeIf { it > 0 }
+    }
+
+    fun countsAsIncome(row: SharedRecentTransactionItem): Boolean = incomeMinor(row) != null
 
     /**
      * [rows] as category figures count them: a split row becomes one row per part, each with its
@@ -113,7 +119,7 @@ object PeriodSpending {
         val spendRows = counted.filter { spendMinor(it) != null }
         val incomeRows = counted.filter(::countsAsIncome)
         val spent = MoneyTotals.spendTotals(spendRows)
-        val income = MoneyTotals.transactionTotals(incomeRows)
+        val income = MoneyTotals.incomeTotals(incomeRows)
         return PeriodTotals(counted, spendRows, incomeRows, spent, income, MoneyTotals.netTotals(income, spent))
     }
 }
@@ -136,5 +142,7 @@ internal fun SharedTransaction.toItem(): SharedRecentTransactionItem =
         splits = splits,
         transferPairId = transferPairId,
         isTransferIn = isTransferIn,
-        reimbursementStatus = reimbursementStatus
+        reimbursementStatus = reimbursementStatus,
+        billShareMinor = billShareMinor,
+        billRepaymentMinor = billRepaymentMinor
     )

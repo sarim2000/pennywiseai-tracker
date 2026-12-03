@@ -12,7 +12,8 @@ final class LoanDraftTests: XCTestCase {
         SharedLoanItem(
             id: 1, uid: "loan-1", personName: "Test Person", isLent: isLent, amountMinor: amount, currency: currency,
             paidMinor: paid, remainingMinor: amount - paid, isSettled: amount == paid, note: nil,
-            occurredAtEpochMillis: 1_781_481_600_000, paymentCount: paid > 0 ? 1 : 0, lastPaymentEpochMillis: nil
+            occurredAtEpochMillis: 1_781_481_600_000, paymentCount: paid > 0 ? 1 : 0, lastPaymentEpochMillis: nil,
+            isArchived: false
         )
     }
 

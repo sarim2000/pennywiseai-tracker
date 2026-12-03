@@ -131,15 +131,26 @@ struct AccountListScreen: View {
                 emptyAccountsView
             } else {
                 ForEach(viewModel.accounts, id: \.accountKey) { account in
+                    let identity = HomeAccountPreferences.Identity(account)
+                    let isHidden = viewModel.homePreferences.hidden.contains(identity)
+                    let isMain = viewModel.homePreferences.main == identity
                     NavigationLink(destination: AccountDetailScreen(
                         bankName: account.bankName,
                         accountLast4: account.accountLast4,
                         viewModel: viewModel
                     )) {
-                        AccountRow(account: account)
+                        AccountRow(account: account, isMain: isMain, isHidden: isHidden)
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
+                        if !account.isCreditCard {
+                            Button(isMain ? "Unpin Main Account" : "Set as Main Account", systemImage: isMain ? "pin.slash" : "pin") {
+                                viewModel.toggleMainAccount(account)
+                            }
+                        }
+                        Button(isHidden ? "Show on Home" : "Hide from Home", systemImage: isHidden ? "eye" : "eye.slash") {
+                            viewModel.toggleHomeVisibility(account)
+                        }
                         if let card = viewModel.cards.first(where: {
                             account.isCreditCard && $0.bankName == account.bankName && $0.cardLast4 == account.accountLast4
                         }) {
@@ -294,8 +305,9 @@ private struct MergeAccountsSheet: View {
 
     private func merge() async {
         guard !saving, let source, let target else { return }
-        guard BankMessagePreferences.ignores(bank: source.bankName, last4: source.accountLast4) ==
-                BankMessagePreferences.ignores(bank: target.bankName, last4: target.accountLast4) else {
+        let profileID = viewModel.facade.profileId
+        guard BankMessagePreferences.ignores(bank: source.bankName, last4: source.accountLast4, profileID: profileID) ==
+                BankMessagePreferences.ignores(bank: target.bankName, last4: target.accountLast4, profileID: profileID) else {
             error = String(localized: "Choose the same bank message setting for both accounts before merging.")
             return
         }
@@ -303,6 +315,9 @@ private struct MergeAccountsSheet: View {
         defer { saving = false }
         do {
             try await viewModel.facade.mergeAccounts(source: source, target: target)
+            viewModel.moveHomePreferences(
+                from: source, to: target.bankName, last4: target.accountLast4, currency: target.currency, carryHidden: false
+            )
             viewModel.loadAccounts()
             dismiss()
         } catch {
@@ -315,6 +330,8 @@ private struct MergeAccountsSheet: View {
 
 private struct AccountRow: View {
     let account: SharedAccountItem
+    let isMain: Bool
+    let isHidden: Bool
     @Environment(\.isAmoledActive) private var isAmoled
 
     var body: some View {
@@ -334,6 +351,12 @@ private struct AccountRow: View {
                         .foregroundStyle(.secondary)
                     AccountTypeBadge(type: account.accountType ?? "SAVINGS")
                 }
+            }
+
+            if isMain {
+                Image(systemName: "pin.fill").accessibilityLabel("Main account")
+            } else if isHidden {
+                Image(systemName: "eye.slash").accessibilityLabel("Hidden from Home")
             }
 
             Spacer()
@@ -449,6 +472,7 @@ struct AddCardSheet: View {
     @State private var bankName = ""
     @State private var linkedLast4: String?
     @State private var active = true
+    @State private var cardCurrency = CurrencyManager.shared.displayCurrency
     @State private var saving = false
     @State private var error: String?
 
@@ -456,6 +480,12 @@ struct AddCardSheet: View {
     private var bank: String { bankName.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var linkedAccounts: [SharedAccountItem] {
         viewModel.accounts.filter { !$0.isCreditCard && $0.bankName == bank }
+    }
+    private var accountCurrency: String? {
+        linkedAccounts.first(where: { $0.accountLast4 == linkedLast4 })?.currency ??
+            viewModel.accounts.first(where: {
+                cardType == "CREDIT" && $0.isCreditCard && $0.bankName == bank && $0.accountLast4 == cardLast4
+            })?.currency
     }
 
     var body: some View {
@@ -486,7 +516,29 @@ struct AddCardSheet: View {
                         Text("Unavailable account ••\(linkedLast4)").tag(Optional(linkedLast4))
                     }
                 }
+                if let accountCurrency {
+                    LabeledContent("Currency", value: accountCurrency)
+                } else {
+                    Picker("Currency", selection: $cardCurrency) {
+                        ForEach(Set(CurrencyPickerScreen.currencies.map(\.code) + [cardCurrency]).sorted(), id: \.self) { code in
+                            Text(code).tag(code)
+                        }
+                    }
+                }
                 Toggle("Active", isOn: $active)
+            }
+            if let editingCard, editingCard.cardType == "CREDIT" {
+                Section {
+                    let savedCard = viewModel.cards.first { $0.id == editingCard.id } ?? editingCard
+                    CardStatementSummary(settings: savedCard.statementSettings, currency: savedCard.currency)
+                    NavigationLink("Card Schedule & Limit") {
+                        CardStatementScreen(
+                            facade: viewModel.facade, bankName: editingCard.bankName, last4: editingCard.cardLast4,
+                            currency: editingCard.currency, onSave: viewModel.loadAccounts
+                        )
+                    }
+                    .disabled(bank != editingCard.bankName || cardLast4 != editingCard.cardLast4 || cardType != editingCard.cardType)
+                }
             }
             if let error { Text(error).foregroundStyle(.red) }
         }
@@ -500,6 +552,7 @@ struct AddCardSheet: View {
                 cardType = editingCard.cardType
                 linkedLast4 = editingCard.accountLast4
                 active = editingCard.isActive
+                cardCurrency = editingCard.currency
             }
         }
         .toolbar {
@@ -520,9 +573,9 @@ struct AddCardSheet: View {
         saving = true
         defer { saving = false }
         do {
-            try await viewModel.facade.saveManagedCard(
+            try await viewModel.facade.saveManagedCardWithCurrency(
                 id: editingCard.map { KotlinLong(value: $0.id) }, cardLast4: cardLast4, cardType: cardType,
-                bankName: bank, link: linkedLast4, isActive: active
+                bankName: bank, link: linkedLast4, isActive: active, currency: accountCurrency ?? cardCurrency
             )
             onSave()
             dismiss()

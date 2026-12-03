@@ -6,7 +6,7 @@ import com.pennywiseai.shared.domain.loans.Loans
 enum class LinkedMovementKind { GOAL, REPAYMENT_RECEIVED, REPAYMENT_SENT }
 
 class LinkedSourceChangeException :
-    IllegalArgumentException("Unlink this transaction’s goal contributions or loan repayments before changing it.")
+    IllegalArgumentException("This edit conflicts with the transaction’s goal contributions, loan repayments, or bill shares.")
 
 object LinkedMovements {
     fun loanRepaymentKind(direction: String): LinkedMovementKind =

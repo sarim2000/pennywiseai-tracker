@@ -21,13 +21,14 @@ struct CategoriesScreen: View {
     private var customCategories: [SharedCategoryItem] {
         viewModel.categories.filter { !$0.isSystem }
     }
+    private var tree: CategoryTree { CategoryTree(viewModel.categories) }
 
     var body: some View {
         List {
             if !systemCategories.isEmpty {
                 Section {
                     ForEach(systemCategories) { category in
-                        CategoryRow(category: category)
+                        CategoryRow(category: category, parent: tree.parents[category.name])
                             .swipeActions(edge: .leading) {
                                 Button { editingCategory = category } label: {
                                     Label("Change Icon", systemImage: "face.smiling")
@@ -49,7 +50,7 @@ struct CategoriesScreen: View {
                         .listRowBackground(Color.clear)
                 } else {
                     ForEach(customCategories) { category in
-                        CategoryRow(category: category)
+                        CategoryRow(category: category, parent: tree.parents[category.name])
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                 Button(role: .destructive) {
                                     _ = viewModel.deleteCategory(id: category.id)
@@ -123,6 +124,7 @@ struct CategoriesScreen: View {
 
 private struct CategoryRow: View {
     let category: SharedCategoryItem
+    let parent: String?
     @ObservedObject private var iconStore = CategoryIconStore.shared
 
     var body: some View {
@@ -139,8 +141,15 @@ private struct CategoryRow: View {
             .frame(width: 24)
             .accessibilityHidden(true)
 
-            Text(category.name)
-                .font(AppTypography.body)
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                Text(category.name)
+                    .font(AppTypography.body)
+                if let parent {
+                    Text("Subcategory of \(parent)")
+                        .font(AppTypography.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
 
             Spacer()
 

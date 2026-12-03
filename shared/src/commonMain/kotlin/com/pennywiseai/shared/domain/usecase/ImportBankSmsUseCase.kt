@@ -96,6 +96,19 @@ class ImportBankSmsUseCase(
         return saveLock.withLock { save(parsed, body, receivedAtEpochMillis, AiSmsValidator.AI_NOTE, ignoredAccounts) }
     }
 
+    /** Runs only after the user reviews a draft. It follows normal deduplication and account exclusions. */
+    suspend fun confirmTaught(
+        catalog: String,
+        sender: String?,
+        body: String,
+        receivedAtEpochMillis: Long,
+        ignoredAccounts: List<IgnoredSmsAccount>
+    ): BankSmsImportResult {
+        val parsed = TaughtBankSms.match(catalog, sender, body, receivedAtEpochMillis)
+            ?: return BankSmsImportResult.NotATransaction
+        return saveLock.withLock { save(parsed, body, receivedAtEpochMillis, ignoredAccounts = ignoredAccounts) }
+    }
+
     private suspend fun save(
         parsed: ParsedBankSms,
         body: String,

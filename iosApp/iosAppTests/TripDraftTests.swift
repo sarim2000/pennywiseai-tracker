@@ -26,7 +26,7 @@ final class TripDraftTests: XCTestCase {
             id: 1, uid: "trip-1", name: "Test Trip", note: nil,
             startEpochMillis: start.map { KotlinLong(value: TripDraft.stored(day: $0, calendar: calendar)) },
             endEpochMillis: end.map { KotlinLong(value: TripDraft.stored(day: $0, calendar: calendar)) },
-            transactionCount: 0, spent: []
+            transactionCount: 0, spent: [], automaticAssignment: false
         )
     }
 
@@ -34,7 +34,7 @@ final class TripDraftTests: XCTestCase {
         SharedRecentTransactionItem(
             transactionId: id, merchantName: "Test Shop", category: "Travel", amountMinor: 10_005, currency: "JOD",
             transactionType: type, occurredAtEpochMillis: 0, note: nil, bankName: nil, accountLast4: nil,
-            isRefund: refund, excludedFromAnalytics: false, splits: [], transferPairId: nil, isTransferIn: false, reimbursementStatus: nil
+            isRefund: refund, excludedFromAnalytics: false, splits: [], transferPairId: nil, isTransferIn: false, reimbursementStatus: nil, billShareMinor: 0, billRepaymentMinor: 0
         )
     }
 
@@ -117,7 +117,7 @@ final class TripDraftTests: XCTestCase {
             id: 1, uid: "trip-1", name: "Test Trip", note: nil,
             startEpochMillis: KotlinLong(value: TripDraft.stored(day: first, calendar: santiago)),
             endEpochMillis: KotlinLong(value: TripDraft.stored(day: first, calendar: santiago)),
-            transactionCount: 0, spent: []
+            transactionCount: 0, spent: [], automaticAssignment: false
         )
         let period = try XCTUnwrap(TripDraft.period(of: item, calendar: santiago))
         let nextMidnight = santiago.date(from: DateComponents(year: 2025, month: 9, day: 8, hour: 0, minute: 30))!
@@ -129,6 +129,27 @@ final class TripDraftTests: XCTestCase {
         let candidates = TripCandidates(rows: [row(1), row(2)], suggest: false)
         XCTAssertEqual(candidates.rows.count, 2)
         XCTAssertTrue(candidates.selectedIds.isEmpty)
+    }
+
+    func testAnOptedOutRowNeedsExplicitSelectionWhenReviewingTripCandidates() {
+        var candidates = TripCandidates(rows: [row(1), row(2)], exclusions: [2])
+        XCTAssertEqual(candidates.selectedIds, [1])
+        candidates.toggle(row(2))
+        XCTAssertEqual(candidates.selectedIds, [1, 2])
+    }
+
+    func testAnOpenEndedTripKeepsItsFirstDayAndStaysActive() {
+        let item = SharedTripItem(
+            id: 1, uid: "trip-open", name: "Open trip fixture", note: nil,
+            startEpochMillis: KotlinLong(value: utcMidnight(2027, 3, 12)), endEpochMillis: nil,
+            transactionCount: 0, spent: [], automaticAssignment: true
+        )
+        let draft = TripDraft(trip: item, calendar: calendar)
+        XCTAssertTrue(draft.hasDates)
+        XCTAssertFalse(draft.hasLastDay)
+        XCTAssertNil(draft.days?.last)
+        XCTAssertFalse(TripDraft.isAutomaticActive(item, today: day(2027, 3, 11), calendar: calendar))
+        XCTAssertTrue(TripDraft.isAutomaticActive(item, today: day(2027, 3, 20), calendar: calendar))
     }
 
     func testSpendingAndRefundsStartTickedAndOtherIncomeDoesnt() {
@@ -143,7 +164,8 @@ final class TripDraftTests: XCTestCase {
         let item = SharedTripItem(
             id: 1, uid: "trip-1", name: "Test Trip", note: nil, startEpochMillis: nil, endEpochMillis: nil,
             transactionCount: 3,
-            spent: [CurrencyTotal(currency: "JOD", amountMinor: 30_005), CurrencyTotal(currency: "USD", amountMinor: 2_500)]
+            spent: [CurrencyTotal(currency: "JOD", amountMinor: 30_005), CurrencyTotal(currency: "USD", amountMinor: 2_500)],
+            automaticAssignment: false
         )
         let label = TripLabels.spent(item, hidden: false)
         XCTAssertTrue(label.contains(AmountFormatter.format(minorUnits: 30_005, currency: "JOD")), label)

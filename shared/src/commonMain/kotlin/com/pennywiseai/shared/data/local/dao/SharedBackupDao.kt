@@ -2,13 +2,18 @@ package com.pennywiseai.shared.data.local.dao
 
 import androidx.room3.Dao
 import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import androidx.room3.Transaction
+import com.pennywiseai.shared.data.backup.SharedBackupBillShare
 import com.pennywiseai.shared.data.backup.SharedBackupExtras
 import com.pennywiseai.shared.data.backup.SharedBackupLinks
 import com.pennywiseai.shared.data.backup.SharedBackupMergeResult
+import com.pennywiseai.shared.data.backup.SharedBackupReceiptTarget
 import com.pennywiseai.shared.data.backup.SharedBackupTables
+import com.pennywiseai.shared.data.backup.SharedBackupTripExclusion
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
+import com.pennywiseai.shared.data.local.entity.SharedBillShareEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
@@ -27,6 +32,7 @@ import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionTagEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionTagName
 import com.pennywiseai.shared.data.local.entity.SharedTripEntity
+import com.pennywiseai.shared.data.local.entity.SharedTripExclusionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTripMemberEntity
 import com.pennywiseai.shared.data.local.entity.SharedTripMemberUid
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
@@ -34,6 +40,7 @@ import com.pennywiseai.shared.domain.goals.InvalidGoalException
 import com.pennywiseai.shared.domain.goals.SavingsGoals
 import com.pennywiseai.shared.domain.loans.InvalidLoanException
 import com.pennywiseai.shared.domain.loans.Loans
+import com.pennywiseai.shared.domain.money.BillShareRules
 import com.pennywiseai.shared.domain.money.InvalidSplitException
 import com.pennywiseai.shared.domain.money.LinkedMovementKind
 import com.pennywiseai.shared.domain.money.LinkedMovements
@@ -58,6 +65,27 @@ abstract class SharedBackupDao {
         val tripOf = tripMemberUids().associate { it.transactionId to it.uid }
         val contributions = goalContributions().groupBy { it.goalId }
         val payments = loanPayments().groupBy { it.loanId }
+        val loanRows = loans()
+        val loanUids = loanRows.associate { it.id to it.uid }
+        val tripRows = trips()
+        val tripUids = tripRows.associate { it.id to it.uid }
+        val positions = transactions.mapIndexed { index, row -> row.id to index }.toMap()
+        val billShares = allBillShares().map { share ->
+            SharedBackupBillShare(
+                share.uid, loanUids.getValue(share.loanId), share.amountMinor, share.currency,
+                share.occurredAtEpochMillis, positions[share.transactionId]
+            )
+        }
+        val excluded = tripExclusions().mapNotNull { row ->
+            val uid = tripUids[row.groupId] ?: return@mapNotNull null
+            val source = row.transactionId
+            val item = if (source != null) {
+                SharedBackupTripExclusion(sourceTransactionIndex = positions[source] ?: return@mapNotNull null)
+            } else {
+                SharedBackupTripExclusion(transactionHash = row.transactionKey.removePrefix("hash:"))
+            }
+            uid to item
+        }.groupBy({ it.first }, { it.second })
         return SharedBackupTables(
             categories = categories(),
             // Keep each checkpoint and its order. The last row's opening still
@@ -68,15 +96,17 @@ abstract class SharedBackupDao {
             transactionSplits = transactions.map { parts[it.id].orEmpty() },
             transactionTags = transactions.map { tags[it.id].orEmpty() },
             transactionTrips = transactions.map { tripOf[it.id] },
-            trips = trips(),
+            trips = tripRows,
+            tripExclusions = excluded,
             goals = goals().map { it to contributions[it.id].orEmpty() },
-            loans = loans().map { it to payments[it.id].orEmpty() },
+            loans = loanRows.map { it to payments[it.id].orEmpty() },
             extras = SharedBackupExtras(
                 subscriptions = subscriptions(),
                 rules = rules(),
                 cards = cards(),
                 recurringTemplates = recurringTemplates(),
-                merchantAliases = merchantAliases()
+                merchantAliases = merchantAliases(),
+                billShares = billShares.takeIf { it.isNotEmpty() }
             )
         )
     }
@@ -105,6 +135,7 @@ abstract class SharedBackupDao {
         deleteBalances()
         deleteCategories()
         insertCategories(tables.categories)
+        check(restoreCategoryParents(tables.categoryParents) == 0)
         insertBalances(tables.accounts)
         tables.budgets.forEach { (budget, limits) ->
             val budgetId = insertBudget(budget)
@@ -112,9 +143,15 @@ abstract class SharedBackupDao {
         }
         val ids = insertTransactions(tables.transactions)
         val linkedPositions = (tables.goalSourcePositions.values + tables.loanSourcePositions.values).distinct()
-        val planningLinks = SharedBackupLinks(linkedPositions.mapNotNull { position ->
-            tables.transactions.getOrNull(position)?.let { position to it.copy(id = ids[position]) }
-        }.toMap())
+        val shares = tables.extras?.billShares.orEmpty()
+        val reserved = shares.mapNotNull { share -> share.sourceTransactionIndex?.let { ids[it] to share.amountMinor } }
+            .groupBy({ it.first }, { it.second })
+        val planningLinks = SharedBackupLinks(
+            linkedPositions.mapNotNull { position ->
+                tables.transactions.getOrNull(position)?.let { position to it.copy(id = ids[position]) }
+            }.toMap(),
+            reserved
+        )
         tables.transactionSplits.forEachIndexed { i, parts ->
             if (parts.isNotEmpty()) insertSplits(parts.map { it.copy(id = 0, transactionId = ids[i]) })
         }
@@ -136,6 +173,14 @@ abstract class SharedBackupDao {
                 // A transfer isn't spending, so it is in no trip.
                 if (Trips.canJoin(tables.transactions[i].transactionType)) insertTripMember(SharedTripMemberEntity(ids[i], tripId))
             }
+            tables.tripExclusions.forEach { (uid, exclusions) ->
+                val groupId = tripIds.getValue(uid)
+                insertTripExclusions(exclusions.map { exclusion ->
+                    val sourceId = exclusion.sourceTransactionIndex?.let { ids[it] }
+                    SharedTripExclusionEntity(groupId, Trips.exclusionKey(sourceId ?: 0, exclusion.transactionHash), sourceId)
+                })
+            }
+            if (tables.tripExclusions.isNotEmpty()) deleteExclusionsForExplicitMembers()
         }
         // A backup made before goals has none to say: the goals here stay.
         tables.goals?.let { goals ->
@@ -155,14 +200,22 @@ abstract class SharedBackupDao {
             // Payments first, not left to the cascade.
             deleteLoanPayments()
             deleteLoans()
+            val loanIds = mutableMapOf<String, Long>()
             loans.forEach { (loan, payments) ->
                 val loanId = insertLoan(loan.copy(id = 0))
+                loanIds[loan.uid] = loanId
                 val kind = LinkedMovements.loanRepaymentKind(loan.direction)
                 if (payments.isNotEmpty()) insertLoanPayments(payments.map { row ->
                     val source = planningLinks.sourceId(tables.loanSourcePositions[row.uid], kind, loan.currency, row.amountMinor)
                     row.copy(id = 0, loanId = loanId, transactionId = source)
                 })
             }
+            if (shares.isNotEmpty()) insertBillShares(shares.map {
+                SharedBillShareEntity(
+                    it.uid, it.sourceTransactionIndex?.let { position -> ids[position] }, loanIds.getValue(it.loanUid),
+                    it.amountMinor, it.currency, it.occurredAtEpochMillis
+                )
+            })
         }
         tables.extras?.subscriptions?.let {
             deleteSubscriptions()
@@ -188,6 +241,7 @@ abstract class SharedBackupDao {
     }
 
     private fun validate(tables: SharedBackupTables) {
+        validateBillShares(tables)
         // A split that doesn't add up to its row is a damaged file: refuse it before writing anything.
         tables.transactions.forEachIndexed { i, row ->
             val parts = tables.transactionSplits.getOrNull(i).orEmpty().map { SharedTransactionSplit(it.category, it.amountMinor) }
@@ -218,19 +272,97 @@ abstract class SharedBackupDao {
         }
         // And a trip that couldn't be saved as it is, or a row in a trip the file doesn't have.
         // A file with no trips list at all can't name a trip either.
-        tables.trips.orEmpty().forEach { Trips.tripProblem(it.name, it.startEpochMillis, it.endEpochMillis)?.let { problem -> throw InvalidTripException(problem) } }
+        val trips = tables.trips.orEmpty()
+        trips.forEach {
+            Trips.tripProblem(it.name, it.startEpochMillis, it.endEpochMillis, it.automaticAssignment)
+                ?.let { problem -> throw InvalidTripException(problem) }
+        }
+        val enabled = trips.filter { it.automaticAssignment }.sortedBy { it.startEpochMillis }
+        if (enabled.zipWithNext().any { (a, b) -> Trips.windowsOverlap(a.startEpochMillis, a.endEpochMillis, b.startEpochMillis, b.endEpochMillis) }) {
+            throw InvalidTripException("Automatic trip windows overlap in this backup.")
+        }
         val tripUids = tables.trips.orEmpty().map { it.uid }.toSet()
         if (tables.transactionTrips.any { it != null && it !in tripUids }) throw InvalidTripException("A transaction in this backup is in a trip it doesn't have")
+        require(tables.tripExclusions.keys.all { it in tripUids })
+        tables.tripExclusions.values.flatten().forEach { exclusion ->
+            val hash = exclusion.transactionHash
+            val position = exclusion.sourceTransactionIndex
+            require(
+                (hash != null && hash.isNotBlank() && position == null) ||
+                    (hash == null && position != null && position in tables.transactions.indices)
+            ) { "A trip exclusion in this backup is invalid." }
+        }
+    }
+
+    private fun validateBillShares(tables: SharedBackupTables) {
+        val rows = tables.extras?.billShares.orEmpty()
+        if (rows.isEmpty()) return
+        val loans = tables.loans.orEmpty().associate { it.first.uid to it.first }
+        require(rows.map { it.uid }.distinct().size == rows.size) { "This backup contains duplicate bill shares." }
+        rows.groupBy { it.loanUid }.forEach { (uid, shares) ->
+            val loan = requireNotNull(loans[uid]) { "A bill share in this backup has no loan." }
+            require(loan.direction == Loans.LENT && shares.all { it.currency == loan.currency && it.uid.isNotBlank() })
+            require(BillShareRules.fitsPrincipal(loan.amountMinor, shares.map { it.amountMinor })) {
+                "A bill in this backup allocates more than its loan principal."
+            }
+        }
+        rows.filter { it.sourceTransactionIndex != null }.groupBy { checkNotNull(it.sourceTransactionIndex) }
+            .forEach { (position, shares) ->
+                val source = requireNotNull(tables.transactions.getOrNull(position)) { "A bill share has an invalid transaction source." }
+                val hasParts = tables.transactionSplits.getOrNull(position).orEmpty().isNotEmpty()
+                val problem = BillShareRules.sourceProblem(source.transactionType, hasParts, source.amountMinor)
+                require(problem == null) { problem.orEmpty() }
+                val people = shares.map { loans.getValue(it.loanUid).personName.trim().lowercase() }.distinct()
+                require(people.size == shares.size && people.size <= BillShareRules.MAX_PEOPLE)
+                require(shares.all { it.currency == source.currency } && BillShareRules.fitsPrincipal(source.amountMinor, shares.map { it.amountMinor })) {
+                    "A bill in this backup allocates more than the transaction amount or mixes currencies."
+                }
+            }
+        val billOriginLoans = rows.filter { it.loanUid == "bill:${it.uid}" }.mapTo(mutableSetOf()) { it.loanUid }
+        tables.loans.orEmpty().filter { it.first.uid in billOriginLoans }.forEach { (_, payments) ->
+            payments.forEach { payment ->
+                val position = tables.loanSourcePositions[payment.uid]
+                require(position == null || tables.transactionSplits.getOrNull(position).isNullOrEmpty()) {
+                    "A bill repayment in this backup is split across categories."
+                }
+            }
+        }
+    }
+
+    /** Incoming labels are resolved to the new or existing database IDs after all rows are present. */
+    private suspend fun restoreCategoryParents(parentByName: Map<String, String>): Int {
+        if (parentByName.isEmpty()) return 0
+        val byName = categories().associateBy { it.name }
+        var skipped = 0
+        for ((childName, parentName) in parentByName) {
+            val child = byName[childName]
+            val parent = byName[parentName]
+            if (child == null || parent == null || child.isSystem || child.id == parent.id ||
+                parent.parentId != null || child.isIncome != parent.isIncome
+            ) {
+                skipped++
+            } else {
+                setCategoryParent(child.id, parent.id)
+            }
+        }
+        return skipped
     }
 
     /** The local copy wins identity conflicts, including tombstones for deleted SMS transactions. */
     @Transaction
-    internal open suspend fun mergeAndroid(tables: SharedBackupTables): SharedBackupMergeResult {
+    internal open suspend fun mergeAndroid(
+        tables: SharedBackupTables,
+        receiptPositions: List<Int> = emptyList()
+    ): SharedBackupMergeResult {
         validate(tables)
         val counts = MergeCounts()
         val categoryNames = categories().mapTo(mutableSetOf()) { it.name }
         val newCategories = tables.categories.filter { categoryNames.add(it.name).also { added -> if (!added) counts.existing++ } }
-        if (newCategories.isNotEmpty()) insertCategories(newCategories)
+        if (newCategories.isNotEmpty()) {
+            insertCategories(newCategories)
+            val addedNames = newCategories.mapTo(mutableSetOf()) { it.name }
+            counts.skipped += restoreCategoryParents(tables.categoryParents.filterKeys { it in addedNames })
+        }
 
         val localAccounts = latestBalances().associateBy { it.bankName to it.accountLast4 }
         val newAccounts = mergeAccounts(tables.accounts, localAccounts, counts)
@@ -254,12 +386,26 @@ abstract class SharedBackupDao {
             if (trip.uid in tripIds) {
                 counts.existing++
             } else {
-                tripIds[trip.uid] = insertTrip(trip)
+                tripIds[trip.uid] = insertTrip(trip.copy(automaticAssignment = false))
                 insertedTrips++
             }
         }
 
         val insertedTransactions = mergeTransactions(tables, tripIds, counts)
+        tables.tripExclusions.forEach { (uid, exclusions) ->
+            val groupId = tripIds.getValue(uid)
+            val mapped = exclusions.mapNotNull { exclusion ->
+                val hash = exclusion.transactionHash ?: exclusion.sourceTransactionIndex?.let { tables.transactions[it].transactionHash }
+                if (hash.isNullOrBlank()) {
+                    counts.skipped++
+                    null
+                } else {
+                    SharedTripExclusionEntity(groupId, Trips.exclusionKey(0, hash))
+                }
+            }
+            insertTripExclusions(mapped)
+        }
+        if (tables.tripExclusions.isNotEmpty()) deleteExclusionsForExplicitMembers()
         // Some existing iPhone accounts are derived from their ledger. New rows on
         // those accounts move their balances once, without touching reported snapshots.
         updateManualBalances(localAccounts, insertedTransactions)
@@ -298,7 +444,9 @@ abstract class SharedBackupDao {
             skippedRows = counts.skipped,
             recurringTemplates = newRecurringTemplates.size,
             merchantAliases = newAliases.size,
-            unlinkedMovements = counts.unlinkedMovements
+            unlinkedMovements = counts.unlinkedMovements,
+            receiptTransactions = resolveLiveTransactions(tables, receiptPositions)
+                .map { (position, row) -> SharedBackupReceiptTarget(position, row.id) }
         )
     }
 
@@ -403,19 +551,23 @@ abstract class SharedBackupDao {
     }
 
     private suspend fun mergePlanningLinks(tables: SharedBackupTables, counts: MergeCounts): SharedBackupLinks {
-        val positions = (tables.goalSourcePositions.values + tables.loanSourcePositions.values).distinct()
-        if (positions.isEmpty()) return SharedBackupLinks(emptyMap())
-        val hashes = positions.mapNotNull { position ->
-            tables.transactions.getOrNull(position)?.transactionHash?.let { position to it }
-        }.toMap()
-        val byHash = hashes.values.distinct().chunked(HASH_CHUNK)
-            .flatMap { liveTransactionsForHashes(it) }.associateBy { it.transactionHash }
-        val sources = hashes.mapNotNull { (position, hash) -> byHash[hash]?.let { position to it } }.toMap()
+        val sources = resolveLiveTransactions(tables, tables.goalSourcePositions.values + tables.loanSourcePositions.values)
+        if (sources.isEmpty()) return SharedBackupLinks(emptyMap()) { counts.unlinkedMovements++ }
         val allocated = (
             goalContributions().mapNotNull { row -> row.transactionId?.let { it to row.amountMinor } } +
                 loanPayments().mapNotNull { row -> row.transactionId?.let { it to row.amountMinor } }
             ).groupBy({ it.first }, { it.second })
         return SharedBackupLinks(sources, allocated) { counts.unlinkedMovements++ }
+    }
+
+    private suspend fun resolveLiveTransactions(tables: SharedBackupTables, positions: List<Int>): Map<Int, SharedTransactionEntity> {
+        val hashes = positions.distinct().mapNotNull { position ->
+            tables.transactions.getOrNull(position)?.transactionHash?.let { position to it }
+        }
+        if (hashes.isEmpty()) return emptyMap()
+        val byHash = hashes.map { it.second }.distinct().chunked(HASH_CHUNK)
+            .flatMap { liveTransactionsForHashes(it) }.associateBy { it.transactionHash }
+        return hashes.mapNotNull { (position, hash) -> byHash[hash]?.let { position to it } }.toMap()
     }
 
     private suspend fun mergeGoals(tables: SharedBackupTables, counts: MergeCounts, planningLinks: SharedBackupLinks): Int {
@@ -488,6 +640,9 @@ abstract class SharedBackupDao {
 
     @Query("SELECT * FROM shared_categories ORDER BY display_order ASC, name ASC")
     protected abstract suspend fun categories(): List<SharedCategoryEntity>
+
+    @Query("UPDATE shared_categories SET parent_id = :parentId WHERE id = :id")
+    protected abstract suspend fun setCategoryParent(id: Long, parentId: Long)
 
     @Query("SELECT * FROM shared_account_balances ORDER BY bank_name, account_last4, timestamp_epoch_millis, id")
     protected abstract suspend fun allBalances(): List<SharedAccountBalanceEntity>
@@ -646,6 +801,30 @@ abstract class SharedBackupDao {
 
     @Query("SELECT * FROM shared_transaction_groups ORDER BY created_at_epoch_millis DESC, id DESC")
     protected abstract suspend fun trips(): List<SharedTripEntity>
+
+    @Query("SELECT * FROM shared_bill_shares ORDER BY occurred_at_epoch_millis, uid")
+    protected abstract suspend fun allBillShares(): List<SharedBillShareEntity>
+
+    @Insert
+    protected abstract suspend fun insertBillShares(rows: List<SharedBillShareEntity>)
+
+    @Query("SELECT * FROM shared_trip_exclusions ORDER BY group_id, transaction_key")
+    protected abstract suspend fun tripExclusions(): List<SharedTripExclusionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun insertTripExclusions(rows: List<SharedTripExclusionEntity>)
+
+    @Query(
+        """
+        DELETE FROM shared_trip_exclusions WHERE EXISTS (
+            SELECT 1 FROM shared_transaction_group_members m
+            INNER JOIN shared_transactions t ON t.id = m.transaction_id
+            WHERE m.group_id = shared_trip_exclusions.group_id
+              AND (t.id = shared_trip_exclusions.transaction_id OR shared_trip_exclusions.transaction_key = 'hash:' || t.transaction_hash)
+        )
+        """
+    )
+    protected abstract suspend fun deleteExclusionsForExplicitMembers()
 
     @Query(
         """

@@ -4,14 +4,16 @@ import UserNotifications
 
 @MainActor
 class SubscriptionsViewModel: ObservableObject {
-    private let facade = PennyWiseSharedFacade.companion.shared
+    let facade: PennyWiseSharedFacade
+
+    init(facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared) { self.facade = facade }
 
     @Published var subscriptions: [SharedSubscriptionItem] = []
     @Published var categories: [String] = []
 
     func loadSubscriptions() {
         subscriptions = facade.getAllSubscriptions()
-        SubscriptionReminders.refresh(subscriptions: subscriptions)
+        SubscriptionReminders.refresh(subscriptions: subscriptions, facade: facade)
     }
 
     func loadCategories() {
@@ -74,35 +76,46 @@ class SubscriptionsViewModel: ObservableObject {
 @MainActor
 enum SubscriptionReminders {
     static let storageKey = "subscriptionRemindersEnabled"
-    private static let prefix = "pennywise.bill."
     private static var updateTask: Task<Void, Never>?
+    private static var profileUpdates: [String: Task<Void, Never>] = [:]
+
+    nonisolated static func notificationPrefix(profileID: String) -> String {
+        profileID == LocalLedgerProfile.personalID ? "pennywise.bill." : "pennywise.ledger.\(profileID).bill."
+    }
 
     static func requestPermission() async -> Bool {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) == true
     }
 
-    static func refresh(subscriptions: [SharedSubscriptionItem]) {
+    static func refresh(
+        subscriptions: [SharedSubscriptionItem], facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared
+    ) {
+        let profileID = facade.profileId
+        guard facade.isCurrentProfileScope else { return }
         let previous = updateTask
-        previous?.cancel()
-        updateTask = Task {
+        profileUpdates[profileID]?.cancel()
+        let prefix = notificationPrefix(profileID: profileID)
+        let preference = LocalProfilePreferences.key(storageKey, profileId: profileID)
+        let task = Task {
             // A prior request may already be in flight. Wait for it before
             // applying an edit or removal so the latest state wins.
             await previous?.value
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, facade.isCurrentProfileScope else { return }
             let center = UNUserNotificationCenter.current()
-            let enabled = UserDefaults.standard.bool(forKey: storageKey)
+            let enabled = UserDefaults.standard.bool(forKey: preference)
             let permission = await center.notificationSettings().authorizationStatus
             let canSchedule = enabled && [.authorized, .provisional, .ephemeral].contains(permission)
             let calendar = Calendar.current
             let now = Date()
-            let upcoming = canSchedule ? dueDates(subscriptions: subscriptions, after: now, calendar: calendar) : []
-            let desired = Set(upcoming.map { prefix + String($0.id) })
             let pending = await center.pendingNotificationRequests()
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, facade.isCurrentProfileScope else { return }
+            let availableSlots = max(0, 56 - pending.filter { !$0.identifier.hasPrefix(prefix) }.count)
+            let upcoming = canSchedule ? dueDates(subscriptions: subscriptions, after: now, calendar: calendar).prefix(availableSlots) : []
+            let desired = Set(upcoming.map { prefix + String($0.id) })
             let obsolete = pending.map(\.identifier).filter { $0.hasPrefix(prefix) && !desired.contains($0) }
             center.removePendingNotificationRequests(withIdentifiers: obsolete)
             for bill in upcoming {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, facade.isCurrentProfileScope else { return }
                 let content = UNMutableNotificationContent()
                 content.title = String(localized: "Bill due today")
                 content.body = String(localized: "Open PennyWise to check your subscriptions.")
@@ -118,6 +131,20 @@ enum SubscriptionReminders {
                 try? await center.add(UNNotificationRequest(identifier: prefix + String(bill.id), content: content, trigger: trigger))
             }
         }
+        updateTask = task
+        profileUpdates[profileID] = task
+    }
+
+    static func eraseProfileNotifications(_ profileID: String) async {
+        profileUpdates[profileID]?.cancel()
+        await profileUpdates[profileID]?.value
+        profileUpdates[profileID] = nil
+        let prefix = notificationPrefix(profileID: profileID)
+        let center = UNUserNotificationCenter.current()
+        let pending = await center.pendingNotificationRequests()
+        center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(prefix) })
+        let delivered = await center.deliveredNotifications()
+        center.removeDeliveredNotifications(withIdentifiers: delivered.map(\.request.identifier).filter { $0.hasPrefix(prefix) })
     }
 
     nonisolated static func dueDates(

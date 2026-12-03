@@ -114,7 +114,7 @@ struct SpendingChallengeArchive: Codable {
 }
 
 struct SpendingChallengesScreen: View {
-    @AppStorage(SpendingChallengeArchive.storageKey) private var stored = Data()
+    @AppStorage private var stored: Data
     @Environment(\.scenePhase) private var scenePhase
     @State private var kind = SpendingChallenge.Kind.noSpendDays
     @State private var categoryId: Int64?
@@ -125,7 +125,12 @@ struct SpendingChallengesScreen: View {
     @State private var drillDown: AnalyticsDrillDown?
 
     private var archive: SpendingChallengeArchive { .read(stored) }
-    private let facade = PennyWiseSharedFacade.companion.shared
+    private let facade: PennyWiseSharedFacade
+
+    init(facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared) {
+        self.facade = facade
+        _stored = AppStorage(wrappedValue: Data(), LocalProfilePreferences.key(SpendingChallengeArchive.storageKey, profileId: facade.profileId))
+    }
 
     var body: some View {
         List {

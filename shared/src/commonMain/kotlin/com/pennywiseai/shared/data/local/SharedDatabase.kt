@@ -9,6 +9,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 import com.pennywiseai.shared.data.local.dao.SharedAccountBalanceDao
 import com.pennywiseai.shared.data.local.dao.SharedBackupDao
+import com.pennywiseai.shared.data.local.dao.SharedBillShareDao
 import com.pennywiseai.shared.data.local.dao.SharedBudgetDao
 import com.pennywiseai.shared.data.local.dao.SharedCardDao
 import com.pennywiseai.shared.data.local.dao.SharedCategoryBudgetLimitDao
@@ -29,6 +30,7 @@ import com.pennywiseai.shared.data.local.dao.SharedTransactionSplitDao
 import com.pennywiseai.shared.data.local.dao.SharedTripDao
 import com.pennywiseai.shared.data.local.dao.SharedUnrecognizedSmsDao
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
+import com.pennywiseai.shared.data.local.entity.SharedBillShareEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
@@ -50,6 +52,7 @@ import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionTagEntity
 import com.pennywiseai.shared.data.local.entity.SharedTripEntity
+import com.pennywiseai.shared.data.local.entity.SharedTripExclusionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTripMemberEntity
 import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
 
@@ -74,13 +77,15 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
         SharedGoalContributionEntity::class,
         SharedLoanEntity::class,
         SharedLoanPaymentEntity::class,
+        SharedBillShareEntity::class,
         SharedMerchantAliasEntity::class,
         SharedTagEntity::class,
         SharedTransactionTagEntity::class,
         SharedTripEntity::class,
+        SharedTripExclusionEntity::class,
         SharedTripMemberEntity::class
     ],
-    version = 13,
+    version = 15,
     exportSchema = false
 )
 @ConstructedBy(SharedDatabaseConstructor::class)
@@ -103,6 +108,7 @@ abstract class SharedDatabase : RoomDatabase() {
     abstract fun ledgerDao(): SharedLedgerDao
     abstract fun goalDao(): SharedGoalDao
     abstract fun loanDao(): SharedLoanDao
+    abstract fun billShareDao(): SharedBillShareDao
     abstract fun merchantAliasDao(): SharedMerchantAliasDao
     abstract fun tagDao(): SharedTagDao
     abstract fun tripDao(): SharedTripDao
@@ -256,6 +262,24 @@ abstract class SharedDatabase : RoomDatabase() {
                 connection.execSQL("CREATE INDEX index_shared_goal_contributions_transaction_id ON shared_goal_contributions(transaction_id)")
                 connection.execSQL("CREATE INDEX index_shared_loan_payments_transaction_id ON shared_loan_payments(transaction_id)")
                 connection.execSQL(MERCHANT_ALIAS_TABLE_SQL)
+            }
+        }
+
+        val MIGRATION_13_14: Migration = object : Migration(13, 14) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    "ALTER TABLE shared_categories ADD COLUMN parent_id INTEGER DEFAULT NULL " +
+                        "REFERENCES shared_categories(id) ON DELETE SET NULL"
+                )
+                connection.execSQL("CREATE INDEX index_shared_categories_parent_id ON shared_categories(parent_id)")
+                TRIP_AUTOMATION_SCHEMA.forEach { connection.execSQL(it) }
+            }
+        }
+
+        val MIGRATION_14_15: Migration = object : Migration(14, 15) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                BILL_SHARE_SCHEMA.forEach { connection.execSQL(it) }
+                CARD_STATEMENT_SCHEMA.forEach { connection.execSQL(it) }
             }
         }
 

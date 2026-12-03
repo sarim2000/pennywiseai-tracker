@@ -32,43 +32,77 @@ actor TransactionReceiptStore {
         }
     }
 
-    static let shared = TransactionReceiptStore()
+    private final class Registry: @unchecked Sendable {
+        let lock = NSLock()
+        var stores: [String: (facade: PennyWiseSharedFacade, store: TransactionReceiptStore)] = [:]
+    }
+    private static let registry = Registry()
+    static var shared: TransactionReceiptStore { forProfile(PennyWiseSharedFacade.companion.shared.profileId) }
     nonisolated static let maxAttachmentBytes = 5 * 1024 * 1024
     nonisolated static let maxArchiveBytes = 50 * 1024 * 1024
     private static let maxInputPhotoBytes = 24 * 1024 * 1024
     private let overrideDirectory: URL?
+    private let profileID: String
+    private let profileFacade: PennyWiseSharedFacade?
     private let manager = FileManager.default
 
-    init(directory: URL? = nil) {
+    init(directory: URL? = nil, profileID: String = LocalLedgerProfile.personalID, facade: PennyWiseSharedFacade? = nil) {
         overrideDirectory = directory
+        self.profileID = profileID
+        profileFacade = facade
     }
 
+    nonisolated static func forProfile(_ profileID: String) -> TransactionReceiptStore {
+        forLedger(PennyWiseSharedFacade.companion.facadeForProfile(profileId: profileID))
+    }
+
+    nonisolated static func forLedger(_ facade: PennyWiseSharedFacade) -> TransactionReceiptStore {
+        let profileID = facade.profileId
+        registry.lock.lock()
+        defer { registry.lock.unlock() }
+        if let entry = registry.stores[profileID], entry.facade === facade { return entry.store }
+        let store = TransactionReceiptStore(profileID: profileID, facade: facade)
+        registry.stores[profileID] = (facade, store)
+        return store
+    }
+
+    private var ledgerAvailable: Bool { profileFacade?.isCurrentProfileScope ?? true }
+
     func exists(_ id: Int64) -> Bool {
-        guard let url = try? fileURL(id) else { return false }
+        guard ledgerAvailable, let url = try? fileURL(id) else { return false }
         return manager.fileExists(atPath: url.path)
     }
 
     func load(_ id: Int64) throws -> Content {
+        guard ledgerAvailable else { throw ReceiptError.invalidTransaction }
         let data = try Data(contentsOf: fileURL(id), options: .mappedIfSafe)
         return Content(id: id, kind: try Self.validate(data), data: data)
     }
 
     func savePhoto(_ data: Data, to id: Int64) throws {
+        try store(Self.normalizedPhoto(data), to: id)
+    }
+
+    /// Re-encoding only the pixels omits original EXIF and location metadata.
+    private nonisolated static func normalizedPhoto(_ data: Data) throws -> Data {
         guard data.count <= Self.maxInputPhotoBytes else { throw ReceiptError.tooLarge }
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let size = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = size[kCGImagePropertyPixelWidth] as? Int,
+              let height = size[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0, width <= 50_000_000 / height,
               let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                   kCGImageSourceCreateThumbnailFromImageAlways: true,
                   kCGImageSourceCreateThumbnailWithTransform: true,
                   kCGImageSourceThumbnailMaxPixelSize: 2_400
               ] as CFDictionary) else { throw ReceiptError.unreadable }
-        // Re-encoding only the pixels omits original EXIF and location metadata.
         let encoded = NSMutableData()
         guard let target = CGImageDestinationCreateWithData(encoded, UTType.jpeg.identifier as CFString, 1, nil) else {
             throw ReceiptError.unreadable
         }
         CGImageDestinationAddImage(target, thumbnail, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
         guard CGImageDestinationFinalize(target) else { throw ReceiptError.unreadable }
-        try store(encoded as Data, to: id)
+        return encoded as Data
     }
 
     func savePDF(at accessURL: URL, to id: Int64) throws {
@@ -78,6 +112,7 @@ actor TransactionReceiptStore {
     }
 
     func remove(_ id: Int64) throws {
+        guard ledgerAvailable else { throw ReceiptError.invalidTransaction }
         let url = try fileURL(id)
         if manager.fileExists(atPath: url.path) { try manager.removeItem(at: url) }
     }
@@ -87,9 +122,10 @@ actor TransactionReceiptStore {
     }
 
     func purgeDeletedTransactions() async {
+        guard ledgerAvailable else { return }
         let ids = storedIDs()
         guard !ids.isEmpty,
-              let missing = try? await PennyWiseSharedFacade.companion.shared.missingReceiptTransactions(
+              let missing = try? await PennyWiseSharedFacade.companion.facadeForProfile(profileId: profileID).missingReceiptTransactions(
                   transactionIds: ids.map { KotlinLong(value: $0) }
               ) else { return }
         removeDeleted(missing.map(\.int64Value))
@@ -131,11 +167,56 @@ actor TransactionReceiptStore {
         }
     }
 
+    nonisolated static func androidArchive(_ raw: [SharedAndroidBackupReceipt]) -> (items: [ReceiptArchiveItem], omitted: Int) {
+        var bytes = 0
+        var items: [ReceiptArchiveItem] = []
+        for entry in raw {
+            guard entry.dataBase64.utf8.count <= ((maxAttachmentBytes + 2) / 3) * 4,
+                  let original = Data(base64Encoded: entry.dataBase64), original.count <= maxAttachmentBytes else { continue }
+            let data: Data
+            if original.starts(with: [0xFF, 0xD8, 0xFF]) {
+                guard let sanitized = try? normalizedPhoto(original) else { continue }
+                data = sanitized
+            } else {
+                data = original
+            }
+            guard data.count <= maxArchiveBytes - bytes, (try? validate(data)) != nil else { continue }
+            bytes += data.count
+            items.append(ReceiptArchiveItem(transactionIndex: Int(entry.transactionIndex), data: data))
+        }
+        return (items, raw.count - items.count)
+    }
+
+    /// Called after the ledger commit. An existing attachment always takes precedence.
+    func merge(
+        _ items: [ReceiptArchiveItem], transactionIDs: [Int: Int64],
+        scopeIsAvailable: @Sendable () -> Bool = { true }
+    ) -> (added: Int, existing: Int, skipped: Int) {
+        var added = 0
+        var existing = 0
+        var skipped = 0
+        for item in items {
+            guard scopeIsAvailable(), let id = transactionIDs[item.transactionIndex] else { skipped += 1; continue }
+            if exists(id) { existing += 1; continue }
+            do {
+                try store(item.data, to: id)
+                added += 1
+            } catch {
+                skipped += 1
+            }
+        }
+        return (added, existing, skipped)
+    }
+
     /// Called only after Room's replacement transaction has committed and returned the new IDs.
-    func restore(_ items: [ReceiptArchiveItem], transactionIDs: [Int64], removing previous: Set<Int64>) -> Int {
+    func restore(
+        _ items: [ReceiptArchiveItem], transactionIDs: [Int64], removing previous: Set<Int64>,
+        scopeIsAvailable: @Sendable () -> Bool = { true }
+    ) -> Int {
+        guard ledgerAvailable else { return items.count }
         var failures = 0
         for item in items {
-            guard transactionIDs.indices.contains(item.transactionIndex) else {
+            guard scopeIsAvailable(), transactionIDs.indices.contains(item.transactionIndex) else {
                 failures += 1
                 continue
             }
@@ -148,12 +229,14 @@ actor TransactionReceiptStore {
         // ID allocation is monotonic. The difference also protects an attachment
         // if an old fixture or a future database adapter explicitly preserves IDs.
         for id in previous.subtracting(transactionIDs) {
+            guard scopeIsAvailable() else { break }
             do { try remove(id) } catch { failures += 1 }
         }
         return failures
     }
 
     private func store(_ data: Data, to id: Int64) throws {
+        guard ledgerAvailable else { throw ReceiptError.invalidTransaction }
         _ = try Self.validate(data)
         let url = try fileURL(id)
         try manager.createDirectory(
@@ -164,10 +247,24 @@ actor TransactionReceiptStore {
         try data.write(to: url, options: [.atomic, .completeFileProtection])
     }
 
+    /// Personal's directory also contains other profiles' subdirectories.
+    /// Remove only this ledger's own receipt files, including orphaned files.
+    func eraseProfileReceipts() throws {
+        let directory = try directory()
+        guard manager.fileExists(atPath: directory.path) else { return }
+        for item in try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        where item.pathExtension == "receipt" {
+            try manager.removeItem(at: item)
+        }
+    }
+
     private func directory() throws -> URL {
         if let overrideDirectory { return overrideDirectory }
-        return try manager.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+        let base = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
             .appendingPathComponent("TransactionReceipts", isDirectory: true)
+        if profileID == LocalLedgerProfile.personalID { return base }
+        guard let uuid = UUID(uuidString: profileID) else { throw ReceiptError.invalidTransaction }
+        return base.appendingPathComponent(uuid.uuidString.lowercased(), isDirectory: true)
     }
 
     private func fileURL(_ id: Int64) throws -> URL {
@@ -221,6 +318,7 @@ actor TransactionReceiptStore {
 
 struct TransactionReceiptSection: View {
     let transactionID: Int64
+    let facade: PennyWiseSharedFacade
     @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var hasReceipt = false
@@ -231,7 +329,7 @@ struct TransactionReceiptSection: View {
     @State private var busy = false
     @State private var failure: String?
 
-    private let store = TransactionReceiptStore.shared
+    private var store: TransactionReceiptStore { TransactionReceiptStore.forLedger(facade) }
 
     var body: some View {
         Section {

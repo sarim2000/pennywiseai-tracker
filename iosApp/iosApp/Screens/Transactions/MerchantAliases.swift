@@ -3,14 +3,30 @@ import SwiftUI
 
 @MainActor
 final class MerchantAliasStore: ObservableObject {
-    static let shared = MerchantAliasStore()
+    private static var stores: [String: MerchantAliasStore] = [:]
+    static var shared: MerchantAliasStore { forProfile(PennyWiseSharedFacade.companion.shared.profileId) }
 
     // Match SQLite's binary key equality, including differently composed Unicode strings.
     @Published private var aliases: [Data: String] = [:]
     private var loaded = false
     private var request: UUID?
+    private let facade: PennyWiseSharedFacade
 
-    private init() {}
+    private init(facade: PennyWiseSharedFacade) { self.facade = facade }
+
+    static func forProfile(_ profileID: String) -> MerchantAliasStore {
+        let facade = PennyWiseSharedFacade.companion.facadeForProfile(profileId: profileID)
+        if let store = stores[profileID], store.facade === facade { return store }
+        let store = MerchantAliasStore(facade: facade)
+        stores[profileID] = store
+        return store
+    }
+
+    static func eraseCachedProfile(_ profileID: String) {
+        let store = stores.removeValue(forKey: profileID)
+        store?.aliases = [:]
+        store?.request = nil
+    }
 
     func alias(for merchant: String) -> String? {
         aliases[Self.displayKey(merchant)]
@@ -39,7 +55,7 @@ final class MerchantAliasStore: ObservableObject {
         request = token
         defer { if request == token { request = nil } }
         do {
-            let rows = try await PennyWiseSharedFacade.companion.shared.listMerchantAliases()
+            let rows = try await facade.listMerchantAliases()
             if request == token, !Task.isCancelled {
                 aliases = Dictionary(uniqueKeysWithValues: rows.map { (Data($0.merchantKey.utf8), $0.alias) })
                 loaded = true
@@ -51,7 +67,7 @@ final class MerchantAliasStore: ObservableObject {
     }
 
     func save(_ alias: String?, for merchant: String) async throws {
-        try await PennyWiseSharedFacade.companion.shared.setMerchantDisplayAlias(merchantName: merchant, alias: alias)
+        try await facade.setMerchantDisplayAlias(merchantName: merchant, alias: alias)
         // Show the committed edit immediately, even if the follow-up read is interrupted.
         request = nil
         aliases[Self.displayKey(merchant)] = alias.flatMap {

@@ -1,10 +1,19 @@
 package com.pennywiseai.tracker.data.backup
 
 import com.pennywiseai.shared.data.backup.SharedAndroidBackupWriter
+import com.pennywiseai.shared.data.backup.SharedAndroidExportReceipt
+import com.pennywiseai.shared.data.backup.SharedBackupAccount
+import com.pennywiseai.shared.data.backup.SharedBackupBudget
+import com.pennywiseai.shared.data.backup.SharedBackupBudgetCategory
 import com.pennywiseai.shared.data.backup.SharedBackupCategory
 import com.pennywiseai.shared.data.backup.SharedBackupExport
+import com.pennywiseai.shared.data.backup.SharedBackupGoal
+import com.pennywiseai.shared.data.backup.SharedBackupGoalContribution
+import com.pennywiseai.shared.data.backup.SharedBackupLoan
+import com.pennywiseai.shared.data.backup.SharedBackupLoanPayment
 import com.pennywiseai.shared.data.backup.SharedBackupSnapshot
 import com.pennywiseai.shared.data.backup.SharedBackupTransaction
+import com.pennywiseai.shared.data.backup.SharedBackupTrip
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.TransactionType
@@ -54,15 +63,38 @@ class IosPortableBackupDecodeTest {
         val to = from.copy(bankName = "Test Savings", accountLast4 = "0002", isTransferIn = true)
         val snapshot = SharedBackupSnapshot(
             categories = listOf(SharedBackupCategory("Food", "#336699", false, true, 0)),
-            accounts = emptyList(),
-            budgets = emptyList(),
-            transactions = listOf(expense, refund, from, to)
+            accounts = listOf(SharedBackupAccount("Test Bank", "0001", 89_995, "JOD", "SAVINGS", false, date)),
+            budgets = listOf(
+                SharedBackupBudget(
+                    "Test Budget", 111_000, "monthly", "LIMIT", "JOD", true,
+                    date, date + 86_400_000 * 30L, listOf(SharedBackupBudgetCategory("Food", 30_000)),
+                    repeatAnchor = 15,
+                    rolloverSinceEpochMillis = date
+                )
+            ),
+            transactions = listOf(expense.copy(tripUid = "synthetic-trip"), refund, from, to),
+            goals = listOf(
+                SharedBackupGoal(
+                    "test-goal", "Test Goal", 50_000, "JOD", 1_002,
+                    date + 86_400_000 * 30L, false, date,
+                    listOf(SharedBackupGoalContribution("test-goal-contribution", 2_005, date, null, sourceTransactionIndex = 0))
+                )
+            ),
+            loans = listOf(
+                SharedBackupLoan(
+                    "test-loan", "Test Person", "LENT", 100_000, "JOD", null, date, date,
+                    listOf(SharedBackupLoanPayment("test-payment", 33_005, date, null))
+                )
+            ),
+            trips = listOf(SharedBackupTrip("synthetic-trip", "Test Trip", null, date, date, date))
         )
-        val result = SharedAndroidBackupWriter.encode(
+        val result = SharedAndroidBackupWriter.encodeWithReceipts(
             SharedBackupExport(snapshot, listOf(17, 19, 23, 29)),
             "ad27a740-267f-4d80-b440-8481e354037d",
             "UTC",
-            date
+            date,
+            listOf(SharedAndroidExportReceipt(0, true, "JVBERi0=")),
+            0
         )
         val backup = backupJson.decodeFromString<PennyWiseBackup>(checkNotNull(result.json))
 
@@ -74,6 +106,9 @@ class IosPortableBackupDecodeTest {
         assertEquals(BigDecimal("89.995"), ledger[0].balanceAfter)
         assertEquals("JOD", ledger[0].currency)
         assertEquals("synthetic-reference", ledger[0].reference)
+        assertEquals(1, backup.metadata.statistics.totalReceipts)
+        assertEquals(ledger[0].receiptPath, backup.receipts.single().path)
+        assertEquals("JVBERi0=", backup.receipts.single().dataBase64)
         assertEquals(BudgetImpactType.DEDUCT_SPENT, ledger[1].budgetImpactType)
         assertEquals("Food", ledger[1].budgetCategory)
         assertTrue(ledger[1].excludedFromAnalytics)
@@ -86,6 +121,15 @@ class IosPortableBackupDecodeTest {
         assertEquals("Test Tag", tag.name)
         assertEquals(2, backup.database.transactionTagCrossRefs.size)
         assertTrue(backup.database.transactionTagCrossRefs.all { it.tagId == tag.id && it.transactionId in ledger.take(2).map { row -> row.id } })
-        assertTrue(backup.database.accountBalances.isEmpty())
+        assertEquals(BigDecimal("89.995"), backup.database.accountBalances.single().balance)
+        assertEquals("MANUAL", backup.database.accountBalances.single().sourceType)
+        assertEquals(15, backup.database.budgets.single().monthStartDay)
+        assertTrue(backup.database.budgets.single().rolloverEnabled)
+        assertEquals(backup.database.budgets.single().id, backup.database.budgetCategories.single().budgetId)
+        assertEquals(backup.database.transactionGroups.single().id, ledger[0].groupId)
+        assertEquals(backup.database.goals.single().id, backup.database.goalContributions.single().goalId)
+        assertEquals(ledger[0].id, backup.database.goalContributions.single().transactionId)
+        assertEquals(BigDecimal("2.005"), backup.database.goalContributions.single().amount)
+        assertEquals(BigDecimal("66.995"), backup.database.loans.single().remainingAmount)
     }
 }

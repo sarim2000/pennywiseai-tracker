@@ -22,10 +22,12 @@ struct LocalChatHistory {
 
     let url: URL
 
-    static var appHistory: Self {
-        let support = URL.applicationSupportDirectory
-        return Self(url: support.appendingPathComponent("PrivateChat", isDirectory: true)
-            .appendingPathComponent("latest.json"))
+    static var appHistory: Self { forProfile(PennyWiseSharedFacade.companion.shared.profileId) }
+
+    static func forProfile(_ profileID: String) -> Self {
+        let folder = URL.applicationSupportDirectory.appendingPathComponent("PrivateChat", isDirectory: true)
+        let directory = profileID == LocalLedgerProfile.personalID ? folder : folder.appendingPathComponent(profileID)
+        return Self(url: directory.appendingPathComponent("latest.json"))
     }
 
     private struct Entry: Codable {
@@ -73,7 +75,11 @@ final class ChatToolContext: @unchecked Sendable {
     private var _sourceIds: [Int64] = []
 
     let currency: String
-    init(currency: String) { self.currency = currency }
+    let facade: PennyWiseSharedFacade
+    init(currency: String, facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared) {
+        self.currency = currency
+        self.facade = facade
+    }
 
     var userMessage: String { lock.withLock { _userMessage } }
 
@@ -127,7 +133,7 @@ struct AddTransactionTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        context.record(try PennyWiseSharedFacade.companion.shared.chatProposeAdd(
+        context.record(try context.facade.chatProposeAdd(
             amount: arguments.amount, merchant: arguments.merchant, category: arguments.category,
             type: arguments.type, account: arguments.account,
             userMessage: context.userMessage, currency: context.currency
@@ -153,7 +159,7 @@ struct DeleteTransactionTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        context.record(try PennyWiseSharedFacade.companion.shared.chatProposeChange(
+        context.record(try context.facade.chatProposeChange(
             delete: true, words: arguments.merchant, amount: arguments.amount,
             daysAgo: Int32(clamping: arguments.daysAgo), newCategory: "", newMerchant: ""
         ))
@@ -181,7 +187,7 @@ struct UpdateTransactionTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        context.record(try PennyWiseSharedFacade.companion.shared.chatProposeChange(
+        context.record(try context.facade.chatProposeChange(
             delete: false, words: arguments.merchant, amount: arguments.amount,
             daysAgo: Int32(clamping: arguments.daysAgo),
             newCategory: arguments.newCategory, newMerchant: arguments.newMerchant
@@ -199,7 +205,7 @@ struct MonthSummaryTool: Tool {
     struct Arguments {}
 
     func call(arguments: Arguments) async throws -> String {
-        let facade = PennyWiseSharedFacade.companion.shared
+        let facade = context.facade
         let period = SpendingPeriod.month()
         let totals = facade.getPeriodTotals(period: period)
         return context.record(try facade.chatMonthSummary(month: period), sources: totals.spendRows + totals.incomeRows)
@@ -219,7 +225,7 @@ struct SpendingByCategoryTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let facade = PennyWiseSharedFacade.companion.shared
+        let facade = context.facade
         let period = SpendingPeriod.month()
         let rows = ChatSpendingQuery.rows(
             facade: facade, period: period, category: arguments.category, merchant: ""
@@ -310,7 +316,7 @@ struct QuerySpendingTool: Tool {
     func call(arguments: Arguments) async throws -> String {
         let window = ChatSpendWindow(rawValue: arguments.period) ?? .thisMonth
         let rows = ChatSpendingQuery.rows(
-            facade: PennyWiseSharedFacade.companion.shared,
+            facade: context.facade,
             period: window.period(),
             category: arguments.category,
             merchant: arguments.merchant
@@ -350,7 +356,7 @@ struct CompareSpendingTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let facade = PennyWiseSharedFacade.companion.shared
+        let facade = context.facade
         let first = ChatSpendWindow(rawValue: arguments.first) ?? .thisMonth
         let second = ChatSpendWindow(rawValue: arguments.second) ?? .lastMonth
         let now = Date()
@@ -375,7 +381,7 @@ struct PlanningStatusTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let facade = PennyWiseSharedFacade.companion.shared
+        let facade = context.facade
         let amount = ChatSpendingQuery.amount
         let plans: [String]
         switch arguments.kind {
@@ -417,14 +423,19 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var remembersChat: Bool
 
     private var session: LanguageModelSession?
-    private var context = ChatToolContext(currency: "INR")
+    private var context: ChatToolContext
     /// Everything the session holds, for the token budget.
     private var contextTexts: [String] = []
-    private let facade = PennyWiseSharedFacade.companion.shared
-    private let history = LocalChatHistory.appHistory
+    private let facade: PennyWiseSharedFacade
+    private let history: LocalChatHistory
+    private let historyKey: String
 
-    init() {
-        remembersChat = UserDefaults.standard.bool(forKey: LocalChatHistory.enabledKey)
+    init(facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared) {
+        self.facade = facade
+        history = LocalChatHistory.forProfile(facade.profileId)
+        historyKey = LocalProfilePreferences.key(LocalChatHistory.enabledKey, profileId: facade.profileId)
+        context = ChatToolContext(currency: "INR", facade: facade)
+        remembersChat = UserDefaults.standard.bool(forKey: historyKey)
         if remembersChat {
             do {
                 lines = try history.read()
@@ -496,7 +507,7 @@ final class ChatViewModel: ObservableObject {
 
         For spending in a different period, at a merchant, or grouped by category, merchant, account or weekday, call querySpending. Call compareSpending for comparisons and planningStatus for budgets, due bills, and goals. Quote tool currencies separately and never compare money across currencies.
         """
-        let context = ChatToolContext(currency: currency)
+        let context = ChatToolContext(currency: currency, facade: facade)
         let tools: [any Tool] = [
             AddTransactionTool(context: context),
             SpendingByCategoryTool(context: context),
@@ -555,6 +566,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     func setRemembersChat(_ value: Bool) {
+        guard facade.isCurrentProfileScope else { return }
         if !value {
             do {
                 try history.clear()
@@ -563,13 +575,13 @@ final class ChatViewModel: ObservableObject {
                 return
             }
         }
-        UserDefaults.standard.set(value, forKey: LocalChatHistory.enabledKey)
+        UserDefaults.standard.set(value, forKey: historyKey)
         remembersChat = value
         if value { saveHistory() }
     }
 
     private func saveHistory() {
-        guard remembersChat else { return }
+        guard remembersChat, facade.isCurrentProfileScope else { return }
         do {
             try history.write(lines)
         } catch {

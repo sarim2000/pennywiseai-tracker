@@ -47,6 +47,7 @@ struct AddEditTransactionView: View {
     @State private var accountLast4 = ""
     @State private var noteText = ""
     @State private var categories: [String] = []
+    @State private var categoryTree = CategoryTree()
     @State private var accounts: [SharedAccountItem] = []
     @State private var accountChoice: AccountChoice = .none
     @State private var errorMessage: String?
@@ -338,7 +339,7 @@ struct AddEditTransactionView: View {
             } else {
                 Picker("Category", selection: $selectedCategory) {
                     ForEach(categories, id: \.self) { category in
-                        Text(category).tag(category)
+                        Text(categoryTree.title(for: category)).tag(category)
                     }
                 }
             }
@@ -374,9 +375,10 @@ struct AddEditTransactionView: View {
     }
 
     private func loadCategories() {
-        let snapshot = facade.initializeAndLoadHome()
-        let snapshotCategories = snapshot.categories
-        categories = snapshotCategories.isEmpty ? ["Others"] : snapshotCategories
+        _ = facade.initializeAndLoadHome()
+        categoryTree = CategoryTree(facade.getAllCategories())
+        categories = categoryTree.ordered.map(\.name)
+        if categories.isEmpty { categories = ["Others"] }
         if !categories.contains(selectedCategory) {
             selectedCategory = categories.first ?? "Others"
         }

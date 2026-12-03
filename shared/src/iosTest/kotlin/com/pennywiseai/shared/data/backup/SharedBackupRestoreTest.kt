@@ -95,6 +95,19 @@ class SharedBackupRestoreTest {
     }
 
     @Test
+    fun androidReceiptPositionsResolveExistingRowsAndSkipTombstones() = runTest {
+        val tables = snapshot().toTables(july1)
+        val positions = listOf(0, 1, 2)
+        val first = dao.mergeAndroid(tables, positions)
+        assertEquals(listOf(0, 1), first.receiptTransactions.map { it.transactionIndex })
+        val retry = dao.mergeAndroid(tables, positions)
+        assertEquals(first.receiptTransactions, retry.receiptTransactions)
+        db.transactionDao().softDelete(first.receiptTransactions[0].transactionId, july1 + 1)
+        val afterDelete = dao.mergeAndroid(tables, positions)
+        assertEquals(listOf(first.receiptTransactions[1]), afterDelete.receiptTransactions)
+    }
+
+    @Test
     fun merchantAliasesRoundTripWithoutChangingRawNamesAndLocalAliasesWinMerge() = runTest {
         val local = SharedMerchantAliasEntity("test cafe", "Test Cafe", "Local Name", june1)
         db.merchantAliasDao().upsert(local)

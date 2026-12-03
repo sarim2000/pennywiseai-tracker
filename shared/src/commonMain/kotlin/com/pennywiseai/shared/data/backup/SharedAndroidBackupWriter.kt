@@ -1,19 +1,16 @@
 package com.pennywiseai.shared.data.backup
 
 import com.pennywiseai.shared.data.model.SharedTransactionType
-import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.reimbursements.Reimbursements
 import com.pennywiseai.shared.domain.tags.Tags
+import com.pennywiseai.shared.domain.usecase.TaughtBankSms
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlin.math.absoluteValue
-import kotlin.time.Instant
 
 data class SharedAndroidBackupWriteResult(
     val json: String? = null,
@@ -22,8 +19,13 @@ data class SharedAndroidBackupWriteResult(
     val tags: Int = 0,
     val splits: Int = 0,
     val omittedSections: Map<String, Int> = emptyMap(),
-    val error: String? = null
+    val error: String? = null,
+    val receipts: Int = 0,
+    val planningSections: Map<String, Int> = emptyMap()
 )
+
+/** A bounded, platform-validated attachment at a zero-based source transaction position. */
+data class SharedAndroidExportReceipt(val transactionIndex: Int, val isPdf: Boolean, val dataBase64: String)
 
 /** The portable ledger subset of Android's real v1.3 backup. Restore by merging on Android. */
 object SharedAndroidBackupWriter {
@@ -32,6 +34,16 @@ object SharedAndroidBackupWriter {
         sourceId: String,
         timeZoneId: String,
         madeAtEpochMillis: Long
+    ): SharedAndroidBackupWriteResult = encodeWithReceipts(export, sourceId, timeZoneId, madeAtEpochMillis, emptyList(), 0)
+
+    fun encodeWithReceipts(
+        export: SharedBackupExport,
+        sourceId: String,
+        timeZoneId: String,
+        madeAtEpochMillis: Long,
+        receipts: List<SharedAndroidExportReceipt>,
+        omittedReceipts: Int,
+        taughtTemplates: String = ""
     ): SharedAndroidBackupWriteResult {
         val ids = export.transactionIds
         val snapshot = export.snapshot
@@ -40,7 +52,7 @@ object SharedAndroidBackupWriter {
         }
         return try {
             val zone = TimeZone.of(timeZoneId)
-            PortableLedger(snapshot, ids, sourceId.lowercase(), zone, madeAtEpochMillis).encode()
+            PortableLedger(snapshot, ids, sourceId.lowercase(), zone, madeAtEpochMillis).encode(receipts, omittedReceipts, taughtTemplates)
         } catch (_: IllegalArgumentException) {
             SharedAndroidBackupWriteResult(error = "Couldn't encode this iPhone ledger for Android.")
         }
@@ -59,9 +71,7 @@ private class PortableLedger(
     private val omitted = linkedMapOf<String, Int>()
     private val madeAt = date(madeAtEpochMillis)
 
-    fun encode(): SharedAndroidBackupWriteResult {
-        reportUnsupportedCollections()
-
+    fun encode(receipts: List<SharedAndroidExportReceipt>, omittedReceipts: Int, taughtTemplates: String): SharedAndroidBackupWriteResult {
         val rows = prepareRows()
         val transfers = rows.filter { it.row.transferPairId != null }.groupBy { checkNotNull(it.row.transferPairId) }
             .mapValues { (_, legs) -> validTransfer(legs) }
@@ -105,7 +115,12 @@ private class PortableLedger(
                 }
             }
         }
-        val transactions = exported.map { transaction(it, transfers[it.row.transferPairId]) }
+        val planning = SharedAndroidPlanningExport(snapshot, zone, madeAt, exported.mapTo(mutableSetOf()) { it.id }, ::omit)
+        val planningSections = planning.sections()
+        val templates = Json.parseToJsonElement(TaughtBankSms.validatedCatalog(taughtTemplates)) as JsonArray
+        val linkedReceipts = linkReceipts(exported, receipts)
+        omit("receipts", omittedReceipts + (receipts.size - linkedReceipts.size))
+        val transactions = exported.map { transaction(it, transfers[it.row.transferPairId], linkedReceipts[it.id]?.first, planning) }
         val categories = categories()
         val backup = buildJsonObject {
             put("_format", "PennyWise Backup v1.3")
@@ -117,6 +132,8 @@ private class PortableLedger(
                     put("total_transactions", transactions.size)
                     put("total_categories", categories.size)
                     put("total_transaction_splits", splits.size)
+                    put("total_receipts", linkedReceipts.size)
+                    planningSections.forEach { (section, rows) -> put("total_$section", rows.size) }
                 })
             })
             put("database", buildJsonObject {
@@ -125,7 +142,21 @@ private class PortableLedger(
                 put("transaction_splits", JsonArray(splits))
                 put("tags", JsonArray(tags))
                 put("transaction_tag_cross_refs", JsonArray(tagLinks))
+                planningSections.forEach { (section, rows) -> put(section, JsonArray(rows)) }
             })
+            if (linkedReceipts.isNotEmpty()) {
+                put("receipts", JsonArray(linkedReceipts.values.map { (path, data) ->
+                    buildJsonObject {
+                        put("path", path)
+                        put("data_base64", data)
+                    }
+                }))
+            }
+            if (templates.isNotEmpty()) {
+                put("preferences", buildJsonObject {
+                    put("app", buildJsonObject { put("taught_templates", templates) })
+                })
+            }
         }
         return SharedAndroidBackupWriteResult(
             json = Json.encodeToString(backup),
@@ -133,8 +164,28 @@ private class PortableLedger(
             categories = categories.size,
             tags = tags.size,
             splits = splits.size,
-            omittedSections = omitted.toMap()
+            omittedSections = omitted.toMap(),
+            receipts = linkedReceipts.size,
+            planningSections = planningSections.mapValues { it.value.size } +
+                if (templates.isEmpty()) emptyMap() else mapOf("bank_message_templates" to templates.size)
         )
+    }
+
+    private fun linkReceipts(
+        exported: List<PortableTransaction>,
+        receipts: List<SharedAndroidExportReceipt>
+    ): Map<Long, Pair<String, String>> {
+        if (receipts.isEmpty()) return emptyMap()
+        val exportedIds = exported.mapTo(mutableSetOf()) { it.id }
+        return buildMap {
+            receipts.groupBy { it.transactionIndex }.forEach { (index, entries) ->
+                val id = index.toLong() + 1
+                val entry = entries.singleOrNull() ?: return@forEach
+                if (id !in exportedIds || entry.dataBase64.length !in 4..MAX_RECEIPT_BASE64) return@forEach
+                val suffix = if (entry.isPdf) "pdf" else "jpg"
+                put(id, "receipts/receipt_ios_${sourceId}_${sourceRowIds[index]}.$suffix" to entry.dataBase64)
+            }
+        }
     }
 
     private fun prepareRows(): List<PortableTransaction> {
@@ -167,7 +218,12 @@ private class PortableLedger(
         return if (fromAccount != toAccount) TransferRoute(fromAccount, toAccount) else null
     }
 
-    private fun transaction(tx: PortableTransaction, route: TransferRoute?) = buildJsonObject {
+    private fun transaction(
+        tx: PortableTransaction,
+        route: TransferRoute?,
+        receiptPath: String?,
+        planning: SharedAndroidPlanningExport
+    ) = buildJsonObject {
         val row = tx.row
         put("id", tx.id)
         put("amount", plain(row.amountMinor, tx.currency))
@@ -182,6 +238,7 @@ private class PortableLedger(
         put("excludedFromAnalytics", row.excludedFromAnalytics)
         row.note?.let { put("description", it) }
         row.reference?.let { put("reference", it) }
+        receiptPath?.let { put("receiptPath", it) }
         row.bankName?.let { put("bankName", it) }
         val account = if (route == null) row.accountLast4 else row.accountLast4.orEmpty()
         account?.let { put("accountNumber", it) }
@@ -206,61 +263,42 @@ private class PortableLedger(
                 ?.takeIf { Reimbursements.canCarry(tx.type.name) }
             if (status != null) put("reimbursementStatus", status) else omit("invalid reimbursement flags")
         }
-        if (row.tripUid != null) omit("transaction trip links")
+        row.tripUid?.let { uid ->
+            val id = planning.transactionGroup(uid)
+            if (id != null) put("groupId", id) else omit("transaction trip links")
+        }
     }
 
     private fun categories(): List<JsonObject> {
         val unique = snapshot.categories.distinctBy { it.name }
         omit("duplicate categories", snapshot.categories.size - unique.size)
-        return unique.mapIndexedNotNull { index, category ->
-            if (category.name.isBlank() || category.colorHex.isBlank()) {
-                omit("invalid categories")
-                return@mapIndexedNotNull null
-            }
+        val included = unique.filter { it.name.isNotBlank() && it.colorHex.isNotBlank() }
+        omit("invalid categories", unique.size - included.size)
+        val ids = included.mapIndexed { index, category -> category.name to index.toLong() + 1 }.toMap()
+        val parents = included.validCategoryParents()
+        omit("invalid category hierarchy", included.count { it.parentName != null } - parents.size)
+        return included.map { category ->
             buildJsonObject {
-                put("id", index.toLong() + 1)
+                put("id", ids.getValue(category.name))
                 put("name", category.name)
                 put("color", category.colorHex)
                 put("isIncome", category.isIncome)
                 put("isSystem", category.isSystem)
                 put("displayOrder", category.displayOrder)
+                parents[category.name]?.let { put("parentId", ids.getValue(it)) }
                 put("createdAt", madeAt)
                 put("updatedAt", madeAt)
             }
         }
     }
 
-    private fun reportUnsupportedCollections() {
-        omit("account balance checkpoints", snapshot.accounts.size)
-        omit("budgets", snapshot.budgets.size)
-        omit("savings goals", snapshot.goals.orEmpty().size)
-        omit("loans", snapshot.loans.orEmpty().size)
-        omit("trips", snapshot.trips.orEmpty().size)
-        omit("subscriptions", snapshot.extras?.subscriptions.orEmpty().size)
-        omit("cards", snapshot.extras?.cards.orEmpty().size)
-        omit("rules", snapshot.extras?.rules.orEmpty().size)
-        omit("recurring templates", snapshot.extras?.recurringTemplates.orEmpty().size)
-        omit("merchant aliases", snapshot.extras?.merchantAliases.orEmpty().size)
-    }
-
     private fun omit(section: String, count: Int = 1) {
         if (count > 0) omitted[section] = (omitted[section] ?: 0) + count
     }
 
-    private fun date(epochMillis: Long): String {
-        val date = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(zone).toString()
-        // Match Android's ISO_LOCAL_DATE_TIME serializer even when Kotlin elides zero seconds.
-        return if (date.substringAfter('T').length == 5) "$date:00" else date
-    }
+    private fun date(epochMillis: Long): String = androidLocalMoment(epochMillis, zone)
 
-    /** Formats every Long, including a Long.MIN_VALUE account balance, without abs(amount) overflow. */
-    private fun plain(amount: Long, currency: String): String {
-        val factor = MinorUnits.factor(currency)
-        val sign = if (amount < 0) "-" else ""
-        val whole = (amount / factor).absoluteValue
-        val fraction = (amount % factor).absoluteValue.toString().padStart(MinorUnits.digits(currency), '0')
-        return "$sign$whole.$fraction"
-    }
+    private fun plain(amount: Long, currency: String): String = androidPlainMinor(amount, currency)
 
     private fun SharedBackupTransaction.account(): TransferAccount? =
         bankName?.takeIf { it.isNotBlank() }?.let { TransferAccount(it, accountLast4.orEmpty()) }

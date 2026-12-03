@@ -12,10 +12,14 @@ struct AddEditCategoryScreen: View {
     @State private var selectedColorHex: UInt = 0x78909C
     @State private var isIncome = false
     @State private var emojiText = ""
+    @State private var tree = CategoryTree()
+    @State private var parentId: Int64?
     @State private var errorMessage: String?
 
     private var isEditing: Bool { editingCategory != nil }
     private var isSystemCategory: Bool { editingCategory?.isSystem == true }
+    private var hasChildren: Bool { editingCategory.map { tree.hasChildren($0.id) } ?? false }
+    private var eligibleParents: [SharedCategoryItem] { tree.eligibleParents(for: editingCategory?.id, isIncome: isIncome) }
 
     private var normalizedEmoji: String? { CategoryIconPreferences.normalizedEmoji(emojiText) }
     private var hasInvalidEmoji: Bool {
@@ -23,7 +27,8 @@ struct AddEditCategoryScreen: View {
     }
 
     private var isValid: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !hasInvalidEmoji
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !hasInvalidEmoji &&
+            (parentId == nil || eligibleParents.contains { $0.id == parentId })
     }
 
     private static let emojiChoices = ["🍽️", "🛒", "🚗", "🛍️", "🏠", "💡", "🎬", "🩺", "📚", "✈️", "🎁", "💼"]
@@ -58,6 +63,20 @@ struct AddEditCategoryScreen: View {
             if !isSystemCategory {
                 Section("Type") {
                     Toggle("Income category", isOn: $isIncome)
+                        .disabled(hasChildren)
+                }
+
+                if !hasChildren {
+                    Section {
+                        Picker("Parent category", selection: $parentId) {
+                            Text("None").tag(Int64?.none)
+                            ForEach(eligibleParents) { parent in
+                                Text(parent.name).tag(Optional(parent.id))
+                            }
+                        }
+                    } footer: {
+                        Text("A subcategory uses the same type as its parent.")
+                    }
                 }
 
                 Section("Color") {
@@ -100,12 +119,17 @@ struct AddEditCategoryScreen: View {
             }
         }
         .onAppear {
+            tree = CategoryTree(facade.getAllCategories())
             if let category = editingCategory {
                 name = category.name
                 isIncome = category.isIncome
+                parentId = category.parentId?.int64Value
                 selectedColorHex = parseHex(category.colorHex)
                 emojiText = CategoryIconStore.shared.icons[category.name] ?? ""
             }
+        }
+        .onChange(of: isIncome) { _ in
+            if !eligibleParents.contains(where: { $0.id == parentId }) { parentId = nil }
         }
     }
 
@@ -175,7 +199,8 @@ struct AddEditCategoryScreen: View {
                 name: trimmedName,
                 colorHex: colorString,
                 isIncome: isIncome,
-                icon: normalizedEmoji
+                icon: normalizedEmoji,
+                parentId: parentId
             )
             if !success {
                 errorMessage = viewModel.errorMessage ?? "Failed to update"
@@ -186,7 +211,8 @@ struct AddEditCategoryScreen: View {
                 name: trimmedName,
                 colorHex: colorString,
                 isIncome: isIncome,
-                icon: normalizedEmoji
+                icon: normalizedEmoji,
+                parentId: parentId
             )
             if !success {
                 errorMessage = viewModel.errorMessage ?? "Failed to create"

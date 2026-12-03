@@ -2,6 +2,7 @@ package com.pennywiseai.shared
 
 import androidx.room3.withWriteTransaction
 import com.pennywiseai.shared.data.SharedDataGraph
+import com.pennywiseai.shared.data.SharedLedgerScope
 import com.pennywiseai.shared.data.backup.SharedBackupExport
 import com.pennywiseai.shared.data.backup.SharedBackupMergeResult
 import com.pennywiseai.shared.data.backup.SharedBackupRestoreResult
@@ -25,11 +26,14 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.repository.mapper.toDomain
+import com.pennywiseai.shared.data.repository.mapper.toEntity
 import com.pennywiseai.shared.data.statement.SharedParsedStatementTransaction
 import com.pennywiseai.shared.data.statement.SharedStatementBalanceCheck
 import com.pennywiseai.shared.data.statement.SharedStatementImportResult
 import com.pennywiseai.shared.data.statement.SharedStatementPreview
 import com.pennywiseai.shared.data.util.currentTimeMillis
+import com.pennywiseai.shared.domain.cards.CardStatementSettings
+import com.pennywiseai.shared.domain.categories.CategoryHierarchy
 import com.pennywiseai.shared.domain.chat.ChatAssistant
 import com.pennywiseai.shared.domain.chat.ChatToolResult
 import com.pennywiseai.shared.domain.chat.PendingChatAction
@@ -55,11 +59,13 @@ import com.pennywiseai.shared.domain.trips.InvalidTripException
 import com.pennywiseai.shared.domain.trips.Trips
 import com.pennywiseai.shared.domain.usecase.AiSmsReading
 import com.pennywiseai.shared.domain.usecase.BankSmsImportResult
+import com.pennywiseai.shared.domain.usecase.BillSharing
 import com.pennywiseai.shared.domain.usecase.CreateManualTransactionUseCase
 import com.pennywiseai.shared.domain.usecase.IgnoredSmsAccount
 import com.pennywiseai.shared.domain.usecase.ImportBankSmsUseCase
 import com.pennywiseai.shared.domain.usecase.ImportStatementUseCase
 import com.pennywiseai.shared.domain.usecase.ManualTransactionInput
+import com.pennywiseai.shared.domain.usecase.PlanningLinks
 import com.pennywiseai.shared.domain.usecase.TransactionMutationResult
 import com.pennywiseai.shared.domain.usecase.TransferAccount
 import com.pennywiseai.shared.domain.usecase.TransferInput
@@ -67,6 +73,8 @@ import com.pennywiseai.shared.domain.usecase.TransferUseCase
 import com.pennywiseai.shared.domain.usecase.UpdateManualTransactionUseCase
 import com.pennywiseai.shared.domain.usecase.readUnrecognizedSms
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -78,7 +86,8 @@ data class SharedCategoryItem(
     val colorHex: String,
     val isSystem: Boolean,
     val isIncome: Boolean,
-    val displayOrder: Int
+    val displayOrder: Int,
+    val parentId: Long? = null
 )
 
 data class SharedBudgetItem(
@@ -144,7 +153,8 @@ data class SharedCardItem(
     val accountLast4: String?,
     val isActive: Boolean,
     val lastBalanceMinor: Long?,
-    val currency: String
+    val currency: String,
+    val statementSettings: CardStatementSettings = CardStatementSettings()
 )
 
 data class SharedRuleItem(
@@ -209,7 +219,9 @@ data class SharedRecentTransactionItem(
      * PENDING while someone still owes this back, REIMBURSED once they paid; null when it isn't a
      * reimbursable expense ([com.pennywiseai.shared.domain.reimbursements.Reimbursements]).
      */
-    val reimbursementStatus: String? = null
+    val reimbursementStatus: String? = null,
+    val billShareMinor: Long = 0,
+    val billRepaymentMinor: Long = 0
 )
 
 /** A tag and how many live transactions carry it. */
@@ -233,7 +245,8 @@ data class SharedTripItem(
     val startEpochMillis: Long?,
     val endEpochMillis: Long?,
     val transactionCount: Int,
-    val spent: List<CurrencyTotal>
+    val spent: List<CurrencyTotal>,
+    val automaticAssignment: Boolean = false
 )
 
 /** The trip a transaction is in, by name. */
@@ -318,7 +331,8 @@ data class SharedLoanItem(
     val occurredAtEpochMillis: Long,
     val paymentCount: Int,
     /** When the last payment was made, or null before any. */
-    val lastPaymentEpochMillis: Long?
+    val lastPaymentEpochMillis: Long?,
+    val isArchived: Boolean = false
 )
 
 /** Money paid back on a loan, above zero and in the loan's [currency]. */
@@ -332,12 +346,44 @@ data class SharedLoanPaymentItem(
     val transactionId: Long? = null
 )
 
-class PennyWiseSharedFacade {
+class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerScope) {
+    constructor() : this(SharedDataGraph.scope(SharedDataGraph.activeProfileId()))
+
+    val profileId: String get() = scope.profileId
+    val isCurrentProfileScope: Boolean get() = scope.available
+
+    fun planningLinks(): PlanningLinks = PlanningLinks(scope)
+
+    fun billSharing(): BillSharing = BillSharing(scope)
+    internal val ledgerScope: SharedLedgerScope get() = scope
+
     companion object {
-        val shared: PennyWiseSharedFacade by lazy { PennyWiseSharedFacade() }
+        private val facades = MutableStateFlow<Map<String, PennyWiseSharedFacade>>(emptyMap())
+
+        val shared: PennyWiseSharedFacade get() = facadeForProfile(SharedDataGraph.activeProfileId())
+
+        fun facadeForProfile(profileId: String): PennyWiseSharedFacade {
+            while (true) {
+                val scope = SharedDataGraph.scope(profileId)
+                val key = scope.profileId
+                val current = facades.value
+                if (!SharedDataGraph.isCurrent(scope)) continue
+                current[key]?.takeIf { it.scope === scope }?.let { return it }
+                val proposed = PennyWiseSharedFacade(scope)
+                if (facades.compareAndSet(current, current + (key to proposed))) return proposed
+            }
+        }
+
+        fun selectProfile(profileId: String) {
+            SharedDataGraph.selectProfile(profileId)
+        }
+
+        fun fenceProfile(profileId: String) {
+            SharedDataGraph.scope(profileId).fence()
+        }
     }
 
-    private val graph by lazy { SharedDataGraph.getInstance() }
+    private val graph get() = scope.graph()
     private val createUseCase by lazy { CreateManualTransactionUseCase(graph.transactionRepository) }
     private val updateUseCase by lazy { UpdateManualTransactionUseCase(graph.transactionRepository) }
     private val transferUseCase by lazy { TransferUseCase(graph.transactionRepository) }
@@ -362,6 +408,15 @@ class PennyWiseSharedFacade {
         )
     }
 
+    @Throws(Exception::class)
+    suspend fun prepareProfile() = withContext(Dispatchers.Default) { graph.initialize() }
+
+    @Throws(Exception::class)
+    suspend fun clearProfileLedger() = withContext(Dispatchers.Default + NonCancellable) { scope.clear() }
+
+    @Throws(Exception::class)
+    suspend fun reopenClearedProfile() = withContext(Dispatchers.Default + NonCancellable) { scope.reopen() }
+
     /** The Shortcuts "Add bank SMS" action. Can run before the app has ever opened, so it seeds first. */
     @Throws(Exception::class)
     fun importBankSms(sender: String?, body: String, receivedAtEpochMillis: Long): BankSmsImportResult =
@@ -376,6 +431,18 @@ class PennyWiseSharedFacade {
     ): BankSmsImportResult = withContext(Dispatchers.Default) {
         graph.initialize()
         importBankSmsUseCase.execute(sender, body, receivedAtEpochMillis, ignoredAccounts)
+    }
+
+    @Throws(Exception::class)
+    suspend fun confirmTaughtBankSms(
+        catalog: String,
+        sender: String?,
+        body: String,
+        receivedAtEpochMillis: Long,
+        ignoredAccounts: List<IgnoredSmsAccount>
+    ): BankSmsImportResult = withContext(Dispatchers.Default) {
+        graph.initialize()
+        importBankSmsUseCase.confirmTaught(catalog, sender, body, receivedAtEpochMillis, ignoredAccounts)
     }
 
     /** Saves the on-device model's reading of an SMS [importBankSms] couldn't parse, if it validates. */
@@ -902,7 +969,10 @@ class PennyWiseSharedFacade {
         }
     }
 
-    fun createCategory(name: String, colorHex: String, isIncome: Boolean): Boolean {
+    fun createCategory(name: String, colorHex: String, isIncome: Boolean): Boolean =
+        createCategoryWithParent(name, colorHex, isIncome, null)
+
+    fun createCategoryWithParent(name: String, colorHex: String, isIncome: Boolean, parentId: Long?): Boolean {
         return try {
             runBlocking {
                 val now = currentTimeMillis()
@@ -914,7 +984,8 @@ class PennyWiseSharedFacade {
                         isIncome = isIncome,
                         displayOrder = 999,
                         createdAtEpochMillis = now,
-                        updatedAtEpochMillis = now
+                        updatedAtEpochMillis = now,
+                        parentId = parentId
                     )
                 )
                 id > 0
@@ -924,20 +995,27 @@ class PennyWiseSharedFacade {
         }
     }
 
-    fun updateCategory(id: Long, name: String, colorHex: String, isIncome: Boolean): Boolean {
+    fun updateCategory(id: Long, name: String, colorHex: String, isIncome: Boolean): Boolean =
+        updateCategoryFields(id, name, colorHex, isIncome, null, replaceParent = false)
+
+    fun updateCategoryWithParent(id: Long, name: String, colorHex: String, isIncome: Boolean, parentId: Long?): Boolean =
+        updateCategoryFields(id, name, colorHex, isIncome, parentId, replaceParent = true)
+
+    private fun updateCategoryFields(
+        id: Long, name: String, colorHex: String, isIncome: Boolean, parentId: Long?, replaceParent: Boolean
+    ): Boolean {
         return try {
             runBlocking {
                 val existing = graph.categoryRepository.getById(id) ?: return@runBlocking false
-                if (existing.isSystem) return@runBlocking false
-                graph.categoryRepository.updateCategory(
+                graph.database.categoryDao().updateCustom(
                     existing.copy(
                         name = name,
                         colorHex = colorHex,
                         isIncome = isIncome,
-                        updatedAtEpochMillis = currentTimeMillis()
-                    )
+                        updatedAtEpochMillis = currentTimeMillis(),
+                        parentId = if (replaceParent) parentId else existing.parentId
+                    ).toEntity()
                 )
-                true
             }
         } catch (_: Throwable) {
             false
@@ -968,9 +1046,10 @@ class PennyWiseSharedFacade {
             val zone = TimeZone.currentSystemDefault()
             val budgets = graph.budgetRepository.observeBudgets().first()
             val transactions = graph.transactionRepository.observeTransactions().first().map { it.toItem() }
+            val parents = CategoryHierarchy.parents(graph.categoryRepository.observeCategories().first().map { it.toCategoryItem() })
             budgets.map { budget ->
                 val categories = graph.budgetRepository.observeBudgetCategories(budget.id).first()
-                budgetItem(budget, categories, transactions, BudgetCycles.resolve(budget, now, zone), zone)
+                budgetItem(budget, categories, transactions, parents, BudgetCycles.resolve(budget, now, zone), zone)
             }
         }
     } catch (_: Exception) {
@@ -988,11 +1067,12 @@ class PennyWiseSharedFacade {
             val zone = TimeZone.currentSystemDefault()
             val categories = graph.budgetRepository.observeBudgetCategories(budget.id).first()
             val transactions = graph.transactionRepository.observeTransactions().first().map { it.toItem() }
+            val parents = CategoryHierarchy.parents(graph.categoryRepository.observeCategories().first().map { it.toCategoryItem() })
             val current = BudgetCycles.resolve(budget, currentTimeMillis(), zone)
             val past = BudgetCycles.resolve(budget, current.startEpochMillis - 1, zone)
             generateSequence(past) { window ->
                 BudgetCycles.resolve(budget, window.startEpochMillis - 1, zone).takeIf { it.startEpochMillis < window.startEpochMillis }
-            }.take(12).map { budgetItem(budget, categories, transactions, it, zone) }.toList()
+            }.take(12).map { budgetItem(budget, categories, transactions, parents, it, zone) }.toList()
         }
     } catch (_: Exception) {
         emptyList()
@@ -1002,6 +1082,7 @@ class PennyWiseSharedFacade {
         budget: SharedBudgetEntity,
         categories: List<SharedBudgetCategoryEntity>,
         transactions: List<SharedRecentTransactionItem>,
+        parents: Map<String, String>,
         period: SpendingPeriod,
         zone: TimeZone
     ): SharedBudgetItem {
@@ -1010,9 +1091,12 @@ class PennyWiseSharedFacade {
             val rows = transactions.filter { it.currency == budget.currency && window.contains(it.occurredAtEpochMillis) }
             // A split spends in each category, and a refund reduces only its own category.
             return PeriodSpending.categoryRows(rows)
-                .filter { selected.isEmpty() || it.category in selected }
-                .groupBy { it.category }
-                .mapValues { (_, line) -> line.sumOf { PeriodSpending.spendMinor(it) ?: 0L }.coerceAtLeast(0L) }
+                .mapNotNull { row ->
+                    val line = CategoryHierarchy.budgetLine(row.category, selected, parents) ?: return@mapNotNull null
+                    PeriodSpending.spendMinor(row)?.let { line to it }
+                }
+                .groupBy({ it.first }, { it.second })
+                .mapValues { (_, line) -> line.sum().coerceAtLeast(0L) }
         }
         val spendingByCategory = spending(period)
         val carry = budget.rolloverSinceEpochMillis?.takeIf {
@@ -1359,6 +1443,28 @@ class PennyWiseSharedFacade {
         graph.database.ledgerDao().writeManagedCard(id, cardLast4, cardType, bankName.trim(), link, isActive, currentTimeMillis())
     }
 
+    @Throws(Exception::class)
+    suspend fun saveManagedCardWithCurrency(
+        id: Long?, cardLast4: String, cardType: String, bankName: String, link: String?, isActive: Boolean, currency: String
+    ) = withContext(Dispatchers.Default) {
+        require(cardLast4.length == 4 && cardLast4.all { it in '0'..'9' } && bankName.isNotBlank())
+        require(cardType in setOf("CREDIT", "DEBIT") && currency.length == 3 && currency.all { it in 'A'..'Z' })
+        graph.database.ledgerDao().writeManagedCard(
+            id, cardLast4, cardType, bankName.trim(), link, isActive, currentTimeMillis(), selectedCurrency = currency
+        )
+    }
+
+    @Throws(Exception::class)
+    suspend fun saveCardStatement(
+        bankName: String,
+        cardLast4: String,
+        expectedCurrency: String,
+        settings: CardStatementSettings
+    ) = withContext(Dispatchers.Default) {
+        require(bankName.isNotBlank() && cardLast4.isNotBlank()) { "Choose a tracked credit card." }
+        graph.database.ledgerDao().writeCardStatement(bankName, cardLast4, expectedCurrency, settings, currentTimeMillis())
+    }
+
     // ── Savings goals ────────────────────────────────────────
     // Goal tracking only: nothing here writes a transaction or moves an account balance.
 
@@ -1593,7 +1699,8 @@ class PennyWiseSharedFacade {
             id = id, uid = uid, personName = personName, isLent = direction == Loans.LENT, amountMinor = amountMinor,
             currency = currency, paidMinor = amountMinor - left, remainingMinor = left, isSettled = left <= 0L, note = note,
             occurredAtEpochMillis = occurredAtEpochMillis, paymentCount = payments.size,
-            lastPaymentEpochMillis = payments.maxOfOrNull { it.occurredAtEpochMillis }
+            lastPaymentEpochMillis = payments.maxOfOrNull { it.occurredAtEpochMillis },
+            isArchived = isArchived
         )
     }
 
@@ -1649,19 +1756,35 @@ class PennyWiseSharedFacade {
     }
 
     /** Saves a new trip. [uid] is made once per form, so a repeated save adds nothing. Null when saved, else why not. */
-    fun createTrip(uid: String, name: String, note: String?, startEpochMillis: Long?, endEpochMillis: Long?): String? = tripResult {
+    fun createTrip(
+        uid: String, name: String, note: String?, startEpochMillis: Long?, endEpochMillis: Long?,
+        automaticAssignment: Boolean = false
+    ): String? = tripResult {
         val now = currentTimeMillis()
         graph.database.tripDao().create(
             SharedTripEntity(
                 uid = uid, name = name, note = note, startEpochMillis = startEpochMillis, endEpochMillis = endEpochMillis,
-                createdAtEpochMillis = now, updatedAtEpochMillis = now
+                createdAtEpochMillis = now, updatedAtEpochMillis = now, automaticAssignment = automaticAssignment
             )
         )
     }
 
     /** Rewrites the trip's name, note and dates. Which rows are in it doesn't change. */
-    fun updateTrip(id: Long, name: String, note: String?, startEpochMillis: Long?, endEpochMillis: Long?): String? = tripResult {
-        graph.database.tripDao().update(id, name, note, startEpochMillis, endEpochMillis, currentTimeMillis())
+    fun updateTrip(
+        id: Long, name: String, note: String?, startEpochMillis: Long?, endEpochMillis: Long?,
+        automaticAssignment: Boolean = false
+    ): String? = tripResult {
+        graph.database.tripDao().update(id, name, note, startEpochMillis, endEpochMillis, currentTimeMillis(), automaticAssignment)
+    }
+
+    fun stopAutomaticTripAssignment(id: Long): String? = tripResult {
+        graph.database.tripDao().stopAutomaticAssignment(id, currentTimeMillis())
+    }
+
+    fun getTripExcludedTransactionIds(tripId: Long): List<Long> = try {
+        runBlocking { graph.database.tripDao().excludedTransactionIds(tripId) }
+    } catch (_: Exception) {
+        emptyList()
     }
 
     /** Deletes the trip; its transactions stay, in no trip. Deleting it again changes nothing. */
@@ -1708,7 +1831,7 @@ class PennyWiseSharedFacade {
 
     private fun SharedTripEntity.toTripItem(members: List<SharedRecentTransactionItem>) = SharedTripItem(
         id = id, uid = uid, name = name, note = note, startEpochMillis = startEpochMillis, endEpochMillis = endEpochMillis,
-        transactionCount = members.size, spent = Trips.spent(members)
+        transactionCount = members.size, spent = Trips.spent(members), automaticAssignment = automaticAssignment
     )
 
     // ── Reimbursable expenses ([Reimbursements]) ─────────────
@@ -1788,8 +1911,11 @@ class PennyWiseSharedFacade {
         }
     }
 
-    fun mergeAndroidBackup(snapshot: SharedBackupSnapshot): SharedBackupMergeResult = try {
-        runBlocking { graph.database.backupDao().mergeAndroid(snapshot.toTables(currentTimeMillis())) }
+    fun mergeAndroidBackup(snapshot: SharedBackupSnapshot): SharedBackupMergeResult =
+        mergeAndroidBackupWithReceipts(snapshot, emptyList())
+
+    fun mergeAndroidBackupWithReceipts(snapshot: SharedBackupSnapshot, receiptPositions: List<Int>): SharedBackupMergeResult = try {
+        runBlocking { graph.database.backupDao().mergeAndroid(snapshot.toTables(currentTimeMillis()), receiptPositions) }
     } catch (_: Exception) {
         SharedBackupMergeResult(error = "The backup could not be merged. Nothing was imported.")
     }
@@ -2187,7 +2313,8 @@ class PennyWiseSharedFacade {
             accountLast4 = accountLast4,
             isActive = isActive,
             lastBalanceMinor = lastBalanceMinor,
-            currency = currency
+            currency = currency,
+            statementSettings = statementSettings
         )
 
     private fun com.pennywiseai.shared.data.model.SharedCategory.toCategoryItem() =
@@ -2197,7 +2324,8 @@ class PennyWiseSharedFacade {
             colorHex = colorHex,
             isSystem = isSystem,
             isIncome = isIncome,
-            displayOrder = displayOrder
+            displayOrder = displayOrder,
+            parentId = parentId
         )
 }
 

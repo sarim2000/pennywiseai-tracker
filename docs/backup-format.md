@@ -123,7 +123,18 @@ uses the new transaction IDs in insertion order to restore files and remove
 attachments for the rows replaced. A failed ledger transaction leaves the
 current receipt files intact. A filesystem error after a successful ledger
 restore is reported separately. An older iPhone backup has no receipt bytes
-to restore. Android backup receipt entries are listed as skipped on iPhone.
+to restore.
+
+Android merge accepts JPEG and PDF receipts linked to an imported or existing
+live transaction. The original Android path is used only as an archive
+reference. PennyWise writes into its private receipt store under the matching
+iPhone row ID. JPEGs are normalized to remove camera metadata, and PDF and
+file-size limits also apply during Android import. The preview reports
+unmatched or invalid attachments. Re-importing an archive can fill a missing
+attachment, while an existing attachment remains on the device. Portable
+Android export embeds supported receipts with stable source-specific paths.
+Android Merge can import these files for new transactions. A conflicting Android
+transaction with the same hash keeps its existing record and receipt path.
 
 ### Merchant display names on iPhone
 
@@ -161,6 +172,19 @@ Native iPhone archives store custom category order on the category rows. Emoji
 overrides are optional preferences keyed by category name. Restore validates
 each override as a single emoji grapheme. An older archive without that
 preference keeps the iPhone’s current overrides.
+
+Native iPhone v14 archives store a subcategory’s parent by name in
+`categories[].parentName`. Earlier iPhone backups restore flat categories.
+On Android imports, PennyWise resolves each `parentId` against the archive
+before writing the new iPhone category IDs. An existing local category
+keeps its parent on merge. Android exports remap each supported link to
+the portable file’s category IDs.
+
+Native iPhone v15 archives keep credit limits, statement day, payment due day,
+and the latest entered statement’s date and amount in the card’s currency.
+They also keep the active profile’s main account and Home visibility
+selections. Android stores card settings on its balance checkpoints. Portable
+export writes settings only where it has a matching credit-card checkpoint.
 
 ## Savings goals (#914)
 

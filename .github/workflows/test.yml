@@ -220,9 +220,8 @@ jobs:
         if ./gradlew spotlessCheck --continue 2>&1 | tee "$log"; then
           exit 0
         fi
-        if rg -q 'Received status code 429 from server' "$log"; then
-          sleep 15
-          ./gradlew spotlessCheck --continue
+        if grep -Fq 'Received status code 429 from server' "$log"; then
+          ./gradlew spotlessCheck --continue -PformatMavenCentralMirror=true
         else
           exit 1
         fi

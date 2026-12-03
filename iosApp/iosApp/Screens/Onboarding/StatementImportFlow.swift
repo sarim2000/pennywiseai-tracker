@@ -53,7 +53,7 @@ struct StatementImportFlow: View {
                 case .finished:
                     balanceReview
                 case .failed:
-                    Text(error ?? "Could not read this statement.")
+                    Text(error ?? String(localized: "Could not read this statement."))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(AppSpacing.lg)
@@ -68,7 +68,10 @@ struct StatementImportFlow: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(phase == .finished ? "Done" : "Cancel", role: .cancel) { dismiss() }
+                    Button(phase == .finished ? "Done" : "Cancel", role: .cancel) {
+                        dismiss()
+                        if phase == .finished { onImported(importSummary) }
+                    }
                         .disabled(saving || appLock.isLocked)
                 }
                 if phase == .preview, spreadsheet != nil {
@@ -92,7 +95,7 @@ struct StatementImportFlow: View {
             ), titleVisibility: .visible, presenting: pendingBalance) { check in
                 Button("Update Balance") { Task { await applyBalance(check) } }
             } message: { check in
-                MaskedText("Use the reported balance for \(balanceAccountTitle(check)).")
+                MaskedText(String(localized: "Use the reported balance for \(balanceAccountTitle(check))."))
             }
         }
         .interactiveDismissDisabled(saving)
@@ -145,7 +148,7 @@ struct StatementImportFlow: View {
                     if !spreadsheet.isExcel || mapping.columns[.date] != nil {
                         Picker("Date order", selection: $mapping.dateStyle) {
                             ForEach(StatementColumnMapping.DateStyle.allCases, id: \.self) { style in
-                                Text(style.rawValue).tag(style)
+                                Text(style.title).tag(style)
                             }
                         }
                     }
@@ -242,7 +245,7 @@ struct StatementImportFlow: View {
         let header = spreadsheet.rows[mapping.headerIndex]
         let rows = spreadsheet.rows.dropFirst(mapping.headerIndex).prefix(12)
         let count = rows.map(\.count).max() ?? header.count
-        return Picker(role.rawValue, selection: Binding(
+        return Picker(role.title, selection: Binding(
             get: { mapping.columns[role] ?? -1 },
             set: { mapping.columns[role] = $0 == -1 ? nil : $0 }
         )) {
@@ -304,7 +307,7 @@ struct StatementImportFlow: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                if let issue = preview.issue { Text(issue).foregroundStyle(.secondary) }
+                if let issue = preview.issue { Text(statementIssue(issue)).foregroundStyle(.secondary) }
                 if preview.rows.isEmpty && preview.issue == nil {
                     Text("There are no transactions to import. Check the date, type and amount columns.")
                         .foregroundStyle(.secondary)
@@ -380,11 +383,11 @@ struct StatementImportFlow: View {
                 Spacer()
                 VStack(alignment: .trailing, spacing: AppSpacing.xs) {
                     MoneyText(minorUnits: row.amountMinor, currency: row.currency)
-                    Text(row.transactionType.capitalized)
+                    Text(statementTransactionType(row.transactionType))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     if let balance = row.balanceAfterMinor {
-                        MoneyText(minorUnits: balance.int64Value, currency: row.currency, prefix: "Balance ")
+                        MoneyText(minorUnits: balance.int64Value, currency: row.currency, prefix: String(localized: "Balance "))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -396,6 +399,29 @@ struct StatementImportFlow: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .disabled(row.isDuplicate || saving)
+    }
+
+    private func statementTransactionType(_ type: String) -> String {
+        switch type {
+        case "EXPENSE": return String(localized: "Expense")
+        case "INCOME": return String(localized: "Income")
+        case "TRANSFER": return String(localized: "Transfer")
+        case "CREDIT": return String(localized: "Credit")
+        case "INVESTMENT": return String(localized: "Investment")
+        default: return type.capitalized
+        }
+    }
+
+    private func statementIssue(_ message: String) -> String {
+        switch message {
+        case "Unsupported PDF statement layout.":
+            return String(localized: "Unsupported PDF statement layout.")
+        case "No readable transactions found in the statement.":
+            return String(localized: "No readable transactions found in the statement.")
+        case "Select a transaction to import.":
+            return String(localized: "Select a transaction to import.")
+        default: return message
+        }
     }
 
     private func selectNew(_ preview: SharedStatementPreview) {
@@ -439,7 +465,7 @@ struct StatementImportFlow: View {
         } catch is CancellationError {
             return
         } catch {
-            self.error = (error as? StatementImportError)?.errorDescription ?? "Could not read this statement."
+            self.error = (error as? StatementImportError)?.errorDescription ?? String(localized: "Could not read this statement.")
             phase = .failed
         }
     }
@@ -463,7 +489,7 @@ struct StatementImportFlow: View {
             return
         } catch {
             phase = .mapping
-            self.error = "Could not prepare the transaction preview. Try again."
+            self.error = String(localized: "Could not prepare the transaction preview. Try again.")
         }
     }
 
@@ -482,8 +508,8 @@ struct StatementImportFlow: View {
                 let count = Int(success.imported)
                 let skipped = Int(success.skippedDuplicates)
                 let summary = skipped == 0
-                    ? "\(count) transactions imported."
-                    : "\(count) transactions imported. \(skipped) were already saved."
+                    ? String(localized: "\(count) transactions imported.")
+                    : String(localized: "\(count) transactions imported. \(skipped) were already saved.")
                 if count > 0 { NotificationCenter.default.post(name: .statementImportDidCommit, object: nil) }
                 balanceChecks = (try? await facade.statementBalanceChecks(preview: pending)) ?? []
                 if balanceChecks.isEmpty {
@@ -494,12 +520,12 @@ struct StatementImportFlow: View {
                     phase = .finished
                 }
             } else if let failure = result as? SharedStatementImportResult.Error {
-                error = failure.message
+                error = statementIssue(failure.message)
             } else {
-                error = "Could not save the selected transactions."
+                error = String(localized: "Could not save the selected transactions.")
             }
         } catch {
-            self.error = "Could not save the selected transactions. Try again."
+            self.error = String(localized: "Could not save the selected transactions. Try again.")
         }
     }
 
@@ -512,11 +538,11 @@ struct StatementImportFlow: View {
             if try await facade.applyStatementBalance(check: check).boolValue {
                 NotificationCenter.default.post(name: .statementImportDidCommit, object: nil)
             } else {
-                error = "The account changed. Check the recorded balance again."
+                error = String(localized: "The account changed. Check the recorded balance again.")
             }
             balanceChecks = try await facade.statementBalanceChecks(preview: preview)
         } catch {
-            self.error = "Could not update the account balance."
+            self.error = String(localized: "Could not update the account balance.")
         }
     }
 }

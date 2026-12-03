@@ -116,14 +116,14 @@ struct LogExpenseIntent: AppIntent {
         amount: Double, merchant: String, category: String?, facade: PennyWiseSharedFacade = LocalProfilePreferences.shortcutFacade
     ) -> (message: String, dialog: String) {
         guard facade.isCurrentProfileScope, !LocalProfilePreferences.isErasePending(facade.profileId) else {
-            let line = "This profile is being erased. Try again once it’s ready."
+            let line = String(localized: "This profile is being erased. Try again once it’s ready.")
             return (line, line)
         }
         let name = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
         let currency = UserDefaults.standard.string(forKey: "displayCurrency") ?? "INR"
         // A Shortcut can pass a calculated value: reject NaN/inf/huge before Int64() traps on it.
         guard let amountMinor = AmountFormatter.minorUnits(amount, currency: currency), amountMinor >= 1, !name.isEmpty else {
-            let line = "Give an amount above zero and a merchant"
+            let line = String(localized: "Give an amount above zero and a merchant")
             return (line, line)
         }
         _ = facade.initializeAndLoadHome() // seeds categories if the app has never been opened
@@ -141,9 +141,11 @@ struct LogExpenseIntent: AppIntent {
     }
 
     static func loggedWording(amount: String, merchant: String, hidden: Bool) -> (message: String, dialog: String) {
-        let message = "Logged \(amount) at \(merchant)"
+        let message = String(localized: "Logged \(amount) at \(merchant)")
+        guard hidden else { return (message, message) }
         // A merchant can carry a figure of its own ("Lunch $12.50"): masked too while hidden.
-        return (message, hidden ? "Logged an expense at \(AmountPrivacy.maskAmounts(in: merchant, hidden: true))" : message)
+        let hiddenMerchant = AmountPrivacy.maskAmounts(in: merchant, hidden: true)
+        return (message, String(localized: "Logged an expense at \(hiddenMerchant)"))
     }
 }
 
@@ -235,7 +237,7 @@ enum BankSmsImport {
 
     /// A known bank's text no parser read, now waiting in Settings. Only a newly held one alerts.
     static func heldOutcome(bankName: String, isNew: Bool) -> Outcome {
-        let line = "Couldn't read this \(bankName) message. Add it from Settings › Unrecognized bank messages in PennyWise."
+        let line = String(localized: "Couldn't read this \(bankName) message. Add it from Settings › Unrecognized bank messages in PennyWise.")
         return Outcome(message: line, alert: isNew ? line : nil, savedTransactionId: nil, status: .review)
     }
 
@@ -243,22 +245,33 @@ enum BankSmsImport {
     static func savedOutcome(
         amount: String, merchant: String, isIncome: Bool, readByAI: Bool, id: Int64, crossedLowBalance: Bool = false
     ) -> Outcome {
-        let place = "\(isIncome ? "from" : "at") \(merchant)"
         // A merchant can carry a figure of its own ("Taxi $25"): masked too while hidden.
-        let hiddenPlace = AmountPrivacy.maskAmounts(in: place, hidden: true)
-        let kind = isIncome ? "income" : "an expense"
+        let hiddenMerchant = AmountPrivacy.maskAmounts(in: merchant, hidden: true)
         if readByAI {
-            let line = "Read by AI: \(amount) \(place) – check it"
-            let neutral = "Read by AI: \(kind) \(hiddenPlace) – check it"
+            let line = isIncome
+                ? String(localized: "Read by AI: \(amount) from \(merchant) – check it")
+                : String(localized: "Read by AI: \(amount) at \(merchant) – check it")
+            let neutral = isIncome
+                ? String(localized: "Read by AI: income from \(hiddenMerchant) – check it")
+                : String(localized: "Read by AI: an expense at \(hiddenMerchant) – check it")
             return Outcome(message: line, alert: line, savedTransactionId: id, hiddenAlert: neutral, hiddenDialog: neutral,
                            crossedLowBalance: crossedLowBalance)
         }
+        if isIncome {
+            return Outcome(
+                message: String(localized: "Saved \(amount) from \(merchant)"),
+                alert: String(localized: "Received \(amount) from \(merchant)"),
+                savedTransactionId: id,
+                hiddenAlert: String(localized: "New income from \(hiddenMerchant)"),
+                hiddenDialog: String(localized: "Saved income from \(hiddenMerchant)"), crossedLowBalance: crossedLowBalance
+            )
+        }
         return Outcome(
-            message: "Saved \(amount) \(place)",
-            alert: "\(isIncome ? "Received" : "Spent") \(amount) \(place)",
+            message: String(localized: "Saved \(amount) at \(merchant)"),
+            alert: String(localized: "Spent \(amount) at \(merchant)"),
             savedTransactionId: id,
-            hiddenAlert: "New \(isIncome ? "income" : "expense") \(hiddenPlace)",
-            hiddenDialog: "Saved \(kind) \(hiddenPlace)", crossedLowBalance: crossedLowBalance
+            hiddenAlert: String(localized: "New expense at \(hiddenMerchant)"),
+            hiddenDialog: String(localized: "Saved an expense at \(hiddenMerchant)"), crossedLowBalance: crossedLowBalance
         )
     }
 
@@ -273,7 +286,7 @@ enum BankSmsImport {
     ) async -> Outcome {
         let profileID = facade.profileId
         guard facade.isCurrentProfileScope, !LocalProfilePreferences.isErasePending(profileID) else {
-            var outcome = Outcome(message: "This profile is being erased. Try again once it’s ready.", alert: nil, savedTransactionId: nil, status: .retry)
+            var outcome = Outcome(message: String(localized: "This profile is being erased. Try again once it’s ready."), alert: nil, savedTransactionId: nil, status: .retry)
             outcome.keepForRetry = true
             return outcome
         }
@@ -292,14 +305,14 @@ enum BankSmsImport {
                 )
             }
         } catch {
-            var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil, status: .retry)
+            var outcome = Outcome(message: String(localized: "Couldn't save this message. Try again."), alert: nil, savedTransactionId: nil, status: .retry)
             outcome.keepForRetry = true // a retry queue's entry is the only copy
             return outcome
         }
 
         let knownBank = (result as? BankSmsImportResult.Unparsed)?.bankName
         if confirmTaught, result is BankSmsImportResult.NotATransaction {
-            return Outcome(message: "This template no longer matches. Preview the message again.", alert: nil, savedTransactionId: nil)
+            return Outcome(message: String(localized: "This template no longer matches. Preview the message again."), alert: nil, savedTransactionId: nil)
         }
         if holdUnread, result is BankSmsImportResult.NotATransaction || knownBank != nil,
            let taught = TaughtBankSms.shared.preview(
@@ -309,7 +322,7 @@ enum BankSmsImport {
             do {
                 isNew = try facade.holdUnrecognizedSms(sender: sender, body: body, receivedAtEpochMillis: at)
             } catch {
-                var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil, status: .retry)
+                var outcome = Outcome(message: String(localized: "Couldn't save this message. Try again."), alert: nil, savedTransactionId: nil, status: .retry)
                 outcome.keepForRetry = true
                 return outcome
             }
@@ -329,16 +342,16 @@ enum BankSmsImport {
             } catch {
                 if allowQueue {
                     if PendingAiSms.enqueue(sender: sender, body: body, receivedAtEpochMillis: at, facade: facade) {
-                        return Outcome(message: "PennyWise AI will read this message when you next open the app", alert: nil, savedTransactionId: nil, status: .queued)
+                        return Outcome(message: String(localized: "PennyWise AI will read this message when you next open the app"), alert: nil, savedTransactionId: nil, status: .queued)
                     }
                     // The queue is full or can't be written: a text held for review below isn't lost.
                     let held = holdUnread && (result as? BankSmsImportResult.Unparsed)?.reviewable == true
                     if !held {
-                        return Outcome(message: "Couldn't read this message right now. Run the shortcut again later.", alert: nil, savedTransactionId: nil, status: .retry)
+                        return Outcome(message: String(localized: "Couldn't read this message right now. Run the shortcut again later."), alert: nil, savedTransactionId: nil, status: .retry)
                     }
                 } else if modelRead {
                     // The model read it but saving failed: a retry queue keeps its only copy.
-                    var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil, status: .retry)
+                    var outcome = Outcome(message: String(localized: "Couldn't save this message. Try again."), alert: nil, savedTransactionId: nil, status: .retry)
                     outcome.keepForRetry = true
                     return outcome
                 }
@@ -357,27 +370,27 @@ enum BankSmsImport {
                 crossedLowBalance: saved.crossedLowBalance
             )
         case is BankSmsImportResult.Duplicate:
-            return Outcome(message: "Already saved", alert: nil, savedTransactionId: nil, status: .duplicate)
+            return Outcome(message: String(localized: "Already saved"), alert: nil, savedTransactionId: nil, status: .duplicate)
         case is BankSmsImportResult.IgnoredAccount:
-            return Outcome(message: "Bank message skipped for an ignored account", alert: nil, savedTransactionId: nil)
+            return Outcome(message: String(localized: "Bank message skipped for an ignored account"), alert: nil, savedTransactionId: nil)
         case is BankSmsImportResult.BlockedByRule:
-            return Outcome(message: "Bank message skipped by a smart rule", alert: nil, savedTransactionId: nil, status: .blocked)
+            return Outcome(message: String(localized: "Bank message skipped by a smart rule"), alert: nil, savedTransactionId: nil, status: .blocked)
         case is BankSmsImportResult.BalanceOnly, is BankSmsImportResult.LowBalanceOnly:
-            return Outcome(message: "Balance updated, no transaction in this message", alert: nil, savedTransactionId: nil,
+            return Outcome(message: String(localized: "Balance updated, no transaction in this message"), alert: nil, savedTransactionId: nil,
                            status: .balance, crossedLowBalance: result is BankSmsImportResult.LowBalanceOnly)
         case let unparsed as BankSmsImportResult.Unparsed where unparsed.reviewable && holdUnread:
             do {
                 let isNew = try facade.holdUnrecognizedSms(sender: sender, body: body, receivedAtEpochMillis: at)
                 return heldOutcome(bankName: unparsed.bankName, isNew: isNew)
             } catch {
-                var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil, status: .retry)
+                var outcome = Outcome(message: String(localized: "Couldn't save this message. Try again."), alert: nil, savedTransactionId: nil, status: .retry)
                 outcome.keepForRetry = true
                 return outcome
             }
         case let unparsed as BankSmsImportResult.Unparsed:
-            return Outcome(message: "No transaction found in this \(unparsed.bankName) message", alert: nil, savedTransactionId: nil)
+            return Outcome(message: String(localized: "No transaction found in this \(unparsed.bankName) message"), alert: nil, savedTransactionId: nil)
         default:
-            return Outcome(message: "Not a bank transaction", alert: nil, savedTransactionId: nil)
+            return Outcome(message: String(localized: "Not a bank transaction"), alert: nil, savedTransactionId: nil)
         }
     }
 

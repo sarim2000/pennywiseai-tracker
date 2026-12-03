@@ -37,7 +37,7 @@ struct TripDraft {
 
     var datesProblem: String? {
         guard hasDates, hasLastDay, calendar.startOfDay(for: lastDay) < calendar.startOfDay(for: firstDay) else { return nil }
-        return "The last day can't be before the first."
+        return String(localized: "The last day can't be before the first.")
     }
 
     var canSave: Bool {

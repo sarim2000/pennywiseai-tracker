@@ -1,0 +1,256 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Add transaction": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة معاملة"
+          }
+        }
+      }
+    },
+    "Budgets": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الميزانيات"
+          }
+        }
+      }
+    },
+    "No active budgets": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد ميزانيات نشطة"
+          }
+        }
+      }
+    },
+    "No active challenge": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يوجد تحدٍّ نشط"
+          }
+        }
+      }
+    },
+    "No active savings goals": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد أهداف ادّخار نشطة"
+          }
+        }
+      }
+    },
+    "No spending this month": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا إنفاق هذا الشهر"
+          }
+        }
+      }
+    },
+    "No transactions yet": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد معاملات بعد"
+          }
+        }
+      }
+    },
+    "No upcoming bills": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد فواتير قادمة"
+          }
+        }
+      }
+    },
+    "Open PennyWise": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فتح PennyWise"
+          }
+        }
+      }
+    },
+    "Open PennyWise to add a transaction.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "افتح PennyWise لإضافة معاملة."
+          }
+        }
+      }
+    },
+    "PennyWise": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PennyWise"
+          }
+        }
+      }
+    },
+    "Quick Add": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة سريعة"
+          }
+        }
+      }
+    },
+    "Recent Activity": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "النشاط الأخير"
+          }
+        }
+      }
+    },
+    "Savings Goals": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أهداف الادّخار"
+          }
+        }
+      }
+    },
+    "See bills due in the next 30 days.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اطّلع على الفواتير المستحقة خلال 30 يومًا."
+          }
+        }
+      }
+    },
+    "See clean days in your current spending challenge.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اطّلع على الأيام بلا إنفاق في تحدّيك الحالي."
+          }
+        }
+      }
+    },
+    "See how much you’ve spent from your budgets.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اطّلع على ما أنفقته من ميزانياتك."
+          }
+        }
+      }
+    },
+    "See this month’s spending by currency.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اطّلع على إنفاق هذا الشهر حسب العملة."
+          }
+        }
+      }
+    },
+    "See your most recent transactions.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اطّلع على أحدث معاملاتك."
+          }
+        }
+      }
+    },
+    "See your progress toward active savings goals.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اطّلع على تقدّمك نحو أهداف الادّخار النشطة."
+          }
+        }
+      }
+    },
+    "Spending Challenge": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تحدي الإنفاق"
+          }
+        }
+      }
+    },
+    "This Month’s Spending": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إنفاق هذا الشهر"
+          }
+        }
+      }
+    },
+    "Upcoming Bills": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الفواتير القادمة"
+          }
+        }
+      }
+    },
+    "Widget details": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تفاصيل الأداة"
+          }
+        }
+      }
+    },
+    "Widget details may be hidden or need refreshing.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قد تكون تفاصيل الأداة مخفية أو تحتاج إلى تحديث."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

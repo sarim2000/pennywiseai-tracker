@@ -20,8 +20,8 @@ enum StatementImportError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .tooLarge: return "This statement is too large. Import a shorter date range."
-        case .invalidSpreadsheet: return "This Excel file could not be read. Save it as CSV and try again."
+        case .tooLarge: return String(localized: "This statement is too large. Import a shorter date range.")
+        case .invalidSpreadsheet: return String(localized: "This Excel file could not be read. Save it as CSV and try again.")
         case .message(let text): return text
         }
     }
@@ -45,7 +45,7 @@ enum StatementImportService {
         case "xlsx":
             return .spreadsheet(try StatementSpreadsheet.readExcel(original))
         default:
-            throw StatementImportError.message("Choose a PDF, CSV or XLSX file.")
+            throw StatementImportError.message(String(localized: "Choose a PDF, CSV or XLSX file."))
         }
     }
 
@@ -69,14 +69,14 @@ enum StatementImportService {
             }
         }
         guard coordinatingError == nil, let result else {
-            throw StatementImportError.message("Could not open this file.")
+            throw StatementImportError.message(String(localized: "Could not open this file."))
         }
         return try result.get()
     }
 
     private static func readPDF(_ original: Data, password: String?) throws -> Input {
         guard let pdfDocument = PDFDocument(data: original) else {
-            throw StatementImportError.message("Could not open this PDF.")
+            throw StatementImportError.message(String(localized: "Could not open this PDF."))
         }
         if pdfDocument.isLocked {
             guard let password, pdfDocument.unlock(withPassword: password) else { return .passwordRequired }
@@ -90,7 +90,7 @@ enum StatementImportService {
             }
         }
         guard !fullText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw StatementImportError.message("This PDF has no readable text. Use a bank export instead of a scan.")
+            throw StatementImportError.message(String(localized: "This PDF has no readable text. Use a bank export instead of a scan."))
         }
         return .text(separatingGluedAmounts(fullText))
     }

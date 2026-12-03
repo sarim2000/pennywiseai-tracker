@@ -12,7 +12,7 @@ enum AmountPrivacy {
     static let storageKey = "amountsHidden"
     static let mask = "••••"
     /// What VoiceOver says in place of the mask.
-    static let spokenMask = "hidden amount"
+    static let spokenMask = String(localized: "hidden amount")
 
     /// For code outside a view (the Shortcuts intents); views use `@AppStorage(storageKey)`.
     static var isHidden: Bool {

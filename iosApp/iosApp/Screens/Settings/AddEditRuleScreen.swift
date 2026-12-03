@@ -231,7 +231,7 @@ struct AddEditRuleScreen: View {
         Picker(title, selection: selection) {
             if keepCurrent { Text("Keep current").tag("") }
             ForEach(transactionTypes, id: \.self) { type in
-                Text(type.capitalized).tag(type)
+                Text(LocalizedStringKey(type.capitalized)).tag(type)
             }
             let other = selection.wrappedValue
             if !other.isEmpty && !transactionTypes.contains(other) { Text(other.capitalized).tag(other) }

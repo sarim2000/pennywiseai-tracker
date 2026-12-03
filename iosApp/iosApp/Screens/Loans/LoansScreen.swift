@@ -87,7 +87,7 @@ struct LoanSummaryRow: View {
                     .font(AppTypography.amountSmall)
                     .foregroundStyle(.secondary)
             } else {
-                MoneyText(minorUnits: loan.remainingMinor, currency: loan.currency, suffix: loan.paymentCount > 0 ? " left" : "")
+                MoneyText(minorUnits: loan.remainingMinor, currency: loan.currency, suffix: loan.paymentCount > 0 ? String(localized: " left") : "")
                     .font(AppTypography.amountSmall)
                     .foregroundStyle(loan.isLent ? AppColors.income : AppColors.expense)
             }
@@ -102,13 +102,14 @@ enum LoanLabels {
     static func subtitle(_ loan: SharedLoanItem) -> String {
         if loan.isSettled {
             let day = loan.lastPaymentEpochMillis?.int64Value ?? loan.occurredAtEpochMillis
-            return "Settled " + Date(epochMillis: day).formatted(date: .abbreviated, time: .omitted)
+            return String(localized: "Settled \(Date(epochMillis: day).formatted(date: .abbreviated, time: .omitted))")
         }
         return madeLabel(loan)
     }
 
     /// "Lent 3 Nov 2026" or "Borrowed 3 Nov 2026": when the money changed hands.
     static func madeLabel(_ loan: SharedLoanItem) -> String {
-        (loan.isLent ? "Lent " : "Borrowed ") + Date(epochMillis: loan.occurredAtEpochMillis).formatted(date: .abbreviated, time: .omitted)
+        let date = Date(epochMillis: loan.occurredAtEpochMillis).formatted(date: .abbreviated, time: .omitted)
+        return loan.isLent ? String(localized: "Lent \(date)") : String(localized: "Borrowed \(date)")
     }
 }

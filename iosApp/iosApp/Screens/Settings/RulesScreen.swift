@@ -179,7 +179,7 @@ struct RulesScreen: View {
                 }
             }
         } header: {
-            Text("\(viewModel.rules.count) rule\(viewModel.rules.count == 1 ? "" : "s")")
+            Text("Number of rules: \(viewModel.rules.count)")
         }
     }
 

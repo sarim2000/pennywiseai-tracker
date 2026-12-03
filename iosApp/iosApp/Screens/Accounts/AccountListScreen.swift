@@ -109,7 +109,7 @@ struct AccountListScreen: View {
                     .minimumScaleFactor(0.5)
             }
 
-            Text("\(viewModel.accounts.count) account\(viewModel.accounts.count == 1 ? "" : "s")")
+            Text("Number of accounts: \(viewModel.accounts.count)")
                 .font(AppTypography.caption2)
                 .foregroundStyle(.tertiary)
         }
@@ -407,7 +407,7 @@ private struct CardRow: View {
                 Text(card.bankName)
                     .font(AppTypography.body)
                     .lineLimit(1)
-                Text("••\(card.cardLast4) \u{00B7} \(card.cardType.capitalized)")
+                Text("••\(card.cardLast4) \u{00B7} \(AccountDisplayLabels.type(card.cardType))")
                     .font(AppTypography.caption2)
                     .foregroundStyle(.secondary)
                 if let linked = card.accountLast4 {
@@ -438,7 +438,7 @@ struct AccountTypeBadge: View {
     let type: String
 
     var body: some View {
-        Text(displayText)
+        Text(AccountDisplayLabels.type(type))
             .font(.system(size: 10, weight: .medium))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
@@ -447,21 +447,26 @@ struct AccountTypeBadge: View {
             .clipShape(Capsule())
     }
 
-    private var displayText: String {
-        switch type.uppercased() {
-        case "SAVINGS": return "Savings"
-        case "CURRENT": return "Current"
-        case "CREDIT": return "Credit"
-        default: return type.capitalized
-        }
-    }
-
     private var badgeColor: Color {
         switch type.uppercased() {
         case "SAVINGS": return .green
         case "CURRENT": return .blue
         case "CREDIT": return .orange
         default: return .secondary
+        }
+    }
+}
+
+enum AccountDisplayLabels {
+    static func type(_ type: String) -> String {
+        switch type.uppercased() {
+        case "SAVINGS": return String(localized: "Savings")
+        case "CURRENT": return String(localized: "Current")
+        case "CASH": return String(localized: "Cash")
+        case "CREDIT": return String(localized: "Credit")
+        case "DEBIT": return String(localized: "Debit")
+        case "LOAN": return String(localized: "Loan")
+        default: return String(localized: "Account")
         }
     }
 }
@@ -512,14 +517,14 @@ struct AddCardSheet: View {
                 TextField("Card Last 4 Digits", text: $cardLast4)
                     .keyboardType(.numberPad)
                     .onChange(of: cardLast4) { newValue in
-                        let filtered = newValue.compactMap(\.wholeNumberValue).filter { $0 < 10 }.prefix(4)
-                            .map(String.init).joined()
-                        if filtered != newValue { cardLast4 = filtered }
+                        guard newValue != editingCard?.cardLast4 else { return }
+                        let digits = AccountSuffixInput.canonical(newValue)
+                        if digits != newValue { cardLast4 = digits }
                     }
 
                 Picker("Card Type", selection: $cardType) {
                     ForEach(cardTypes, id: \.self) { type in
-                        Text(type.capitalized).tag(type)
+                        Text(AccountDisplayLabels.type(type)).tag(type)
                     }
                 }
                 Picker("Linked Account", selection: $linkedLast4) {
@@ -586,12 +591,13 @@ struct AddCardSheet: View {
     }
 
     private func save() async {
-        guard !saving else { return }
+        let last4 = cardLast4 == editingCard?.cardLast4 ? cardLast4 : AccountSuffixInput.canonical(cardLast4)
+        guard !saving, last4.count == 4 else { return }
         saving = true
         defer { saving = false }
         do {
             try await viewModel.facade.saveManagedCardWithCurrency(
-                id: editingCard.map { KotlinLong(value: $0.id) }, cardLast4: cardLast4, cardType: cardType,
+                id: editingCard.map { KotlinLong(value: $0.id) }, cardLast4: last4, cardType: cardType,
                 bankName: bank, link: linkedLast4, isActive: active, currency: accountCurrency ?? cardCurrency
             )
             onSave()

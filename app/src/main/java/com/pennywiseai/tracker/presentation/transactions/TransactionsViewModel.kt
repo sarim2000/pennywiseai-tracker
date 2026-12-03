@@ -840,6 +840,8 @@ class TransactionsViewModel @Inject constructor(
     }
 
     fun selectPeriod(period: TimePeriod) {
+        // A relative period resolves against today, which may have moved since the last resume.
+        refreshDate()
         _selectedPeriod.value = period
     }
 
@@ -998,6 +1000,7 @@ class TransactionsViewModel @Inject constructor(
         savedStateHandle["customDateRange"] = null
         // Always reset to a valid period to prevent CUSTOM with null dates
         if (_selectedPeriod.value == TimePeriod.CUSTOM) {
+            refreshDate()
             _selectedPeriod.value = TimePeriod.THIS_MONTH
         }
     }

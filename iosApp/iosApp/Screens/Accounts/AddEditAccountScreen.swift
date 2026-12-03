@@ -32,13 +32,14 @@ struct AddEditAccountScreen: View {
                     .keyboardType(.numberPad)
                     .disabled(isEditing)
                     .onChange(of: accountLast4) { newValue in
-                        let filtered = String(newValue.filter(\.isNumber).prefix(4))
-                        if filtered != newValue { accountLast4 = filtered }
+                        guard !isEditing else { return }
+                        let digits = AccountSuffixInput.canonical(newValue)
+                        if digits != newValue { accountLast4 = digits }
                     }
 
                 Picker("Account Type", selection: $accountType) {
                     ForEach(accountTypes, id: \.self) { type in
-                        Text(type.capitalized).tag(type)
+                        Text(AccountDisplayLabels.type(type)).tag(type)
                     }
                 }
             }
@@ -103,7 +104,7 @@ struct AddEditAccountScreen: View {
 
     private var isFormValid: Bool {
         !bankName.trimmingCharacters(in: .whitespaces).isEmpty &&
-        accountLast4.count == 4 &&
+        (isEditing ? accountLast4 : AccountSuffixInput.canonical(accountLast4)).count == 4 &&
         balanceMinor != nil
     }
 
@@ -117,7 +118,8 @@ struct AddEditAccountScreen: View {
 
     private func saveAccount() async {
         let trimmedName = bankName.trimmingCharacters(in: .whitespaces)
-        guard !saving, let balanceMinor else { return }
+        let last4 = isEditing ? accountLast4 : AccountSuffixInput.canonical(accountLast4)
+        guard !saving, last4.count == 4, let balanceMinor else { return }
         saving = true
         defer { saving = false }
         do {
@@ -134,11 +136,11 @@ struct AddEditAccountScreen: View {
                         from: editAccount, to: trimmedName, last4: accountLast4, currency: currency, carryHidden: true
                     )
                 }
-            } else if viewModel.accounts.contains(where: { $0.bankName == trimmedName && $0.accountLast4 == accountLast4 }) {
+            } else if viewModel.accounts.contains(where: { $0.bankName == trimmedName && $0.accountLast4 == last4 }) {
                 saveError = String(localized: "An account with those details already exists.")
                 return
             } else if !viewModel.createAccount(
-                bankName: trimmedName, accountLast4: accountLast4, accountType: accountType,
+                bankName: trimmedName, accountLast4: last4, accountType: accountType,
                 balanceMinor: balanceMinor, currency: currency
             ) {
                 saveError = String(localized: "Check the account details and try again.")
@@ -149,5 +151,17 @@ struct AddEditAccountScreen: View {
         } catch {
             saveError = error.localizedDescription
         }
+    }
+}
+
+/// Account and card identifiers use ASCII digits so they match bank message suffixes.
+enum AccountSuffixInput {
+    static func canonical(_ input: String) -> String {
+        let digits = input.compactMap { character -> Int? in
+            guard character.unicodeScalars.count == 1, let scalar = character.unicodeScalars.first,
+                  scalar.properties.numericType == .decimal, let value = scalar.properties.numericValue else { return nil }
+            return Int(value)
+        }
+        return digits.prefix(4).map(String.init).joined()
     }
 }

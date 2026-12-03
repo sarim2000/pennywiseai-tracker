@@ -484,11 +484,21 @@ private struct SubscriptionRow: View {
         .padding(.vertical, AppSpacing.xs)
     }
 
+    private var stateLabel: String? {
+        switch subscription.state.uppercased() {
+        case "ACTIVE": return nil
+        case "PAUSED": return String(localized: "Paused")
+        case "HIDDEN": return String(localized: "Hidden")
+        case "CANCELLED": return String(localized: "Cancelled")
+        case "ENDED": return String(localized: "Ended")
+        default: return nil
+        }
+    }
+
     @ViewBuilder
     private var stateBadge: some View {
-        let state = subscription.state
-        if state != "ACTIVE" {
-            Text(state.capitalized)
+        if let stateLabel {
+            Text(stateLabel)
                 .font(AppTypography.caption2)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, AppSpacing.sm)

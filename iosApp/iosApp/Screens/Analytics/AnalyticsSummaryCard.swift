@@ -118,6 +118,10 @@ struct AnalyticsSummaryCard: View {
         .padding(.horizontal, AppSpacing.sm)
         .padding(.vertical, 3)
         .background(Capsule().fill((up ? Color.red : Color.green).opacity(0.12)))
-        .accessibilityLabel("\(pct.magnitude) percent \(up ? "more" : "less") than the previous period")
+        .accessibilityLabel(
+            up
+                ? Text("\(pct.magnitude) percent more than the previous period")
+                : Text("\(pct.magnitude) percent less than the previous period")
+        )
     }
 }

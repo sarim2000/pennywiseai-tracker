@@ -16,7 +16,7 @@ struct StatementSpreadsheet {
 
     static func readCSV(_ data: Data) throws -> Self {
         guard var text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16) else {
-            throw StatementImportError.message("Save the CSV in UTF-8 and try again.")
+            throw StatementImportError.message(String(localized: "Save the CSV in UTF-8 and try again."))
         }
         if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
         let delimiter = csvDelimiter(in: text)
@@ -55,18 +55,18 @@ struct StatementSpreadsheet {
             } else if char == "\"", field.isEmpty, !quoteEnded {
                 quoted = true
             } else if quoteEnded {
-                throw StatementImportError.message("A quoted CSV field could not be read.")
+                throw StatementImportError.message(String(localized: "A quoted CSV field could not be read."))
             } else {
                 field.append(char)
             }
         }
-        guard !quoted else { throw StatementImportError.message("A quoted CSV field is incomplete.") }
+        guard !quoted else { throw StatementImportError.message(String(localized: "A quoted CSV field is incomplete.")) }
         if !field.isEmpty || !row.isEmpty || quoteEnded {
             try finishField()
             guard rows.count < maximumRows else { throw StatementImportError.tooLarge }
             rows.append(row)
         }
-        guard !rows.isEmpty else { throw StatementImportError.message("This file has no rows.") }
+        guard !rows.isEmpty else { throw StatementImportError.message(String(localized: "This file has no rows.")) }
         return Self(rows: rows, isExcel: false)
     }
 
@@ -106,11 +106,11 @@ struct StatementSpreadsheet {
         let archive = try StatementZip(data)
         let workbook = try ExcelXML(data: archive.read("xl/workbook.xml"), part: .workbook)
         guard !workbook.uses1904Dates else {
-            throw StatementImportError.message("This workbook uses 1904 dates. Save it as CSV and try again.")
+            throw StatementImportError.message(String(localized: "This workbook uses 1904 dates. Save it as CSV and try again."))
         }
         let relationships = try ExcelXML(data: archive.read("xl/_rels/workbook.xml.rels"), part: .relationships)
         guard let relationship = workbook.firstSheet, let sheetPath = relationships.sheetPaths[relationship] else {
-            throw StatementImportError.message("This workbook has no readable worksheet.")
+            throw StatementImportError.message(String(localized: "This workbook has no readable worksheet."))
         }
         let strings: [String]
         if archive.contains("xl/sharedStrings.xml") {
@@ -119,7 +119,7 @@ struct StatementSpreadsheet {
             strings = []
         }
         let rows = try ExcelXML(data: archive.read(sheetPath), part: .worksheet(strings)).rows
-        guard !rows.isEmpty else { throw StatementImportError.message("The first worksheet has no rows.") }
+        guard !rows.isEmpty else { throw StatementImportError.message(String(localized: "The first worksheet has no rows.")) }
         return Self(rows: rows, isExcel: true)
     }
 }
@@ -129,6 +129,14 @@ struct StatementColumnMapping {
         case iso = "Year-month-day"
         case dayFirst = "Day-month-year"
         case monthFirst = "Month-day-year"
+
+        var title: String {
+            switch self {
+            case .iso: return String(localized: "Year-month-day")
+            case .dayFirst: return String(localized: "Day-month-year")
+            case .monthFirst: return String(localized: "Month-day-year")
+            }
+        }
     }
 
     enum Role: String, CaseIterable, Identifiable {
@@ -136,6 +144,19 @@ struct StatementColumnMapping {
         case debit = "Debit", credit = "Credit", balance = "Balance", reference = "Reference"
 
         var id: Self { self }
+
+        var title: String {
+            switch self {
+            case .date: return String(localized: "Date")
+            case .description: return String(localized: "Description")
+            case .amount: return String(localized: "Amount")
+            case .direction: return String(localized: "Type")
+            case .debit: return String(localized: "Debit (money out)")
+            case .credit: return String(localized: "Credit (money in)")
+            case .balance: return String(localized: "Balance")
+            case .reference: return String(localized: "Reference")
+            }
+        }
 
         var headings: [String] {
             switch self {

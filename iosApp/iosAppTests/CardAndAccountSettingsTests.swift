@@ -3,6 +3,12 @@ import XCTest
 @testable import iosApp
 
 final class CardAndAccountSettingsTests: XCTestCase {
+    func testAccountSuffixUsesTheSameASCIIDigitsAsBankCapture() {
+        XCTAssertEqual(AccountSuffixInput.canonical("٠١٢٣"), "0123")
+        XCTAssertEqual(AccountSuffixInput.canonical("a٠۱2٣4"), "0123")
+        XCTAssertEqual(AccountSuffixInput.canonical("①²¼"), "")
+    }
+
     func testHomeVisibilityAndMainAccountAreScopedToTheSelectedProfile() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

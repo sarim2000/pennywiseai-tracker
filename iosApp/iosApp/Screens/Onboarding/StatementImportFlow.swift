@@ -514,9 +514,12 @@ struct StatementImportFlow: View {
                 onCommitted?()
                 let count = Int(success.imported)
                 let skipped = Int(success.skippedDuplicates)
+                let imported = count == 1
+                    ? String(localized: "One transaction imported.")
+                    : String(localized: "\(count) transactions imported.")
                 let summary = skipped == 0
-                    ? String(localized: "\(count) transactions imported.")
-                    : String(localized: "\(count) transactions imported. \(skipped) were already saved.")
+                    ? imported
+                    : imported + " " + String(localized: "\(skipped) already saved.")
                 if count > 0 { NotificationCenter.default.post(name: .statementImportDidCommit, object: nil) }
                 balanceChecks = (try? await facade.statementBalanceChecks(preview: pending)) ?? []
                 if balanceChecks.isEmpty {

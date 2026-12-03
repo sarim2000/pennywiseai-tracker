@@ -188,6 +188,7 @@
 		C2F9ADC56E647EEA174C1218 /* SpendingInsightNudges.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62A3D7751EEC4E7AE5B401E8 /* SpendingInsightNudges.swift */; };
 		9167D7B21916A61B48A72E9D /* SpendingInsightsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BEBE829E0B7F8F534EB6832 /* SpendingInsightsTests.swift */; };
 		6B7166D5A2CD459BD19CE68B /* AIRelayClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EB5859A707FE42C704297C6 /* AIRelayClient.swift */; };
+		12A27D6513F8475C91DF3409 /* AIRelayReviewedSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12A27D6513F8475C91DF3410 /* AIRelayReviewedSession.swift */; };
 		7DD8EEB2BF1C69A189745E0B /* AIRelayScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAC2DFFFF8EF9EDD55792765 /* AIRelayScreen.swift */; };
 		EB455C7359CB0B192AAC041B /* AIRelayProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A03DCDB775ED30D1D06FED43 /* AIRelayProtocolTests.swift */; };
 		158A9019475500AC8818732C /* LedgerRelayTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F4867D3614B5CC70B9B6CA6 /* LedgerRelayTools.swift */; };
@@ -393,6 +394,7 @@
 		62A3D7751EEC4E7AE5B401E8 /* SpendingInsightNudges.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingInsightNudges.swift; sourceTree = "<group>"; };
 		1BEBE829E0B7F8F534EB6832 /* SpendingInsightsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingInsightsTests.swift; sourceTree = "<group>"; };
 		6EB5859A707FE42C704297C6 /* AIRelayClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIRelayClient.swift; sourceTree = "<group>"; };
+		12A27D6513F8475C91DF3410 /* AIRelayReviewedSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIRelayReviewedSession.swift; sourceTree = "<group>"; };
 		DAC2DFFFF8EF9EDD55792765 /* AIRelayScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIRelayScreen.swift; sourceTree = "<group>"; };
 		A03DCDB775ED30D1D06FED43 /* AIRelayProtocolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIRelayProtocolTests.swift; sourceTree = "<group>"; };
 		5F4867D3614B5CC70B9B6CA6 /* LedgerRelayTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerRelayTools.swift; sourceTree = "<group>"; };
@@ -481,6 +483,7 @@
 			children = (
 				5F4867D3614B5CC70B9B6CA6 /* LedgerRelayTools.swift */,
 				6EB5859A707FE42C704297C6 /* AIRelayClient.swift */,
+				12A27D6513F8475C91DF3410 /* AIRelayReviewedSession.swift */,
 				69BACC6F7F994CA2409FAACF /* FolderBackup.swift */,
 				4E16E37A9E0E47799B060011 /* WebhookPayload.swift */,
 				4E16E37A9E0E47799B060012 /* WebhookDelivery.swift */,
@@ -1065,6 +1068,7 @@
 				158A9019475500AC8818732C /* LedgerRelayTools.swift in Sources */,
 				7DD8EEB2BF1C69A189745E0B /* AIRelayScreen.swift in Sources */,
 				6B7166D5A2CD459BD19CE68B /* AIRelayClient.swift in Sources */,
+				12A27D6513F8475C91DF3409 /* AIRelayReviewedSession.swift in Sources */,
 				E81AB3D58F9E7B9CDEEDC950 /* SpendingInsightsScreen.swift in Sources */,
 				C2F9ADC56E647EEA174C1218 /* SpendingInsightNudges.swift in Sources */,
 				BC2176BCE0ECF42CD0FC87E5 /* SpendingInsights.swift in Sources */,

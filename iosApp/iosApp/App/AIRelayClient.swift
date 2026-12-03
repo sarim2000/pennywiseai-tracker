@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Security
 import Shared
@@ -10,6 +11,15 @@ enum AIRelayAccess {
         true
         #else
         (Bundle.main.object(forInfoDictionaryKey: "PennyWiseAIRelayEnabled") as? String)?.uppercased() == "YES"
+        #endif
+    }
+
+    static var reviewedWritesAvailable: Bool {
+        guard isAvailable else { return false }
+        #if DEBUG
+        return true
+        #else
+        return (Bundle.main.object(forInfoDictionaryKey: "PennyWiseAIReviewedWritesEnabled") as? String)?.uppercased() == "YES"
         #endif
     }
 }
@@ -199,7 +209,22 @@ final class AIRelayClient: ObservableObject {
 
     static func forLedger(_ facade: PennyWiseSharedFacade) -> AIRelayClient {
         if let client = clients[facade.profileId] { return client }
-        let client = AIRelayClient(facade: facade)
+        let client = AIRelayClient(facade: facade) { proposal in
+            let draft = try await facade.prepareRelayCategoryCreation(name: proposal.name, isIncome: proposal.isIncome)
+            return AIRelayPreparedCategory(proposal: proposal, alreadyExists: draft.alreadyExists, apply: { permit in
+                do {
+                    let result = try await facade.commitRelayCategoryCreation(draft: draft, isAuthorized: {
+                        KotlinBoolean(value: permit.isValid)
+                    })
+                    if result == .created { return .applied }
+                    if result == .unchanged { return .unchanged }
+                    if result == .stale { return .stale }
+                    return .refused
+                } catch {
+                    return .refused
+                }
+            })
+        }
         clients[facade.profileId] = client
         return client
     }
@@ -215,6 +240,10 @@ final class AIRelayClient: ObservableObject {
     @Published private(set) var pairingExpires: Date?
     @Published private(set) var sessionEnds: Date?
     @Published private(set) var online = false
+    @Published private(set) var reviewOwner: UUID?
+    @Published private(set) var reviewReady = false
+    @Published private(set) var reviewPrompt: AIRelayCategoryReview?
+    @Published private(set) var reviewApplying = false
     @Published private(set) var busy = false
     @Published var problem: String?
 
@@ -223,12 +252,19 @@ final class AIRelayClient: ObservableObject {
     private var socket: URLSessionWebSocketTask?
     private var socketSession: URLSession?
     private var sessionTasks: [Task<Void, Never>] = []
+    private var sessionDeadline: TimeInterval?
+    private var reviewedSession: AIRelayReviewedSession?
+    private var approvalTask: Task<Void, Never>?
+    private let prepareCategory: AIRelayReviewedSession.Prepare
+    private var reviewWatches: Set<AnyCancellable> = []
+    private var reviewNotifications: [NSObjectProtocol] = []
     private var management: Task<Void, Never>?
     private var managementID: UUID?
     var server: AIRelayServer? { registration?.endpoint }
 
-    private init(facade: PennyWiseSharedFacade) {
+    private init(facade: PennyWiseSharedFacade, prepareCategory: @escaping AIRelayReviewedSession.Prepare) {
         self.facade = facade
+        self.prepareCategory = prepareCategory
         vault = AIRelayKeychain(profileID: facade.profileId)
     }
 
@@ -279,6 +315,7 @@ final class AIRelayClient: ObservableObject {
 
     func disconnect(_ id: String) {
         guard connections.contains(where: { $0.id == id && $0.isValid }) else { return }
+        if reviewedSession != nil { stop() }
         manage {
             _ = try await self.request(path: ["device", "connections", id], method: "DELETE")
             self.connections.removeAll { $0.id == id }
@@ -302,12 +339,20 @@ final class AIRelayClient: ObservableObject {
         }
     }
 
-    func start(minutes: Int) {
+    func start(minutes: Int) { start(minutes: minutes, reviewedOwner: nil) }
+
+    func startReviewed(minutes: Int, owner: UUID) {
+        guard AIRelayAccess.reviewedWritesAvailable else { return }
+        start(minutes: minutes, reviewedOwner: owner)
+    }
+
+    private func start(minutes: Int, reviewedOwner: UUID?) {
         guard active, !busy, socket == nil, [15, 30, 60].contains(minutes), let registration else { return }
         problem = nil
         do {
-            let request = try registration.endpoint.request(["device", "connect"], method: "GET",
+            var request = try registration.endpoint.request(["device", "connect"], method: "GET",
                                                             credentials: registration.credentials, socket: true)
+            if reviewedOwner != nil { request.setValue("2", forHTTPHeaderField: "X-PennyWise-Reviewed-Writes") }
             let delegate = AIRelayDelegate { [weak self] task in
                 Task { @MainActor in
                     guard let self, self.socket === task, self.active else { return }
@@ -319,7 +364,17 @@ final class AIRelayClient: ObservableObject {
             socket.maximumMessageSize = 64 * 1024
             socketSession = session
             self.socket = socket
-            sessionEnds = Date().addingTimeInterval(TimeInterval(minutes * 60))
+            let duration = TimeInterval(minutes * 60)
+            let deadline = ProcessInfo.processInfo.systemUptime + duration
+            sessionDeadline = deadline
+            sessionEnds = Date().addingTimeInterval(duration)
+            if let reviewedOwner {
+                let review = AIRelayReviewedSession(deadline: deadline, now: { ProcessInfo.processInfo.systemUptime },
+                                                   prepare: prepareCategory)
+                reviewedSession = review
+                reviewOwner = reviewedOwner
+                observeReviewLifecycle(review)
+            }
             socket.resume()
             sessionTasks = [
                 Task { [weak self] in await self?.receive(socket) },
@@ -330,12 +385,42 @@ final class AIRelayClient: ObservableObject {
                     if self?.socket === socket { self?.stop() }
                 },
             ]
+            if let review = reviewedSession {
+                sessionTasks.append(Task { [weak self, weak review] in
+                    do { try await Task.sleep(for: .seconds(12)) }
+                    catch { return }
+                    guard let self, let review, self.reviewedSession === review, !review.isNegotiated else { return }
+                    self.problem = Self.reviewUnavailableMessage
+                    self.stop()
+                })
+                sessionTasks.append(Task { [weak self, weak review] in
+                    while let self, let review, self.reviewedSession === review {
+                        do { try await Task.sleep(for: .seconds(1)) }
+                        catch { return }
+                        guard self.reviewedSession === review else { return }
+                        review.expire()
+                        self.reviewPrompt = review.prompt
+                    }
+                })
+            }
         } catch {
             problem = AIRelayFailure.connection.localizedDescription
         }
     }
 
     func stop() {
+        reviewedSession?.close()
+        reviewedSession = nil
+        reviewOwner = nil
+        reviewReady = false
+        reviewPrompt = nil
+        reviewApplying = false
+        approvalTask?.cancel()
+        approvalTask = nil
+        reviewWatches.removeAll()
+        for observer in reviewNotifications { NotificationCenter.default.removeObserver(observer) }
+        reviewNotifications.removeAll()
+        sessionDeadline = nil
         socket?.cancel(with: .goingAway, reason: nil)
         socketSession?.invalidateAndCancel()
         socket = nil
@@ -360,7 +445,8 @@ final class AIRelayClient: ObservableObject {
     }
 
     private func replyAllowed(_ task: URLSessionWebSocketTask) -> Bool {
-        socket === task && active && !Task.isCancelled && (sessionEnds ?? .distantPast) > Date()
+        socket === task && active && !Task.isCancelled && (sessionDeadline ?? 0) > ProcessInfo.processInfo.systemUptime &&
+            (reviewedSession?.lifecyclePermit.isValid ?? true)
     }
 
     private func receive(_ socket: URLSessionWebSocketTask) async {
@@ -368,15 +454,99 @@ final class AIRelayClient: ObservableObject {
             while replyAllowed(socket) {
                 let message = try await socket.receive()
                 guard replyAllowed(socket) else { break }
-                guard case .string(let text) = message, let call = AIRelayCall(text) else { continue }
+                guard case .string(let text) = message else { continue }
+                if let review = reviewedSession, let frame = AIRelayReviewedFrame(text) {
+                    try await handleReviewed(frame, review: review, socket: socket)
+                    continue
+                }
+                if let review = reviewedSession, !review.isNegotiated { continue }
+                guard let call = AIRelayCall(text) else { continue }
                 let result = await LedgerRelayTools.result(name: call.name, arguments: call.arguments, facade: facade)
                 guard replyAllowed(socket) else { break }
                 try await socket.send(.string(try call.reply(result)))
             }
         } catch {
-            if replyAllowed(socket) { problem = AIRelayFailure.connection.localizedDescription }
+            if replyAllowed(socket) {
+                problem = reviewedSession != nil && !reviewReady
+                    ? Self.reviewUnavailableMessage
+                    : AIRelayFailure.connection.localizedDescription
+            }
         }
         if self.socket === socket { stop() }
+    }
+
+    private static var reviewUnavailableMessage: String {
+        String(localized: "Couldn’t start a reviewed session. Check relay support or start a read-only session.")
+    }
+
+    private func handleReviewed(_ frame: AIRelayReviewedFrame, review: AIRelayReviewedSession, socket: URLSessionWebSocketTask) async throws {
+        guard replyAllowed(socket), reviewedSession === review else { return }
+        switch frame {
+        case let .ready(session):
+            review.negotiate(session: session)
+            reviewReady = review.isNegotiated
+        case let .propose(route, grant, key, proposal):
+            guard review.matches(session: route.session) else { return }
+            let reply = await review.stage(route: route, grant: grant, key: key, proposal: proposal)
+            guard replyAllowed(socket), reviewedSession === review, review.matches(session: route.session) else { return }
+            try await socket.send(.string(try reply.packet(for: route, staging: true)))
+            reviewPrompt = review.prompt
+        case let .acknowledge(route, operation):
+            review.acknowledge(route: route, operation: operation)
+            reviewPrompt = review.prompt
+        case let .status(route, grant, operation):
+            guard review.matches(session: route.session) else { return }
+            let reply = review.status(route: route, grant: grant, operation: operation)
+            try await socket.send(.string(try reply.packet(for: route, staging: false)))
+            reviewPrompt = review.prompt
+        }
+    }
+
+    func stopReviewed(owner: UUID) {
+        if reviewOwner == owner { stop() }
+    }
+
+    func rejectReview(_ id: String, owner: UUID) {
+        guard reviewOwner == owner, let socket, replyAllowed(socket), let review = reviewedSession else { return }
+        review.reject(operation: id)
+        reviewPrompt = review.prompt
+    }
+
+    func approveReview(_ id: String, owner: UUID) {
+        guard reviewOwner == owner, approvalTask == nil, let socket, replyAllowed(socket),
+              let review = reviewedSession, review.prompt?.id == id else { return }
+        approvalTask = Task { [weak self, weak review] in
+            guard let self, let review, self.reviewedSession === review, self.replyAllowed(socket) else { return }
+            await review.approve(operation: id) {
+                self.reviewApplying = true
+                self.reviewPrompt = nil
+            }
+            if self.reviewedSession === review {
+                self.reviewApplying = false
+                self.approvalTask = nil
+                self.reviewPrompt = review.prompt
+            }
+        }
+    }
+
+    private func observeReviewLifecycle(_ review: AIRelayReviewedSession) {
+        let permit = review.lifecyclePermit
+        let invalidate: @Sendable () -> Void = { [weak self, weak review] in
+            permit.revoke()
+            Task { @MainActor in
+                guard let self, let review, self.reviewedSession === review else { return }
+                self.stop()
+            }
+        }
+        for name in [UIApplication.willResignActiveNotification, UIApplication.protectedDataWillBecomeUnavailableNotification,
+                     UIScene.willDeactivateNotification, UIScene.didDisconnectNotification] {
+            let observer = NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in invalidate() }
+            reviewNotifications.append(observer)
+        }
+        let profile = facade.profileId
+        LocalProfilesStore.shared.$catalog.sink { if $0.active.id != profile { invalidate() } }.store(in: &reviewWatches)
+        LocalProfilesStore.shared.$pendingErase.sink { if $0?.profileID == profile { invalidate() } }.store(in: &reviewWatches)
+        AppLockManager.shared.$isLocked.sink { if $0 { invalidate() } }.store(in: &reviewWatches)
     }
 
     private func keepAlive(_ socket: URLSessionWebSocketTask) async {

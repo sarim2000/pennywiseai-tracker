@@ -20,6 +20,7 @@ import com.pennywiseai.shared.data.repository.SharedRuleRepository
 import com.pennywiseai.shared.data.repository.SharedSubscriptionRepository
 import com.pennywiseai.shared.data.repository.SharedTransactionRepository
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -43,20 +44,25 @@ class SharedDataGraph private constructor(
     companion object {
         internal const val DEFAULT_PROFILE_ID = "personal"
         private val profilePattern = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
-        private val selectedProfile = MutableStateFlow(DEFAULT_PROFILE_ID)
+        private val selectedProfile = MutableStateFlow(SharedProfileSelection(DEFAULT_PROFILE_ID))
         private val scopes = MutableStateFlow<Map<String, SharedLedgerScope>>(emptyMap())
 
         /** Captures the current graph. Keep the returned instance for the lifetime of an operation. */
         fun getInstance(): SharedDataGraph = forProfile(activeProfileId())
 
-        internal fun activeProfileId(): String = selectedProfile.value
+        internal fun activeProfileId(): String = currentSelection().profileId
+
+        internal fun currentSelection(): SharedProfileSelection = selectedProfile.value
 
         internal fun normalizeProfileId(profileId: String): String = profileId.lowercase().also {
             require(it == DEFAULT_PROFILE_ID || profilePattern.matches(it)) { "Invalid ledger profile." }
         }
 
         internal fun selectProfile(profileId: String) {
-            selectedProfile.value = normalizeProfileId(profileId)
+            val key = normalizeProfileId(profileId)
+            selectedProfile.update { current ->
+                if (current.profileId == key) current else SharedProfileSelection(key)
+            }
         }
 
         internal fun forProfile(profileId: String): SharedDataGraph = scope(profileId).graph()
@@ -101,6 +107,9 @@ class SharedDataGraph private constructor(
         }
     }
 }
+
+/** Identity changes when the user switches ledgers, even if they later switch back. */
+internal class SharedProfileSelection(val profileId: String)
 
 /** A captured scope remains fenced permanently when its ledger is erased. */
 internal class SharedLedgerScope(val profileId: String) {

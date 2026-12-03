@@ -13330,6 +13330,196 @@
           }
         }
       }
+    },
+    "Couldn’t start a reviewed session. Check relay support or start a read-only session.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر بدء جلسة المراجعة. تحقّق من دعم خادم الترحيل أو ابدأ جلسة للقراءة فقط."
+          }
+        }
+      }
+    },
+    "Start a reviewed session?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هل تريد بدء جلسة مراجعة؟"
+          }
+        }
+      }
+    },
+    "Allow Category Proposals": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "السماح باقتراح الفئات"
+          }
+        }
+      }
+    },
+    "A connected AI app can suggest a category. You review each request on this iPhone.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمكن لتطبيق ذكاء اصطناعي متصل اقتراح فئة. تراجع كل طلب على هذا الـ iPhone."
+          }
+        }
+      }
+    },
+    "In a read-only session, AI apps can read transactions, accounts and plans from this profile. SMS text, notes and receipts stay on this iPhone. The AI app’s provider receives the answers.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "في جلسة القراءة فقط، يمكن لتطبيقات الذكاء الاصطناعي قراءة معاملات هذا الملف وحساباته وخططه. تبقى نصوص الرسائل البنكية والملاحظات والإيصالات على هذا الـ iPhone. يتلقّى مزوّد تطبيق الذكاء الاصطناعي الإجابات."
+          }
+        }
+      }
+    },
+    "Start Reviewed Session": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بدء جلسة مراجعة"
+          }
+        }
+      }
+    },
+    "Keep AI Access open to review requests. Leaving this screen ends the reviewed session.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أبقِ شاشة الوصول بالذكاء الاصطناعي مفتوحة لمراجعة الطلبات. تنتهي جلسة المراجعة عند مغادرة الشاشة."
+          }
+        }
+      }
+    },
+    "Review Category Request": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مراجعة طلب إنشاء فئة"
+          }
+        }
+      }
+    },
+    "Profile": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الملف الشخصي"
+          }
+        }
+      }
+    },
+    "Category Type": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نوع الفئة"
+          }
+        }
+      }
+    },
+    "Current state": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الحالة الحالية"
+          }
+        }
+      }
+    },
+    "Category already exists": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الفئة موجودة بالفعل"
+          }
+        }
+      }
+    },
+    "No existing category": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد فئة بهذا الاسم"
+          }
+        }
+      }
+    },
+    "Approve Category": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الموافقة على الفئة"
+          }
+        }
+      }
+    },
+    "Decline Request": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رفض الطلب"
+          }
+        }
+      }
+    },
+    "Applying approved category…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ تطبيق التغيير الموافق عليه…"
+          }
+        }
+      }
+    },
+    "Reviewed Changes": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التغييرات الخاضعة للمراجعة"
+          }
+        }
+      }
+    },
+    "Ready for category proposals.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمكن الآن استقبال اقتراحات الفئات."
+          }
+        }
+      }
+    },
+    "Checking relay support for reviewed changes…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ التحقّق من دعم خادم الترحيل للتغييرات الخاضعة للمراجعة…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

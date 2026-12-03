@@ -7,6 +7,10 @@ import androidx.room3.Query
 import androidx.room3.Transaction
 import androidx.room3.Update
 import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
+import com.pennywiseai.shared.domain.categories.RelayCategoryAuthorizationExpired
+import com.pennywiseai.shared.domain.categories.SharedRelayCategoryWriteResult
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -41,6 +45,33 @@ interface SharedCategoryDao {
         require(validParent(category))
         val nextOrder = (lastCustomOrder().toLong() + 1).coerceIn(999, Int.MAX_VALUE.toLong()).toInt()
         return insert(category.copy(displayOrder = nextOrder))
+    }
+
+    @Transaction
+    suspend fun commitRelayCreation(
+        category: SharedCategoryEntity,
+        expected: SharedCategoryEntity?,
+        isAuthorized: () -> Boolean
+    ): SharedRelayCategoryWriteResult {
+        currentCoroutineContext().ensureActive()
+        if (!isAuthorized()) return SharedRelayCategoryWriteResult.STALE
+        val matches = listCategories().filter { it.name.equals(category.name, ignoreCase = true) }
+        if (matches.size > 1 || matches.singleOrNull() != expected) {
+            return SharedRelayCategoryWriteResult.STALE
+        }
+        if (expected != null) {
+            return if (expected.isIncome == category.isIncome && isAuthorized()) {
+                SharedRelayCategoryWriteResult.UNCHANGED
+            } else {
+                SharedRelayCategoryWriteResult.STALE
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        if (!isAuthorized()) return SharedRelayCategoryWriteResult.STALE
+        if (appendCustom(category) <= 0) return SharedRelayCategoryWriteResult.STALE
+        currentCoroutineContext().ensureActive()
+        if (!isAuthorized()) throw RelayCategoryAuthorizationExpired()
+        return SharedRelayCategoryWriteResult.CREATED
     }
 
     @Query("SELECT EXISTS(SELECT 1 FROM shared_categories WHERE parent_id = :id)")

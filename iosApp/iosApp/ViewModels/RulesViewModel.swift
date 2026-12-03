@@ -6,9 +6,23 @@ class RulesViewModel: ObservableObject {
 
     @Published var rules: [SharedRuleItem] = []
     @Published var categories: [String] = []
+    @Published private(set) var ruleUsage: [String: Int32]?
 
     func loadRules() {
         rules = facade.getAllRules()
+    }
+
+    @MainActor
+    func loadRuleUsage() async {
+        guard facade.isCurrentProfileScope else { return }
+        do {
+            let usage = try await facade.ruleUsage()
+            guard !Task.isCancelled, facade.isCurrentProfileScope,
+                  facade.profileId == PennyWiseSharedFacade.companion.shared.profileId else { return }
+            ruleUsage = Dictionary(uniqueKeysWithValues: usage.map { ($0.ruleId, $0.count) })
+        } catch {
+            if !Task.isCancelled { ruleUsage = nil }
+        }
     }
 
     func loadCategories() {

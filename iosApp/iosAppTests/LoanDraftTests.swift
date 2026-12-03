@@ -87,4 +87,32 @@ final class LoanDraftTests: XCTestCase {
         XCTAssertTrue(payment.settles)
         XCTAssertTrue(payment.canSave)
     }
+
+    func testUPIRequestUsesTheOutstandingINRAmountAndEncodesUserInput() throws {
+        let debt = loan(amount: 12_345, paid: 340, currency: "INR")
+        XCTAssertTrue(BillSharePaymentRequest.eligible(debt, shares: [share(12_345)]))
+        let url = try XCTUnwrap(BillSharePaymentRequest.link(payee: "  sample.payee@fixture  ", name: "Sample & Example + Co",
+                                                            amountMinor: debt.remainingMinor, currency: debt.currency))
+        let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(components.scheme, "upi")
+        XCTAssertEqual(components.host, "pay")
+        let items = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).compactMap { item in item.value.map { (item.name, $0) } })
+        XCTAssertEqual(items, ["pa": "sample.payee@fixture", "pn": "Sample & Example + Co", "am": "120.05", "cu": "INR"])
+        XCTAssertTrue(url.absoluteString.contains("Sample%20%26%20Example%20%2B%20Co"))
+    }
+
+    func testUPIRequestRejectsSettledBorrowedForeignCurrencyAndMixedLoans() {
+        XCTAssertFalse(BillSharePaymentRequest.eligible(loan(amount: 1, paid: 1, currency: "INR"), shares: [share(1)]))
+        XCTAssertFalse(BillSharePaymentRequest.eligible(loan(currency: "INR", isLent: false), shares: [share(50_000)]))
+        XCTAssertFalse(BillSharePaymentRequest.eligible(loan(currency: "USD"), shares: [share(50_000)]))
+        XCTAssertFalse(BillSharePaymentRequest.eligible(loan(currency: "INR"), shares: [share(10_000)]))
+        XCTAssertNil(BillSharePaymentRequest.link(payee: "test@fixture&cu=USD", name: "", amountMinor: 1, currency: "INR"))
+        XCTAssertNil(BillSharePaymentRequest.link(payee: "test@fixture", name: "", amountMinor: 0, currency: "INR"))
+        XCTAssertNil(BillSharePaymentRequest.link(payee: "test@fixture", name: "", amountMinor: 1, currency: "JOD"))
+    }
+
+    private func share(_ amount: Int64) -> SharedBillShareItem {
+        SharedBillShareItem(uid: "fixture-share", transactionId: nil, loanId: 1, personName: "Sample Person",
+                            amountMinor: amount, currency: "INR", occurredAtEpochMillis: 1_781_481_600_000)
+    }
 }

@@ -132,6 +132,7 @@ abstract class SharedBackupDao {
         deleteTagLinks()
         deleteTags()
         deleteTripMembers()
+        deleteRuleApplications()
         deleteLiveTransactions()
         // A deleted SMS row stays as a marker, so the same SMS isn't imported again. The backup
         // wins where it brings that row back.
@@ -870,6 +871,9 @@ abstract class SharedBackupDao {
 
     @Query("DELETE FROM shared_transaction_group_members")
     protected abstract suspend fun deleteTripMembers()
+
+    @Query("DELETE FROM shared_rule_applications")
+    protected abstract suspend fun deleteRuleApplications()
 
     @Query("DELETE FROM shared_transaction_groups")
     protected abstract suspend fun deleteTrips()

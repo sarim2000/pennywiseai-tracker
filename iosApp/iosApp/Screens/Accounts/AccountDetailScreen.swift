@@ -21,7 +21,8 @@ struct AccountDetailScreen: View {
                                 $0.cardType == "CREDIT" && $0.currency == account.currency
                         }) {
                             CardStatementSummary(
-                                settings: card.statementSettings, currency: account.currency, outstanding: account.balanceMinor
+                                settings: card.statementSettings, currency: account.currency,
+                                outstanding: account.balanceMinor, reportedCredit: card.reportedCredit
                             )
                         }
                         NavigationLink {

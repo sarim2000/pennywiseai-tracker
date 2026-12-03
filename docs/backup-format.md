@@ -219,6 +219,13 @@ live destination account. PennyWise validates both ends before restoring.
 Replacing the ledger with an older archive clears its prior routes. Android
 portable backups do not transfer these iPhone routes.
 
+Native iPhone v17 archives store a bank-reported available credit amount
+and capture time on the card. The amount uses the card's currency. Native
+archives can restore it alongside the user's entered limit and statement
+schedule. Restore drops observations dated after the restore time. Older iPhone
+archives have no observation. Android portable
+exports report the omission of this observation.
+
 ## Savings goals (#914)
 
 Two tables, both in `DatabaseSnapshot` with defaulted lists, plus defaulted

@@ -12,6 +12,8 @@ import com.pennywiseai.shared.data.backup.toSnapshot
 import com.pennywiseai.shared.data.backup.toTables
 import com.pennywiseai.shared.data.local.dao.SharedBulkTransactionAction
 import com.pennywiseai.shared.data.local.dao.SharedBulkTransactionResult
+import com.pennywiseai.shared.data.local.dao.SharedRuleHistoryItem
+import com.pennywiseai.shared.data.local.dao.SharedRuleUsage
 import com.pennywiseai.shared.data.local.dao.TransactionGoneException
 import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
@@ -35,6 +37,7 @@ import com.pennywiseai.shared.data.statement.SharedStatementImportResult
 import com.pennywiseai.shared.data.statement.SharedStatementPreview
 import com.pennywiseai.shared.data.util.currentTimeMillis
 import com.pennywiseai.shared.domain.cards.CardStatementSettings
+import com.pennywiseai.shared.domain.cards.ReportedCardCredit
 import com.pennywiseai.shared.domain.categories.CategoryHierarchy
 import com.pennywiseai.shared.domain.chat.ChatAssistant
 import com.pennywiseai.shared.domain.chat.ChatToolResult
@@ -50,6 +53,8 @@ import com.pennywiseai.shared.domain.money.CurrencyConverter
 import com.pennywiseai.shared.domain.money.CurrencyTotal
 import com.pennywiseai.shared.domain.money.InvalidSplitException
 import com.pennywiseai.shared.domain.money.MoneyTotals
+import com.pennywiseai.shared.domain.money.PaydayLedger
+import com.pennywiseai.shared.domain.money.PaydayProjectionRow
 import com.pennywiseai.shared.domain.money.PeriodSpending
 import com.pennywiseai.shared.domain.money.PeriodTotals
 import com.pennywiseai.shared.domain.money.SpendingPeriod
@@ -84,6 +89,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.Json
 
 data class SharedCategoryItem(
     val id: Long,
@@ -159,7 +165,8 @@ data class SharedCardItem(
     val isActive: Boolean,
     val lastBalanceMinor: Long?,
     val currency: String,
-    val statementSettings: CardStatementSettings = CardStatementSettings()
+    val statementSettings: CardStatementSettings = CardStatementSettings(),
+    val reportedCredit: ReportedCardCredit? = null
 )
 
 data class SharedRuleItem(
@@ -419,13 +426,20 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
     }
 
     private val importBankSmsUseCase by lazy {
+        val ledger = graph.database.ledgerDao()
         ImportBankSmsUseCase(
             graph.transactionRepository,
             graph.accountRepository,
             graph.merchantMappingRepository,
             graph.ruleRepository,
             graph.categoryRepository,
-            captureAlias = graph.database.ledgerDao()::routeBankAccountCapture
+            captureAlias = ledger::routeBankAccountCapture,
+            write = { transaction, body, application, credit ->
+                ledger.insert(
+                    transaction.toEntity(), opensAccount = false, now = currentTimeMillis(), resolvesUnrecognizedSmsId = null,
+                    sourceSmsBody = body, application = application, reportedCredit = credit
+                )
+            }
         )
     }
 
@@ -1102,6 +1116,32 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         }
         check(isCurrentProfileScope && profileId == SharedDataGraph.activeProfileId())
         snapshot
+    }
+
+    /** Read the balances and schedules from this ledger together so a posting counts at most once. */
+    @Throws(Exception::class)
+    suspend fun readPaydayProjection(): List<PaydayProjectionRow> = withContext(Dispatchers.Default) {
+        check(isCurrentProfileScope && profileId == SharedDataGraph.activeProfileId())
+        val database = graph.database
+        val now = currentTimeMillis()
+        val zone = TimeZone.currentSystemDefault()
+        val projection = database.withReadTransaction {
+            val cards = database.cardDao().listCreditCards()
+            val paymentStart = PaydayLedger.paymentStart(cards, zone)?.takeIf { it <= now }
+            PaydayLedger.read(
+                today = PaydayLedger.today(now, zone),
+                zone = zone,
+                accounts = database.accountBalanceDao().getDistinctAccounts(),
+                subscriptions = database.subscriptionDao().list(),
+                templates = database.recurringTemplateDao().list(),
+                cards = cards,
+                transactions = if (paymentStart == null) emptyList() else {
+                    database.transactionDao().incomingCardPaymentCandidates(paymentStart, now)
+                }
+            )
+        }
+        check(isCurrentProfileScope && profileId == SharedDataGraph.activeProfileId())
+        projection
     }
 
     /** Read the requested sections from this pinned ledger. A failed read must not clear a receiver's snapshots. */
@@ -2261,6 +2301,20 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
             graph.database.ledgerDao().applyHistoricalCategoryRule(rule, transactionIds, currentTimeMillis())
         }
 
+    @Throws(Exception::class)
+    suspend fun ruleUsage(): List<SharedRuleUsage> = withContext(Dispatchers.Default) {
+        graph.database.ruleApplicationDao().usage()
+    }
+
+    @Throws(Exception::class)
+    suspend fun recentRuleApplications(ruleId: String?): List<SharedRuleHistoryItem> = withContext(Dispatchers.Default) {
+        graph.database.ruleApplicationDao().recent(ruleId).mapNotNull { row ->
+            val fields = runCatching { Json.decodeFromString<List<String>>(row.fieldsModifiedJson) }.getOrNull()
+                ?: return@mapNotNull null
+            SharedRuleHistoryItem(row.id, row.ruleName, row.appliedAtEpochMillis, "CATEGORY" in fields, "TYPE" in fields)
+        }
+    }
+
     fun getAllRules(): List<SharedRuleItem> {
         return try {
             runBlocking {
@@ -2311,18 +2365,16 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
     ): Boolean {
         return try {
             runBlocking {
-                val now = currentTimeMillis()
+                val existing = graph.ruleRepository.observeRules().first().firstOrNull { it.id == id }
+                    ?: return@runBlocking false
                 graph.ruleRepository.upsertRule(
-                    com.pennywiseai.shared.data.local.entity.SharedRuleEntity(
-                        id = id,
+                    existing.copy(
                         name = name.trim(),
                         conditionsJson = conditionsJson,
                         actionsJson = actionsJson,
                         isActive = isEnabled,
-                        isSystemTemplate = false,
                         priority = priority,
-                        createdAtEpochMillis = now,
-                        updatedAtEpochMillis = now
+                        updatedAtEpochMillis = currentTimeMillis()
                     )
                 )
                 true
@@ -2461,7 +2513,8 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
             isActive = isActive,
             lastBalanceMinor = lastBalanceMinor,
             currency = currency,
-            statementSettings = statementSettings
+            statementSettings = statementSettings,
+            reportedCredit = reportedCredit
         )
 
     private fun com.pennywiseai.shared.data.model.SharedCategory.toCategoryItem() =

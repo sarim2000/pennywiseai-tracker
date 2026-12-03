@@ -13,6 +13,9 @@ interface SharedCardDao {
     @Query("SELECT * FROM shared_cards ORDER BY updated_at_epoch_millis DESC")
     fun observeAll(): Flow<List<SharedCardEntity>>
 
+    @Query("SELECT * FROM shared_cards WHERE card_type = 'CREDIT' ORDER BY id")
+    suspend fun listCreditCards(): List<SharedCardEntity>
+
     @Query("SELECT * FROM shared_cards WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): SharedCardEntity?
 

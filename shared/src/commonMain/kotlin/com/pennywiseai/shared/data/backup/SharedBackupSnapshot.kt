@@ -452,7 +452,13 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             rules = it.rules?.onEach { row -> require(row.id.isNotBlank() && row.name.isNotBlank()) },
             cards = it.cards?.map { row ->
                 require(row.bankName.isNotBlank() && row.cardLast4.isNotBlank())
-                row.copy(id = 0)
+                require(row.hasValidReportedCredit())
+                val reported = row.reportedCredit?.takeIf { credit -> credit.reportedAtEpochMillis <= nowEpochMillis }
+                row.copy(
+                    id = 0,
+                    reportedAvailableCreditMinor = reported?.availableMinor,
+                    reportedAvailableCreditAtEpochMillis = reported?.reportedAtEpochMillis
+                )
             },
             recurringTemplates = it.recurringTemplates?.onEach { row -> require(row.valid()) },
             merchantAliases = it.merchantAliases?.map { row ->

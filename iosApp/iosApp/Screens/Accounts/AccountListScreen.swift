@@ -545,7 +545,9 @@ struct AddCardSheet: View {
             if let editingCard, editingCard.cardType == "CREDIT" {
                 Section {
                     let savedCard = viewModel.cards.first { $0.id == editingCard.id } ?? editingCard
-                    CardStatementSummary(settings: savedCard.statementSettings, currency: savedCard.currency)
+                    CardStatementSummary(
+                        settings: savedCard.statementSettings, currency: savedCard.currency, reportedCredit: savedCard.reportedCredit
+                    )
                     NavigationLink("Card Schedule & Limit") {
                         CardStatementScreen(
                             facade: viewModel.facade, bankName: editingCard.bankName, last4: editingCard.cardLast4,

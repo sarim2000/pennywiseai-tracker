@@ -443,6 +443,22 @@ class SharedDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun versionSeventeenKeepsManualCardSettingsAndAddsEmptyCreditObservations() = runTest {
+        V2_TABLES.forEach { connection.execSQL(it) }
+        CARD_STATEMENT_SCHEMA.forEach { connection.execSQL(it) }
+        connection.execSQL(
+            "INSERT INTO shared_cards (id, card_last4, card_type, bank_name, is_active, currency, " +
+                "created_at_epoch_millis, updated_at_epoch_millis, credit_limit_minor, due_day) " +
+                "VALUES (1, '1111', 'CREDIT', 'Test Card', 1, 'AED', 1, 2, 100005, 15)"
+        )
+        SharedDatabase.MIGRATION_16_17.migrate(connection)
+        assertEquals(listOf(100_005L), column("shared_cards", "credit_limit_minor"))
+        assertEquals(listOf(15L), column("shared_cards", "due_day"))
+        assertEquals(listOf(null), column("shared_cards", "reported_available_credit_minor"))
+        assertEquals(listOf(null), column("shared_cards", "reported_available_credit_at_epoch_millis"))
+    }
+
     private fun textColumn(table: String, column: String): List<String?> {
         val statement = connection.prepare("SELECT $column FROM $table ORDER BY id")
         try {

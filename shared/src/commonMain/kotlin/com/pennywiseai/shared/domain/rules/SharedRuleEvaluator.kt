@@ -2,11 +2,19 @@ package com.pennywiseai.shared.domain.rules
 
 import com.pennywiseai.shared.SharedRuleItem
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
+import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+
+/** Only field names are recorded. The underlying transaction's values stay in the ledger. */
+internal data class SharedRuleApplicationDraft(
+    val ruleId: String,
+    val ruleName: String,
+    val fields: List<String>
+)
 
 /**
  * Evaluates stored Smart Rules against transactions entering through the
@@ -33,7 +41,16 @@ object SharedRuleEvaluator {
         val transactionType: String?,
         val ruleId: String,
         val ruleName: String
-    )
+    ) {
+        internal fun application(before: Subject, after: SharedTransaction): SharedRuleApplicationDraft? {
+            val fields = buildList {
+                if (after.category != before.category) add("CATEGORY")
+                if (after.transactionType.name != before.type) add("TYPE")
+            }
+            if (fields.isEmpty()) return null
+            return SharedRuleApplicationDraft(ruleId, ruleName, fields)
+        }
+    }
 
     data class Subject(
         val merchant: String,

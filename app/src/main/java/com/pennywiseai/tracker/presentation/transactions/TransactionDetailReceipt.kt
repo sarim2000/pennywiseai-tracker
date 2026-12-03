@@ -375,7 +375,8 @@ private fun DetailHero(
                 size = Dimensions.Icon.detailBadge,
                 glyphSize = Dimensions.Icon.detailBadgeGlyph,
                 shape = MaterialShapes.Cookie9Sided.toShape(),
-                unsorted = transaction.needsCategory(splitCount)
+                unsorted = transaction.needsCategory(splitCount),
+                logoShape = MaterialTheme.shapes.small,
             )
         }
 

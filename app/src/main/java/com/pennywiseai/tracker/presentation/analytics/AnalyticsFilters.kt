@@ -19,10 +19,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
+import com.pennywiseai.tracker.presentation.common.filterIcon
 import com.pennywiseai.tracker.presentation.common.label
 import com.pennywiseai.tracker.presentation.common.shortLabel
 import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.ExpressiveFilterChip
+import com.pennywiseai.tracker.ui.components.RemovableFilterChip
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
@@ -70,53 +72,97 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
     val accountLabel = accounts.firstOrNull { it.key == account }?.label
     val activeCategoryLabel = category?.let { categoryLabel(it) }
     val profileLabel = profiles.firstOrNull { it.id == profileId }?.displayName()
-    val summary = listOfNotNull(type.shortLabel(), accountLabel, activeCategoryLabel, tag, profileLabel).joinToString(" · ")
-    val count = listOf(type != defaultType, account != null, category != null, tag != null, profileId != null).count { it }
+    val hasActiveFilters = type != defaultType || account != null || category != null || tag != null || profileId != null
 
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        FilterChip(
-            selected = count > 0,
-            onClick = { showFilters = true },
-            modifier = Modifier.heightIn(min = Dimensions.Component.minTouchTarget),
-            shapes = FilterChipDefaults.shapes(
-                shape = MaterialTheme.shapes.extraLarge,
-                selectedShape = MaterialTheme.shapes.medium
-            ),
-            label = {
-                Text(
-                    if (count == 0) stringResource(R.string.insights_filters_default, summary)
-                    else stringResource(R.string.insights_filters_active, count, summary)
-                )
-            },
-            leadingIcon = { Icon(Icons.Default.FilterList, contentDescription = null, Modifier.size(Dimensions.Icon.small)) }
-        )
-        if (!currencyScope.unified && currencies.size > 1) {
-            Box {
-                ExpressiveFilterChip(
-                    selected = currency != currencies.first(),
-                    text = currency,
-                    icon = Icons.Default.CurrencyExchange,
-                    modifier = Modifier.heightIn(min = Dimensions.Component.minTouchTarget),
-                    onClick = { showCurrencies = true }
-                )
-                DropdownMenu(
-                    expanded = showCurrencies,
-                    onDismissRequest = { showCurrencies = false },
-                    shape = MaterialTheme.shapes.large
-                ) {
-                    currencies.forEachIndexed { index, option ->
-                        SelectableDropdownMenuItem(
-                            selected = option == currency,
-                            text = { Text(option) },
-                            shapes = MenuDefaults.itemShape(index, currencies.size),
-                            colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
-                            selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
-                            onClick = {
-                                viewModel.selectCurrency(option)
-                                showCurrencies = false
-                            }
-                        )
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            FilterChip(
+                selected = hasActiveFilters,
+                onClick = { showFilters = true },
+                modifier = Modifier.heightIn(min = Dimensions.Component.minTouchTarget),
+                shapes = FilterChipDefaults.shapes(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    selectedShape = MaterialTheme.shapes.medium
+                ),
+                label = { Text(stringResource(R.string.txn_list_filters)) },
+                leadingIcon = { Icon(Icons.Default.FilterList, contentDescription = null, Modifier.size(Dimensions.Icon.small)) }
+            )
+            if (!currencyScope.unified && currencies.size > 1) {
+                Box {
+                    ExpressiveFilterChip(
+                        selected = currency != currencies.first(),
+                        text = currency,
+                        icon = Icons.Default.CurrencyExchange,
+                        modifier = Modifier.heightIn(min = Dimensions.Component.minTouchTarget),
+                        onClick = { showCurrencies = true }
+                    )
+                    DropdownMenu(
+                        expanded = showCurrencies,
+                        onDismissRequest = { showCurrencies = false },
+                        shape = MaterialTheme.shapes.large
+                    ) {
+                        currencies.forEachIndexed { index, option ->
+                            SelectableDropdownMenuItem(
+                                selected = option == currency,
+                                text = { Text(option) },
+                                shapes = MenuDefaults.itemShape(index, currencies.size),
+                                colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
+                                selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
+                                onClick = {
+                                    viewModel.selectCurrency(option)
+                                    showCurrencies = false
+                                }
+                            )
+                        }
                     }
+                }
+            }
+        }
+        if (hasActiveFilters) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+            ) {
+                if (type != defaultType) {
+                    RemovableFilterChip(
+                        label = type.shortLabel(),
+                        icon = type.filterIcon(),
+                        onRemove = viewModel::resetTransactionTypeFilter,
+                        filterKind = stringResource(FilterField.TYPE.title)
+                    )
+                }
+                if (account != null) {
+                    RemovableFilterChip(
+                        label = accountLabel ?: stringResource(FilterField.ACCOUNT.title),
+                        icon = Icons.Default.AccountBalanceWallet,
+                        onRemove = { viewModel.setAccountFilter(null) },
+                        filterKind = stringResource(FilterField.ACCOUNT.title)
+                    )
+                }
+                activeCategoryLabel?.let { label ->
+                    RemovableFilterChip(
+                        label = label,
+                        icon = Icons.Default.Category,
+                        onRemove = viewModel::clearCategoryFilter,
+                        filterKind = stringResource(FilterField.CATEGORY.title),
+                        category = category
+                    )
+                }
+                tag?.let { label ->
+                    RemovableFilterChip(
+                        label = label,
+                        icon = Icons.Default.Sell,
+                        onRemove = { viewModel.setTagFilter(null) },
+                        filterKind = stringResource(FilterField.TAG.title)
+                    )
+                }
+                if (profileId != null) {
+                    RemovableFilterChip(
+                        label = profileLabel ?: stringResource(FilterField.PROFILE.title),
+                        icon = Icons.Default.Person,
+                        onRemove = { viewModel.selectProfile(null) },
+                        filterKind = stringResource(FilterField.PROFILE.title)
+                    )
                 }
             }
         }
@@ -185,7 +231,7 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
                             }
                         }
                     } else null,
-                    action = if (activeField == null && count > 0) {
+                    action = if (activeField == null && hasActiveFilters) {
                         {
                             TextButton(
                                 onClick = {

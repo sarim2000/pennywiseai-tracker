@@ -43,6 +43,7 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
 import com.pennywiseai.tracker.data.repository.PastWindowSpending
 import com.pennywiseai.tracker.data.repository.budgetPercentUsed
+import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.HideableMeter
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.WavyMeter
@@ -54,6 +55,7 @@ import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.cards.RolloverLine
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
 import com.pennywiseai.tracker.ui.components.cards.message
+import com.pennywiseai.tracker.ui.icons.CategoryMapping
 import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.PennyWiseText
@@ -417,6 +419,18 @@ private fun BreakdownSheet(
                 GroupedList {
                     breakdown.categorySpending.forEachIndexed { index, cat ->
                         GroupedRow(position = ListItemPosition.from(index, breakdown.categorySpending.size)) {
+                            Box(
+                                Modifier.size(Dimensions.Icon.avatar).clip(CircleShape)
+                                    .background(CategoryMapping.colorFor(cat.categoryName).copy(alpha = Dimensions.Alpha.categoryTint)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CategoryIcon(
+                                    category = cat.categoryName,
+                                    size = Dimensions.Icon.inline,
+                                    washAlpha = Dimensions.Alpha.categoryTint,
+                                    decorative = true
+                                )
+                            }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                                 Text(categoryLabel(cat.categoryName), style = PennyWiseText.rowTitle)
                                 val actual = CurrencyFormatter.formatCurrency(cat.actualAmount, currency)

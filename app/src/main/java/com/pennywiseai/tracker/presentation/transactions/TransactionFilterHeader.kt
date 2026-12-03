@@ -165,46 +165,13 @@ internal fun ActiveFiltersRow(
         item(key = "clearAll") { ClearFiltersChip(onClick = onClearAll, label = stringResource(R.string.txn_list_clear_filters)) }
         items(filters.size, key = { filters[it].key }) { index ->
             val filter = filters[index]
-            val removeLabel = stringResource(R.string.txn_list_remove_filter, filter.label)
-            InputChip(
-                selected = true,
-                onClick = filter.onRemove,
-                label = { Text(filter.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = {
-                    if (filter.category != null) {
-                        CategoryIcon(
-                            category = filter.category,
-                            size = InputChipDefaults.IconSize,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            decorative = true
-                        )
-                    } else {
-                        Icon(filter.icon, contentDescription = null, modifier = Modifier.size(InputChipDefaults.IconSize))
-                    }
-                },
-                // The chip names the filter and offers removal as its action, so the mark stays silent.
-                trailingIcon = {
-                    Icon(
-                        Icons.Default.Close,
-                        contentDescription = null,
-                        modifier = Modifier.size(InputChipDefaults.IconSize)
-                    )
-                },
-                shape = MaterialTheme.shapes.medium,
-                colors = InputChipDefaults.inputChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    selectedTrailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer
-                ),
-                modifier = Modifier
-                    .animateItem()
-                    .semantics {
-                        onClick(label = removeLabel) {
-                            filter.onRemove()
-                            true
-                        }
-                    }
+            RemovableFilterChip(
+                label = filter.label,
+                icon = filter.icon,
+                onRemove = filter.onRemove,
+                modifier = Modifier.animateItem(),
+                maxLines = 1,
+                category = filter.category
             )
         }
     }

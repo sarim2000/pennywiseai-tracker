@@ -93,6 +93,9 @@
     <string name="settings_folder_backup_subtitle_pro">Pro · Hifadhi nakala kwenye folda kila siku saa 8 usiku (2:00 AM)</string>
     <string name="settings_folder_backup_subtitle_disabled">Hifadhi nakala kwenye folda kila siku saa 8 usiku (2:00 AM)</string>
     <string name="settings_folder_backup_include_receipts_subtitle">Hufanya kila nakala ya siku kuwa kubwa zaidi</string>
+    <!-- Settings > Data > Automatic Folder Backup: lock each daily backup with a passphrase -->
+    <!-- Asked before turning off encryption for automatic folder backups -->
+    <!-- Shown when the saved passphrase for automatic backups couldn't be unlocked; backups retry later -->
     <string name="settings_backup_now_title">Hifadhi Nakala Sasa</string>
     <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">Nakala ya mwisho: %1$s</string>
@@ -184,6 +187,7 @@
     <string name="settings_folder_select_first">Chagua folda ya nakala kwanza</string>
     <string name="settings_folder_not_writable">Haiwezekani kuandika kwenye folda ya nakala uliyochagua</string>
     <string name="settings_folder_backup_saved">Nakala imehifadhiwa kwenye folda</string>
+    <!-- The backup reached the folder, but the provider didn't confirm its file name -->
     <string name="settings_folder_backup_enabled">Nakala ya folda kiotomatiki imewashwa. Nakala hufanyika kila siku saa 8 usiku (2:00 AM).</string>
     <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">Hifadhi Nakala</string>
@@ -201,6 +205,7 @@
     <string name="settings_notification_access_disabled">Gusa ili kuwasha arifa za app za benki</string>
     <string name="settings_notification_access_on">Imewashwa</string>
     <string name="settings_notification_access_off">Imezimwa</string>
+    <!-- Dismiss the SMS app's alert for a bank SMS PennyWise already alerted on -->
     <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
     <string name="settings_daily_summary_title">Muhtasari wa siku</string>
     <string name="settings_daily_summary_subtitle">Muhtasari wa matumizi ya leo saa 3 usiku (9 PM)</string>

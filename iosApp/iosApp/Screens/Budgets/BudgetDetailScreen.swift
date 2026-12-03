@@ -5,6 +5,7 @@ struct BudgetDetailScreen: View {
     @ObservedObject var viewModel: BudgetViewModel
     @State private var showingEditSheet = false
     @State private var showingDeleteAlert = false
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -77,16 +78,17 @@ struct BudgetDetailScreen: View {
                 Text("Total Spent")
                     .font(AppTypography.caption)
                     .foregroundStyle(.secondary)
-                Text(AmountFormatter.format(minorUnits: budget.spentMinor, currency: budget.currency))
+                MoneyText(minorUnits: budget.spentMinor, currency: budget.currency)
                     .font(AppTypography.amountLarge)
-                    .foregroundStyle(budgetColor(for: budget.progress))
-                Text("of \(AmountFormatter.format(minorUnits: budget.limitMinor, currency: budget.currency))")
+                    .foregroundStyle(tint(for: budget.progress))
+                MoneyText(minorUnits: budget.limitMinor, currency: budget.currency, prefix: "of ")
                     .font(AppTypography.body)
                     .foregroundStyle(.secondary)
             }
 
             BudgetProgressBar(progress: budget.progress)
                 .frame(height: 12)
+                .hiddenWhileAmountsHidden()
 
             HStack {
                 Label(budget.periodType.capitalized, systemImage: "calendar")
@@ -95,7 +97,8 @@ struct BudgetDetailScreen: View {
                 Spacer()
                 Text("\(budget.percentUsed)% used")
                     .font(AppTypography.caption)
-                    .foregroundStyle(budgetColor(for: budget.progress))
+                    .foregroundStyle(tint(for: budget.progress))
+                    .hiddenWhileAmountsHidden()
             }
         }
         .padding(AppSpacing.md)
@@ -125,11 +128,11 @@ struct BudgetDetailScreen: View {
                     .font(AppTypography.body)
                     .lineLimit(1)
                 Spacer()
-                Text(AmountFormatter.format(minorUnits: cat.spentMinor, currency: currency))
+                MoneyText(minorUnits: cat.spentMinor, currency: currency)
                     .font(AppTypography.amountSmall)
-                    .foregroundStyle(budgetColor(for: cat.progress))
+                    .foregroundStyle(tint(for: cat.progress))
                     .fixedSize()
-                Text("/ \(AmountFormatter.format(minorUnits: cat.limitMinor, currency: currency))")
+                MoneyText(minorUnits: cat.limitMinor, currency: currency, prefix: "/ ")
                     .font(AppTypography.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize()
@@ -137,10 +140,17 @@ struct BudgetDetailScreen: View {
 
             BudgetProgressBar(progress: cat.progress)
                 .frame(height: 6)
+                .hiddenWhileAmountsHidden()
         }
         .padding(AppSpacing.sm)
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: AppCornerRadius.small))
+    }
+
+    /// The budget's red/amber/green, or plain while amounts are hidden: the colour alone
+    /// would say how far along the budget is.
+    private func tint(for progress: Double) -> Color {
+        amountsHidden ? .primary : budgetColor(for: progress)
     }
 
     private func dailyAllowanceCard(_ budget: BudgetItem) -> some View {
@@ -158,9 +168,9 @@ struct BudgetDetailScreen: View {
                 Spacer()
             }
             HStack(alignment: .firstTextBaseline) {
-                Text(AmountFormatter.format(minorUnits: dailyAllowance, currency: budget.currency))
+                MoneyText(minorUnits: dailyAllowance, currency: budget.currency)
                     .font(AppTypography.amountMedium)
-                    .foregroundStyle(budgetColor(for: budget.progress))
+                    .foregroundStyle(tint(for: budget.progress))
                 Text("/ day")
                     .font(AppTypography.caption)
                     .foregroundStyle(.secondary)

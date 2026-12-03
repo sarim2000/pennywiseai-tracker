@@ -164,8 +164,13 @@ class TransactionsViewModel @Inject constructor(
     private val _isUnifiedMode = MutableStateFlow(false)
     val isUnifiedMode: StateFlow<Boolean> = _isUnifiedMode.asStateFlow()
 
-    // Set by a review's drill-down, which lists one currency's own rows even in unified mode.
-    private val pinnedCurrency = MutableStateFlow<String?>(null)
+    private data class CurrencyPin(val currency: String, val unified: Boolean)
+
+    // Keep the currency and mode the source figure used.
+    private val pinnedCurrency = MutableStateFlow<CurrencyPin?>(null)
+
+    // Set by a drill-down into a figure in one category, which lists it even where it has no rows.
+    private var pinnedCategory: String? = null
 
     // Map of transactionId -> converted amount in display currency (for unified mode)
     private val _convertedAmounts = MutableStateFlow<Map<Long, BigDecimal>>(emptyMap())
@@ -614,9 +619,9 @@ class TransactionsViewModel @Inject constructor(
             ) { unifiedMode, displayCurrency, pinned ->
                 Triple(unifiedMode, displayCurrency, pinned)
             }.collect { (unifiedMode, displayCurrency, pinned) ->
-                _isUnifiedMode.value = unifiedMode && pinned == null
+                _isUnifiedMode.value = pinned?.unified ?: unifiedMode
                 _selectedCurrency.value = when {
-                    pinned != null -> pinned
+                    pinned != null -> pinned.currency
                     unifiedMode -> displayCurrency
                     else -> baseCurrency
                 }
@@ -671,7 +676,9 @@ class TransactionsViewModel @Inject constructor(
                 // Auto-clear category filter if the selected category no longer exists in available categories.
                 // Not on a pinned list: a review's category that fell to zero is empty, not every other category.
                 val currentFilter = _categoryFilter.value
-                if (currentFilter != null && currentFilter !in categories && pinnedCurrency.value == null) {
+                if (currentFilter != null && currentFilter !in categories && pinnedCurrency.value == null &&
+                    currentFilter != pinnedCategory
+                ) {
                     clearCategoryFilter()
                 }
             }
@@ -915,15 +922,25 @@ class TransactionsViewModel @Inject constructor(
     }
 
     /**
-     * Lists only rows written in [currency], with no conversion, even in unified mode.
+     * Keeps the source figure's [currency] and [unified] mode regardless of preferences.
      * The screen calls this on every return to it, so only the first call counts: a later
      * one must not undo a currency the user has since chosen. The guard lives here rather
      * than in saved UI state because a ViewModel rebuilt after process death needs the pin back.
      */
-    fun pinCurrency(currency: String) {
-        if (!pinnedCurrency.compareAndSet(null, currency)) return
-        _isUnifiedMode.value = false
+    fun pinCurrency(currency: String, unified: Boolean = false) {
+        if (!pinnedCurrency.compareAndSet(null, CurrencyPin(currency, unified))) return
+        _isUnifiedMode.value = unified
         _selectedCurrency.value = currency
+    }
+
+    /**
+     * Keeps the [category] filter on even when the period has no rows in it, so the list behind
+     * an Analytics figure in that category is empty rather than every other category. Unlike
+     * [pinCurrency] it leaves unified mode alone. Only the first call counts, and a category
+     * the user picks later can still fall away.
+     */
+    fun pinCategory(category: String) {
+        if (pinnedCategory == null) pinnedCategory = category
     }
 
     /**
@@ -966,7 +983,7 @@ class TransactionsViewModel @Inject constructor(
      * A pinned list stays on its currency even with no rows there, so it never shows another
      * currency under the card it opened from. A currency the user picked later can still fall back.
      */
-    private fun isPinned(currency: String) = currency == pinnedCurrency.value
+    private fun isPinned(currency: String) = currency == pinnedCurrency.value?.currency
 
     /**
      * Sets a custom date range filter and switches the period to CUSTOM.
@@ -1293,6 +1310,7 @@ class TransactionsViewModel @Inject constructor(
         // available-categories auto-clear then dropped the filter and showed
         // everything (#749).
         val effectiveCategories = listedCategories(category, categories, this.categories.value.values.toList(), leftOut.value)
+        val refundsByBudgetCategory = typeFilter.netsRefunds && category != null && category == pinnedCategory
         val range = periodRange(period, cycleRange)
         val baseFlow = if (range == null) {
             transactionRepository.getAllTransactions()
@@ -1313,7 +1331,7 @@ class TransactionsViewModel @Inject constructor(
                 // this list is open re-evaluates the filter instead of leaving it stale.
                 transactionRepository.observeSplitsForActiveTransactions()
                     .map { allSplits ->
-                        filterByCategories(transactions, effectiveCategories, allSplits) to
+                        filterByCategories(transactions, effectiveCategories, allSplits, refundsByBudgetCategory) to
                             CategorySplitShares(effectiveCategories, allSplits)
                     }
             }

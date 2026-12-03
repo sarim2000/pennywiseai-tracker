@@ -6,15 +6,17 @@ struct AmountText: View {
     let currency: String
     var transactionType: String? = nil
     var font: Font = AppTypography.amountSmall
+    @AppStorage(AmountPrivacy.storageKey) private var hidden = false
 
     var body: some View {
         Text(formattedAmount)
             .font(font)
             .foregroundStyle(amountColor)
+            .accessibilityLabel(AmountPrivacy.spoken(formattedAmount))
     }
 
     private var formattedAmount: String {
-        let base = AmountFormatter.format(minorUnits: amountMinor, currency: currency)
+        let base = AmountPrivacy.display(minorUnits: amountMinor, currency: currency, hidden: hidden)
         guard let type = transactionType else { return base }
         let prefix = AppColors.transactionPrefix(for: type)
         return "\(prefix)\(base)"
@@ -28,12 +30,14 @@ struct AmountText: View {
 
 extension ConvertedTotal {
     /// One "+ $12.50" line per currency with no stored rate into `currency`.
-    /// These are shown next to the total, never added into it.
-    func unconvertedLines(negated: Bool = false) -> [String] {
+    /// These are shown next to the total, never added into it. While amounts are hidden
+    /// each line is the bare mask: on a Net figure the sign would give the direction away.
+    func unconvertedLines(negated: Bool = false, hidden: Bool = false) -> [String] {
         unconverted.map { total in
+            if hidden { return AmountPrivacy.mask }
             let value = negated ? -total.amountMinor : total.amountMinor
             let sign = value < 0 ? "\u{2212} " : "+ "
-            return sign + CurrencyFormatter.format(amountMinor: abs(value), currencyCode: total.currency)
+            return sign + AmountPrivacy.display(minorUnits: abs(value), currency: total.currency, hidden: hidden)
         }
     }
 }
@@ -48,21 +52,24 @@ struct ConvertedAmountText: View {
     /// Shows the figure with its sign flipped ("Overspent ₹500" for a -₹500 net).
     var negated = false
     var prefix = ""
+    @AppStorage(AmountPrivacy.storageKey) private var hidden = false
 
     var body: some View {
         VStack(alignment: alignment, spacing: 0) {
-            Text(prefix + AmountFormatter.format(
+            MoneyText(
                 minorUnits: negated ? -total.amountMinor : total.amountMinor,
-                currency: total.currency
-            ))
+                currency: total.currency,
+                prefix: prefix
+            )
             .font(font)
             .foregroundStyle(color)
             .lineLimit(1)
-            ForEach(total.unconvertedLines(negated: negated), id: \.self) { line in
+            ForEach(Array(total.unconvertedLines(negated: negated, hidden: hidden).enumerated()), id: \.offset) { _, line in
                 Text(line)
                     .font(AppTypography.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .accessibilityLabel(AmountPrivacy.spoken(line))
             }
         }
     }

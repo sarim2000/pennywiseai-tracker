@@ -37,7 +37,10 @@ import com.pennywiseai.tracker.data.trip.isTrip
 import com.pennywiseai.tracker.data.trip.tripStatus
 import com.pennywiseai.tracker.presentation.paywall.UpgradeSheet
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
+import com.pennywiseai.tracker.ui.components.FormSheetButtons
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
+import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
+import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.hidesGroupCardTotals
@@ -294,58 +297,44 @@ private fun CreateGroupDialog(
     val noteState = rememberTextFieldState()
     var trip by rememberSaveable(stateSaver = TripDraft.Saver) { mutableStateOf(TripDraft()) }
 
-    AlertDialog(
+    PennyWiseFormSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.groups_new_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                TextField(
-                    state = nameState,
-                    label = { Text(stringResource(R.string.group_name)) },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                    shape = MaterialTheme.shapes.large,
-                    colors = TextFieldDefaults.colors(
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                TextField(
-                    state = noteState,
-                    label = { Text(stringResource(R.string.group_note)) },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    shape = MaterialTheme.shapes.large,
-                    colors = TextFieldDefaults.colors(
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                TripFields(
-                    draft = trip,
-                    onChange = { trip = it },
-                    isPro = isPro,
-                    alreadyTrip = false,
-                    onNeedUpgrade = onNeedUpgrade,
-                    error = tripOverlap?.let { stringResource(R.string.trip_overlap_error, it) },
-                    onDatesChanged = onTripDatesChanged
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onCreate(nameState.text.toString(), noteState.text.toString().ifBlank { null }, trip) },
-                enabled = nameState.text.isNotBlank() && !isSaving,
-                shapes = ButtonDefaults.shapes()
-            ) {
-                Text(stringResource(R.string.groups_create_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
-                Text(stringResource(R.string.group_cancel))
-            }
+        title = stringResource(R.string.groups_new_title),
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.group_cancel),
+                confirmText = stringResource(R.string.groups_create_confirm),
+                onConfirm = { onCreate(nameState.text.toString(), noteState.text.toString().ifBlank { null }, trip) },
+                confirmEnabled = nameState.text.isNotBlank() && !isSaving
+            )
         }
-    )
+    ) {
+        TextField(
+            state = nameState,
+            label = { Text(stringResource(R.string.group_name)) },
+            lineLimits = TextFieldLineLimits.SingleLine,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+            shape = RoundedField.shape,
+            // The sheet itself is surfaceContainerLow; keep the old, visible fill.
+            colors = RoundedField.colors(MaterialTheme.colorScheme.surfaceContainerHighest),
+            modifier = Modifier.fillMaxWidth()
+        )
+        TextField(
+            state = noteState,
+            label = { Text(stringResource(R.string.group_note)) },
+            lineLimits = TextFieldLineLimits.SingleLine,
+            shape = RoundedField.shape,
+            colors = RoundedField.colors(MaterialTheme.colorScheme.surfaceContainerHighest),
+            modifier = Modifier.fillMaxWidth()
+        )
+        TripFields(
+            draft = trip,
+            onChange = { trip = it },
+            isPro = isPro,
+            alreadyTrip = false,
+            onNeedUpgrade = onNeedUpgrade,
+            error = tripOverlap?.let { stringResource(R.string.trip_overlap_error, it) },
+            onDatesChanged = onTripDatesChanged
+        )
+    }
 }

@@ -50,7 +50,7 @@ struct FAQScreen: View {
                 items: [
                     FAQItem(
                         question: "What are manual accounts?",
-                        answer: "Manual accounts let you track cash, investments, or any accounts where you update balances yourself. They're great for tracking spending that doesn't go through a bank."
+                        answer: "Manual accounts track cash or any account your bank doesn't text you about. Set its balance when you add it; income and expenses you add to it then move that balance (a credit card keeps the balance you enter). An account added in an earlier version also keeps the balance you enter. Edit the account to correct it at any time."
                     ),
                     FAQItem(
                         question: "How do I track multiple accounts?",

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -39,6 +38,8 @@ import com.pennywiseai.tracker.ui.ShakeToHideViewModel
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
+import com.pennywiseai.tracker.ui.components.FormSheetButtons
+import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
@@ -131,6 +132,7 @@ internal fun SecurityPage(
 
 // ── Data Management ──
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DataPage(
     onNavigate: (NavKey) -> Unit,
@@ -414,64 +416,60 @@ internal fun DataPage(
         val confirmWord = "DELETE"
         val confirmed = confirmationText.trim().equals(confirmWord, ignoreCase = false)
 
-        AlertDialog(
+        PennyWiseFormSheet(
             onDismissRequest = {
                 if (!isDeletingAllTransactions) settingsViewModel.cancelDeleteAllTransactions()
             },
-            icon = {
-                Icon(
-                    Icons.Default.DeleteForever,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error
-                )
-            },
-            title = { Text(stringResource(R.string.settings_delete_all_dialog_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    Text(
-                        pluralStringResource(R.plurals.settings_delete_all_dialog_body, count, count)
-                    )
-                    Text(
-                        stringResource(R.string.settings_delete_all_dialog_kept),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        state = rememberSyncedTextFieldState(confirmationText) { confirmationText = it },
-                        lineLimits = TextFieldLineLimits.SingleLine,
+            title = stringResource(R.string.settings_delete_all_dialog_title),
+            subtitle = pluralStringResource(R.plurals.settings_delete_all_dialog_body, count, count),
+            // Deleting can't be interrupted, so the sheet holds still while it runs.
+            dismissible = !isDeletingAllTransactions,
+            actions = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    TextButton(
+                        onClick = { dismiss() },
                         enabled = !isDeletingAllTransactions,
-                        label = { Text(stringResource(R.string.settings_delete_all_dialog_type_to_confirm, confirmWord)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedField.shape
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = withCommittedText {
-                        if (confirmationText.trim() == confirmWord) {
-                            settingsViewModel.deleteAllTransactions(count)
-                        }
-                    },
-                    enabled = confirmed && !isDeletingAllTransactions,
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    ),
-                    shapes = ButtonDefaults.shapes()
-                ) {
-                    Text(if (isDeletingAllTransactions) stringResource(R.string.settings_delete_all_dialog_deleting) else stringResource(R.string.settings_delete_all_dialog_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { settingsViewModel.cancelDeleteAllTransactions() },
-                    enabled = !isDeletingAllTransactions,
-                    shapes = ButtonDefaults.shapes()
-                ) {
-                    Text(stringResource(R.string.settings_action_cancel))
+                        modifier = Modifier.weight(1f),
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Text(stringResource(R.string.settings_action_cancel))
+                    }
+                    Button(
+                        onClick = withCommittedText {
+                            if (confirmationText.trim() == confirmWord) {
+                                settingsViewModel.deleteAllTransactions(count)
+                            }
+                        },
+                        enabled = confirmed && !isDeletingAllTransactions,
+                        modifier = Modifier.weight(1f),
+                        shapes = ButtonDefaults.shapes(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
+                        )
+                    ) {
+                        Text(if (isDeletingAllTransactions) stringResource(R.string.settings_delete_all_dialog_deleting) else stringResource(R.string.settings_delete_all_dialog_confirm))
+                    }
                 }
             }
-        )
+        ) {
+            Text(
+                stringResource(R.string.settings_delete_all_dialog_kept),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                state = rememberSyncedTextFieldState(confirmationText) { confirmationText = it },
+                lineLimits = TextFieldLineLimits.SingleLine,
+                enabled = !isDeletingAllTransactions,
+                label = { Text(stringResource(R.string.settings_delete_all_dialog_type_to_confirm, confirmWord)) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedField.shape
+            )
+        }
     }
 
     deleteAllTransactionsResult?.let { sentences ->
@@ -529,44 +527,36 @@ internal fun DataPage(
         )
         val fileName = "PennyWise_Backup_$timestamp.pennywisebackup"
 
-        AlertDialog(
+        PennyWiseFormSheet(
             onDismissRequest = {
                 settingsViewModel.dismissExportChoice()
             },
-            title = {
-                Text(
-                    if (exportedBackupEncrypted) {
-                        stringResource(R.string.settings_save_backup_title_encrypted)
-                    } else {
-                        stringResource(R.string.settings_save_backup_title)
-                    }
+            title = if (exportedBackupEncrypted) {
+                stringResource(R.string.settings_save_backup_title_encrypted)
+            } else {
+                stringResource(R.string.settings_save_backup_title)
+            },
+            subtitle = if (exportSkippedReceipts > 0) {
+                pluralStringResource(
+                    R.plurals.settings_backup_created_skipped_receipts,
+                    exportSkippedReceipts,
+                    exportSkippedReceipts
                 )
+            } else {
+                stringResource(R.string.settings_save_backup_created)
             },
-            text = {
-                Column {
-                    Text(
-                        if (exportSkippedReceipts > 0) {
-                            pluralStringResource(
-                                R.plurals.settings_backup_created_skipped_receipts,
-                                exportSkippedReceipts,
-                                exportSkippedReceipts
-                            )
-                        } else {
-                            stringResource(R.string.settings_save_backup_created)
-                        }
-                    )
-                    Spacer(modifier = Modifier.height(Spacing.sm))
-                    Text(stringResource(R.string.settings_save_backup_choose), style = MaterialTheme.typography.bodyMedium)
-                }
-            },
-            confirmButton = {
-                Row {
-                    TextButton(
+            actions = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    OutlinedButton(
                         onClick = {
                             saveExportPath = exportedBackupFile?.path
                             exportSaveLauncher.launch(fileName)
                             settingsViewModel.dismissExportChoice()
                         },
+                        modifier = Modifier.weight(1f),
                         shapes = ButtonDefaults.shapes()
                     ) {
                         Icon(Icons.Default.SaveAlt, contentDescription = null)
@@ -574,11 +564,12 @@ internal fun DataPage(
                         Text(stringResource(R.string.settings_save_backup_to_files))
                     }
 
-                    TextButton(
+                    Button(
                         onClick = {
                             settingsViewModel.shareBackup(exportedBackupFile?.path)
                             settingsViewModel.dismissExportChoice()
                         },
+                        modifier = Modifier.weight(1f),
                         shapes = ButtonDefaults.shapes()
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null)
@@ -586,18 +577,17 @@ internal fun DataPage(
                         Text(stringResource(R.string.settings_save_backup_share))
                     }
                 }
-            },
-            dismissButton = {
                 TextButton(
-                    onClick = {
-                        settingsViewModel.dismissExportChoice()
-                    },
+                    onClick = { dismiss() },
+                    modifier = Modifier.fillMaxWidth(),
                     shapes = ButtonDefaults.shapes()
                 ) {
                     Text(stringResource(R.string.settings_action_cancel))
                 }
             }
-        )
+        ) {
+            Text(stringResource(R.string.settings_save_backup_choose), style = MaterialTheme.typography.bodyMedium)
+        }
     }
 
     if (showUpgradeSheet) {
@@ -684,47 +674,39 @@ private fun NewPassphraseDialog(
     // Compared and copied char by char: no String copies of the passphrase.
     val matches = confirmState.text.contentEquals(passphraseState.text)
     val mismatch = confirmState.text.isNotEmpty() && !matches
-    AlertDialog(
+    PennyWiseFormSheet(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Default.Lock, contentDescription = null) },
-        title = { Text(heading) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text(body)
-                PassphraseField(
-                    passphraseState,
-                    stringResource(R.string.settings_backup_passphrase_label),
-                    supportingText = pluralStringResource(
-                        R.plurals.settings_backup_passphrase_min_length,
-                        BackupCrypto.MIN_NEW_PASSPHRASE_LENGTH,
-                        BackupCrypto.MIN_NEW_PASSPHRASE_LENGTH
-                    )
-                )
-                PassphraseField(
-                    confirmState,
-                    stringResource(R.string.settings_backup_passphrase_confirm_label),
-                    error = if (mismatch) stringResource(R.string.settings_backup_passphrase_mismatch) else null
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
+        title = heading,
+        subtitle = body,
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.settings_action_cancel),
+                confirmText = action,
+                onConfirm = {
                     val passphrase = passphraseState.toCharArray()
                     passphraseState.wipe()
                     confirmState.wipe()
                     onConfirm(passphrase)
                 },
-                enabled = canCreateEncryptedBackup(passphraseState.text, confirmState.text),
-                shapes = ButtonDefaults.shapes()
-            ) {
-                Text(action)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_action_cancel)) }
+                confirmEnabled = canCreateEncryptedBackup(passphraseState.text, confirmState.text),
+            )
         }
-    )
+    ) {
+        PassphraseField(
+            passphraseState,
+            stringResource(R.string.settings_backup_passphrase_label),
+            supportingText = pluralStringResource(
+                R.plurals.settings_backup_passphrase_min_length,
+                BackupCrypto.MIN_NEW_PASSPHRASE_LENGTH,
+                BackupCrypto.MIN_NEW_PASSPHRASE_LENGTH
+            )
+        )
+        PassphraseField(
+            confirmState,
+            stringResource(R.string.settings_backup_passphrase_confirm_label),
+            error = if (mismatch) stringResource(R.string.settings_backup_passphrase_mismatch) else null
+        )
+    }
 }
 
 /** Asks for an encrypted backup's passphrase before restoring it. Never stored. */
@@ -739,37 +721,29 @@ private fun BackupPassphraseDialog(wrongPassphrase: Boolean, onRestore: (CharArr
         snapshotFlow { passphraseState.text }.drop(1).first()
         edited = true
     }
-    AlertDialog(
+    PennyWiseFormSheet(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Default.Lock, contentDescription = null) },
-        title = { Text(stringResource(R.string.settings_backup_passphrase_restore_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text(stringResource(R.string.settings_backup_passphrase_restore_body))
-                PassphraseField(
-                    passphraseState,
-                    stringResource(R.string.settings_backup_passphrase_label),
-                    error = if (wrongPassphrase && !edited) stringResource(R.string.settings_backup_passphrase_wrong) else null
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
+        title = stringResource(R.string.settings_backup_passphrase_restore_title),
+        subtitle = stringResource(R.string.settings_backup_passphrase_restore_body),
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.settings_action_cancel),
+                confirmText = stringResource(R.string.settings_backup_passphrase_restore_action),
+                onConfirm = {
                     val passphrase = passphraseState.toCharArray()
                     passphraseState.wipe()
                     onRestore(passphrase)
                 },
-                enabled = passphraseState.text.isNotEmpty(),
-                shapes = ButtonDefaults.shapes()
-            ) {
-                Text(stringResource(R.string.settings_backup_passphrase_restore_action))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.settings_action_cancel)) }
+                confirmEnabled = passphraseState.text.isNotEmpty(),
+            )
         }
-    )
+    ) {
+        PassphraseField(
+            passphraseState,
+            stringResource(R.string.settings_backup_passphrase_label),
+            error = if (wrongPassphrase && !edited) stringResource(R.string.settings_backup_passphrase_wrong) else null
+        )
+    }
 }
 
 /** A new encrypted backup needs a long enough passphrase, typed the same twice. */

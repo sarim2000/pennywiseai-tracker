@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -70,16 +71,24 @@ import com.pennywiseai.tracker.domain.insights.Insight
 import com.pennywiseai.tracker.domain.insights.InsightAction
 import com.pennywiseai.tracker.domain.insights.InsightRules
 import com.pennywiseai.tracker.domain.insights.InsightSeverity
+import com.pennywiseai.tracker.domain.review.CycleTotal
 import com.pennywiseai.tracker.domain.review.ReviewRange
 import com.pennywiseai.tracker.domain.review.isCalendarMonth
 import com.pennywiseai.tracker.presentation.analytics.PeriodBar
 import com.pennywiseai.tracker.presentation.analytics.PeriodBarChart
+import com.pennywiseai.tracker.presentation.analytics.periodComparison
+import com.pennywiseai.tracker.presentation.analytics.periodDaysLabel
 import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
+import com.pennywiseai.tracker.ui.components.ChartReadout
+import com.pennywiseai.tracker.ui.components.ChartReadoutAction
+import com.pennywiseai.tracker.ui.components.ChartSelectionReadout
+import com.pennywiseai.tracker.ui.components.ClearSelectionOnBack
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
+import com.pennywiseai.tracker.ui.components.ScopedChartDate
 import com.pennywiseai.tracker.ui.components.cards.GroupedColumn
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
@@ -103,6 +112,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
+import java.time.LocalDate
 
 /**
  * What needs attention this cycle, why, and where to fix it, for one currency at a
@@ -112,6 +122,8 @@ import java.math.BigDecimal
 fun InsightsScreen(
     onNavigateBack: () -> Unit,
     onAction: (InsightAction) -> Unit,
+    /** The list behind a cycle's bar. */
+    onOpenTransactions: (CycleDrillDown) -> Unit,
     viewModel: InsightsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -172,6 +184,7 @@ fun InsightsScreen(
                 hazeState = hazeState,
                 onSelectCurrency = viewModel::selectCurrency,
                 onAction = onAction,
+                onOpenTransactions = onOpenTransactions,
                 onDismiss = { id ->
                     viewModel.dismiss(id)
                     scope.launch {
@@ -201,10 +214,25 @@ private fun InsightsContent(
     hazeState: HazeState,
     onSelectCurrency: (String) -> Unit,
     onAction: (InsightAction) -> Unit,
+    onOpenTransactions: (CycleDrillDown) -> Unit,
     onDismiss: (String) -> Unit,
     onRestore: (String) -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    // The summary chart's selected cycle, saved with the figures it was picked in (currency,
+    // cycle, profile, what counts as spent): a selection from other figures is dropped.
+    var cycleSelection by rememberSaveable { mutableStateOf<String?>(null) }
+    val cycleScope = listOf(state.currency, state.range.start, state.range.end, state.profileId, state.spendFilter)
+        .joinToString("|")
+    val chartShown = state.cycles.count { it.hasChartActivity } > 1 && !AmountPrivacy.hidden
+    val selectedCycle = ScopedChartDate.decode(cycleSelection)?.dayIn(cycleScope)
+        ?.let { day -> state.cycles.firstOrNull { it.start == day && it.hasChartActivity } }
+        ?.takeIf { chartShown }
+    if (cycleSelection != null && selectedCycle == null) {
+        LaunchedEffect(cycleSelection) { cycleSelection = null }
+    }
+    // Here with the selection, not in the summary's lazy item, which can scroll out of composition.
+    ClearSelectionOnBack(selected = selectedCycle != null) { cycleSelection = null }
     var showDismissed by rememberSaveable { mutableStateOf(false) }
     var showAllHeadsUp by rememberSaveable { mutableStateOf(false) }
     val sections = InsightSeverity.entries.mapNotNull { severity ->
@@ -302,7 +330,17 @@ private fun InsightsContent(
             Column(Modifier.animateItem()) {
                 SectionHeaderV2(title = stringResource(R.string.insights_this_cycle))
                 Spacer(Modifier.height(Spacing.Layout.headerToContent))
-                PeriodSummaryCard(state)
+                PeriodSummaryCard(
+                    state = state,
+                    showChart = chartShown,
+                    selectedCycle = selectedCycle?.start,
+                    onSelectCycle = { cycleSelection = it?.let { day -> ScopedChartDate(day, cycleScope).encode() } },
+                    onSeeCycle = { cycle ->
+                        state.currency?.let {
+                            onOpenTransactions(CycleDrillDown(it, cycle.start, cycle.end, state.spendFilter, state.profileId))
+                        }
+                    },
+                )
             }
         }
 
@@ -367,9 +405,19 @@ private fun InsightGroup(
     }
 }
 
-/** This cycle's spending as the hero, its other figures as tiles, and the last cycles for scale. */
+/**
+ * This cycle's spending as the hero, its other figures as tiles, and the last cycles for
+ * scale. A cycle's bar is selected in place ([selectedCycle], by its start) and read out
+ * under the chart, with [onSeeCycle] to its transactions.
+ */
 @Composable
-private fun PeriodSummaryCard(state: InsightsUiState) {
+private fun PeriodSummaryCard(
+    state: InsightsUiState,
+    showChart: Boolean,
+    selectedCycle: LocalDate?,
+    onSelectCycle: (LocalDate?) -> Unit,
+    onSeeCycle: (CycleTotal) -> Unit,
+) {
     val currency = state.currency ?: return
     val review = state.review
     Surface(
@@ -418,23 +466,61 @@ private fun PeriodSummaryCard(state: InsightsUiState) {
                 }
             }
             // Each bar carries its figure, so the bars hide with the amounts.
-            if (state.cycles.count { it.hasActivity } > 1 && !AmountPrivacy.hidden) {
-                PeriodBarChart(
-                    bars = state.cycles.map { cycle ->
-                        PeriodBar(
-                            key = cycle.start,
-                            label = cycle.start.format(AppDates.pattern("MMM")),
-                            spokenLabel = DateRangeUtils.formatDateRange(cycle.start, cycle.end),
-                            amount = cycle.spent,
-                            hasData = cycle.hasActivity,
-                        )
-                    },
-                    currency = currency,
-                    modifier = Modifier.padding(top = Spacing.sm),
-                )
+            if (showChart) {
+                Column(Modifier.padding(top = Spacing.sm)) {
+                    PeriodBarChart(
+                        bars = state.cycles.map { cycle ->
+                            PeriodBar(
+                                key = cycle.start,
+                                label = cycle.start.format(AppDates.pattern("MMM")),
+                                spokenLabel = DateRangeUtils.formatDateRange(cycle.start, cycle.end),
+                                amount = cycle.spent,
+                                hasData = cycle.hasChartActivity,
+                            )
+                        },
+                        currency = currency,
+                        selectedKey = selectedCycle,
+                        onSelect = onSelectCycle,
+                        latestRunning = !state.cycles.last().end.isBefore(LocalDate.now()),
+                    )
+                    ChartSelectionReadout(
+                        readout = cycleReadout(state.cycles, selectedCycle, currency, onSeeCycle),
+                        onClear = { onSelectCycle(null) },
+                        modifier = Modifier.padding(top = Spacing.md),
+                    )
+                }
             }
         }
     }
+}
+
+/**
+ * The selected cycle read out: its days, what it spent, and how that compares with the
+ * cycle before. The running cycle isn't compared: it's still going.
+ */
+// A fully refunded cycle still has spending rows to inspect.
+private val CycleTotal.hasChartActivity: Boolean get() = hasActivity || byCategory.isNotEmpty()
+
+@Composable
+private fun cycleReadout(
+    cycles: List<CycleTotal>,
+    selected: LocalDate?,
+    currency: String,
+    onSeeCycle: (CycleTotal) -> Unit,
+): ChartReadout? {
+    val index = cycles.indexOfFirst { it.start == selected }.takeIf { it >= 0 } ?: return null
+    val cycle = cycles[index]
+    val previous = cycles.getOrNull(index - 1)?.takeIf { it.hasChartActivity && cycle.end.isBefore(LocalDate.now()) }
+    return ChartReadout(
+        label = periodDaysLabel(cycle.start, cycle.end),
+        amount = CurrencyFormatter.formatCurrency(cycle.spent, currency),
+        supporting = previous?.let {
+            periodComparison(cycle.spent, it.spent, it.start.format(AppDates.pattern("MMMM")))
+        },
+        primaryAction = ChartReadoutAction(stringResource(R.string.chart_selection_see_transactions)) {
+            onSeeCycle(cycle)
+        },
+    )
 }
 
 @Composable

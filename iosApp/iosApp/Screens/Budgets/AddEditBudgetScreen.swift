@@ -186,13 +186,10 @@ struct AddEditBudgetScreen: View {
     private func saveBudget() {
         guard isValid, let totalMinor = limitMinor(totalLimitText) else { return }
 
-        let calendar = Calendar.current
-        let now = Date()
-        let startOfMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: now))!
-        let endOfMonth = calendar.date(byAdding: .month, value: 1, to: startOfMonth)!
-
-        let startMillis = Int64(startOfMonth.timeIntervalSince1970 * 1000)
-        let endMillis = Int64(endOfMonth.timeIntervalSince1970 * 1000)
+        // The same month Home and Analytics total, so a budget never reaches into the next one.
+        let month = SpendingPeriod.month()
+        let startMillis = month.startEpochMillis
+        let endMillis = month.endEpochMillis
 
         var catLimits: [(String, Int64)] = []
         for cat in selectedCategories.sorted() {

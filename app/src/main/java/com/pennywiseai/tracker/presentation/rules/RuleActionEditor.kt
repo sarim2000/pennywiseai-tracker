@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.domain.model.rule.*
+import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
@@ -186,12 +187,22 @@ internal fun ActionEditor(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         commonCategories.forEach { category ->
+                            val selected = action.value == category
                             FilterChip(
-                                selected = action.value == category,
+                                selected = selected,
                                 shapes = FilterChipDefaults.shapes(),
                                 colors = FilterChipDefaults.filterChipColors(),
                                 onClick = { onActionChange(action.copy(value = category)) },
-                                label = { Text(categoryLabel(category), style = MaterialTheme.typography.bodySmall) }
+                                label = { Text(categoryLabel(category), style = MaterialTheme.typography.bodySmall) },
+                                leadingIcon = {
+                                    CategoryIcon(
+                                        category = category,
+                                        size = FilterChipDefaults.IconSize,
+                                        // Selected, the chip's own ink reads on its fill; the hue may not.
+                                        tint = if (selected) LocalContentColor.current else null,
+                                        decorative = true
+                                    )
+                                }
                             )
                         }
                     }
@@ -280,17 +291,31 @@ internal fun ActionEditor(
                     )
                 }
 
-                TransactionField.BANK_NAME -> {
-                    // Account / bank the transaction belongs to.
-                    TextField(
-                        state = rememberSyncedTextFieldState(action.value) { onActionChange(action.copy(value = it)) },
-                        label = { Text(stringResource(R.string.rules_account_bank_label)) },
-                        placeholder = { Text(stringResource(R.string.rules_value_placeholder_bank)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        shape = RoundedField.shape,
-                        colors = RoundedField.colors()
+                // CLEAR ignores the value, so it has no account to pick.
+                TransactionField.BANK_NAME -> if (action.actionType != ActionType.CLEAR) {
+                    // The account the transaction belongs to, picked from the tracked
+                    // ones so the bank and number land together (#1394).
+                    RuleAccountPicker(
+                        value = action.value,
+                        // A name holding "||" can't round-trip the key, and the engine
+                        // would write the whole key as a bank name, so it's left out.
+                        allAccounts = allAccounts.filter {
+                            parseRuleAccountKey("${it.bankName}||${it.accountLast4}") == (it.bankName to it.accountLast4)
+                        },
+                        label = stringResource(R.string.rules_field_account),
+                        onSelect = { onActionChange(action.copy(value = it)) }
                     )
+                    // A rule saved before the picker holds a typed bank name; it still
+                    // works, setting the bank name alone, until an account is picked.
+                    if (action.actionType == ActionType.SET && action.value.isNotBlank() &&
+                        parseRuleAccountKey(action.value) == null
+                    ) {
+                        Text(
+                            text = stringResource(R.string.rules_account_legacy_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 TransactionField.TRANSFER_FROM_ACCOUNT,

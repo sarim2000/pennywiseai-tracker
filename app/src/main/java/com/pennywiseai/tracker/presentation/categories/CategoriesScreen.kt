@@ -48,6 +48,7 @@ fun CategoriesScreen(
     val showAddEditDialog by viewModel.showAddEditDialog.collectAsStateWithLifecycle()
     val editingCategory by viewModel.editingCategory.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
+    val saveError by viewModel.saveError.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -182,7 +183,8 @@ fun CategoriesScreen(
                     viewModel.deleteCategory(cat)
                     viewModel.hideDialog()
                 }
-            }
+            },
+            saveError = saveError?.asString()
         )
     }
 }

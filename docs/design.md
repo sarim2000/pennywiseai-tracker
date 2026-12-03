@@ -98,6 +98,7 @@ a mistake next to its neighbours.
 | `list` / `avatar` | 40dp | Leading avatar / brand circle in a row (M3 standard) |
 | `avatarLarge` | 48dp | Profile headers, settings-row circles |
 | `hero` | 56dp | The merchant avatar heading a detail screen |
+| `cornerBadge` / `cornerBadgeGlyph` | 20 / 12dp | Category badge on a merchant logo in a row (`detailCornerBadge`: 32 / 20dp) |
 | `emptyStateGlyph` / `emptyStateContainer` | 32 / 64dp | Empty-state icon + its circle |
 | `extraLarge` | 96dp | Whole-screen illustrative icon |
 
@@ -367,6 +368,13 @@ Leading avatar (`Icon.list`), title + one metadata line, trailing amount in
 `PennyWiseText.amountRow`. The subtitle here stays `bodySmall` on purpose: it's a
 joined metadata string ("9 Jan · 3:42 PM · Food · Bal ₹1,234"), not prose.
 
+The avatar (`TransactionAvatar`) leads with a bundled merchant logo. The row's
+category, or a status the logo would hide ("Needs a category", split), then sits
+on it as a `cornerBadge` (20dp circle, 12dp glyph) at the bottom end, ringed in
+the row's fill. Without a logo the category glyph is the avatar itself and there
+is no corner. Transfers carry no corner. `TransactionCornerBadge` puts the same
+badge on a `BrandIcon` (account history, suggested bills).
+
 `TransactionItemSkeleton` derives its geometry from the same tokens, so rows
 don't shift or change height when data arrives.
 
@@ -419,6 +427,14 @@ it by `Dimensions.Component.bottomBarHeight`.
 - **Picking a value from a Settings row** → `SettingsChoiceSheet`, a bottom sheet
   of radio rows that opens on the current choice and fits long lists (31 days,
   every currency).
+- **Dialogs vs sheets.** Anything the user *fills in* (text fields, pickers,
+  choice rows, toggles, a list to pick from, content long enough to scroll)
+  goes in `PennyWiseFormSheet`: a full-width bottom sheet that opens expanded,
+  keeps its title on top and its actions pinned above the keyboard
+  (`FormSheetButtons` for Cancel + confirm), and scrolls the form between them.
+  `AlertDialog` is only for short confirmations and messages: a sentence or
+  two and at most two buttons. A centred `Dialog` with form fields inside is
+  too narrow on phones; don't add new ones.
 - **Page / section / dialog loading** → `LoadingIndicator()`. Tiny inline
   spinners inside buttons or rows stay `CircularProgressIndicator`.
 - **Activity progress** (scan, import, export, download) → the moving,

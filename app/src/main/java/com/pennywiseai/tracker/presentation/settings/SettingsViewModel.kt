@@ -274,6 +274,11 @@ class SettingsViewModel @Inject constructor(
     val smsScanUseCustomDate = userPreferencesRepository.smsScanUseCustomDate
     val smsScanCustomDate = userPreferencesRepository.smsScanCustomDate
 
+    val hideBankSmsAlerts = userPreferencesRepository.hideBankSmsAlerts
+    fun setHideBankSmsAlerts(enabled: Boolean) {
+        viewModelScope.launch { userPreferencesRepository.setHideBankSmsAlerts(enabled) }
+    }
+
     // Unified Currency Mode
     val unifiedCurrencyMode = userPreferencesRepository.unifiedCurrencyMode
     val displayCurrency = userPreferencesRepository.displayCurrency

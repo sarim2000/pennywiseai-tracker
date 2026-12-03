@@ -304,6 +304,9 @@
     <string name="settings_notification_access_disabled">Tap to enable bank app notifications</string>
     <string name="settings_notification_access_on">On</string>
     <string name="settings_notification_access_off">Off</string>
+    <!-- Dismiss the SMS app's alert for a bank SMS PennyWise already alerted on -->
+    <string name="settings_hide_sms_alerts_title">Hide Bank SMS Alerts</string>
+    <string name="settings_hide_sms_alerts_subtitle">Clear the messaging app\'s alert for a bank SMS PennyWise has alerted you about. The SMS stays in your messages.</string>
     <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
     <string name="settings_tracked_apps_title">Track Other Apps</string>
     <string name="settings_tracked_apps_subtitle_none">Suggest transactions from any app\'s notifications</string>

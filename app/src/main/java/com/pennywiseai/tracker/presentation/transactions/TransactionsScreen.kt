@@ -88,9 +88,12 @@ fun TransactionsScreen(
     initialCustomStartEpochDay: Long? = null,
     initialCustomEndEpochDay: Long? = null,
     currencyOnly: Boolean = false,
+    unifiedCurrencyPinned: Boolean = false,
     // Only initialProfileId's rows (null for all), leaving the selected profile as it is
     profilePinned: Boolean = false,
     initialProfileId: Long? = null,
+    // Keeps initialCategory on even where it has no rows
+    categoryPinned: Boolean = false,
     // The profile of the row a "More from"/"More in" link came from (see keepRowProfile)
     rowProfileId: Long? = null,
     // A budget's other lines, left out of initialCategory's list where they're its sub-categories (#1425)
@@ -227,7 +230,7 @@ fun TransactionsScreen(
         }
         categoryFilterLabel(categoryFilter, categoriesFilter, availableCategories)?.let { label ->
             add(
-                ActiveFilter("category", label, Icons.Default.Category) {
+                ActiveFilter("category", label, Icons.Default.Category, categoryFilter ?: categoriesFilter?.singleOrNull()) {
                     viewModel.clearCategoryFilter()
                     viewModel.clearCategoriesFilter()
                 }
@@ -236,7 +239,7 @@ fun TransactionsScreen(
         if (selectedProfileId != null) {
             val name = profiles.firstOrNull { it.id == selectedProfileId }?.displayName()
                 ?: stringResource(R.string.txn_list_filter_profile)
-            add(ActiveFilter("profile", name, Icons.Default.Person, viewModel::clearProfileFilter))
+            add(ActiveFilter("profile", name, Icons.Default.Person, onRemove = viewModel::clearProfileFilter))
         }
         if (accountFilter != null) {
             val label = accountOptions.firstOrNull { it.key == accountFilter }?.label
@@ -282,6 +285,8 @@ fun TransactionsScreen(
 
     // Apply initial filters only once when screen is first created
     LaunchedEffect(Unit) {
+        // Before the filters: each one re-filters the list, and the pin isn't a flow that would.
+        if (categoryPinned) initialCategory?.let(viewModel::pinCategory)
         viewModel.applyInitialFilters(
             initialCategory,
             initialMerchant,
@@ -294,7 +299,9 @@ fun TransactionsScreen(
             initialTransactionType,
             initialAlsoTag
         )
-        if (currencyOnly) initialCurrency?.let(viewModel::pinCurrency)
+        if (currencyOnly || unifiedCurrencyPinned) {
+            initialCurrency?.let { viewModel.pinCurrency(it, unified = unifiedCurrencyPinned) }
+        }
         if (profilePinned) viewModel.pinProfile(initialProfileId)
         rowProfileId?.let(viewModel::keepRowProfile)
         initialCategory?.let { viewModel.leaveOutOf(it, excludedCategories) }
@@ -747,6 +754,7 @@ fun TransactionsScreen(
                                 splitCount = splitCounts[transaction.id] ?: 0,
                                 displayCurrency = displayCurrency,
                                 profileAccountKeys = profileAccountKeys,
+                                viewedAccountKey = accountFilter,
                                 transferPartnerId = transferPartnerOf[transaction.id],
                                 onOpen = { onTransactionClick(transaction.id) },
                                 onToggleSelection = { viewModel.toggleSelection(transaction.id) },
@@ -917,6 +925,7 @@ private fun ActivityRow(
     splitCount: Int,
     displayCurrency: String?,
     profileAccountKeys: Map<Long, Set<String>>,
+    viewedAccountKey: String?,
     transferPartnerId: Long?,
     onOpen: () -> Unit,
     onToggleSelection: () -> Unit,
@@ -935,6 +944,7 @@ private fun ActivityRow(
             splitCount = splitCount,
             displayCurrency = displayCurrency,
             profileAccountKeys = profileAccountKeys,
+            viewedAccountKey = viewedAccountKey,
             onClick = if (selectionMode) onToggleSelection else onOpen,
             // Long-press lives on the row's own gesture surface, which cooperates
             // with the swipe box around it (bulk-edit didn't fire when nested).

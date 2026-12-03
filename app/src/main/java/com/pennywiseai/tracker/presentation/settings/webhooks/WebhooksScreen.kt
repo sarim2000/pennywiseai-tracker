@@ -134,7 +134,7 @@ fun WebhooksScreen(onNavigateBack: () -> Unit, viewModel: WebhooksViewModel = hi
     deleteProfile?.let { profile ->
         AlertDialog(onDismissRequest = { deleteProfile = null }, title = { Text(stringResource(R.string.webhooks_delete_title)) },
             text = { Text(stringResource(R.string.webhooks_delete_body, profile.name)) },
-            confirmButton = { TextButton(onClick = { viewModel.delete(profile.id); deleteProfile = null }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.webhooks_delete_confirm)) } },
+            confirmButton = { TextButton(onClick = { viewModel.delete(profile.id); deleteProfile = null }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error), shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.webhooks_delete_confirm)) } },
             dismissButton = { TextButton(onClick = { deleteProfile = null }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.webhooks_delete_cancel)) } })
     }
 }

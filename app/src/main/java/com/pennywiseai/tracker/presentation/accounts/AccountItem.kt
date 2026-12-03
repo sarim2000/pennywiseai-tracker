@@ -1,6 +1,5 @@
 package com.pennywiseai.tracker.presentation.accounts
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,7 +16,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -27,7 +25,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
-import com.pennywiseai.tracker.ui.components.AmountBarDialogHost
+import com.pennywiseai.tracker.ui.components.BrandLogo
+import com.pennywiseai.tracker.ui.components.FormSheetButtons
+import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.cards.GroupedColumn
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
@@ -79,8 +79,8 @@ internal fun AccountBadge(
     ) {
         if (logo != null) {
             // Decorative: the account's name is the row title beside it.
-            Image(
-                painter = painterResource(logo),
+            BrandLogo(
+                resId = logo,
                 contentDescription = null,
                 modifier = Modifier
                     .fillMaxSize()
@@ -557,41 +557,15 @@ private fun LowBalanceThresholdDialog(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { text.trim().toBigDecimalOrNull()?.takeIf { it.signum() >= 0 }?.let(onConfirm) }
 
-    AlertDialog(
+    PennyWiseFormSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.manage_accounts_low_balance_alert)) },
-        text = {
-            AmountBarDialogHost {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    Text(
-                        text = accountLabel,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = stringResource(R.string.manage_accounts_low_balance_alert_description, CurrencyFormatter.formatCurrency(currentBalance, currency)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    val entry = rememberAmountEntry(text, { text = it }, currency)
-                    val sum = entry.sumHint
-                    OutlinedTextField(
-                        state = entry.state,
-                        inputTransformation = entry.inputTransformation,
-                        label = { Text(stringResource(R.string.manage_accounts_threshold_label, currency)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        isError = sum?.isError == true,
-                        supportingText = sum.orSupporting(),
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        modifier = Modifier.fillMaxWidth().then(entry.modifier),
-                        shape = RoundedField.shape
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = withCommittedText {
+        title = stringResource(R.string.manage_accounts_low_balance_alert),
+        subtitle = accountLabel,
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.accounts_action_cancel),
+                confirmText = stringResource(R.string.accounts_action_save),
+                onConfirm = withCommittedText {
                     val needsPermission = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
                         androidx.core.content.ContextCompat.checkSelfPermission(
                             context,
@@ -603,19 +577,38 @@ private fun LowBalanceThresholdDialog(
                         text.trim().toBigDecimalOrNull()?.takeIf { it.signum() >= 0 }?.let(onConfirm)
                     }
                 },
-                enabled = parsed != null && parsed >= BigDecimal.ZERO,
-                shapes = ButtonDefaults.shapes()
-            ) { Text(stringResource(R.string.accounts_action_save)) }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                if (currentThreshold != null) {
-                    TextButton(onClick = { onConfirm(null) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.manage_accounts_action_clear)) }
-                }
-                TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.accounts_action_cancel)) }
+                confirmEnabled = parsed != null && parsed >= BigDecimal.ZERO
+            )
+            if (currentThreshold != null) {
+                TextButton(
+                    onClick = { onConfirm(null) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes()
+                ) { Text(stringResource(R.string.manage_accounts_action_clear)) }
             }
         }
-    )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            Text(
+                text = stringResource(R.string.manage_accounts_low_balance_alert_description, CurrencyFormatter.formatCurrency(currentBalance, currency)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val entry = rememberAmountEntry(text, { text = it }, currency)
+            val sum = entry.sumHint
+            OutlinedTextField(
+                state = entry.state,
+                inputTransformation = entry.inputTransformation,
+                label = { Text(stringResource(R.string.manage_accounts_threshold_label, currency)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                isError = sum?.isError == true,
+                supportingText = sum.orSupporting(),
+                lineLimits = TextFieldLineLimits.SingleLine,
+                modifier = Modifier.fillMaxWidth().then(entry.modifier),
+                shape = RoundedField.shape
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -628,40 +621,30 @@ private fun AccountAliasDialog(
 ) {
     val aliasState = rememberTextFieldState(currentAlias.orEmpty())
 
-    AlertDialog(
+    PennyWiseFormSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.manage_accounts_rename_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text(
-                    text = accountLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    state = aliasState,
-                    label = { Text(stringResource(R.string.manage_accounts_alias_label)) },
-                    placeholder = { Text(stringResource(R.string.manage_accounts_alias_placeholder)) },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedField.shape
-                )
-                Text(
-                    text = stringResource(R.string.manage_accounts_alias_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(aliasState.text.toString().trim().ifBlank { null }) }, shapes = ButtonDefaults.shapes()) {
-                Text(stringResource(R.string.accounts_action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
-                Text(stringResource(R.string.accounts_action_cancel))
-            }
+        title = stringResource(R.string.manage_accounts_rename_title),
+        subtitle = accountLabel,
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.accounts_action_cancel),
+                confirmText = stringResource(R.string.accounts_action_save),
+                onConfirm = { onConfirm(aliasState.text.toString().trim().ifBlank { null }) }
+            )
         }
-    )
+    ) {
+        OutlinedTextField(
+            state = aliasState,
+            label = { Text(stringResource(R.string.manage_accounts_alias_label)) },
+            placeholder = { Text(stringResource(R.string.manage_accounts_alias_placeholder)) },
+            lineLimits = TextFieldLineLimits.SingleLine,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedField.shape
+        )
+        Text(
+            text = stringResource(R.string.manage_accounts_alias_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }

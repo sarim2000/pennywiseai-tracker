@@ -11,6 +11,8 @@ class HomeViewModel: ObservableObject {
     @Published var subscriptionCount: Int = 0
     /// Active subscriptions' monthly cost, one entry per currency.
     @Published var subscriptionTotals: [CurrencyTotal] = []
+    /// Active subscriptions due in the next 30 days (and overdue ones), per currency.
+    @Published var upcomingBills: UpcomingBills?
     @Published var budgetCount: Int = 0
     @Published var accountCount: Int = 0
     /// This month's totals in the display currency; currencies without a
@@ -20,6 +22,8 @@ class HomeViewModel: ObservableObject {
     @Published var monthlyNet: ConvertedTotal?
     @Published var budgets: [SharedBudgetItem] = []
     @Published var accounts: [SharedAccountItem] = []
+    /// Open savings goals; Home shows them only when there is one.
+    @Published var goals: [SharedGoalItem] = []
     @Published var errorMessage: String?
     @Published var importResultText: String?
 
@@ -28,8 +32,13 @@ class HomeViewModel: ObservableObject {
         apply(snapshot: snapshot)
         budgets = facade.getAllBudgets()
         accounts = facade.getAllAccounts()
+        goals = facade.getGoals().filter { !$0.isArchived }
         let subs = facade.getAllSubscriptions()
         subscriptionTotals = MoneyTotals.shared.activeSubscriptionTotals(subscriptions: subs)
+        upcomingBills = UpcomingBills.companion.from(
+            subscriptions: subs,
+            window: SpendingPeriod.days(UpcomingBillsCard.windowDays)
+        )
     }
 
     func addTransaction(
@@ -112,12 +121,14 @@ class HomeViewModel: ObservableObject {
         subscriptionCount = Int(snapshot.subscriptionCount)
         budgetCount = Int(snapshot.budgetCount)
         accountCount = Int(snapshot.accountCount)
+        // This month in the device calendar, counted by the shared rule Analytics,
+        // budgets and the chat use, so all of them show the same figure.
+        let month = facade.getPeriodTotals(period: SpendingPeriod.month())
         let converter = facade.currencyConverter(baseCurrency: CurrencyManager.shared.displayCurrency)
-        let income = converter.totalOf(transactions: snapshot.monthlyIncome)
-        let expense = converter.totalOf(transactions: snapshot.monthlyExpense)
-        monthlyIncome = income
-        monthlyExpense = expense
-        monthlyNet = converter.net(income: income, expense: expense)
+        let totals = converter.totalsOf(period: month)
+        monthlyIncome = totals.income
+        monthlyExpense = totals.spent
+        monthlyNet = totals.net
         errorMessage = snapshot.lastError
         if snapshot.lastImportParsed > 0 {
             importResultText = "Imported \(snapshot.lastImportImported)/\(snapshot.lastImportParsed), skipped \(snapshot.lastImportSkipped)"

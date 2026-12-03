@@ -1,10 +1,10 @@
 package com.pennywiseai.tracker.data.mapper
 
 import com.pennywiseai.parser.core.ParsedTransaction
+import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
 import com.pennywiseai.tracker.core.Constants
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -86,8 +86,53 @@ internal fun ParsedTransaction.atEnqueuedAccount(
         )
     }
     val selectedType = if (saved.transactionType == type.toEntityType()) type
-        else com.pennywiseai.parser.core.TransactionType.valueOf(saved.transactionType.name)
+    else com.pennywiseai.parser.core.TransactionType.valueOf(saved.transactionType.name)
     return DeferredBalanceInput(account, selectedType, saved.amount)
+}
+
+/** Whether a rule moved this non-card SMS row off the account the SMS ([parsed]) reports on. */
+internal fun TransactionEntity.isMovedFrom(parsed: ParsedTransaction): Boolean =
+    !parsed.isFromCard && (bankName != parsed.bankName || accountNumber != parsed.accountLast4)
+
+/**
+ * A rule's account move only counts when that account is tracked (has a balance row):
+ * a merged or deleted one would otherwise come back with a balance built from zero while
+ * the SMS's own account misses the update. An untracked target leaves the row where the
+ * SMS put it.
+ */
+internal suspend fun TransactionEntity.keptOnTrackedAccount(
+    parsed: ParsedTransaction,
+    isTracked: suspend (bankName: String, accountLast4: String) -> Boolean
+): TransactionEntity {
+    if (!isMovedFrom(parsed)) return this
+    val bank = bankName
+    val account = accountNumber
+    if (bank != null && account != null && isTracked(bank, account)) return this
+    return copy(bankName = parsed.bankName, accountNumber = parsed.accountLast4)
+}
+
+/**
+ * The row to store for an SMS a rule may have moved. The SMS's balance belongs to
+ * its own account, so a moved row drops it: kept, it would show as the new
+ * account's balance and make that account's balance row an anchor (#982).
+ */
+internal fun TransactionEntity.withBalanceOf(parsed: ParsedTransaction): TransactionEntity =
+    if (balanceAfter != null && isMovedFrom(parsed)) copy(balanceAfter = null) else this
+
+/**
+ * The (bank, number) of the manual account (a Cash wallet, say) a rule moved this
+ * SMS row onto, or null. A manual account's balance is derived from its rows, so
+ * the save pins its opening, recomputes it after the insert, and writes no SMS
+ * balance onto it.
+ */
+internal suspend fun TransactionEntity.movedOntoManualAccount(
+    parsed: ParsedTransaction,
+    isManualAccount: suspend (bankName: String, accountLast4: String) -> Boolean
+): Pair<String, String>? {
+    if (!isMovedFrom(parsed)) return null
+    val bank = bankName ?: return null
+    val account = accountNumber ?: return null
+    return (bank to account).takeIf { isManualAccount(bank, account) }
 }
 
 /** Route a queued bank balance to the transaction's current account after edits or merges. */

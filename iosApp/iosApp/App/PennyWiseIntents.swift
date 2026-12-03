@@ -8,6 +8,10 @@ import UserNotifications
 // just saved — never balances, totals or other stored data — so app lock does
 // not need to gate them. A bank SMS arrives while the phone is locked, and the
 // automation must still save it.
+//
+// While amounts are hidden, what is shown or spoken (the dialog and the
+// notification) leaves the figure out. The returned value keeps it: a Shortcut
+// may pass it on, like a CSV export.
 
 struct AddBankSmsIntent: AppIntent {
     static var title: LocalizedStringResource = "Add bank SMS to PennyWise"
@@ -28,10 +32,8 @@ struct AddBankSmsIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         let outcome = await BankSmsImport.run(sender: sender, body: message)
-        if let alert = outcome.alert {
-            await BankSmsImport.notify(alert)
-        }
-        return .result(value: outcome.message, dialog: IntentDialog(stringLiteral: outcome.message))
+        await BankSmsImport.notify(outcome)
+        return .result(value: outcome.message, dialog: IntentDialog(stringLiteral: outcome.dialog))
     }
 }
 
@@ -61,17 +63,19 @@ struct LogExpenseIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        let message = Self.log(amount: amount, merchant: merchant, category: category)
-        return .result(value: message, dialog: IntentDialog(stringLiteral: message))
+        let logged = Self.log(amount: amount, merchant: merchant, category: category)
+        return .result(value: logged.message, dialog: IntentDialog(stringLiteral: logged.dialog))
     }
 
-    /// Goes through the same manual-add path as the add-transaction screen.
-    static func log(amount: Double, merchant: String, category: String?) -> String {
+    /// Goes through the same manual-add path as the add-transaction screen. [message] keeps the
+    /// amount; [dialog] leaves it out while amounts are hidden (Siri reads it aloud).
+    static func log(amount: Double, merchant: String, category: String?) -> (message: String, dialog: String) {
         let name = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
         let currency = UserDefaults.standard.string(forKey: "displayCurrency") ?? "INR"
         // A Shortcut can pass a calculated value: reject NaN/inf/huge before Int64() traps on it.
         guard let amountMinor = AmountFormatter.minorUnits(amount, currency: currency), amountMinor >= 1, !name.isEmpty else {
-            return "Give an amount above zero and a merchant"
+            let line = "Give an amount above zero and a merchant"
+            return (line, line)
         }
         let facade = PennyWiseSharedFacade.companion.shared
         _ = facade.initializeAndLoadHome() // seeds categories if the app has never been opened
@@ -84,8 +88,14 @@ struct LogExpenseIntent: AppIntent {
         let snapshot = facade.addExpenseAndLoadHome(
             merchantName: name, category: resolved, amountMinor: amountMinor, note: nil, currency: currency
         )
-        if let error = snapshot.lastError { return error }
-        return "Logged \(CurrencyFormatter.format(amountMinor: amountMinor, currencyCode: currency)) at \(name)"
+        if let error = snapshot.lastError { return (error, error) }
+        return loggedWording(amount: AmountFormatter.format(minorUnits: amountMinor, currency: currency), merchant: name, hidden: AmountPrivacy.isHidden)
+    }
+
+    static func loggedWording(amount: String, merchant: String, hidden: Bool) -> (message: String, dialog: String) {
+        let message = "Logged \(amount) at \(merchant)"
+        // A merchant can carry a figure of its own ("Lunch $12.50"): masked too while hidden.
+        return (message, hidden ? "Logged an expense at \(AmountPrivacy.maskAmounts(in: merchant, hidden: true))" : message)
     }
 }
 
@@ -106,29 +116,81 @@ struct PennyWiseShortcuts: AppShortcutsProvider {
 /// and by the setup screen's sample test.
 enum BankSmsImport {
     struct Outcome {
+        /// The Shortcut's result value: always the real figure.
         let message: String
-        /// The local-notification text, only for a newly saved transaction.
-        let alert: String?
         let savedTransactionId: Int64?
+        private let visibleAlert: String?
+        private let hiddenAlert: String?
+        private let hiddenDialog: String?
+        /// The message couldn't be held for review: a retry queue keeps it rather than dropping it.
+        var keepForRetry = false
+
+        var hasAlert: Bool { visibleAlert != nil }
+        var alert: String? { AmountPrivacy.isHidden ? hiddenAlert ?? visibleAlert : visibleAlert }
+        var dialog: String { AmountPrivacy.isHidden ? hiddenDialog ?? message : message }
+
+        init(message: String, alert: String?, savedTransactionId: Int64?, hiddenAlert: String? = nil, hiddenDialog: String? = nil) {
+            self.message = message
+            self.visibleAlert = alert
+            self.savedTransactionId = savedTransactionId
+            self.hiddenAlert = hiddenAlert
+            self.hiddenDialog = hiddenDialog
+        }
+    }
+
+    /// A known bank's text no parser read, now waiting in Settings. Only a newly held one alerts.
+    static func heldOutcome(bankName: String, isNew: Bool) -> Outcome {
+        let line = "Couldn't read this \(bankName) message. Add it from Settings › Unrecognized bank messages in PennyWise."
+        return Outcome(message: line, alert: isNew ? line : nil, savedTransactionId: nil)
+    }
+
+    /// The wording for a newly saved transaction. [amount] is the formatted real figure.
+    static func savedOutcome(
+        amount: String, merchant: String, isIncome: Bool, readByAI: Bool, id: Int64
+    ) -> Outcome {
+        let place = "\(isIncome ? "from" : "at") \(merchant)"
+        // A merchant can carry a figure of its own ("Taxi $25"): masked too while hidden.
+        let hiddenPlace = AmountPrivacy.maskAmounts(in: place, hidden: true)
+        let kind = isIncome ? "income" : "an expense"
+        if readByAI {
+            let line = "Read by AI: \(amount) \(place) – check it"
+            let neutral = "Read by AI: \(kind) \(hiddenPlace) – check it"
+            return Outcome(message: line, alert: line, savedTransactionId: id, hiddenAlert: neutral, hiddenDialog: neutral)
+        }
+        return Outcome(
+            message: "Saved \(amount) \(place)",
+            alert: "\(isIncome ? "Received" : "Spent") \(amount) \(place)",
+            savedTransactionId: id,
+            hiddenAlert: "New \(isIncome ? "income" : "expense") \(hiddenPlace)",
+            hiddenDialog: "Saved \(kind) \(hiddenPlace)"
+        )
     }
 
     /// A message no parser reads goes to the on-device model (iOS 26+, Apple Intelligence on).
     /// If the model can't run right now, the message waits for the next app open
-    /// ([allowQueue]) — the background budget is rate-limited.
-    static func run(sender: String?, body: String, receivedAt: Int64? = nil, allowQueue: Bool = true) async -> Outcome {
+    /// ([allowQueue]) — the background budget is rate-limited. A known bank's text that still
+    /// reads like a transaction after all that is held for the user to add ([holdUnread]; off
+    /// for the setup screen's sample).
+    static func run(
+        sender: String?, body: String, receivedAt: Int64? = nil, allowQueue: Bool = true, holdUnread: Bool = true
+    ) async -> Outcome {
         let facade = PennyWiseSharedFacade.companion.shared
         let at = receivedAt ?? Int64(Date().timeIntervalSince1970 * 1000)
         var result: BankSmsImportResult
         do {
             result = try facade.importBankSms(sender: sender, body: body, receivedAtEpochMillis: at)
         } catch {
-            return Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil)
+            var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil)
+            outcome.keepForRetry = true // a retry queue's entry is the only copy
+            return outcome
         }
 
         let knownBank = (result as? BankSmsImportResult.Unparsed)?.bankName
         if result is BankSmsImportResult.NotATransaction || knownBank != nil, OnDeviceAI.isAvailable {
+            var modelRead = false
             do {
                 let reading = try await AiSmsReader.read(body)
+                modelRead = true
                 let aiResult = try facade.importAiReadSms(body: body, receivedAtEpochMillis: at, reading: reading, knownBank: knownBank)
                 if aiResult is BankSmsImportResult.Saved || aiResult is BankSmsImportResult.Duplicate { result = aiResult }
             } catch {
@@ -136,7 +198,16 @@ enum BankSmsImport {
                     if PendingAiSms.enqueue(sender: sender, body: body, receivedAtEpochMillis: at) {
                         return Outcome(message: "PennyWise AI will read this message when you next open the app", alert: nil, savedTransactionId: nil)
                     }
-                    return Outcome(message: "Couldn't read this message right now. Run the shortcut again later.", alert: nil, savedTransactionId: nil)
+                    // The queue is full or can't be written: a text held for review below isn't lost.
+                    let held = holdUnread && (result as? BankSmsImportResult.Unparsed)?.reviewable == true
+                    if !held {
+                        return Outcome(message: "Couldn't read this message right now. Run the shortcut again later.", alert: nil, savedTransactionId: nil)
+                    }
+                } else if modelRead {
+                    // The model read it but saving failed: a retry queue keeps its only copy.
+                    var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil)
+                    outcome.keepForRetry = true
+                    return outcome
                 }
             }
         }
@@ -144,19 +215,26 @@ enum BankSmsImport {
         switch result {
         case let saved as BankSmsImportResult.Saved:
             let txn = saved.transaction
-            let amount = CurrencyFormatter.format(amountMinor: txn.amountMinor, currencyCode: txn.currency)
-            let isIncome = txn.transactionType.name == "INCOME"
-            let place = "\(isIncome ? "from" : "at") \(txn.merchantName)"
-            if txn.note == AiSmsValidator.shared.AI_NOTE {
-                let line = "Read by AI: \(amount) \(place) – check it"
-                return Outcome(message: line, alert: line, savedTransactionId: txn.id)
-            }
-            let alert = "\(isIncome ? "Received" : "Spent") \(amount) \(place)"
-            return Outcome(message: "Saved \(amount) \(place)", alert: alert, savedTransactionId: txn.id)
+            return savedOutcome(
+                amount: AmountFormatter.format(minorUnits: txn.amountMinor, currency: txn.currency),
+                merchant: txn.merchantName,
+                isIncome: txn.transactionType.name == "INCOME",
+                readByAI: txn.note == AiSmsValidator.shared.AI_NOTE,
+                id: txn.id
+            )
         case is BankSmsImportResult.Duplicate:
             return Outcome(message: "Already saved", alert: nil, savedTransactionId: nil)
         case is BankSmsImportResult.BalanceOnly:
             return Outcome(message: "Balance updated, no transaction in this message", alert: nil, savedTransactionId: nil)
+        case let unparsed as BankSmsImportResult.Unparsed where unparsed.reviewable && holdUnread:
+            do {
+                let isNew = try facade.holdUnrecognizedSms(sender: sender, body: body, receivedAtEpochMillis: at)
+                return heldOutcome(bankName: unparsed.bankName, isNew: isNew)
+            } catch {
+                var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil)
+                outcome.keepForRetry = true
+                return outcome
+            }
         case let unparsed as BankSmsImportResult.Unparsed:
             return Outcome(message: "No transaction found in this \(unparsed.bankName) message", alert: nil, savedTransactionId: nil)
         default:
@@ -165,10 +243,12 @@ enum BankSmsImport {
     }
 
     /// Mirrors Android's new-transaction alert. Never asks for permission from the background.
-    static func notify(_ text: String) async {
+    static func notify(_ outcome: Outcome) async {
+        guard outcome.hasAlert else { return }
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
-        guard status == .authorized || status == .provisional || status == .ephemeral else { return }
+        guard status == .authorized || status == .provisional || status == .ephemeral,
+              let text = outcome.alert else { return }
         let content = UNMutableNotificationContent()
         content.body = text
         try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))

@@ -32,8 +32,10 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.presentation.add.ReceiptPickerSection
 import com.pennywiseai.tracker.ui.components.BrandIcon
+import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.RoundedField
+import com.pennywiseai.tracker.ui.components.SelectedCategoryIcon
 import com.pennywiseai.tracker.ui.components.SplitEditor
 import com.pennywiseai.tracker.ui.components.SplitItem
 import com.pennywiseai.tracker.ui.components.TagInputField
@@ -551,10 +553,11 @@ private fun BudgetImpactSection(viewModel: TransactionDetailViewModel) {
                 OutlinedTextField(
                     shape = RoundedField.shape,
                     state = rememberSyncedTextFieldState(
-                        budgetCategory ?: stringResource(R.string.txn_detail_budget_select_category)
+                        budgetCategory?.let { categoryLabel(it) } ?: stringResource(R.string.txn_detail_budget_select_category)
                     ) {},
                     readOnly = true,
                     label = { Text(stringResource(R.string.txn_detail_budget_category)) },
+                    leadingIcon = budgetCategory?.let { { SelectedCategoryIcon(it) } },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -576,6 +579,7 @@ private fun BudgetImpactSection(viewModel: TransactionDetailViewModel) {
                         pickable.forEach { category ->
                             DropdownMenuItem(
                                 text = { Text(categoryLabel(category)) },
+                                leadingIcon = { CategoryIcon(category, size = Dimensions.Icon.inline, decorative = true) },
                                 onClick = {
                                     viewModel.updateBudgetCategory(category)
                                     expanded = false

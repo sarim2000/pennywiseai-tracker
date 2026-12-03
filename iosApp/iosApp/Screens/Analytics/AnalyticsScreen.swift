@@ -5,6 +5,7 @@ struct AnalyticsScreen: View {
     @ObservedObject private var currencyManager = CurrencyManager.shared
     @StateObject private var viewModel = AnalyticsViewModel()
     @State private var drillDown: AnalyticsDrillDown?
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
 
     var body: some View {
         ScrollView {
@@ -18,17 +19,18 @@ struct AnalyticsScreen: View {
                 if viewModel.isLoading {
                     ProgressView()
                         .frame(maxWidth: .infinity, minHeight: 200)
-                } else if let summary = viewModel.summary, summary.transactionCount > 0 {
+                } else if let summary = viewModel.summary, summary.periodHasRows {
                     // Summary card
                     AnalyticsSummaryCard(summary: summary)
 
-                    // Spending trends bar chart
-                    if !viewModel.dailySpending.isEmpty {
+                    // Spending trends bar chart. Bar heights and the axis give the
+                    // figures away, so the charts sit out while amounts are hidden.
+                    if !viewModel.dailySpending.isEmpty && !amountsHidden {
                         SpendingTrendsChart(data: viewModel.dailySpending, bucket: viewModel.chartBucket)
                     }
 
                     // Category pie chart
-                    if !viewModel.categoryBreakdown.isEmpty {
+                    if !viewModel.categoryBreakdown.isEmpty && !amountsHidden {
                         CategoryPieChart(categories: viewModel.categoryBreakdown)
                     }
 
@@ -60,6 +62,16 @@ struct AnalyticsScreen: View {
             .padding(.bottom, AppSpacing.xl)
         }
         .navigationTitle("Analytics")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    SpendingCalendarScreen()
+                } label: {
+                    Image(systemName: "calendar")
+                }
+                .accessibilityLabel("Spending Calendar")
+            }
+        }
         .onAppear {
             viewModel.loadAnalytics()
         }
@@ -166,16 +178,18 @@ struct AnalyticsDrillDownSheet: View {
                 } label: {
                     HStack(spacing: AppSpacing.sm) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(item.merchantName)
+                            MaskedText(item.merchantName)
                                 .font(AppTypography.body)
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
-                            Text(Date(epochMillis: item.occurredAtEpochMillis), style: .date)
+                            // A refund says so: it is what brings the category's figure down.
+                            (Text(Date(epochMillis: item.occurredAtEpochMillis), style: .date)
+                                + Text(PeriodSpending.shared.isRefund(row: item) ? " \u{00B7} Refund" : ""))
                                 .font(AppTypography.caption2)
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Text(AmountFormatter.format(minorUnits: item.amountMinor, currency: item.currency))
+                        MoneyText(minorUnits: item.amountMinor, currency: item.currency)
                             .font(AppTypography.amountSmall)
                             .foregroundStyle(item.transactionType == "INCOME" ? .green : .primary)
                     }

@@ -571,6 +571,7 @@ private fun ClearChatAction(visible: Boolean, onClear: () -> Unit) {
                         confirming = false
                         onClear()
                     },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     shapes = ButtonDefaults.shapes()
                 ) { Text(stringResource(R.string.chat_clear_chat)) }
             },

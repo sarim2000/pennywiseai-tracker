@@ -24,6 +24,7 @@ struct BudgetCarousel: View {
 private struct BudgetCarouselCard: View {
     let budget: SharedBudgetItem
     @ObservedObject private var currencyManager = CurrencyManager.shared
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
 
     private var spentRatio: Double {
         guard budget.limitMinor > 0 else { return 0 }
@@ -67,10 +68,12 @@ private struct BudgetCarouselCard: View {
                 }
             }
             .frame(height: 6)
+            .hiddenWhileAmountsHidden()
 
             Text("\(percentage)% used")
                 .font(AppTypography.caption2)
                 .foregroundStyle(progressColor)
+                .hiddenWhileAmountsHidden()
 
             if let note = budgetPeriodNote(periodType: budget.periodType, startEpochMillis: budget.startEpochMillis, endEpochMillis: budget.endEpochMillis) {
                 Text(note)
@@ -83,13 +86,13 @@ private struct BudgetCarouselCard: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 // "₹499 over" rather than "Remaining ₹0" once the limit is passed.
-                Text(isOver ? "Over by" : "Remaining")
+                Text(isOver && !amountsHidden ? "Over by" : "Remaining")
                     .font(AppTypography.caption2)
                     .foregroundStyle(.tertiary)
 
-                Text(AmountFormatter.format(minorUnits: abs(remainingMinor), currency: budget.currency))
+                MoneyText(minorUnits: abs(remainingMinor), currency: budget.currency)
                     .font(AppTypography.amountSmall)
-                    .foregroundStyle(isOver ? AppColors.budgetDanger : .primary)
+                    .foregroundStyle(isOver && !amountsHidden ? AppColors.budgetDanger : .primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }

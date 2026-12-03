@@ -18,10 +18,11 @@ applicationId `com.pennywiseai.tracker.benchmark`, so they install beside any re
 - `benchmarkRelease` is minified like release and is what gets measured.
 
 Only those two compile `app/src/benchmarkSeed/`: a receiver that skips onboarding and
-writes 1,800 synthetic rows in INR, USD and AED. Each run replaces the rows the previous
-one seeded, dated from now, in one transaction, and leaves any other rows alone. It is
-guarded by the `DUMP` permission, and the tests call it through `am broadcast`. `release`
-has neither the seed nor `isProfileable`.
+writes 1,800 synthetic rows in INR, USD and AED, plus one older "Demo Archive" row per
+currency that only All Time lists. Each run replaces the rows the previous one seeded,
+dated from now, in one transaction, and leaves any other rows alone. It is guarded
+by the `DUMP` permission, and the tests call it through `am broadcast`. `release` has
+neither the seed nor `isProfileable`.
 
 ## Prerequisites
 
@@ -60,7 +61,9 @@ Results land in `baselineprofile/build/outputs/connected_android_test_additional
 
 Run just the search benchmark with
 `-Pandroid.testInstrumentationRunnerArguments.class=com.pennywiseai.baselineprofile.PerformanceBenchmarks#searchProfile`.
-It enters a numeric query that matches no seeded row and waits for the empty-state text.
+Its setup switches to All Time and searches for "Archive" until the Demo Archive row shows,
+so All Time's rows have loaded before the trace starts. The measured block then replaces
+that query with a numeric one that matches no seeded row and waits for the empty-state text.
 The search trace includes UiAutomator input and polling plus the app's 300 ms debounce.
 Compare the same journey, device, seed, and compilation mode on both builds.
 The default is 10 iterations per benchmark. For a shorter comparison, pass
@@ -75,8 +78,8 @@ from the traces, and peak memory from `MemoryUsageMetric`.
 To measure a heavy user, seed more history with
 `-Pandroid.testInstrumentationRunnerArguments.pennywise.benchmark.rows=20000` and
 `-Pandroid.testInstrumentationRunnerArguments.pennywise.benchmark.days=1460`
-(1,800 rows over 365 days by default). Both builds need this seed receiver, so compare
-against a build of the old code that includes it.
+(1,800 rows over 365 days by default). Both builds need this seed receiver (the search
+benchmark needs its archive rows), so compare against a build of the old code that includes it.
 
 ## Performance report
 

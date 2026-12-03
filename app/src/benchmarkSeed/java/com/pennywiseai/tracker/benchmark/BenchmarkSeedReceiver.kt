@@ -65,7 +65,7 @@ class BenchmarkSeedReceiver : BroadcastReceiver() {
         preferences.setLastSeenAppVersion(BuildConfig.VERSION_NAME)
 
         val now = LocalDateTime.now()
-        val seeded = List(rows) { i -> transaction(i, now, rows, days) }
+        val seeded = List(rows) { i -> transaction(i, now, rows, days) } + archived(now, days)
         // One transaction: a failed run leaves the last seed, and the app never sees half of one.
         database.withWriteTransaction {
             executeSQL("DELETE FROM transactions WHERE transaction_hash LIKE '$HASH_PREFIX%'")
@@ -83,6 +83,25 @@ class BenchmarkSeedReceiver : BroadcastReceiver() {
                 )
             )
         }
+    }
+
+    /**
+     * One [ARCHIVE_MERCHANT] row per currency, older than the seeded history and than any
+     * budget cycle, so only All Time lists it, whatever the size and the selected currency.
+     * Benchmarks search for it to know All Time's rows are on screen.
+     */
+    private fun archived(now: LocalDateTime, days: Long) = ACCOUNTS.distinctBy { it.third }.map { (bank, last4, currency) ->
+        TransactionEntity(
+            amount = BigDecimal("42.00"),
+            merchantName = ARCHIVE_MERCHANT,
+            category = "Shopping",
+            transactionType = TransactionType.EXPENSE,
+            dateTime = now.minusDays(days + ARCHIVE_AGE_DAYS),
+            bankName = bank,
+            accountNumber = last4,
+            transactionHash = "${HASH_PREFIX}archive-$currency",
+            currency = currency,
+        )
     }
 
     private fun transaction(i: Int, now: LocalDateTime, rows: Int, days: Long): TransactionEntity {
@@ -107,6 +126,10 @@ class BenchmarkSeedReceiver : BroadcastReceiver() {
         const val ROWS = 1800
         const val DAYS = 365
         const val HASH_PREFIX = "benchmark-seed-"
+        const val ARCHIVE_MERCHANT = "Demo Archive"
+
+        // Past the longest budget cycle, so This Month and Last Month never reach it.
+        const val ARCHIVE_AGE_DAYS = 70L
         val ACCOUNTS = listOf(
             Triple("Demo Bank", "0001", "INR"),
             Triple("Demo Bank", "0001", "INR"),

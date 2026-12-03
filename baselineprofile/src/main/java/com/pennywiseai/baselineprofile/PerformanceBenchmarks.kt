@@ -43,6 +43,7 @@ class PerformanceBenchmarks {
 
     @Test fun scrollWarmupOnly() = scroll(WARMUP_ONLY)
 
+    /** Searches the whole ledger: setup waits for All Time's rows, so the trace holds no loading. */
     @Test fun searchProfile() = rule.measureRepeated(
         packageName = PACKAGE,
         metrics = listOf(TraceSectionMetric(SEARCH_TRACE, mode = TraceSectionMetric.Mode.First, targetPackageOnly = false)),
@@ -54,7 +55,7 @@ class PerformanceBenchmarks {
             startActivityAndWait()
             waitForHome()
             openTransactions()
-            check(device.wait(Until.hasObject(By.text("Demo Payroll")), SEARCH_TIMEOUT_MS)) { "Seeded rows never appeared" }
+            searchAllTimeArchive()
         },
     ) {
         val field = checkNotNull(device.findObject(By.clazz("android.widget.EditText"))) { "Search field missing" }

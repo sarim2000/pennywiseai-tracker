@@ -47,6 +47,20 @@ internal fun MacrobenchmarkScope.openTransactions() {
     device.waitForIdle()
 }
 
+/**
+ * Waits for All Time's rows, not just its chip: This Month's rows stay on screen while All
+ * Time loads, and both start with the same newest rows. Searches for the archived row the
+ * seed dates before any month, in every currency, so only All Time's rows can list it, and
+ * leaves the search on it. The query is part of the row's name, so the field never matches.
+ */
+internal fun MacrobenchmarkScope.searchAllTimeArchive() {
+    val field = checkNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), TIMEOUT_MS)) {
+        "Search field missing"
+    }
+    field.text = "Archive"
+    checkNotNull(device.wait(Until.findObject(By.text("Demo Archive")), TIMEOUT_MS)) { "All Time's rows never loaded" }
+}
+
 private fun MacrobenchmarkScope.tap(text: String) {
     checkNotNull(device.wait(Until.findObject(By.text(text)), TIMEOUT_MS)) { "$text never appeared" }.click()
 }

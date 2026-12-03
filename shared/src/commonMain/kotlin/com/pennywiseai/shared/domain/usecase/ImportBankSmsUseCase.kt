@@ -16,6 +16,7 @@ import com.pennywiseai.shared.domain.cards.ReportedCardCredit
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
 import com.pennywiseai.shared.domain.merchants.MerchantClassifier
 import com.pennywiseai.shared.domain.money.MinorUnits
+import com.pennywiseai.shared.domain.rules.RuleAccountIdentity
 import com.pennywiseai.shared.domain.rules.RuleCalendarTime
 import com.pennywiseai.shared.domain.rules.SharedRuleApplicationDraft
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
@@ -181,8 +182,11 @@ class ImportBankSmsUseCase internal constructor(
         val rules = ruleRepository.observeRules().first()
         // The Message automation can supply the time it ran, without the bank's transaction clock.
         val ruleLocalTimestamp = RuleCalendarTime.fromEpoch(receivedAt, TimeZone.currentSystemDefault(), hasClock = false)?.encode()
+        val ledgerBank = alias?.targetBank ?: parsed.bankName
+        val ledgerSuffix = alias?.targetLast4 ?: parsed.accountLast4
         val subject = SharedRuleEvaluator.Subject(
-            merchant, parsed.bankName, mappedCategory ?: defaultCategory, type.name, amountMinor, parsed.currency, ruleLocalTimestamp
+            merchant, parsed.bankName, mappedCategory ?: defaultCategory, type.name, amountMinor, parsed.currency, ruleLocalTimestamp,
+            accountKey = RuleAccountIdentity.ledgerKey(ledgerBank, ledgerSuffix, parsed.transactionHash)
         )
         if (SharedRuleEvaluator.blocksBankCapture(rules, subject)) return BankSmsImportResult.BlockedByRule
         val rule = SharedRuleEvaluator.firstMatch(rules, subject)
@@ -200,8 +204,8 @@ class ImportBankSmsUseCase internal constructor(
             currency = parsed.currency,
             transactionHash = parsed.transactionHash,
             reference = parsed.reference,
-            bankName = alias?.targetBank ?: parsed.bankName,
-            accountLast4 = alias?.targetLast4 ?: parsed.accountLast4,
+            bankName = ledgerBank,
+            accountLast4 = ledgerSuffix,
             // Only a balance in the row's own currency: a USD spend's JOD balance stays on the account.
             balanceAfterMinor = parsed.balance
                 ?.takeIf { (parsed.accountCurrency ?: parsed.currency).equals(parsed.currency, ignoreCase = true) }

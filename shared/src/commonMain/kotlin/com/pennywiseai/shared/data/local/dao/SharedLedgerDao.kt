@@ -47,6 +47,7 @@ import com.pennywiseai.shared.domain.money.SubscriptionCharge
 import com.pennywiseai.shared.domain.money.SubscriptionRecognition
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.reimbursements.Reimbursements
+import com.pennywiseai.shared.domain.rules.RuleAccountIdentity
 import com.pennywiseai.shared.domain.rules.RuleCalendarTime
 import com.pennywiseai.shared.domain.rules.SharedRuleApplicationDraft
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
@@ -221,7 +222,8 @@ abstract class SharedLedgerDao {
         row: SharedTransaction,
         ruleSubject: SharedRuleEvaluator.Subject = SharedRuleEvaluator.Subject(
             row.merchantName, row.bankName, row.category, row.transactionType.name,
-            ruleLocalTimestamp = RuleCalendarTime.storedOrDate(row.ruleLocalTimestamp, row.occurredAtEpochMillis, TimeZone.currentSystemDefault())
+            ruleLocalTimestamp = RuleCalendarTime.storedOrDate(row.ruleLocalTimestamp, row.occurredAtEpochMillis, TimeZone.currentSystemDefault()),
+            accountKey = RuleAccountIdentity.ledgerKey(row.bankName, row.accountLast4, row.transactionHash)
         )
     ): SharedStatementBalanceCheck? {
         val bank = row.bankName ?: return null
@@ -424,7 +426,8 @@ abstract class SharedLedgerDao {
                 if (row.transactionType == TRANSFER || row.id in splitIds) continue
                 val subject = SharedRuleEvaluator.Subject(
                     row.merchantName, row.bankName, row.category, row.transactionType, row.amountMinor, row.currency,
-                    RuleCalendarTime.storedOrDate(row.ruleLocalTimestamp, row.occurredAtEpochMillis, zone)
+                    RuleCalendarTime.storedOrDate(row.ruleLocalTimestamp, row.occurredAtEpochMillis, zone),
+                    accountKey = RuleAccountIdentity.ledgerKey(row.bankName, row.accountLast4, row.transactionHash)
                 )
                 val category = SharedRuleEvaluator.historicalCategory(rule, subject) ?: continue
                 require(categoryExists(category)) { "The rule's category no longer exists." }

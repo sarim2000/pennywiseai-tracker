@@ -3,6 +3,7 @@ package com.pennywiseai.shared.data.statement
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
+import com.pennywiseai.shared.domain.rules.RuleAccountIdentity
 import com.pennywiseai.shared.domain.rules.SharedRuleApplicationDraft
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 
@@ -66,7 +67,8 @@ internal data class SharedStatementCandidate(
     /** Keep the pre-rule fields so approval never matches on a category or type assigned by a rule. */
     val ruleSubject: SharedRuleEvaluator.Subject = SharedRuleEvaluator.Subject(
         transaction.merchantName, transaction.bankName, transaction.category, parsedType,
-        ruleLocalTimestamp = transaction.ruleLocalTimestamp
+        ruleLocalTimestamp = transaction.ruleLocalTimestamp,
+        accountKey = RuleAccountIdentity.ledgerKey(transaction.bankName, transaction.accountLast4, transaction.transactionHash)
     ),
     val blockedAtPreview: Boolean = false
 ) {

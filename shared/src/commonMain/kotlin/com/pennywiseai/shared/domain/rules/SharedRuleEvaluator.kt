@@ -60,9 +60,11 @@ object SharedRuleEvaluator {
         val type: String? = null,
         val amountMinor: Long? = null,
         val currency: String? = null,
-        val ruleLocalTimestamp: String? = null
+        val ruleLocalTimestamp: String? = null,
+        val accountKey: String? = null
     ) {
         internal val calendarTime by lazy { ruleLocalTimestamp?.let(RuleCalendarTime::parse) }
+        internal val account by lazy { accountKey?.let(RuleAccountIdentity::parse) }
     }
 
     fun isValidAmountThreshold(value: String): Boolean = RuleAmountThreshold.parse(value) != null
@@ -71,6 +73,11 @@ object SharedRuleEvaluator {
         RuleCalendarCondition.supports(field, operator, value)
 
     fun normalizeCalendarConditionValue(value: String): String = RuleCalendarCondition.normalize(value)
+
+    fun isValidAccountCondition(operator: String, value: String): Boolean = RuleAccountIdentity.supports(operator, value)
+
+    fun accountConditionValue(bankName: String, accountLast4: String): String? =
+        RuleAccountIdentity.from(bankName, accountLast4)?.key
 
     internal fun supportsAmountCondition(operator: String?, value: String): Boolean =
         operator in amountComparisons && isValidAmountThreshold(value)
@@ -174,6 +181,13 @@ object SharedRuleEvaluator {
     }
 
     private fun matchesCondition(field: String?, operator: String?, value: String, subject: Subject): Boolean? {
+        if (field == "ACCOUNT") {
+            if (operator != "EQUALS" && operator != "NOT_EQUALS") return null
+            val expected = RuleAccountIdentity.parse(value) ?: return null
+            val actual = subject.account ?: return false
+            val sameAccount = actual.matches(expected)
+            return if (operator == "EQUALS") sameAccount else !sameAccount
+        }
         if (RuleCalendarCondition.hasField(field)) {
             return RuleCalendarCondition.matches(field, operator, value, subject.calendarTime)
         }

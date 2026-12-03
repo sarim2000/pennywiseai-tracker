@@ -5,6 +5,7 @@ struct RuleEditorCondition: Identifiable, Codable {
     enum Field: String, CaseIterable, Codable {
         case merchant = "MERCHANT"
         case bank = "BANK_NAME"
+        case account = "ACCOUNT"
         case category = "CATEGORY"
         case type = "TYPE"
         case amount = "AMOUNT"
@@ -18,6 +19,7 @@ struct RuleEditorCondition: Identifiable, Codable {
             switch self {
             case .merchant: return "Merchant"
             case .bank: return "Bank"
+            case .account: return "Account"
             case .category: return "Category"
             case .type: return "Transaction type"
             case .amount: return "Amount"
@@ -31,7 +33,7 @@ struct RuleEditorCondition: Identifiable, Codable {
 
         var operators: [Comparison] {
             switch self {
-            case .type: return [.equals, .notEquals]
+            case .type, .account: return [.equals, .notEquals]
             case .amount: return [.lessThan, .greaterThan, .equals]
             case .date, .hour: return [.equals, .lessThan, .greaterThan]
             case .time: return [.lessThan, .greaterThan, .greaterThanOrEqual, .lessThanOrEqual, .equals]
@@ -103,6 +105,9 @@ struct RuleEditorCondition: Identifiable, Codable {
         if field == .amount, !validAmount {
             throw DecodingError.dataCorruptedError(forKey: .value, in: container, debugDescription: "Invalid amount condition.")
         }
+        if field == .account, !validAccount {
+            throw DecodingError.dataCorruptedError(forKey: .value, in: container, debugDescription: "Invalid account condition.")
+        }
         if field.isCalendar, !validCalendar {
             throw DecodingError.dataCorruptedError(forKey: .value, in: container, debugDescription: "Invalid date or time condition.")
         }
@@ -114,6 +119,10 @@ struct RuleEditorCondition: Identifiable, Codable {
 
     var validCalendar: Bool {
         SharedRuleEvaluator.shared.isValidCalendarCondition(field: field.rawValue, operator: comparison.rawValue, value: value)
+    }
+
+    var validAccount: Bool {
+        SharedRuleEvaluator.shared.isValidAccountCondition(operator: comparison.rawValue, value: value)
     }
 
     var calendarPrompt: LocalizedStringKey {
@@ -128,7 +137,15 @@ struct RuleEditorCondition: Identifiable, Codable {
     }
 
     func displayValue(hidingAmounts: Bool) -> String {
-        field == .amount && hidingAmounts ? AmountPrivacy.mask : value
+        if field == .amount && hidingAmounts { return AmountPrivacy.mask }
+        if field == .account { return Self.accountLabel(value) }
+        return value
+    }
+
+    static func accountLabel(_ key: String) -> String {
+        let parts = key.components(separatedBy: "||")
+        guard parts.count == 2 else { return key }
+        return "\(parts[0]) ••\(parts[1])"
     }
 
     /// The rule's threshold is kept as decimal text and has no currency-specific rounding.
@@ -255,6 +272,7 @@ struct AddEditRuleScreen: View {
             viewModel.loadCategories()
             loadRule()
         }
+        .task { await viewModel.loadAccountsForRules() }
     }
 
     private var matchSection: some View {
@@ -283,6 +301,8 @@ struct AddEditRuleScreen: View {
                     }
                     if condition.field == .type {
                         typePicker("Match type", selection: $condition.value, keepCurrent: false)
+                    } else if condition.field == .account {
+                        accountPicker(selection: $condition.value)
                     } else if condition.field == .amount {
                         Group {
                             if amountsHidden {
@@ -324,6 +344,22 @@ struct AddEditRuleScreen: View {
                 if conditions.contains(where: { $0.field == .time || $0.field == .hour }) {
                     Text("Time and hour conditions require a known transaction time.")
                 }
+                if conditions.contains(where: { $0.field == .account }) {
+                    Text("Account conditions require a named bank and the last four account digits.")
+                }
+            }
+        }
+    }
+
+    private func accountPicker(selection: Binding<String>) -> some View {
+        Picker("Match account", selection: selection) {
+            Text("Choose account").tag("")
+            ForEach(viewModel.accountRuleValues, id: \.self) { key in
+                Text(RuleEditorCondition.accountLabel(key)).tag(key)
+            }
+            let saved = selection.wrappedValue
+            if !saved.isEmpty && !viewModel.accountRuleValues.contains(saved) {
+                Text(RuleEditorCondition.accountLabel(saved)).tag(saved)
             }
         }
     }
@@ -343,6 +379,7 @@ struct AddEditRuleScreen: View {
         !unsupportedRule && !ruleName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         conditions.map { $0.forLocalSave(locale: locale) }.allSatisfy {
             if $0.field == .amount { return $0.validAmount }
+            if $0.field == .account { return $0.validAccount }
             if $0.field.isCalendar { return $0.validCalendar }
             return !$0.value.isEmpty
         } &&

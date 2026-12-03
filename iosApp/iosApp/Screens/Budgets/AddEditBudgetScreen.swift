@@ -7,6 +7,8 @@ struct AddEditBudgetScreen: View {
     var editingBudget: BudgetItem?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var name = ""
     @State private var totalLimitText = ""
@@ -24,6 +26,7 @@ struct AddEditBudgetScreen: View {
     @State private var monthlyAnchor = 1
     @State private var rolloverEnabled = false
     @State private var weekendRegion = Locale.current.region?.identifier ?? ""
+    @State private var previewAsOf = Date()
 
     private var isEditing: Bool { editingBudget != nil }
     /// An edited budget keeps its own currency: re-reading its limit in the display
@@ -84,6 +87,12 @@ struct AddEditBudgetScreen: View {
                 }
             }
         }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { previewAsOf = Date() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            previewAsOf = Date()
+        }
         .alert("Couldn’t save the budget", isPresented: $saveError) {
             Button("OK", role: .cancel) {}
         }
@@ -134,7 +143,7 @@ struct AddEditBudgetScreen: View {
                     if periodType == "weekly" {
                         Picker("Starts On", selection: $weeklyAnchor) {
                             ForEach(1 ... 7, id: \.self) { day in
-                                Text(Calendar.current.standaloneWeekdaySymbols[day % 7]).tag(day)
+                                Text(weekdayNames[day % 7]).tag(day)
                             }
                         }
                     } else {
@@ -148,6 +157,7 @@ struct AddEditBudgetScreen: View {
                     }
                 }
             }
+            schedulePreview
         } header: {
             Text("Period")
         } footer: {
@@ -155,6 +165,44 @@ struct AddEditBudgetScreen: View {
                 Text("One previous period’s leftover or overspend carries forward, up to one budget limit. Your first period starts with no rollover.")
             }
         }
+    }
+
+    private var weekdayNames: [String] {
+        var calendar = Calendar.current
+        calendar.locale = locale
+        return calendar.standaloneWeekdaySymbols
+    }
+
+    @ViewBuilder private var schedulePreview: some View {
+        if let window = draftWindow, window.startEpochMillis > 0,
+           window.startEpochMillis < window.endEpochMillis, window.endEpochMillis < Int64.max {
+            let repeats = repeatAnchor != nil
+            let formatter = previewFormatter(repeating: repeats)
+            let last = Date(epochMillis: window.endEpochMillis - 1)
+            let title: LocalizedStringKey = repeats ? "Current cycle" : "Budget dates"
+            LabeledContent(title, value: formatter.string(from: window.start, to: last))
+            if repeats {
+                LabeledContent("Next reset", value: formatter.string(from: window.end, to: window.end))
+            }
+        }
+    }
+
+    private func previewFormatter(repeating: Bool) -> DateIntervalFormatter {
+        let formatter = DateIntervalFormatter()
+        formatter.locale = locale
+        formatter.calendar = repeating ? Calendar(identifier: .gregorian) : .current
+        formatter.timeZone = .current
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter
+    }
+
+    private var draftWindow: SpendingPeriod? {
+        guard let anchor = repeatAnchor else { return budgetPeriod(at: previewAsOf) }
+        return BudgetCyclePreview.shared.repeatingWindow(
+            periodType: periodType, anchor: Int32(anchor), weekendRegion: weekendRegion,
+            atEpochMillis: previewAsOf.epochMillis, timeZoneId: TimeZone.current.identifier
+        )
     }
 
     private var transactionTypeSection: some View {
@@ -282,7 +330,7 @@ struct AddEditBudgetScreen: View {
 
     private func saveBudget() {
         guard isValid, let totalMinor = totalLimitMinor else { return }
-        let period = budgetPeriod
+        let period = budgetPeriod(at: Date())
 
         var catLimits: [(BudgetBucket, Int64)] = []
         let quantum = CurrencyFormatter.zeroDecimalCurrencies.contains(budgetCurrency)
@@ -344,15 +392,15 @@ struct AddEditBudgetScreen: View {
         dismiss()
     }
 
-    private var budgetPeriod: SpendingPeriod {
+    private func budgetPeriod(at now: Date) -> SpendingPeriod {
         if periodType == "custom" { return .days(from: startDate, through: endDate) }
         if let existing = editingBudget, existing.periodType.lowercased() == periodType {
             return SpendingPeriod(startEpochMillis: existing.startEpochMillis, endEpochMillis: existing.endEpochMillis)
         }
-        if periodType == "weekly", let week = Calendar.current.dateInterval(of: .weekOfYear, for: Date()) {
+        if periodType == "weekly", let week = Calendar.current.dateInterval(of: .weekOfYear, for: now) {
             return SpendingPeriod(startEpochMillis: week.start.epochMillis, endEpochMillis: week.end.epochMillis)
         }
-        return .month()
+        return .month(containing: now)
     }
 }
 

@@ -25,20 +25,29 @@ internal object BudgetCycles {
     /** Legacy and one-time budgets keep the saved [start, end) exactly. */
     fun resolve(budget: SharedBudgetEntity, atEpochMillis: Long, zone: TimeZone): SpendingPeriod {
         val anchor = budget.repeatAnchor
-        if (anchor == null || !supportsAnchor(budget.periodType, anchor)) {
-            return SpendingPeriod(budget.startEpochMillis, budget.endEpochMillis)
-        }
+        return anchor?.let { repeatingWindow(budget.periodType, it, budget.weekendRegion, atEpochMillis, zone) }
+            ?: SpendingPeriod(budget.startEpochMillis, budget.endEpochMillis)
+    }
+
+    fun repeatingWindow(
+        periodType: String,
+        anchor: Int,
+        weekendRegion: String,
+        atEpochMillis: Long,
+        zone: TimeZone
+    ): SpendingPeriod? {
+        if (!supportsAnchor(periodType, anchor)) return null
         val today = Instant.fromEpochMilliseconds(atEpochMillis).toLocalDateTime(zone).date
-        val (start, end) = when (budget.periodType) {
+        val (start, end) = when (periodType) {
             "weekly" -> {
                 val daysSinceAnchor = (today.dayOfWeek.ordinal + 1 - anchor + 7) % 7
                 val first = today.minus(daysSinceAnchor, DateTimeUnit.DAY)
                 first to first.plus(7, DateTimeUnit.DAY)
             }
             else -> {
-                val inMonth = monthAnchor(today, anchor, budget.weekendRegion)
-                val first = if (today >= inMonth) inMonth else monthAnchor(today.minus(1, DateTimeUnit.MONTH), anchor, budget.weekendRegion)
-                first to monthAnchor(first.plus(1, DateTimeUnit.MONTH), anchor, budget.weekendRegion)
+                val inMonth = monthAnchor(today, anchor, weekendRegion)
+                val first = if (today >= inMonth) inMonth else monthAnchor(today.minus(1, DateTimeUnit.MONTH), anchor, weekendRegion)
+                first to monthAnchor(first.plus(1, DateTimeUnit.MONTH), anchor, weekendRegion)
             }
         }
         return SpendingPeriod(start.atStartOfDayIn(zone).toEpochMilliseconds(), end.atStartOfDayIn(zone).toEpochMilliseconds())
@@ -86,4 +95,18 @@ internal object BudgetCycles {
     private val fridaySaturday = setOf(
         "SA", "EG", "JO", "KW", "QA", "BH", "OM", "IQ", "YE", "SY", "LY", "SD", "DZ", "PS", "IL", "BD", "MV"
     )
+}
+
+/** Resolves an unsaved schedule using the same civil boundaries as a saved budget. */
+object BudgetCyclePreview {
+    fun repeatingWindow(
+        periodType: String,
+        anchor: Int,
+        weekendRegion: String,
+        atEpochMillis: Long,
+        timeZoneId: String
+    ): SpendingPeriod? {
+        val zone = runCatching { TimeZone.of(timeZoneId) }.getOrNull() ?: return null
+        return BudgetCycles.repeatingWindow(periodType, anchor, weekendRegion, atEpochMillis, zone)
+    }
 }

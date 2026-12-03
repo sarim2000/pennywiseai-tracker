@@ -741,6 +741,7 @@ class TransactionsViewModel @Inject constructor(
                 val typeFilter = transactionTypeFilter.value
                 val sort = sortOption.value
                 val isUnified = _isUnifiedMode.value
+                val requestedCurrency = selectedCurrency.value
 
                 val profileId = _selectedProfileId.value
                 val accountKey = _accountFilter.value
@@ -772,26 +773,21 @@ class TransactionsViewModel @Inject constructor(
                     )
 
                     // Auto-select primary currency if current currency doesn't exist in available currencies
-                    val currentCurrency = selectedCurrency.value
                     val finalCurrency =
                         if (allAvailableCurrencies.isNotEmpty() && !allAvailableCurrencies.contains(
-                                currentCurrency
-                            ) && !isPinned(currentCurrency)
+                                requestedCurrency
+                            ) && !isPinned(requestedCurrency)
                         ) {
                             // Auto-select: prefer baseCurrency from preferences, then first available
                             val baseCurrency =
                                 userPreferencesRepository.baseCurrency.first()
-                            val newCurrency =
-                                if (allAvailableCurrencies.contains(baseCurrency)) {
-                                    baseCurrency
-                                } else {
-                                    allAvailableCurrencies.first()
-                                }
-                            // Off main now: never overwrite a choice made since this was read.
-                            _selectedCurrency.compareAndSet(currentCurrency, newCurrency)
-                            newCurrency
+                            if (allAvailableCurrencies.contains(baseCurrency)) {
+                                baseCurrency
+                            } else {
+                                allAvailableCurrencies.first()
+                            }
                         } else {
-                            currentCurrency
+                            requestedCurrency
                         }
 
                     listCurrency = finalCurrency
@@ -813,11 +809,21 @@ class TransactionsViewModel @Inject constructor(
                     ),
                     splitShares = splitShares,
                     request = data.request,
+                    requestedCurrency = requestedCurrency,
+                    listCurrency = listCurrency,
                 )
             }
             .filterNotNull()
             .flowOn(defaultDispatcher)
             .onEach { computed ->
+                // Apply the fallback on the same dispatcher as period and currency selection.
+                // An old computation may finish after navigation or another currency pick.
+                val listCurrency = computed.listCurrency
+                if (listCurrency != null && !_isUnifiedMode.value && computed.request == periodRequest() &&
+                    !isPinned(computed.requestedCurrency)
+                ) {
+                    _selectedCurrency.compareAndSet(computed.requestedCurrency, listCurrency)
+                }
                 _uiState.value = _uiState.value.copy(
                     transactions = computed.transactions,
                     splitShares = computed.splitShares,
@@ -825,16 +831,7 @@ class TransactionsViewModel @Inject constructor(
                 )
                 _currencyGroupedTotals.value = computed.totals
 
-                // Auto-select primary currency if not already selected or if current currency no longer exists.
-                // Not when the period changed since: the currency may exist in its rows (see awaitCurrent).
                 if (!_isUnifiedMode.value) {
-                    val currentCurrency = selectedCurrency.value
-                    if (!computed.totals.availableCurrencies.contains(currentCurrency) && computed.totals.hasAnyCurrency() &&
-                        !isPinned(currentCurrency) && computed.request == periodRequest()
-                    ) {
-                        val baseCurrency = userPreferencesRepository.baseCurrency.first()
-                        _selectedCurrency.value = computed.totals.getPrimaryCurrency(baseCurrency)
-                    }
                     _convertedAmounts.value = emptyMap()
                 } else {
                     // After publishing: conversion can wait on the network for rates, and the
@@ -1370,6 +1367,8 @@ private class ComputedList(
     val totals: CurrencyGroupedTotals,
     val splitShares: CategorySplitShares?,
     val request: PeriodRequest,
+    val requestedCurrency: String,
+    val listCurrency: String?,
 )
 
 enum class SortOption(@StringRes val labelRes: Int) {

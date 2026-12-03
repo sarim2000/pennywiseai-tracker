@@ -1018,19 +1018,25 @@ open class AccountBalanceRepository @Inject constructor(
         accountBalanceDao.getAllLatestBalancesOnce()
 
     /**
-     * Drops every balance row that came from an SMS or a transaction, after the
-     * transactions have been deleted wholesale: the signed delta rows written as
-     * each transaction landed, and the balances the bank reported in its SMS.
-     * Clearing the history leaves no figure behind that it no longer explains.
+     * Drops the balance rows the app *derived* from transactions, after those
+     * transactions have been deleted wholesale.
      *
-     * The rows the user made by hand (`MANUAL`, `OPENING`, `CARD_LINK`) stay, so
-     * a manual account or a hand-set balance survives. An account that only had
-     * SMS rows is gone until its next SMS.
+     * [insertBalanceDelta] snapshots a signed delta row (`sourceType`
+     * "TRANSACTION", `smsSource` null) every time a transaction lands on an
+     * SMS-tracked account — and on a manual credit card, which
+     * [recomputeManualBalance] can't own because its sum is income-positive and
+     * would invert a card's outstanding figure. Once the transactions are gone
+     * those rows are orphans that still hold the account's displayed balance at
+     * a total for history that no longer exists.
      *
-     * @return the number of rows removed.
+     * Rows carrying an `sms_source` are left alone: those are balances the bank
+     * itself reported, not something computed from the local history, so
+     * clearing the history shouldn't rewrite them.
+     *
+     * @return the number of orphaned rows removed.
      */
-    suspend fun deleteSmsAndTransactionBalances(): Int =
-        accountBalanceDao.deleteSmsAndTransactionBalances()
+    suspend fun deleteTransactionDerivedBalances(): Int =
+        accountBalanceDao.deleteTransactionDerivedBalances()
 
     /**
      * Before an edit is written: pin the OPENING anchor of every manual account

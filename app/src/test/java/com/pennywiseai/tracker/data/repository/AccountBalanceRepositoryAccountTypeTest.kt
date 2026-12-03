@@ -87,9 +87,9 @@ class AccountBalanceRepositoryAccountTypeTest {
                     balanceRows.removeAll { it.bankName == args[0] && it.accountLast4 == args[1] }
                     before - balanceRows.size
                 }
-                "deleteSmsAndTransactionBalances" -> {
+                "deleteTransactionDerivedBalances" -> {
                     val before = balanceRows.size
-                    balanceRows.removeAll { it.transactionId != null || it.sourceType == null || it.sourceType == "TRANSACTION" }
+                    balanceRows.removeAll { it.transactionId != null && it.smsSource == null }
                     before - balanceRows.size
                 }
                 else -> null
@@ -511,15 +511,18 @@ class AccountBalanceRepositoryAccountTypeTest {
     }
 
     @Test
-    fun `fix 2 - clearing local history leaves the account at zero, not gone`() = runBlocking {
+    fun `fix 2 - clearing local history keeps the replayed account`() = runBlocking {
         cardTransactions += cardTxn(1, daysAgo = 2, TransactionType.EXPENSE, "1000.00")
         cardTransactions += cardTxn(2, daysAgo = 1, TransactionType.EXPENSE, "500.00")
         markCredit()
 
-        repository.deleteSmsAndTransactionBalances()
+        repository.deleteTransactionDerivedBalances()
 
-        assertOwed("0")
-        assertEquals(AccountBalanceRepository.SOURCE_MANUAL, balanceRows.single().sourceType)
+        assertOwed("1500.00")
+        assertEquals(
+            listOf("Test SMS 1", "Test SMS 2"),
+            balanceRows.filter { it.transactionId != null }.sortedBy { it.timestamp }.map { it.smsSource }
+        )
     }
 
     @Test
@@ -579,7 +582,7 @@ class AccountBalanceRepositoryAccountTypeTest {
         cardTransactions += cardTxn(1, daysAgo = 1, TransactionType.EXPENSE, "1000.00").copy(smsBody = null)
         markCredit()
 
-        repository.deleteSmsAndTransactionBalances()
+        repository.deleteTransactionDerivedBalances()
 
         assertOwed("0")
         assertEquals(AccountBalanceRepository.SOURCE_MANUAL, balanceRows.single().sourceType)

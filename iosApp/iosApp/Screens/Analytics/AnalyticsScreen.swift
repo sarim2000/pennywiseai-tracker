@@ -488,27 +488,47 @@ private struct AnalyticsShareStudio: View {
     }
 }
 
-private struct AnalyticsPeriodReviewSheet: View {
-    private let facade = PennyWiseSharedFacade.companion.shared
+struct AnalyticsPeriodReviewSheet: View {
+    var facade = PennyWiseSharedFacade.companion.shared
+    var reminderSummary: LedgerSummaryCadence? = nil
+
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var appLock = AppLockManager.shared
     @State private var cycle = AnalyticsReviewCycle.month
     @State private var reference = AnalyticsReviewCycle.month.latestCompleted().start
     @State private var figures: [AnalyticsReviewCurrency] = []
     @State private var loading = true
     @State private var drillDown: AnalyticsDrillDown?
 
-    private var interval: DateInterval { cycle.interval(containing: reference) }
+    private var interval: DateInterval { reminderSummary?.period() ?? cycle.interval(containing: reference) }
 
     var body: some View {
-        NavigationStack {
-            List {
+        if reminderSummary == nil {
+            NavigationStack {
+                review.toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { dismiss() }
+                    }
+                }
+            }
+        } else {
+            review
+        }
+    }
+
+    private var review: some View {
+        List {
+            if reminderSummary == nil {
                 Picker("Review Period", selection: $cycle) {
                     ForEach(AnalyticsReviewCycle.allCases) { option in
                         Text(LocalizedStringKey(option.rawValue)).tag(option)
                     }
                 }
                 .pickerStyle(.segmented)
-                HStack(spacing: AppSpacing.sm) {
+            }
+            HStack(spacing: AppSpacing.sm) {
+                if reminderSummary == nil {
                     Button {
                         reference = interval.start.addingTimeInterval(-1)
                     } label: {
@@ -516,9 +536,13 @@ private struct AnalyticsPeriodReviewSheet: View {
                     }
                     .accessibilityLabel("Previous period")
                     Spacer(minLength: AppSpacing.xs)
-                    Text(interval.start, format: .dateTime.month(.abbreviated).day().year())
+                }
+                Text(interval.start, format: .dateTime.month(.abbreviated).day().year())
+                if reminderSummary != .daily {
                     Text("–").accessibilityHidden(true)
                     Text(interval.end.addingTimeInterval(-1), format: .dateTime.month(.abbreviated).day().year())
+                }
+                if reminderSummary == nil {
                     Spacer(minLength: AppSpacing.xs)
                     Button {
                         reference = interval.end
@@ -528,46 +552,44 @@ private struct AnalyticsPeriodReviewSheet: View {
                     .accessibilityLabel("Next period")
                     .disabled(interval.start >= cycle.latestCompleted().start)
                 }
-                .font(AppTypography.caption)
-                .buttonStyle(.borderless)
+            }
+            .font(AppTypography.caption)
+            .buttonStyle(.borderless)
 
-                if loading {
-                    ProgressView()
-                } else if figures.isEmpty {
-                    Text("No income or spending in these periods.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(figures) { figure in
-                        Section(figure.currency) {
-                            amountRow("Spent", value: figure.spentMinor, currency: figure.currency)
-                            amountRow("Income", value: figure.incomeMinor, currency: figure.currency)
-                            amountRow("Net", value: figure.netMinor, currency: figure.currency)
-                            if let change = figure.spendChangeMinor {
-                                amountRow("Spending Change", value: change, currency: figure.currency)
-                            }
-                            if !figure.transactions.isEmpty {
-                                Button("View Transactions") {
-                                    drillDown = AnalyticsDrillDown(title: figure.currency, transactions: figure.transactions)
-                                }
+            if loading {
+                ProgressView()
+            } else if figures.isEmpty {
+                Text("No income or spending in these periods.")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(figures) { figure in
+                    Section(figure.currency) {
+                        amountRow("Spent", value: figure.spentMinor, currency: figure.currency)
+                        amountRow("Income", value: figure.incomeMinor, currency: figure.currency)
+                        amountRow("Net", value: figure.netMinor, currency: figure.currency)
+                        if let change = figure.spendChangeMinor {
+                            amountRow("Spending Change", value: change, currency: figure.currency)
+                        }
+                        if !figure.transactions.isEmpty {
+                            Button("View Transactions") {
+                                drillDown = AnalyticsDrillDown(title: figure.currency, transactions: figure.transactions)
                             }
                         }
                     }
                 }
             }
-            .navigationTitle("Period Review")
-            .navigationBarTitleDisplayMode(.inline)
-            .onChange(of: cycle) { option in
-                reference = option.latestCompleted().start
-            }
-            .task(id: interval) { await load(interval: interval) }
-            .sheet(item: $drillDown, onDismiss: { Task { await load(interval: interval) } }) {
-                AnalyticsDrillDownSheet(drill: $0)
-            }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
+        }
+        .navigationTitle(reminderSummary?.title ?? "Period Review")
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: cycle) { option in
+            reference = option.latestCompleted().start
+        }
+        .task(id: interval) { await load(interval: interval) }
+        .sheet(item: Binding(
+            get: { appLock.isLocked || scenePhase != .active || !facade.isCurrentProfileScope ? nil : drillDown },
+            set: { drillDown = $0 }
+        ), onDismiss: { Task { await load(interval: interval) } }) {
+            AnalyticsDrillDownSheet(drill: $0)
         }
     }
 
@@ -578,8 +600,9 @@ private struct AnalyticsPeriodReviewSheet: View {
     }
 
     private func load(interval: DateInterval) async {
+        guard facade.isCurrentProfileScope else { return }
         loading = true
-        let prior = cycle.interval(containing: interval.start.addingTimeInterval(-1))
+        let prior = reminderSummary?.previousPeriod(before: interval) ?? cycle.interval(containing: interval.start.addingTimeInterval(-1))
         let current = SpendingPeriod(startEpochMillis: interval.start.epochMillis, endEpochMillis: interval.end.epochMillis)
         let previous = SpendingPeriod(startEpochMillis: prior.start.epochMillis, endEpochMillis: interval.start.epochMillis)
         let figures = await Task.detached {
@@ -590,7 +613,7 @@ private struct AnalyticsPeriodReviewSheet: View {
                 previous: PeriodSpending.shared.totals(rows: allRows, period: previous)
             )
         }.value
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, facade.isCurrentProfileScope, interval == self.interval else { return }
         self.figures = figures
         loading = false
     }

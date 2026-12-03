@@ -38,6 +38,7 @@ enum AppDestination: Hashable {
     case bankSmsCheckup
     case savedTransactionNotification(UUID)
     case billReminderAction(token: UUID, action: BillReminderAction)
+    case ledgerSummary(LedgerSummaryCadence, token: UUID)
 
     var tab: AppTab {
         switch self {
@@ -207,6 +208,7 @@ struct MainTabView: View {
                 }
                 if !Task.isCancelled { await TransactionReceiptStore.forProfile(facade.profileId).purgeDeletedTransactions() }
                 if !Task.isCancelled { await SubscriptionReminders.reconcileLedger(facade: facade) }
+                if !Task.isCancelled { await LedgerSummaryReminders.reconcile(facade) }
             }
         } else {
             OnboardingScreen {
@@ -236,6 +238,11 @@ struct MainTabView: View {
             transactionsPath = [transactionID]
         case .financialWidget(.recent):
             transactionsPath = []
+        case let .ledgerSummary(cadence, token):
+            guard cadence.token(profileID: request.profileID) == token else {
+                navigationRequest = nil
+                return
+            }
         default:
             break
         }
@@ -259,6 +266,8 @@ struct MainTabView: View {
                 SubscriptionsScreen(facade: facade, reminder: BillReminderSelection(token: token, action: action))
             case .financialWidget(.challenge): SpendingChallengesScreen(facade: facade)
             case .bankSmsCheckup: BankSmsSetupScreen()
+            case let .ledgerSummary(cadence, _):
+                AnalyticsPeriodReviewSheet(facade: facade, reminderSummary: cadence)
             case .financialWidget(.recent), .financialWidget(.spending), .savedTransactionNotification: EmptyView()
             }
         }

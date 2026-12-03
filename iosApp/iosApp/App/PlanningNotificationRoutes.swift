@@ -8,20 +8,26 @@ struct PlanningNotificationLink: Sendable {
     enum Destination: String, Sendable {
         case budgets, bills
         case savedTransaction = "saved_transaction"
+        case dailySummary = "daily_summary"
+        case weeklySummary = "weekly_summary"
 
-        fileprivate func appDestination(identifier: String, profileID: String) -> AppDestination? {
-            let prefix = switch self {
-            case .budgets: BudgetAlerts.notificationPrefix(profileID)
-            case .bills: SubscriptionReminders.notificationPrefix(profileID: profileID)
-            case .savedTransaction: BankSmsImport.notificationPrefix(profileID)
-            }
-            guard identifier.hasPrefix(prefix) else { return nil }
-            let suffix = String(identifier.dropFirst(prefix.count))
+        fileprivate func appDestination(identifier: String, profileID: String, defaults: UserDefaults) -> AppDestination? {
             switch self {
+            case .dailySummary, .weeklySummary:
+                let cadence: LedgerSummaryCadence = self == .dailySummary ? .daily : .weekly
+                guard let token = cadence.token(profileID: profileID, defaults: defaults),
+                      identifier == cadence.identifier(profileID: profileID, token: token) else { return nil }
+                return .ledgerSummary(cadence, token: token)
             case .budgets, .savedTransaction:
+                let prefix = self == .budgets ? BudgetAlerts.notificationPrefix(profileID) : BankSmsImport.notificationPrefix(profileID)
+                guard identifier.hasPrefix(prefix) else { return nil }
+                let suffix = String(identifier.dropFirst(prefix.count))
                 guard let token = UUID(uuidString: suffix), token.uuidString == suffix else { return nil }
                 return self == .budgets ? .financialWidget(.budgets) : .savedTransactionNotification(token)
             case .bills:
+                let prefix = SubscriptionReminders.notificationPrefix(profileID: profileID)
+                guard identifier.hasPrefix(prefix) else { return nil }
+                let suffix = String(identifier.dropFirst(prefix.count))
                 guard let id = Int64(suffix), id > 0, String(id) == suffix else { return nil }
                 return .financialWidget(.bills)
             }
@@ -85,7 +91,7 @@ struct PlanningNotificationLink: Sendable {
     ) -> AppNavigationRequest? {
         guard activeProfileID != erasingProfileID,
               scope == Self.currentScope(profileID: activeProfileID, defaults: defaults),
-              let route = destination.appDestination(identifier: identifier, profileID: activeProfileID) else { return nil }
+              let route = destination.appDestination(identifier: identifier, profileID: activeProfileID, defaults: defaults) else { return nil }
         if let billAction, let billTarget {
             guard let target = BillReminderTargets.target(for: billTarget, profileID: activeProfileID, defaults: defaults),
                   identifier == SubscriptionReminders.notificationPrefix(profileID: activeProfileID) + String(target.subscriptionID) else { return nil }

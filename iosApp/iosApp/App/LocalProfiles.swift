@@ -156,6 +156,7 @@ final class LocalProfilesStore: ObservableObject {
         let erasedActive = activeProfile.id == profileID
         if erasedActive { WidgetSnapshotPublisher.clearPublishedLedger() }
         await SpendingInsightNudges.cancelProfile(profileID, erase: true)
+        await LedgerSummaryReminders.cancelProfile(profileID, erase: true)
 
         do {
             try await facade.clearProfileLedger()
@@ -221,6 +222,7 @@ final class LocalProfilesStore: ObservableObject {
         AppColors.reloadCategoryColors()
         catalog = next
         await SpendingInsightNudges.cancelProfile(previousProfileID)
+        await LedgerSummaryReminders.cancelProfile(previousProfileID)
     }
 
     private func checkedName(_ candidate: String, ignoring id: String? = nil) throws -> String {

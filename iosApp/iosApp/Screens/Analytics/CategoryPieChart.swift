@@ -3,66 +3,37 @@ import SwiftUI
 struct CategoryPieChart: View {
     let categories: [CategoryBreakdownItem]
     let onOpenTransactions: (Set<String>, String) -> Void
-    @State private var selectedNames: [String]?
     @Environment(\.isAmoledActive) private var isAmoled
-    @Environment(\.dynamicTypeSize) private var textSize
 
-    struct Slice: Identifiable {
-        let names: [String]
-        let title: String
-        let amount: Decimal
-        let color: Color
-        var id: [String] { names }
-    }
-
-    private struct Sector: Identifiable {
-        let slice: Slice
-        let start: Double
-        let end: Double
-        var id: [String] { slice.id }
-    }
+    typealias Slice = SelectableBreakdownDonut<String>.Slice
 
     /// Refund-heavy categories keep their signed breakdown rows but have no donut area.
     static func slices(for categories: [CategoryBreakdownItem]) -> [Slice] {
-        let visible = categories.filter { $0.totalMinor > 0 }
-        var slices = visible.prefix(7).map {
+        let visible = categories.filter { $0.totalMinor > 0 }.map {
             Slice(names: [$0.name], title: $0.name, amount: Decimal($0.totalMinor), color: $0.color)
         }
-        let remaining = visible.dropFirst(7)
-        if !remaining.isEmpty {
-            slices.append(Slice(
-                names: remaining.map(\.name),
-                title: String(localized: "More Categories"),
-                amount: remaining.reduce(Decimal.zero) { $0 + Decimal($1.totalMinor) },
-                color: .gray
-            ))
-        }
-        return slices
+        return SelectableBreakdownDonut.grouped(visible, overflowTitle: String(localized: "More Categories"))
     }
 
-    private var slices: [Slice] { Self.slices(for: categories) }
-    private var selection: Slice? { slices.first { $0.id == selectedNames } }
-
     var body: some View {
+        let slices = Self.slices(for: categories)
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
             Text("Category Breakdown")
                 .font(AppTypography.headline)
 
             if slices.isEmpty {
-                emptyState
+                // Categories that refunds took to zero or below still have rows, just nothing to draw.
+                Text(categories.isEmpty ? "No category data available" : "No category spending above zero to chart")
+                    .font(AppTypography.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 120)
+                    .multilineTextAlignment(.center)
             } else {
-                let layout = textSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: AppSpacing.md))
-                    : AnyLayout(HStackLayout(alignment: .top, spacing: AppSpacing.md))
-                layout {
-                    pieChart
-                        .frame(width: 160, height: 160)
-
-                    legend
-                }
-                if let selection {
-                    selectionFooter(selection)
-                }
+                SelectableBreakdownDonut(
+                    slices: slices,
+                    currency: CurrencyManager.shared.displayCurrency,
+                    onOpenTransactions: onOpenTransactions
+                )
             }
         }
         // Full width like the cards around it, whatever the legend's width.
@@ -71,17 +42,99 @@ struct CategoryPieChart: View {
         .background(AppColors.surface(isAmoled: isAmoled))
         .clipShape(RoundedRectangle(cornerRadius: AppCornerRadius.medium))
     }
+}
 
-    private var emptyState: some View {
-        // Categories that refunds took to zero or below still have rows, just nothing to draw.
-        Text(categories.isEmpty ? "No category data available" : "No category spending above zero to chart")
-            .font(AppTypography.caption)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, minHeight: 120)
-            .multilineTextAlignment(.center)
+struct TagPieChart: View {
+    let breakdown: AnalyticsTagBreakdown
+    let onOpenTransactions: (Set<AnalyticsTagBucket>, String) -> Void
+
+    typealias Slice = SelectableBreakdownDonut<AnalyticsTagBucket>.Slice
+
+    static func slices(for breakdown: AnalyticsTagBreakdown) -> [Slice] {
+        guard breakdown.canShowDonut else { return [] }
+        let palette = AnalyticsViewModel.slicePalette
+        let visible = breakdown.groups.filter { $0.amount > .zero }.enumerated().map { index, group in
+            Slice(
+                names: [group.bucket],
+                title: group.bucket.title,
+                amount: group.amount,
+                color: index < palette.count ? palette[index] : .gray
+            )
+        }
+        return SelectableBreakdownDonut.grouped(visible, overflowTitle: String(localized: "More Tags"))
     }
 
-    private var pieChart: some View {
+    var body: some View {
+        SelectableBreakdownDonut(
+            slices: Self.slices(for: breakdown),
+            currency: breakdown.currency,
+            onOpenTransactions: onOpenTransactions
+        )
+    }
+}
+
+struct SelectableBreakdownDonut<Key: Hashable>: View {
+    let slices: [Slice]
+    let currency: String
+    let onOpenTransactions: (Set<Key>, String) -> Void
+    @State private var selectedNames: [Key]?
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    struct Slice: Identifiable {
+        let names: [Key]
+        let title: String
+        let amount: Decimal
+        let color: Color
+        var id: [Key] { names }
+
+        var displayMinor: Int64? {
+            guard amount <= Decimal(Int64.max) else { return nil }
+            return NSDecimalNumber(decimal: amount).int64Value
+        }
+    }
+
+    private struct Sector: Identifiable {
+        let slice: Slice
+        let start: Double
+        let end: Double
+        var id: [Key] { slice.id }
+    }
+
+    static func grouped(_ slices: [Slice], overflowTitle: String) -> [Slice] {
+        let remaining = slices.dropFirst(7)
+        guard !remaining.isEmpty else { return slices }
+        return Array(slices.prefix(7)) + [Slice(
+            names: remaining.flatMap(\.names),
+            title: overflowTitle,
+            amount: remaining.reduce(Decimal.zero) { $0 + $1.amount },
+            color: .gray
+        )]
+    }
+
+    private var selection: Slice? { slices.first { $0.id == selectedNames } }
+
+    var body: some View {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: AppSpacing.md))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: AppSpacing.md))
+        let sectors = sectors
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            layout {
+                pieChart(sectors: sectors)
+                    .frame(width: 160, height: 160)
+
+                legend(sectors: sectors)
+            }
+            if let selection {
+                selectionFooter(selection)
+            }
+        }
+        .onChange(of: slices.map(\.id)) { ids in
+            if let selectedNames, !ids.contains(selectedNames) { self.selectedNames = nil }
+        }
+    }
+
+    private func pieChart(sectors: [Sector]) -> some View {
         GeometryReader { geometry in
             let center = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
             let radius = min(geometry.size.width, geometry.size.height) / 2 - AppSpacing.xs
@@ -126,7 +179,7 @@ struct CategoryPieChart: View {
         }
     }
 
-    private var legend: some View {
+    private func legend(sectors: [Sector]) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
             ForEach(sectors) { sector in
                 Button {
@@ -141,12 +194,12 @@ struct CategoryPieChart: View {
                             Text(sector.slice.title)
                                 .font(AppTypography.caption)
                             let share = (sector.end - sector.start) / 360
-                            Text(share < 0.01 ? "<1%" : share.formatted(.percent.precision(.fractionLength(0))))
+                            Text(share < 0.01 ? String(localized: "<1%") : share.formatted(.percent.precision(.fractionLength(0))))
                                 .font(AppTypography.caption2)
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -164,9 +217,8 @@ struct CategoryPieChart: View {
             HStack {
                 Text(slice.title).font(AppTypography.caption.weight(.semibold))
                 Spacer()
-                if slice.amount <= Decimal(Int64.max) {
-                    MoneyText(minorUnits: NSDecimalNumber(decimal: slice.amount).int64Value,
-                              currency: CurrencyManager.shared.displayCurrency)
+                if let amount = slice.displayMinor {
+                    MoneyText(minorUnits: amount, currency: currency)
                         .font(AppTypography.amountSmall)
                 } else {
                     Text("Total unavailable").font(AppTypography.caption)

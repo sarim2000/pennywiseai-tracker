@@ -2,7 +2,6 @@ import SwiftUI
 import Shared
 
 struct AnalyticsScreen: View {
-    @ObservedObject private var currencyManager = CurrencyManager.shared
     @ObservedObject private var merchantAliases = MerchantAliasStore.shared
     @StateObject private var viewModel = AnalyticsViewModel()
     @State private var drillDown: AnalyticsDrillDown?
@@ -15,6 +14,8 @@ struct AnalyticsScreen: View {
     @State private var reportURL: URL?
     @State private var reportError = false
     @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
+    @AppStorage("displayCurrency") private var displayCurrency = "INR"
+    @AppStorage("convertDisplayedTotals") private var convertsTotals = true
 
     var body: some View {
         ScrollView {
@@ -111,6 +112,8 @@ struct AnalyticsScreen: View {
         .onReceive(NotificationCenter.default.publisher(for: .transactionsDidPost)) { _ in
             viewModel.loadAnalytics()
         }
+        .onChange(of: displayCurrency) { _ in viewModel.loadAnalytics() }
+        .onChange(of: convertsTotals) { _ in viewModel.loadAnalytics() }
         .sheet(item: $drillDown) { drill in
             AnalyticsDrillDownSheet(drill: drill, onChange: { viewModel.loadAnalytics() })
         }
@@ -232,6 +235,9 @@ struct AnalyticsScreen: View {
                 }
                 .pickerStyle(.menu)
             }
+            if let tags = viewModel.tagBreakdown {
+                tagChart(tags)
+            }
             if viewModel.groupedTransactions.isEmpty {
                 Text("No transactions match this filter.")
                     .font(AppTypography.caption)
@@ -246,14 +252,53 @@ struct AnalyticsScreen: View {
                     .buttonStyle(.plain)
                 }
             }
-            if viewModel.selectedGrouping == .tag {
-                Text("A transaction with several tags appears under each tag.")
-                    .font(AppTypography.caption)
-                    .foregroundStyle(.secondary)
-            }
         }
         .padding(AppSpacing.md)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AppCornerRadius.medium))
+    }
+
+    @ViewBuilder
+    private func tagChart(_ tags: AnalyticsTagBreakdown) -> some View {
+        if !amountsHidden {
+            if tags.canShowDonut {
+                TagPieChart(breakdown: tags) { buckets, title in
+                    drillDown = AnalyticsDrillDown(title: title, transactions: tags.transactions(in: buckets))
+                }
+                .id(TagChartScope(
+                    period: viewModel.selectedPeriod,
+                    filter: viewModel.selectedTypeFilter,
+                    customStart: viewModel.customPeriod?.startEpochMillis,
+                    customEnd: viewModel.customPeriod?.endEpochMillis,
+                    currency: displayCurrency,
+                    convertsTotals: convertsTotals
+                ))
+                if tags.hasUnconvertedRows {
+                    tagChartNote("The chart excludes transactions that can’t be shown in the display currency.")
+                }
+            } else if tags.chartHasOverlap {
+                tagChartNote("Transactions with multiple tags appear under each tag. The chart is hidden because these groups overlap.")
+            } else if tags.hasNegativeGroup {
+                tagChartNote("Refunds leave one or more tag totals below zero, so the chart is hidden.")
+            }
+        }
+        if tags.listHasOverlap && (amountsHidden || !tags.chartHasOverlap) {
+            tagChartNote("A transaction with several tags appears under each tag.")
+        }
+    }
+
+    private func tagChartNote(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(AppTypography.caption)
+            .foregroundStyle(.secondary)
+    }
+
+    private struct TagChartScope: Hashable {
+        let period: AnalyticsPeriod
+        let filter: AnalyticsTypeFilter
+        let customStart: Int64?
+        let customEnd: Int64?
+        let currency: String
+        let convertsTotals: Bool
     }
 
     private func breakdownRow(_ group: AnalyticsGroup) -> some View {

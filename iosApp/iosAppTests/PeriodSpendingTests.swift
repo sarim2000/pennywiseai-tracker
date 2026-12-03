@@ -20,6 +20,101 @@ final class PeriodSpendingTests: XCTestCase {
         XCTAssertEqual(slices.last?.amount, Decimal(Int64.max) * 2)
     }
 
+    @MainActor
+    func testTagDonutUsesSignedDisplayCurrencyRowsAndScopedDrillDown() {
+        let rows = [
+            row("EXPENSE", 1_000, id: 1, billShare: 300),
+            row("INCOME", 200, refund: true, id: 2),
+            row("EXPENSE", 400, id: 3, currency: "USD"),
+            row("EXPENSE", 200, id: 4, currency: "EUR"),
+            row("CREDIT", 500, id: 5),
+            row("INCOME", 600, id: 6, billRepayment: 100),
+            row("EXPENSE", excluded: true, id: 7),
+            row("TRANSFER", id: 8)
+        ]
+        let tags = [Int64(1): ["Trip", "Trip"], 2: ["Trip"], 3: ["Trip"], 4: ["Trip", "Other"], 5: ["Trip"], 6: ["Pay"]]
+
+        func chart(_ filter: AnalyticsTypeFilter) -> AnalyticsTagBreakdown {
+            let matching = rows.filter(filter.includes)
+            let converted = AnalyticsViewModel.chartRows(matching, filter: filter) { amount, currency in
+                switch currency {
+                case "JOD": return amount
+                case "USD": return amount / 2
+                default: return nil
+                }
+            }
+            return AnalyticsTagBreakdown(
+                rows: converted,
+                tagsByTransaction: tags.filter { id, _ in matching.contains { $0.transactionId == id } },
+                currency: "JOD",
+                hasUnconvertedRows: converted.count < matching.count
+            )
+        }
+
+        let expense = chart(.expense)
+        XCTAssertTrue(expense.listHasOverlap)
+        XCTAssertFalse(expense.chartHasOverlap)
+        XCTAssertTrue(expense.hasUnconvertedRows)
+        XCTAssertEqual(TagPieChart.slices(for: expense).map(\.displayMinor), [700])
+        XCTAssertEqual(expense.transactions(in: [.named("Trip")]).map(\.transactionId), [1, 2, 3])
+        XCTAssertEqual(TagPieChart.slices(for: chart(.spending)).map(\.displayMinor), [1_200])
+        let income = chart(.income)
+        XCTAssertEqual(TagPieChart.slices(for: income).map(\.displayMinor), [500])
+        XCTAssertEqual(income.transactions(in: [.named("Pay")]).map(\.transactionId), [6])
+    }
+
+    @MainActor
+    func testTagDonutFallsBackToSignedRowsWhenTagsOverlapOrRefundsMakeANegativeGroup() {
+        let expense = row("EXPENSE", id: 1)
+        let refund = row("INCOME", 500, refund: true, id: 2)
+        let overlapping = AnalyticsTagBreakdown(
+            rows: [(expense, 1_000), (expense, 1_000)],
+            tagsByTransaction: [1: ["Work", "Personal", "Work"]],
+            currency: "JOD",
+            hasUnconvertedRows: false
+        )
+        XCTAssertTrue(overlapping.chartHasOverlap)
+        XCTAssertEqual(overlapping.groups.map(\.amount), [1_000, 1_000])
+        XCTAssertEqual(overlapping.transactions(in: [.named("Work"), .named("Personal")]).map(\.transactionId), [1])
+        XCTAssertTrue(TagPieChart.slices(for: overlapping).isEmpty)
+
+        let negative = AnalyticsTagBreakdown(
+            rows: [(expense, 1_000), (refund, -500)],
+            tagsByTransaction: [1: ["Work"], 2: ["Personal"]],
+            currency: "JOD",
+            hasUnconvertedRows: false
+        )
+        XCTAssertFalse(negative.chartHasOverlap)
+        XCTAssertTrue(negative.hasNegativeGroup)
+        XCTAssertEqual(negative.groups.map(\.amount), [1_000, -500])
+        XCTAssertTrue(TagPieChart.slices(for: negative).isEmpty)
+    }
+
+    @MainActor
+    func testTagDonutKeepsTheUntaggedBucketDistinctAndGroupsOverflowByIdentity() throws {
+        let buckets = (1...7).map { AnalyticsTagBucket.named("Tag \($0)") }
+        let literalUntagged = String(localized: "Untagged")
+        let rows = (1...9).map { row("EXPENSE", Int64.max, id: Int64($0)) }
+        let tags = Dictionary(uniqueKeysWithValues: (buckets.map(\.title) + [literalUntagged]).enumerated().map {
+            (Int64($0.offset + 1), [$0.element])
+        })
+        let breakdown = AnalyticsTagBreakdown(
+            rows: rows.map { ($0, Int64.max) },
+            tagsByTransaction: tags,
+            currency: "JOD",
+            hasUnconvertedRows: false
+        )
+        let slices = TagPieChart.slices(for: breakdown)
+        let other = try XCTUnwrap(slices.last)
+        XCTAssertEqual(slices.count, 8)
+        XCTAssertEqual(other.names.count, 2)
+        XCTAssertEqual(other.amount, Decimal(Int64.max) * 2)
+        XCTAssertNil(other.displayMinor)
+        XCTAssertEqual(breakdown.transactions(in: Set(other.names)).count, 2)
+        XCTAssertEqual(breakdown.transactions(in: [.named(literalUntagged)]).map(\.transactionId), [8])
+        XCTAssertEqual(breakdown.transactions(in: [.untagged]).map(\.transactionId), [9])
+    }
+
     func testMonthEndOutlookSubtractsBillsThenAppliesTightestSameCurrencyCap() {
         let outlook = CashOutlook.estimate(
             balances: [CurrencyTotal(currency: "JOD", amountMinor: 20_000), CurrencyTotal(currency: "USD", amountMinor: 5_000)],
@@ -183,13 +278,15 @@ final class PeriodSpendingTests: XCTestCase {
 
     private func row(
         _ type: String, _ minor: Int64 = 1_000, refund: Bool = false, excluded: Bool = false,
-        splits: [SharedTransactionSplit] = []
+        splits: [SharedTransactionSplit] = [], id: Int64 = 0, currency: String = "JOD",
+        billShare: Int64 = 0, billRepayment: Int64 = 0
     ) -> SharedRecentTransactionItem {
         SharedRecentTransactionItem(
-            transactionId: 0, merchantName: merchantPrefix + "Row", category: "Others", amountMinor: minor,
-            currency: "JOD", transactionType: type, occurredAtEpochMillis: 0, note: nil, bankName: nil,
+            transactionId: id, merchantName: merchantPrefix + "Row", category: "Others", amountMinor: minor,
+            currency: currency, transactionType: type, occurredAtEpochMillis: 0, note: nil, bankName: nil,
             accountLast4: nil, isRefund: refund, excludedFromAnalytics: excluded, splits: splits,
-            transferPairId: nil, isTransferIn: false, reimbursementStatus: nil, billShareMinor: 0, billRepaymentMinor: 0
+            transferPairId: nil, isTransferIn: false, reimbursementStatus: nil,
+            billShareMinor: billShare, billRepaymentMinor: billRepayment
         )
     }
 

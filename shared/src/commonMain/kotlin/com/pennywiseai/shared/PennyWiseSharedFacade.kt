@@ -84,6 +84,7 @@ import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.money.toItem
 import com.pennywiseai.shared.domain.reimbursements.Reimbursements
 import com.pennywiseai.shared.domain.review.ReviewedBudgetEdits
+import com.pennywiseai.shared.domain.review.ReviewedMerchantCategories
 import com.pennywiseai.shared.domain.review.ReviewedTransactionEdits
 import com.pennywiseai.shared.domain.review.SharedReviewedGoalEdits
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
@@ -421,6 +422,8 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
 
     fun reviewedBudgetEdits(): ReviewedBudgetEdits = ReviewedBudgetEdits(scope)
 
+    fun reviewedMerchantCategories(): ReviewedMerchantCategories = ReviewedMerchantCategories(scope)
+
     fun reviewedGoalEdits(): SharedReviewedGoalEdits = SharedReviewedGoalEdits(scope)
 
     internal val ledgerScope: SharedLedgerScope get() = scope
@@ -461,6 +464,7 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
             graph.transactionRepository,
             graph.ruleRepository,
             graph.merchantMappingRepository,
+            graph.categoryRepository,
             references = { reference -> ledger.statementReferenceRows(reference).map { it.toDomain() } },
             write = ledger::commitStatement
         )

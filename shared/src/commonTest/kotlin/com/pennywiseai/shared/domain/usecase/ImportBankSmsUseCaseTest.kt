@@ -434,6 +434,15 @@ class ImportBankSmsUseCaseTest {
     }
 
     @Test
+    fun aRemovedLearnedCategoryDoesNotComeBackThroughCapture() = runTest {
+        mappings.rows["Swiggy"] = "Former Category"
+
+        val saved = assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_UPI, RECEIVED_AT))
+
+        assertEquals("Food & Dining", saved.transaction.category)
+    }
+
+    @Test
     fun aSmartRuleWinsOverTheMapping() = runTest {
         mappings.rows["Swiggy"] = "Groceries"
         rules.rows += SharedRuleEntity(

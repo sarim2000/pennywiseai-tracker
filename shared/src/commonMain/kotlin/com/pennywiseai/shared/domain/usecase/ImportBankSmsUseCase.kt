@@ -14,6 +14,7 @@ import com.pennywiseai.shared.data.repository.SharedTransactionRepository
 import com.pennywiseai.shared.data.util.currentTimeMillis
 import com.pennywiseai.shared.domain.cards.ReportedCardCredit
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
+import com.pennywiseai.shared.domain.merchants.MerchantClassifier
 import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.shared.domain.rules.SharedRuleApplicationDraft
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
@@ -167,7 +168,10 @@ class ImportBankSmsUseCase internal constructor(
         val merchant = parsed.merchant?.let(::normalizeMerchantName) ?: "Unknown Merchant"
         val defaultCategory = parsed.merchant?.let { SharedCategoryMapping.determineCategory(it, type.name) } ?: "Others"
         val mappedCategory = merchantMappingRepository.getByMerchant(merchant)?.category
-            ?.takeIf { mappingFits(it, type) }
+            ?.takeIf { category ->
+                val kind = categoryRepository.observeCategories().first().firstOrNull { it.name == category }?.isIncome
+                MerchantClassifier.canApply(merchant, kind, type.name)
+            }
         val rules = ruleRepository.observeRules().first()
         val subject = SharedRuleEvaluator.Subject(merchant, parsed.bankName, mappedCategory ?: defaultCategory, type.name)
         if (SharedRuleEvaluator.blocksBankCapture(rules, subject)) return BankSmsImportResult.BlockedByRule
@@ -256,11 +260,6 @@ class ImportBankSmsUseCase internal constructor(
         val card = accountRepository.observeCards().first()
             .firstOrNull { it.bankName.equals(bank, ignoreCase = true) && it.cardLast4 == last4 && it.cardType == "DEBIT" }
         return card?.accountLast4
-    }
-
-    private suspend fun mappingFits(category: String, type: SharedTransactionType): Boolean {
-        val isIncome = categoryRepository.observeCategories().first().firstOrNull { it.name == category }?.isIncome
-        return isIncome == null || isIncome == (type == SharedTransactionType.INCOME)
     }
 
     companion object {

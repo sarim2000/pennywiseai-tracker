@@ -84,6 +84,19 @@ struct CategoryGlyph: View {
     }
 }
 
+struct CategoryOptionLabel: View {
+    let category: String
+    var title: String? = nil
+
+    var body: some View {
+        Label {
+            Text(title ?? category)
+        } icon: {
+            CategoryGlyph(category: category, fallback: AppColors.categoryIcon(for: category))
+        }
+    }
+}
+
 struct CategoryTree {
     let items: [SharedCategoryItem]
     let parents: [String: String]

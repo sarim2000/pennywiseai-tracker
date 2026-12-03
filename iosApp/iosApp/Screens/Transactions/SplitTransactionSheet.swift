@@ -254,7 +254,9 @@ struct SplitTransactionSheet: View {
             : AnyLayout(HStackLayout(spacing: AppSpacing.sm))
         layout {
             Picker("Category", selection: part.category) {
-                ForEach(options, id: \.self) { Text(categoryTree.title(for: $0)).tag($0) }
+                ForEach(options, id: \.self) { category in
+                    CategoryOptionLabel(category: category, title: categoryTree.title(for: category)).tag(category)
+                }
             }
             .labelsHidden()
             .pickerStyle(.menu)

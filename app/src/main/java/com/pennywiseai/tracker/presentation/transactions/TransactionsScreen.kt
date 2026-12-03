@@ -230,7 +230,7 @@ fun TransactionsScreen(
         }
         categoryFilterLabel(categoryFilter, categoriesFilter, availableCategories)?.let { label ->
             add(
-                ActiveFilter("category", label, Icons.Default.Category) {
+                ActiveFilter("category", label, Icons.Default.Category, categoryFilter ?: categoriesFilter?.singleOrNull()) {
                     viewModel.clearCategoryFilter()
                     viewModel.clearCategoriesFilter()
                 }
@@ -239,7 +239,7 @@ fun TransactionsScreen(
         if (selectedProfileId != null) {
             val name = profiles.firstOrNull { it.id == selectedProfileId }?.displayName()
                 ?: stringResource(R.string.txn_list_filter_profile)
-            add(ActiveFilter("profile", name, Icons.Default.Person, viewModel::clearProfileFilter))
+            add(ActiveFilter("profile", name, Icons.Default.Person, onRemove = viewModel::clearProfileFilter))
         }
         if (accountFilter != null) {
             val label = accountOptions.firstOrNull { it.key == accountFilter }?.label

@@ -205,13 +205,15 @@ fun CategoryEditDialog(
         // Parent category (#374) — optional, one level deep.
         if (parentCandidates.isNotEmpty() && !hasChildren) {
             var parentMenu by remember { mutableStateOf(false) }
+            val parent = parentCandidates.firstOrNull { it.id == parentId }
             ExposedDropdownMenuBox(expanded = parentMenu, onExpandedChange = { parentMenu = it }) {
                 OutlinedTextField(
                     state = rememberSyncedTextFieldState(
-                        parentCandidates.firstOrNull { it.id == parentId }?.name?.let { categoryLabel(it) } ?: stringResource(R.string.category_edit_parent_none)
+                        parent?.name?.let { categoryLabel(it) } ?: stringResource(R.string.category_edit_parent_none)
                     ) {},
                     readOnly = true,
                     label = { Text(stringResource(R.string.category_edit_parent_label)) },
+                    leadingIcon = parent?.let { { SelectedCategoryIcon(it) } },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = parentMenu) },
                     modifier = Modifier
                         .fillMaxWidth()

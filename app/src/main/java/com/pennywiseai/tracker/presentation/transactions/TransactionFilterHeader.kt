@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
@@ -132,11 +134,15 @@ internal fun ActivitySearchField(
     }
 }
 
-/** One filter in force, as [ActiveFiltersRow] shows it; [onRemove] puts just it back to its default. */
+/**
+ * One filter in force, as [ActiveFiltersRow] shows it; [onRemove] puts just it back to its default.
+ * [category]: the one category it narrows to, whose own icon then stands in for [icon].
+ */
 internal class ActiveFilter(
     val key: String,
     val label: String,
     val icon: ImageVector,
+    val category: String? = null,
     val onRemove: () -> Unit
 )
 
@@ -164,7 +170,8 @@ internal fun ActiveFiltersRow(
                 icon = filter.icon,
                 onRemove = filter.onRemove,
                 modifier = Modifier.animateItem(),
-                maxLines = 1
+                maxLines = 1,
+                category = filter.category
             )
         }
     }

@@ -142,7 +142,7 @@ struct GoalDetailScreen: View {
         if let source = contribution.transactionId {
             NavigationLink {
                 TransactionDetailView(
-                    transactionId: source.int64Value, facade: PennyWiseSharedFacade.companion.shared,
+                    transactionId: source.int64Value, facade: viewModel.facade,
                     onUpdate: { viewModel.loadGoal(id: goalId) }
                 )
             } label: {
@@ -157,7 +157,7 @@ struct GoalDetailScreen: View {
     private func unlink(_ contribution: SharedGoalContributionItem) {
         Task {
             do {
-                error = try await PlanningLinks.shared.unlinkGoalContribution(id: contribution.id)
+                error = try await viewModel.planning.unlinkGoalContribution(id: contribution.id)
                 viewModel.loadGoal(id: goalId)
             } catch {
                 self.error = String(localized: "Couldn’t unlink the transaction.")

@@ -4,6 +4,7 @@ import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import com.pennywiseai.shared.domain.cards.CardStatementSettings
 
 @Entity(
     tableName = "shared_cards",
@@ -29,5 +30,26 @@ data class SharedCardEntity(
     @ColumnInfo(name = "created_at_epoch_millis")
     val createdAtEpochMillis: Long,
     @ColumnInfo(name = "updated_at_epoch_millis")
-    val updatedAtEpochMillis: Long
-)
+    val updatedAtEpochMillis: Long,
+    @ColumnInfo(name = "credit_limit_minor", defaultValue = "NULL")
+    val creditLimitMinor: Long? = null,
+    @ColumnInfo(name = "statement_day", defaultValue = "NULL")
+    val statementDay: Int? = null,
+    @ColumnInfo(name = "due_day", defaultValue = "NULL")
+    val dueDay: Int? = null,
+    @ColumnInfo(name = "statement_date_epoch_millis", defaultValue = "NULL")
+    val statementDateEpochMillis: Long? = null,
+    @ColumnInfo(name = "statement_amount_minor", defaultValue = "NULL")
+    val statementAmountMinor: Long? = null
+) {
+    val statementSettings: CardStatementSettings
+        get() = CardStatementSettings(creditLimitMinor, statementDay, dueDay, statementDateEpochMillis, statementAmountMinor)
+
+    internal fun withStatementSettings(settings: CardStatementSettings): SharedCardEntity = copy(
+        creditLimitMinor = settings.creditLimitMinor,
+        statementDay = settings.statementDay,
+        dueDay = settings.dueDay,
+        statementDateEpochMillis = settings.statementDateEpochMillis,
+        statementAmountMinor = settings.statementAmountMinor
+    )
+}

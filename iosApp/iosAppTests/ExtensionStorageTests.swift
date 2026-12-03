@@ -3,6 +3,31 @@ import XCTest
 @testable import iosApp
 
 final class ExtensionStorageTests: XCTestCase {
+    func testProfileCatalogKeepsShortcutTargetIndependentFromActiveProfile() throws {
+        let suite = "TestLedgerProfiles.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let named = LocalLedgerProfile(id: "02a318f8-a32c-49ce-902c-7befd96427cb", name: "Test Work")
+        let original = LocalProfileCatalog(
+            profiles: [.personal, named], activeID: named.id, shortcutID: LocalLedgerProfile.personalID
+        )
+        try LocalProfilePreferences.save(original, defaults: defaults)
+        let restored = LocalProfilePreferences.catalog(defaults: defaults)
+        XCTAssertEqual(restored.active.id, named.id)
+        XCTAssertEqual(restored.shortcut.id, LocalLedgerProfile.personalID)
+        XCTAssertEqual(LocalProfilePreferences.key("balanceHistory", profileId: LocalLedgerProfile.personalID), "balanceHistory")
+        XCTAssertNotEqual(LocalProfilePreferences.key("balanceHistory", profileId: named.id), "balanceHistory")
+        XCTAssertNotEqual(PendingAiSms.fileURL(profileID: named.id), PendingAiSms.fileURL(profileID: LocalLedgerProfile.personalID))
+        XCTAssertNotEqual(FolderBackupStore.appStorage(profileID: named.id).directory, FolderBackupStore.appStorage().directory)
+        XCTAssertFalse(SubscriptionReminders.notificationPrefix(profileID: named.id).hasPrefix(
+            SubscriptionReminders.notificationPrefix(profileID: LocalLedgerProfile.personalID)
+        ))
+        let pending = PendingLedgerErase(profileID: named.id, removeProfile: true)
+        try LocalProfilePreferences.writePendingErase(pending, defaults: defaults)
+        XCTAssertEqual(LocalProfilePreferences.pendingErase(defaults: defaults), pending)
+        try LocalProfilePreferences.writePendingErase(nil, defaults: defaults)
+        XCTAssertNil(LocalProfilePreferences.pendingErase(defaults: defaults))
+    }
     func testWidgetSnapshotExpiresAndCanBeRemovedImmediately() throws {
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }

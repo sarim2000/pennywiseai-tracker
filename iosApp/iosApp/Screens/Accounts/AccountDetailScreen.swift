@@ -14,6 +14,29 @@ struct AccountDetailScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: AppSpacing.lg) {
                 balanceCard
+                if let account = currentAccount, account.isCreditCard, !account.accountLast4.isEmpty {
+                    VStack(alignment: .leading, spacing: AppSpacing.md) {
+                        if let card = viewModel.cards.first(where: {
+                            $0.bankName == account.bankName && $0.cardLast4 == account.accountLast4 &&
+                                $0.cardType == "CREDIT" && $0.currency == account.currency
+                        }) {
+                            CardStatementSummary(
+                                settings: card.statementSettings, currency: account.currency, outstanding: account.balanceMinor
+                            )
+                        }
+                        NavigationLink {
+                            CardStatementScreen(
+                                facade: viewModel.facade, bankName: account.bankName, last4: account.accountLast4,
+                                currency: account.currency, onSave: viewModel.loadAccounts
+                            )
+                        } label: {
+                            Label("Card Schedule & Limit", systemImage: "calendar")
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(AppSpacing.md)
+                    .background(AppColors.surface(isAmoled: isAmoled), in: RoundedRectangle(cornerRadius: AppCornerRadius.large))
+                }
                 if let account = currentAccount {
                     NavigationLink {
                         BalanceHistoryScreen(account: account)
@@ -34,7 +57,25 @@ struct AccountDetailScreen: View {
         .navigationTitle(bankName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItemGroup(placement: .primaryAction) {
+                if let account = currentAccount {
+                    let identity = HomeAccountPreferences.Identity(account)
+                    let isMain = viewModel.homePreferences.main == identity
+                    let isHidden = viewModel.homePreferences.hidden.contains(identity)
+                    Menu {
+                        if !account.isCreditCard {
+                            Button(isMain ? "Unpin Main Account" : "Set as Main Account", systemImage: isMain ? "pin.slash" : "pin") {
+                                viewModel.toggleMainAccount(account)
+                            }
+                        }
+                        Button(isHidden ? "Show on Home" : "Hide from Home", systemImage: isHidden ? "eye" : "eye.slash") {
+                            viewModel.toggleHomeVisibility(account)
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .accessibilityLabel("Home account settings")
+                    }
+                }
                 Button {
                     showEditSheet = true
                 } label: {
@@ -166,6 +207,7 @@ struct AccountDetailScreen: View {
 
 private struct BalanceHistoryScreen: View {
     let account: SharedAccountItem
+    private let facade = PennyWiseSharedFacade.companion.shared
     @State private var checkpoints: [SharedBalanceCheckpoint] = []
     @State private var hasMore = true
     @State private var loading = true
@@ -206,7 +248,7 @@ private struct BalanceHistoryScreen: View {
         loading = true
         defer { loading = false }
         do {
-            let more = try await PennyWiseSharedFacade.companion.shared.accountBalanceHistory(
+            let more = try await facade.accountBalanceHistory(
                 bankName: account.bankName, accountLast4: account.accountLast4,
                 beforeTime: checkpoints.last?.timestampEpochMillis ?? .max,
                 beforeId: checkpoints.last?.id ?? .max

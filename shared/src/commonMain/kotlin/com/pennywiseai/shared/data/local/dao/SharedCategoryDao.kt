@@ -35,8 +35,27 @@ interface SharedCategoryDao {
     @Transaction
     suspend fun appendCustom(category: SharedCategoryEntity): Long {
         require(!category.isSystem)
+        require(validParent(category))
         val nextOrder = (lastCustomOrder().toLong() + 1).coerceIn(999, Int.MAX_VALUE.toLong()).toInt()
         return insert(category.copy(displayOrder = nextOrder))
+    }
+
+    @Query("SELECT EXISTS(SELECT 1 FROM shared_categories WHERE parent_id = :id)")
+    suspend fun hasChildren(id: Long): Boolean
+
+    @Transaction
+    suspend fun updateCustom(category: SharedCategoryEntity): Boolean {
+        val existing = getById(category.id) ?: return false
+        if (existing.isSystem || !validParent(category)) return false
+        if ((category.parentId != null || existing.isIncome != category.isIncome) && hasChildren(category.id)) return false
+        update(category)
+        return true
+    }
+
+    private suspend fun validParent(category: SharedCategoryEntity): Boolean {
+        val id = category.parentId ?: return true
+        val parent = getById(id) ?: return false
+        return id != category.id && parent.parentId == null && parent.isIncome == category.isIncome
     }
 
     @Query("SELECT id FROM shared_categories WHERE is_system = 0")

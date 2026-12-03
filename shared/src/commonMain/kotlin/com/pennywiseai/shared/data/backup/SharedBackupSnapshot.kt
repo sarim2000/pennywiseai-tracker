@@ -51,12 +51,23 @@ data class SharedBackupExtras(
     val rules: List<SharedRuleEntity>? = null,
     val cards: List<SharedCardEntity>? = null,
     val recurringTemplates: List<SharedRecurringTemplateEntity>? = null,
-    val merchantAliases: List<SharedMerchantAliasEntity>? = null
+    val merchantAliases: List<SharedMerchantAliasEntity>? = null,
+    val billShares: List<SharedBackupBillShare>? = null
+)
+
+/** Principal is already stored on the loan. The share preserves its source and provenance. */
+data class SharedBackupBillShare(
+    val uid: String = "",
+    val loanUid: String = "",
+    val amountMinor: Long = 0,
+    val currency: String = "INR",
+    val occurredAtEpochMillis: Long = 0,
+    val sourceTransactionIndex: Int? = null
 )
 
 /**
  * A trip, without its rows: each transaction names the trip it is in ([SharedBackupTransaction.tripUid]).
- * Its first and last days are midnight UTC of each date, or both null. Uids are kept through a restore.
+ * First and last days are UTC midnight of each date. The last day can be open-ended.
  */
 data class SharedBackupTrip(
     val uid: String,
@@ -64,7 +75,15 @@ data class SharedBackupTrip(
     val note: String?,
     val startEpochMillis: Long?,
     val endEpochMillis: Long?,
-    val createdAtEpochMillis: Long
+    val createdAtEpochMillis: Long,
+    val automaticAssignment: Boolean = false,
+    val exclusions: List<SharedBackupTripExclusion> = emptyList()
+)
+
+/** Hash-backed opt-outs work across imports. Hashless rows use a position in the same backup. */
+data class SharedBackupTripExclusion(
+    val transactionHash: String? = null,
+    val sourceTransactionIndex: Int? = null
 )
 
 /**
@@ -80,7 +99,8 @@ data class SharedBackupLoan(
     val note: String?,
     val occurredAtEpochMillis: Long,
     val createdAtEpochMillis: Long,
-    val payments: List<SharedBackupLoanPayment>
+    val payments: List<SharedBackupLoanPayment>,
+    val isArchived: Boolean = false
 )
 
 /** Money paid back on a loan, above zero and in the loan's currency. */
@@ -121,8 +141,20 @@ data class SharedBackupCategory(
     val colorHex: String,
     val isIncome: Boolean,
     val isSystem: Boolean,
-    val displayOrder: Int
+    val displayOrder: Int,
+    val parentName: String? = null
 )
+
+internal fun List<SharedBackupCategory>.validCategoryParents(): Map<String, String> {
+    val names = groupBy { it.name }
+    return mapNotNull { child ->
+        val parent = child.parentName?.let { names[it]?.singleOrNull() } ?: return@mapNotNull null
+        if (child.isSystem || child.name == parent.name || parent.parentName != null ||
+            names[child.name]?.size != 1 || child.isIncome != parent.isIncome
+        ) return@mapNotNull null
+        child.name to parent.name
+    }.toMap()
+}
 
 /** The account's latest balance, restored as one balance snapshot taken at [updatedAtEpochMillis]. */
 data class SharedBackupAccount(
@@ -223,8 +255,12 @@ data class SharedBackupMergeResult(
     val error: String? = null,
     val recurringTemplates: Int = 0,
     val merchantAliases: Int = 0,
-    val unlinkedMovements: Int = 0
+    val unlinkedMovements: Int = 0,
+    /** Requested archive positions mapped to committed live rows. Tombstones never receive attachments. */
+    val receiptTransactions: List<SharedBackupReceiptTarget> = emptyList()
 )
+
+data class SharedBackupReceiptTarget(val transactionIndex: Int, val transactionId: Long)
 
 /**
  * Rows for one restore. Budget ids are assigned on insert, so each budget carries its own limits.
@@ -249,7 +285,9 @@ internal data class SharedBackupTables(
     val transactionTrips: List<String?> = emptyList(),
     val extras: SharedBackupExtras? = null,
     val goalSourcePositions: Map<String, Int> = emptyMap(),
-    val loanSourcePositions: Map<String, Int> = emptyMap()
+    val loanSourcePositions: Map<String, Int> = emptyMap(),
+    val tripExclusions: Map<String, List<SharedBackupTripExclusion>> = emptyMap(),
+    val categoryParents: Map<String, String> = emptyMap()
 )
 
 /** [value] in any case. A type this build doesn't know refuses the file rather than restoring the row as an expense. */
@@ -268,6 +306,11 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             createdAtEpochMillis = nowEpochMillis,
             updatedAtEpochMillis = nowEpochMillis
         )
+    },
+    categoryParents = categories.validCategoryParents().also {
+        require(it.size == categories.count { category -> category.parentName != null }) {
+            "A category in this backup has an invalid parent"
+        }
     },
     accounts = accounts.map {
         SharedAccountBalanceEntity(
@@ -346,9 +389,11 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             startEpochMillis = it.startEpochMillis,
             endEpochMillis = it.endEpochMillis,
             createdAtEpochMillis = it.createdAtEpochMillis,
-            updatedAtEpochMillis = nowEpochMillis
+            updatedAtEpochMillis = nowEpochMillis,
+            automaticAssignment = it.automaticAssignment
         )
     },
+    tripExclusions = trips.orEmpty().filter { it.exclusions.isNotEmpty() }.associate { it.uid to it.exclusions },
     goals = goals?.map { goal ->
         SharedGoalEntity(
             uid = goal.uid,
@@ -389,7 +434,8 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
                 val alias = requireNotNull(MerchantAliasNames.validatedAlias(row.alias))
                 require(merchantName.isNotBlank())
                 row.copy(merchantKey = MerchantAliasNames.key(merchantName), merchantName = merchantName, alias = alias)
-            }
+            },
+            billShares = it.billShares
         )
     },
     goalSourcePositions = goals.orEmpty().flatMap { it.contributions }
@@ -406,7 +452,8 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             note = loan.note,
             occurredAtEpochMillis = loan.occurredAtEpochMillis,
             createdAtEpochMillis = loan.createdAtEpochMillis,
-            updatedAtEpochMillis = nowEpochMillis
+            updatedAtEpochMillis = nowEpochMillis,
+            isArchived = loan.isArchived
         ) to loan.payments.map {
             // loanId is filled in once the loan row exists.
             SharedLoanPaymentEntity(
@@ -425,9 +472,7 @@ internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot =
     snapshotWithPositions(transactions.mapIndexed { position, row -> row.id to position }.toMap())
 
 private fun SharedBackupTables.snapshotWithPositions(positions: Map<Long, Int>): SharedBackupSnapshot = SharedBackupSnapshot(
-    categories = categories.map {
-        SharedBackupCategory(it.name, it.colorHex, it.isIncome, it.isSystem, it.displayOrder)
-    },
+    categories = backedUpCategories(),
     accounts = accounts.map {
         SharedBackupAccount(
             bankName = it.bankName,
@@ -505,12 +550,18 @@ private fun SharedBackupTables.snapshotWithPositions(positions: Map<Long, Int>):
             note = loan.note,
             occurredAtEpochMillis = loan.occurredAtEpochMillis,
             createdAtEpochMillis = loan.createdAtEpochMillis,
+            isArchived = loan.isArchived,
             payments = payments.map {
                 SharedBackupLoanPayment(it.uid, it.amountMinor, it.occurredAtEpochMillis, it.note, positions[it.transactionId])
             }
         )
     },
-    trips = trips?.map { SharedBackupTrip(it.uid, it.name, it.note, it.startEpochMillis, it.endEpochMillis, it.createdAtEpochMillis) },
+    trips = trips?.map {
+        SharedBackupTrip(
+            it.uid, it.name, it.note, it.startEpochMillis, it.endEpochMillis, it.createdAtEpochMillis,
+            it.automaticAssignment, tripExclusions[it.uid].orEmpty()
+        )
+    },
     extras = extras?.let { stored ->
         stored.copy(
             subscriptions = stored.subscriptions?.map { it.copy(id = 0) },
@@ -518,3 +569,11 @@ private fun SharedBackupTables.snapshotWithPositions(positions: Map<Long, Int>):
         )
     }
 )
+
+private fun SharedBackupTables.backedUpCategories(): List<SharedBackupCategory> {
+    val names = categories.associate { it.id to it.name }
+    return categories.map { category ->
+        val parent = category.parentId?.let(names::get) ?: categoryParents[category.name]
+        SharedBackupCategory(category.name, category.colorHex, category.isIncome, category.isSystem, category.displayOrder, parent)
+    }
+}

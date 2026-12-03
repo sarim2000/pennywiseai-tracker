@@ -28,13 +28,20 @@ struct TripDetailScreen: View {
         .navigationTitle(viewModel.trip.map { TripLabels.name($0.name, hidden: hidden) } ?? "Trip")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if viewModel.trip != nil {
+            if let trip = viewModel.trip {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button {
                             showingEdit = true
                         } label: {
                             Label("Edit", systemImage: "pencil")
+                        }
+                        if trip.automaticAssignment {
+                            Button {
+                                error = viewModel.stopAutomaticAssignment(tripId: tripId)
+                            } label: {
+                                Label("Stop Automatic Assignment", systemImage: "pause.circle")
+                            }
                         }
                         // Only the trip's money out that isn't marked yet; income and transfers aren't.
                         let markable = Reimbursements.shared.markable(rows: viewModel.transactions).count
@@ -122,7 +129,7 @@ struct TripDetailScreen: View {
                         NavigationLink {
                             TransactionDetailView(
                                 transactionId: row.transactionId,
-                                facade: PennyWiseSharedFacade.companion.shared,
+                                facade: viewModel.facade,
                                 onUpdate: { viewModel.loadTrip(id: tripId) }
                             )
                         } label: {
@@ -164,6 +171,12 @@ struct TripDetailScreen: View {
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
                 if let dates = TripDraft.datesLabel(of: trip) {
                     Label(dates, systemImage: "calendar")
+                }
+                if TripDraft.isAutomaticActive(trip) {
+                    Label("Auto-adding trip spending", systemImage: "sparkles")
+                        .foregroundStyle(.tint)
+                } else if trip.automaticAssignment {
+                    Label("Automatic assignment enabled", systemImage: "sparkles")
                 }
                 Text(TripLabels.count(Int(trip.transactionCount)))
                 if let note = trip.note, !note.isEmpty {
@@ -272,9 +285,9 @@ struct AddTripTransactionsSheet: View {
         .tint(themeManager.accentColor)
         .task {
             guard !loaded else { return }
-            let rows = await viewModel.candidates(for: trip)
+            let draft = await viewModel.candidates(for: trip)
             guard !Task.isCancelled else { return }
-            candidates = TripCandidates(rows: rows, suggest: trip.startEpochMillis != nil)
+            candidates = draft
             loaded = true
         }
     }

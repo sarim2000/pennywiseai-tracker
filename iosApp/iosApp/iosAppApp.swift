@@ -1,10 +1,12 @@
 import SwiftUI
+import Shared
 
 @main
 struct iosAppApp: App {
     @ObservedObject private var appLock = AppLockManager.shared
     @ObservedObject private var quickAddRequests = QuickAddControlRequests.shared
-    @State private var externalStatement: StatementDocument?
+    @ObservedObject private var profiles = LocalProfilesStore.shared
+    @State private var externalStatement: ScopedStatement?
     @State private var externalImportResult: String?
 
     // Set by the pennywise://add deep link. Back Tap can't reach an app
@@ -13,44 +15,95 @@ struct iosAppApp: App {
     @State private var showQuickAdd = false
     @State private var handledQuickAddRequest = 0
 
+    private struct ScopedStatement: Identifiable {
+        let document: StatementDocument
+        let facade: PennyWiseSharedFacade
+        var id: UUID { document.id }
+    }
+
     var body: some Scene {
         WindowGroup {
-            MainTabView(showQuickAdd: $showQuickAdd)
-                .modifier(WidgetSnapshotLifecycle())
-                .modifier(ShareInboxSurface())
-                .modifier(BudgetAlertSurface())
-                .modifier(FolderBackupLifecycle())
-                .onReceive(quickAddRequests.$sequence) { sequence in
-                    if sequence != handledQuickAddRequest {
-                        handledQuickAddRequest = sequence
-                        showQuickAdd = true
+            let profile = profiles.activeProfile
+            let facade = PennyWiseSharedFacade.companion.facadeForProfile(profileId: profile.id)
+            if profiles.pendingErase?.profileID == profile.id {
+                eraseProgress
+            } else {
+                MainTabView(showQuickAdd: $showQuickAdd, profile: profile, facade: facade)
+                    .modifier(WidgetSnapshotLifecycle(facade: facade))
+                    .modifier(ShareInboxSurface(facade: facade))
+                    .modifier(BudgetAlertSurface(facade: facade))
+                    .modifier(FolderBackupLifecycle())
+                    .onReceive(quickAddRequests.$sequence) { sequence in
+                        if sequence != handledQuickAddRequest {
+                            handledQuickAddRequest = sequence
+                            showQuickAdd = true
+                        }
                     }
-                }
-                .onOpenURL { url in
-                    if url.scheme == "pennywise" {
-                        if url.host == "add" { showQuickAdd = true }
-                        return
+                    .onOpenURL { url in
+                        if url.scheme == "pennywise" {
+                            if url.host == "add" { showQuickAdd = true }
+                            return
+                        }
+                        guard StatementDocument.accepts(url) else { return }
+                        externalStatement = ScopedStatement(document: StatementDocument(url: url), facade: facade)
                     }
-                    guard StatementDocument.accepts(url) else { return }
-                    externalStatement = StatementDocument(url: url)
+                    .sheet(item: Binding(
+                        get: {
+                            guard !appLock.isLocked, let statement = externalStatement,
+                                  statement.facade.isCurrentProfileScope, statement.facade.profileId == facade.profileId else { return nil }
+                            return statement
+                        },
+                        set: { externalStatement = $0 }
+                    )) { statement in
+                        StatementImportFlow(document: statement.document, facade: statement.facade) {
+                            if statement.facade.isCurrentProfileScope, profiles.activeProfile.id == statement.facade.profileId {
+                                externalImportResult = $0
+                            }
+                        }
+                    }
+                    .alert(
+                        "Statement Import",
+                        isPresented: Binding(
+                            get: { externalImportResult != nil },
+                            set: { if !$0 { externalImportResult = nil } }
+                        )
+                    ) {
+                        Button("OK", role: .cancel) { externalImportResult = nil }
+                    } message: {
+                        Text(externalImportResult ?? "")
+                    }
+                    .id("\(profile.id).\(profiles.resetRevision)")
+                    .onChange(of: profile.id) { _ in
+                        externalStatement = nil
+                        externalImportResult = nil
+                        showQuickAdd = false
+                    }
+                    .onChange(of: profiles.resetRevision) { _ in
+                        externalStatement = nil
+                        externalImportResult = nil
+                        showQuickAdd = false
+                    }
+            }
+        }
+    }
+
+    private var eraseProgress: some View {
+        Group {
+            if appLock.isLocked {
+                LockScreenView()
+            } else if profiles.busy {
+                ProgressView("Erasing profile data…")
+            } else {
+                VStack(spacing: AppSpacing.md) {
+                    Text(profiles.eraseError ?? String(localized: "Profile erasure is pending."))
+                    Button("Resume Profile Erasure") { Task { await profiles.resumeErase() } }
+                        .buttonStyle(.borderedProminent)
                 }
-                .sheet(item: Binding(
-                    get: { appLock.isLocked ? nil : externalStatement },
-                    set: { externalStatement = $0 }
-                )) { document in
-                    StatementImportFlow(document: document) { externalImportResult = $0 }
-                }
-                .alert(
-                    "Statement Import",
-                    isPresented: Binding(
-                        get: { externalImportResult != nil },
-                        set: { if !$0 { externalImportResult = nil } }
-                    )
-                ) {
-                    Button("OK", role: .cancel) { externalImportResult = nil }
-                } message: {
-                    Text(externalImportResult ?? "")
-                }
+                .padding()
+            }
+        }
+        .task(id: appLock.isLocked) {
+            if !appLock.isLocked { await profiles.resumeErase() }
         }
     }
 }

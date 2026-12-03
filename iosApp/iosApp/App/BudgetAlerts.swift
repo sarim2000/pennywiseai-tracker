@@ -69,9 +69,16 @@ final class BudgetAlerts: ObservableObject {
     @Published var notice: BudgetAlertLedger.Notice = []
     private var observer: WidgetLedgerObservation?
     private var pending: Task<Void, Never>?
+    private let facade: PennyWiseSharedFacade
+
+    init(facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared) { self.facade = facade }
+
+    static func eraseProfileHistory(_ profileID: String) {
+        UserDefaults.standard.removeObject(forKey: LocalProfilePreferences.key(stateKey, profileId: profileID))
+    }
 
     func update(active: Bool, enabled: Bool) {
-        guard enabled && active else {
+        guard enabled && active && facade.isCurrentProfileScope && facade.profileId == PennyWiseSharedFacade.companion.shared.profileId else {
             observer?.cancel()
             observer = nil
             pending?.cancel()
@@ -80,7 +87,7 @@ final class BudgetAlerts: ObservableObject {
             return
         }
         if observer == nil {
-            observer = WidgetLedgerChanges.shared.observe { [weak self] in
+            observer = WidgetLedgerChanges.shared.observe(profileId: facade.profileId) { [weak self] in
                 Task { @MainActor in self?.check() }
             }
         } else {
@@ -90,12 +97,13 @@ final class BudgetAlerts: ObservableObject {
 
     private func check() {
         guard observer != nil else { return }
+        let facade = self.facade
         pending?.cancel()
         pending = Task {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
             let budgets = await Task.detached(priority: .utility) {
-                PennyWiseSharedFacade.companion.shared.getAllBudgets()
+                facade.getAllBudgets()
                     .filter { $0.isActive && $0.groupType == "LIMIT" }
                     .map {
                         BudgetAlertLedger.Candidate(
@@ -106,13 +114,15 @@ final class BudgetAlerts: ObservableObject {
             }.value
             guard !Task.isCancelled, observer != nil,
                   UserDefaults.standard.bool(forKey: Self.enabledKey),
-                  !AppLockManager.shared.isLocked else { return }
+                  !AppLockManager.shared.isLocked, facade.isCurrentProfileScope,
+                  facade.profileId == PennyWiseSharedFacade.companion.shared.profileId else { return }
             let defaults = UserDefaults.standard
-            let stored = defaults.data(forKey: Self.stateKey)
+            let scopedKey = LocalProfilePreferences.key(Self.stateKey, profileId: facade.profileId)
+            let stored = defaults.data(forKey: scopedKey)
             var ledger = stored.flatMap { try? JSONDecoder().decode(BudgetAlertLedger.self, from: $0) } ?? BudgetAlertLedger()
             let next = ledger.evaluate(budgets, at: Date.now.epochMillis)
             if let data = try? JSONEncoder().encode(ledger), data != stored {
-                defaults.set(data, forKey: Self.stateKey)
+                defaults.set(data, forKey: scopedKey)
             }
             if !next.isEmpty { notice.formUnion(next) }
         }
@@ -124,7 +134,11 @@ struct BudgetAlertSurface: ViewModifier {
     @ObservedObject private var appLock = AppLockManager.shared
     @AppStorage(BudgetAlerts.enabledKey) private var enabled = false
     @AppStorage("hasCompletedOnboarding") private var onboarded = false
-    @StateObject private var alerts = BudgetAlerts()
+    @StateObject private var alerts: BudgetAlerts
+
+    init(facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared) {
+        _alerts = StateObject(wrappedValue: BudgetAlerts(facade: facade))
+    }
 
     func body(content: Content) -> some View {
         content
@@ -149,6 +163,7 @@ struct BudgetAlertSurface: ViewModifier {
                 }
             }
             .onAppear(perform: update)
+            .onDisappear { alerts.update(active: false, enabled: false) }
             .onChange(of: scenePhase) { _ in update() }
             .onChange(of: appLock.isLocked) { _ in update() }
             .onChange(of: enabled) { _ in update() }

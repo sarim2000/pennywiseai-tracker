@@ -113,9 +113,10 @@ struct FolderBackupConfiguration: Codable, Sendable {
 struct FolderBackupStore: Sendable {
     let directory: URL
 
-    static func appStorage() -> Self {
+    static func appStorage(profileID: String = LocalLedgerProfile.personalID) -> Self {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return Self(directory: appSupport.appendingPathComponent("FolderBackup", isDirectory: true))
+        let root = appSupport.appendingPathComponent("FolderBackup", isDirectory: true)
+        return Self(directory: profileID == LocalLedgerProfile.personalID ? root : root.appendingPathComponent(profileID, isDirectory: true))
     }
 
     private var file: URL { directory.appendingPathComponent("settings.json") }
@@ -148,10 +149,17 @@ protocol FolderBackupSecrets: Sendable {
 }
 
 struct FolderBackupKeychain: FolderBackupSecrets {
+    var profileID = LocalLedgerProfile.personalID
+
+    private var service: String {
+        let prefix = (Bundle.main.bundleIdentifier ?? "PennyWise") + ".FolderBackup"
+        return profileID == LocalLedgerProfile.personalID ? prefix : "\(prefix).\(profileID)"
+    }
+
     private func identity(_ id: UUID) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "PennyWise") + ".FolderBackup",
+            kSecAttrService as String: service,
             kSecAttrAccount as String: id.uuidString
         ]
     }
@@ -178,6 +186,17 @@ struct FolderBackupKeychain: FolderBackupSecrets {
     func remove(_ id: UUID) {
         SecItemDelete(identity(id) as CFDictionary)
     }
+
+    func eraseProfileSecrets() throws {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+        ]
+        let result = SecItemDelete(query as CFDictionary)
+        guard result == errSecSuccess || result == errSecItemNotFound else {
+            throw FolderBackupFailure.passphraseUnavailable
+        }
+    }
 }
 
 @MainActor
@@ -188,24 +207,41 @@ final class FolderBackup: ObservableObject {
         case newPassphrase(String)
     }
 
-    static let shared = FolderBackup()
+    private static var backups: [String: FolderBackup] = [:]
+    static var shared: FolderBackup { forProfile(PennyWiseSharedFacade.companion.shared) }
+
+    static func forProfile(_ facade: PennyWiseSharedFacade) -> FolderBackup {
+        if let backup = backups[facade.profileId], backup.facade === facade { return backup }
+        let backup = FolderBackup(
+            store: .appStorage(profileID: facade.profileId),
+            secrets: FolderBackupKeychain(profileID: facade.profileId),
+            facade: facade
+        )
+        backups[facade.profileId] = backup
+        return backup
+    }
 
     @Published private(set) var settings: FolderBackupConfiguration?
     @Published private(set) var isRunning = false
 
     private let store: FolderBackupStore
     private let secrets: any FolderBackupSecrets
+    private let facade: PennyWiseSharedFacade
 
-    init(store: FolderBackupStore = .appStorage(), secrets: any FolderBackupSecrets = FolderBackupKeychain()) {
+    init(
+        store: FolderBackupStore = .appStorage(), secrets: any FolderBackupSecrets = FolderBackupKeychain(),
+        facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared
+    ) {
         self.store = store
         self.secrets = secrets
+        self.facade = facade
         settings = store.load()
     }
 
     func configure(
         destination: FolderBackupDestination, daily: Bool, includeReceipts: Bool, protection: Protection
     ) throws {
-        guard !isRunning else { return }
+        guard !isRunning, facade.isCurrentProfileScope else { return }
         let old = settings
         let key: UUID?
         var allocated: UUID?
@@ -243,7 +279,7 @@ final class FolderBackup: ObservableObject {
     }
 
     func forget() throws {
-        guard !isRunning else { return }
+        guard !isRunning, facade.isCurrentProfileScope else { return }
         do {
             try store.forget()
         } catch {
@@ -259,11 +295,13 @@ final class FolderBackup: ObservableObject {
     }
 
     func runNow() async {
-        guard !isRunning, let settings, !AppLockManager.shared.isLocked,
+        guard !isRunning, facade.isCurrentProfileScope, let settings, !AppLockManager.shared.isLocked,
               UIApplication.shared.applicationState == .active, UIApplication.shared.isProtectedDataAvailable else { return }
         isRunning = true
         defer { isRunning = false }
-        let preferences = NativeBackupPreferences.capture()
+        let facade = self.facade
+        let receipts = TransactionReceiptStore.forLedger(facade)
+        let preferences = NativeBackupPreferences.capture(profileId: facade.profileId)
         let startedAt = Date.now
         let secrets = self.secrets
         var updated = settings
@@ -271,19 +309,21 @@ final class FolderBackup: ObservableObject {
             let archive = try await Task.detached(priority: .utility) { () -> NativeBackupArchive in
                 try settings.destination.checkAccess()
                 let passphrase = try settings.keychainID.map { try secrets.read($0) }
-                guard let snapshot = PennyWiseSharedFacade.companion.shared.exportBackupWithIds() else {
+                guard let snapshot = facade.exportBackupWithIds() else {
                     throw FolderBackupFailure.archiveFailed
                 }
                 let native = try await NativeBackupArchive.encode(
-                    snapshot, preferences: preferences, includeReceipts: settings.includeReceipts, at: startedAt
+                    snapshot, preferences: preferences, includeReceipts: settings.includeReceipts,
+                    receiptStore: receipts, at: startedAt
                 )
                 let data = try passphrase.map { try AndroidBackupReader.encrypt(native.data, passphrase: $0) } ?? native.data
                 return NativeBackupArchive(data: data, omittedReceipts: native.omittedReceipts)
             }.value
             try Task.checkCancellation()
-            guard UIApplication.shared.applicationState == .active, UIApplication.shared.isProtectedDataAvailable,
+            guard facade.isCurrentProfileScope, UIApplication.shared.applicationState == .active, UIApplication.shared.isProtectedDataAvailable,
                   !AppLockManager.shared.isLocked else { return }
             try await Task.detached(priority: .utility) {
+                guard facade.isCurrentProfileScope else { throw CancellationError() }
                 try settings.destination.write(archive.data, encrypted: settings.encrypted, at: startedAt)
             }.value
             updated.lastBackup = .now
@@ -294,6 +334,7 @@ final class FolderBackup: ObservableObject {
         } catch {
             updated.failure = error as? FolderBackupFailure ?? .archiveFailed
         }
+        guard facade.isCurrentProfileScope else { return }
         do {
             try store.save(updated)
         } catch {
@@ -301,18 +342,33 @@ final class FolderBackup: ObservableObject {
         }
         self.settings = updated
     }
+
+    func eraseProfileState() async throws {
+        // An external backup already being written was explicitly requested.
+        // Let it finish in its chosen folder before removing local state.
+        while isRunning { try await Task.sleep(for: .milliseconds(50)) }
+        if let keychain = secrets as? FolderBackupKeychain {
+            try keychain.eraseProfileSecrets()
+        } else if let id = settings?.keychainID {
+            secrets.remove(id)
+        }
+        try store.forget()
+        settings = nil
+        Self.backups[facade.profileId] = nil
+    }
 }
 
 struct FolderBackupLifecycle: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var appLock = AppLockManager.shared
     @AppStorage("hasCompletedOnboarding") private var onboarded = false
+    @ObservedObject private var backup = FolderBackup.shared
 
     private var ready: Bool { scenePhase == .active && onboarded && !appLock.isLocked }
 
     func body(content: Content) -> some View {
         content.task(id: ready) {
-            if ready { await FolderBackup.shared.runIfDue() }
+            if ready { await backup.runIfDue() }
         }
     }
 }

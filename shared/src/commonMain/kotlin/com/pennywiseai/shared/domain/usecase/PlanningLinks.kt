@@ -5,6 +5,7 @@ package com.pennywiseai.shared.domain.usecase
 import androidx.room3.withWriteTransaction
 import com.pennywiseai.shared.SharedRecentTransactionItem
 import com.pennywiseai.shared.data.SharedDataGraph
+import com.pennywiseai.shared.data.SharedLedgerScope
 import com.pennywiseai.shared.data.local.SharedDatabase
 import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
@@ -23,25 +24,42 @@ import kotlin.time.Instant
 data class PlanningLinkCandidate(val transaction: SharedRecentTransactionItem, val availableMinor: Long)
 
 /** A link uses an existing source only. It never writes a new ledger transaction or moves a balance. */
-object PlanningLinks {
+class PlanningLinks internal constructor(private val scope: SharedLedgerScope) {
+    private val graph: SharedDataGraph get() = scope.graph()
+
+    companion object {
+        val shared: PlanningLinks get() = forProfile(SharedDataGraph.activeProfileId())
+
+        fun forProfile(profileId: String): PlanningLinks = PlanningLinks(SharedDataGraph.scope(profileId))
+    }
+
     @Throws(Exception::class)
     suspend fun goalCandidates(goalId: Long): List<PlanningLinkCandidate> {
-        val goal = SharedDataGraph.getInstance().database.goalDao().goal(goalId) ?: return emptyList()
+        val goal = graph.database.goalDao().goal(goalId) ?: return emptyList()
         return candidates(LinkedMovementKind.GOAL, goal.currency)
     }
 
     @Throws(Exception::class)
     suspend fun loanCandidates(loanId: Long): List<PlanningLinkCandidate> {
-        val loan = SharedDataGraph.getInstance().database.loanDao().loan(loanId) ?: return emptyList()
-        return candidates(LinkedMovements.loanRepaymentKind(loan.direction), loan.currency, firstLoanDay(loan.occurredAtEpochMillis))
+        val loans = graph.database.loanDao()
+        val loan = loans.loan(loanId) ?: return emptyList()
+        return candidates(
+            LinkedMovements.loanRepaymentKind(loan.direction), loan.currency,
+            firstLoanDay(loan.occurredAtEpochMillis), withoutCategorySplits = loans.isBillOriginLoan(loanId)
+        )
     }
 
-    private suspend fun candidates(kind: LinkedMovementKind, currency: String, earliest: Long = Long.MIN_VALUE): List<PlanningLinkCandidate> {
-        val graph = SharedDataGraph.getInstance()
+    private suspend fun candidates(
+        kind: LinkedMovementKind,
+        currency: String,
+        earliest: Long = Long.MIN_VALUE,
+        withoutCategorySplits: Boolean = false
+    ): List<PlanningLinkCandidate> {
         val used = graph.database.ledgerDao().movementAllocations().groupBy({ it.transactionId }, { it.amountMinor })
         val now = currentTimeMillis()
         return graph.transactionRepository.observeTransactions().first()
             .filter { it.occurredAtEpochMillis in earliest..now }
+            .filter { !withoutCategorySplits || it.splits.isEmpty() }
             .filter { LinkedMovements.eligible(kind, it.transactionType.name, it.isRefund, it.currency, currency) }
             .mapNotNull {
                 val amount = LinkedMovements.availableMinor(it.amountMinor, used[it.id].orEmpty())
@@ -77,6 +95,11 @@ object PlanningLinks {
             if (loans.paymentByUid(uid) != null) return@write
             val loan = requireNotNull(loans.loan(loanId)) { "This loan was deleted." }
             val source = database.source(LinkedMovements.loanRepaymentKind(loan.direction), loan.currency, transactionId, amountMinor)
+            if (loans.isBillOriginLoan(loanId)) {
+                require(database.ledgerDao().splitCount(source.id) == 0) {
+                    "Remove the transaction’s category split before linking this bill repayment."
+                }
+            }
             require(source.occurredAtEpochMillis >= firstLoanDay(loan.occurredAtEpochMillis)) {
                 "Choose a transaction dated on or after the loan."
             }
@@ -124,7 +147,7 @@ object PlanningLinks {
     }
 
     private suspend fun write(block: suspend (SharedDatabase) -> Unit): String? = try {
-        val database = SharedDataGraph.getInstance().database
+        val database = graph.database
         database.withWriteTransaction { block(database) }
         null
     } catch (cancellation: CancellationException) {

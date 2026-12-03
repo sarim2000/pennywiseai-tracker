@@ -17,8 +17,10 @@ class CategoriesViewModel: ObservableObject {
         AppColors.reloadCategoryColors()
     }
 
-    func createCategory(name: String, colorHex: String, isIncome: Bool, icon: String?) -> Bool {
-        let success = facade.createCategory(name: name, colorHex: colorHex, isIncome: isIncome)
+    func createCategory(name: String, colorHex: String, isIncome: Bool, icon: String?, parentId: Int64?) -> Bool {
+        let success = facade.createCategoryWithParent(
+            name: name, colorHex: colorHex, isIncome: isIncome, parentId: parentId.map { KotlinLong(value: $0) }
+        )
         if success {
             CategoryIconStore.shared.set(icon, for: name)
             loadCategories()
@@ -28,8 +30,12 @@ class CategoriesViewModel: ObservableObject {
         return success
     }
 
-    func updateCategory(_ category: SharedCategoryItem, name: String, colorHex: String, isIncome: Bool, icon: String?) -> Bool {
-        let success = category.isSystem || facade.updateCategory(id: category.id, name: name, colorHex: colorHex, isIncome: isIncome)
+    func updateCategory(
+        _ category: SharedCategoryItem, name: String, colorHex: String, isIncome: Bool, icon: String?, parentId: Int64?
+    ) -> Bool {
+        let success = category.isSystem || facade.updateCategoryWithParent(
+            id: category.id, name: name, colorHex: colorHex, isIncome: isIncome, parentId: parentId.map { KotlinLong(value: $0) }
+        )
         if success {
             CategoryIconStore.shared.set(icon, for: category.isSystem ? category.name : name, replacingName: category.name)
             loadCategories()

@@ -120,6 +120,7 @@ final class GoalDraftTests: XCTestCase {
     @MainActor
     func testExistingTransactionSharesAcrossGoalsAndLoanRepayments() async throws {
         let facade = PennyWiseSharedFacade.companion.shared
+        let planning = facade.planningLinks()
         let goalUID = UUID().uuidString
         let loanUID = UUID().uuidString
         let merchant = "Planning fixture \(UUID().uuidString)"
@@ -144,23 +145,23 @@ final class GoalDraftTests: XCTestCase {
         XCTAssertNil(added.lastError)
         let source = try XCTUnwrap(facade.getAllTransactions().first { $0.merchantName == merchant })
         defer { _ = facade.deleteTransaction(transactionId: source.transactionId) }
-        let contribution = try await PlanningLinks.shared.addGoalContribution(
+        let contribution = try await planning.addGoalContribution(
             uid: UUID().uuidString, goalId: goal.id, transactionId: source.transactionId, amountMinor: 600, note: nil
         )
         XCTAssertNil(contribution)
-        let candidates = try await PlanningLinks.shared.loanCandidates(loanId: loan.id)
+        let candidates = try await planning.loanCandidates(loanId: loan.id)
         XCTAssertEqual(candidates.first { $0.transaction.transactionId == source.transactionId }?.availableMinor, 405)
-        let declined = try await PlanningLinks.shared.addLoanRepayment(
+        let declined = try await planning.addLoanRepayment(
             uid: UUID().uuidString, loanId: loan.id, transactionId: source.transactionId, amountMinor: 406, note: nil
         )
         XCTAssertNotNil(declined)
 
         let paymentUID = UUID().uuidString
-        let paid = try await PlanningLinks.shared.addLoanRepayment(
+        let paid = try await planning.addLoanRepayment(
             uid: paymentUID, loanId: loan.id, transactionId: source.transactionId, amountMinor: 405, note: nil
         )
         XCTAssertNil(paid)
-        let retry = try await PlanningLinks.shared.addLoanRepayment(
+        let retry = try await planning.addLoanRepayment(
             uid: paymentUID, loanId: loan.id, transactionId: source.transactionId, amountMinor: 405, note: nil
         )
         XCTAssertNil(retry)

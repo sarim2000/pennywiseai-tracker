@@ -2,6 +2,8 @@ import SwiftUI
 import Shared
 
 struct SettingsScreen: View {
+    @ObservedObject private var profiles = LocalProfilesStore.shared
+    private let facade = PennyWiseSharedFacade.companion.shared
     @ObservedObject private var appLockManager = AppLockManager.shared
     @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @AppStorage(WidgetSnapshotPublisher.enabledKey) private var widgetFinancialDetailsEnabled = false
@@ -21,6 +23,23 @@ struct SettingsScreen: View {
 
     var body: some View {
         List {
+            Section("Profiles") {
+                NavigationLink {
+                    LocalProfilesScreen()
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                            Text("Local Profiles")
+                            MaskedText(profiles.activeProfile.name)
+                                .font(AppTypography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "person.crop.rectangle.stack")
+                            .foregroundStyle(.blue)
+                    }
+                }
+            }
             // MARK: - Personalization
 
             Section("Personalization") {
@@ -228,7 +247,7 @@ struct SettingsScreen: View {
 
             Section("Data Management") {
                 NavigationLink {
-                    CategoriesScreen(facade: PennyWiseSharedFacade.companion.shared)
+                    CategoriesScreen(facade: facade)
                 } label: {
                     Label {
                         VStack(alignment: .leading, spacing: AppSpacing.xs) {
@@ -338,6 +357,12 @@ struct SettingsScreen: View {
                     BankMessageAccountsScreen()
                 } label: {
                     Label("Bank Message Accounts", systemImage: "building.columns")
+                }
+
+                NavigationLink {
+                    TaughtBankSmsScreen()
+                } label: {
+                    Label("Bank Message Templates", systemImage: "text.badge.plus")
                 }
 
                 Button {
@@ -526,11 +551,11 @@ struct SettingsScreen: View {
         .onChange(of: scenePhase) { phase in
             if phase == .active {
                 aiStatus = OnDeviceAI.status
-                unrecognizedCount = Int(PennyWiseSharedFacade.companion.shared.countUnrecognizedSms())
+                unrecognizedCount = Int(facade.countUnrecognizedSms())
             }
         }
         // Back from the list, or a Shortcut held one while the app was away.
-        .onAppear { unrecognizedCount = Int(PennyWiseSharedFacade.companion.shared.countUnrecognizedSms()) }
+        .onAppear { unrecognizedCount = Int(facade.countUnrecognizedSms()) }
         .sheet(isPresented: $showingDocumentPicker) {
             DocumentPicker { url in
                 exportImportManager.importBackup(from: url)
@@ -687,8 +712,14 @@ struct SettingsScreen: View {
 }
 
 private struct BankMessageAccountsScreen: View {
-    @AppStorage(BankMessagePreferences.storageKey) private var stored = Data()
+    @AppStorage private var stored: Data
     @State private var accounts: [SharedAccountItem] = []
+    private let facade: PennyWiseSharedFacade
+
+    init(facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared) {
+        self.facade = facade
+        _stored = AppStorage(wrappedValue: Data(), LocalProfilePreferences.key(BankMessagePreferences.storageKey, profileId: facade.profileId))
+    }
 
     var body: some View {
         List {
@@ -714,7 +745,7 @@ private struct BankMessageAccountsScreen: View {
         .navigationTitle("Bank Message Accounts")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            accounts = PennyWiseSharedFacade.companion.shared.getAllAccounts().filter { !$0.accountLast4.isEmpty }
+            accounts = facade.getAllAccounts().filter { !$0.accountLast4.isEmpty }
         }
     }
 
@@ -759,7 +790,7 @@ private struct BackupProtectionSheet: View {
                 } footer: {
                     if format == .android {
                         Text("Import with Merge into a fresh Android ledger using the same time zone. If transactions already overlap, check their splits and transfers after import.")
-                        Text("This file carries transactions, categories, tags and splits. Choose iPhone Backup to keep planning data, balance history, receipts and settings.")
+                        Text("This file carries transactions, receipts and supported planning records. Review its coverage before sharing. Choose iPhone Backup for the full iPhone archive.")
                     }
                 }
                 Section {

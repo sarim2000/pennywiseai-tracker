@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -37,6 +38,22 @@ class CategoryOrderingTest {
         )
         assertEquals(-1L, categories.appendCustom(category("Test Built-in")))
         assertTrue(categories.getById(builtIn)?.isSystem == true)
+    }
+
+    @Test
+    fun onlyCompatibleTopLevelCategoriesCanBeParents() = runTest {
+        val parent = categories.appendCustom(category("Test Parent"))
+        val child = categories.appendCustom(category("Test Child").copy(parentId = parent))
+        val income = categories.appendCustom(category("Test Income").copy(isIncome = true))
+        assertFailsWith<IllegalArgumentException> { categories.appendCustom(category("Test Grandchild").copy(parentId = child)) }
+        assertFailsWith<IllegalArgumentException> { categories.appendCustom(category("Test Conflict").copy(parentId = income)) }
+        checkNotNull(categories.getById(parent)).let { row ->
+            assertFalse(categories.updateCustom(row.copy(parentId = child)))
+            assertFalse(categories.updateCustom(row.copy(isIncome = true)))
+        }
+        checkNotNull(categories.getById(child)).let { assertFalse(categories.updateCustom(it.copy(parentId = child))) }
+        assertEquals(1, categories.deleteNonSystem(parent))
+        assertEquals(null, categories.getById(child)?.parentId)
     }
 
     private fun category(name: String, system: Boolean = false) = SharedCategoryEntity(

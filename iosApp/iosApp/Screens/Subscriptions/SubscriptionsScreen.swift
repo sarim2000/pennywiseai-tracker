@@ -4,14 +4,21 @@ import SwiftUI
 extension SharedSubscriptionItem: @retroactive Identifiable {}
 
 struct SubscriptionsScreen: View {
-    @StateObject private var viewModel = SubscriptionsViewModel()
+    @StateObject private var viewModel: SubscriptionsViewModel
     @State private var showAddSubscription = false
     @State private var editingSubscription: SharedSubscriptionItem?
     @State private var completingBill: SharedSubscriptionItem?
-    @AppStorage(SubscriptionReminders.storageKey) private var remindersEnabled = false
+    @AppStorage private var remindersEnabled: Bool
     @Environment(\.scenePhase) private var scenePhase
     @State private var requestingReminders = false
     @State private var permissionDenied = false
+
+    init(facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared) {
+        _viewModel = StateObject(wrappedValue: SubscriptionsViewModel(facade: facade))
+        _remindersEnabled = AppStorage(
+            wrappedValue: false, LocalProfilePreferences.key(SubscriptionReminders.storageKey, profileId: facade.profileId)
+        )
+    }
 
     var body: some View {
         List {
@@ -22,7 +29,7 @@ struct SubscriptionsScreen: View {
                     Label("Bill Calendar", systemImage: "calendar")
                 }
                 NavigationLink {
-                    RecurringTemplatesScreen()
+                    RecurringTemplatesScreen(facade: viewModel.facade)
                 } label: {
                     Label("Recurring Transactions", systemImage: "arrow.clockwise")
                 }
@@ -83,14 +90,16 @@ struct SubscriptionsScreen: View {
             }
         }
         .sheet(item: $completingBill) { subscription in
-            BillPaymentSheet(subscription: subscription, onSave: viewModel.loadSubscriptions)
+            BillPaymentSheet(
+                subscription: subscription, facade: viewModel.facade, onSave: viewModel.loadSubscriptions
+            )
         }
     }
 
     private func setReminderEnabled(_ enabled: Bool) {
         guard enabled else {
             remindersEnabled = false
-            SubscriptionReminders.refresh(subscriptions: viewModel.subscriptions)
+            SubscriptionReminders.refresh(subscriptions: viewModel.subscriptions, facade: viewModel.facade)
             return
         }
         requestingReminders = true
@@ -98,7 +107,7 @@ struct SubscriptionsScreen: View {
             remindersEnabled = await SubscriptionReminders.requestPermission()
             permissionDenied = !remindersEnabled
             requestingReminders = false
-            SubscriptionReminders.refresh(subscriptions: viewModel.subscriptions)
+            SubscriptionReminders.refresh(subscriptions: viewModel.subscriptions, facade: viewModel.facade)
         }
     }
 
@@ -170,6 +179,7 @@ struct SubscriptionsScreen: View {
 private struct BillPaymentSheet: View {
     let subscription: SharedSubscriptionItem
     let onSave: () -> Void
+    private let scopedPayments: ScopedBillPayments
     @Environment(\.dismiss) private var dismiss
     @State private var nextDate: Date
     @State private var scheduleNext = true
@@ -177,9 +187,10 @@ private struct BillPaymentSheet: View {
     @State private var saving = false
     @State private var failed = false
 
-    init(subscription: SharedSubscriptionItem, onSave: @escaping () -> Void) {
+    init(subscription: SharedSubscriptionItem, facade: PennyWiseSharedFacade, onSave: @escaping () -> Void) {
         self.subscription = subscription
         self.onSave = onSave
+        scopedPayments = BillPayments.shared.forLedger(facade: facade)
         let due = Date(epochMillis: subscription.nextPaymentEpochMillis?.int64Value ?? Date().epochMillis)
         let calendar = Calendar.current
         let next = calendar.date(byAdding: .month, value: 1, to: due) ?? due
@@ -237,7 +248,7 @@ private struct BillPaymentSheet: View {
         let recordExpense = logExpense
         saving = true
         Task {
-            let success = try? await BillPayments.shared.complete(
+            let success = try? await scopedPayments.complete(
                 subscription: subscription,
                 nextDueEpochMillis: next.map { KotlinLong(value: $0.epochMillis) },
                 logExpense: recordExpense

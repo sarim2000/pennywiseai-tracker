@@ -139,9 +139,9 @@ class LoanStoreTest {
 
     @Test
     fun theMigrationBuildsTheSameTablesRoomDoes() = runTest {
-        // Compare SQLite's schema metadata after v8 creation and the later ALTER TABLE.
+        // Compare SQLite's schema metadata after the original creation and later migrations.
         // The raw CREATE strings differ when SQLite adds a column with ALTER TABLE.
-        val queries = listOf("shared_loans", "shared_loan_payments").map { table ->
+        val queries = listOf("shared_loans", "shared_loan_payments", "shared_bill_shares").map { table ->
             """
             SELECT 'column:' || name || ':' || type || ':' || "notnull" || ':' || COALESCE(dflt_value, '') || ':' || pk
               FROM pragma_table_info('$table')
@@ -164,8 +164,10 @@ class LoanStoreTest {
         val migrated = BundledSQLiteDriver().open(":memory:").use { connection ->
             connection.execSQL("CREATE TABLE shared_transactions(id INTEGER PRIMARY KEY)")
             connection.execSQL("CREATE TABLE shared_goal_contributions(id INTEGER PRIMARY KEY)")
+            connection.execSQL("CREATE TABLE shared_cards(id INTEGER PRIMARY KEY)")
             SharedDatabase.MIGRATION_7_8.migrate(connection)
             SharedDatabase.MIGRATION_12_13.migrate(connection)
+            SharedDatabase.MIGRATION_14_15.migrate(connection)
             queries.map { sql ->
                 connection.prepare(sql).use { statement ->
                     buildList { while (statement.step()) add(statement.getText(0)) }

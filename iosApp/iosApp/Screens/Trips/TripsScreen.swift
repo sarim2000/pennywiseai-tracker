@@ -5,6 +5,7 @@ import SwiftUI
 struct TripsScreen: View {
     @StateObject private var viewModel = TripsViewModel()
     @State private var showingNewTrip = false
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         List {
@@ -19,13 +20,17 @@ struct TripsScreen: View {
                 }
                 .listRowBackground(Color.clear)
             } else {
+                let active = viewModel.trips.first { TripDraft.isAutomaticActive($0) }
+                if let active {
+                    Section {
+                        tripLink(active)
+                    } header: {
+                        Label("Auto-adding trip spending", systemImage: "sparkles")
+                    }
+                }
                 Section {
-                    ForEach(viewModel.trips) { trip in
-                        NavigationLink {
-                            TripDetailScreen(tripId: trip.id)
-                        } label: {
-                            TripSummaryRow(trip: trip)
-                        }
+                    ForEach(viewModel.trips.filter { $0.id != active?.id }) { trip in
+                        tripLink(trip)
                     }
                 }
             }
@@ -44,11 +49,20 @@ struct TripsScreen: View {
         }
         // Also on the way back from a trip, which may have changed.
         .onAppear { viewModel.loadTrips() }
+        .onChange(of: phase) { if $0 == .active { viewModel.loadTrips() } }
         .refreshable { viewModel.loadTrips() }
         .sheet(isPresented: $showingNewTrip) {
             NavigationStack {
                 AddEditTripScreen(viewModel: viewModel) { viewModel.loadTrips() }
             }
+        }
+    }
+
+    private func tripLink(_ trip: SharedTripItem) -> some View {
+        NavigationLink {
+            TripDetailScreen(tripId: trip.id)
+        } label: {
+            TripSummaryRow(trip: trip)
         }
     }
 }

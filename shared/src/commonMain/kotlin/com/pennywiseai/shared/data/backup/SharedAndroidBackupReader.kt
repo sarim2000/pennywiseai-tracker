@@ -6,6 +6,8 @@ import com.pennywiseai.shared.data.local.entity.SharedRecurringTemplateEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.model.SharedTransactionType
+import com.pennywiseai.shared.domain.cards.CardStatementSettings
+import com.pennywiseai.shared.domain.cards.CardStatements
 import com.pennywiseai.shared.domain.goals.SavingsGoals
 import com.pennywiseai.shared.domain.merchants.MerchantAliasNames
 import com.pennywiseai.shared.domain.money.BudgetCycles
@@ -15,6 +17,7 @@ import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.tags.Tags
 import com.pennywiseai.shared.domain.trips.Trips
+import com.pennywiseai.shared.domain.usecase.TaughtBankSms
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -38,7 +41,18 @@ data class SharedAndroidBackupPreview(
     val skippedRows: Int = 0,
     val omittedDetails: Int = 0,
     val unsupportedSections: Map<String, Int> = emptyMap(),
-    val error: String? = null
+    val error: String? = null,
+    val receipts: List<SharedAndroidBackupReceipt> = emptyList(),
+    val taughtTemplates: String? = null
+) {
+    fun droppingReceiptPayload(): SharedAndroidBackupPreview =
+        if (receipts.isEmpty()) this else copy(receipts = emptyList())
+}
+
+/** Attachment for a zero-based transaction position in the converted snapshot. */
+data class SharedAndroidBackupReceipt(
+    val transactionIndex: Int,
+    val dataBase64: String
 )
 
 /** Parses Android wire data independently of Room and of the native iPhone backup format. */
@@ -76,15 +90,24 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
     private val handledSections = mutableSetOf<String>()
 
     fun convert(root: JsonObject): SharedAndroidBackupPreview {
-        val trips = rows("transaction_groups") { row -> row.id() to trip(row) }.distinctById()
+        val exclusions = rows("trip_exclusions") { row ->
+            row.id("groupId") to SharedBackupTripExclusion(transactionHash = row.required("transactionHash"))
+        }.groupBy({ it.first }, { it.second })
+        val trips = rows("transaction_groups") { row ->
+            row.id() to trip(row, exclusions[row.id()].orEmpty())
+        }.distinctById()
+        skipped += exclusions.filterKeys { it !in trips }.values.sumOf { it.size }
         val tagNames = rows("tags") { row -> row.id() to requireNotNull(Tags.normalize(row.required("name"))) }.distinctById()
         val splitsByTransaction = rows("transaction_splits") { row -> row.id("transactionId") to row }.groupBy({ it.first }, { it.second })
         val tagsByTransaction = rows("transaction_tag_cross_refs") { row ->
             row.id("transactionId") to requireNotNull(tagNames[row.id("tagId")])
         }.groupBy({ it.first }, { it.second })
-        val transactionsById = rows("transactions") { row ->
-            row.id() to transaction(row, trips, splitsByTransaction, tagsByTransaction)
+        val transactionRecords = rows("transactions") { row ->
+            row.id() to (
+                transaction(row, trips, splitsByTransaction, tagsByTransaction) to row.string("receiptPath")
+                )
         }.distinctById()
+        val transactionsById = transactionRecords.mapValues { (_, record) -> record.first }
         skipped += splitsByTransaction.filterKeys { it !in transactionsById }.values.sumOf { it.size }
         skipped += tagsByTransaction.filterKeys { it !in transactionsById }.values.sumOf { it.size }
 
@@ -101,9 +124,11 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         }.distinctById()
         skipped += contributions.filterKeys { it !in goals }.values.sumOf { it.size }
 
+        val accounts = rows("account_balances") { row -> account(row) to row }
+        val cards = cardsWithStatements(rows("cards", ::card), accounts)
         val snapshot = SharedBackupSnapshot(
-            categories = rows("categories", ::category),
-            accounts = rows("account_balances", ::account),
+            categories = categories(),
+            accounts = accounts.map { it.first },
             budgets = budgets.values.toList(),
             transactions = normalizeTransfers(transactionsById.values.toList()),
             goals = goals.values.toList(),
@@ -111,7 +136,7 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
             trips = trips.values.toList(),
             extras = SharedBackupExtras(
                 subscriptions = rows("subscriptions", ::subscription),
-                cards = rows("cards", ::card),
+                cards = cards,
                 recurringTemplates = rows("recurring_transactions", ::recurringTemplate),
                 merchantAliases = rows("merchant_aliases", ::merchantAlias)
             )
@@ -124,20 +149,80 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
             }
             (key to size).takeIf { key !in handledSections && size > 0 }
         }.toMap().toMutableMap()
-        val receipts = (root["receipts"] as? JsonArray)?.size ?: 0
-        if (receipts > 0) unsupported["receipts"] = receipts
-        if ((root["preferences"] as? JsonObject)?.isNotEmpty() == true) unsupported["preferences"] = 1
+        val (receipts, rejectedReceipts) = receiptCandidates(root["receipts"], transactionRecords.values.toList())
+        if (rejectedReceipts > 0) unsupported["receipts"] = rejectedReceipts
+        val preferences = root["preferences"] as? JsonObject
+        val appPreferences = preferences?.get("app") as? JsonObject
+        val taughtTemplates = (appPreferences?.get("taught_templates") as? JsonArray)
+            ?.let { TaughtBankSms.validatedCatalog(it.toString()) }?.takeUnless { it == "[]" }
+        val otherPreferences = preferences?.keys?.any { it != "app" } == true ||
+            appPreferences?.keys?.any { it != "taught_templates" } == true
+        if (otherPreferences) unsupported["preferences"] = 1
         return SharedAndroidBackupPreview(
             snapshot = snapshot,
             madeAtEpochMillis = optional { moment(root.required("_created")) },
             skippedRows = skipped,
             omittedDetails = omitted,
-            unsupportedSections = unsupported
+            unsupportedSections = unsupported,
+            receipts = receipts,
+            taughtTemplates = taughtTemplates
         )
     }
 
+    private fun receiptCandidates(
+        archive: kotlinx.serialization.json.JsonElement?,
+        records: List<Pair<SharedBackupTransaction, String?>>
+    ): Pair<List<SharedAndroidBackupReceipt>, Int> {
+        if (archive == null) return emptyList<SharedAndroidBackupReceipt>() to 0
+        if (archive !is JsonArray) return emptyList<SharedAndroidBackupReceipt>() to 1
+        val byPath = archive.mapNotNull { raw ->
+            val entry = raw as? JsonObject ?: return@mapNotNull null
+            entry.string("path")?.takeIf(::isAndroidReceiptPath)?.let { it to entry }
+        }.groupBy({ it.first }, { it.second })
+        val hashCounts = records.groupingBy { it.first.transactionHash }.eachCount()
+        val usedPaths = mutableSetOf<String>()
+        var characters = 0L
+        var droppedReferences = 0
+        val receipts = records.mapIndexedNotNull { index, (row, path) ->
+            if (path == null) return@mapIndexedNotNull null
+            val data = byPath[path]?.singleOrNull()?.string("data_base64")
+            if (hashCounts[row.transactionHash] != 1 || data == null ||
+                data.length > MAX_RECEIPT_BASE64 || data.length > MAX_RECEIPT_ARCHIVE_BASE64 - characters
+            ) {
+                droppedReferences++
+                return@mapIndexedNotNull null
+            }
+            usedPaths.add(path)
+            characters += data.length
+            SharedAndroidBackupReceipt(index, data)
+        }
+        // The merge preview counts unattached input and unresolved links as one loss where possible.
+        return receipts to maxOf(archive.size - usedPaths.size, droppedReferences)
+    }
+
+    private data class AndroidCategory(val id: Long?, val parentId: Long?, val category: SharedBackupCategory)
+
+    private fun categories(): List<SharedBackupCategory> {
+        val parsed = rows("categories") { row ->
+            AndroidCategory(
+                row.primitive("id")?.longOrNull,
+                row.primitive("parentId")?.longOrNull,
+                category(row)
+            )
+        }
+        val names = parsed.filter { it.id != null }.groupBy { it.id }
+        val withParents = parsed.map { it.category.copy(parentName = it.parentId?.let { id -> names[id]?.singleOrNull()?.category?.name }) }
+        val valid = withParents.validCategoryParents()
+        return withParents.mapIndexed { index, category ->
+            val parent = valid[category.name]
+            if (parsed[index].parentId != null && parent == null) omitted++
+            category.copy(parentName = parent)
+        }
+    }
+
     private fun category(row: JsonObject): SharedBackupCategory {
-        if (row.hasAny("icon", "parentId", "isHidden")) omitted++
+        val invalidParent = row.hasAny("parentId") && row.primitive("parentId")?.longOrNull == null
+        if (row.hasAny("icon", "isHidden") || invalidParent) omitted++
         return SharedBackupCategory(
             name = row.required("name"),
             colorHex = row.required("color"),
@@ -163,7 +248,7 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         val currency = row.currency()
         // Android stores opening entries and later snapshots separately. A reported
         // snapshot can be shown exactly on iOS without replaying pre-import rows.
-        if (row.hasAny("transactionId", "creditLimit", "alias", "lowBalanceThreshold", "statementDay", "cardDueDay", "cardBillAmount") ||
+        if (row.hasAny("transactionId", "alias", "lowBalanceThreshold") ||
             row.string("sourceType") == "OPENING"
         ) omitted++
         return SharedBackupAccount(
@@ -175,6 +260,57 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
             isCreditCard = row.bool("isCreditCard"),
             updatedAtEpochMillis = moment(row.required("timestamp"))
         )
+    }
+
+    private fun cardsWithStatements(
+        cards: List<SharedCardEntity>,
+        accounts: List<Pair<SharedBackupAccount, JsonObject>>
+    ): List<SharedCardEntity> {
+        val result = cards.toMutableList()
+        val positions = cards.withIndex().distinctBy { it.value.bankName to it.value.cardLast4 }
+            .associate { (it.value.bankName to it.value.cardLast4) to it.index }
+        val recentCards = accounts.filter { (account) ->
+            account.accountLast4.isNotEmpty() && (account.isCreditCard || account.accountType.equals("CREDIT", ignoreCase = true))
+        }.groupBy { (account) -> account.bankName to account.accountLast4 }
+        for ((key, history) in recentCards) {
+            val (account, source) = history.maxBy { it.first.updatedAtEpochMillis }
+            val config = statementSettings(source, account.currency)
+            if (!config.hasSettings) continue
+            val position = positions[key]
+            val current = position?.let(result::get)
+            if (current != null && (current.cardType != "CREDIT" || current.currency != account.currency)) {
+                omitted++
+                continue
+            }
+            val withSettings = (current ?: SharedCardEntity(
+                cardLast4 = account.accountLast4, bankName = account.bankName, currency = account.currency,
+                lastBalanceMinor = account.balanceMinor, createdAtEpochMillis = account.updatedAtEpochMillis,
+                updatedAtEpochMillis = account.updatedAtEpochMillis
+            )).withStatementSettings(config)
+            if (position == null) result.add(withSettings) else result[position] = withSettings
+        }
+        return result
+    }
+
+    private fun statementSettings(row: JsonObject, currency: String): CardStatementSettings {
+        fun day(name: String): Int? {
+            val value = row.primitive(name)?.intOrNull?.takeIf { it in 1..31 }
+            if (value == null && row.hasAny(name)) omitted++
+            return value
+        }
+        val limit = optional { row.string("creditLimit")?.let { exactMinor(it, currency) } }?.takeIf { it > 0 }
+        if (limit == null && row.hasAny("creditLimit")) omitted++
+        val statementDay = day("statementDay")
+        val dueDay = day("cardDueDay")
+        val amount = optional { row.string("cardBillAmount")?.let { exactMinor(it, currency) } }?.takeIf { it >= 0 }
+        val entered = optional {
+            row.string("cardBillAsOf")?.let {
+                LocalDate.parse(it.substringBefore('T')).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
+            }
+        }?.takeIf { CardStatements.civilDate(it) != null }
+        val date = if (entered == null) null else statementDay?.let { CardStatements.latestStatement(entered, it) } ?: entered
+        if ((amount == null || date == null) && row.hasAny("cardBillAmount", "cardBillAsOf")) omitted++
+        return CardStatementSettings(limit, statementDay, dueDay, date?.takeIf { amount != null }, amount?.takeIf { date != null })
     }
 
     private fun subscription(row: JsonObject): SharedSubscriptionEntity {
@@ -293,24 +429,21 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         ).also { require(it.valid()) }
     }
 
-    private fun trip(row: JsonObject): SharedBackupTrip {
+    private fun trip(row: JsonObject, exclusions: List<SharedBackupTripExclusion>): SharedBackupTrip {
         val name = row.required("name")
         val start = row.string("tripStart")?.let { date(it.substringBefore('T'), TimeZone.UTC) }
         val end = row.string("tripEnd")?.let { date(it.substringBefore('T'), TimeZone.UTC) }
-        // Android's open-ended trips still import their explicit membership.
-        // iOS groups can have no dates or two dates, so do not invent a last day.
-        val openEnded = start != null && end == null
-        if (openEnded) omitted++
-        val first = start.takeUnless { openEnded }
-        require(Trips.tripProblem(name, first, end) == null)
+        require(Trips.tripProblem(name, start, end) == null)
         val created = row.string("createdAt")
         return SharedBackupTrip(
             uid = row.androidId("trip", created.orEmpty(), name),
             name = name,
             note = row.string("note"),
-            startEpochMillis = first,
+            startEpochMillis = start,
             endEpochMillis = end,
-            createdAtEpochMillis = created?.let(::moment) ?: start ?: 0L
+            createdAtEpochMillis = created?.let(::moment) ?: start ?: 0L,
+            automaticAssignment = false,
+            exclusions = exclusions.distinct()
         )
     }
 
@@ -340,7 +473,7 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         val to = row.matchesAccount("toAccount", "toBankName")
         val budgetImpact = row.string("budgetImpactType")
         val androidRefund = type == "INCOME" && budgetImpact == "DEDUCT_SPENT"
-        if (row.hasAny("loanId", "reimbursedById", "receiptPath", "isRecurring") ||
+        if (row.hasAny("loanId", "reimbursedById", "isRecurring") ||
             (row.string("budgetCategory")?.let { !androidRefund || it != row.string("category") } == true) ||
             (budgetImpact != null && !androidRefund) ||
             (groupId != null && tripUid == null) ||
@@ -492,6 +625,15 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
 }
 
 private const val PERSONAL_PROFILE_ID = 1L
+internal const val MAX_RECEIPT_BASE64 = ((5 * 1024 * 1024 + 2) / 3) * 4
+private const val MAX_RECEIPT_ARCHIVE_BASE64 = ((50L * 1024 * 1024 + 2) / 3) * 4
+
+private fun isAndroidReceiptPath(path: String): Boolean {
+    val name = path.removePrefix("receipts/")
+    return name != path && name.length in 5..240 && !name.startsWith('.') &&
+        name.none { it == '/' || it == '\\' || it.isISOControl() } &&
+        name.substringAfterLast('.', "").lowercase() in setOf("jpg", "jpeg", "pdf")
+}
 
 private fun JsonObject.primitive(key: String): JsonPrimitive? = this[key] as? JsonPrimitive
 private fun JsonObject.string(key: String): String? = primitive(key)?.contentOrNull?.takeIf { it.isNotBlank() }

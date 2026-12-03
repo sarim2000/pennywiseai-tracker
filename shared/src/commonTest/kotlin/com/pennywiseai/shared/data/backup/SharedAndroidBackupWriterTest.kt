@@ -16,6 +16,34 @@ import kotlin.test.assertTrue
 
 class SharedAndroidBackupWriterTest {
     @Test
+    fun pairsReceiptsWithExportedTransactionsAndRejectsAmbiguousOrUnsafeArchivePaths() {
+        val transactions = listOf(row(), row().copy(transactionHash = null, amountMinor = -1))
+        val result = SharedAndroidBackupWriter.encodeWithReceipts(
+            SharedBackupExport(snapshot(transactions), listOf(71L, 72L)),
+            source,
+            "UTC",
+            midnight,
+            listOf(SharedAndroidExportReceipt(0, true, "JVBERi0="), SharedAndroidExportReceipt(1, false, "/9j/")),
+            2
+        )
+        assertEquals(1, result.receipts)
+        assertEquals(3, result.omittedSections["receipts"])
+        val text = assertNotNull(result.json)
+        val path = "receipts/receipt_ios_${source}_71.pdf"
+        assertEquals(path, database(result).rows("transactions").single().string("receiptPath"))
+        val good = SharedAndroidBackupReader.parse(text, "UTC")
+        assertEquals(listOf(SharedAndroidBackupReceipt(0, "JVBERi0=")), good.receipts)
+        assertTrue(good.droppingReceiptPayload().receipts.isEmpty())
+        val unsafe = SharedAndroidBackupReader.parse(text.replace(path, "receipts/../floating.pdf"), "UTC")
+        assertTrue(unsafe.receipts.isEmpty())
+        assertEquals(1, unsafe.unsupportedSections["receipts"])
+        val archive = """{"path":"$path","data_base64":"JVBERi0="}"""
+        val duplicate = SharedAndroidBackupReader.parse(text.replace(archive, "$archive,$archive"), "UTC")
+        assertTrue(duplicate.receipts.isEmpty())
+        assertEquals(2, duplicate.unsupportedSections["receipts"])
+    }
+
+    @Test
     fun emitsAndroidFieldsAndRoundTripsAnExactCurrencyLedger() {
         val purchase = row().copy(
             reference = "synthetic-reference",
@@ -121,11 +149,11 @@ class SharedAndroidBackupWriterTest {
         assertEquals(1, result.transactions)
         assertEquals(0, result.splits)
         assertEquals(
-            mapOf("account balance checkpoints" to 1, "transactions with invalid transfer pairing" to 1,
+            mapOf("transactions with invalid transfer pairing" to 1,
                 "invalid transaction splits" to 1, "transaction trip links" to 1),
             result.omittedSections
         )
-        assertNull(database(result)["account_balances"])
+        assertEquals("1.001", database(result).rows("account_balances").single().string("balance"))
         assertNull(database(result).rows("transactions").single()["transferPairId"])
     }
 

@@ -6,8 +6,12 @@ struct StatementImportFlow: View {
     let onImported: (String) -> Void
     private let onCommitted: (() -> Void)?
 
-    init(document: StatementDocument, onCommitted: (() -> Void)? = nil, onImported: @escaping (String) -> Void) {
+    init(
+        document: StatementDocument, facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared,
+        onCommitted: (() -> Void)? = nil, onImported: @escaping (String) -> Void
+    ) {
         self.document = document
+        self.facade = facade
         self.onImported = onImported
         self.onCommitted = onCommitted
     }
@@ -30,7 +34,7 @@ struct StatementImportFlow: View {
     @State private var pendingBalance: SharedStatementBalanceCheck?
     @State private var error: String?
 
-    private let facade = PennyWiseSharedFacade.companion.shared
+    private let facade: PennyWiseSharedFacade
 
     private enum Phase { case loading, password, mapping, preview, finished, failed }
 
@@ -423,9 +427,8 @@ struct StatementImportFlow: View {
             case .spreadsheet(let table):
                 spreadsheet = table
                 mapping = StatementColumnMapping(rows: table.rows, currency: CurrencyManager.shared.displayCurrency)
-                accounts = await Task.detached {
-                    PennyWiseSharedFacade.companion.shared.getAllAccounts()
-                }.value
+                let ledger = facade
+                accounts = await Task.detached { ledger.getAllAccounts() }.value
                 try Task.checkCancellation()
                 if table.isPennyWiseExport {
                     await previewTable(table)

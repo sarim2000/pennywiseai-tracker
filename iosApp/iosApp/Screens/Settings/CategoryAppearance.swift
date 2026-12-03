@@ -1,4 +1,5 @@
 import Foundation
+import Shared
 import SwiftUI
 
 enum CategoryIconPreferences {
@@ -20,12 +21,20 @@ enum CategoryIconPreferences {
         return emoji
     }
 
-    static func read(defaults: UserDefaults = .standard) -> [String: String] {
-        validated(defaults.dictionary(forKey: storageKey) as? [String: String] ?? [:])
+    static func read(
+        defaults: UserDefaults = .standard,
+        profileId: String = PennyWiseSharedFacade.companion.shared.profileId
+    ) -> [String: String] {
+        let key = LocalProfilePreferences.key(storageKey, profileId: profileId)
+        return validated(defaults.dictionary(forKey: key) as? [String: String] ?? [:])
     }
 
-    static func write(_ icons: [String: String], defaults: UserDefaults = .standard) {
-        defaults.set(validated(icons), forKey: storageKey)
+    static func write(
+        _ icons: [String: String],
+        defaults: UserDefaults = .standard,
+        profileId: String = PennyWiseSharedFacade.companion.shared.profileId
+    ) {
+        defaults.set(validated(icons), forKey: LocalProfilePreferences.key(storageKey, profileId: profileId))
     }
 
     private static func validated(_ icons: [String: String]) -> [String: String] {
@@ -72,5 +81,33 @@ struct CategoryGlyph: View {
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+struct CategoryTree {
+    let items: [SharedCategoryItem]
+    let parents: [String: String]
+
+    init(_ items: [SharedCategoryItem] = []) {
+        self.items = items
+        parents = CategoryHierarchy.shared.parents(categories: items)
+    }
+
+    /// Keep each parent next to its children while preserving their configured order.
+    var ordered: [SharedCategoryItem] {
+        let children = Dictionary(grouping: items.filter { parents[$0.name] != nil }) { parents[$0.name] ?? "" }
+        return items.filter { parents[$0.name] == nil }.flatMap { [$0] + (children[$0.name] ?? []) }
+    }
+
+    func title(for name: String) -> String {
+        parents[name].map { "\($0) › \(name)" } ?? name
+    }
+
+    func eligibleParents(for id: Int64?, isIncome: Bool) -> [SharedCategoryItem] {
+        items.filter { $0.parentId == nil && $0.id != id && $0.isIncome == isIncome }
+    }
+
+    func hasChildren(_ id: Int64) -> Bool {
+        items.contains { $0.parentId?.int64Value == id }
     }
 }

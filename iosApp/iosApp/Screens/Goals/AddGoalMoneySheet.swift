@@ -38,7 +38,7 @@ struct AddGoalMoneySheet: View {
                 Section {
                     NavigationLink {
                         PlanningTransactionPicker(
-                            load: { try await PlanningLinks.shared.goalCandidates(goalId: goal.id) },
+                            load: { try await viewModel.planning.goalCandidates(goalId: goal.id) },
                             onSelect: selectSource
                         )
                     } label: {
@@ -122,7 +122,7 @@ struct AddGoalMoneySheet: View {
             Task {
                 defer { saving = false }
                 do {
-                    if let problem = try await PlanningLinks.shared.addGoalContribution(
+                    if let problem = try await viewModel.planning.addGoalContribution(
                         uid: uid, goalId: goal.id, transactionId: source.transaction.transactionId,
                         amountMinor: amount, note: draft.note
                     ) {

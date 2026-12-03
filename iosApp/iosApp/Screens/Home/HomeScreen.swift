@@ -32,7 +32,9 @@ struct HomeScreen: View {
         case .budgets:
             if !viewModel.budgets.isEmpty { BudgetCarousel(budgets: viewModel.budgets) }
         case .accounts:
-            if !viewModel.accounts.isEmpty { AccountCarousel(accounts: viewModel.accounts) }
+            if !viewModel.accounts.isEmpty {
+                ProfileAccountCarousel(accounts: viewModel.accounts, profileId: viewModel.facade.profileId)
+            }
         case .subscriptions:
             if viewModel.subscriptionCount > 0 { subscriptionSummaryCard }
         case .upcomingBills:

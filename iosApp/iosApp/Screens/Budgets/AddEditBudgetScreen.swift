@@ -156,7 +156,7 @@ struct AddEditBudgetScreen: View {
     }
 
     private var categorySection: some View {
-        Section("Categories") {
+        Section {
             if viewModel.categories.isEmpty {
                 Text("Loading categories...")
                     .foregroundStyle(.secondary)
@@ -169,7 +169,7 @@ struct AddEditBudgetScreen: View {
                             Circle()
                                 .fill(AppColors.categoryColor(for: category))
                                 .frame(width: 10, height: 10)
-                            Text(category)
+                            Text(viewModel.categoryTree.title(for: category))
                                 .foregroundStyle(.primary)
                             Spacer()
                             if selectedCategories.contains(category) {
@@ -182,6 +182,10 @@ struct AddEditBudgetScreen: View {
                     .tint(.primary)
                 }
             }
+        } header: {
+            Text("Categories")
+        } footer: {
+            Text("A parent includes its subcategories. A subcategory selected here gets its own total.")
         }
     }
 
@@ -192,7 +196,7 @@ struct AddEditBudgetScreen: View {
                     Circle()
                         .fill(AppColors.categoryColor(for: category))
                         .frame(width: 8, height: 8)
-                    Text(category)
+                    Text(viewModel.categoryTree.title(for: category))
                         .font(AppTypography.body)
                     Spacer()
                     HStack {

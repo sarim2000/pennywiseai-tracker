@@ -7,10 +7,24 @@ final class WidgetSnapshotPublisher: ObservableObject {
     nonisolated static let enabledKey = "widgetFinancialDetailsEnabled"
 
     private let store = WidgetSnapshotStore()
+    private let facade: PennyWiseSharedFacade
     private var observer: WidgetLedgerObservation?
     private var pending: Task<Void, Never>?
 
+    init(facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared) { self.facade = facade }
+
+    static func clearPublishedLedger() {
+        WidgetSnapshotStore().remove()
+        for kind in WidgetSnapshot.Kind.allCases {
+            WidgetCenter.shared.reloadTimelines(ofKind: kind.identifier)
+        }
+    }
+
     func update(active: Bool, enabled: Bool, amountsHidden: Bool, appLockEnabled: Bool) {
+        guard facade.isCurrentProfileScope, facade.profileId == PennyWiseSharedFacade.companion.shared.profileId else {
+            stop()
+            return
+        }
         guard enabled && !amountsHidden && !appLockEnabled else {
             stop()
             if store.remove() { reload() }
@@ -21,7 +35,7 @@ final class WidgetSnapshotPublisher: ObservableObject {
             return
         }
         if observer == nil {
-            observer = WidgetLedgerChanges.shared.observe { [weak self] in
+            observer = WidgetLedgerChanges.shared.observe(profileId: facade.profileId) { [weak self] in
                 Task { @MainActor in self?.refresh() }
             }
         } else {
@@ -29,7 +43,7 @@ final class WidgetSnapshotPublisher: ObservableObject {
         }
     }
 
-    private func stop() {
+    func stop() {
         observer?.cancel()
         observer = nil
         pending?.cancel()
@@ -38,13 +52,15 @@ final class WidgetSnapshotPublisher: ObservableObject {
 
     private func refresh() {
         guard observer != nil else { return }
+        let facade = self.facade
         pending?.cancel()
         pending = Task {
             // Room sometimes invalidates several affected tables during one user action.
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
-            let snapshot = await Task.detached(priority: .utility) { Self.readLedger() }.value
-            guard !Task.isCancelled, observer != nil, Self.isEnabled else { return }
+            let snapshot = await Task.detached(priority: .utility) { Self.readLedger(facade: facade) }.value
+            guard !Task.isCancelled, observer != nil, Self.isEnabled, facade.isCurrentProfileScope,
+                  facade.profileId == PennyWiseSharedFacade.companion.shared.profileId else { return }
             if let old = store.load(), old.summaries.mapValues(\.rows) == snapshot.summaries.mapValues(\.rows),
                Date.now.timeIntervalSince(old.generatedAt) < 3_600,
                WidgetSnapshot.Kind.allCases.allSatisfy({ old.summary(for: $0, at: .now) != nil }) {
@@ -71,10 +87,9 @@ final class WidgetSnapshotPublisher: ObservableObject {
         }
     }
 
-    private nonisolated static func readLedger() -> WidgetSnapshot {
+    private nonisolated static func readLedger(facade: PennyWiseSharedFacade) -> WidgetSnapshot {
         let now = Date.now
         let staleAt = now.addingTimeInterval(36 * 3_600)
-        let facade = PennyWiseSharedFacade.companion.shared
         let latest = facade.initializeAndLoadHome()
         let month = SpendingPeriod.month(containing: now)
         var summaries: [String: WidgetSnapshot.Summary] = [:]
@@ -135,7 +150,8 @@ final class WidgetSnapshotPublisher: ObservableObject {
             )
         })
 
-        let challengeData = UserDefaults.standard.data(forKey: SpendingChallengeArchive.storageKey) ?? Data()
+        let challengeKey = LocalProfilePreferences.key(SpendingChallengeArchive.storageKey, profileId: facade.profileId)
+        let challengeData = UserDefaults.standard.data(forKey: challengeKey) ?? Data()
         if let challenge = SpendingChallengeArchive.read(challengeData).active, now < challenge.settlesAt {
             let actualCategory = facade.getAllCategories().first { $0.id == challenge.categoryId }?.name
             let rows = facade.getPeriodTotals(period: challenge.period).rows
@@ -161,12 +177,18 @@ struct WidgetSnapshotLifecycle: ViewModifier {
     @AppStorage(WidgetSnapshotPublisher.enabledKey) private var enabled = false
     @AppStorage(AmountPrivacy.storageKey) private var hidden = false
     @AppStorage("appLockEnabled") private var appLock = false
-    @AppStorage(SpendingChallengeArchive.storageKey) private var challenge = Data()
-    @StateObject private var publisher = WidgetSnapshotPublisher()
+    @AppStorage private var challenge: Data
+    @StateObject private var publisher: WidgetSnapshotPublisher
+
+    init(facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared) {
+        _challenge = AppStorage(wrappedValue: Data(), LocalProfilePreferences.key(SpendingChallengeArchive.storageKey, profileId: facade.profileId))
+        _publisher = StateObject(wrappedValue: WidgetSnapshotPublisher(facade: facade))
+    }
 
     func body(content: Content) -> some View {
         content
             .onAppear(perform: update)
+            .onDisappear { publisher.stop() }
             .onChange(of: scenePhase) { _ in update() }
             .onChange(of: enabled) { _ in update() }
             .onChange(of: hidden) { _ in update() }

@@ -14,12 +14,15 @@ import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
+import com.pennywiseai.shared.data.local.entity.SharedTripEntity
+import com.pennywiseai.shared.data.local.entity.SharedTripMemberEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.repository.mapper.toDomain
 import com.pennywiseai.shared.data.repository.mapper.toEntity
 import com.pennywiseai.shared.data.statement.SharedStatementBalanceCheck
 import com.pennywiseai.shared.data.statement.SharedStatementCandidate
+import com.pennywiseai.shared.domain.cards.CardStatementSettings
 import com.pennywiseai.shared.domain.money.InvalidSplitException
 import com.pennywiseai.shared.domain.money.LinkedMovements
 import com.pennywiseai.shared.domain.money.LinkedSourceChangeException
@@ -30,6 +33,7 @@ import com.pennywiseai.shared.domain.money.SplitParentChangeException
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.reimbursements.Reimbursements
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
+import com.pennywiseai.shared.domain.trips.Trips
 import com.pennywiseai.shared.domain.usecase.AiSmsValidator
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -81,6 +85,11 @@ abstract class SharedLedgerDao {
         if (id == -1L) throw DuplicateSmsTransactionException()
         if (sourceSmsBody != null) deleteUnrecognizedSmsByBody(sourceSmsBody)
         rederive(row.bankName, row.accountLast4, now, userWrite = opensAccount)
+        if (Trips.automaticCandidate(row.transactionType, row.excludedFromAnalytics)) {
+            val zone = TimeZone.currentSystemDefault()
+            val trip = activeAutomaticTrips(Trips.storedDay(now, zone)).singleOrNull()
+            if (trip != null) addToAutomaticTrip(row, id, trip, zone)
+        }
         return id
     }
 
@@ -94,6 +103,8 @@ abstract class SharedLedgerDao {
     @Transaction
     internal open suspend fun commitStatement(candidates: List<SharedStatementCandidate>, now: Long): Int {
         val affectedAccounts = mutableSetOf<Pair<String, String>>()
+        val zone = TimeZone.currentSystemDefault()
+        val trip = activeAutomaticTrips(Trips.storedDay(now, zone)).singleOrNull()
         var inserted = 0
         for (candidate in candidates) {
             val transaction = candidate.transaction
@@ -101,8 +112,11 @@ abstract class SharedLedgerDao {
             if (legacy != null && hasTransactionHash(legacy)) continue
             val reference = candidate.trustedReference
             if (reference != null && statementReferenceRows(reference).any { candidate.matchesReference(it.toDomain()) }) continue
-            if (insertRow(transaction.toEntity()) == -1L) continue
+            val row = transaction.toEntity()
+            val id = insertRow(row)
+            if (id == -1L) continue
             inserted++
+            if (trip != null) addToAutomaticTrip(row, id, trip, zone)
             val bank = transaction.bankName ?: continue
             val last4 = transaction.accountLast4.orEmpty()
             if (last4.isNotEmpty() && balanceRows(bank, last4) == 0) {
@@ -122,6 +136,31 @@ abstract class SharedLedgerDao {
         for ((bank, last4) in affectedAccounts) rederive(bank, last4, now, userWrite = false)
         return inserted
     }
+
+    /** The same write connection owns the trip and the newly inserted row in this profile. */
+    private suspend fun addToAutomaticTrip(row: SharedTransactionEntity, id: Long, trip: SharedTripEntity, zone: TimeZone) {
+        if (!Trips.automaticCandidate(row.transactionType, row.excludedFromAnalytics)) return
+        val day = Trips.storedDay(row.occurredAtEpochMillis, zone)
+        if (!Trips.dayInWindow(trip.startEpochMillis, trip.endEpochMillis, day)) return
+        if (hasTripExclusion(trip.id, Trips.exclusionKey(id, row.transactionHash))) return
+        insertAutomaticTripMember(SharedTripMemberEntity(id, trip.id))
+    }
+
+    @Query(
+        """
+        SELECT * FROM shared_transaction_groups
+        WHERE automatic_assignment = 1 AND start_epoch_millis <= :today
+          AND (end_epoch_millis IS NULL OR end_epoch_millis >= :today)
+        LIMIT 2
+        """
+    )
+    protected abstract suspend fun activeAutomaticTrips(today: Long): List<SharedTripEntity>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM shared_trip_exclusions WHERE group_id = :tripId AND transaction_key = :key)")
+    protected abstract suspend fun hasTripExclusion(tripId: Long, key: String): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun insertAutomaticTripMember(row: SharedTripMemberEntity)
 
     @Query("SELECT * FROM shared_transactions WHERE reference = :reference")
     internal abstract suspend fun statementReferenceRows(reference: String): List<SharedTransactionEntity>
@@ -344,6 +383,7 @@ abstract class SharedLedgerDao {
             deleteTripLink(it.id)
             unlinkGoalMovements(it.id)
             unlinkLoanMovements(it.id)
+            unlinkBillShares(it.id)
         }
         deleteUnusedTags()
         rows.map { it.bankName to it.accountLast4.orEmpty() }.distinct().forEach { (bank, last4) ->
@@ -410,6 +450,8 @@ abstract class SharedLedgerDao {
     @Transaction
     internal open suspend fun replaceSplits(id: Long, parts: List<SharedTransactionSplit>, now: Long) {
         val row = byId(id)?.takeUnless { it.isDeleted } ?: throw TransactionGoneException()
+        require(parts.isEmpty() || !hasBillShares(id)) { "This bill has person shares. Its category must stay together." }
+        require(parts.isEmpty() || !hasBillRepayment(id)) { "Unlink the bill repayment before splitting this transaction by category." }
         TransactionSplits.problem(row.amountMinor, parts)?.let { throw InvalidSplitException(it) }
         deleteSplits(id)
         insertSplits(parts.map { SharedTransactionSplitEntity(transactionId = id, category = it.category.trim(), amountMinor = it.amountMinor, createdAtEpochMillis = now) })
@@ -537,19 +579,58 @@ abstract class SharedLedgerDao {
     protected abstract suspend fun moveLinkedCards(bank: String, sourceLast4: String, targetLast4: String)
 
     @Transaction
-    internal open suspend fun writeManagedCard(id: Long?, cardLast4: String, cardType: String, bank: String, last4: String?, active: Boolean, now: Long) {
+    internal open suspend fun writeManagedCard(
+        id: Long?, cardLast4: String, cardType: String, bank: String, last4: String?,
+        active: Boolean, now: Long, selectedCurrency: String? = null
+    ) {
         val current = id?.let { requireNotNull(managedCardById(it)) { "The card no longer exists." } }
         val existing = managedCardByIdentity(bank, cardLast4)
         require(existing == null || existing.id == id) { "A card with those details already exists." }
         val account = last4?.let { requireNotNull(latestBalance(bank, it)) { "The linked account no longer exists." } }
         require(account?.isCreditCard != true) { "Choose a bank account for this link." }
+        val creditAccount = latestBalance(bank, cardLast4)?.takeIf { cardType == "CREDIT" && it.isCreditCard }
+        val currency = account?.currency ?: creditAccount?.currency ?: selectedCurrency ?: current?.currency ?: "INR"
+        if (current != null && !current.currency.equals(currency, ignoreCase = true)) {
+            require(current.lastBalanceMinor == null && current.creditLimitMinor == null && current.statementAmountMinor == null) {
+                "Clear the recorded card amounts before changing its currency."
+            }
+        }
         val updated = SharedCardEntity(
             id = current?.id ?: 0L, cardLast4 = cardLast4, cardType = cardType, bankName = bank,
             accountLast4 = last4, isActive = active, lastBalanceMinor = current?.lastBalanceMinor,
-            currency = current?.currency ?: account?.currency ?: "INR",
+            currency = currency,
             createdAtEpochMillis = current?.createdAtEpochMillis ?: now, updatedAtEpochMillis = now
-        )
+        ).withStatementSettings(current?.statementSettings?.takeIf { cardType == "CREDIT" } ?: CardStatementSettings())
         if (current == null) insertManagedCard(updated) else updateManagedCard(updated)
+    }
+
+    @Transaction
+    internal open suspend fun writeCardStatement(
+        bank: String, last4: String, expectedCurrency: String, settings: CardStatementSettings, now: Long
+    ) {
+        settings.problem()?.let { throw IllegalArgumentException(it) }
+        val card = managedCardByIdentity(bank, last4)
+        require(card == null || card.cardType == "CREDIT") { "Choose a credit card." }
+        val account = latestBalance(bank, last4)?.takeIf { it.isCreditCard }
+        val currency = account?.currency ?: card?.currency ?: throw IllegalArgumentException("The credit card no longer exists.")
+        require(currency.equals(expectedCurrency, ignoreCase = true)) { "The card currency changed. Open the card again." }
+        if (card == null) {
+            if (settings.hasSettings) {
+                insertManagedCard(
+                    SharedCardEntity(
+                        cardLast4 = last4, bankName = bank, currency = currency,
+                        createdAtEpochMillis = now, updatedAtEpochMillis = now
+                    ).withStatementSettings(settings)
+                )
+            }
+        } else {
+            val updated = card.copy(
+                currency = currency,
+                lastBalanceMinor = card.lastBalanceMinor?.takeIf { card.currency == currency },
+                updatedAtEpochMillis = now
+            )
+            updateManagedCard(updated.withStatementSettings(settings))
+        }
     }
 
     @Query("SELECT * FROM shared_cards WHERE id = :id")
@@ -767,6 +848,8 @@ abstract class SharedLedgerDao {
         SELECT amount_minor FROM shared_goal_contributions WHERE transaction_id = :id
         UNION ALL
         SELECT amount_minor FROM shared_loan_payments WHERE transaction_id = :id
+        UNION ALL
+        SELECT amount_minor FROM shared_bill_shares WHERE transaction_id = :id
         """
     )
     internal abstract suspend fun movementAmounts(id: Long): List<Long>
@@ -776,6 +859,8 @@ abstract class SharedLedgerDao {
         SELECT transaction_id AS transactionId, amount_minor AS amountMinor FROM shared_goal_contributions WHERE transaction_id IS NOT NULL
         UNION ALL
         SELECT transaction_id AS transactionId, amount_minor AS amountMinor FROM shared_loan_payments WHERE transaction_id IS NOT NULL
+        UNION ALL
+        SELECT transaction_id AS transactionId, amount_minor AS amountMinor FROM shared_bill_shares WHERE transaction_id IS NOT NULL
         """
     )
     internal abstract suspend fun movementAllocations(): List<SharedMovementAllocation>
@@ -785,6 +870,21 @@ abstract class SharedLedgerDao {
 
     @Query("UPDATE shared_loan_payments SET transaction_id = NULL WHERE transaction_id = :id")
     protected abstract suspend fun unlinkLoanMovements(id: Long)
+
+    @Query("UPDATE shared_bill_shares SET transaction_id = NULL WHERE transaction_id = :id")
+    protected abstract suspend fun unlinkBillShares(id: Long)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM shared_bill_shares WHERE transaction_id = :id)")
+    protected abstract suspend fun hasBillShares(id: Long): Boolean
+
+    @Query(
+        """
+        SELECT EXISTS(SELECT 1 FROM shared_loan_payments p INNER JOIN shared_loans l ON l.id = p.loan_id
+        INNER JOIN shared_bill_shares s ON s.loan_id = l.id AND l.uid = 'bill:' || s.uid
+        WHERE p.transaction_id = :id)
+        """
+    )
+    protected abstract suspend fun hasBillRepayment(id: Long): Boolean
 
     @Query("SELECT * FROM shared_transactions WHERE is_deleted = 0 AND id IN (:ids)")
     protected abstract suspend fun selectedLiveRows(ids: List<Long>): List<SharedTransactionEntity>
@@ -826,7 +926,7 @@ abstract class SharedLedgerDao {
     protected abstract suspend fun deleteTripLink(id: Long)
 
     @Query("SELECT COUNT(*) FROM shared_transaction_splits WHERE transaction_id = :id")
-    protected abstract suspend fun splitCount(id: Long): Int
+    internal abstract suspend fun splitCount(id: Long): Int
 
     // A transaction with no last four belongs to the account stored with "" (manual add's key).
     @Query("""

@@ -23,6 +23,7 @@ struct LoansScreen: View {
             section("Owed to Me", viewModel.owedToMe)
             section("I Owe", viewModel.iOwe)
             section("Settled", viewModel.settled)
+            section("Archived", viewModel.archived)
         }
         .navigationTitle("Loans")
         .navigationBarTitleDisplayMode(.inline)
@@ -52,7 +53,7 @@ struct LoansScreen: View {
             Section(title) {
                 ForEach(loans) { loan in
                     NavigationLink {
-                        LoanDetailScreen(loanId: loan.id)
+                        LoanDetailScreen(loanId: loan.id, facade: viewModel.facade)
                     } label: {
                         LoanSummaryRow(loan: loan)
                     }

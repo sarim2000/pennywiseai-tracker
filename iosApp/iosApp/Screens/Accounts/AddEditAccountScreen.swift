@@ -126,7 +126,14 @@ struct AddEditAccountScreen: View {
                     oldBankName: originalBankName, newBankName: trimmedName, accountLast4: accountLast4,
                     accountType: accountType, balanceMinor: balanceMinor, currency: currency
                 )
-                BankMessagePreferences.preserveIgnoreAfterRename(from: originalBankName, to: trimmedName, last4: accountLast4)
+                BankMessagePreferences.preserveIgnoreAfterRename(
+                    from: originalBankName, to: trimmedName, last4: accountLast4, profileID: viewModel.facade.profileId
+                )
+                if let editAccount {
+                    viewModel.moveHomePreferences(
+                        from: editAccount, to: trimmedName, last4: accountLast4, currency: currency, carryHidden: true
+                    )
+                }
             } else if viewModel.accounts.contains(where: { $0.bankName == trimmedName && $0.accountLast4 == accountLast4 }) {
                 saveError = String(localized: "An account with those details already exists.")
                 return

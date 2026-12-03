@@ -426,6 +426,7 @@ private struct AnalyticsShareStudio: View {
 }
 
 private struct AnalyticsPeriodReviewSheet: View {
+    private let facade = PennyWiseSharedFacade.companion.shared
     @Environment(\.dismiss) private var dismiss
     @State private var cycle = AnalyticsReviewCycle.month
     @State private var reference = AnalyticsReviewCycle.month.latestCompleted().start
@@ -520,7 +521,7 @@ private struct AnalyticsPeriodReviewSheet: View {
         let previous = SpendingPeriod(startEpochMillis: prior.start.epochMillis, endEpochMillis: interval.start.epochMillis)
         let figures = await Task.detached {
             let combined = SpendingPeriod(startEpochMillis: previous.startEpochMillis, endEpochMillis: current.endEpochMillis)
-            let allRows = PennyWiseSharedFacade.companion.shared.getPeriodTotals(period: combined).rows
+            let allRows = facade.getPeriodTotals(period: combined).rows
             return AnalyticsReviewCurrency.compare(
                 current: PeriodSpending.shared.totals(rows: allRows, period: current),
                 previous: PeriodSpending.shared.totals(rows: allRows, period: previous)
@@ -551,29 +552,34 @@ struct AnalyticsDrillDownSheet: View {
 
     var body: some View {
         NavigationStack {
-            List(drill.transactions) { item in
-                Button {
-                    selectedDetail = item
-                } label: {
-                    HStack(spacing: AppSpacing.sm) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            MaskedText(merchantAliases.displayName(for: item))
-                                .font(AppTypography.body)
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            // A refund says so: it is what brings the category's figure down.
-                            (Text(Date(epochMillis: item.occurredAtEpochMillis), style: .date)
-                                + Text(PeriodSpending.shared.isRefund(row: item) ? " \u{00B7} Refund" : ""))
-                                .font(AppTypography.caption2)
-                                .foregroundStyle(.secondary)
+            List {
+                ForEach(Array(drill.transactions.enumerated()), id: \.offset) { _, item in
+                    Button {
+                        selectedDetail = item
+                    } label: {
+                        HStack(spacing: AppSpacing.sm) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                MaskedText(merchantAliases.displayName(for: item))
+                                    .font(AppTypography.body)
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                // The parent shows the original categories of its contributing parts.
+                                MaskedText(item.category)
+                                    .font(AppTypography.caption2)
+                                    .foregroundStyle(.secondary)
+                                (Text(Date(epochMillis: item.occurredAtEpochMillis), style: .date)
+                                    + Text(PeriodSpending.shared.isRefund(row: item) ? " \u{00B7} Refund" : ""))
+                                    .font(AppTypography.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            MoneyText(minorUnits: item.amountMinor, currency: item.currency)
+                                .font(AppTypography.amountSmall)
+                                .foregroundStyle(item.transactionType == "INCOME" ? .green : .primary)
                         }
-                        Spacer()
-                        MoneyText(minorUnits: item.amountMinor, currency: item.currency)
-                            .font(AppTypography.amountSmall)
-                            .foregroundStyle(item.transactionType == "INCOME" ? .green : .primary)
                     }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
             .navigationTitle(AmountPrivacy.maskAmounts(in: drill.title, hidden: amountsHidden))
             .navigationBarTitleDisplayMode(.inline)

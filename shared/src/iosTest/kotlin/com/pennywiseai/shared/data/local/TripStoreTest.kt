@@ -3,9 +3,11 @@ package com.pennywiseai.shared.data.local
 import androidx.room3.Room
 import androidx.room3.useReaderConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
 import com.pennywiseai.shared.data.backup.toSnapshot
 import com.pennywiseai.shared.data.backup.toTables
 import com.pennywiseai.shared.data.local.dao.TransactionGoneException
+import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTripEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
@@ -17,6 +19,7 @@ import com.pennywiseai.shared.domain.trips.Trips
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.TimeZone
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -59,6 +62,82 @@ class TripStoreTest {
         val ids = membersOf(tripId).toSet()
         return Trips.spent(transactions.observeTransactions().first().filter { it.id in ids }.map { it.toItem() })
     }
+
+    @Test
+    fun automaticAssignmentRequiresAnActiveWindowAndEligibleSpending() = runTest {
+        val now = 1_782_913_200_000L
+        val today = Trips.storedDay(now, TimeZone.currentSystemDefault())
+        val id = trips.create(
+            SharedTripEntity(
+                uid = "automatic-fixture", name = "Test Trip", startEpochMillis = today, endEpochMillis = today,
+                createdAtEpochMillis = now, updatedAtEpochMillis = now, automaticAssignment = true
+            )
+        )
+        assertFailsWith<InvalidTripException> {
+            trips.create(
+                SharedTripEntity(
+                    uid = "overlap-fixture", name = "Overlapping Trip", startEpochMillis = today,
+                    createdAtEpochMillis = now, updatedAtEpochMillis = now, automaticAssignment = true
+                )
+            )
+        }
+        val expense = automaticRow(now, now)
+        val credit = automaticRow(now, now, type = "CREDIT")
+        val income = automaticRow(now, now, type = "INCOME")
+        val older = automaticRow(now - 86_400_000, now)
+        val excluded = automaticRow(now, now, excluded = true)
+        assertEquals(listOf(expense, credit), membersOf(id))
+        assertNull(trips.tripOf(income))
+        assertNull(trips.tripOf(older))
+        assertNull(trips.tripOf(excluded))
+        assertEquals(1, trips.stopAutomaticAssignment(id, now))
+        assertNull(trips.tripOf(automaticRow(now, now)))
+    }
+
+    @Test
+    fun explicitRemovalKeepsBothKindsOfOptOutThroughABackupAndAddingClearsIt() = runTest {
+        val now = 1_782_913_200_000L
+        val today = Trips.storedDay(now, TimeZone.currentSystemDefault())
+        val id = trips.create(
+            SharedTripEntity(
+                uid = "exclusion-fixture", name = "Test Trip", startEpochMillis = today,
+                createdAtEpochMillis = now, updatedAtEpochMillis = now, automaticAssignment = true
+            )
+        )
+        val first = automaticRow(now, now)
+        val next = automaticRow(now, now, hash = "trip-test-hash")
+        trips.setTrip(first, null)
+        trips.setTrip(next, null)
+        assertEquals(setOf(first, next), trips.excludedTransactionIds(id).toSet())
+        db.ledgerDao().softDelete(next, now)
+
+        val backup = db.backupDao().read().toSnapshot()
+        val saved = backup.trips!!.single()
+        assertEquals(setOf(0, null), saved.exclusions.map { it.sourceTransactionIndex }.toSet())
+        assertTrue(saved.exclusions.any { it.transactionHash == "trip-test-hash" })
+        db.backupDao().replace(backup.toTables(now))
+        val restored = trips.trips().single()
+        assertTrue(restored.automaticAssignment)
+        val source = db.backupDao().read().transactions.single().id
+        assertEquals(listOf(source), trips.excludedTransactionIds(restored.id))
+        assertEquals(1, trips.addAll(restored.id, listOf(source)))
+        assertTrue(trips.excludedTransactionIds(restored.id).isEmpty())
+        assertEquals(listOf(source), membersOf(restored.id))
+    }
+
+    private suspend fun automaticRow(
+        occurredAt: Long,
+        now: Long,
+        type: String = "EXPENSE",
+        excluded: Boolean = false,
+        hash: String? = null
+    ): Long = db.ledgerDao().insert(
+        SharedTransactionEntity(
+            amountMinor = 1005, merchantName = "Automatic trip fixture", category = "Travel", currency = "JOD",
+            transactionType = type, occurredAtEpochMillis = occurredAt, excludedFromAnalytics = excluded, transactionHash = hash
+        ),
+        opensAccount = false, now = now, resolvesUnrecognizedSmsId = null, sourceSmsBody = null
+    )
 
     @Test
     fun aTripWithJodAndUsdRowsShowsTwoTotals() = runTest {
@@ -165,7 +244,12 @@ class TripStoreTest {
         assertEquals(id, trip("trip-1", name = "Changed"))
         assertEquals(listOf("Test Trip"), trips.trips().map { it.name })
         assertFailsWith<InvalidTripException> { trip("trip-2", name = " ") }
-        assertFailsWith<InvalidTripException> { trip("trip-3", start = 100L) }
+        val openEnded = trip("trip-3", start = 100L)
+        assertEquals(100L, trips.trip(openEnded)?.startEpochMillis)
+        assertNull(trips.trip(openEnded)?.endEpochMillis)
+        assertEquals(openEnded, trip("trip-3", start = 100L))
+        assertFailsWith<InvalidTripException> { trip("trip-4", end = 100L) }
+        assertFailsWith<InvalidTripException> { trip("trip-5", start = 200L, end = 100L) }
     }
 
     @Test
@@ -220,17 +304,37 @@ class TripStoreTest {
 
     @Test
     fun theMigrationBuildsTheSameTablesRoomDoes() = runTest {
-        // What Room created for a fresh install, as SQLite stored it.
+        val queries = listOf("shared_transaction_groups", "shared_transaction_group_members", "shared_trip_exclusions").map { table ->
+            """
+            SELECT 'column:' || name || ':' || type || ':' || "notnull" || ':' || COALESCE(dflt_value, '') || ':' || pk
+              FROM pragma_table_info('$table')
+            UNION ALL
+            SELECT 'foreign key:' || "table" || ':' || "from" || ':' || "to" || ':' || on_update || ':' || on_delete
+              FROM pragma_foreign_key_list('$table')
+            UNION ALL
+            SELECT 'index:' || i.name || ':' || i."unique" || ':' || ix.seqno || ':' || ix.name
+              FROM pragma_index_list('$table') i JOIN pragma_index_info(i.name) ix
+            ORDER BY 1
+            """.trimIndent()
+        }
         val stored = db.useReaderConnection { connection ->
-            connection.usePrepared(
-                "SELECT sql FROM sqlite_master WHERE tbl_name IN ('shared_transaction_groups', 'shared_transaction_group_members') " +
-                    "AND sql IS NOT NULL ORDER BY name"
-            ) { statement ->
-                buildList { while (statement.step()) add(statement.getText(0)) }
+            queries.map { sql ->
+                connection.usePrepared(sql) { statement ->
+                    buildList { while (statement.step()) add(statement.getText(0)) }
+                }
             }
         }
-        // SQLite keeps a CREATE as written, minus IF NOT EXISTS.
-        val migrated = SharedDatabase.TRIP_TABLES.map { it.replace("IF NOT EXISTS ", "") }
-        assertEquals(migrated.sorted(), stored.sorted())
+        val migrated = BundledSQLiteDriver().open(":memory:").use { connection ->
+            connection.execSQL("CREATE TABLE shared_transactions(id INTEGER PRIMARY KEY)")
+            connection.execSQL("CREATE TABLE shared_categories(id INTEGER PRIMARY KEY)")
+            SharedDatabase.MIGRATION_9_10.migrate(connection)
+            SharedDatabase.MIGRATION_13_14.migrate(connection)
+            queries.map { sql ->
+                connection.prepare(sql).use { statement ->
+                    buildList { while (statement.step()) add(statement.getText(0)) }
+                }
+            }
+        }
+        assertEquals(migrated, stored)
     }
 }

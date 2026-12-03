@@ -4,18 +4,29 @@ import UIKit
 
 extension SharedSubscriptionItem: @retroactive Identifiable {}
 
+struct BillReminderSelection {
+    let token: UUID
+    let action: BillReminderAction
+}
+
 struct SubscriptionsScreen: View {
     @StateObject private var viewModel: SubscriptionsViewModel
     @State private var showAddSubscription = false
     @State private var editingSubscription: SharedSubscriptionItem?
     @State private var completingBill: SharedSubscriptionItem?
+    @State private var reviewedReminder: SharedSubscriptionItem?
+    @State private var openedReminder = false
+    @ObservedObject private var appLock = AppLockManager.shared
+    @ObservedObject private var profiles = LocalProfilesStore.shared
+    private let reminder: BillReminderSelection?
     @State private var insight: BillingInsight?
     @AppStorage private var remindersEnabled: Bool
     @Environment(\.scenePhase) private var scenePhase
     @State private var requestingReminders = false
     @State private var permissionDenied = false
 
-    init(facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared) {
+    init(facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared, reminder: BillReminderSelection? = nil) {
+        self.reminder = reminder
         _viewModel = StateObject(wrappedValue: SubscriptionsViewModel(facade: facade))
         _remindersEnabled = AppStorage(
             wrappedValue: false, LocalProfilePreferences.key(SubscriptionReminders.storageKey, profileId: facade.profileId)
@@ -103,6 +114,12 @@ struct SubscriptionsScreen: View {
                 subscription: subscription, facade: viewModel.facade, onSave: viewModel.loadSubscriptions
             )
         }
+        .sheet(item: $reviewedReminder) { subscription in
+            BillPaymentSheet(
+                subscription: subscription, facade: viewModel.facade, reminder: reminder, onSave: viewModel.loadSubscriptions
+            )
+        }
+        .task(id: canReviewReminder) { await openReminder() }
         .sheet(item: $insight) { selected in
             BillingInsightsSheet(insight: selected, viewModel: viewModel)
         }
@@ -223,6 +240,24 @@ struct SubscriptionsScreen: View {
         }
     }
 
+    private var canReviewReminder: Bool {
+        reminder != nil && scenePhase == .active && !appLock.isLocked &&
+            viewModel.facade.isCurrentProfileScope && profiles.activeProfile.id == viewModel.facade.profileId &&
+            profiles.pendingErase?.profileID != viewModel.facade.profileId
+    }
+
+    private func openReminder() async {
+        guard canReviewReminder, !openedReminder, let reminder else { return }
+        openedReminder = true
+        let facade = viewModel.facade
+        guard let target = BillReminderTargets.target(for: reminder.token, profileID: facade.profileId) else { return }
+        let bill = await Task.detached(priority: .userInitiated) {
+            facade.getAllSubscriptions().first { $0.id == target.subscriptionID }
+        }.value
+        guard !Task.isCancelled, canReviewReminder, let bill, target.matches(bill, timeZoneID: TimeZone.current.identifier) else { return }
+        reviewedReminder = bill
+    }
+
     private func subscriptionRows(_ rows: [SharedSubscriptionItem]) -> some View {
         ForEach(rows) { subscription in
             SubscriptionRow(subscription: subscription, currencyCode: subscription.currency)
@@ -279,20 +314,39 @@ struct SubscriptionsScreen: View {
     }
 }
 
+private final class BillReminderApproval: @unchecked Sendable {
+    private let lock = NSLock()
+    private var valid = true
+    var isValid: Bool { lock.withLock { valid } }
+    func revoke() { lock.withLock { valid = false } }
+}
+
 private struct BillPaymentSheet: View {
     let subscription: SharedSubscriptionItem
     let onSave: () -> Void
+    private let facade: PennyWiseSharedFacade
+    private let pendingReminder: BillReminderSelection?
     private let scopedPayments: ScopedBillPayments
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var appLock = AppLockManager.shared
+    @ObservedObject private var profiles = LocalProfilesStore.shared
+    @State private var approval: BillReminderApproval?
     @State private var nextDate: Date
     @State private var scheduleNext = true
     @State private var logExpense = false
     @State private var saving = false
     @State private var failed = false
 
-    init(subscription: SharedSubscriptionItem, facade: PennyWiseSharedFacade, onSave: @escaping () -> Void) {
+    init(
+        subscription: SharedSubscriptionItem, facade: PennyWiseSharedFacade, reminder: BillReminderSelection? = nil,
+        onSave: @escaping () -> Void
+    ) {
         self.subscription = subscription
+        self.facade = facade
+        pendingReminder = reminder
         self.onSave = onSave
+        _logExpense = State(initialValue: reminder?.action == .markPaid && subscription.amountMinor > 0)
         scopedPayments = BillPayments.shared.forLedger(facade: facade)
         let due = Date(epochMillis: subscription.nextPaymentEpochMillis?.int64Value ?? Date().epochMillis)
         let calendar = Calendar.current
@@ -306,27 +360,53 @@ private struct BillPaymentSheet: View {
         return SpendingPeriod.day(containing: due).end
     }
 
+    private var reminderAllowed: Bool {
+        guard let pendingReminder else { return true }
+        return scenePhase == .active && !appLock.isLocked && facade.isCurrentProfileScope &&
+            profiles.activeProfile.id == facade.profileId && profiles.pendingErase?.profileID != facade.profileId &&
+            BillReminderTargets.target(for: pendingReminder.token, profileID: facade.profileId)?
+                .matches(subscription, timeZoneID: TimeZone.current.identifier) == true
+    }
+
     var body: some View {
         NavigationStack {
             Form {
-                LabeledContent {
-                    MoneyText(minorUnits: subscription.amountMinor, currency: subscription.currency)
-                } label: {
-                    MaskedText(subscription.merchantName)
-                }
-                Section {
-                    Toggle("Schedule Next Bill", isOn: $scheduleNext)
-                    if scheduleNext {
-                        DatePicker("Next Due", selection: $nextDate, in: firstAllowedDate..., displayedComponents: .date)
+                if reminderAllowed {
+                    LabeledContent {
+                        MoneyText(minorUnits: subscription.amountMinor, currency: subscription.currency)
+                    } label: {
+                        MaskedText(subscription.merchantName)
+                    }
+                    Section {
+                        if pendingReminder != nil {
+                            if let due = subscription.nextPaymentEpochMillis {
+                                LabeledContent("Due Date") {
+                                    Text(Date(epochMillis: due.int64Value), format: .dateTime.year().month().day())
+                                }
+                            }
+                            LabeledContent("Next Due") {
+                                Text(nextDate, format: .dateTime.year().month().day())
+                            }
+                        } else {
+                            Toggle("Schedule Next Bill", isOn: $scheduleNext)
+                            if scheduleNext {
+                                DatePicker("Next Due", selection: $nextDate, in: firstAllowedDate..., displayedComponents: .date)
+                            }
+                        }
+                    }
+                    if pendingReminder?.action == .skip {
+                        Text("Skipping moves this bill to its next scheduled date.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Section {
+                            Toggle("Also Log an Expense", isOn: $logExpense)
+                        } footer: {
+                            Text("Leave this off if this payment is already in Transactions.")
+                        }
                     }
                 }
-                Section {
-                    Toggle("Also Log an Expense", isOn: $logExpense)
-                } footer: {
-                    Text("Leave this off if this payment is already in Transactions.")
-                }
             }
-            .navigationTitle("Mark Bill Paid")
+            .navigationTitle(pendingReminder?.action == .skip ? LocalizedStringKey("Skip Bill Cycle") : "Mark Bill Paid")
             .navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled(saving)
             .toolbar {
@@ -336,7 +416,7 @@ private struct BillPaymentSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Confirm") { complete() }
-                        .disabled(saving)
+                        .disabled(saving || !reminderAllowed)
                 }
             }
             .alert("Couldn’t update the bill", isPresented: $failed) {
@@ -345,23 +425,51 @@ private struct BillPaymentSheet: View {
                 Text("If the subscription changed, reopen it and try again.")
             }
         }
+        .onChange(of: reminderAllowed) { allowed in
+            if !allowed {
+                approval?.revoke()
+                dismiss()
+            }
+        }
+        .onDisappear { approval?.revoke() }
     }
 
     private func complete() {
+        guard reminderAllowed, !saving else { return }
         let next = scheduleNext ? Calendar.current.startOfDay(for: nextDate) : nil
         let recordExpense = logExpense
+        let permit = BillReminderApproval()
+        approval = permit
         saving = true
         Task {
-            let success = try? await scopedPayments.complete(
-                subscription: subscription,
-                nextDueEpochMillis: next.map { KotlinLong(value: $0.epochMillis) },
-                logExpense: recordExpense
-            )
+            let success: KotlinBoolean?
+            switch pendingReminder?.action {
+            case .markPaid:
+                success = try? await scopedPayments.completeReminder(
+                    subscription: subscription, nextDueEpochMillis: nextDate.epochMillis, logExpense: recordExpense
+                ) {
+                    KotlinBoolean(value: permit.isValid)
+                }
+            case .skip:
+                success = try? await scopedPayments.skipReminder(subscription: subscription, nextDueEpochMillis: nextDate.epochMillis) {
+                    KotlinBoolean(value: permit.isValid)
+                }
+            case nil:
+                success = try? await scopedPayments.complete(
+                    subscription: subscription,
+                    nextDueEpochMillis: next.map { KotlinLong(value: $0.epochMillis) },
+                    logExpense: recordExpense
+                )
+            }
+            permit.revoke()
             saving = false
             if success?.boolValue == true {
                 onSave()
+                if pendingReminder?.action == .markPaid && recordExpense {
+                    NotificationCenter.default.post(name: .transactionsDidPost, object: nil)
+                }
                 dismiss()
-            } else {
+            } else if reminderAllowed {
                 failed = true
             }
         }

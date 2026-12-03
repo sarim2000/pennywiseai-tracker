@@ -221,13 +221,21 @@ enum SubscriptionReminders {
             let desired = Set(upcoming.map { prefix + String($0.id) })
             let obsolete = pending.map(\.identifier).filter { $0.hasPrefix(prefix) && !desired.contains($0) }
             center.removePendingNotificationRequests(withIdentifiers: obsolete)
+            let byID = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
             for bill in upcoming {
                 guard !Task.isCancelled, facade.isCurrentProfileScope else { return }
                 let content = UNMutableNotificationContent()
                 content.title = String(localized: "Bill due today")
                 content.body = String(localized: "Open PennyWise to check your subscriptions.")
                 content.sound = .default
-                content.userInfo = PlanningNotificationLink.metadata(for: .bills, profileID: profileID)
+                if let subscription = byID[bill.id],
+                   let target = BillReminderTarget(subscription: subscription, timeZoneID: calendar.timeZone.identifier),
+                   let metadata = BillReminderTargets.metadata(target, profileID: profileID) {
+                    content.userInfo = metadata
+                    content.categoryIdentifier = BillReminderAction.categoryIdentifier
+                } else {
+                    content.userInfo = PlanningNotificationLink.metadata(for: .bills, profileID: profileID)
+                }
                 let date = calendar.dateComponents(in: calendar.timeZone, from: bill.date)
                 let trigger = UNCalendarNotificationTrigger(
                     dateMatching: DateComponents(

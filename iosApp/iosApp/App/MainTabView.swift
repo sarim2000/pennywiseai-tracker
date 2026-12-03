@@ -37,6 +37,7 @@ enum AppDestination: Hashable {
     case financialWidget(WidgetSnapshot.Kind)
     case bankSmsCheckup
     case savedTransactionNotification(UUID)
+    case billReminderAction(token: UUID, action: BillReminderAction)
 
     var tab: AppTab {
         switch self {
@@ -254,6 +255,8 @@ struct MainTabView: View {
             case .financialWidget(.budgets): BudgetListScreen()
             case .financialWidget(.goals): GoalsScreen()
             case .financialWidget(.bills): SubscriptionsScreen(facade: facade)
+            case let .billReminderAction(token, action):
+                SubscriptionsScreen(facade: facade, reminder: BillReminderSelection(token: token, action: action))
             case .financialWidget(.challenge): SpendingChallengesScreen(facade: facade)
             case .bankSmsCheckup: BankSmsSetupScreen()
             case .financialWidget(.recent), .financialWidget(.spending), .savedTransactionNotification: EmptyView()

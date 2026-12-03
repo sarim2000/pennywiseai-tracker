@@ -224,6 +224,66 @@ final class ExtensionStorageTests: XCTestCase {
         XCTAssertNil(balance.notificationTransactionID)
     }
 
+    @MainActor
+    func testBillActionsUseOnlyTheOriginalScopedRevisionAndKeepLegacyTaps() async throws {
+        let suite = "BillActionFixture.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let profile = LocalLedgerProfile.personalID
+        let due = 1_786_060_800_000 as Int64
+        let timeZoneID = TimeZone.current.identifier
+        func bill(revision: Int64, cadence: String? = "MONTHLY") -> SharedSubscriptionItem {
+            SharedSubscriptionItem(
+                id: 12, merchantName: "Fixture Bill", amountMinor: 1_235, category: nil,
+                currency: "JOD", state: "ACTIVE", nextPaymentEpochMillis: KotlinLong(value: due),
+                createdAtEpochMillis: due - 1_000, billingCadence: cadence, billingAnchorDay: nil,
+                automaticallyMatch: false, lastPaidAtEpochMillis: nil, updatedAtEpochMillis: revision, direction: "EXPENSE"
+            )
+        }
+        let original = try XCTUnwrap(BillReminderTarget(subscription: bill(revision: due), timeZoneID: timeZoneID))
+        XCTAssertNil(BillReminderTarget(subscription: bill(revision: due, cadence: nil), timeZoneID: timeZoneID))
+        XCTAssertFalse(original.matches(bill(revision: due + 1), timeZoneID: timeZoneID))
+        XCTAssertFalse(original.matches(bill(revision: due), timeZoneID: "Fixture/Different"))
+        let identifier = SubscriptionReminders.notificationPrefix(profileID: profile) + "12"
+        let legacy = PlanningNotificationLink.metadata(for: .bills, profileID: profile, defaults: defaults)
+        XCTAssertNil(PlanningNotificationLink(actionIdentifier: BillReminderAction.skip.rawValue, isLocal: true, userInfo: legacy))
+        let defaultTap = try XCTUnwrap(PlanningNotificationLink(
+            actionIdentifier: UNNotificationDefaultActionIdentifier, isLocal: true, userInfo: legacy
+        ))
+        XCTAssertEqual(defaultTap.navigationRequest(identifier: identifier, activeProfileID: profile, erasingProfileID: nil,
+                                                     defaults: defaults)?.destination, .financialWidget(.bills))
+
+        let metadata = try XCTUnwrap(BillReminderTargets.metadata(original, profileID: profile, defaults: defaults))
+        XCTAssertEqual(metadata, BillReminderTargets.metadata(original, profileID: profile, defaults: defaults))
+        XCTAssertFalse(metadata.values.contains(String(due)))
+        XCTAssertFalse(metadata.values.contains(String(original.subscriptionID)))
+        let updatedDefault = try XCTUnwrap(PlanningNotificationLink(
+            actionIdentifier: UNNotificationDefaultActionIdentifier, isLocal: true, userInfo: metadata
+        ))
+        XCTAssertEqual(updatedDefault.navigationRequest(identifier: identifier, activeProfileID: profile, erasingProfileID: nil,
+                                                         defaults: defaults)?.destination, .financialWidget(.bills))
+        for action in [BillReminderAction.markPaid, .skip] {
+            let link = try XCTUnwrap(PlanningNotificationLink(actionIdentifier: action.rawValue, isLocal: true, userInfo: metadata))
+            let request = try XCTUnwrap(link.navigationRequest(
+                identifier: identifier, activeProfileID: profile, erasingProfileID: nil, defaults: defaults
+            ))
+            guard case let .billReminderAction(token, receivedAction) = request.destination else {
+                return XCTFail("Expected a bill reminder action")
+            }
+            XCTAssertEqual(receivedAction, action)
+            XCTAssertEqual(BillReminderTargets.target(for: token, profileID: profile, defaults: defaults), original)
+            XCTAssertNil(link.navigationRequest(identifier: identifier + "0", activeProfileID: profile, erasingProfileID: nil, defaults: defaults))
+            XCTAssertNil(link.navigationRequest(identifier: identifier, activeProfileID: "other", erasingProfileID: nil, defaults: defaults))
+            XCTAssertNil(link.navigationRequest(identifier: identifier, activeProfileID: profile, erasingProfileID: profile, defaults: defaults))
+        }
+        let revised = try XCTUnwrap(BillReminderTarget(subscription: bill(revision: due + 1), timeZoneID: timeZoneID))
+        XCTAssertNotEqual(metadata, BillReminderTargets.metadata(revised, profileID: profile, defaults: defaults))
+        let replay = try XCTUnwrap(PlanningNotificationLink(
+            actionIdentifier: BillReminderAction.skip.rawValue, isLocal: true, userInfo: metadata
+        ))
+        XCTAssertNil(replay.navigationRequest(identifier: identifier, activeProfileID: profile, erasingProfileID: nil, defaults: defaults))
+    }
+
     func testWidgetBudgetRowsRequireAnActiveHalfOpenWindowBeforeTheRowCap() {
         func budget(_ id: Int64, from start: Int64, through end: Int64, active: Bool = true) -> SharedBudgetItem {
             SharedBudgetItem(

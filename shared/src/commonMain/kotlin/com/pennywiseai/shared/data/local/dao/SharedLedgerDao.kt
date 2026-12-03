@@ -1186,12 +1186,17 @@ abstract class SharedLedgerDao {
         confirmedAmount: Long,
         confirmedCurrency: String,
         logExpense: Boolean,
-        now: Long
+        now: Long,
+        expectedCreated: Long? = null,
+        expectedRevision: Long? = null,
+        isAuthorized: () -> Boolean = { true }
     ): Boolean {
         val bill = subscriptionById(id) ?: return false
-        if (!bill.isExpense || !MoneyTotals.isActiveSubscription(bill.state) || bill.nextPaymentEpochMillis != expectedDue ||
+        if (!isAuthorized() || !bill.isExpense || !MoneyTotals.isActiveSubscription(bill.state) || bill.nextPaymentEpochMillis != expectedDue ||
+            (expectedCreated != null && bill.createdAtEpochMillis != expectedCreated) ||
+            (expectedRevision != null && bill.updatedAtEpochMillis != expectedRevision) ||
             bill.amountMinor != confirmedAmount || bill.currency != confirmedCurrency) return false
-        if (!SubscriptionRecognition.canMarkManuallyPaid(
+        if (expectedRevision == null && !SubscriptionRecognition.canMarkManuallyPaid(
                 bill.nextPaymentEpochMillis, bill.lastPaidAtEpochMillis, bill.billingCadence, now, TimeZone.currentSystemDefault()
             )
         ) return false
@@ -1210,9 +1215,39 @@ abstract class SharedLedgerDao {
                 )
             )
         }
+        check(isAuthorized()) { "Bill confirmation ended." }
         advanceSubscription(id, nextDue, now)
+        check(isAuthorized()) { "Bill confirmation ended." }
         return true
     }
+
+    /** Skipping moves exactly one scheduled cycle and leaves the payment history alone. */
+    @Transaction
+    internal open suspend fun skipBill(
+        id: Long,
+        expectedDue: Long,
+        expectedCreated: Long,
+        expectedRevision: Long,
+        now: Long,
+        expectedNext: Long? = null,
+        isAuthorized: () -> Boolean
+    ): Boolean {
+        val bill = subscriptionById(id) ?: return false
+        if (!isAuthorized() || !bill.isExpense || !MoneyTotals.isActiveSubscription(bill.state) ||
+            bill.nextPaymentEpochMillis != expectedDue || bill.createdAtEpochMillis != expectedCreated ||
+            bill.updatedAtEpochMillis != expectedRevision) return false
+        val next = SubscriptionRecognition.nextDue(bill, TimeZone.currentSystemDefault()) ?: return false
+        if (next <= expectedDue || (expectedNext != null && next != expectedNext) || !isAuthorized()) return false
+        skipSubscriptionCycle(id, next, now)
+        check(isAuthorized()) { "Bill confirmation ended." }
+        return true
+    }
+
+    @Query(
+        "UPDATE shared_subscriptions SET next_payment_epoch_millis = :nextDue, " +
+            "updated_at_epoch_millis = MAX(updated_at_epoch_millis + 1, :now) WHERE id = :id"
+    )
+    protected abstract suspend fun skipSubscriptionCycle(id: Long, nextDue: Long, now: Long)
 
     @Query("SELECT * FROM shared_subscriptions WHERE id = :id LIMIT 1")
     protected abstract suspend fun subscriptionById(id: Long): SharedSubscriptionEntity?

@@ -188,6 +188,13 @@ extension CardAndAccountSettingsTests {
         XCTAssertEqual(AccountBalanceHistory.nearest(to: Date(epochMillis: 1_900), in: points)?.id, 4)
         XCTAssertEqual(AccountBalanceHistory.nearest(to: Date(epochMillis: 9_000), in: points)?.id, 4)
         XCTAssertNil(AccountBalanceHistory.nearest(to: Date(), in: []))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let dates = [1, 2, 86_401, 172_801].map { Date(timeIntervalSince1970: Double($0)) }
+        let sameDay = dates.enumerated().map { offset, date in
+            AccountBalanceHistory.Point(id: Int64(offset), date: date, balanceMinor: 1)
+        }
+        XCTAssertEqual(AccountBalanceHistory.axisDates(for: sameDay, calendar: calendar), [dates[0], dates[2], dates[3]])
     }
 
     func testBalanceSelectionUsesTheAccountCurrencyAndCivilDayAcrossDaylightSaving() throws {

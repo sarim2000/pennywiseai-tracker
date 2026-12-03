@@ -11,7 +11,8 @@ data class SharedRuleHistoryItem(
     val ruleName: String,
     val appliedAtEpochMillis: Long,
     val categoryChanged: Boolean,
-    val typeChanged: Boolean
+    val typeChanged: Boolean,
+    val tagsChanged: Boolean = false
 )
 
 @Dao

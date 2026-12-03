@@ -39,7 +39,7 @@ class StatementBlockRulesTest {
     private val statements = ImportStatementUseCase(
         graph.transactionRepository, graph.ruleRepository, graph.merchantMappingRepository, graph.categoryRepository,
         references = { reference -> ledger.statementReferenceRows(reference).map { it.toDomain() } },
-        write = ledger::commitStatement
+        write = { candidates, now -> ledger.commitStatement(candidates, now, database.tagDao()) }
     )
 
     @AfterTest
@@ -49,13 +49,15 @@ class StatementBlockRulesTest {
     fun rulesAddedAfterPreviewAbortTheEntireSelectionAgainstItsOriginalFields() = runTest {
         editor.upsert(
             rule("fixture-mutation", """[{"field":"MERCHANT","operator":"STARTS_WITH","value":"Fixture"}]""",
-                """[{"field":"CATEGORY","actionType":"SET","value":"Fixture adjusted"},{"field":"TYPE","actionType":"SET","value":"INCOME"}]""")
+                """[{"field":"CATEGORY","actionType":"SET","value":"Fixture adjusted"},{"field":"TYPE","actionType":"SET","value":"INCOME"},
+                    {"field":"TAGS","actionType":"ADD_TAG","value":"Fixture Statement Tag"}]""")
         )
         val preview = statements.previewRows(
             listOf(row("Fixture kept", "Fixture original", "0001"), row("Fixture blocked", "Fixture source", "0002")),
             invalidRows = 3
         )
         assertTrue(preview.rows.all { it.category == "Fixture adjusted" && it.transactionType == "INCOME" })
+        assertTrue(preview.rows.all { it.addedTags == listOf("Fixture Statement Tag") })
 
         editor.upsert(blockRule())
         val selected = listOf(0, 1)
@@ -63,9 +65,11 @@ class StatementBlockRulesTest {
         assertTrue(graph.transactionRepository.observeTransactions().first().isEmpty())
         assertTrue(graph.accountRepository.getDistinctAccounts().isEmpty())
         assertTrue(database.ruleApplicationDao().recent(null).isEmpty())
+        assertTrue(database.tagDao().tagsInUse().isEmpty())
 
         val blocked = result.preview.rows.last()
         assertTrue(blocked.isBlocked)
+        assertTrue(blocked.addedTags.isEmpty())
         assertFalse(result.preview.rows.first().isBlocked)
         assertEquals("Fixture source", blocked.category)
         assertEquals("EXPENSE", blocked.transactionType)
@@ -78,9 +82,14 @@ class StatementBlockRulesTest {
 
         val committed = assertIs<SharedStatementImportResult.Success>(statements.commit(result.preview, selected))
         assertEquals(1, committed.imported)
-        assertEquals("Fixture kept", graph.transactionRepository.observeTransactions().first().single().merchantName)
+        val saved = graph.transactionRepository.observeTransactions().first().single()
+        assertEquals("Fixture kept", saved.merchantName)
         assertEquals(listOf("0001"), graph.accountRepository.getDistinctAccounts().map { it.accountLast4 })
-        assertEquals(1, database.ruleApplicationDao().recent(null).size)
+        assertEquals(listOf("Fixture Statement Tag"), database.tagDao().tagsOf(saved.id).map { it.name })
+        assertEquals("[\"CATEGORY\",\"TYPE\",\"TAGS\"]", database.ruleApplicationDao().recent(null).single().fieldsModifiedJson)
+        database.tagDao().setTags(saved.id, emptyList(), 201)
+        assertEquals(0, assertIs<SharedStatementImportResult.Success>(statements.commit(result.preview, listOf(0))).imported)
+        assertTrue(database.tagDao().tagsOf(saved.id).isEmpty())
     }
 
     @Test

@@ -1231,12 +1231,42 @@
         }
       }
     },
+    "Changed tags": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تغيّرت الوسوم"
+          }
+        }
+      }
+    },
+    "Changed tags and classification": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تغيّرت الوسوم والتصنيف"
+          }
+        }
+      }
+    },
     "Changed transaction type": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "تغيّر نوع المعاملة"
+          }
+        }
+      }
+    },
+    "Changes tags": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يعدّل الوسوم"
           }
         }
       }
@@ -5941,6 +5971,16 @@
         }
       }
     },
+    "Add a tag": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة وسم"
+          }
+        }
+      }
+    },
     "Add an account or import its first bank message to manage it here.": {
       "localizations": {
         "ar": {
@@ -9861,6 +9901,36 @@
         }
       }
     },
+    "Tag action": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إجراء على الوسم"
+          }
+        }
+      }
+    },
+    "Tag actions run in order when PennyWise imports a matching transaction.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ينفّذ PennyWise إجراءات الوسوم بالترتيب عند استيراد معاملة مطابقة."
+          }
+        }
+      }
+    },
+    "Tag name": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اسم الوسم"
+          }
+        }
+      }
+    },
     "Tags": {
       "localizations": {
         "ar": {
@@ -10341,6 +10411,16 @@
         }
       }
     },
+    "Remove this action": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف هذا الإجراء"
+          }
+        }
+      }
+    },
     "Remove this receipt?": {
       "localizations": {
         "ar": {
@@ -10627,6 +10707,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "إضافة رسالة بنكية إلى PennyWise"
+          }
+        }
+      }
+    },
+    "Add tag action": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة إجراء للوسم"
           }
         }
       }
@@ -11277,6 +11367,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "إزالة الكل"
+          }
+        }
+      }
+    },
+    "Remove a tag": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إزالة وسم"
           }
         }
       }

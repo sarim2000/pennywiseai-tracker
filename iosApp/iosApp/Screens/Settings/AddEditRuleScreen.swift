@@ -203,9 +203,15 @@ struct RuleEditorAction: Codable {
 
     var isCaptureBlock: Bool { field == "CATEGORY" && actionType == "BLOCK" && value.isEmpty }
 
+    var isTagAction: Bool {
+        field == "TAGS" && SharedRuleEvaluator.shared.isValidTagAction(actionType: actionType, value: value)
+    }
+
     static func supported(_ actions: [Self]) -> Bool {
         if actions.count == 1, actions[0].isCaptureBlock { return true }
-        return !actions.isEmpty && actions.allSatisfy { $0.actionType == "SET" && ["CATEGORY", "TYPE"].contains($0.field) }
+        return !actions.isEmpty && actions.allSatisfy {
+            $0.isTagAction || ($0.actionType == "SET" && ["CATEGORY", "TYPE"].contains($0.field))
+        }
     }
 
     static func read(_ json: String) -> [Self]? {
@@ -220,6 +226,21 @@ struct RuleEditorAction: Codable {
     }
 }
 
+private struct RuleTagActionDraft: Identifiable {
+    enum Operation: String, CaseIterable {
+        case add = "ADD_TAG"
+        case remove = "REMOVE_TAG"
+
+        var title: LocalizedStringKey { self == .add ? "Add a tag" : "Remove a tag" }
+    }
+
+    let id = UUID()
+    var operation: Operation = .add
+    var name = ""
+
+    var action: RuleEditorAction { RuleEditorAction(field: "TAGS", value: name, actionType: operation.rawValue) }
+}
+
 struct AddEditRuleScreen: View {
     @ObservedObject var viewModel: RulesViewModel
     var editingRule: SharedRuleItem?
@@ -232,6 +253,7 @@ struct AddEditRuleScreen: View {
     @State private var conditions = [RuleEditorCondition()]
     @State private var selectedCategory = ""
     @State private var selectedType = ""
+    @State private var tagActions: [RuleTagActionDraft] = []
     @State private var blocksCapture = false
     @State private var isEnabled = true
     @State private var error: LocalizedStringKey?
@@ -270,6 +292,7 @@ struct AddEditRuleScreen: View {
                         Text("PennyWise skips the transaction and any balance included in the same message.")
                     }
                 }
+                if !blocksCapture { tagActionFields }
             }
             if let error { Section { Text(error).foregroundStyle(.red) } }
         }
@@ -288,6 +311,38 @@ struct AddEditRuleScreen: View {
             loadRule()
         }
         .task { await viewModel.loadAccountsForRules() }
+    }
+
+    private var tagActionFields: some View {
+        Section {
+            ForEach($tagActions) { $tag in
+                Picker("Tag action", selection: $tag.operation) {
+                    ForEach(RuleTagActionDraft.Operation.allCases, id: \.self) { operation in
+                        Text(operation.title).tag(operation)
+                    }
+                }
+                if amountsHidden {
+                    SecureField("Tag name", text: $tag.name)
+                } else {
+                    TextField("Tag name", text: $tag.name)
+                }
+                Button("Remove this action", role: .destructive) {
+                    let id = tag.id
+                    tagActions.removeAll { $0.id == id }
+                }
+            }
+            Button {
+                tagActions.append(RuleTagActionDraft())
+            } label: {
+                Label("Add tag action", systemImage: "plus")
+            }
+        } header: {
+            Text("Tags")
+        } footer: {
+            if !tagActions.isEmpty {
+                Text("Tag actions run in order when PennyWise imports a matching transaction.")
+            }
+        }
     }
 
     private var matchSection: some View {
@@ -413,7 +468,10 @@ struct AddEditRuleScreen: View {
             if $0.field.isPrivateText { return $0.validPrivateText }
             return !$0.value.isEmpty
         } &&
-        (blocksCapture || !selectedCategory.isEmpty || !selectedType.isEmpty)
+        (blocksCapture || (
+            (!selectedCategory.isEmpty || !selectedType.isEmpty || !tagActions.isEmpty) &&
+            tagActions.allSatisfy { $0.action.isTagAction }
+        ))
     }
 
     private func save() {
@@ -421,7 +479,7 @@ struct AddEditRuleScreen: View {
         let actions: [RuleEditorAction] = blocksCapture ? [.captureBlock] : [
             selectedCategory.isEmpty ? nil : RuleEditorAction(field: "CATEGORY", value: selectedCategory),
             selectedType.isEmpty ? nil : RuleEditorAction(field: "TYPE", value: selectedType)
-        ].compactMap { $0 }
+        ].compactMap { $0 } + tagActions.map(\.action)
         let encoder = JSONEncoder()
         guard let conditionsData = try? encoder.encode(cleaned),
               let actionsData = try? encoder.encode(actions) else {
@@ -461,5 +519,9 @@ struct AddEditRuleScreen: View {
         blocksCapture = decodedActions.first?.isCaptureBlock == true
         selectedCategory = decodedActions.last(where: { $0.field == "CATEGORY" })?.value ?? ""
         selectedType = decodedActions.last(where: { $0.field == "TYPE" })?.value ?? ""
+        tagActions = decodedActions.compactMap { action in
+            guard action.isTagAction, let operation = RuleTagActionDraft.Operation(rawValue: action.actionType) else { return nil }
+            return RuleTagActionDraft(operation: operation, name: action.value)
+        }
     }
 }

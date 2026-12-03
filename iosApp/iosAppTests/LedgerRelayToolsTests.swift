@@ -142,6 +142,13 @@ final class LedgerRelayToolsTests: XCTestCase {
             actionsJson: #"[{"field":"NARRATION","actionType":"SET","value":"synthetic private note"}]"#,
             isEnabled: true, priority: 10
         )
+        let localTagAction = SharedRuleItem(
+            id: "local-tag-action", name: "Test Local Tag Action",
+            conditionsJson: visible.conditionsJson,
+            actionsJson: #"[{"field":"TAGS","actionType":"ADD_TAG","value":"synthetic private tag"}]"#,
+            isEnabled: true, priority: 10
+        )
+        XCTAssertTrue(try XCTUnwrap(RuleEditorAction.read(localTagAction.actionsJson)?.first).isTagAction)
         let narration = rule(id: "hidden-narration", conditions: #"[{"field":"NARRATION","operator":"EQUALS","value":"  synthetic private description  "}]"#)
         let storedNarration = try XCTUnwrap(RuleEditorCondition.read(narration.conditionsJson)?.first)
         XCTAssertEqual(storedNarration.field, .narration)
@@ -151,9 +158,9 @@ final class LedgerRelayToolsTests: XCTestCase {
         XCTAssertEqual(storedSms.field, .smsText)
         XCTAssertTrue(storedSms.validPrivateText)
         XCTAssertNil(RuleEditorCondition.read(#"[{"field":"SMS_TEXT","operator":"NOT_EQUALS","value":"Fixture"}]"#))
-        let envelope = LedgerRelayTools.ruleList([visible, hidden, narration, hiddenAction])
+        let envelope = LedgerRelayTools.ruleList([visible, hidden, narration, hiddenAction, localTagAction])
         XCTAssertEqual(envelope["version"] as? Int, 1)
-        XCTAssertEqual(envelope["omitted_rules"] as? Int, 3)
+        XCTAssertEqual(envelope["omitted_rules"] as? Int, 4)
         let exported = try XCTUnwrap((envelope["rules"] as? [[String: Any]])?.first)
         XCTAssertEqual(exported["id"] as? String, "legacy")
         XCTAssertEqual(exported["isActive"] as? Bool, true)
@@ -161,7 +168,7 @@ final class LedgerRelayToolsTests: XCTestCase {
         XCTAssertEqual((exported["actions"] as? [[String: String]])?.first?["value"], "Food")
         let wire = String(decoding: try JSONSerialization.data(withJSONObject: envelope), as: UTF8.self)
         XCTAssertFalse(wire.contains("synthetic private"))
-        for localOnly in [hidden, narration] {
+        for localOnly in [hidden, narration, localTagAction] {
             XCTAssertThrowsError(try LedgerRelayTools.categoryRulePreview(
                 arguments: ["id": localOnly.id], rules: [localOnly], categories: ["Food"]
             ))

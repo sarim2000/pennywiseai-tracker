@@ -468,19 +468,21 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
     private val updateUseCase by lazy { UpdateManualTransactionUseCase(graph.transactionRepository) }
     private val transferUseCase by lazy { TransferUseCase(graph.transactionRepository) }
     private val importStatementUseCase by lazy {
-        val ledger = graph.database.ledgerDao()
+        val database = graph.database
+        val ledger = database.ledgerDao()
         ImportStatementUseCase(
             graph.transactionRepository,
             graph.ruleRepository,
             graph.merchantMappingRepository,
             graph.categoryRepository,
             references = { reference -> ledger.statementReferenceRows(reference).map { it.toDomain() } },
-            write = ledger::commitStatement
+            write = { candidates, now -> ledger.commitStatement(candidates, now, database.tagDao()) }
         )
     }
 
     private val importBankSmsUseCase by lazy {
-        val ledger = graph.database.ledgerDao()
+        val database = graph.database
+        val ledger = database.ledgerDao()
         ImportBankSmsUseCase(
             graph.transactionRepository,
             graph.accountRepository,
@@ -491,7 +493,7 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
             write = { transaction, body, application, credit ->
                 ledger.insert(
                     transaction.toEntity(), opensAccount = false, now = currentTimeMillis(), resolvesUnrecognizedSmsId = null,
-                    sourceSmsBody = body, application = application, reportedCredit = credit
+                    sourceSmsBody = body, application = application, reportedCredit = credit, tagDao = database.tagDao()
                 )
             }
         )
@@ -2745,7 +2747,7 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         graph.database.ruleApplicationDao().recent(ruleId).mapNotNull { row ->
             val fields = runCatching { Json.decodeFromString<List<String>>(row.fieldsModifiedJson) }.getOrNull()
                 ?: return@mapNotNull null
-            SharedRuleHistoryItem(row.id, row.ruleName, row.appliedAtEpochMillis, "CATEGORY" in fields, "TYPE" in fields)
+            SharedRuleHistoryItem(row.id, row.ruleName, row.appliedAtEpochMillis, "CATEGORY" in fields, "TYPE" in fields, "TAGS" in fields)
         }
     }
 

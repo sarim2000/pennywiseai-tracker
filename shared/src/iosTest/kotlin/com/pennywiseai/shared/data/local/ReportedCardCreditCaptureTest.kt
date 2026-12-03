@@ -45,7 +45,7 @@ class ReportedCardCreditCaptureTest {
         graph.categoryRepository,
         captureAlias = ledger::routeBankAccountCapture,
         write = { row, body, application, credit ->
-            ledger.insert(row.toEntity(), false, now, null, body, application, credit)
+            ledger.insert(row.toEntity(), false, now, null, body, application, credit, db.tagDao())
         }
     )
     private val now = 2_000_000_000_000L
@@ -54,6 +54,26 @@ class ReportedCardCreditCaptureTest {
 
     @AfterTest
     fun close() = db.close()
+
+    @Test
+    fun capturesTheRuleTagAndAuditOnlyWhenTheSmsTransactionIsInserted() = runTest {
+        val rule = SharedRuleEntity(
+            id = "fixture-card-tag", name = "Fixture Tag Rule", priority = 0,
+            conditionsJson = """[{"field":"BANK_NAME","operator":"EQUALS","value":"Dubai First"}]""",
+            actionsJson = """[{"field":"TAGS","actionType":"ADD_TAG","value":"Fixture SMS Tag"}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L
+        )
+        db.ruleDao().upsert(rule)
+        val message = dubaiFirstMessage("20.00", "10247.04")
+        val saved = assertIs<BankSmsImportResult.Saved>(import.execute("DubaiFirst", message, 100)).transaction
+        assertEquals(listOf("Fixture SMS Tag"), db.tagDao().tagsOf(saved.id).map { it.name })
+        assertEquals("[\"TAGS\"]", db.ruleApplicationDao().getByTransaction(saved.id).single().fieldsModifiedJson)
+
+        db.tagDao().setTags(saved.id, listOf("Fixture Manual Tag"), now)
+        assertEquals(BankSmsImportResult.Duplicate, import.execute("DubaiFirst", message, 200))
+        assertEquals(listOf("Fixture Manual Tag"), db.tagDao().tagsOf(saved.id).map { it.name })
+        assertEquals(1, db.ruleApplicationDao().recent(rule.id).size)
+    }
 
     @Test
     fun capturesAvailableCreditAndKeepsTheManualStatementThroughReplayAndOutOfOrderCapture() = runTest {

@@ -191,9 +191,12 @@ enum LedgerRelayTools {
     }
 
     private static func validActions(_ actions: [RuleEditorAction]) -> Bool {
-        RuleEditorAction.supported(actions) && actions.allSatisfy {
-            $0.isCaptureBlock || ($0.field == "CATEGORY" && !key($0.value).isEmpty) ||
+        if actions.count == 1, actions[0].isCaptureBlock { return true }
+        return !actions.isEmpty && actions.allSatisfy {
+            $0.actionType == "SET" && (
+                ($0.field == "CATEGORY" && !key($0.value).isEmpty) ||
                 ($0.field == "TYPE" && transactionTypes.contains($0.value))
+            )
         }
     }
 

@@ -4,18 +4,37 @@ import com.pennywiseai.shared.SharedRuleItem
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
+import com.pennywiseai.shared.domain.tags.Tags
 import com.pennywiseai.shared.domain.usecase.AiSmsValidator
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** Only field names are recorded. The underlying transaction's values stay in the ledger. */
+/** Only [fields] enter history. [newTags] are saved on the transaction itself. */
 internal data class SharedRuleApplicationDraft(
     val ruleId: String,
     val ruleName: String,
-    val fields: List<String>
-)
+    val fields: List<String>,
+    val newTags: List<String> = emptyList()
+) {
+    override fun toString(): String = "SharedRuleApplicationDraft(fields=$fields)"
+}
+
+/** A change to the tag set of a newly captured transaction. */
+@ConsistentCopyVisibility
+internal data class RuleTagAction private constructor(val add: Boolean, val name: String) {
+    override fun toString(): String = "RuleTagAction(add=$add)"
+
+    companion object {
+        fun parse(type: String?, value: String?): RuleTagAction? {
+            if (type != "ADD_TAG" && type != "REMOVE_TAG") return null
+            val name = value?.let(Tags::normalize) ?: return null
+            if (name.any { it.isISOControl() }) return null
+            return RuleTagAction(type == "ADD_TAG", name)
+        }
+    }
+}
 
 /** Private input for a single evaluation. The default debug description contains neither text field. */
 internal class RuleTextEvidence private constructor(val narration: String?, val sourceSms: String?) {
@@ -50,19 +69,32 @@ object SharedRuleEvaluator {
     private val privateTextComparisons = setOf("CONTAINS", "EQUALS", "STARTS_WITH")
 
     /** What a matched rule wants to change; null fields mean "leave as is". */
-    data class Adjustment(
+    @ConsistentCopyVisibility
+    data class Adjustment internal constructor(
         val category: String?,
         val transactionType: String?,
         val ruleId: String,
-        val ruleName: String
+        val ruleName: String,
+        private val tagActions: List<RuleTagAction>
     ) {
+        constructor(category: String?, transactionType: String?, ruleId: String, ruleName: String) :
+            this(category, transactionType, ruleId, ruleName, emptyList())
+
+        internal val editsTags: Boolean get() = tagActions.isNotEmpty()
+
         internal fun application(before: Subject, after: SharedTransaction): SharedRuleApplicationDraft? {
+            val tags = mutableMapOf<String, String>()
+            for (action in tagActions) {
+                val key = checkNotNull(Tags.key(action.name))
+                if (action.add) tags.getOrPut(key) { action.name } else tags.remove(key)
+            }
             val fields = buildList {
                 if (after.category != before.category) add("CATEGORY")
                 if (after.transactionType.name != before.type) add("TYPE")
+                if (tags.isNotEmpty()) add("TAGS")
             }
             if (fields.isEmpty()) return null
-            return SharedRuleApplicationDraft(ruleId, ruleName, fields)
+            return SharedRuleApplicationDraft(ruleId, ruleName, fields, tags.values.toList())
         }
     }
 
@@ -89,6 +121,8 @@ object SharedRuleEvaluator {
 
     fun isValidAccountCondition(operator: String, value: String): Boolean = RuleAccountIdentity.supports(operator, value)
 
+    fun isValidTagAction(actionType: String, value: String): Boolean = RuleTagAction.parse(actionType, value) != null
+
     fun accountConditionValue(bankName: String, accountLast4: String): String? =
         RuleAccountIdentity.from(bankName, accountLast4)?.key
 
@@ -110,7 +144,7 @@ object SharedRuleEvaluator {
             updatedAtEpochMillis = 0
         )
         val action = adjustmentIfMatched(record, subject, RuleTextEvidence.localNote(localNote)) ?: return null
-        return action.category?.takeIf { action.transactionType == null && it != subject.category }
+        return action.category?.takeIf { action.transactionType == null && !action.editsTags && it != subject.category }
     }
 
     /**
@@ -160,23 +194,17 @@ object SharedRuleEvaluator {
     private fun adjustmentIfMatched(rule: SharedRuleEntity, subject: Subject, evidence: RuleTextEvidence): Adjustment? {
         if (!matches(rule, subject, evidence)) return null
 
-        val action = parse(rule.actionsJson)
-        val (category, transactionType) = when (action) {
+        return when (val action = parse(rule.actionsJson)) {
             is JsonObject -> {
                 val type = action.stringOrNull("transactionType")?.takeIf { it.isNotBlank() }
                 if (type != null && SharedTransactionType.entries.none { it.name == type }) return null
-                action.stringOrNull("category")?.takeIf { it.isNotBlank() } to type
+                val category = action.stringOrNull("category")?.takeIf { it.isNotBlank() }
+                if (category == null && type == null) return null
+                Adjustment(category, type, rule.id, rule.name)
             }
-            is JsonArray -> parseActions(action) ?: return null
-            else -> return null
+            is JsonArray -> parseActions(rule, action)
+            else -> null
         }
-        if (category == null && transactionType == null) return null
-        return Adjustment(
-            category = category,
-            transactionType = transactionType,
-            ruleId = rule.id,
-            ruleName = rule.name
-        )
     }
 
     private fun matchesCompound(conditions: JsonArray, subject: Subject, evidence: RuleTextEvidence): Boolean {
@@ -253,20 +281,29 @@ object SharedRuleEvaluator {
             else -> null
         }
 
-    private fun parseActions(actions: JsonArray): Pair<String?, String?>? {
+    private fun parseActions(rule: SharedRuleEntity, actions: JsonArray): Adjustment? {
         var category: String? = null
         var transactionType: String? = null
+        val tagActions = mutableListOf<RuleTagAction>()
         for (raw in actions) {
             val action = raw as? JsonObject ?: return null
-            if (action.stringOrNull("actionType") != "SET") return null
-            val value = action.stringOrNull("value")?.takeIf { it.isNotBlank() } ?: return null
-            when (action.stringOrNull("field")) {
-                "CATEGORY" -> category = value
-                "TYPE" -> transactionType = SharedTransactionType.entries.firstOrNull { it.name == value }?.name ?: return null
-                else -> return null
+            val field = action.stringOrNull("field")
+            val type = action.stringOrNull("actionType")
+            val value = action.stringOrNull("value")
+            if (field == "TAGS") {
+                if (action.keys != setOf("field", "actionType", "value")) return null
+                tagActions += RuleTagAction.parse(type, value) ?: return null
+            } else {
+                if (type != "SET" || value.isNullOrBlank()) return null
+                when (field) {
+                    "CATEGORY" -> category = value
+                    "TYPE" -> transactionType = SharedTransactionType.entries.firstOrNull { it.name == value }?.name ?: return null
+                    else -> return null
+                }
             }
         }
-        return category to transactionType
+        if (category == null && transactionType == null && tagActions.isEmpty()) return null
+        return Adjustment(category, transactionType, rule.id, rule.name, tagActions)
     }
 
     private fun parse(raw: String) = try {

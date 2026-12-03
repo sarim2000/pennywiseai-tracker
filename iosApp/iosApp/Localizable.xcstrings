@@ -14660,6 +14660,86 @@
           }
         }
       }
+    },
+    "Investment transactions": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "معاملات الاستثمار"
+          }
+        }
+      }
+    },
+    "Includes transactions recorded as investments, regardless of category.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يشمل المعاملات المسجّلة كاستثمارات بغضّ النظر عن فئتها."
+          }
+        }
+      }
+    },
+    "Budget Breakdown": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تفاصيل الميزانية"
+          }
+        }
+      }
+    },
+    "A connected AI app can suggest budgets with investment transactions, alongside other supported edits. You review each request on this iPhone.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمكن لتطبيق ذكاء اصطناعي متصل اقتراح ميزانيات تشمل معاملات الاستثمار، إلى جانب التعديلات الأخرى المدعومة. تراجع كل طلب على هذا الـ iPhone."
+          }
+        }
+      }
+    },
+    "Investment Budgets and Other Edits": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ميزانيات الاستثمار وتعديلات أخرى"
+          }
+        }
+      }
+    },
+    "Ready for reviewed changes, including investment budgets.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جاهز لاستقبال مقترحات التعديل، بما فيها ميزانيات الاستثمار."
+          }
+        }
+      }
+    },
+    "When a category has the same name as a transaction-type budget bucket, Android receives a distinct display label for the typed bucket. Both amounts and match rules are preserved.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عندما يتطابق اسم فئة مع اسم بند ميزانية يعتمد على نوع المعاملة، يظهر البند في Android باسم مميّز. يُحفظ المبلغان وقواعد المطابقة."
+          }
+        }
+      }
+    },
+    "This backup contains a transaction-type budget bucket this app cannot restore. Nothing was imported.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتضمن هذه النسخة الاحتياطية بند ميزانية يعتمد على نوع معاملة لا يستطيع التطبيق استعادته. لم يُستورد أي شيء."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

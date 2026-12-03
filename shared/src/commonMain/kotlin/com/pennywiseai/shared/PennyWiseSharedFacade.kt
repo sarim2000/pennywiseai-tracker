@@ -199,6 +199,12 @@ data class SharedSubscriptionItem(
     val direction: String = "EXPENSE"
 )
 
+data class SharedSpendingInsightLedger(
+    val transactions: List<SharedRecentTransactionItem>,
+    val categories: List<SharedCategoryItem>,
+    val trackedPayments: List<SharedSubscriptionItem>
+)
+
 data class SharedHomeSnapshot(
     val categories: List<String>,
     val recentTransactions: List<SharedRecentTransactionItem>,
@@ -1122,6 +1128,24 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         check(isCurrentProfileScope && profileId == SharedDataGraph.activeProfileId())
         snapshot
     }
+
+    /** Read a bounded window and its insight inputs atomically from the active ledger. */
+    @Throws(Exception::class)
+    suspend fun captureSpendingInsightLedger(from: Long, through: Long): SharedSpendingInsightLedger =
+        withContext(Dispatchers.Default) {
+            check(isCurrentProfileScope && profileId == SharedDataGraph.activeProfileId())
+            val database = graph.database
+            val snapshot = database.withReadTransaction {
+                SharedSpendingInsightLedger(
+                    transactions = database.transactionDao().liveTransactionsInRange(from, through)
+                        .map { it.toDomain().toItem().copy(note = null) },
+                    categories = database.categoryDao().listCategories().map { it.toDomain().toCategoryItem() },
+                    trackedPayments = database.subscriptionDao().list().filter { it.isExpense }.map { it.toSubscriptionItem() }
+                )
+            }
+            check(isCurrentProfileScope && profileId == SharedDataGraph.activeProfileId())
+            snapshot
+        }
 
     /** Read the balances and schedules from this ledger together so a posting counts at most once. */
     @Throws(Exception::class)

@@ -88,10 +88,8 @@ enum SpendingInsights {
     static func evaluate(
         _ ledger: SpendingInsightLedger, query: SpendingInsightQuery, now: Date = .now, calendar: Calendar = .current
     ) -> SpendingInsightReport {
-        var current = query.cycle.latestCompleted(on: now, calendar: calendar)
-        for _ in 0..<max(0, query.olderBy) { current = preceding(current, cycle: query.cycle, calendar: calendar) }
-        var periods = [current]
-        for _ in 0..<3 { periods.append(preceding(periods[periods.count - 1], cycle: query.cycle, calendar: calendar)) }
+        let periods = windows(query: query, now: now, calendar: calendar)
+        let current = periods[0]
         guard periods.allSatisfy({ $0.duration > 0 }) else { return SpendingInsightReport(period: current, insights: []) }
 
         let scoped = ledger.rows.filter { row in
@@ -109,6 +107,14 @@ enum SpendingInsights {
             )
         }
         return SpendingInsightReport(period: current, insights: insights)
+    }
+
+    static func windows(query: SpendingInsightQuery, now: Date, calendar: Calendar) -> [DateInterval] {
+        var current = query.cycle.latestCompleted(on: now, calendar: calendar)
+        for _ in 0..<max(0, query.olderBy) { current = preceding(current, cycle: query.cycle, calendar: calendar) }
+        var periods = [current]
+        for _ in 0..<3 { periods.append(preceding(periods[periods.count - 1], cycle: query.cycle, calendar: calendar)) }
+        return periods
     }
 
     private static func preceding(_ period: DateInterval, cycle: AnalyticsReviewCycle, calendar: Calendar) -> DateInterval {

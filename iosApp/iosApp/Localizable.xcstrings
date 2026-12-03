@@ -281,6 +281,16 @@
         }
       }
     },
+    "After you open PennyWise, it can schedule a weekly reminder when it finds an unusual spending pattern. The notification asks you to review Spending Insights.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بعد فتح PennyWise، يمكنه جدولة تذكير أسبوعي عندما يلاحظ نمط إنفاق غير معتاد. يدعوك التنبيه إلى مراجعة تحليلات الإنفاق."
+          }
+        }
+      }
+    },
     "All Time": {
       "localizations": {
         "ar": {
@@ -387,6 +397,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "المبلغ المتبقي"
+          }
+        }
+      }
+    },
+    "An account reached its low balance threshold. Open PennyWise to review it.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انخفض رصيد أحد الحسابات إلى حد التنبيه. افتح PennyWise لمراجعته."
           }
         }
       }
@@ -587,6 +607,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "سجل الأرصدة"
+          }
+        }
+      }
+    },
+    "Balance is at or below your alert threshold": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الرصيد عند حد التنبيه أو دونه"
+          }
+        }
+      }
+    },
+    "Balance threshold": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حد التنبيه"
           }
         }
       }
@@ -1171,6 +1211,16 @@
         }
       }
     },
+    "Couldn’t save this balance alert. Open the account again and retry.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر حفظ تنبيه الرصيد. افتح الحساب مجددًا وحاول مرة أخرى."
+          }
+        }
+      }
+    },
     "Couldn’t update the bill": {
       "localizations": {
         "ar": {
@@ -1257,6 +1307,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "الملف الشخصي الحالي"
+          }
+        }
+      }
+    },
+    "Current balance": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الرصيد الحالي"
           }
         }
       }
@@ -1547,6 +1607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "أدخل عنوان HTTPS لخادم ربط PennyWise."
+          }
+        }
+      }
+    },
+    "Enter zero or a positive amount.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أدخل صفرًا أو مبلغًا موجبًا."
           }
         }
       }
@@ -2161,6 +2231,16 @@
         }
       }
     },
+    "Low Balance Alert": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تنبيه انخفاض الرصيد"
+          }
+        }
+      }
+    },
     "Lowest on %@": {
       "localizations": {
         "ar": {
@@ -2771,6 +2851,16 @@
         }
       }
     },
+    "Open Spending Insights to review your latest completed week.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "افتح تحليلات الإنفاق لمراجعة آخر أسبوع مكتمل."
+          }
+        }
+      }
+    },
     "Open and unlock this profile before sending.": {
       "localizations": {
         "ar": {
@@ -2927,6 +3017,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "عُثر على دفعة"
+          }
+        }
+      }
+    },
+    "PennyWise can notify you when a bank message takes this account from above the threshold to at or below it. Leave the field blank to turn the alert off.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمكن لـPennyWise تنبيهك إذا أظهرت رسالة بنكية أن رصيد الحساب انخفض إلى الحد المحدد أو دونه. اترك الحقل فارغًا لإيقاف التنبيه."
           }
         }
       }
@@ -4031,6 +4131,16 @@
         }
       }
     },
+    "Spending Nudges": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تذكيرات الإنفاق"
+          }
+        }
+      }
+    },
     "Spending Summary": {
       "localizations": {
         "ar": {
@@ -4321,6 +4431,16 @@
         }
       }
     },
+    "The threshold is saved. Allow notifications to receive low balance alerts.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حُفظ حد التنبيه. اسمح بالإشعارات لتلقي تنبيهات انخفاض الرصيد."
+          }
+        }
+      }
+    },
     "This Month": {
       "localizations": {
         "ar": {
@@ -4587,6 +4707,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "استخدام المبلغ"
+          }
+        }
+      }
+    },
+    "Use an up-to-date Android app to merge loan links into a ledger with matching transactions. On older versions, use a fresh Android ledger to preserve repayment links.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استخدم إصدار Android محدّثًا لدمج روابط القروض في سجل يحتوي على معاملات مطابقة. في الإصدارات الأقدم، استخدم سجلًا جديدًا للحفاظ على روابط السداد."
           }
         }
       }

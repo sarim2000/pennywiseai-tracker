@@ -151,6 +151,7 @@ final class LocalProfilesStore: ObservableObject {
         let receipts = TransactionReceiptStore.forLedger(facade)
         let erasedActive = activeProfile.id == profileID
         if erasedActive { WidgetSnapshotPublisher.clearPublishedLedger() }
+        await SpendingInsightNudges.cancelProfile(profileID, erase: true)
 
         do {
             try await facade.clearProfileLedger()
@@ -207,11 +208,13 @@ final class LocalProfilesStore: ObservableObject {
         try await scope.prepareProfile()
         try Task.checkCancellation()
         try LocalProfilePreferences.save(next)
+        let previousProfileID = activeProfile.id
         PennyWiseSharedFacade.companion.selectProfile(profileId: profileID)
         WidgetSnapshotPublisher.clearPublishedLedger()
         CategoryIconStore.shared.reload()
         AppColors.reloadCategoryColors()
         catalog = next
+        await SpendingInsightNudges.cancelProfile(previousProfileID)
     }
 
     private func checkedName(_ candidate: String, ignoring id: String? = nil) throws -> String {

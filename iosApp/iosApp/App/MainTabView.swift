@@ -129,6 +129,7 @@ struct MainTabView: View {
             }
             .environment(\.isAmoledActive, isAmoled)
             .preferredColorScheme(themeManager.colorScheme)
+            .modifier(SpendingNudgeSurface(facade: facade))
             .onChange(of: scenePhase) { phase in
                 guard phase == .active else { return }
                 aiStatus = OnDeviceAI.status

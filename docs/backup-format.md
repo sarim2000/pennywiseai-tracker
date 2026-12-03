@@ -233,6 +233,13 @@ posting transactions. Android imports keep income schedules. Android portable
 exports store active income schedules as hidden and report this change so
 Android's autopay cannot post missed deposits after restore.
 
+Native iPhone v19 archives keep the optional `lowBalanceThresholdMinor` in
+the account’s own currency. Older archives leave the alert off. An Android
+checkpoint carries the equivalent `lowBalanceThreshold` as a decimal amount.
+The iPhone restores supported values on deposit accounts, without sending a
+notification during restore. A bank-reported balance must cross the threshold
+from above using the same currency and a current checkpoint to trigger a notice.
+
 ## Savings goals (#914)
 
 Two tables, both in `DatabaseSnapshot` with defaulted lists, plus defaulted
@@ -294,6 +301,15 @@ decode to no shares; older apps ignore them.
 - **MERGE:** a matched local loan wins as it is, like a local goal with the
   same uid. That makes a repeat merge a no-op, and the unique
   `(transaction_id, loan_id)` index backs this up.
+- **Portable iPhone export and Android MERGE:** the v1.3 wire shape uses
+  existing `loan_shares`, `loanId`, and `loanContribution` fields. An open loan
+  is exported when Android can reconstruct its remaining amount from complete
+  repayment evidence. The current Android importer can attach a repayment to
+  a compatible unallocated local transaction matched by stable hash, with the
+  same currency, type, amount, and profile scope. It preserves the underlying
+  transactions when conflicts force it to skip a portable loan. A settled loan
+  with incomplete evidence can retain its recorded settlement without partial
+  loan or share links. The iPhone portable preview reports those omissions.
 - `upi_id` fills in a missing one and never replaces one set on this device.
 
 ## Reimbursable expenses (#1389)

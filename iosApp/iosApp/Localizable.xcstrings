@@ -51,12 +51,42 @@
         }
       }
     },
+    "A budget reached its limit. Another is close to its limit.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بلغت إحدى الميزانيات حدّها، وأخرى تقترب من حدّها."
+          }
+        }
+      }
+    },
     "A payment due in the next 30 days shows on Home.": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "تظهر الدفعة في الصفحة الرئيسية إذا كان موعد استحقاقها خلال الثلاثين يومًا المقبلة."
+          }
+        }
+      }
+    },
+    "A spending budget is close to its limit.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إحدى ميزانيات الإنفاق تقترب من حدّها."
+          }
+        }
+      }
+    },
+    "A spending budget reached its limit.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بلغت إحدى ميزانيات الإنفاق حدّها."
           }
         }
       }
@@ -691,12 +721,32 @@
         }
       }
     },
+    "Budget Alert": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تنبيه الميزانية"
+          }
+        }
+      }
+    },
     "Budget History": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "سجل الميزانية"
+          }
+        }
+      }
+    },
+    "Budget Notifications": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إشعارات الميزانية"
           }
         }
       }
@@ -3847,6 +3897,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "إظهار التفاصيل المالية في الأدوات المصغّرة"
+          }
+        }
+      }
+    },
+    "Show a notification if a Shortcuts bank message reaches a budget threshold while PennyWise is closed.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أظهر إشعارًا عند بلوغ حدّ تنبيه الميزانية بسبب رسالة بنكية يعالجها تطبيق الاختصارات أثناء إغلاق PennyWise."
           }
         }
       }

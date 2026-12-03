@@ -8,6 +8,9 @@ struct SettingsScreen: View {
     @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @AppStorage(WidgetSnapshotPublisher.enabledKey) private var widgetFinancialDetailsEnabled = false
     @AppStorage(BudgetAlerts.enabledKey) private var budgetAlertsEnabled = false
+    @State private var budgetNotificationsEnabled = false
+    @State private var updatingBudgetNotifications = false
+    @State private var budgetNotificationPermissionDenied = false
     @StateObject private var exportImportManager = ExportImportManager()
     @State private var showingDocumentPicker = false
     @State private var showingStatementPicker = false
@@ -142,6 +145,26 @@ struct SettingsScreen: View {
                         }
                     } icon: {
                         Image(systemName: "bell.badge").foregroundStyle(.green)
+                    }
+                }
+                if budgetAlertsEnabled {
+                    Toggle(isOn: Binding(
+                        get: { budgetNotificationsEnabled },
+                        set: { enabled in Task { await updateBudgetNotifications(enabled) } }
+                    )) {
+                        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                            Text("Budget Notifications")
+                            Text("Show a notification if a Shortcuts bank message reaches a budget threshold while PennyWise is closed.")
+                                .font(AppTypography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(updatingBudgetNotifications)
+                    .onAppear { budgetNotificationsEnabled = BudgetAlerts.notificationsEnabled(facade.profileId) }
+                    if budgetNotificationPermissionDenied {
+                        Button("Allow Notifications in Settings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                        }
                     }
                 }
 
@@ -707,6 +730,21 @@ struct SettingsScreen: View {
         }
     }
 
+    @MainActor private func updateBudgetNotifications(_ enabled: Bool) async {
+        guard !updatingBudgetNotifications, facade.isCurrentProfileScope else { return }
+        updatingBudgetNotifications = true
+        defer { updatingBudgetNotifications = false }
+        if enabled {
+            let allowed = await BudgetAlerts.requestNotificationPermission()
+            guard facade.isCurrentProfileScope, budgetAlertsEnabled else { return }
+            budgetNotificationPermissionDenied = !allowed
+            if !allowed { return }
+        } else {
+            budgetNotificationPermissionDenied = false
+        }
+        await BudgetAlerts.setNotifications(enabled, profileID: facade.profileId)
+        budgetNotificationsEnabled = enabled
+    }
 }
 
 private struct BankMessageAccountsScreen: View {

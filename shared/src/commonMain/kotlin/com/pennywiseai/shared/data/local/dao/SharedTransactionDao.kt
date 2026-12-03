@@ -10,12 +10,13 @@ import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionWithSplits
 import kotlinx.coroutines.flow.Flow
 
-// A loan created by BillSharing has the first share's UID built into its
-// stable loan UID. Keep ordinary loans out, even when a bill was added later.
+// Native bill loans identify their first share in the UID. Imported loans keep
+// the Android UID and qualify only when their shares explain the entire principal.
 private const val TRANSACTION_WITH_BILL_REPAYMENT =
     "SELECT t.*, COALESCE((SELECT SUM(p.amount_minor) FROM shared_loan_payments p " +
-        "INNER JOIN shared_loans l ON p.loan_id = l.id WHERE p.transaction_id = t.id AND EXISTS (" +
-        "SELECT 1 FROM shared_bill_shares s WHERE s.loan_id = l.id AND l.uid = 'bill:' || s.uid" +
+        "INNER JOIN shared_loans l ON p.loan_id = l.id WHERE p.transaction_id = t.id AND l.direction = 'LENT' AND (" +
+        "EXISTS (SELECT 1 FROM shared_bill_shares s WHERE s.loan_id = l.id AND l.uid = 'bill:' || s.uid) " +
+        "OR l.amount_minor = (SELECT SUM(s.amount_minor) FROM shared_bill_shares s WHERE s.loan_id = l.id)" +
         ")), 0) AS bill_repayment_minor FROM shared_transactions t "
 
 @Dao

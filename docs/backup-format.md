@@ -226,6 +226,13 @@ schedule. Restore drops observations dated after the restore time. Older iPhone
 archives have no observation. Android portable
 exports report the omission of this observation.
 
+Native iPhone v18 archives keep `direction` on income subscription schedules.
+An omitted direction identifies a regular expense subscription. Income
+schedules preserve their dates and status and supply Payday Projection without
+posting transactions. Android imports keep income schedules. Android portable
+exports store active income schedules as hidden and report this change so
+Android's autopay cannot post missed deposits after restore.
+
 ## Savings goals (#914)
 
 Two tables, both in `DatabaseSnapshot` with defaulted lists, plus defaulted

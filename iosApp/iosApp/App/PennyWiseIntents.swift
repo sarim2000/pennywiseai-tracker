@@ -39,7 +39,10 @@ struct AddBankSmsIntent: AppIntent {
             BankSmsAutomationStatus.record(outcome.automationStatus, profileID: facade.profileId)
             return true
         }
-        if shouldNotify { await BankSmsImport.notify(outcome) }
+        if shouldNotify {
+            await BankSmsImport.notify(outcome, facade: facade)
+            if outcome.automationStatus == .saved { await BudgetAlerts.notifyAfterBankMessage(facade) }
+        }
         return .result(value: outcome.message, dialog: IntentDialog(stringLiteral: outcome.dialog))
     }
 }
@@ -371,14 +374,36 @@ enum BankSmsImport {
     }
 
     /// Mirrors Android's new-transaction alert. Never asks for permission from the background.
-    static func notify(_ outcome: Outcome) async {
-        guard outcome.hasAlert else { return }
+    static func notify(_ outcome: Outcome, facade: PennyWiseSharedFacade) async {
+        guard outcome.hasAlert, canNotify(facade) else { return }
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
-        guard status == .authorized || status == .provisional || status == .ephemeral,
+        guard [.authorized, .provisional, .ephemeral].contains(status), canNotify(facade),
               let text = outcome.alert else { return }
         let content = UNMutableNotificationContent()
         content.body = text
-        try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+        let id = notificationPrefix(facade.profileId) + UUID().uuidString
+        try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+        if !canNotify(facade) {
+            center.removePendingNotificationRequests(withIdentifiers: [id])
+            center.removeDeliveredNotifications(withIdentifiers: [id])
+        }
+    }
+
+    static func eraseProfileNotifications(_ profileID: String) async {
+        let center = UNUserNotificationCenter.current()
+        let prefix = notificationPrefix(profileID)
+        let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) }
+        let delivered = await center.deliveredNotifications().map(\.request.identifier).filter { $0.hasPrefix(prefix) }
+        center.removePendingNotificationRequests(withIdentifiers: pending)
+        center.removeDeliveredNotifications(withIdentifiers: delivered)
+    }
+
+    private static func canNotify(_ facade: PennyWiseSharedFacade) -> Bool {
+        !Task.isCancelled && facade.isCurrentProfileScope && !LocalProfilePreferences.isErasePending(facade.profileId)
+    }
+
+    private static func notificationPrefix(_ profileID: String) -> String {
+        "pennywise.sms.\(profileID)."
     }
 }

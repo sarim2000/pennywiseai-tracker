@@ -28,6 +28,7 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -144,8 +145,11 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         val tagsByTransaction = rows("transaction_tag_cross_refs") { row ->
             row.id("transactionId") to requireNotNull(tagNames[row.id("tagId")])
         }.groupBy({ it.first }, { it.second })
+        val rawTransactions = mutableListOf<Pair<Long, JsonObject>>()
         val transactionRecords = rows("transactions") { row ->
-            row.id() to (
+            val id = row.id()
+            rawTransactions += id to row
+            id to (
                 transaction(row, trips, splitsByTransaction, tagsByTransaction) to row.string("receiptPath")
                 )
         }.distinctById()
@@ -165,6 +169,9 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
             row.id() to goal(row, contributions[row.id()].orEmpty(), sourcePositions)
         }.distinctById()
         skipped += contributions.filterKeys { it !in goals }.values.sumOf { it.size }
+        val loanProjection = loanProjection(rawTransactions, sourcePositions, splitsByTransaction.keys)
+        skipped += loanProjection.skippedShares
+        omitted += loanProjection.omittedDetails
 
         val accounts = rows("account_balances") { row -> account(row) to row }
         val cards = cardsWithStatements(rows("cards", ::card), accounts)
@@ -174,13 +181,14 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
             budgets = budgets.values.toList(),
             transactions = normalizeTransfers(transactionsById.values.toList()),
             goals = goals.values.toList(),
-            loans = rows("loans", ::loan),
+            loans = loanProjection.loans,
             trips = trips.values.toList(),
             extras = SharedBackupExtras(
                 subscriptions = rows("subscriptions", ::subscription),
                 cards = cards,
                 recurringTemplates = rows("recurring_transactions", ::recurringTemplate),
-                merchantAliases = rows("merchant_aliases", ::merchantAlias)
+                merchantAliases = rows("merchant_aliases", ::merchantAlias),
+                billShares = loanProjection.shares.takeIf { it.isNotEmpty() }
             )
         )
         val unsupported = database.mapNotNull { (key, value) ->
@@ -356,12 +364,14 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
 
     private fun subscription(row: JsonObject): SharedSubscriptionEntity {
         val currency = row.currency()
-        require((row.string("direction") ?: "EXPENSE") == "EXPENSE")
+        val direction = row.string("direction") ?: "EXPENSE"
+        require(SharedSubscriptionEntity.validDirection(direction))
         val state = row.string("state") ?: "ACTIVE"
         require(state in setOf("ACTIVE", "PAUSED", "CANCELLED", "HIDDEN", "ENDED"))
-        val cadence = SubscriptionCadence.parse(row.string("billingCycle"))
+        val parsedCadence = SubscriptionCadence.parse(row.string("billingCycle"))
+        val cadence = parsedCadence ?: SubscriptionCadence.MONTHLY.takeIf { direction == "INCOME" }
         if (row.hasAny("totalPayments") || row.primitive("paymentsMade")?.intOrNull?.let { it > 0 } == true ||
-            (row.hasAny("billingCycle") && cadence == null)
+            (row.hasAny("billingCycle") && parsedCadence == null)
         ) omitted++
         val created = row.string("createdAt")?.let(::moment) ?: 0L
         val due = row.string("nextPaymentDate")?.let(LocalDate::parse)
@@ -381,7 +391,8 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
             billingCadence = cadence?.name,
             billingAnchorDay = due?.day,
             lastPaidAtEpochMillis = lastPaid,
-            accountLast4 = row.string("accountLast4")?.accountSuffix()
+            accountLast4 = row.string("accountLast4")?.accountSuffix(),
+            direction = direction
         )
     }
 
@@ -520,7 +531,7 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         val to = row.matchesAccount("toAccount", "toBankName")
         val budgetImpact = row.string("budgetImpactType")
         val androidRefund = type == "INCOME" && budgetImpact == "DEDUCT_SPENT"
-        if (row.hasAny("loanId", "reimbursedById", "isRecurring") ||
+        if (row.hasAny("reimbursedById", "isRecurring") ||
             (row.string("budgetCategory")?.let { !androidRefund || it != row.string("category") } == true) ||
             (budgetImpact != null && !androidRefund) ||
             (groupId != null && tripUid == null) ||
@@ -610,7 +621,61 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         )
     }
 
-    private fun loan(row: JsonObject): SharedBackupLoan {
+    private fun loanProjection(
+        rawTransactions: List<Pair<Long, JsonObject>>,
+        sourcePositions: Map<Long, IndexedValue<SharedBackupTransaction>>,
+        categorySplitIds: Set<Long>
+    ): AndroidLoanProjection {
+        val loanIdCounts = mutableMapOf<Long, Int>()
+        val loans = rows("loans") { row ->
+            val id = row.id()
+            loanIdCounts[id] = loanIdCounts.getOrElse(id) { 0 } + 1
+            id to loan(row)
+        }.distinctById()
+        val rawShares = database["loan_shares"] as? JsonArray
+        if (loans.isEmpty() && rawShares.isNullOrEmpty()) {
+            // Preserve the normal malformed-section count and the count of missing loan links.
+            rows("loan_shares") { Unit }
+            omitted += rawTransactions.count { (_, row) -> row.hasValue("loanId") }
+            return AndroidLoanProjection(emptyMap(), emptyList(), emptyList())
+        }
+
+        val sourceIdCounts = rawTransactions.groupingBy { it.first }.eachCount()
+        val hashCounts = rawTransactions.mapNotNull { (_, row) -> row.string("transactionHash") }.groupingBy { it }.eachCount()
+        fun uniqueSource(id: Long): IndexedValue<SharedBackupTransaction>? = sourcePositions[id]?.takeIf {
+            sourceIdCounts[id] == 1 && it.value.transactionHash?.let { hash -> hashCounts[hash] == 1 } == true
+        }
+        val postings = rawTransactions.mapNotNull { (transactionId, row) ->
+            if (!row.hasValue("loanId")) return@mapNotNull null
+            val posting = optional {
+                val loanId = row.id("loanId")
+                require(loanIdCounts[loanId] == 1 && loanId in loans)
+                val source = requireNotNull(uniqueSource(transactionId))
+                val amount = if (row.hasValue("loanContribution")) row.money("loanContribution", source.value.currency) else source.value.amountMinor
+                AndroidLoanPosting(loanId, source, amount)
+            }
+            if (posting == null) omitted++
+            posting
+        }
+        val directlyLinked = rawTransactions.filter { (_, row) -> row.hasValue("loanId") }.mapTo(mutableSetOf()) { it.first }
+        val shareIdCounts = rawShares.orEmpty().mapNotNull { (it as? JsonObject)?.primitive("id")?.longOrNull }
+            .filter { it > 0 }.groupingBy { it }.eachCount()
+        val shares = rows("loan_shares") { row ->
+            val loanId = row.id("loanId")
+            require(loanIdCounts[loanId] == 1 && loanId in loans)
+            val transactionId = row.id("transactionId")
+            require(transactionId !in categorySplitIds && transactionId !in directlyLinked)
+            val source = requireNotNull(uniqueSource(transactionId))
+            val id = if (row.hasValue("id")) requireNotNull(row.primitive("id")?.longOrNull?.takeIf { it >= 0 }) else 0L
+            require(id == 0L || shareIdCounts[id] == 1)
+            val amount = row.money("amount", source.value.currency)
+            val created = row.string("createdAt")?.let(::moment) ?: source.value.occurredAtEpochMillis.also { omitted++ }
+            AndroidBillShareRow(id.takeIf { it > 0 }, loanId, source, amount, created)
+        }
+        return AndroidLoanProjection(loans, postings, shares)
+    }
+
+    private fun loan(row: JsonObject): AndroidLoanRow {
         val currency = row.currency()
         val name = row.required("personName")
         val original = row.money("originalAmount", currency)
@@ -620,13 +685,13 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         val created = row.string("createdAt")
         val date = created?.let(::moment) ?: 0L
         val uid = row.androidId("loan", created.orEmpty(), name)
-        // Android records the remaining principal and loan links, not iOS-style payments.
-        // One brought-forward amount retains the outstanding total without inventing payment dates.
-        val payments = if (original == remaining) emptyList() else {
-            omitted++
-            listOf(SharedBackupLoanPayment("$uid:paid", original - remaining, date, "Balance brought forward from Android"))
-        }
-        return SharedBackupLoan(uid, name, direction, original, currency, row.string("note"), date, date, payments)
+        val settledAt = row.string("settledAt")?.takeIf { remaining == 0L }
+            ?.let { optional { moment(it) } }?.takeIf { it >= date }
+        return AndroidLoanRow(
+            loan = SharedBackupLoan(uid, name, direction, original, currency, row.string("note"), date, date, emptyList()),
+            paidMinor = original - remaining,
+            settledAtEpochMillis = settledAt
+        )
     }
 
     private fun moment(value: String): Long = LocalDateTime.parse(value).toInstant(zone).toEpochMilliseconds()
@@ -691,6 +756,7 @@ private fun JsonObject.currency(): String = (string("currency") ?: "INR").trim()
 private fun JsonObject.money(key: String, currency: String): Long = exactMinor(required(key), currency)
 private fun JsonObject.moneyOrZero(key: String, currency: String): Long = string(key)?.let { exactMinor(it, currency) } ?: 0
 private fun JsonObject.hasAny(vararg keys: String): Boolean = keys.any { string(it)?.let { value -> value != "false" } == true }
+private fun JsonObject.hasValue(key: String): Boolean = this[key]?.let { it != JsonNull } == true
 private fun JsonObject.matchesAccount(account: String, bank: String): Boolean {
     val route = primitive(account)?.takeIf { it.isString }?.contentOrNull ?: return false
     val own = primitive("accountNumber")?.takeIf { it.isString }?.contentOrNull ?: return false

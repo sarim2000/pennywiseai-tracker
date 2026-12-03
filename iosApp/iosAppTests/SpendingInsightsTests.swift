@@ -43,7 +43,7 @@ final class SpendingInsightsTests: XCTestCase {
         let tracked = SharedSubscriptionItem(
             id: 1, merchantName: "Test Plan", amountMinor: 5_000, category: "Cafe", currency: "JOD", state: "ACTIVE",
             nextPaymentEpochMillis: nil, createdAtEpochMillis: 1, billingCadence: nil, billingAnchorDay: nil,
-            automaticallyMatch: false, lastPaidAtEpochMillis: nil, updatedAtEpochMillis: 1
+            automaticallyMatch: false, lastPaidAtEpochMillis: nil, updatedAtEpochMillis: 1, direction: "EXPENSE"
         )
         let result = evaluate(prior + [purchase, subscription], payments: [tracked])
         let unusuallyLarge = result.insights.filter { insight in

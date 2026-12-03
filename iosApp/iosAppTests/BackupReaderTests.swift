@@ -382,6 +382,7 @@ final class BackupReaderTests: XCTestCase {
         """
         let snapshot = try BackupReader.read(Data(content.utf8)).get().snapshot().get()
         let row = try XCTUnwrap(snapshot.extras?.subscriptions?.first)
+        XCTAssertEqual(row.direction, "EXPENSE")
         XCTAssertEqual(row.billingCadence, "MONTHLY")
         XCTAssertEqual(row.billingAnchorDay?.int32Value, 31)
         XCTAssertTrue(row.automaticallyMatch)
@@ -389,6 +390,31 @@ final class BackupReaderTests: XCTestCase {
         XCTAssertEqual(row.accountLast4, "4242")
         let written = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: Date()))
         XCTAssertEqual(try BackupReader.read(written).get().snapshot().get().extras?.subscriptions?.first, row)
+    }
+
+    func testVersionEighteenRoundTripsScheduledIncome() throws {
+        let content = """
+        {
+          "version": 18, "exportDate": "2026-06-15T00:00:00Z",
+          "transactions": [], "categories": [], "budgets": [], "accounts": [],
+          "extras": {"subscriptions": [
+            {"merchantName":"Test Pay","amountMinor":120005,"currency":"JOD","state":"ACTIVE","direction":"INCOME",
+             "createdAtEpochMillis":0,"updatedAtEpochMillis":1781481600000,
+             "nextPaymentEpochMillis":1784073600000,"billingCadence":"WEEKLY"}
+          ]}
+        }
+        """
+        let snapshot = try BackupReader.read(Data(content.utf8)).get().snapshot().get()
+        let schedule = try XCTUnwrap(snapshot.extras?.subscriptions?.first)
+        XCTAssertEqual(schedule.direction, "INCOME")
+        XCTAssertEqual(schedule.state, "ACTIVE")
+        XCTAssertEqual(schedule.amountMinor, 120_005)
+        let written = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: Date()))
+        XCTAssertEqual(try BackupReader.read(written).get().snapshot().get().extras?.subscriptions?.first, schedule)
+        let invalid = Data(content.replacingOccurrences(of: "\"INCOME\"", with: "\"TRANSFER\"").utf8)
+        XCTAssertThrowsError(try BackupReader.read(invalid).get().snapshot().get()) {
+            XCTAssertEqual($0 as? BackupReader.Refusal, .unreadable)
+        }
     }
 
     func testVersionThirteenIncludesMerchantAliasesAndOlderPayloadsLeaveThemAlone() throws {

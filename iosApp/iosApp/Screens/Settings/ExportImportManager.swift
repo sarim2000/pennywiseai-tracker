@@ -74,6 +74,7 @@ final class ExportImportManager: ObservableObject {
             ]
             if let goals = snapshot.goals { parts.append(Self.count(goals.count, "savings goal")) }
             if let loans = snapshot.loans { parts.append(Self.count(loans.count, "loan")) }
+            if let shares = snapshot.extras?.billShares, !shares.isEmpty { parts.append(Self.count(shares.count, "bill share")) }
             if let trips = snapshot.trips { parts.append(Self.count(trips.count, "trip")) }
             if let subscriptions = snapshot.extras?.subscriptions { parts.append(Self.count(subscriptions.count, "subscription")) }
             if let rules = snapshot.extras?.rules { parts.append(Self.count(rules.count, "rule")) }
@@ -266,6 +267,9 @@ final class ExportImportManager: ObservableObject {
                             summary += "\n\n" + portable.planningSections.sorted { $0.key < $1.key }.map { key, count in
                                 "\(key.replacingOccurrences(of: "_", with: " ").capitalized) (\(count.intValue))"
                             }.joined(separator: "\n")
+                        }
+                        if portable.omittedSections["active state for scheduled income on Android"] != nil {
+                            summary += "\n\n" + String(localized: "Active income schedules are hidden in this Android export to prevent automatic deposits after restore.")
                         }
                         let omitted = portable.omittedSections.sorted { $0.key < $1.key }.map { key, amount in
                             "\(key.capitalized) (\(amount.intValue))"
@@ -534,6 +538,7 @@ final class ExportImportManager: ObservableObject {
         let added = [
             result.transactions, result.categories, result.accounts, result.budgets, result.goals,
             result.loans, result.trips, result.subscriptions, result.cards, result.recurringTemplates, result.merchantAliases,
+            result.billShares,
         ].reduce(0) { $0 + Int($1) }
         let skipped = Int(preview.skippedRows) + preview.unsupportedSections.values.reduce(0) { $0 + $1.intValue } + Int(result.skippedRows)
         var summary = "Added \(added). Already present: \(result.existingRows). Skipped: \(skipped)."
@@ -762,7 +767,8 @@ struct BackupPayload: Codable {
     /// v15: person-level bill shares, archived loans and credit card statement settings.
     /// v16: account capture routes and subscription billing settings.
     /// v17: card available credit observations from bank messages.
-    static let currentVersion = 17
+    /// v18: income and expense subscription schedules.
+    static let currentVersion = 18
 
     let version: Int
     let exportDate: String
@@ -820,6 +826,7 @@ struct BackupPayload: Codable {
         if version >= 13, extras?.validMerchantAliases == false { return .failure(.unreadable) }
         if version >= 15, extras?.validCardStatements == false { return .failure(.unreadable) }
         if version >= 17, extras?.validReportedCardCredit == false { return .failure(.unreadable) }
+        if version >= 18, extras?.validSubscriptionDirections == false { return .failure(.unreadable) }
         let minor = { (amount: Int64, currency: String) in
             Self.minorUnits(amount, currency: currency, version: version)
         }
@@ -1035,6 +1042,16 @@ struct BackupExtras: Codable {
         } ?? true
     }
 
+    var validSubscriptionDirections: Bool {
+        subscriptions?.allSatisfy { row in
+            switch row.direction ?? "EXPENSE" {
+            case "EXPENSE": true
+            case "INCOME": row.automaticallyMatch != true
+            default: false
+            }
+        } ?? true
+    }
+
     func validAccountCaptureAliases(in accounts: [AccountBackup]) -> Bool {
         AccountCaptureAliasBackup.valid(
             accountCaptureAliases ?? [], accounts: accounts, cards: cards ?? []
@@ -1206,6 +1223,7 @@ struct SubscriptionBackup: Codable {
     let automaticallyMatch: Bool?
     let lastPaidAtEpochMillis: Int64?
     let accountLast4: String?
+    let direction: String?
 
     init(_ row: SharedSubscriptionEntity) {
         merchantName = row.merchantName
@@ -1223,6 +1241,7 @@ struct SubscriptionBackup: Codable {
         automaticallyMatch = row.automaticallyMatch ? true : nil
         lastPaidAtEpochMillis = row.lastPaidAtEpochMillis?.int64Value
         accountLast4 = row.accountLast4
+        direction = row.direction == "EXPENSE" ? nil : row.direction
     }
 
     func row(version: Int) -> SharedSubscriptionEntity {
@@ -1235,7 +1254,8 @@ struct SubscriptionBackup: Codable {
             billingAnchorDay: version >= 16 ? billingAnchorDay.map { KotlinInt(value: $0) } : nil,
             automaticallyMatch: version >= 16 && automaticallyMatch == true,
             lastPaidAtEpochMillis: version >= 16 ? lastPaidAtEpochMillis.map { KotlinLong(value: $0) } : nil,
-            accountLast4: version >= 16 ? accountLast4 : nil
+            accountLast4: version >= 16 ? accountLast4 : nil,
+            direction: version >= 18 ? (direction ?? "EXPENSE") : "EXPENSE"
         )
     }
 }

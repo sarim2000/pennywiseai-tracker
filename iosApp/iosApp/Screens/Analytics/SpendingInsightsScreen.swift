@@ -93,6 +93,9 @@ struct SpendingInsightsScreen: View {
         .onReceive(NotificationCenter.default.publisher(for: .automaticTransactionsDidPost)) { _ in
             requestID = UUID()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .subscriptionScheduleDidChange)) { event in
+            if event.object as? String == facade.profileId { requestID = UUID() }
+        }
         .onChange(of: amountsHidden) { hidden in
             if hidden { selected = nil }
         }

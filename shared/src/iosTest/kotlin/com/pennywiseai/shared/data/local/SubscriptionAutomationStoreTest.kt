@@ -66,6 +66,20 @@ class SubscriptionAutomationStoreTest {
     }
 
     @Test
+    fun incomeWithTheSameSourceDoesNotPreventAnExpenseMatchOrPostTransactions() = runTest {
+        val expense = subscriptions.upsert(subscription())
+        val income = subscriptions.upsert(subscription().copy(direction = "INCOME", automaticallyMatch = false))
+        post(1_005, type = "INCOME")
+        post(1_005, type = "EXPENSE")
+
+        assertEquals(1, automation.reconcile())
+        assertEquals(on(5, 3), subscriptions.getById(expense)?.nextPaymentEpochMillis)
+        assertEquals(due, subscriptions.getById(income)?.nextPaymentEpochMillis)
+        assertFalse(database.ledgerDao().completeBill(income, due, on(5, 3), 1_005, "JOD", true, now))
+        assertEquals(2, database.transactionDao().observeTransactions().first().size)
+    }
+
+    @Test
     fun aChangedPriceStaysPendingUntilTheUserConfirmsIt() = runTest {
         val id = subscriptions.upsert(subscription())
         post(1_250)

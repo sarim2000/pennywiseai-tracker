@@ -1,5 +1,7 @@
 import Shared
 import SwiftUI
+import UIKit
+import UserNotifications
 
 struct BudgetAlertLedger: Codable {
     enum Threshold: Int, Codable, Comparable {
@@ -29,12 +31,12 @@ struct BudgetAlertLedger: Codable {
         static let near = Self(rawValue: 1)
         static let reached = Self(rawValue: 2)
 
-        var message: LocalizedStringKey {
+        var message: String {
             if contains(.reached) && contains(.near) {
-                return "A budget reached its limit. Another is close to its limit."
+                return String(localized: "A budget reached its limit. Another is close to its limit.")
             }
-            if contains(.reached) { return "A spending budget reached its limit." }
-            return "A spending budget is close to its limit."
+            if contains(.reached) { return String(localized: "A spending budget reached its limit.") }
+            return String(localized: "A spending budget is close to its limit.")
         }
     }
 
@@ -65,6 +67,7 @@ struct BudgetAlertLedger: Codable {
 final class BudgetAlerts: ObservableObject {
     nonisolated static let enabledKey = "budgetAlertsEnabled"
     private static let stateKey = "budgetAlertThresholdsV1"
+    private static let notificationKey = "budgetAlertShortcutNotifications"
 
     @Published var notice: BudgetAlertLedger.Notice = []
     private var observer: WidgetLedgerObservation?
@@ -73,8 +76,99 @@ final class BudgetAlerts: ObservableObject {
 
     init(facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared) { self.facade = facade }
 
-    static func eraseProfileHistory(_ profileID: String) {
-        UserDefaults.standard.removeObject(forKey: LocalProfilePreferences.key(stateKey, profileId: profileID))
+    static func eraseProfileHistory(_ profileID: String) async {
+        UserDefaults.standard.removeObject(forKey: historyKey(profileID))
+        await setNotifications(false, profileID: profileID)
+    }
+
+    static func notificationsEnabled(_ profileID: String) -> Bool {
+        UserDefaults.standard.bool(forKey: LocalProfilePreferences.key(notificationKey, profileId: profileID))
+    }
+
+    static func requestNotificationPermission() async -> Bool {
+        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) == true
+    }
+
+    static func setNotifications(_ enabled: Bool, profileID: String) async {
+        let key = LocalProfilePreferences.key(notificationKey, profileId: profileID)
+        if enabled {
+            UserDefaults.standard.set(true, forKey: key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: key)
+            let center = UNUserNotificationCenter.current()
+            let prefix = notificationPrefix(profileID)
+            let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) }
+            let delivered = await center.deliveredNotifications().map(\.request.identifier).filter { $0.hasPrefix(prefix) }
+            if !notificationsEnabled(profileID) {
+                center.removePendingNotificationRequests(withIdentifiers: pending)
+                center.removeDeliveredNotifications(withIdentifiers: delivered)
+            }
+        }
+    }
+
+    static func notifyAfterBankMessage(_ facade: PennyWiseSharedFacade) async {
+        guard canNotify(facade) else { return }
+        let center = UNUserNotificationCenter.current()
+        let permission = await center.notificationSettings().authorizationStatus
+        guard [.authorized, .provisional, .ephemeral].contains(permission), canNotify(facade) else { return }
+        let budgets = await Task.detached(priority: .utility) { readCandidates(facade) }.value
+        guard canNotify(facade) else { return }
+
+        let key = historyKey(facade.profileId)
+        let defaults = UserDefaults.standard
+        let previous = defaults.data(forKey: key)
+        let (ledger, notice) = evaluate(budgets, stored: previous)
+        guard !notice.isEmpty, let accepted = try? JSONEncoder().encode(ledger) else { return }
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "Budget Alert")
+        content.body = notice.message
+        content.sound = .default
+        let id = notificationPrefix(facade.profileId) + UUID().uuidString
+        defaults.set(accepted, forKey: key)
+        func releaseReservation() {
+            if facade.isCurrentProfileScope && defaults.data(forKey: key) == accepted {
+                defaults.set(previous, forKey: key)
+            }
+        }
+        do {
+            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+            if !canNotify(facade) {
+                center.removePendingNotificationRequests(withIdentifiers: [id])
+                center.removeDeliveredNotifications(withIdentifiers: [id])
+                releaseReservation()
+            }
+        } catch {
+            releaseReservation()
+        }
+    }
+
+    private static func canNotify(_ facade: PennyWiseSharedFacade) -> Bool {
+        !Task.isCancelled && UIApplication.shared.applicationState != .active && facade.isCurrentProfileScope &&
+            !LocalProfilePreferences.isErasePending(facade.profileId) && notificationsEnabled(facade.profileId) &&
+            UserDefaults.standard.bool(forKey: enabledKey)
+    }
+
+    private static func historyKey(_ profileID: String) -> String {
+        LocalProfilePreferences.key(stateKey, profileId: profileID)
+    }
+
+    private static func notificationPrefix(_ profileID: String) -> String {
+        "pennywise.budget.\(profileID)."
+    }
+
+    private nonisolated static func readCandidates(_ facade: PennyWiseSharedFacade) -> [BudgetAlertLedger.Candidate] {
+        facade.getAllBudgets()
+            .filter { $0.isActive && $0.groupType == "LIMIT" }
+            .map {
+                BudgetAlertLedger.Candidate(id: $0.id, start: $0.startEpochMillis, end: $0.endEpochMillis,
+                                            spent: $0.spentMinor, limit: $0.limitMinor)
+            }
+    }
+
+    private static func evaluate(_ budgets: [BudgetAlertLedger.Candidate], stored: Data?) -> (BudgetAlertLedger, BudgetAlertLedger.Notice) {
+        var ledger = stored.flatMap { try? JSONDecoder().decode(BudgetAlertLedger.self, from: $0) } ?? BudgetAlertLedger()
+        let notice = ledger.evaluate(budgets, at: Date.now.epochMillis)
+        return (ledger, notice)
     }
 
     func update(active: Bool, enabled: Bool) {
@@ -102,25 +196,15 @@ final class BudgetAlerts: ObservableObject {
         pending = Task {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
-            let budgets = await Task.detached(priority: .utility) {
-                facade.getAllBudgets()
-                    .filter { $0.isActive && $0.groupType == "LIMIT" }
-                    .map {
-                        BudgetAlertLedger.Candidate(
-                            id: $0.id, start: $0.startEpochMillis, end: $0.endEpochMillis,
-                            spent: $0.spentMinor, limit: $0.limitMinor
-                        )
-                    }
-            }.value
+            let budgets = await Task.detached(priority: .utility) { Self.readCandidates(facade) }.value
             guard !Task.isCancelled, observer != nil,
                   UserDefaults.standard.bool(forKey: Self.enabledKey),
                   !AppLockManager.shared.isLocked, facade.isCurrentProfileScope,
                   facade.profileId == PennyWiseSharedFacade.companion.shared.profileId else { return }
             let defaults = UserDefaults.standard
-            let scopedKey = LocalProfilePreferences.key(Self.stateKey, profileId: facade.profileId)
+            let scopedKey = Self.historyKey(facade.profileId)
             let stored = defaults.data(forKey: scopedKey)
-            var ledger = stored.flatMap { try? JSONDecoder().decode(BudgetAlertLedger.self, from: $0) } ?? BudgetAlertLedger()
-            let next = ledger.evaluate(budgets, at: Date.now.epochMillis)
+            let (ledger, next) = Self.evaluate(budgets, stored: stored)
             if let data = try? JSONEncoder().encode(ledger), data != stored {
                 defaults.set(data, forKey: scopedKey)
             }

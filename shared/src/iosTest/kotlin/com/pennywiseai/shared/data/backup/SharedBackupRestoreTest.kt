@@ -17,6 +17,8 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Restore on a real Room database (iOS only: the Android target has no shared database). Synthetic values. */
@@ -113,6 +115,139 @@ class SharedBackupRestoreTest {
         assertEquals(setOf("work-purchase", "work-transfer-from", "work-transfer-to", "work-cross-transfer"), read.transactions.map { it.transactionHash }.toSet())
         assertEquals(listOf("work-deposit"), read.goals?.single()?.contributions?.map { it.uid })
     }
+
+    @Test
+    fun androidBillSharesLinkToLiveRowsWithoutAddingToPrincipalOrAttributingPooledRepayments() = runTest {
+        val bill = tx("Test Dinner", "android-bill")
+        val repayment = tx("Test Repayment", "android-repayment").copy(transactionType = "INCOME", amountMinor = 2_000)
+        val localBillId = dao.replace(snapshot(listOf(bill.copy(note = "Test local note"))).toTables(july1)).single()
+        val incoming = snapshot(listOf(bill, repayment)).copy(
+            loans = listOf(androidBillLoan().copy(payments = listOf(
+                SharedBackupLoanPayment("source-payment", 1_000, july1, null, sourceTransactionIndex = 1),
+                SharedBackupLoanPayment("existing-paid-total", 2_000, july1, null)
+            ))),
+            extras = SharedBackupExtras(billShares = listOf(androidBillShare()))
+        )
+
+        val first = dao.mergeAndroid(incoming.toTables(july1))
+        assertEquals(1, first.loans)
+        assertEquals(1, first.billShares)
+        assertEquals(0, first.skippedRows)
+        val shares = db.billShareDao().forTransaction(localBillId)
+        assertEquals(listOf("android-bill-share"), shares.map { it.uid })
+        assertEquals(listOf(2_000L), shares.map { it.amountMinor })
+        val stored = dao.read()
+        val (loan, payments) = assertNotNull(stored.loans).single()
+        assertEquals(8_000L, loan.amountMinor)
+        assertEquals(loan.id, shares.single().loanId)
+        assertEquals("Test local note", stored.transactions.single { it.id == localBillId }.note)
+        val repaymentId = stored.transactions.single { it.transactionHash == "android-repayment" }.id
+        assertEquals(repaymentId, payments.single { it.uid == "source-payment" }.transactionId)
+        assertNull(payments.single { it.uid == "existing-paid-total" }.transactionId)
+        assertEquals(0L, assertNotNull(db.transactionDao().getWithSplitsById(repaymentId)).billRepaymentMinor)
+
+        val retry = dao.mergeAndroid(incoming.toTables(july1))
+        assertEquals(0, retry.loans)
+        assertEquals(0, retry.billShares)
+        assertEquals(0, retry.skippedRows)
+        assertEquals(stored, dao.read())
+    }
+
+    @Test
+    fun repaymentOfAnImportedBillOnlyLoanIsExcludedFromIncome() = runTest {
+        val bill = tx("Sample Dinner", "sample-pure-bill")
+        val payment = tx("Sample Repayment", "sample-pure-repayment").copy(transactionType = "INCOME", amountMinor = 1_500)
+        val share = androidBillShare()
+        val loan = androidBillLoan().copy(amountMinor = share.amountMinor, payments = listOf(
+            SharedBackupLoanPayment("sample-pure-payment", 1_000, july1, null, sourceTransactionIndex = 1)
+        ))
+        val incoming = snapshot(listOf(bill, payment)).copy(
+            loans = listOf(loan), extras = SharedBackupExtras(billShares = listOf(share))
+        )
+        assertEquals(1, dao.mergeAndroid(incoming.toTables(july1)).billShares)
+        val storedPayment = dao.read().transactions.single { it.transactionHash == "sample-pure-repayment" }
+        assertEquals(1_000L, assertNotNull(db.transactionDao().getWithSplitsById(storedPayment.id)).billRepaymentMinor)
+    }
+
+    @Test
+    fun androidBillSharesSkipEditedTombstonedAndAlreadyAllocatedExpenses() = runTest {
+        val edited = tx("Test Changed Bill", "changed-bill")
+        val removed = tx("Test Deleted Bill", "removed-bill")
+        val reserved = tx("Test Reserved Bill", "reserved-bill")
+        val initial = snapshot(listOf(edited.copy(amountMinor = 9_000), removed, reserved)).copy(
+            goals = listOf(SharedBackupGoal(
+                uid = "test-goal", name = "Test Goal", targetMinor = 20_000, currency = "JOD",
+                alreadySavedMinor = 0, dueEpochMillis = null, isArchived = false, createdAtEpochMillis = june1,
+                contributions = listOf(SharedBackupGoalContribution(
+                    uid = "reserved-funds", amountMinor = 9_000, occurredAtEpochMillis = june1, note = null,
+                    sourceTransactionIndex = 2
+                ))
+            ))
+        )
+        val ids = dao.replace(initial.toTables(july1))
+        db.ledgerDao().softDelete(ids[1], july1)
+        val incoming = snapshot(listOf(edited, removed, reserved)).copy(
+            loans = listOf(androidBillLoan()),
+            extras = SharedBackupExtras(billShares = (0..2).map { position ->
+                androidBillShare().copy(uid = "candidate-share-$position", sourceTransactionIndex = position)
+            })
+        )
+
+        val result = dao.mergeAndroid(incoming.toTables(july1))
+        assertEquals(1, result.loans)
+        assertEquals(0, result.transactions)
+        assertEquals(0, result.billShares)
+        assertEquals(3, result.skippedRows)
+        for (id in ids) assertTrue(db.billShareDao().forTransaction(id).isEmpty())
+        assertEquals(9_000L, assertNotNull(db.transactionDao().getById(ids[0])).amountMinor)
+        assertTrue(assertNotNull(db.transactionDao().getById(ids[1])).isDeleted)
+        assertEquals(ids[2], dao.read().goals?.single()?.second?.single()?.transactionId)
+    }
+
+    @Test
+    fun androidBillSharesLeavePreviouslyImportedOrLocallyEditedLoansAlone() = runTest {
+        val bill = tx("Test Dinner", "android-bill")
+        val localLoan = androidBillLoan().copy(amountMinor = 13_000, note = "Test local change")
+        dao.replace(snapshot(listOf(bill)).copy(loans = listOf(localLoan)).toTables(july1))
+        val before = dao.read()
+        val incoming = snapshot(listOf(bill)).copy(
+            loans = listOf(androidBillLoan()),
+            extras = SharedBackupExtras(billShares = listOf(androidBillShare()))
+        )
+        val result = dao.mergeAndroid(incoming.toTables(july1))
+        assertEquals(0, result.loans)
+        assertEquals(0, result.billShares)
+        assertEquals(1, result.skippedRows)
+        assertEquals(before, dao.read())
+    }
+
+    @Test
+    fun androidBillMergeSkipsTheWholeLoanWhenItsPaymentAlreadyBelongsToAnotherLoan() = runTest {
+        val bill = tx("Test Dinner", "android-bill")
+        val payment = SharedBackupLoanPayment("duplicate-payment", 1_000, july1, null)
+        val localLoan = androidBillLoan().copy(uid = "test-local-loan", payments = listOf(payment))
+        dao.replace(snapshot(listOf(bill)).copy(loans = listOf(localLoan)).toTables(july1))
+        val before = dao.read()
+        val incoming = snapshot(listOf(bill)).copy(
+            loans = listOf(androidBillLoan().copy(payments = listOf(payment))),
+            extras = SharedBackupExtras(billShares = listOf(androidBillShare()))
+        )
+        val result = dao.mergeAndroid(incoming.toTables(july1))
+        assertEquals(0, result.loans)
+        assertEquals(0, result.billShares)
+        assertEquals(3, result.skippedRows)
+        assertEquals(before, dao.read())
+    }
+
+    private fun androidBillLoan() = SharedBackupLoan(
+        uid = "android:pooled-loan", personName = "Test Person", direction = "LENT", amountMinor = 8_000,
+        currency = "JOD", note = null, occurredAtEpochMillis = june1, createdAtEpochMillis = june1, payments = emptyList()
+    )
+
+    private fun androidBillShare() = SharedBackupBillShare(
+        uid = "android-bill-share", loanUid = "android:pooled-loan", amountMinor = 2_000L, currency = "JOD",
+        occurredAtEpochMillis = june1, sourceTransactionIndex = 0
+    )
 
     @Test
     fun androidReceiptPositionsResolveExistingRowsAndSkipTombstones() = runTest {

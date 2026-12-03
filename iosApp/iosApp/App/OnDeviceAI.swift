@@ -180,7 +180,7 @@ enum PendingAiSms {
             )
             if outcome.keepForRetry || !facade.isCurrentProfileScope { continue }
             let removed = lock.withLock { save(load(at: url).filter { $0.id != entry.id }, at: url) }
-            await BankSmsImport.notify(outcome)
+            await BankSmsImport.notify(outcome, facade: facade)
             // If the entry can't be removed (disk full), stop: retrying it in a loop helps nobody.
             guard removed else { return }
         }

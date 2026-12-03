@@ -47,7 +47,7 @@ struct SubscriptionsScreen: View {
             }
 
             billingInsights
-            if viewModel.subscriptions.isEmpty {
+            if viewModel.subscriptions.isEmpty && viewModel.incomeSchedules.isEmpty {
                 emptyState
             } else {
                 subscriptionsList
@@ -208,46 +208,53 @@ struct SubscriptionsScreen: View {
 
     // MARK: - Subscriptions List
 
-    private var subscriptionsList: some View {
-        Section {
-            ForEach(viewModel.subscriptions) { subscription in
-                SubscriptionRow(
-                    subscription: subscription,
-                    // The subscription's own currency, never the display one.
-                    currencyCode: subscription.currency
-                )
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    editingSubscription = subscription
-                }
-                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                    Button(role: .destructive) {
-                        _ = viewModel.deleteSubscription(id: subscription.id)
-                    } label: {
-                        Label("Delete", systemImage: "trash")
-                    }
-                }
-                .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                    if subscription.nextPaymentEpochMillis != nil,
-                       MoneyTotals.shared.isActiveSubscription(state: subscription.state),
-                       SubscriptionAutomation.shared.canMarkPaidNow(subscription: subscription) {
-                        Button {
-                            completingBill = subscription
-                        } label: {
-                            Label("Mark Paid", systemImage: "checkmark.circle")
-                        }
-                        .tint(.green)
-                    }
-                    Button {
-                        editingSubscription = subscription
-                    } label: {
-                        Label("Edit", systemImage: "pencil")
-                    }
-                    .tint(.orange)
+    @ViewBuilder private var subscriptionsList: some View {
+        if !viewModel.subscriptions.isEmpty {
+            Section {
+                subscriptionRows(viewModel.subscriptions)
+            } header: {
+                Text("^[\(viewModel.subscriptions.count) subscription](inflect: true)")
+            }
+        }
+        if !viewModel.incomeSchedules.isEmpty {
+            Section("Scheduled Income") {
+                subscriptionRows(viewModel.incomeSchedules)
+            }
+        }
+    }
+
+    private func subscriptionRows(_ rows: [SharedSubscriptionItem]) -> some View {
+        ForEach(rows) { subscription in
+            SubscriptionRow(subscription: subscription, currencyCode: subscription.currency)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                editingSubscription = subscription
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button(role: .destructive) {
+                    _ = viewModel.deleteSubscription(id: subscription.id)
+                } label: {
+                    Label("Delete", systemImage: "trash")
                 }
             }
-        } header: {
-            Text("^[\(viewModel.subscriptions.count) subscription](inflect: true)")
+            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                if subscription.direction == "EXPENSE", subscription.nextPaymentEpochMillis != nil,
+                   MoneyTotals.shared.isActiveSubscription(state: subscription.state),
+                   SubscriptionAutomation.shared.canMarkPaidNow(subscription: subscription) {
+                    Button {
+                        completingBill = subscription
+                    } label: {
+                        Label("Mark Paid", systemImage: "checkmark.circle")
+                    }
+                    .tint(.green)
+                }
+                Button {
+                    editingSubscription = subscription
+                } label: {
+                    Label("Edit", systemImage: "pencil")
+                }
+                .tint(.orange)
+            }
         }
     }
 
@@ -426,6 +433,12 @@ private struct SubscriptionRow: View {
     let subscription: SharedSubscriptionItem
     let currencyCode: String
 
+    private var isIncome: Bool { subscription.direction == "INCOME" }
+    private var nextDate: Int64? {
+        let next = isIncome ? SubscriptionAutomation.shared.nextExpectedIncome(subscription: subscription) : subscription.nextPaymentEpochMillis
+        return next?.int64Value
+    }
+
     var body: some View {
         HStack(spacing: AppSpacing.md) {
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
@@ -448,14 +461,14 @@ private struct SubscriptionRow: View {
 
                     stateBadge
 
-                    if let millis = subscription.nextPaymentEpochMillis {
-                        Text("Next \(Date(epochMillis: millis.int64Value).formatted(date: .abbreviated, time: .omitted))")
+                    if let millis = nextDate {
+                        Text("Next \(Date(epochMillis: millis).formatted(date: .abbreviated, time: .omitted))")
                             .font(AppTypography.caption2)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                 }
-                if let paid = subscription.lastPaidAtEpochMillis {
+                if !isIncome, let paid = subscription.lastPaidAtEpochMillis {
                     Text("Last paid \(Date(epochMillis: paid.int64Value).formatted(date: .abbreviated, time: .omitted))")
                         .font(AppTypography.caption2)
                         .foregroundStyle(.secondary)
@@ -466,7 +479,7 @@ private struct SubscriptionRow: View {
 
             MoneyText(minorUnits: subscription.amountMinor, currency: currencyCode)
                 .font(AppTypography.amountMedium)
-                .foregroundStyle(AppColors.expense)
+                .foregroundStyle(isIncome ? AppColors.income : AppColors.expense)
         }
         .padding(.vertical, AppSpacing.xs)
     }

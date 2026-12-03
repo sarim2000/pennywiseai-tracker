@@ -191,7 +191,8 @@ data class SharedSubscriptionItem(
     val billingAnchorDay: Int? = null,
     val automaticallyMatch: Boolean = false,
     val lastPaidAtEpochMillis: Long? = null,
-    val updatedAtEpochMillis: Long = createdAtEpochMillis
+    val updatedAtEpochMillis: Long = createdAtEpochMillis,
+    val direction: String = "EXPENSE"
 )
 
 data class SharedHomeSnapshot(
@@ -1167,7 +1168,8 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
             graph.accountRepository.getDistinctAccounts().filter { it.currency == currency }.map { it.toAccountItem() }
         } else emptyList()
         val subscriptions = if (needsSubscriptions) {
-            graph.subscriptionRepository.observeAll().first().filter { it.currency == currency }.map { it.toSubscriptionItem() }
+            graph.subscriptionRepository.observeAll().first()
+                .filter { it.isExpense && it.currency == currency }.map { it.toSubscriptionItem() }
         } else emptyList()
         check(isCurrentProfileScope)
         SharedWebhookLedger(
@@ -2170,10 +2172,16 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
 
     // ── Subscription CRUD methods ──────────────────────────────
 
-    fun getAllSubscriptions(): List<SharedSubscriptionItem> {
+    /** Expenses consumed by bill totals, reminders and integrations. */
+    fun getAllSubscriptions(): List<SharedSubscriptionItem> = subscriptionItems(includeIncome = false)
+
+    fun getSubscriptionSchedules(): List<SharedSubscriptionItem> = subscriptionItems(includeIncome = true)
+
+    private fun subscriptionItems(includeIncome: Boolean): List<SharedSubscriptionItem> {
         return try {
             runBlocking {
-                graph.subscriptionRepository.observeAll().first().map { it.toSubscriptionItem() }
+                graph.subscriptionRepository.observeAll().first()
+                    .filter { includeIncome || it.isExpense }.map { it.toSubscriptionItem() }
             }
         } catch (_: Throwable) {
             emptyList()
@@ -2187,14 +2195,17 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         currency: String = "INR",
         nextPaymentEpochMillis: Long? = null,
         billingCadence: String? = null,
-        automaticallyMatch: Boolean = false
+        automaticallyMatch: Boolean = false,
+        direction: String = "EXPENSE"
     ): Boolean {
         return try {
             runBlocking {
                 val now = currentTimeMillis()
                 val cadence = SubscriptionCadence.parse(billingCadence)
                 require(billingCadence == null || cadence != null)
+                require(SharedSubscriptionEntity.validDirection(direction))
                 require(!automaticallyMatch || (cadence != null && nextPaymentEpochMillis != null))
+                require(direction == "EXPENSE" || (!automaticallyMatch && amountMinor > 0 && nextPaymentEpochMillis != null))
                 graph.subscriptionRepository.upsert(
                     SharedSubscriptionEntity(
                         merchantName = merchantName.trim(),
@@ -2208,7 +2219,8 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
                         billingAnchorDay = nextPaymentEpochMillis?.let {
                             SubscriptionRecognition.day(it, TimeZone.currentSystemDefault()).day
                         },
-                        automaticallyMatch = automaticallyMatch
+                        automaticallyMatch = automaticallyMatch,
+                        direction = direction
                     )
                 )
                 true
@@ -2227,7 +2239,8 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         nextPaymentEpochMillis: Long? = null,
         billingCadence: String? = null,
         automaticallyMatch: Boolean = false,
-        expectedUpdatedAtEpochMillis: Long? = null
+        expectedUpdatedAtEpochMillis: Long? = null,
+        direction: String? = null
     ): Boolean {
         return try {
             runBlocking {
@@ -2238,13 +2251,16 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
                 database.withWriteTransaction {
                     val dao = database.subscriptionDao()
                     val existing = dao.getById(id) ?: return@withWriteTransaction false
+                    val updatedDirection = direction ?: existing.direction
+                    require(SharedSubscriptionEntity.validDirection(updatedDirection))
+                    require(updatedDirection == "EXPENSE" || (!automaticallyMatch && amountMinor > 0 && nextPaymentEpochMillis != null))
                     if (expectedUpdatedAtEpochMillis != null && existing.updatedAtEpochMillis != expectedUpdatedAtEpochMillis) {
                         return@withWriteTransaction false
                     }
                     val anchor = existing.billingAnchorDay.takeIf { existing.nextPaymentEpochMillis == nextPaymentEpochMillis }
                         ?: nextPaymentEpochMillis?.let { SubscriptionRecognition.day(it, TimeZone.currentSystemDefault()).day }
                     val sameBill = merchantName.trim().equals(existing.merchantName, ignoreCase = true) &&
-                        currency.equals(existing.currency, ignoreCase = true)
+                        currency.equals(existing.currency, ignoreCase = true) && existing.direction == updatedDirection
                     dao.update(
                         existing.copy(
                             merchantName = merchantName.trim(),
@@ -2256,7 +2272,8 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
                             billingCadence = cadence?.name,
                             billingAnchorDay = anchor,
                             automaticallyMatch = automaticallyMatch,
-                            lastPaidAtEpochMillis = existing.lastPaidAtEpochMillis.takeIf { sameBill }
+                            lastPaidAtEpochMillis = existing.lastPaidAtEpochMillis.takeIf { sameBill },
+                            direction = updatedDirection
                         )
                     )
                     true
@@ -2437,7 +2454,8 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
             billingAnchorDay = billingAnchorDay,
             automaticallyMatch = automaticallyMatch,
             lastPaidAtEpochMillis = lastPaidAtEpochMillis,
-            updatedAtEpochMillis = updatedAtEpochMillis
+            updatedAtEpochMillis = updatedAtEpochMillis,
+            direction = direction
         )
 
     private suspend fun loadHomeSnapshot(
@@ -2448,7 +2466,7 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
     ): SharedHomeSnapshot {
         val categories = graph.categoryRepository.observeCategories().first().map { it.name }
         val transactions = graph.transactionRepository.observeTransactions().first()
-        val subscriptions = graph.subscriptionRepository.observeAll().first()
+        val subscriptions = graph.subscriptionRepository.observeAll().first().filter { it.isExpense }
         val budgets = graph.budgetRepository.observeBudgets().first()
         val accounts = graph.accountRepository.observeBalances().first()
         val recentTransactions = transactions.take(10).map { it.toItem() }

@@ -146,14 +146,14 @@ enum ParserReportDraft {
 
     static func redact(_ source: String) -> String {
         let text = String(source.prefix(4_000))
+        let original = text as NSString
         let mutable = NSMutableString(string: text)
-        let range = NSRange(text.startIndex..., in: text)
+        let range = NSRange(location: 0, length: original.length)
         let matches = privateTokens.matches(in: text, range: range)
         for match in matches.reversed() {
-            guard let token = Range(match.range, in: text) else { continue }
-            let part = String(text[token])
-            if part.unicodeScalars.allSatisfy(CharacterSet.decimalDigits.contains) {
-                mutable.replaceCharacters(in: match.range, with: String(repeating: "1", count: part.count))
+            let part = original.substring(with: match.range)
+            if match.range(at: 1).location != NSNotFound {
+                mutable.replaceCharacters(in: match.range, with: String(repeating: "1", count: part.unicodeScalars.count))
             } else if !vocabulary.contains(part.uppercased()) {
                 mutable.replaceCharacters(in: match.range, with: "EXAMPLE")
             }
@@ -161,7 +161,9 @@ enum ParserReportDraft {
         return (mutable as String).replacingOccurrences(of: #"[^\p{L}\p{M}\p{Nd} \t\n\r.,:;=+\-/$@#*%()₹€£¥]"#, with: " ", options: .regularExpression)
     }
 
-    private static let privateTokens = try! NSRegularExpression(pattern: #"[\p{L}\p{M}]+|\p{Nd}+"#)
+    private static let privateTokens = try! NSRegularExpression(
+        pattern: #"[\p{L}\p{M}\p{Nd}._%+-]+@[\p{L}\p{Nd}](?:[\p{L}\p{M}\p{Nd}.-]*[\p{L}\p{Nd}])?|[\p{L}\p{M}]+|(\p{Nd}+)"#
+    )
     private static let vocabulary = Set([
         "A", "A/C", "ACCOUNT", "ACCT", "AMOUNT", "ATM", "AT", "AVAIL", "AVAILABLE", "BAL", "BALANCE",
         "BANK", "BY", "CARD", "CREDIT", "CREDITED", "CR", "DEBIT", "DEBITED", "DR", "ENDING", "EXPENSE",

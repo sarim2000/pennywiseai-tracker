@@ -22,6 +22,7 @@ class SubscriptionRecognitionTest {
         )
         val evidence = charge(1, 3, 31).copy(merchantName = "TEST-MEDIA")
         assertTrue(SubscriptionRecognition.duePayment(bill, evidence, zone))
+        assertFalse(SubscriptionRecognition.duePayment(bill.copy(direction = "INCOME"), evidence, zone))
         assertFalse(SubscriptionRecognition.duePayment(bill, evidence.copy(currency = "USD"), zone))
         assertFalse(SubscriptionRecognition.duePayment(bill, evidence.copy(merchantName = "Test Media Extra"), zone))
         assertFalse(SubscriptionRecognition.duePayment(bill, evidence.copy(accountLast4 = null), zone))
@@ -52,6 +53,7 @@ class SubscriptionRecognitionTest {
             state = "PAUSED", createdAtEpochMillis = 0, updatedAtEpochMillis = 0
         )
         assertTrue(SubscriptionRecognition.suggestions(history, listOf(existing), zone, today).isEmpty())
+        assertEquals(listOf(suggestion), SubscriptionRecognition.suggestions(history, listOf(existing.copy(direction = "INCOME")), zone, today))
         assertTrue(SubscriptionRecognition.suggestions(history.map { it.copy(category = "Groceries") }, emptyList(), zone, today).isEmpty())
         assertTrue(SubscriptionRecognition.suggestions(history.mapIndexed { index, row ->
             if (index == 0) row.copy(currency = "USD") else row

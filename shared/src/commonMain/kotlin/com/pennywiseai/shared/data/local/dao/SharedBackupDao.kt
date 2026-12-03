@@ -443,14 +443,14 @@ abstract class SharedBackupDao {
             aliasKeys.add(it.merchantKey).also { added -> if (!added) counts.existing++ }
         }
         if (newAliases.isNotEmpty()) insertMerchantAliases(newAliases)
-        val planningLinks = mergePlanningLinks(tables, counts)
+        val planning = mergePlanning(tables, counts)
         return SharedBackupMergeResult(
             transactions = insertedTransactions.size,
             categories = newCategories.size,
             accounts = newAccounts.size,
             budgets = insertedBudgets,
-            goals = mergeGoals(tables, counts, planningLinks),
-            loans = mergeLoans(tables, counts, planningLinks),
+            goals = planning.goals,
+            loans = planning.loans,
             trips = insertedTrips,
             subscriptions = newSubscriptions.size,
             cards = newCards.size,
@@ -460,7 +460,8 @@ abstract class SharedBackupDao {
             merchantAliases = newAliases.size,
             unlinkedMovements = counts.unlinkedMovements,
             receiptTransactions = resolveLiveTransactions(tables, receiptPositions)
-                .map { (position, row) -> SharedBackupReceiptTarget(position, row.id) }
+                .map { (position, row) -> SharedBackupReceiptTarget(position, row.id) },
+            billShares = planning.billShares
         )
     }
 
@@ -573,14 +574,109 @@ abstract class SharedBackupDao {
         }
     }
 
-    private suspend fun mergePlanningLinks(tables: SharedBackupTables, counts: MergeCounts): SharedBackupLinks {
-        val sources = resolveLiveTransactions(tables, tables.goalSourcePositions.values + tables.loanSourcePositions.values)
-        if (sources.isEmpty()) return SharedBackupLinks(emptyMap()) { counts.unlinkedMovements++ }
-        val allocated = (
-            goalContributions().mapNotNull { row -> row.transactionId?.let { it to row.amountMinor } } +
-                loanPayments().mapNotNull { row -> row.transactionId?.let { it to row.amountMinor } }
-            ).groupBy({ it.first }, { it.second })
-        return SharedBackupLinks(sources, allocated) { counts.unlinkedMovements++ }
+    private suspend fun mergePlanning(tables: SharedBackupTables, counts: MergeCounts): MergedPlanning {
+        val incomingLoans = tables.loans.orEmpty()
+        val incomingShares = tables.extras?.billShares.orEmpty()
+        val positions = tables.goalSourcePositions.values + tables.loanSourcePositions.values +
+            incomingShares.mapNotNull { it.sourceTransactionIndex }
+        val sources = resolveLiveTransactions(tables, positions)
+        val localLoans = if (incomingLoans.isEmpty() && incomingShares.isEmpty()) emptyList() else loans()
+        val localPayments = if (sources.isEmpty() && incomingLoans.none { it.second.isNotEmpty() }) emptyList() else loanPayments()
+        val loanUids = localLoans.mapTo(mutableSetOf()) { it.uid }
+        val paymentUids = localPayments.mapTo(mutableSetOf()) { it.uid }
+        val incomingPaymentCounts = incomingLoans.flatMap { it.second }.groupingBy { it.uid }.eachCount()
+        val newLoans = mutableListOf<Pair<SharedLoanEntity, List<SharedLoanPaymentEntity>>>()
+        for ((loan, payments) in incomingLoans) {
+            when {
+                !loanUids.add(loan.uid) -> counts.existing++
+                // Keeping a loan while dropping any of its payments would inflate what is still owed.
+                payments.any { it.uid in paymentUids || incomingPaymentCounts[it.uid] != 1 } -> counts.skipped += 1 + payments.size
+                else -> newLoans.add(loan.copy(id = insertLoan(loan)) to payments)
+            }
+        }
+
+        val localShares = if (sources.isEmpty() && incomingShares.isEmpty()) emptyList() else allBillShares()
+        val allocated = mutableMapOf<Long, MutableList<Long>>()
+        if (sources.isNotEmpty()) {
+            fun allocate(id: Long?, minor: Long) {
+                if (id != null) allocated.getOrPut(id) { mutableListOf() }.add(minor)
+            }
+            goalContributions().forEach { allocate(it.transactionId, it.amountMinor) }
+            localPayments.forEach { allocate(it.transactionId, it.amountMinor) }
+            localShares.forEach { allocate(it.transactionId, it.amountMinor) }
+        }
+        val mergedShares = mergeBillShares(tables, sources, localLoans, newLoans.map { it.first }, localShares, allocated, counts)
+        val planningLinks = SharedBackupLinks(sources, allocated) { counts.unlinkedMovements++ }
+        val mergedGoals = mergeGoals(tables, counts, planningLinks)
+        for ((loan, payments) in newLoans) {
+            val kind = LinkedMovements.loanRepaymentKind(loan.direction)
+            val mapped = payments.map { row ->
+                val source = planningLinks.sourceId(tables.loanSourcePositions[row.uid], kind, loan.currency, row.amountMinor)
+                row.copy(loanId = loan.id, transactionId = source)
+            }
+            if (mapped.isNotEmpty()) insertLoanPayments(mapped)
+        }
+        return MergedPlanning(mergedGoals, newLoans.size, mergedShares)
+    }
+
+    private suspend fun mergeBillShares(
+        tables: SharedBackupTables,
+        sources: Map<Int, SharedTransactionEntity>,
+        localLoans: List<SharedLoanEntity>,
+        newLoans: List<SharedLoanEntity>,
+        localShares: List<SharedBillShareEntity>,
+        allocated: MutableMap<Long, MutableList<Long>>,
+        counts: MergeCounts
+    ): Int {
+        val incoming = tables.extras?.billShares.orEmpty()
+        if (incoming.isEmpty()) return 0
+        val localShareUids = localShares.mapTo(mutableSetOf()) { it.uid }
+        val localPeople = localLoans.associate { it.id to it.personName.trim().lowercase() }
+        val people = mutableMapOf<Long, MutableList<String>>()
+        for (share in localShares) {
+            val transactionId = share.transactionId ?: continue
+            val person = localPeople.getValue(share.loanId)
+            people.getOrPut(transactionId) { mutableListOf() }.add(person)
+        }
+        val newByUid = newLoans.associateBy { it.uid }
+        val remaining = newLoans.associate { it.id to it.amountMinor }.toMutableMap()
+        val hashes = tables.transactions.mapNotNull { it.transactionHash }.groupingBy { it }.eachCount()
+        val splits = if (sources.isEmpty()) emptySet() else liveSplits().mapTo(mutableSetOf()) { it.transactionId }
+        val added = mutableListOf<SharedBillShareEntity>()
+        for (share in incoming) {
+            if (share.uid in localShareUids) {
+                counts.existing++
+                continue
+            }
+            val loan = newByUid[share.loanUid]
+            val position = share.sourceTransactionIndex
+            val source = position?.let(sources::get)
+            val hash = source?.transactionHash
+            if (loan == null || position == null || source == null ||
+                hash == null || hashes[hash] != 1 || source.amountMinor != tables.transactions[position].amountMinor ||
+                source.isRefund || !source.currency.equals(share.currency, ignoreCase = true) ||
+                !loan.currency.equals(share.currency, ignoreCase = true) || share.amountMinor > remaining.getValue(loan.id) ||
+                BillShareRules.sourceProblem(source.transactionType, source.id in splits, source.amountMinor) != null
+            ) {
+                counts.skipped++
+                continue
+            }
+
+            val name = loan.personName.trim().lowercase()
+            val recipients = people.getOrPut(source.id) { mutableListOf() }
+            val movements = allocated.getOrPut(source.id) { mutableListOf() }
+            val available = LinkedMovements.availableMinor(source.amountMinor, movements)
+            if (BillShareRules.shareProblem(share.amountMinor, available, name in recipients, recipients.size) != null) {
+                counts.skipped++
+                continue
+            }
+            added.add(SharedBillShareEntity(share.uid, source.id, loan.id, share.amountMinor, loan.currency, share.occurredAtEpochMillis))
+            recipients.add(name)
+            movements.add(share.amountMinor)
+            remaining[loan.id] = remaining.getValue(loan.id) - share.amountMinor
+        }
+        if (added.isNotEmpty()) insertBillShares(added)
+        return added.size
     }
 
     private suspend fun resolveLiveTransactions(tables: SharedBackupTables, positions: List<Int>): Map<Int, SharedTransactionEntity> {
@@ -628,24 +724,7 @@ abstract class SharedBackupDao {
         return inserted
     }
 
-    private suspend fun mergeLoans(tables: SharedBackupTables, counts: MergeCounts, planningLinks: SharedBackupLinks): Int {
-        val loanUids = loans().mapTo(mutableSetOf()) { it.uid }
-        var inserted = 0
-        tables.loans.orEmpty().forEach { (loan, payments) ->
-            if (loanUids.add(loan.uid)) {
-                val id = insertLoan(loan)
-                val kind = LinkedMovements.loanRepaymentKind(loan.direction)
-                if (payments.isNotEmpty()) insertLoanPayments(payments.map { row ->
-                    val source = planningLinks.sourceId(tables.loanSourcePositions[row.uid], kind, loan.currency, row.amountMinor)
-                    row.copy(loanId = id, transactionId = source)
-                })
-                inserted++
-            } else {
-                counts.existing++
-            }
-        }
-        return inserted
-    }
+    private data class MergedPlanning(val goals: Int, val loans: Int, val billShares: Int)
 
     private class MergeCounts(var existing: Int = 0, var skipped: Int = 0, var unlinkedMovements: Int = 0)
 
@@ -653,12 +732,14 @@ abstract class SharedBackupDao {
 
     private fun SharedBudgetEntity.mergeKey() = BudgetMergeKey(name.trim().lowercase(), currency.uppercase(), groupType.uppercase())
 
-    private data class SubscriptionMergeKey(val merchant: String, val bank: String, val currency: String, val mandate: String)
+    private data class SubscriptionMergeKey(
+        val merchant: String, val bank: String, val currency: String, val mandate: String, val direction: String
+    )
 
     private fun SharedSubscriptionEntity.mergeKey() = if (umn.isNullOrBlank()) {
-        SubscriptionMergeKey(merchantName.trim().lowercase(), bankName.orEmpty().trim().lowercase(), currency.uppercase(), "")
+        SubscriptionMergeKey(merchantName.trim().lowercase(), bankName.orEmpty().trim().lowercase(), currency.uppercase(), "", direction)
     } else {
-        SubscriptionMergeKey("", bankName.orEmpty().trim().lowercase(), currency.uppercase(), umn.trim())
+        SubscriptionMergeKey("", bankName.orEmpty().trim().lowercase(), currency.uppercase(), umn.trim(), direction)
     }
 
     @Query("SELECT * FROM shared_categories ORDER BY display_order ASC, name ASC")

@@ -2,6 +2,7 @@ package com.pennywiseai.shared.data.backup
 
 import com.pennywiseai.shared.domain.cards.CardStatements
 import com.pennywiseai.shared.domain.money.MinorUnits
+import com.pennywiseai.shared.domain.money.SubscriptionCadence
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -32,6 +33,9 @@ internal class SharedAndroidPlanningExport(
         val (goals, contributions) = goals()
         omit("duplicate transaction groups", snapshot.trips.orEmpty().size - trips.size)
         omit("reported available credit", snapshot.extras?.cards.orEmpty().count { it.reportedCredit != null })
+        omit("active state for scheduled income on Android", snapshot.extras?.subscriptions.orEmpty().count {
+            it.direction == "INCOME" && it.state == "ACTIVE"
+        })
         return linkedMapOf(
             "account_balances" to accounts(),
             "budgets" to budgets,
@@ -231,10 +235,25 @@ internal class SharedAndroidPlanningExport(
             putMoney("amount", sub.amountMinor, sub.currency)
             put("currency", sub.currency)
             put("nextPaymentDate", sub.nextPaymentEpochMillis?.let { day(it).toString() })
-            put("state", sub.state)
+            if (sub.direction == "INCOME") {
+                // Android generates deposits for ACTIVE income schedules, including missed periods.
+                put("direction", "INCOME")
+                put("state", if (sub.state == "ENDED" || sub.state == "CANCELLED") "ENDED" else "HIDDEN")
+                when (SubscriptionCadence.parse(sub.billingCadence)) {
+                    SubscriptionCadence.WEEKLY -> put("billingCycle", "Weekly")
+                    SubscriptionCadence.MONTHLY -> put("billingCycle", "Monthly")
+                    SubscriptionCadence.QUARTERLY -> put("billingCycle", "Quarterly")
+                    SubscriptionCadence.SEMI_ANNUAL -> put("billingCycle", "Semi-Annual")
+                    SubscriptionCadence.ANNUAL -> put("billingCycle", "Annual")
+                    null -> Unit
+                }
+                sub.accountLast4?.let { put("accountLast4", it) }
+            } else {
+                put("state", sub.state)
+                sub.umn?.let { put("umn", it) }
+            }
             sub.bankName?.let { put("bankName", it) }
             sub.category?.let { put("category", it) }
-            sub.umn?.let { put("umn", it) }
             timestamps(sub.createdAtEpochMillis, sub.updatedAtEpochMillis)
         }
     }

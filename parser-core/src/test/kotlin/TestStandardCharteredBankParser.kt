@@ -163,7 +163,7 @@ class StandardCharteredBankParserTest {
             // PKR debits and transfers
             ParserTestCase(
                 name = "PKR Raast transfer outbound masked",
-                message = "Dear Client, a transaction of PKR 50,000.00 has been completed on Iban. ****9901 to ****4101 on 2025-12-21 20:30:21 through SC Raast Online Banking. Transaction ID:PK-019-251221-203021021-272607-342",
+                message = "Dear Client, a transaction of PKR 50,000.00 has been completed on Iban. ****9901 to ****4101 on 2025-12-21 20:30:21 through SC Raast Online Banking. Transaction ID:PK-019-000000-000000000-000000-000",
                 sender = "9220",
                 expected = ExpectedTransaction(
                     amount = BigDecimal("50000.00"),
@@ -171,7 +171,7 @@ class StandardCharteredBankParserTest {
                     type = TransactionType.TRANSFER,
                     merchant = "Transfer to 4101",
                     accountLast4 = "9901",
-                    reference = "PK-019-251221-203021021-272607-342"
+                    reference = "PK-019-000000-000000000-000000-000"
                 )
             ),
             ParserTestCase(

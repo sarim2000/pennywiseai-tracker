@@ -200,14 +200,20 @@ class TransactionsViewModel @Inject constructor(
         _today.value = LocalDate.now()
     }
 
-    private val periodWindows = combine(
-        selectedPeriod, customDateRange, userPreferencesRepository.budgetCycleStartDay, today, ::periodDates
-    ).distinctUntilChanged()
+    // What the screen asks to list, read either way: as a flow to load it, and as state to
+    // check rows against it (see awaitCurrent). The budget cycle is left out; it is a setting.
+    private val periodRequests = combine(_selectedPeriod, _customDateRangeEpochDays, _today, ::PeriodRequest)
+    private fun periodRequest() = PeriodRequest(_selectedPeriod.value, _customDateRangeEpochDays.value, _today.value)
+
+    private val periodWindows = combine(periodRequests, userPreferencesRepository.budgetCycleStartDay) { request, cycleStartDay ->
+        val customRange = request.customRangeEpochDays?.let { (start, end) -> LocalDate.ofEpochDay(start) to LocalDate.ofEpochDay(end) }
+        PeriodWindow(request, periodDates(request.period, customRange, cycleStartDay, request.today))
+    }.distinctUntilChanged()
 
     // Both the list and the category chips use the same live result. Search, sort, and
     // other in-memory filters should never make Room materialize the period again.
     private val periodData = periodWindows
-        .flatMapLatest { dates ->
+        .flatMapLatest { (request, dates) ->
             val rows = if (dates == null) {
                 transactionRepository.getAllTransactions()
             } else {
@@ -223,14 +229,24 @@ class TransactionsViewModel @Inject constructor(
             // the old period or clear a category that may exist in the next result.
             flow {
                 emit(null)
-                emitAll(rows)
+                emitAll(rows.map { request to it })
             }
         }
-        .combine(transactionRepository.observeSplitsForActiveTransactions().distinctUntilChanged()) { rows, splits ->
-            rows?.let { PeriodData(it, splits) }
+        .combine(transactionRepository.observeSplitsForActiveTransactions().distinctUntilChanged()) { loaded, splits ->
+            loaded?.let { (request, rows) -> PeriodData(request, rows, splits) }
         }
         .flowOn(defaultDispatcher)
         .shareIn(viewModelScope, SharingStarted.Lazily, replay = 1)
+
+    /**
+     * Waits until these rows are for the period selected now; newer rows cancel the wait. A
+     * navigation sets the period with a currency or category, and those can reach a consumer
+     * before the period's null marker does: matched against the old period's rows, the
+     * currency would fall back and the category would clear. The selection is read from its
+     * state, so it is never behind them. Waiting rather than dropping the rows matters when
+     * the period changes and changes back before the flow sees it: no new rows follow then.
+     */
+    private suspend fun PeriodData.awaitCurrent(): PeriodData = also { periodRequests.first { it == request } }
 
     private val _uiState = MutableStateFlow(TransactionsUiState())
     val uiState: StateFlow<TransactionsUiState> = _uiState.asStateFlow()
@@ -239,6 +255,8 @@ class TransactionsViewModel @Inject constructor(
 
     // Available currencies for the selected time period
     val availableCurrencies: StateFlow<List<String>> = periodWindows
+        .map { it.dates }
+        .distinctUntilChanged()
         .flatMapLatest { range ->
             range?.let { (startDate, endDate) ->
                 transactionRepository.getCurrenciesForPeriod(startDate.atStartOfDay(), endDate.atTime(23, 59, 59))
@@ -667,25 +685,27 @@ class TransactionsViewModel @Inject constructor(
 
         // Compute available categories from transactions filtered by period only (no category filter)
         // This drives the category chips row in the UI
-        combine(periodData, categoriesFilter, categoriesFromBudget, categories, leftOut) {
-                data, selectedCategories, fromBudget, categoryIndex, excluded ->
-            val (transactions, splits) = data ?: return@combine null
-            // A budget drill-down scopes the options to its categories; the user's
-            // own ticks must not — an unticked category has to stay tickable (#786).
-            val definitions = categoryIndex.values.toList()
-            val budgetCategories = listedCategories(null, selectedCategories.takeIf { fromBudget }, definitions, excluded)
-            val rows = budgetCategories?.let { filterByCategories(transactions, it, splits) } ?: transactions
-            filterableCategories(rows, splits, definitions.parentNameOf())
-        }
+        combine(periodData, categoriesFilter, categoriesFromBudget, categories, leftOut) { data, _, _, _, _ -> data }
+            .mapLatest { loaded ->
+                val (request, transactions, splits) = loaded?.awaitCurrent() ?: return@mapLatest null
+                // A budget drill-down scopes the options to its categories; the user's
+                // own ticks must not — an unticked category has to stay tickable (#786).
+                val definitions = categories.value.values.toList()
+                val selectedCategories = categoriesFilter.value.takeIf { categoriesFromBudget.value }
+                val budgetCategories = listedCategories(null, selectedCategories, definitions, leftOut.value)
+                val rows = budgetCategories?.let { filterByCategories(transactions, it, splits) } ?: transactions
+                request to filterableCategories(rows, splits, definitions.parentNameOf())
+            }
             .filterNotNull()
             .flowOn(defaultDispatcher)
-            .onEach { categories ->
+            .onEach { (request, categories) ->
                 _availableCategories.value = categories
                 // Auto-clear category filter if the selected category no longer exists in available categories.
                 // Not on a pinned list: a review's category that fell to zero is empty, not every other category.
+                // Nor when the period changed since: the category may exist in its rows (see awaitCurrent).
                 val currentFilter = _categoryFilter.value
                 if (currentFilter != null && currentFilter !in categories && pinnedCurrency.value == null &&
-                    currentFilter != pinnedCategory
+                    currentFilter != pinnedCategory && request == periodRequest()
                 ) {
                     clearCategoryFilter()
                 }
@@ -712,8 +732,8 @@ class TransactionsViewModel @Inject constructor(
             merchantAliases.map { Unit }
         )
         combine(periodData, filterChanges) { data, _ -> data }
-            .mapLatest { data ->
-                if (data == null) return@mapLatest null
+            .mapLatest { loaded ->
+                val data = loaded?.awaitCurrent() ?: return@mapLatest null
                 // Get current values from all StateFlows
                 val query = searchQuery.value
                 val category = categoryFilter.value
@@ -791,7 +811,8 @@ class TransactionsViewModel @Inject constructor(
                             refunds.filter { listCurrency == null || it.currency.equals(listCurrency, ignoreCase = true) }
                         ),
                     ),
-                    splitShares = splitShares
+                    splitShares = splitShares,
+                    request = data.request,
                 )
             }
             .filterNotNull()
@@ -804,10 +825,13 @@ class TransactionsViewModel @Inject constructor(
                 )
                 _currencyGroupedTotals.value = computed.totals
 
-                // Auto-select primary currency if not already selected or if current currency no longer exists
+                // Auto-select primary currency if not already selected or if current currency no longer exists.
+                // Not when the period changed since: the currency may exist in its rows (see awaitCurrent).
                 if (!_isUnifiedMode.value) {
                     val currentCurrency = selectedCurrency.value
-                    if (!computed.totals.availableCurrencies.contains(currentCurrency) && computed.totals.hasAnyCurrency() && !isPinned(currentCurrency)) {
+                    if (!computed.totals.availableCurrencies.contains(currentCurrency) && computed.totals.hasAnyCurrency() &&
+                        !isPinned(currentCurrency) && computed.request == periodRequest()
+                    ) {
                         val baseCurrency = userPreferencesRepository.baseCurrency.first()
                         _selectedCurrency.value = computed.totals.getPrimaryCurrency(baseCurrency)
                     }
@@ -1314,7 +1338,21 @@ data class TransactionsUiState(
     val isLoading: Boolean = true
 )
 
+/** What the screen asked to list. The day counts because a relative period resolves against it. */
+private data class PeriodRequest(
+    val period: TimePeriod,
+    val customRangeEpochDays: Pair<Long, Long>?,
+    val today: LocalDate,
+)
+
+/** The dates [request] resolves to, null for All Time. */
+private data class PeriodWindow(
+    val request: PeriodRequest,
+    val dates: Pair<LocalDate, LocalDate>?,
+)
+
 private data class PeriodData(
+    val request: PeriodRequest,
     val rows: List<TransactionEntity>,
     val splits: List<TransactionSplitEntity>,
 )
@@ -1330,7 +1368,8 @@ private data class FilteredRows(
 private class ComputedList(
     val transactions: List<TransactionEntity>,
     val totals: CurrencyGroupedTotals,
-    val splitShares: CategorySplitShares?
+    val splitShares: CategorySplitShares?,
+    val request: PeriodRequest,
 )
 
 enum class SortOption(@StringRes val labelRes: Int) {

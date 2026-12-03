@@ -315,7 +315,7 @@ struct CardCreditCorrectionSheet: View {
                 if let failure { Text(failure).foregroundStyle(.red) }
             }
             .disabled(work != nil)
-            .navigationTitle("Review Card Credit")
+            .navigationTitle(review == nil ? "Review Card Credit" : "Review")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

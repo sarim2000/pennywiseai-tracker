@@ -948,6 +948,24 @@ final class BackupReaderTests: XCTestCase {
     }
 
     @MainActor
+    func testAndroidRulePreviewCountsEligibleRulesAndExplainsWhatIsSkipped() throws {
+        let archive = #"""
+        {"_format":"PennyWise Backup v1.3","database":{"rules":[
+          {"id":"fixture-rule-ok","name":"Fixture Rule","description":null,"priority":100,"isActive":true,
+           "conditions":"[{\"field\":\"MERCHANT\",\"operator\":\"STARTS_WITH\",\"value\":\"Fixture Store\"}]",
+           "actions":"[{\"field\":\"CATEGORY\",\"actionType\":\"SET\",\"value\":\"Food\"}]",
+           "createdAt":"2026-06-15T00:00:00","updatedAt":"2026-06-15T01:00:00"},
+          {"id":"fixture-rule-template","isSystemTemplate":true}
+        ]}}
+        """#
+        let preview = SharedAndroidBackupReader.shared.parse(text: archive, timeZoneId: "Asia/Amman")
+        let pending = ExportImportManager.PendingRestore(snapshot: try XCTUnwrap(preview.snapshot), androidPreview: preview)
+        XCTAssertTrue(pending.summary.contains("1 rule"), pending.summary)
+        XCTAssertTrue(pending.message.contains("Unsupported Smart Rules (1)"), pending.message)
+        XCTAssertTrue(pending.message.contains("first matching rule"), pending.message)
+    }
+
+    @MainActor
     func testAReadableBackupWaitsForConfirmationBeforeWriting() async throws {
         let facade = PennyWiseSharedFacade.companion.shared
         let before = try XCTUnwrap(facade.exportBackupSnapshot())

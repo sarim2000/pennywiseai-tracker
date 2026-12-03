@@ -77,6 +77,9 @@ internal object SubscriptionRecognition {
     )
     private val variable = setOf("Bills & Utilities", "Mobile")
 
+    fun lookbackStart(now: Long, zone: TimeZone): Long =
+        day(now, zone).minus(LOOKBACK_DAYS, DateTimeUnit.DAY).atStartOfDayIn(zone).toEpochMilliseconds()
+
     fun day(atMillis: Long, zone: TimeZone): LocalDate =
         Instant.fromEpochMilliseconds(atMillis).toLocalDateTime(zone).date
 
@@ -127,6 +130,35 @@ internal object SubscriptionRecognition {
         expected > 0 && observed > 0 && expected != observed &&
             observed >= expected / 2 + expected % 2 &&
             (observed <= expected || observed - expected <= expected)
+
+    /**
+     * Multiple matching purchases in the same due window need manual selection.
+     * A second configured bill that could own the same charge also blocks auto-matching.
+     */
+    fun reviewablePayment(
+        bill: SharedSubscriptionEntity,
+        all: List<SharedSubscriptionEntity>,
+        charges: List<SubscriptionCharge>,
+        zone: TimeZone
+    ): SubscriptionCharge? {
+        val eligible = charges.filter { SubscriptionRecognition.duePayment(bill, it, zone) }
+        val exact = eligible.filter { it.amountMinor == bill.amountMinor }
+        val selected = if (exact.isNotEmpty()) {
+            exact.singleOrNull()
+        } else {
+            eligible.singleOrNull { SubscriptionRecognition.plausiblePriceChange(bill.amountMinor, it.amountMinor) }
+        } ?: return null
+        val competing = all.any { other ->
+            if (other.id == bill.id) return@any false
+            val alreadyCovered = other.lastPaidAtEpochMillis?.let { selected.occurredAtEpochMillis <= it } == true &&
+                SubscriptionRecognition.matchesSource(other, selected)
+            alreadyCovered || SubscriptionRecognition.duePayment(
+                if (other.billingCadence == null) other.copy(billingCadence = "MONTHLY") else other,
+                selected, zone
+            )
+        }
+        return selected.takeUnless { competing }
+    }
 
     fun nextDue(subscription: SharedSubscriptionEntity, zone: TimeZone): Long? {
         return nextDue(subscription.nextPaymentEpochMillis, subscription.billingCadence, subscription.billingAnchorDay, zone)

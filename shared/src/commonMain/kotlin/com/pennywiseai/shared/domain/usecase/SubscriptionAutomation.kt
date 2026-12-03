@@ -12,10 +12,8 @@ import com.pennywiseai.shared.domain.money.SubscriptionCharge
 import com.pennywiseai.shared.domain.money.SubscriptionRecognition
 import com.pennywiseai.shared.domain.money.SubscriptionSuggestion
 import kotlinx.coroutines.CancellationException
-import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
-import kotlinx.datetime.minus
 
 data class SubscriptionPaymentReview(
     val subscriptionId: Long,
@@ -77,12 +75,12 @@ class ScopedSubscriptionAutomation internal constructor(
             val now = clock()
             val zone = TimeZone.currentSystemDefault()
             val subscriptions = dao.list().toMutableList()
-            val charges = dao.recentPostedCharges(since(now, zone), now)
+            val charges = dao.recentPostedCharges(SubscriptionRecognition.lookbackStart(now, zone), now)
             var paid = 0
             subscriptions.indices.forEach { index ->
                 val subscription = subscriptions[index]
                 if (subscription.automaticallyMatch) {
-                    val charge = reviewable(subscription, subscriptions, charges, zone)?.takeIf {
+                    val charge = SubscriptionRecognition.reviewablePayment(subscription, subscriptions, charges, zone)?.takeIf {
                         it.amountMinor == subscription.amountMinor
                     }
                     if (charge != null) {
@@ -105,10 +103,10 @@ class ScopedSubscriptionAutomation internal constructor(
             val zone = TimeZone.currentSystemDefault()
             val dao = db.subscriptionDao()
             val subscriptions = dao.list()
-            val charges = dao.recentPostedCharges(since(now, zone), now)
+            val charges = dao.recentPostedCharges(SubscriptionRecognition.lookbackStart(now, zone), now)
             val reviews = subscriptions.mapNotNull { bill ->
                 val due = bill.nextPaymentEpochMillis ?: return@mapNotNull null
-                val charge = reviewable(bill, subscriptions, charges, zone) ?: return@mapNotNull null
+                val charge = SubscriptionRecognition.reviewablePayment(bill, subscriptions, charges, zone) ?: return@mapNotNull null
                 SubscriptionPaymentReview(bill.id, bill.merchantName, bill.amountMinor, due, charge)
             }
             SubscriptionInsights(
@@ -131,8 +129,8 @@ class ScopedSubscriptionAutomation internal constructor(
             require(bill.nextPaymentEpochMillis == review.scheduledAt && bill.amountMinor == review.previousAmountMinor) {
                 "This subscription changed. Review the current payment."
             }
-            val charges = dao.recentPostedCharges(since(now, zone), now)
-            val evidence = reviewable(bill, all, charges, zone)
+            val charges = dao.recentPostedCharges(SubscriptionRecognition.lookbackStart(now, zone), now)
+            val evidence = SubscriptionRecognition.reviewablePayment(bill, all, charges, zone)
             require(evidence == review.charge) { "This payment changed or is ambiguous. Review the posted charges." }
             dao.update(afterPayment(bill, review.charge, zone, now, updatePrice))
         }
@@ -148,7 +146,7 @@ class ScopedSubscriptionAutomation internal constructor(
             val dao = db.subscriptionDao()
             val existing = dao.list()
             val current = SubscriptionRecognition.suggestions(
-                dao.recentPostedCharges(since(now, zone), now), existing, zone, SubscriptionRecognition.day(now, zone)
+                dao.recentPostedCharges(SubscriptionRecognition.lookbackStart(now, zone), now), existing, zone, SubscriptionRecognition.day(now, zone)
             ).firstOrNull { it.key == suggestion.key }
             require(current == suggestion) { "This suggestion changed or is already tracked. Review the current subscriptions." }
             val charge = suggestion.latest
@@ -171,35 +169,6 @@ class ScopedSubscriptionAutomation internal constructor(
         }
     }
 
-    /**
-     * Multiple matching purchases in the same due window need manual selection.
-     * A second configured bill that could own the same charge also blocks auto-matching.
-     */
-    private fun reviewable(
-        bill: SharedSubscriptionEntity,
-        all: List<SharedSubscriptionEntity>,
-        charges: List<SubscriptionCharge>,
-        zone: TimeZone
-    ): SubscriptionCharge? {
-        val eligible = charges.filter { SubscriptionRecognition.duePayment(bill, it, zone) }
-        val exact = eligible.filter { it.amountMinor == bill.amountMinor }
-        val selected = if (exact.isNotEmpty()) {
-            exact.singleOrNull()
-        } else {
-            eligible.singleOrNull { SubscriptionRecognition.plausiblePriceChange(bill.amountMinor, it.amountMinor) }
-        } ?: return null
-        val competing = all.any { other ->
-            if (other.id == bill.id) return@any false
-            val alreadyCovered = other.lastPaidAtEpochMillis?.let { selected.occurredAtEpochMillis <= it } == true &&
-                SubscriptionRecognition.matchesSource(other, selected)
-            alreadyCovered || SubscriptionRecognition.duePayment(
-                if (other.billingCadence == null) other.copy(billingCadence = "MONTHLY") else other,
-                selected, zone
-            )
-        }
-        return selected.takeUnless { competing }
-    }
-
     private fun afterPayment(
         bill: SharedSubscriptionEntity,
         charge: SubscriptionCharge,
@@ -215,10 +184,6 @@ class ScopedSubscriptionAutomation internal constructor(
             updatedAtEpochMillis = maxOf(now, bill.updatedAtEpochMillis + 1)
         )
     }
-
-    private fun since(now: Long, zone: TimeZone): Long =
-        SubscriptionRecognition.day(now, zone).minus(SubscriptionRecognition.LOOKBACK_DAYS, DateTimeUnit.DAY)
-            .atStartOfDayIn(zone).toEpochMilliseconds()
 
     private suspend fun protect(action: suspend () -> Unit): String? = try {
         action()

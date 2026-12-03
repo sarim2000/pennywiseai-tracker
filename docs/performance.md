@@ -1,7 +1,7 @@
 # Performance: Baseline Profiles and Macrobenchmark
 
-`:baselineprofile` holds a profile generator and a Macrobenchmark for two journeys:
-cold start to Home, then opening Transactions and scrolling it on All Time. Nothing
+`:baselineprofile` holds a profile generator and Macrobenchmarks for cold start to
+Home, scrolling Transactions on All Time, and searching the All Time ledger. Nothing
 here runs during a normal build: `assembleDebug`, `./init.sh` and `scripts/release.sh`
 never touch the module or a device.
 
@@ -56,6 +56,15 @@ ANDROID_SERIAL=<serial> ./gradlew :baselineprofile:connectedStandardBenchmarkRel
 ```
 
 Results land in `baselineprofile/build/outputs/connected_android_test_additional_output/`.
+
+Run just the search benchmark with
+`-Pandroid.testInstrumentationRunnerArguments.class=com.pennywiseai.baselineprofile.PerformanceBenchmarks#searchProfile`.
+It enters a numeric query that matches no seeded row and waits for the empty-state text.
+The search trace includes UiAutomator input and polling plus the app's 300 ms debounce.
+Compare the same journey, device, seed, and compilation mode on both builds.
+The default is 10 iterations per benchmark. For a shorter comparison, pass
+`-Pandroid.testInstrumentationRunnerArguments.pennywise.benchmark.iterations=<count>`
+with the same count for both builds.
 
 ## Performance report
 

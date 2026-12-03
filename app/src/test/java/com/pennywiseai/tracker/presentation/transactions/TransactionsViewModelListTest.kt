@@ -30,11 +30,14 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -101,6 +104,8 @@ class TransactionsViewModelListTest {
     private fun <T> afterFiltersSet(value: () -> T) = filtersSet.filter { it }.map { value() }
 
     private val tagsById = MutableStateFlow<Map<Long, List<String>>>(emptyMap())
+    private val ledgerRows = MutableStateFlow<List<TransactionEntity>>(emptyList())
+    private val ledgerSplits = MutableStateFlow<List<TransactionSplitEntity>>(emptyList())
 
     private fun start(
         rows: List<TransactionEntity>,
@@ -113,11 +118,14 @@ class TransactionsViewModelListTest {
         unified: Boolean = false,
         conversions: CurrencyConversionService = mockk(relaxed = true),
     ) {
+        ledgerRows.value = rows
+        ledgerSplits.value = splits
         val transactions = mockk<TransactionRepository> {
-            every { getAllTransactions() } returns afterFiltersSet { rows }
+            every { getAllTransactions() } returns filtersSet.combine(ledgerRows) { ready, latest -> latest.takeIf { ready } }
+                .filterNotNull()
             // Only for the VM's first run, on its default period, which selectPeriod below replaces.
             every { getTransactionsBetweenDates(any<LocalDateTime>(), any<LocalDateTime>()) } returns afterFiltersSet { rows }
-            every { observeSplitsForActiveTransactions() } returns flowOf(splits)
+            every { observeSplitsForActiveTransactions() } returns ledgerSplits
             every { getAllCurrencies() } returns flowOf(rows.map { it.currency }.distinct())
             every { observeRecentCategoryUsage() } returns flowOf(emptyList())
             every { getCurrenciesForPeriod(any(), any()) } returns flowOf(rows.map { it.currency }.distinct())
@@ -220,6 +228,30 @@ class TransactionsViewModelListTest {
 
         val listed = withTimeout(10_000) { viewModel.uiState.first { it.transactions.isNotEmpty() } }
         assertEquals(listOf(2L), listed.transactions.map { it.id })
+    }
+
+    @Test
+    fun `filter changes share one live ledger query with category options`() = runTest(dispatcher) {
+        val earlierRow = row(1, merchant = "Sample Cafe", date = earlier)
+        val newerRow = row(2)
+        start(rows = listOf(earlierRow, newerRow))
+        assertListed(listOf(2L, 1L))
+
+        viewModel.setSortOption(SortOption.DATE_OLDEST)
+        assertListed(listOf(1L, 2L))
+        viewModel.updateSearchQuery("Cafe")
+        assertListed(listOf(1L))
+
+        val added = row(3, merchant = "Example Cafe", category = "Others")
+        ledgerRows.value = listOf(added, earlierRow, newerRow)
+        ledgerSplits.value = listOf(TransactionSplitEntity(transactionId = 3, category = "Groceries", amount = BigDecimal.TEN))
+        assertListed(listOf(1L, 3L))
+        assertTrue("Groceries" in viewModel.availableCategories.value)
+
+        viewModel.setCategoryFilter("Groceries")
+        assertListed(listOf(3L))
+        verify(exactly = 1) { repo.getAllTransactions() }
+        verify(exactly = 1) { repo.observeSplitsForActiveTransactions() }
     }
 
     @Test

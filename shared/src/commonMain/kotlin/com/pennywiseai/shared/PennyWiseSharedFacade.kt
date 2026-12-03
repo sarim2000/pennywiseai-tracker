@@ -804,15 +804,21 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
     @Throws(Exception::class)
     suspend fun statementBalanceChecks(preview: SharedStatementPreview): List<SharedStatementBalanceCheck> =
         withContext(Dispatchers.Default) {
-            preview.rows.map { it.candidate.transaction }
-                .filter { it.balanceAfterMinor != null && it.bankName != null }
-                .groupBy { Triple(it.bankName, it.accountLast4.orEmpty(), it.currency) }
-                .values.mapNotNull { rows ->
-                    val latest = rows.maxOf { it.occurredAtEpochMillis }
-                    val possibleClosing = rows.filter { it.occurredAtEpochMillis == latest }.distinctBy { it.balanceAfterMinor }
-                    // Several figures at the same date/time cannot identify a closing balance.
-                    possibleClosing.singleOrNull()?.let { graph.database.ledgerDao().checkStatementBalance(it) }
-                }
+            val database = graph.database
+            // The nested Room balance-check methods acquire a writer connection.
+            database.withWriteTransaction {
+                val rules = database.ruleDao().getActive()
+                preview.rows.asSequence().map { it.candidate }
+                    .filter { it.transaction.balanceAfterMinor != null && it.transaction.bankName != null && !it.isBlockedBy(rules) }
+                    .groupBy { Triple(it.transaction.bankName, it.transaction.accountLast4.orEmpty(), it.transaction.currency) }
+                    .values.mapNotNull { rows ->
+                        val latest = rows.maxOf { it.transaction.occurredAtEpochMillis }
+                        val possibleClosing = rows.filter { it.transaction.occurredAtEpochMillis == latest }
+                            .distinctBy { it.transaction.balanceAfterMinor }
+                        // Several figures at the same date/time cannot identify a closing balance.
+                        possibleClosing.singleOrNull()?.let { database.ledgerDao().checkStatementBalance(it.transaction, it.ruleSubject) }
+                    }
+            }
         }
 
     @Throws(Exception::class)

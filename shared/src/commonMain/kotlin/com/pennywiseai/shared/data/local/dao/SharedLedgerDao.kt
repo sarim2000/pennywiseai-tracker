@@ -28,6 +28,7 @@ import com.pennywiseai.shared.data.repository.mapper.toDomain
 import com.pennywiseai.shared.data.repository.mapper.toEntity
 import com.pennywiseai.shared.data.statement.SharedStatementBalanceCheck
 import com.pennywiseai.shared.data.statement.SharedStatementCandidate
+import com.pennywiseai.shared.data.statement.StatementRulesChanged
 import com.pennywiseai.shared.data.util.currentTimeMillis
 import com.pennywiseai.shared.domain.cards.CardCreditCorrectionPlan
 import com.pennywiseai.shared.domain.cards.CardCreditEvidence
@@ -127,6 +128,9 @@ abstract class SharedLedgerDao {
     /** Recheck authoritative duplicates and save selected rows and affected balances in one write. */
     @Transaction
     internal open suspend fun commitStatement(candidates: List<SharedStatementCandidate>, now: Long): Int {
+        val rules = activeStatementRules()
+        val blocked = candidates.filterTo(mutableSetOf()) { it.isBlockedBy(rules) }
+        if (blocked.isNotEmpty()) throw StatementRulesChanged(blocked)
         val affectedAccounts = mutableSetOf<Pair<String, String>>()
         val zone = TimeZone.currentSystemDefault()
         val trip = activeAutomaticTrips(Trips.storedDay(now, zone)).singleOrNull()
@@ -199,8 +203,16 @@ abstract class SharedLedgerDao {
     @Query("SELECT * FROM shared_transactions WHERE reference = :reference")
     internal abstract suspend fun statementReferenceRows(reference: String): List<SharedTransactionEntity>
 
+    @Query("SELECT * FROM shared_transaction_rules WHERE is_active = 1")
+    protected abstract suspend fun activeStatementRules(): List<SharedRuleEntity>
+
     @Transaction
-    internal open suspend fun checkStatementBalance(row: SharedTransaction): SharedStatementBalanceCheck? {
+    internal open suspend fun checkStatementBalance(
+        row: SharedTransaction,
+        ruleSubject: SharedRuleEvaluator.Subject = SharedRuleEvaluator.Subject(
+            row.merchantName, row.bankName, row.category, row.transactionType.name
+        )
+    ): SharedStatementBalanceCheck? {
         val bank = row.bankName ?: return null
         val last4 = row.accountLast4.orEmpty()
         val reported = row.balanceAfterMinor ?: return null
@@ -209,7 +221,8 @@ abstract class SharedLedgerDao {
             (latest.openingBalanceMinor != null || latest.timestampEpochMillis <= row.occurredAtEpochMillis) &&
             !hasLaterTransactions(bank, last4, latest.currency, row.occurredAtEpochMillis)
         return SharedStatementBalanceCheck(
-            bank, last4, row.currency, row.occurredAtEpochMillis, reported, latest.balanceMinor, canApply, latest.timestampEpochMillis
+            bank, last4, row.currency, row.occurredAtEpochMillis, reported, latest.balanceMinor, canApply, latest.timestampEpochMillis,
+            ruleSubject
         )
     }
 
@@ -217,6 +230,7 @@ abstract class SharedLedgerDao {
     @Transaction
     internal open suspend fun applyStatementBalance(check: SharedStatementBalanceCheck, now: Long): Boolean {
         if (!check.canApply) return false
+        if (SharedRuleEvaluator.blocksBankCapture(activeStatementRules(), check.ruleSubject)) return false
         val account = latestBalance(check.bankName, check.accountLast4)
             ?.takeIf {
                 !it.isCreditCard && it.currency.equals(check.currency, true) &&

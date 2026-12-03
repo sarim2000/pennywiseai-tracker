@@ -10381,6 +10381,16 @@
         }
       }
     },
+    "Blocked by rules": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استبعدتها القواعد"
+          }
+        }
+      }
+    },
     "Already imported": {
       "localizations": {
         "ar": {
@@ -12911,6 +12921,16 @@
         }
       }
     },
+    "Some selected rows are now blocked by a smart rule. Review your selection and import again.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استبعدت قاعدة ذكية بعض الصفوف المحدّدة. راجع اختيارك ثم أعد الاستيراد."
+          }
+        }
+      }
+    },
     "Could not save the selected transactions. Try again.": {
       "localizations": {
         "ar": {
@@ -13237,6 +13257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "أنفقت %@ لدى %@"
+          }
+        }
+      }
+    },
+    "This balance can’t be applied now. Review the updated balances.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتعذّر تطبيق هذا الرصيد الآن. راجع الأرصدة المحدّثة."
           }
         }
       }

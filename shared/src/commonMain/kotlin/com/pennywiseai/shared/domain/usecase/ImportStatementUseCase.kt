@@ -13,6 +13,7 @@ import com.pennywiseai.shared.data.statement.SharedStatementImportResult
 import com.pennywiseai.shared.data.statement.SharedStatementParserFactory
 import com.pennywiseai.shared.data.statement.SharedStatementPreview
 import com.pennywiseai.shared.data.statement.SharedStatementPreviewRow
+import com.pennywiseai.shared.data.statement.StatementRulesChanged
 import com.pennywiseai.shared.data.util.currentTimeMillis
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
 import com.pennywiseai.shared.domain.merchants.MerchantClassifier
@@ -66,7 +67,8 @@ internal class ImportStatementUseCase(
             val subject = SharedRuleEvaluator.Subject(
                 merchant, parsed.bankName, originalCategory, parsed.transactionType.name, parsed.amountMinor, currency
             )
-            val adjustment = if (parsed.preserveClassification) null else SharedRuleEvaluator.firstMatch(rules, subject)
+            val blocked = SharedRuleEvaluator.blocksBankCapture(rules, subject)
+            val adjustment = if (blocked || parsed.preserveClassification) null else SharedRuleEvaluator.firstMatch(rules, subject)
             val type = adjustment?.transactionType?.let { raw -> SharedTransactionType.entries.firstOrNull { it.name == raw } }
                 ?: parsed.transactionType
             val category = adjustment?.category ?: originalCategory
@@ -88,8 +90,15 @@ internal class ImportStatementUseCase(
                 updatedAtEpochMillis = now
             )
             val candidate = SharedStatementCandidate(
-                transaction, legacyHash, parsed.transactionType.name, reference, adjustment?.application(subject, transaction)
+                transaction, legacyHash, parsed.transactionType.name, reference, adjustment?.application(subject, transaction),
+                ruleSubject = subject, blockedAtPreview = blocked
             )
+            if (blocked) {
+                // Keep the source occurrence and position. A blocked row cannot reserve a reference
+                // that would hide a later eligible row in the same document.
+                prepared += SharedStatementPreviewRow(prepared.size, candidate, false, false, parsed.sourceRow)
+                continue
+            }
             val existingReferences = if (reference == null) emptyList() else references(reference)
             val confirmed = transactionRepository.getByHash(checkNotNull(transaction.transactionHash)) != null ||
                 (legacyHash != null && transactionRepository.getByHash(legacyHash) != null) ||
@@ -119,10 +128,14 @@ internal class ImportStatementUseCase(
 
     suspend fun commit(preview: SharedStatementPreview, selectedIndices: List<Int>): SharedStatementImportResult {
         val selected = selectedIndices.toHashSet()
-        val candidates = preview.rows.filter { it.index in selected && !it.isDuplicate }.map { it.candidate }
+        val candidates = preview.rows.filter { it.index in selected && !it.isDuplicate && !it.isBlocked }.map { it.candidate }
         if (candidates.isEmpty()) return SharedStatementImportResult.Error("Select a transaction to import.")
-        val imported = write(candidates, currentTimeMillis())
-        return SharedStatementImportResult.Success(imported, candidates.size - imported, candidates.size)
+        return try {
+            val imported = write(candidates, currentTimeMillis())
+            SharedStatementImportResult.Success(imported, candidates.size - imported, candidates.size)
+        } catch (changed: StatementRulesChanged) {
+            SharedStatementImportResult.RulesChanged(preview.withBlockedRows(changed.blocked))
+        }
     }
 
     private fun fingerprint(parsed: SharedParsedStatementTransaction, currency: String, merchant: String): String {

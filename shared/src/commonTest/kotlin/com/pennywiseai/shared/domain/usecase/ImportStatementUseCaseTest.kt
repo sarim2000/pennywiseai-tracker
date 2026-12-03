@@ -125,6 +125,53 @@ class ImportStatementUseCaseTest {
     }
 
     @Test
+    fun aRuleBlocksExplicitCategoriesWithoutChangingSourceIdentityOrHidingAnEligibleRow() = runTest {
+        val rules = FakeRules()
+        rules.rows += SharedRuleEntity(
+            id = "fixture-block", name = "Fixture block", priority = 100,
+            conditionsJson = """[{"field":"CATEGORY","operator":"EQUALS","value":"Fixture blocked"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"BLOCK","value":""}]""",
+            isActive = false, isSystemTemplate = false, createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+        )
+        val reviewed = ImportStatementUseCase(
+            transactions, rules, merchantMappingRepository = null, categoryRepository = null,
+            references = { reference -> transactions.rows.filter { it.reference == reference } },
+            write = { candidates, _ ->
+                candidates.forEach { transactions.insert(it.transaction) }
+                candidates.size
+            }
+        )
+        val row = SliceSharedStatementParser().parse(STATEMENT).single().copy(currency = "JOD", preserveClassification = true)
+        val rows = listOf(
+            row.copy(category = "Fixture blocked", sourceRow = 12),
+            row.copy(category = "Fixture kept", sourceRow = 13)
+        )
+        val withoutBlock = reviewed.previewRows(rows, invalidRows = 1)
+        assertTrue(withoutBlock.rows.last().isDuplicate)
+        rules.rows[0] = rules.rows[0].copy(isActive = true)
+        val preview = reviewed.previewRows(rows, invalidRows = 1)
+        val blocked = preview.rows.first()
+        assertTrue(blocked.isBlocked)
+        assertEquals("Fixture blocked", blocked.category)
+        assertEquals(12, blocked.sourceRow)
+        assertEquals(row.amountMinor, blocked.amountMinor)
+        assertEquals(row.currency, blocked.currency)
+        assertEquals(row.reference, blocked.candidate.transaction.reference)
+        assertEquals(1, preview.invalidRows)
+        assertFalse(preview.rows.last().isDuplicate)
+        assertFalse(preview.rows.last().isPossibleDuplicate)
+        assertEquals(withoutBlock.rows.map { it.candidate.transaction.transactionHash }, preview.rows.map { it.candidate.transaction.transactionHash })
+        assertIs<SharedStatementImportResult.Error>(reviewed.commit(preview, listOf(0)))
+        assertTrue(transactions.rows.isEmpty())
+
+        // An old blocked selection stays blocked even after the rule has been disabled.
+        rules.rows[0] = rules.rows[0].copy(isActive = false)
+        val result = assertIs<SharedStatementImportResult.Success>(reviewed.commit(preview, listOf(0, 1)))
+        assertEquals(1, result.imported)
+        assertEquals("Fixture kept", transactions.rows.single().category)
+    }
+
+    @Test
     fun sameAmountForAnotherMerchantIsNotADuplicate() = runTest {
         val row = SliceSharedStatementParser().parse(STATEMENT).single()
         transactions.insert(

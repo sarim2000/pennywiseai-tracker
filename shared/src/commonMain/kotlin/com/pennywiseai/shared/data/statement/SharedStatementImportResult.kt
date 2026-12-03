@@ -1,13 +1,19 @@
 package com.pennywiseai.shared.data.statement
 
+import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
+import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.domain.rules.SharedRuleApplicationDraft
+import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 
 class SharedStatementPreview internal constructor(
     val rows: List<SharedStatementPreviewRow>,
     val issue: String? = null,
     val invalidRows: Int = 0
-)
+) {
+    internal fun withBlockedRows(blocked: Set<SharedStatementCandidate>): SharedStatementPreview =
+        SharedStatementPreview(rows.map { row -> if (row.candidate in blocked) row.markBlocked() else row }, issue, invalidRows)
+}
 
 class SharedStatementPreviewRow internal constructor(
     val index: Int,
@@ -16,6 +22,7 @@ class SharedStatementPreviewRow internal constructor(
     val isPossibleDuplicate: Boolean,
     val sourceRow: Int?
 ) {
+    val isBlocked: Boolean get() = candidate.blockedAtPreview
     val merchantName: String get() = candidate.transaction.merchantName
     val category: String get() = candidate.transaction.category
     val transactionType: String get() = candidate.transaction.transactionType.name
@@ -24,6 +31,17 @@ class SharedStatementPreviewRow internal constructor(
     val occurredAtEpochMillis: Long get() = candidate.transaction.occurredAtEpochMillis
     val bankName: String? get() = candidate.transaction.bankName
     val balanceAfterMinor: Long? get() = candidate.transaction.balanceAfterMinor
+
+    internal fun markBlocked(): SharedStatementPreviewRow {
+        val unadjusted = candidate.transaction.copy(
+            category = candidate.ruleSubject.category ?: candidate.transaction.category,
+            transactionType = SharedTransactionType.fromStorage(candidate.parsedType)
+        )
+        return SharedStatementPreviewRow(
+            index, candidate.copy(transaction = unadjusted, application = null, blockedAtPreview = true),
+            false, false, sourceRow
+        )
+    }
 }
 
 @ConsistentCopyVisibility
@@ -35,7 +53,8 @@ data class SharedStatementBalanceCheck internal constructor(
     val statementBalanceMinor: Long,
     val recordedBalanceMinor: Long,
     val canApply: Boolean,
-    internal val recordedTimestamp: Long
+    internal val recordedTimestamp: Long,
+    internal val ruleSubject: SharedRuleEvaluator.Subject
 )
 
 internal data class SharedStatementCandidate(
@@ -43,8 +62,16 @@ internal data class SharedStatementCandidate(
     val legacyHash: String?,
     val parsedType: String,
     val trustedReference: String?,
-    val application: SharedRuleApplicationDraft? = null
+    val application: SharedRuleApplicationDraft? = null,
+    /** Keep the pre-rule fields so approval never matches on a category or type assigned by a rule. */
+    val ruleSubject: SharedRuleEvaluator.Subject = SharedRuleEvaluator.Subject(
+        transaction.merchantName, transaction.bankName, transaction.category, parsedType
+    ),
+    val blockedAtPreview: Boolean = false
 ) {
+    fun isBlockedBy(rules: List<SharedRuleEntity>): Boolean =
+        blockedAtPreview || SharedRuleEvaluator.blocksBankCapture(rules, ruleSubject)
+
     // Bank references can repeat across two accounts or opposite directions of one payment.
     fun samePayment(existing: SharedTransaction): Boolean =
         transaction.amountMinor == existing.amountMinor &&
@@ -65,12 +92,17 @@ internal data class SharedStatementCandidate(
     }
 }
 
+/** The writer saw a new blocking rule and refused the whole selection before any writes. */
+internal class StatementRulesChanged(val blocked: Set<SharedStatementCandidate>) : IllegalStateException()
+
 sealed class SharedStatementImportResult {
     data class Success(
         val imported: Int,
         val skippedDuplicates: Int,
         val totalParsed: Int
     ) : SharedStatementImportResult()
+
+    data class RulesChanged(val preview: SharedStatementPreview) : SharedStatementImportResult()
 
     data class Error(val message: String) : SharedStatementImportResult()
 }

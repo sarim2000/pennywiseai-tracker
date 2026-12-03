@@ -288,9 +288,11 @@ struct StatementImportFlow: View {
     private func previewList(_ preview: SharedStatementPreview) -> some View {
         let duplicates = preview.rows.filter(\.isDuplicate).count
         let possible = preview.rows.filter(\.isPossibleDuplicate).count
+        let blocked = preview.rows.filter(\.isBlocked).count
         return List {
             Section {
                 LabeledContent("Selected", value: selected.count.formatted())
+                if blocked > 0 { LabeledContent("Blocked by rules", value: blocked.formatted()) }
                 if duplicates > 0 { LabeledContent("Already imported", value: duplicates.formatted()) }
                 if possible > 0 {
                     LabeledContent("Possible duplicates", value: possible.formatted())
@@ -329,7 +331,7 @@ struct StatementImportFlow: View {
                         } else {
                             Button("Select New") { selectNew(preview) }
                                 .font(.caption)
-                                .disabled(saving || preview.rows.allSatisfy { $0.isDuplicate || $0.isPossibleDuplicate })
+                                .disabled(saving || preview.rows.allSatisfy { $0.isDuplicate || $0.isPossibleDuplicate || $0.isBlocked })
                         }
                     }
                 }
@@ -358,12 +360,13 @@ struct StatementImportFlow: View {
     private func previewRow(_ row: SharedStatementPreviewRow) -> some View {
         let index = Int(row.index)
         let isSelected = selected.contains(index)
+        let unavailable = row.isDuplicate || row.isBlocked
         return Button {
             if isSelected { selected.remove(index) } else { selected.insert(index) }
         } label: {
             HStack(alignment: .top, spacing: AppSpacing.sm) {
-                Image(systemName: row.isDuplicate ? "checkmark.circle" : isSelected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(row.isDuplicate ? Color.secondary : Color.accentColor)
+                Image(systemName: row.isBlocked ? "nosign" : row.isDuplicate ? "checkmark.circle" : isSelected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(unavailable ? Color.secondary : Color.accentColor)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: AppSpacing.xs) {
                     MaskedText(row.merchantName)
@@ -374,7 +377,11 @@ struct StatementImportFlow: View {
                     MaskedText(row.category)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    if row.isDuplicate || row.isPossibleDuplicate {
+                    if row.isBlocked {
+                        Text("Skipped by a smart rule")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if row.isDuplicate || row.isPossibleDuplicate {
                         Text(row.isDuplicate ? "Already imported" : "Possible duplicate")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -398,7 +405,7 @@ struct StatementImportFlow: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .disabled(row.isDuplicate || saving)
+        .disabled(unavailable || saving)
     }
 
     private func statementTransactionType(_ type: String) -> String {
@@ -425,7 +432,7 @@ struct StatementImportFlow: View {
     }
 
     private func selectNew(_ preview: SharedStatementPreview) {
-        selected = Set(preview.rows.filter { !$0.isDuplicate && !$0.isPossibleDuplicate }.map { Int($0.index) })
+        selected = Set(preview.rows.filter { !$0.isDuplicate && !$0.isPossibleDuplicate && !$0.isBlocked }.map { Int($0.index) })
     }
 
     private func show(_ pending: SharedStatementPreview) {
@@ -519,6 +526,11 @@ struct StatementImportFlow: View {
                     importSummary = summary
                     phase = .finished
                 }
+            } else if let changed = result as? SharedStatementImportResult.RulesChanged {
+                preview = changed.preview
+                let eligible = changed.preview.rows.filter { !$0.isDuplicate && !$0.isBlocked }.map { Int($0.index) }
+                selected.formIntersection(eligible)
+                error = String(localized: "Some selected rows are now blocked by a smart rule. Review your selection and import again.")
             } else if let failure = result as? SharedStatementImportResult.Error {
                 error = statementIssue(failure.message)
             } else {
@@ -538,7 +550,7 @@ struct StatementImportFlow: View {
             if try await facade.applyStatementBalance(check: check).boolValue {
                 NotificationCenter.default.post(name: .statementImportDidCommit, object: nil)
             } else {
-                error = String(localized: "The account changed. Check the recorded balance again.")
+                error = String(localized: "This balance can’t be applied now. Review the updated balances.")
             }
             balanceChecks = try await facade.statementBalanceChecks(preview: preview)
         } catch {

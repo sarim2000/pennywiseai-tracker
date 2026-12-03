@@ -116,6 +116,26 @@ class RuleHistoryStoreTest {
         assertEquals(jod, history.recent(amountRule.id).single().transactionId)
     }
 
+    @Test
+    fun pastRuleUsesTheStoredClockAndLeavesDateOnlyRowsUnmatched() = runTest {
+        val clockRule = rule.copy(
+            conditionsJson = """[{"field":"TRANSACTION_TIME","operator":"LESS_THAN_OR_EQUAL","value":"00:30"}]"""
+        )
+        database.ruleDao().upsert(clockRule)
+        database.categoryDao().insert(
+            SharedCategoryEntity(name = "Groceries", colorHex = "#ffffff", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
+        )
+        val precise = ledger.insert(
+            transaction("fixture-clock", "Others").copy(ruleLocalTimestamp = "2026-06-15T00:30").toEntity(), false, 2, null, null
+        )
+        val dateOnly = ledger.insert(
+            transaction("fixture-date-only", "Others").copy(ruleLocalTimestamp = "2026-06-15").toEntity(), false, 2, null, null
+        )
+        assertEquals(1, ledger.applyHistoricalCategoryRule(clockRule.toItem(), listOf(precise, dateOnly), 3))
+        assertEquals("Groceries", ledger.byId(precise)?.category)
+        assertEquals("Others", ledger.byId(dateOnly)?.category)
+    }
+
     private fun SharedRuleEntity.toItem() = com.pennywiseai.shared.SharedRuleItem(
         id = id, name = name, conditionsJson = conditionsJson, actionsJson = actionsJson, isEnabled = isActive, priority = priority
     )

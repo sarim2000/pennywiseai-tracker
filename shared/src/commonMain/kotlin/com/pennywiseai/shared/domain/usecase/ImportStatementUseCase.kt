@@ -17,8 +17,10 @@ import com.pennywiseai.shared.data.statement.StatementRulesChanged
 import com.pennywiseai.shared.data.util.currentTimeMillis
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
 import com.pennywiseai.shared.domain.merchants.MerchantClassifier
+import com.pennywiseai.shared.domain.rules.RuleCalendarTime
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import kotlinx.coroutines.flow.first
+import kotlinx.datetime.TimeZone
 
 internal class ImportStatementUseCase(
     private val transactionRepository: SharedTransactionRepository,
@@ -47,6 +49,7 @@ internal class ImportStatementUseCase(
         val occurrences = mutableMapOf<String, Int>()
         val documentReferences = mutableMapOf<String, MutableList<SharedTransaction>>()
         val now = currentTimeMillis()
+        val zone = TimeZone.currentSystemDefault()
 
         for (parsed in rows.filter { it.amountMinor > 0 }) {
             val currency = parsed.currency.uppercase()
@@ -64,8 +67,9 @@ internal class ImportStatementUseCase(
             val originalCategory = parsed.category ?: merchantMappingRepository?.getByMerchant(merchant)?.category
                 ?.takeIf { MerchantClassifier.canApply(merchant, categoryKinds[it], parsed.transactionType.name) }
                 ?: SharedCategoryMapping.determineCategory(merchant, parsed.transactionType.name)
+            val ruleLocalTimestamp = RuleCalendarTime.storedOrDate(parsed.ruleLocalTimestamp, parsed.timestampEpochMillis, zone)
             val subject = SharedRuleEvaluator.Subject(
-                merchant, parsed.bankName, originalCategory, parsed.transactionType.name, parsed.amountMinor, currency
+                merchant, parsed.bankName, originalCategory, parsed.transactionType.name, parsed.amountMinor, currency, ruleLocalTimestamp
             )
             val blocked = SharedRuleEvaluator.blocksBankCapture(rules, subject)
             val adjustment = if (blocked || parsed.preserveClassification) null else SharedRuleEvaluator.firstMatch(rules, subject)
@@ -87,7 +91,8 @@ internal class ImportStatementUseCase(
                 accountLast4 = parsed.accountLast4,
                 balanceAfterMinor = parsed.balanceAfterMinor,
                 createdAtEpochMillis = now,
-                updatedAtEpochMillis = now
+                updatedAtEpochMillis = now,
+                ruleLocalTimestamp = ruleLocalTimestamp
             )
             val candidate = SharedStatementCandidate(
                 transaction, legacyHash, parsed.transactionType.name, reference, adjustment?.application(subject, transaction),

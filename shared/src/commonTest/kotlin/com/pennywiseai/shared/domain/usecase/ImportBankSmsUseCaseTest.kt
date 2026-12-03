@@ -18,6 +18,8 @@ import com.pennywiseai.shared.data.repository.SharedTransactionRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -429,6 +431,28 @@ class ImportBankSmsUseCaseTest {
         useCase.execute("AX-HDFCBK-S", HDFC_UPI, RECEIVED_AT)
 
         assertEquals(listOf(99_00L), accounts.balances.map { it.balanceMinor })
+    }
+
+    @OptIn(kotlin.time.ExperimentalTime::class)
+    @Test
+    fun bankMessageSuppliesAStoredDateButDoesNotMatchAnInferredClock() = runTest {
+        val date = kotlin.time.Instant.fromEpochMilliseconds(RECEIVED_AT).toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
+        rules.rows += SharedRuleEntity(
+            id = "fixture-clock-block", name = "Fixture clock block", priority = 1,
+            conditionsJson = """[{"field":"TRANSACTION_TIME","operator":"GREATER_THAN_OR_EQUAL","value":"00:00"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"BLOCK","value":""}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+        )
+        rules.rows += SharedRuleEntity(
+            id = "fixture-date", name = "Fixture date", priority = 2,
+            conditionsJson = """[{"field":"TRANSACTION_DATE","operator":"EQUALS","value":"$date"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Groceries"}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 2, updatedAtEpochMillis = 2
+        )
+        val saved = assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_UPI, RECEIVED_AT)).transaction
+        assertEquals(date, saved.ruleLocalTimestamp)
+        assertEquals(RECEIVED_AT, saved.occurredAtEpochMillis)
+        assertEquals("Groceries", saved.category)
     }
 
     @Test

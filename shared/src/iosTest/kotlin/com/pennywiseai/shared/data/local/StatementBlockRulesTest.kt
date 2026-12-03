@@ -84,6 +84,26 @@ class StatementBlockRulesTest {
     }
 
     @Test
+    fun aLateRuleRechecksThePinnedStatementClockAcrossTheUtcDateBoundary() = runTest {
+        val source = row("Fixture midnight", "Others", "0001").copy(
+            // 2026-06-14 19:00 UTC is 2026-06-15 00:30 in the source statement's IST.
+            timestampEpochMillis = 1_781_463_600_000L, ruleLocalTimestamp = "2026-06-15T00:30"
+        )
+        val preview = statements.previewRows(listOf(source), invalidRows = 0)
+        editor.upsert(
+            rule(
+                "fixture-late-time",
+                """[{"field":"TRANSACTION_DATE","operator":"EQUALS","value":"2026-06-15"},
+                    {"field":"TRANSACTION_TIME","operator":"LESS_THAN_OR_EQUAL","value":"00:30"}]""",
+                """[{"field":"CATEGORY","actionType":"BLOCK","value":""}]"""
+            )
+        )
+        val changed = assertIs<SharedStatementImportResult.RulesChanged>(statements.commit(preview, listOf(0)))
+        assertTrue(changed.preview.rows.single().isBlocked)
+        assertTrue(graph.transactionRepository.observeTransactions().first().isEmpty())
+    }
+
+    @Test
     fun aNewBlockRuleCannotApplyAnAlreadyReviewedClosingBalance() = runTest {
         ledger.saveAccount(
             SharedAccountBalanceEntity(

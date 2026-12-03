@@ -132,6 +132,7 @@ final class BackupReaderTests: XCTestCase {
         let tx = try XCTUnwrap(snapshot.transactions.first)
         XCTAssertFalse(tx.isRefund)
         XCTAssertFalse(tx.excludedFromAnalytics)
+        XCTAssertNil(tx.ruleLocalTimestamp)
     }
 
     func testARefundAndAnExcludedRowSurviveExportAndRead() throws {
@@ -141,7 +142,7 @@ final class BackupReaderTests: XCTestCase {
                 transactionType: type, occurredAtEpochMillis: 1_781_481_600_000, note: nil,
                 bankName: nil, accountLast4: nil, transactionHash: hash, reference: nil, balanceAfterMinor: nil,
                 isRefund: refund, excludedFromAnalytics: excluded, splits: [],
-                transferPairId: nil, isTransferIn: false, tags: [], tripUid: nil, reimbursementStatus: nil
+                transferPairId: nil, isTransferIn: false, tags: [], tripUid: nil, reimbursementStatus: nil, ruleLocalTimestamp: nil
             )
         }
         let exported = SharedBackupSnapshot(
@@ -158,6 +159,28 @@ final class BackupReaderTests: XCTestCase {
         XCTAssertEqual(read.map(\.excludedFromAnalytics), [false, true])
     }
 
+    func testNativeArchiveRoundTripsKnownRuleClockAndDateOnlyEvidence() throws {
+        func row(_ suffix: String, localTimestamp: String) -> SharedBackupTransaction {
+            SharedBackupTransaction(
+                merchantName: "Fixture shop", category: "Others", amountMinor: 1250, currency: "JOD",
+                transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
+                bankName: nil, accountLast4: nil, transactionHash: "fixture-\(suffix)", reference: nil,
+                balanceAfterMinor: nil, isRefund: false, excludedFromAnalytics: false, splits: [],
+                transferPairId: nil, isTransferIn: false, tags: [], tripUid: nil, reimbursementStatus: nil,
+                ruleLocalTimestamp: localTimestamp
+            )
+        }
+        let snapshot = SharedBackupSnapshot(
+            categories: [], accounts: [], budgets: [],
+            transactions: [row("with-clock", localTimestamp: "2026-06-15T00:30"), row("date-only", localTimestamp: "2026-06-15")],
+            goals: nil, loans: nil, trips: nil, extras: nil
+        )
+        let data = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: Date()))
+        let restored = try BackupReader.read(data).get().snapshot().get().transactions
+        XCTAssertEqual(restored.map(\.ruleLocalTimestamp), ["2026-06-15T00:30", "2026-06-15"])
+        XCTAssertEqual(restored.map(\.occurredAtEpochMillis), snapshot.transactions.map(\.occurredAtEpochMillis))
+    }
+
     func testASplitSurvivesExportAndReadInThreeDecimals() throws {
         let parts = [
             SharedTransactionSplit(category: "Groceries", amountMinor: 3_001),
@@ -168,7 +191,7 @@ final class BackupReaderTests: XCTestCase {
             transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
             bankName: nil, accountLast4: nil, transactionHash: "h-1", reference: nil, balanceAfterMinor: nil,
             isRefund: false, excludedFromAnalytics: false, splits: parts,
-            transferPairId: nil, isTransferIn: false, tags: [], tripUid: nil, reimbursementStatus: nil
+            transferPairId: nil, isTransferIn: false, tags: [], tripUid: nil, reimbursementStatus: nil, ruleLocalTimestamp: nil
         )
         let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [split], goals: nil, loans: nil, trips: nil, extras: nil)
         let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
@@ -184,7 +207,7 @@ final class BackupReaderTests: XCTestCase {
                 transactionType: "TRANSFER", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
                 bankName: bank, accountLast4: nil, transactionHash: nil, reference: nil, balanceAfterMinor: nil,
                 isRefund: false, excludedFromAnalytics: false, splits: [],
-                transferPairId: "pair-1", isTransferIn: isIn, tags: [], tripUid: nil, reimbursementStatus: nil
+                transferPairId: "pair-1", isTransferIn: isIn, tags: [], tripUid: nil, reimbursementStatus: nil, ruleLocalTimestamp: nil
             )
         }
         let exported = SharedBackupSnapshot(
@@ -216,7 +239,7 @@ final class BackupReaderTests: XCTestCase {
             transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
             bankName: nil, accountLast4: nil, transactionHash: nil, reference: nil, balanceAfterMinor: nil,
             isRefund: false, excludedFromAnalytics: false, splits: [],
-            transferPairId: nil, isTransferIn: false, tags: ["Trip", "Work"], tripUid: nil, reimbursementStatus: nil
+            transferPairId: nil, isTransferIn: false, tags: ["Trip", "Work"], tripUid: nil, reimbursementStatus: nil, ruleLocalTimestamp: nil
         )
         let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [tagged], goals: nil, loans: nil, trips: nil, extras: nil)
         let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
@@ -246,7 +269,7 @@ final class BackupReaderTests: XCTestCase {
             transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
             bankName: nil, accountLast4: nil, transactionHash: nil, reference: nil, balanceAfterMinor: nil,
             isRefund: false, excludedFromAnalytics: false, splits: [],
-            transferPairId: nil, isTransferIn: false, tags: [], tripUid: "trip-1", reimbursementStatus: nil
+            transferPairId: nil, isTransferIn: false, tags: [], tripUid: "trip-1", reimbursementStatus: nil, ruleLocalTimestamp: nil
         )
         let exported = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [hotel], goals: [], loans: [], trips: [trip, undated], extras: nil)
         let data = try JSONEncoder().encode(BackupPayload(exporting: exported, exportDate: Date()))
@@ -266,7 +289,7 @@ final class BackupReaderTests: XCTestCase {
                 transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
                 bankName: nil, accountLast4: nil, transactionHash: hash, reference: nil, balanceAfterMinor: nil,
                 isRefund: false, excludedFromAnalytics: false, splits: [],
-                transferPairId: nil, isTransferIn: false, tags: [], tripUid: nil, reimbursementStatus: status
+                transferPairId: nil, isTransferIn: false, tags: [], tripUid: nil, reimbursementStatus: status, ruleLocalTimestamp: nil
             )
         }
         let exported = SharedBackupSnapshot(
@@ -898,7 +921,7 @@ final class BackupReaderTests: XCTestCase {
             transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
             bankName: "Test Bank", accountLast4: "0001", transactionHash: "test-hash", reference: "test-ref",
             balanceAfterMinor: KotlinLong(value: 115_000), isRefund: false, excludedFromAnalytics: false, splits: [],
-            transferPairId: nil, isTransferIn: false, tags: [], tripUid: nil, reimbursementStatus: nil
+            transferPairId: nil, isTransferIn: false, tags: [], tripUid: nil, reimbursementStatus: nil, ruleLocalTimestamp: nil
         )
         let snapshot = SharedBackupSnapshot(categories: [], accounts: [], budgets: [], transactions: [tx], goals: nil, loans: nil, trips: nil, extras: nil)
         let data = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: midJune))
@@ -996,7 +1019,7 @@ final class BackupReaderTests: XCTestCase {
                 transactionType: "EXPENSE", occurredAtEpochMillis: 1_781_481_600_000, note: nil,
                 bankName: nil, accountLast4: nil, transactionHash: hash, reference: nil, balanceAfterMinor: nil,
                 isRefund: false, excludedFromAnalytics: false, splits: [],
-                transferPairId: nil, isTransferIn: false, tags: [], tripUid: nil, reimbursementStatus: nil
+                transferPairId: nil, isTransferIn: false, tags: [], tripUid: nil, reimbursementStatus: nil, ruleLocalTimestamp: nil
             )
         }
         // Every row is valid on its own; the last repeats a hash, so its insert fails after the rest went in.

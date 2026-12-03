@@ -31,7 +31,8 @@ internal fun SharedTransactionEntity.toDomain(): SharedTransaction =
         excludedFromAnalytics = excludedFromAnalytics,
         transferPairId = transferPairId,
         isTransferIn = isTransferIn,
-        reimbursementStatus = reimbursementStatus
+        reimbursementStatus = reimbursementStatus,
+        ruleLocalTimestamp = ruleLocalTimestamp
     )
 
 /** A deleted row has no parts: its figures are gone with it. */
@@ -65,7 +66,8 @@ internal fun SharedTransaction.toEntity(): SharedTransactionEntity =
         excludedFromAnalytics = excludedFromAnalytics,
         transferPairId = transferPairId,
         isTransferIn = isTransferIn,
-        reimbursementStatus = reimbursementStatus
+        reimbursementStatus = reimbursementStatus,
+        ruleLocalTimestamp = ruleLocalTimestamp
     )
 
 internal fun SharedCategoryEntity.toDomain(): SharedCategory =

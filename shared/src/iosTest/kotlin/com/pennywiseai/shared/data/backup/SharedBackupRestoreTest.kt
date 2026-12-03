@@ -31,6 +31,26 @@ class SharedBackupRestoreTest {
         .build()
     private val dao = db.backupDao()
 
+    @Test
+    fun transactionCalendarEvidenceSurvivesRestoreAndExport() = runTest {
+        val source = snapshot(
+            listOf(
+                tx("Fixture clock", "fixture-clock").copy(ruleLocalTimestamp = "2026-06-15T00:30"),
+                tx("Fixture date", "fixture-date").copy(ruleLocalTimestamp = "2026-06-15"),
+                tx("Fixture legacy", "fixture-legacy")
+            )
+        )
+        dao.replace(source.toTables(june1))
+        val read = dao.read().toSnapshot().transactions.associateBy { it.transactionHash }
+        for (transaction in source.transactions) {
+            val restored = assertNotNull(read[transaction.transactionHash])
+            assertEquals(transaction.ruleLocalTimestamp, restored.ruleLocalTimestamp)
+            assertEquals(transaction.occurredAtEpochMillis, restored.occurredAtEpochMillis)
+        }
+        val invalid = snapshot(listOf(tx("Fixture invalid", "fixture-invalid").copy(ruleLocalTimestamp = "2026-06-15T24:00")))
+        assertFailsWith<IllegalArgumentException> { invalid.toTables(june1) }
+    }
+
     @AfterTest
     fun close() = db.close()
 

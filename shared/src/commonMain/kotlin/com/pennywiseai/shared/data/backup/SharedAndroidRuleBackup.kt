@@ -2,6 +2,7 @@ package com.pennywiseai.shared.data.backup
 
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.model.SharedTransactionType
+import com.pennywiseai.shared.domain.rules.RuleCalendarCondition
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
@@ -122,10 +123,14 @@ private fun supportedCondition(condition: JsonObject): JsonObject? {
     if ("logicalOperator" in condition && condition.ruleString("logicalOperator") !in logicalOperators) return null
     val value = condition.ruleString("value")?.takeIf { it.isNotBlank() } ?: return null
     val comparison = condition.ruleString("operator")
-    return when (condition.ruleString("field")) {
+    return when (val field = condition.ruleString("field")) {
         "CATEGORY", "MERCHANT", "BANK_NAME" -> condition.takeIf { comparison in textOperators }
         "TYPE" -> if (comparison in typeOperators) condition.normalizedType(value) else null
         "AMOUNT" -> condition.takeIf { SharedRuleEvaluator.supportsAmountCondition(comparison, value) }
+        "TRANSACTION_DATE", "TRANSACTION_TIME", "TRANSACTION_HOUR", "TRANSACTION_DAY_OF_WEEK", "TRANSACTION_DAY_OF_MONTH" ->
+            if (RuleCalendarCondition.supports(field, comparison, value)) {
+                JsonObject(condition + ("value" to JsonPrimitive(RuleCalendarCondition.normalize(value))))
+            } else null
         else -> null
     }
 }

@@ -32,7 +32,7 @@ class SharedAndroidRuleBackupTest {
         val unsupported = listOf(
             rule("fixture-template", system = true),
             rule("fixture-private-condition", conditions = """[$merchant,{"field":"SMS_TEXT","operator":"CONTAINS","value":"fixture"}]"""),
-            rule("fixture-time-condition", conditions = """[{"field":"TRANSACTION_DATE","operator":"EQUALS","value":"2026-06-15"}]"""),
+            rule("fixture-time-condition", conditions = """[{"field":"TRANSACTION_DATE","operator":"EQUALS","value":"2026-02-29"}]"""),
             rule("fixture-comparison", conditions = """[{"field":"MERCHANT","operator":"NOT_EQUALS","value":"Fixture Store"}]"""),
             rule("fixture-unknown-join", conditions = """[{"field":"MERCHANT","operator":"CONTAINS","value":"Fixture","logicalOperator":"XOR"}]"""),
             rule("fixture-tag-action", actions = """[$categoryAction,{"field":"TAGS","actionType":"ADD_TAG","value":"Fixture Tag"}]"""),
@@ -65,6 +65,25 @@ class SharedAndroidRuleBackupTest {
         assertNull(SharedRuleEvaluator.firstMatch(listOf(row), subject))
         assertTrue(SharedRuleEvaluator.blocksBankCapture(rules, subject.copy(merchant = "Fixture Store Shop")))
         assertFalse(SharedRuleEvaluator.blocksBankCapture(rules, subject))
+    }
+
+    @Test
+    fun importsCalendarConditionsAndNormalizesLocalizedTimeDigits() {
+        val conditions = """
+            [{"field":"TRANSACTION_DATE","operator":"EQUALS","value":"2026-06-15"},
+             {"field":"TRANSACTION_TIME","operator":"GREATER_THAN_OR_EQUAL","value":"٠٩:٣٠"},
+             {"field":"TRANSACTION_TIME","operator":"LESS_THAN_OR_EQUAL","value":"09:30"},
+             {"field":"TRANSACTION_HOUR","operator":"EQUALS","value":"9"},
+             {"field":"TRANSACTION_DAY_OF_WEEK","operator":"IN","value":"1,7"},
+             {"field":"TRANSACTION_DAY_OF_MONTH","operator":"IN","value":"1,15"}]
+        """.trimIndent()
+        val preview = SharedAndroidBackupReader.parse(archive(listOf(rule("fixture-calendar", conditions = conditions))), "UTC")
+        assertTrue(preview.unsupportedSections.isEmpty())
+        val restored = assertNotNull(preview.snapshot?.extras?.rules).single()
+        assertTrue(restored.conditionsJson.contains("09:30"))
+        val subject = SharedRuleEvaluator.Subject("Fixture Shop", ruleLocalTimestamp = "2026-06-15T09:30")
+        assertEquals("Fixture Transport", SharedRuleEvaluator.firstMatch(listOf(restored), subject)?.category)
+        assertNull(SharedRuleEvaluator.firstMatch(listOf(restored), subject.copy(ruleLocalTimestamp = "2026-06-15")))
     }
 
     @Test

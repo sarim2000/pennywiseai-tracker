@@ -91,6 +91,7 @@ final class StatementTextCleanupTests: XCTestCase {
         XCTAssertEqual(row.currency, "JOD")
         XCTAssertEqual(row.merchant, #"Test "Coffee", Shop"#)
         XCTAssertEqual(row.note, "Line one\nLine two")
+        XCTAssertEqual(row.ruleLocalTimestamp, "2026-09-18T12:00")
     }
 
     func testMappedCSVReadsSplitAmountsAndRejectsTwoSidedRow() throws {
@@ -111,6 +112,25 @@ final class StatementTextCleanupTests: XCTestCase {
         XCTAssertEqual(result.invalidRows, [5])
         XCTAssertEqual(result.rows.map(\.amountMinor), [1235, 4000])
         XCTAssertEqual(result.rows.map(\.transactionType), [.expense, .income])
+        XCTAssertEqual(result.rows.map(\.ruleLocalTimestamp), ["2026-09-18", "2026-09-19"])
+    }
+
+    func testStatementCalendarProvenanceKeepsCivilTimeOnDSTDays() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let csv = """
+        Date,Time,Merchant,Category,Type,Amount,Currency
+        2026-11-01,01:30:00,Fixture shop,Others,Expense,1.000,JOD
+        2026-11-01,,Date-only shop,Others,Expense,1.000,JOD
+        """
+        let table = try StatementSpreadsheet.readCSV(Data(csv.utf8))
+        let result = StatementSpreadsheetRows.exported(table, defaultCurrency: "JOD", timeZone: zone)
+        XCTAssertEqual(result.rows.map(\.ruleLocalTimestamp), ["2026-11-01T01:30", "2026-11-01"])
+
+        // Excel's 46089 is 2026-03-08, the spring-forward day in New York.
+        let excel = StatementSpreadsheet(rows: [["Date", "Description", "Amount"], ["46089.5", "Fixture shop", "1.000"]], isExcel: true)
+        let mapping = StatementColumnMapping(rows: excel.rows, currency: "JOD")
+        let mapped = StatementSpreadsheetRows.mapped(excel, mapping: mapping, account: nil, timeZone: zone)
+        XCTAssertEqual(mapped.rows.first?.ruleLocalTimestamp, "2026-03-08T12:00")
     }
 
     func testPasswordPDFRequiresCorrectPassword() throws {

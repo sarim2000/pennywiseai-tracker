@@ -69,5 +69,8 @@ data class SharedTransactionEntity(
      * the row counts in every figure exactly as before.
      */
     @ColumnInfo(name = "reimbursement_status")
-    val reimbursementStatus: String? = null
+    val reimbursementStatus: String? = null,
+    /** Source civil date with a minute only when known, independent of later device zone changes. */
+    @ColumnInfo(name = "rule_local_timestamp", defaultValue = "NULL")
+    val ruleLocalTimestamp: String? = null
 )

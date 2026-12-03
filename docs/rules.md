@@ -74,9 +74,22 @@ Action types in JSON: `SET`, `APPEND`, `PREPEND`, `CLEAR`, `ADD_TAG`, `REMOVE_TA
 
 On iPhone, **Skip matching transaction messages** writes Android’s single
 `BLOCK` action with `field` set to `CATEGORY` and an empty `value`.
-The iPhone rule editor supports merchant, bank, category and transaction
-type conditions. A match skips both the captured transaction and any balance
-reported with it. Existing rows remain available to edit.
+The iPhone rule editor supports merchant, bank, category, transaction type,
+amount, date, time, hour, ISO weekday and day of month conditions. Time is
+entered as a 24-hour clock. Weekday 1 is Monday and 7 is Sunday. A block skips
+the captured transaction and any balance reported with it.
+
+Date and clock matching use the transaction's interpreted civil date and time.
+GPay, PhonePe and Paytm statement rows preserve their India Standard Time
+clock when the file supplies one. Slice and ICICI rows preserve only the
+statement date. CSV and XLSX preserve the local date and any explicit clock,
+including a fractional spreadsheet serial. A manually chosen or changed
+transaction time uses the device's zone at that edit. Bank messages use the
+recorded capture date, since the automation's time is not the bank's clock.
+Rows saved before time provenance was available use the stored ledger date
+in the current device zone. Time and hour conditions cannot match a row that
+has only a date. Local rule history and statement confirmation use the same
+calendar evidence as the preview.
 
 On iPhone, **Smart Rules → Rule History** shows the rule name, the time it ran,
 and whether it changed the category, transaction type, or both. Counts reflect

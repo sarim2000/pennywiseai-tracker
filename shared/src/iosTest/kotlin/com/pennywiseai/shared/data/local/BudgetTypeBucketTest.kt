@@ -126,6 +126,8 @@ class BudgetTypeBucketTest {
                     "CREATE UNIQUE INDEX index_shared_budget_categories_budget_id_category_name " +
                         "ON shared_budget_categories (budget_id, category_name)"
                 )
+                // This fixture starts on the latest schema. Undo the newer rules column as well.
+                raw.execSQL("ALTER TABLE shared_transactions DROP COLUMN rule_local_timestamp")
                 raw.execSQL("PRAGMA user_version = 20")
                 raw.execSQL("COMMIT")
             } finally {

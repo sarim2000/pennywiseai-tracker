@@ -86,7 +86,7 @@ class PhonePeSharedStatementParser : SharedStatementParser {
             upper.contains("CREDIT") || upper.contains("RECEIVED FROM") -> SharedTransactionType.INCOME
             else -> return null
         }
-        val timestamp = extractTimestamp(block) ?: return null
+        val (timestamp, hasClock) = extractTimestamp(block) ?: return null
         val accountLast4 = accountPattern.find(block)?.groupValues?.getOrNull(1)
         return SharedParsedStatementTransaction(
             amountMinor = amountMinor,
@@ -96,15 +96,17 @@ class PhonePeSharedStatementParser : SharedStatementParser {
             accountLast4 = accountLast4,
             bankName = "UPI (PhonePe)",
             timestampEpochMillis = timestamp,
-            rawText = block.trim()
+            rawText = block.trim(),
+            ruleLocalTimestamp = statementRuleTime(timestamp, hasClock)
         )
     }
 
-    private fun extractTimestamp(block: String): Long? {
+    private fun extractTimestamp(block: String): Pair<Long, Boolean>? {
         val match = datePattern.find(block) ?: return null
         val dateStr = match.groupValues[1].trim()
         val timeStr = match.groupValues.getOrNull(2)?.trim()
-        return parseDateTime(dateStr, timeStr)
+        val timestamp = parseDateTime(dateStr, timeStr) ?: return null
+        return timestamp to !timeStr.isNullOrBlank()
     }
 
     private fun parseDateTime(dateStr: String, timeStr: String?): Long? {

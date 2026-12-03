@@ -109,7 +109,8 @@ class GPaySharedStatementParser : SharedStatementParser {
             timestampEpochMillis = timestamp,
             rawText = row.lines.joinToString("\n"),
             // The old reader timestamped every GPay transaction at the time of import.
-            usesLegacyPdfHash = false
+            usesLegacyPdfHash = false,
+            ruleLocalTimestamp = statementRuleTime(timestamp, hasClock = row.clock != null)
         )
     }
 

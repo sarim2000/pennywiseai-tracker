@@ -36,7 +36,8 @@ class IciciSharedStatementParser : SharedStatementParser {
                 rawText = narration.orEmpty(),
                 note = narration,
                 balanceAfterMinor = row.balance,
-                usesLegacyPdfHash = false
+                usesLegacyPdfHash = false,
+                ruleLocalTimestamp = statementRuleTime(row.timestamp, hasClock = false)
             )
         }
     }

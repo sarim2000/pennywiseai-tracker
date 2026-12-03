@@ -159,12 +159,23 @@ final class PlanningNotificationAppDelegate: NSObject, UIApplicationDelegate, UN
         return true
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping @Sendable () -> Void
+    ) {
         let request = response.notification.request
-        guard let link = PlanningNotificationLink(
+        let identifier = request.identifier
+        let link = PlanningNotificationLink(
             actionIdentifier: response.actionIdentifier, isLocal: !(request.trigger is UNPushNotificationTrigger),
             userInfo: request.content.userInfo
-        ) else { return }
-        await PlanningNotificationRequests.shared.stage(link, identifier: request.identifier)
+        )
+        Task { @MainActor in
+            // UIKit can update the scene snapshot when the response completes.
+            defer { completionHandler() }
+            if let link {
+                PlanningNotificationRequests.shared.stage(link, identifier: identifier)
+            }
+        }
     }
 }

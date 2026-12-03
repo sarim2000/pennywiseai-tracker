@@ -3,6 +3,8 @@ import Shared
 
 @main
 struct iosAppApp: App {
+    @UIApplicationDelegateAdaptor(PlanningNotificationAppDelegate.self) private var notificationAppDelegate
+    @ObservedObject private var planningNotificationRequests = PlanningNotificationRequests.shared
     @ObservedObject private var appLock = AppLockManager.shared
     @ObservedObject private var quickAddRequests = QuickAddControlRequests.shared
     @ObservedObject private var bankSmsCheckupRequests = BankSmsCheckupRequests.shared
@@ -57,6 +59,14 @@ struct iosAppApp: App {
                               profiles.activeProfile.id == request.profileID,
                               profiles.pendingErase?.profileID != request.profileID else { return }
                         navigationRequest = AppNavigationRequest(destination: .bankSmsCheckup, profileID: request.profileID)
+                    }
+                    .task(id: planningNotificationRequests.pending) {
+                        guard !Task.isCancelled, let request = planningNotificationRequests.pending else { return }
+                        defer { planningNotificationRequests.consume(request) }
+                        guard facade.isCurrentProfileScope, request.profileID == facade.profileId,
+                              profiles.activeProfile.id == request.profileID,
+                              profiles.pendingErase?.profileID != request.profileID else { return }
+                        navigationRequest = request
                     }
                     .onOpenURL { url in
                         if url.scheme == "pennywise" {

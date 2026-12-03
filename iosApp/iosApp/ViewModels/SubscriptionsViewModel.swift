@@ -227,6 +227,7 @@ enum SubscriptionReminders {
                 content.title = String(localized: "Bill due today")
                 content.body = String(localized: "Open PennyWise to check your subscriptions.")
                 content.sound = .default
+                content.userInfo = PlanningNotificationLink.metadata(for: .bills, profileID: profileID)
                 let date = calendar.dateComponents(in: calendar.timeZone, from: bill.date)
                 let trigger = UNCalendarNotificationTrigger(
                     dateMatching: DateComponents(

@@ -123,6 +123,7 @@ final class BudgetAlerts: ObservableObject {
         content.title = String(localized: "Budget Alert")
         content.body = notice.message
         content.sound = .default
+        content.userInfo = PlanningNotificationLink.metadata(for: .budgets, profileID: facade.profileId)
         let id = notificationPrefix(facade.profileId) + UUID().uuidString
         defaults.set(accepted, forKey: key)
         func releaseReservation() {
@@ -152,7 +153,7 @@ final class BudgetAlerts: ObservableObject {
         LocalProfilePreferences.key(stateKey, profileId: profileID)
     }
 
-    private static func notificationPrefix(_ profileID: String) -> String {
+    nonisolated static func notificationPrefix(_ profileID: String) -> String {
         "pennywise.budget.\(profileID)."
     }
 

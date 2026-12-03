@@ -1,5 +1,6 @@
 import Shared
 import UIKit
+import UserNotifications
 import XCTest
 @testable import iosApp
 
@@ -74,6 +75,96 @@ final class ExtensionStorageTests: XCTestCase {
         XCTAssertFalse(request.canOpen(profileID: "fixture-a", isLocked: false, isForeground: false))
         XCTAssertFalse(request.canOpen(profileID: "fixture-b", isLocked: false, isForeground: true))
         XCTAssertTrue(request.canOpen(profileID: "fixture-a", isLocked: false, isForeground: true))
+    }
+
+    @MainActor
+    func testPlanningNotificationsOpenOnlyTheMatchingProfileAndDestination() async throws {
+        let suite = "PlanningNotificationFixture.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let personal = LocalLedgerProfile.personalID
+        let other = "02a318f8-a32c-49ce-902c-7befd96427cb"
+
+        for (destination, expected, identifier) in [
+            (PlanningNotificationLink.Destination.budgets, WidgetSnapshot.Kind.budgets,
+             BudgetAlerts.notificationPrefix(personal) + UUID().uuidString),
+            (.bills, .bills, SubscriptionReminders.notificationPrefix(profileID: personal) + "22"),
+        ] {
+            let metadata = PlanningNotificationLink.metadata(for: destination, profileID: personal, defaults: defaults)
+            XCTAssertEqual(metadata.count, 2)
+            XCTAssertFalse(metadata.values.contains(personal))
+            let link = try XCTUnwrap(PlanningNotificationLink(
+                actionIdentifier: UNNotificationDefaultActionIdentifier, isLocal: true, userInfo: metadata
+            ))
+            let request = try XCTUnwrap(link.navigationRequest(
+                identifier: identifier, activeProfileID: personal, erasingProfileID: nil, defaults: defaults
+            ))
+            XCTAssertEqual(request.destination, .financialWidget(expected))
+            XCTAssertEqual(request.destination.tab, .settings)
+            let scope = PlanningNotificationLink.currentScope(profileID: personal, defaults: defaults)
+            XCTAssertTrue(request.canOpen(profileID: personal, isLocked: false, isForeground: true, currentNotificationScope: scope))
+            XCTAssertFalse(request.canOpen(profileID: personal, isLocked: true, isForeground: true, currentNotificationScope: scope))
+            XCTAssertFalse(request.canOpen(profileID: personal, isLocked: false, isForeground: false, currentNotificationScope: scope))
+            XCTAssertNil(link.navigationRequest(identifier: identifier, activeProfileID: other, erasingProfileID: nil, defaults: defaults))
+            XCTAssertNil(link.navigationRequest(identifier: identifier, activeProfileID: personal, erasingProfileID: personal, defaults: defaults))
+        }
+    }
+
+    @MainActor
+    func testMalformedPlanningNotificationsAndNonDefaultActionsAreIgnored() async throws {
+        let suite = "PlanningNotificationFixture.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let profile = LocalLedgerProfile.personalID
+        let metadata = PlanningNotificationLink.metadata(for: .bills, profileID: profile, defaults: defaults)
+        for invalid in [
+            [:],
+            metadata.merging(["pennywisePlanningRoute": "pennywise://widget/budgets"]) { _, invalid in invalid },
+            metadata.merging(["pennywisePlanningScope": "invalid-token"]) { _, invalid in invalid },
+            metadata.merging(["merchant": "Synthetic"]) { _, invalid in invalid },
+        ] {
+            XCTAssertNil(PlanningNotificationLink(actionIdentifier: UNNotificationDefaultActionIdentifier, isLocal: true, userInfo: invalid))
+        }
+        XCTAssertNil(PlanningNotificationLink(actionIdentifier: UNNotificationDismissActionIdentifier, isLocal: true, userInfo: metadata))
+        XCTAssertNil(PlanningNotificationLink(actionIdentifier: UNNotificationDefaultActionIdentifier, isLocal: false, userInfo: metadata))
+        let bill = try XCTUnwrap(PlanningNotificationLink(
+            actionIdentifier: UNNotificationDefaultActionIdentifier, isLocal: true, userInfo: metadata
+        ))
+        for identifier in [
+            BudgetAlerts.notificationPrefix(profile) + UUID().uuidString,
+            SubscriptionReminders.notificationPrefix(profileID: profile) + "02",
+            SubscriptionReminders.notificationPrefix(profileID: "other") + "22",
+        ] {
+            XCTAssertNil(bill.navigationRequest(identifier: identifier, activeProfileID: profile, erasingProfileID: nil, defaults: defaults))
+        }
+    }
+
+    @MainActor
+    func testRecreatedProfileRejectsEarlierNotificationsAndQueuedRequests() async throws {
+        let suite = "PlanningNotificationFixture.\(UUID().uuidString)"
+        let before = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { before.removePersistentDomain(forName: suite) }
+        let profile = LocalLedgerProfile.personalID
+        let identifier = SubscriptionReminders.notificationPrefix(profileID: profile) + "22"
+        let original = PlanningNotificationLink.metadata(for: .bills, profileID: profile, defaults: before)
+        let old = try XCTUnwrap(PlanningNotificationLink(
+            actionIdentifier: UNNotificationDefaultActionIdentifier, isLocal: true, userInfo: original
+        ))
+        let reopened = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let queued = try XCTUnwrap(old.navigationRequest(
+            identifier: identifier, activeProfileID: profile, erasingProfileID: nil, defaults: reopened
+        ))
+        PlanningNotificationLink.retireScope(profileID: profile, defaults: reopened)
+        XCTAssertNil(old.navigationRequest(identifier: identifier, activeProfileID: profile, erasingProfileID: nil, defaults: reopened))
+        let fresh = PlanningNotificationLink.metadata(for: .bills, profileID: profile, defaults: reopened)
+        XCTAssertNotEqual(original, fresh)
+        let scope = PlanningNotificationLink.currentScope(profileID: profile, defaults: reopened)
+        XCTAssertFalse(queued.canOpen(profileID: profile, isLocked: false, isForeground: true, currentNotificationScope: scope))
+        XCTAssertNil(old.navigationRequest(identifier: identifier, activeProfileID: profile, erasingProfileID: nil, defaults: reopened))
+        let new = try XCTUnwrap(PlanningNotificationLink(
+            actionIdentifier: UNNotificationDefaultActionIdentifier, isLocal: true, userInfo: fresh
+        ))
+        XCTAssertNotNil(new.navigationRequest(identifier: identifier, activeProfileID: profile, erasingProfileID: nil, defaults: reopened))
     }
 
     func testWidgetBudgetRowsRequireAnActiveHalfOpenWindowBeforeTheRowCap() {

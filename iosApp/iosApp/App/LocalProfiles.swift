@@ -146,6 +146,8 @@ final class LocalProfilesStore: ObservableObject {
         defer { busy = false }
 
         let profileID = pendingErase.profileID
+        PlanningNotificationRequests.shared.discard(profileID: profileID)
+        PlanningNotificationLink.retireScope(profileID: profileID)
         let facade = PennyWiseSharedFacade.companion.facadeForProfile(profileId: profileID)
         let folderBackup = FolderBackup.forProfile(facade)
         let receipts = TransactionReceiptStore.forLedger(facade)
@@ -210,6 +212,7 @@ final class LocalProfilesStore: ObservableObject {
         try Task.checkCancellation()
         try LocalProfilePreferences.save(next)
         let previousProfileID = activeProfile.id
+        PlanningNotificationRequests.shared.discard(profileID: previousProfileID)
         PennyWiseSharedFacade.companion.selectProfile(profileId: profileID)
         WidgetSnapshotPublisher.clearPublishedLedger()
         CategoryIconStore.shared.reload()

@@ -25,9 +25,11 @@ struct AppNavigationRequest: Equatable {
     let id = UUID()
     let destination: AppDestination
     let profileID: String
+    var notificationScope: UUID?
 
-    func canOpen(profileID: String, isLocked: Bool, isForeground: Bool) -> Bool {
-        self.profileID == profileID && !isLocked && isForeground
+    func canOpen(profileID: String, isLocked: Bool, isForeground: Bool, currentNotificationScope: UUID? = nil) -> Bool {
+        self.profileID == profileID && !isLocked && isForeground &&
+            (notificationScope == nil || notificationScope == currentNotificationScope)
     }
 }
 
@@ -81,7 +83,8 @@ struct MainTabView: View {
     private var pendingDestination: AppNavigationRequest? {
         guard hasCompletedOnboarding, isActiveLedger,
               let navigationRequest, navigationRequest.canOpen(
-                profileID: facade.profileId, isLocked: appLockManager.isLocked, isForeground: scenePhase == .active
+                profileID: facade.profileId, isLocked: appLockManager.isLocked, isForeground: scenePhase == .active,
+                currentNotificationScope: PlanningNotificationLink.currentScope(profileID: facade.profileId)
               ) else { return nil }
         return navigationRequest
     }

@@ -110,6 +110,69 @@ final class ExtensionStorageTests: XCTestCase {
         }
     }
 
+    func testSummaryPeriodsAndRemindersUseTheLedgerCalendar() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        calendar.firstWeekday = 2
+        let localNoon = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 3, day: 8, hour: 12)))
+        let day = LedgerSummaryCadence.daily.period(on: localNoon, calendar: calendar)
+        XCTAssertEqual(day.duration, 23 * 60 * 60)
+        let priorDay = LedgerSummaryCadence.daily.previousPeriod(before: day, calendar: calendar)
+        XCTAssertEqual(priorDay.end, day.start)
+
+        let week = LedgerSummaryCadence.weekly.period(on: localNoon, calendar: calendar)
+        XCTAssertEqual(week, AnalyticsReviewCycle.week.latestCompleted(on: localNoon, calendar: calendar))
+        XCTAssertLessThan(week.end, localNoon)
+        XCTAssertEqual(calendar.component(.weekday, from: week.start), 2)
+        XCTAssertEqual(LedgerSummaryCadence.daily.dateComponents(calendar: calendar), DateComponents(hour: 21, minute: 0))
+        XCTAssertEqual(LedgerSummaryCadence.weekly.dateComponents(calendar: calendar), DateComponents(hour: 10, minute: 0, weekday: 2))
+    }
+
+    @MainActor
+    func testSummaryNotificationRequiresItsEnabledCadenceAndCurrentProfileScope() throws {
+        let suite = "SummaryNotificationFixture.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let profile = LocalLedgerProfile.personalID
+        let other = "02a318f8-a32c-49ce-902c-7befd96427cb"
+        for cadence in LedgerSummaryCadence.allCases {
+            let token = UUID()
+            defaults.set(token.uuidString, forKey: cadence.key(profile))
+            let notification = LedgerSummaryReminders.request(for: cadence, profileID: profile, token: token, defaults: defaults)
+            XCTAssertEqual(notification.content.userInfo.count, 2)
+            XCTAssertNil(notification.content.sound)
+            XCTAssertEqual((notification.trigger as? UNCalendarNotificationTrigger)?.repeats, true)
+            XCTAssertNotEqual(notification.identifier, cadence.identifier(profileID: other, token: token))
+            let link = try XCTUnwrap(PlanningNotificationLink(
+                actionIdentifier: UNNotificationDefaultActionIdentifier, isLocal: true, userInfo: notification.content.userInfo
+            ))
+            XCTAssertNil(PlanningNotificationLink(
+                actionIdentifier: UNNotificationDefaultActionIdentifier, isLocal: false, userInfo: notification.content.userInfo
+            ))
+            XCTAssertNil(PlanningNotificationLink(
+                actionIdentifier: BillReminderAction.skip.rawValue, isLocal: true, userInfo: notification.content.userInfo
+            ))
+            let matched = try XCTUnwrap(link.navigationRequest(
+                identifier: notification.identifier, activeProfileID: profile, erasingProfileID: nil, defaults: defaults
+            ))
+            XCTAssertEqual(matched.destination, .ledgerSummary(cadence, token: token))
+            XCTAssertFalse(matched.canOpen(
+                profileID: profile, isLocked: true, isForeground: true,
+                currentNotificationScope: PlanningNotificationLink.currentScope(profileID: profile, defaults: defaults)
+            ))
+            XCTAssertNil(link.navigationRequest(
+                identifier: notification.identifier, activeProfileID: other, erasingProfileID: nil, defaults: defaults
+            ))
+            XCTAssertNil(link.navigationRequest(
+                identifier: notification.identifier, activeProfileID: profile, erasingProfileID: profile, defaults: defaults
+            ))
+            defaults.set(UUID().uuidString, forKey: cadence.key(profile))
+            XCTAssertNil(link.navigationRequest(
+                identifier: notification.identifier, activeProfileID: profile, erasingProfileID: nil, defaults: defaults
+            ))
+        }
+    }
+
     @MainActor
     func testMalformedPlanningNotificationsAndNonDefaultActionsAreIgnored() async throws {
         let suite = "PlanningNotificationFixture.\(UUID().uuidString)"

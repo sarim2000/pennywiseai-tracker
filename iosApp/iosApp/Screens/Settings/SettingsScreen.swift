@@ -169,6 +169,12 @@ struct SettingsScreen: View {
                 }
 
                 NavigationLink {
+                    LedgerSummaryReminderSettings(facade: facade)
+                } label: {
+                    Label("Spending Summary Reminders", systemImage: "calendar.badge.clock")
+                }
+
+                NavigationLink {
                     SubscriptionsScreen()
                 } label: {
                     Label {

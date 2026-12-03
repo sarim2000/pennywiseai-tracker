@@ -162,6 +162,7 @@
 		E4B6AFD88FE358BFD15B83FF /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = CC805F265D0CB4B45A4EE42B /* PrivacyInfo.xcprivacy */; };
 		3C443455CB17DBAEE32FB89F /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 76DCDDD13500484DA1171039 /* PrivacyInfo.xcprivacy */; };
 		40372BED3780786F19618DED /* ParserReportScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0962E588DBCCFF75F16DCF9D /* ParserReportScreen.swift */; };
+		9BE48D86990A495C8C767A11 /* LedgerSummaryReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BE48D86990A495C8C767A10 /* LedgerSummaryReminders.swift */; };
 		D4B45BED7FBB4D49A9F5812B /* PlanningNotificationRoutes.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B45BED7FBB4D49A9F5812A /* PlanningNotificationRoutes.swift */; };
 		C2009A2ED2D51D37329457DE /* BudgetAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 588E2717F84AF28B7FE4B3E2 /* BudgetAlerts.swift */; };
 		913309173A44720980E5477E /* TrackingAchievementsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1627BE220EB4A8E7264ED2E9 /* TrackingAchievementsScreen.swift */; };
@@ -369,6 +370,7 @@
 		CC805F265D0CB4B45A4EE42B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		76DCDDD13500484DA1171039 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		0962E588DBCCFF75F16DCF9D /* ParserReportScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParserReportScreen.swift; sourceTree = "<group>"; };
+		9BE48D86990A495C8C767A10 /* LedgerSummaryReminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerSummaryReminders.swift; sourceTree = "<group>"; };
 		D4B45BED7FBB4D49A9F5812A /* PlanningNotificationRoutes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanningNotificationRoutes.swift; sourceTree = "<group>"; };
 		588E2717F84AF28B7FE4B3E2 /* BudgetAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BudgetAlerts.swift; sourceTree = "<group>"; };
 		1627BE220EB4A8E7264ED2E9 /* TrackingAchievementsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackingAchievementsScreen.swift; sourceTree = "<group>"; };
@@ -492,6 +494,7 @@
 				9953BC2F817D8C64311A784F /* NativeBackupArchive.swift */,
 				A7D034769A814C84B6567C22 /* LocalProfiles.swift */,
 				588E2717F84AF28B7FE4B3E2 /* BudgetAlerts.swift */,
+				9BE48D86990A495C8C767A10 /* LedgerSummaryReminders.swift */,
 				D4B45BED7FBB4D49A9F5812A /* PlanningNotificationRoutes.swift */,
 				A956A67D684EB781B128358F /* SharedImportReview.swift */,
 				EC0DE5A6117A8228C606C53E /* ShareInbox.swift */,
@@ -1092,6 +1095,7 @@
 				A7D034769A814C84B6567C21 /* LocalProfiles.swift in Sources */,
 				913309173A44720980E5477E /* TrackingAchievementsScreen.swift in Sources */,
 				C2009A2ED2D51D37329457DE /* BudgetAlerts.swift in Sources */,
+				9BE48D86990A495C8C767A11 /* LedgerSummaryReminders.swift in Sources */,
 				D4B45BED7FBB4D49A9F5812B /* PlanningNotificationRoutes.swift in Sources */,
 				40372BED3780786F19618DED /* ParserReportScreen.swift in Sources */,
 				D425905A780F6EA612456D89 /* RecurringTemplatesScreen.swift in Sources */,

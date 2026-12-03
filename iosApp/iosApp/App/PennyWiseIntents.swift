@@ -166,6 +166,10 @@ struct OpenBankSmsCheckupIntent: AppIntent {
     static let title: LocalizedStringResource = "Bank SMS tracking checkup"
     static let description = IntentDescription("Opens bank SMS tracking status and setup in PennyWise.")
     static let openAppWhenRun = true
+    #if compiler(>=6.2)
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
+    #endif
 
     @MainActor
     func perform() async throws -> some IntentResult {

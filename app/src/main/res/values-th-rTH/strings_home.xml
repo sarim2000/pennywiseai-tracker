@@ -292,6 +292,8 @@
     </plurals>
     <!-- Balance chart legend -->
     <string name="balance_chart_label">แนวโน้มยอดเงิน</string>
+    <!-- A selected chart point that averages several days: their first and last date -->
+    <!-- Under the date range above: the averaged amount (%1$s). Keep it short. -->
     <!-- One-time Home card for engaged free users (#945). No price, link or website. -->
     <string name="pro_home_card_title">ชอบ PennyWise ไหม?</string>
     <string name="pro_home_card_body">Pro เพิ่มกฎ เป้าหมาย การส่งออก และการนำเข้า Statement ได้ไม่จำกัด</string>

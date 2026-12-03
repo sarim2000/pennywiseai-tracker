@@ -136,6 +136,49 @@ class ManualBalanceCurrencyTest {
     }
 
     @Test
+    fun `#1541 editing a row's currency and then its amount never moves the balance`() = runBlocking {
+        val inr = row(1, "50", "INR")
+        import(inr)
+        assertBalance("950")
+
+        val usd = inr.copy(currency = "USD")
+        edit(inr, usd)
+        assertBalance("1000")
+
+        edit(usd, usd.copy(amount = BigDecimal("70")))
+        assertBalance("1000")
+    }
+
+    @Test
+    fun `changing the currency back restores the row's effect`() = runBlocking {
+        val usd = row(1, "70", "USD")
+        import(usd)
+        assertBalance("1000")
+
+        edit(usd, usd.copy(currency = "INR"))
+
+        assertBalance("930")
+    }
+
+    @Test
+    fun `deleting a row in another currency changes nothing`() = runBlocking {
+        val usd = row(1, "70", "USD")
+        import(usd, row(2, "100", "INR"))
+
+        ledger.remove(usd)
+        repo.recomputeManualBalances(listOf(usd))
+
+        assertBalance("900")
+    }
+
+    @Test
+    fun `an account with no rows in its currency keeps its opening amount`() = runBlocking {
+        import(row(1, "70", "USD"), row(2, "5", "EUR"))
+
+        assertBalance("1000")
+    }
+
+    @Test
     fun `changing only a transfer's currency moves its manual destination`() = runBlocking {
         val transfer = row(1, "10", "USD").copy(
             transactionType = TransactionType.TRANSFER, bankName = "Other Bank", accountNumber = "9999",

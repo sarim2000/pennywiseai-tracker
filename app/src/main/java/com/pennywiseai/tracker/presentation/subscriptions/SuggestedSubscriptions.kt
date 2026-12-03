@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.presentation.subscriptions
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -33,6 +34,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +47,7 @@ import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
+import com.pennywiseai.tracker.ui.components.cards.TransactionCornerBadge
 import com.pennywiseai.tracker.ui.components.orSupporting
 import com.pennywiseai.tracker.ui.components.rememberAmountEntry
 import com.pennywiseai.tracker.ui.icons.categoryLabel
@@ -96,6 +99,21 @@ private fun suggestionAmount(suggestion: RecurringSuggestion): String =
         CurrencyFormatter.formatCurrency(suggestion.amount, suggestion.currency)
     }
 
+/** The merchant's logo with its category as a corner badge, or the category glyph alone. */
+@Composable
+private fun SuggestionIcon(suggestion: RecurringSuggestion, backdrop: Color, describe: Boolean) {
+    Box {
+        BrandIcon(merchantName = suggestion.merchantName, category = suggestion.category, size = Dimensions.Icon.avatar)
+        TransactionCornerBadge(
+            merchantName = suggestion.merchantName,
+            category = suggestion.category,
+            backdrop = backdrop,
+            modifier = Modifier.align(Alignment.BottomEnd),
+            describe = describe
+        )
+    }
+}
+
 /**
  * One suggested bill: what repeats and how often, with Review / Not recurring.
  * [position] places it in the segmented Suggested block.
@@ -109,7 +127,8 @@ internal fun SuggestedSubscriptionItem(
     position: ListItemPosition = ListItemPosition.Single,
 ) {
     GroupedRow(position = position, modifier = modifier) {
-        BrandIcon(merchantName = suggestion.merchantName, category = suggestion.category, size = Dimensions.Icon.avatar)
+        // The row doesn't name the category, so its badge on a logo says it.
+        SuggestionIcon(suggestion, backdrop = MaterialTheme.colorScheme.surfaceContainerLow, describe = true)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text(suggestion.merchantName, style = PennyWiseText.rowTitle)
             Text(
@@ -183,7 +202,7 @@ internal fun RecurringSuggestionSheet(
                     .padding(horizontal = Dimensions.Padding.content, vertical = Spacing.md),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BrandIcon(merchantName = suggestion.merchantName, category = suggestion.category, size = Dimensions.Icon.avatar)
+                    SuggestionIcon(suggestion, backdrop = MaterialTheme.colorScheme.surface, describe = false)
                     Spacer(Modifier.width(Spacing.md))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(

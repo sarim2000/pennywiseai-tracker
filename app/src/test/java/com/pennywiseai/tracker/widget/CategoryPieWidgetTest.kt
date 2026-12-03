@@ -83,6 +83,13 @@ class CategoryPieWidgetTest {
         assertEquals("EXPENSE", Json { ignoreUnknownKeys = true }.decodeFromString<CategoryPieWidgetData>(old).spendingType)
     }
 
+    @Test
+    fun `a slice from before glyphs keeps only its swatch`() {
+        val old = """{"currency":"JOD","total":"40","slices":[{"name":"Food","colorArgb":4294198070,"percent":100.0}]}"""
+        val slice = Json { ignoreUnknownKeys = true }.decodeFromString<CategoryPieWidgetData>(old).slices.single()
+        assertEquals(null, widgetGlyph(slice.icon.orEmpty(), slice.builtinKey.orEmpty()))
+    }
+
     private fun row(
         id: Long,
         amount: String,

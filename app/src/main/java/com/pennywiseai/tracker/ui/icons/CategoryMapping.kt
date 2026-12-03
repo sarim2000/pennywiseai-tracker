@@ -136,6 +136,9 @@ object CategoryMapping {
         }
     }
 
+    /** A built-in's own icon by its original name; null for any other name. */
+    fun builtinIcon(key: String): ImageVector? = builtins[key]?.icon
+
     private val builtins = mapOf(
         "Food & Dining" to CategoryInfo(
             label = R.string.category_food_dining,
@@ -289,26 +292,20 @@ fun categoryLabel(name: String): String =
 object IconProvider {
 
     /**
-     * Get icon for a transaction, using an explicitly set category when available.
-     * 1. Try brand-specific icon
-     * 2. If not found, use provided category (if valid)
-     * 3. Otherwise, derive category from merchant name
-     * 4. If still not found, use default icon
+     * One icon for a transaction: the merchant's bundled logo when there is one,
+     * else [getCategoryIcon]. Where a logo wins, a transaction row shows the
+     * category as a small badge on it (TransactionAvatar).
      */
-    fun getTransactionIcon(merchantName: String, category: String?): IconResource {
-        // A user's explicit category emoji or icon outranks the auto-detected brand logo (#760).
-        if (category.isValidCategoryOverride()) {
-            CategoryMapping.emojiFor(category!!)?.let {
-                return IconResource.Emoji(it, CategoryMapping.colorFor(category))
-            }
-            CategoryMapping.pickedIconFor(category)?.let {
-                return IconResource.VectorIcon(it, CategoryMapping.colorFor(category))
-            }
-        }
-        BrandIcons.getIconResource(merchantName)?.let { iconRes ->
-            return IconResource.DrawableResource(iconRes)
-        }
+    fun getTransactionIcon(merchantName: String, category: String?): IconResource =
+        BrandIcons.getIconResource(merchantName)?.let { IconResource.DrawableResource(it) }
+            ?: getCategoryIcon(merchantName, category)
 
+    /**
+     * The category's own glyph, never a logo: the user's emoji or picked icon, else the
+     * built-in's. A blank or "Uncategorized" [category] is derived from the merchant name;
+     * a name this build doesn't know falls back to Others' icon.
+     */
+    fun getCategoryIcon(merchantName: String, category: String?): IconResource.Glyph {
         val effectiveCategory = if (category.isValidCategoryOverride()) category!!
         else CategoryMapping.getCategory(merchantName)
 
@@ -332,9 +329,14 @@ object IconProvider {
  */
 sealed class IconResource {
     data class DrawableResource(val resId: Int) : IconResource()
-    data class VectorIcon(val icon: ImageVector, val tint: Color) : IconResource()
+
+    /** A glyph drawn in [tint], a category's or a status's colour. */
+    sealed class Glyph : IconResource() {
+        abstract val tint: Color
+    }
+    data class VectorIcon(val icon: ImageVector, override val tint: Color) : Glyph()
     /** A user-picked emoji for a category (#760); [tint] is the category color. */
-    data class Emoji(val emoji: String, val tint: Color) : IconResource()
+    data class Emoji(val emoji: String, override val tint: Color) : Glyph()
 }
 
 /**

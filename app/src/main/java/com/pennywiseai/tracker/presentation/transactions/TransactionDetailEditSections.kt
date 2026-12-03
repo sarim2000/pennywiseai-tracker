@@ -100,6 +100,7 @@ internal fun EditableTransactionHeader(
                 transaction.currency.ifEmpty { primaryCurrency }
             )
             val amountSum = amount.sumHint
+            val accounts by viewModel.availableAccounts.collectAsStateWithLifecycle()
             // A refused Save: the error sits under the field (a snackbar hides behind the
             // keyboard), and the field is scrolled into view each time.
             val refusals by viewModel.amountRefusals.collectAsStateWithLifecycle()
@@ -115,7 +116,15 @@ internal fun EditableTransactionHeader(
                 supportingText = amountSum.orSupporting(
                     if (refusals > 0) {
                         { Text(stringResource(R.string.txn_detail_error_amount_positive_number)) }
-                    } else null
+                    } else {
+                        // #1541: a manual account's balance counts only rows in its own currency.
+                        val rowCurrency = transaction.currency.ifEmpty { primaryCurrency }
+                        accounts.matchFor(transaction.accountNumber, transaction.bankName)
+                            ?.manualCurrency?.takeIf { it != rowCurrency }
+                            ?.let { accountCurrency ->
+                                { Text(stringResource(R.string.txn_detail_currency_not_in_balance, rowCurrency, accountCurrency)) }
+                            }
+                    }
                 ),
                 lineLimits = TextFieldLineLimits.SingleLine,
                 modifier = Modifier.weight(1f).bringIntoViewRequester(amountInView).then(amount.modifier),

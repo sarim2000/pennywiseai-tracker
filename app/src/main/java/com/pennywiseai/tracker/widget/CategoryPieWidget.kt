@@ -235,6 +235,10 @@ class CategoryPieWidget : GlanceAppWidget() {
                 ) {}
             }
             item { Spacer(modifier = GlanceModifier.width(Spacing.sm)) }
+            widgetGlyph(slice.icon.orEmpty(), slice.builtinKey.orEmpty())?.let { glyph ->
+                item { LegendGlyph(glyph) }
+                item { Spacer(modifier = GlanceModifier.width(Spacing.xs)) }
+            }
             item {
                 Text(
                     text = slice.name,
@@ -258,6 +262,21 @@ class CategoryPieWidget : GlanceAppWidget() {
                     )
                 )
             }
+        }
+    }
+
+    /** A category's glyph beside its name, in the legend's ink; the swatch keeps the slice's colour. */
+    @Composable
+    private fun LegendGlyph(glyph: WidgetGlyph) {
+        val context = LocalContext.current
+        when (glyph) {
+            is WidgetGlyph.Vector -> Image(
+                provider = ImageProvider(GlyphBitmaps.get(context, glyph.vector, Dimensions.Icon.tiny)),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
+                modifier = GlanceModifier.size(Dimensions.Icon.tiny)
+            )
+            is WidgetGlyph.Emoji -> Text(text = glyph.emoji, maxLines = 1, style = TextStyle(fontSize = Typography.labelSmall.fontSize))
         }
     }
 

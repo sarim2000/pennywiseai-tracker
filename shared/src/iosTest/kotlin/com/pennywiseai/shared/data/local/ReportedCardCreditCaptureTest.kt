@@ -9,14 +9,17 @@ import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.repository.mapper.toEntity
+import com.pennywiseai.shared.data.util.currentTimeMillis
 import com.pennywiseai.shared.domain.cards.CardStatementSettings
 import com.pennywiseai.shared.domain.usecase.BankSmsImportResult
 import com.pennywiseai.shared.domain.usecase.IgnoredSmsAccount
 import com.pennywiseai.shared.domain.usecase.ImportBankSmsUseCase
 import com.pennywiseai.shared.domain.usecase.dubaiFirstMessage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,6 +27,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 
 class ReportedCardCreditCaptureTest {
     private val db = Room.inMemoryDatabaseBuilder<SharedDatabase>()
@@ -147,6 +152,40 @@ class ReportedCardCreditCaptureTest {
         assertEquals(manualSettings, restored.statementSettings)
         assertIs<BankSmsImportResult.Saved>(import.execute("DubaiFirst", dubaiFirstMessage("25.00", "975.00"), 200))
         assertEquals(97_500L, cards().single().reportedCredit?.availableMinor)
+    }
+
+    @OptIn(ExperimentalTime::class)
+    @Test
+    fun capturesBankAvailableCreditReceivedBetweenWholeSeconds() = runTest {
+        val currentMillis = Clock.System.now().toEpochMilliseconds()
+        val remainder = currentMillis % 1000
+        // Shortcuts supplies Date in milliseconds. Sample a fractional second without
+        // making a virtual coroutine clock decide the timestamp.
+        val receivedAt = withContext(Dispatchers.Default) {
+            val wait = if (remainder <= 250) 250 - remainder else 1250 - remainder
+            delay(wait)
+            Clock.System.now().toEpochMilliseconds()
+        }
+        assertTrue(currentTimeMillis() >= receivedAt)
+        val useCase = ImportBankSmsUseCase(
+            graph.transactionRepository,
+            graph.accountRepository,
+            graph.merchantMappingRepository,
+            graph.ruleRepository,
+            graph.categoryRepository,
+            captureAlias = ledger::routeBankAccountCapture,
+            write = { row, body, application, credit ->
+                ledger.insert(row.toEntity(), false, currentTimeMillis(), null, body, application, credit)
+            }
+        )
+        val message = "Rs.259.00 spent on your SBI Credit Card ending with 7432 on 15Jan26. " +
+            "Your available limit is Rs.1,235.00. If not done by you, call SBI."
+        val saved = assertIs<BankSmsImportResult.Saved>(useCase.execute("SBICRD", message, receivedAt)).transaction
+        assertEquals(25_900L, saved.amountMinor)
+        val observed = assertNotNull(cards().single().reportedCredit)
+        assertEquals("INR", observed.currency)
+        assertEquals(123_500L, observed.availableMinor)
+        assertEquals(receivedAt, observed.reportedAtEpochMillis)
     }
 
     private suspend fun cards(): List<SharedCardEntity> = graph.accountRepository.observeCards().first()

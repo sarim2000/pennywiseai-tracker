@@ -171,19 +171,27 @@ class SmsReportRegressionTest {
                 )
             ),
             SimpleTestCase(
-                description = "A name containing \"otp\" (HOTPOINT) is not an OTP message",
+                description = "A name containing \"otp\" (SHOTPUT) is not an OTP message",
                 bankName = "Kotak Bank",
                 sender = "VM-KOTAKB-S",
                 currency = "INR",
-                message = "Rs. 5000 credited to your Kotak Bank a/c XX1111 via NEFT from beneficiary HOTPOINT INDIA. UTR Ref. HDFCH00000000000",
+                message = "Rs. 5000 credited to your Kotak Bank a/c XX1111 via NEFT from beneficiary SHOTPUT TRADERS. UTR Ref. HDFCH00000000000",
                 expected = ExpectedTransaction(
                     amount = BigDecimal("5000"),
                     currency = "INR",
                     type = TransactionType.INCOME,
-                    merchant = "HOTPOINT INDIA",
+                    merchant = "SHOTPUT TRADERS",
                     reference = "HDFCH00000000000",
                     accountLast4 = "1111"
                 )
+            ),
+            SimpleTestCase(
+                description = "An OTP glued to its code (OTP123456) is still an OTP message",
+                bankName = "Kotak Bank",
+                sender = "VM-KOTAKB-S",
+                currency = "INR",
+                message = "OTP123456 to confirm Rs. 5000 debited from your Kotak Bank a/c XX1111. Do not share it with anyone.",
+                shouldParse = false
             )
         )
 

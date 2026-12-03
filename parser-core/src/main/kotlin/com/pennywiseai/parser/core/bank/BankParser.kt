@@ -42,7 +42,7 @@ abstract class BankParser {
         private val LOAN_REPAYMENT = Regex("""\bloans?\b|\bemi\b""")
 
         private val ONE_TIME_PASSWORD = Regex("""one[-\s]?time password""")
-        private val OTP_WORD = Regex("""\botps?\b""")
+        private val OTP_WORD = Regex("""(?<![a-z])otps?(?![a-z])""")
 
         /** Debit verbs that mark a convert-to-EMI SMS as a completed payment, not an offer. */
         private val EMI_DEBIT_VERB = Regex("""\b(debited|deducted|spent|charged|withdrawn)\b""")

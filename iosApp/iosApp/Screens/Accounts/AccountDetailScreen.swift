@@ -548,14 +548,14 @@ private struct AccountBalanceTrend: View {
             }
         }
         .chartYScale(domain: .automatic(includesZero: false))
+        .chartXScale(range: .plotDimension(startPadding: AppSpacing.xl, endPadding: AppSpacing.xl))
         .chartXAxis {
-            AxisMarks(values: AccountBalanceHistory.axisDates(for: points)) { _ in
+            AxisMarks(values: AccountBalanceHistory.axisDates(for: points)) { mark in
                 AxisGridLine()
-                if points.count > 1 && Calendar.current.component(.year, from: points[0].date) !=
-                    Calendar.current.component(.year, from: points[points.count - 1].date) {
-                    AxisValueLabel(format: .dateTime.month(.abbreviated).day().year(.twoDigits))
-                } else {
-                    AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+                if let date = mark.as(Date.self) {
+                    AxisValueLabel {
+                        Text(date.formatted(axisDateFormat)).font(.caption2)
+                    }
                 }
             }
         }
@@ -599,6 +599,14 @@ private struct AccountBalanceTrend: View {
             @unknown default: break
             }
         }
+    }
+
+    private var axisDateFormat: Date.FormatStyle {
+        if let first = points.first?.date, let last = points.last?.date,
+           !Calendar.current.isDate(first, equalTo: last, toGranularity: .year) {
+            return .dateTime.month(.abbreviated).day().year(.twoDigits)
+        }
+        return .dateTime.month(.abbreviated).day()
     }
 
     private var accessibilityValue: String {

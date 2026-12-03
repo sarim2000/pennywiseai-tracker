@@ -205,6 +205,7 @@
     <string name="settings_notification_access_disabled">बैंक एपका सूचनाहरू सक्रिय गर्न ट्याप गर्नुहोस्</string>
     <string name="settings_notification_access_on">अन</string>
     <string name="settings_notification_access_off">अफ</string>
+    <!-- Dismiss the SMS app's alert for a bank SMS PennyWise already alerted on -->
     <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
     <string name="settings_daily_summary_title">दैनिक सारांश</string>
     <string name="settings_daily_summary_subtitle">राति 9 बजे आजको खर्चको सारांश</string>

@@ -457,6 +457,38 @@ class SmsScanPipelineTest {
     }
 
     @Test
+    fun `the feed stays bounded while the oldest message is still being parsed`() = scanTest {
+        val inbox = (1..5000).map(::hdfcDebit)
+        val source = ListSmsSource(inbox)
+        val parsers = 3
+        val release = CompletableDeferred<Unit>()
+        val job = launch(Dispatchers.Default) {
+            h.pipeline(
+                source,
+                classify = { sms ->
+                    if (sms.id == inbox.first().id) runBlocking { release.await() }
+                    h.classifier.classify(sms)
+                },
+                parserConcurrency = parsers,
+            ).run(0L, ProcessingStats(total = inbox.size))
+        }
+
+        // The held parse can't be cancelled, so it's let go even when the wait below times out.
+        val sent = try {
+            while (source.sent.get() < SmsScanPipeline.PARSE_CHANNEL_CAPACITY) delay(10)
+            delay(300)
+            source.sent.get()
+        } finally {
+            job.cancel()
+            release.complete(Unit)
+        }
+        job.join()
+        // The feed buffer, what waits between the parsers and the saver, and the one the feed holds.
+        val bound = SmsScanPipeline.PARSE_CHANNEL_CAPACITY + SmsScanPipeline.RESULT_CHANNEL_CAPACITY + 1
+        assertTrue("sent $sent messages past a stalled parse (bound $bound)", sent <= bound)
+    }
+
+    @Test
     fun `a rebuild hands its start time and the saved account types to the balance write`() = scanTest {
         val startedAt = LocalDateTime.of(2026, 10, 1, 9, 0)
         val typedBefore = AccountBalanceEntity(

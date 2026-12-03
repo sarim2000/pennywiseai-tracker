@@ -56,6 +56,13 @@ import com.pennywiseai.shared.domain.loans.InvalidLoanException
 import com.pennywiseai.shared.domain.loans.Loans
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
 import com.pennywiseai.shared.domain.merchants.MerchantAliasNames
+import com.pennywiseai.shared.domain.merchants.RelayMerchantAliasAuthorizationExpired
+import com.pennywiseai.shared.domain.merchants.SharedRelayMerchantAliasChange
+import com.pennywiseai.shared.domain.merchants.SharedRelayMerchantAliasDraft
+import com.pennywiseai.shared.domain.merchants.SharedRelayMerchantAliasEntry
+import com.pennywiseai.shared.domain.merchants.SharedRelayMerchantAliasReviewItem
+import com.pennywiseai.shared.domain.merchants.SharedRelayMerchantAliasWriteResult
+import com.pennywiseai.shared.domain.merchants.validateRelayMerchantAliasChanges
 import com.pennywiseai.shared.domain.money.BudgetCycles
 import com.pennywiseai.shared.domain.money.CurrencyConverter
 import com.pennywiseai.shared.domain.money.CurrencyTotal
@@ -95,6 +102,8 @@ import com.pennywiseai.shared.domain.usecase.UpdateManualTransactionUseCase
 import com.pennywiseai.shared.domain.usecase.readUnrecognizedSms
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -868,6 +877,79 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         } else {
             val text = requireNotNull(MerchantAliasNames.validatedAlias(alias)) { "The display name is too long." }
             dao.upsert(SharedMerchantAliasEntity(key, name, text, currentTimeMillis()))
+        }
+    }
+
+    @Throws(Exception::class)
+    suspend fun prepareRelayMerchantAliases(changes: List<SharedRelayMerchantAliasChange>): SharedRelayMerchantAliasDraft =
+        withContext(Dispatchers.Default) {
+            val inputs = validateRelayMerchantAliasChanges(changes)
+            val selection = SharedDataGraph.currentSelection()
+            check(selection.profileId == profileId && scope.available && SharedDataGraph.isCurrent(scope))
+            val database = graph.database
+            val entries = database.withReadTransaction {
+                val dao = database.merchantAliasDao()
+                val saved = dao.byKeys(inputs.map { it.key }).associateBy { it.merchantKey }
+                val known = if (inputs.any { it.key !in saved }) {
+                    dao.liveMerchantNames().groupBy { MerchantAliasNames.key(it) }
+                } else emptyMap()
+                inputs.map { input ->
+                    val existing = saved[input.key]
+                    val candidates = known[input.key].orEmpty()
+                    val displayName = existing?.merchantName
+                        ?: candidates.firstOrNull { it.trim() == input.merchant }?.trim()
+                        ?: candidates.firstOrNull()?.trim()
+                        ?: throw IllegalArgumentException("Choose a merchant already recorded in this ledger.")
+                    SharedRelayMerchantAliasEntry(
+                        input.key, SharedRelayMerchantAliasReviewItem(displayName, existing?.alias, input.alias), existing
+                    )
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            check(scope.available && SharedDataGraph.isCurrent(scope) && SharedDataGraph.currentSelection() === selection)
+            SharedRelayMerchantAliasDraft(entries, scope, selection)
+        }
+
+    @Throws(Exception::class)
+    suspend fun applyRelayMerchantAliases(
+        draft: SharedRelayMerchantAliasDraft,
+        isAuthorized: () -> Boolean
+    ): SharedRelayMerchantAliasWriteResult = withContext(Dispatchers.Default) {
+        fun canCommit() = draft.scope === scope && scope.available && SharedDataGraph.isCurrent(scope) &&
+            SharedDataGraph.currentSelection() === draft.selection && isAuthorized()
+        if (!canCommit()) return@withContext SharedRelayMerchantAliasWriteResult.STALE
+        val database = graph.database
+        try {
+            database.withWriteTransaction {
+                currentCoroutineContext().ensureActive()
+                if (!canCommit()) return@withWriteTransaction SharedRelayMerchantAliasWriteResult.STALE
+                val dao = database.merchantAliasDao()
+                val current = dao.byKeys(draft.entries.map { it.key }).associateBy { it.merchantKey }
+                if (draft.entries.any { current[it.key] != it.previous }) {
+                    return@withWriteTransaction SharedRelayMerchantAliasWriteResult.STALE
+                }
+                val newKeys = draft.entries.filter { it.previous == null }.mapTo(mutableSetOf()) { it.key }
+                if (newKeys.isNotEmpty() && !dao.liveMerchantNames().mapTo(mutableSetOf(), MerchantAliasNames::key).containsAll(newKeys)) {
+                    return@withWriteTransaction SharedRelayMerchantAliasWriteResult.STALE
+                }
+                val changed = draft.entries.filter { it.review.alias != it.previous?.alias }
+                val now = currentTimeMillis()
+                for (entry in changed) {
+                    currentCoroutineContext().ensureActive()
+                    if (!canCommit()) throw RelayMerchantAliasAuthorizationExpired()
+                    val alias = entry.review.alias
+                    if (alias == null) {
+                        dao.delete(entry.key)
+                    } else {
+                        dao.upsert(SharedMerchantAliasEntity(entry.key, entry.review.merchant, alias, now))
+                    }
+                }
+                currentCoroutineContext().ensureActive()
+                if (!canCommit()) throw RelayMerchantAliasAuthorizationExpired()
+                if (changed.isEmpty()) SharedRelayMerchantAliasWriteResult.UNCHANGED else SharedRelayMerchantAliasWriteResult.APPLIED
+            }
+        } catch (_: RelayMerchantAliasAuthorizationExpired) {
+            SharedRelayMerchantAliasWriteResult.STALE
         }
     }
 

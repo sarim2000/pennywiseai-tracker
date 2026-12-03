@@ -8,7 +8,7 @@ struct AIRelayCategoryProposal: Equatable, Sendable {
     init?(arguments: [String: Any]) {
         guard Set(arguments.keys).isSubset(of: ["name", "is_income"]),
               let raw = arguments["name"] as? String, raw.utf8.count <= 120,
-              raw.unicodeScalars.allSatisfy(Self.allowed) else { return nil }
+              raw.unicodeScalars.allSatisfy(AIRelayReviewText.allowed) else { return nil }
         let name = raw.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
         guard (1...120).contains(name.utf8.count) else { return nil }
         let isIncome: Bool
@@ -22,10 +22,80 @@ struct AIRelayCategoryProposal: Equatable, Sendable {
         self.isIncome = isIncome
     }
 
-    private static func allowed(_ scalar: Unicode.Scalar) -> Bool {
+}
+
+enum AIRelayReviewText {
+    static func allowed(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.properties.generalCategory {
         case .control, .format, .lineSeparator, .paragraphSeparator: false
         default: true
+        }
+    }
+}
+
+struct AIRelayMerchantAliasChange: Equatable, Sendable {
+    let merchant: String
+    let alias: String
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.merchant.utf8.elementsEqual(rhs.merchant.utf8) && lhs.alias.utf8.elementsEqual(rhs.alias.utf8)
+    }
+}
+
+struct AIRelayMerchantAliasReviewItem: Equatable {
+    let merchant: String
+    let previousAlias: String?
+    let alias: String?
+
+    func matches(_ requested: AIRelayMerchantAliasChange) -> Bool {
+        merchant.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().utf8.elementsEqual(requested.merchant.lowercased().utf8) &&
+            (alias ?? "").utf8.elementsEqual(requested.alias.utf8) &&
+            merchant.unicodeScalars.allSatisfy(AIRelayReviewText.allowed) &&
+            (previousAlias ?? "").unicodeScalars.allSatisfy(AIRelayReviewText.allowed)
+    }
+}
+
+enum AIRelayReviewedVersion: Int {
+    case categories = 2
+    case categoriesAndAliases = 3
+}
+
+enum AIRelayReviewedProposal: Equatable, Sendable {
+    case category(AIRelayCategoryProposal)
+    case merchantAliases([AIRelayMerchantAliasChange])
+
+    init?(name: String, arguments: [String: Any], version: AIRelayReviewedVersion) {
+        switch name {
+        case "create_category":
+            guard let proposal = AIRelayCategoryProposal(arguments: arguments) else { return nil }
+            self = .category(proposal)
+        case "set_merchant_aliases" where version == .categoriesAndAliases:
+            guard Set(arguments.keys) == ["aliases"], let rows = arguments["aliases"] as? [[String: Any]],
+                  (1...20).contains(rows.count) else { return nil }
+            var changes: [AIRelayMerchantAliasChange] = []
+            var seen = Set<Data>()
+            for row in rows {
+                guard Set(row.keys) == ["merchant", "alias"],
+                      let rawMerchant = row["merchant"] as? String, let rawAlias = row["alias"] as? String,
+                      rawMerchant.utf16.count <= 100, rawAlias.utf16.count <= 100,
+                      rawMerchant.unicodeScalars.allSatisfy(AIRelayReviewText.allowed),
+                      rawAlias.unicodeScalars.allSatisfy(AIRelayReviewText.allowed) else { return nil }
+                let merchant = rawMerchant.trimmingCharacters(in: .whitespacesAndNewlines)
+                let alias = rawAlias.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !merchant.isEmpty, rawAlias.isEmpty || !alias.isEmpty,
+                      seen.insert(Data(merchant.lowercased().utf8)).inserted else { return nil }
+                changes.append(AIRelayMerchantAliasChange(merchant: merchant, alias: alias))
+            }
+            self = .merchantAliases(changes)
+        default:
+            return nil
+        }
+    }
+
+    func isSupported(in version: AIRelayReviewedVersion) -> Bool {
+        switch self {
+        case .category: true
+        case .merchantAliases: version == .categoriesAndAliases
         }
     }
 }
@@ -35,16 +105,32 @@ enum AIRelayReviewStatus: String, Equatable, Sendable {
     case applied, unchanged, refused, cancelled, expired, stale
 }
 
-struct AIRelayPreparedCategory {
-    let proposal: AIRelayCategoryProposal
-    let alreadyExists: Bool
-    let apply: @MainActor (AIRelayApprovalPermit) async -> AIRelayReviewStatus
+enum AIRelayReviewDetails: Equatable {
+    case category(AIRelayCategoryProposal, alreadyExists: Bool)
+    case merchantAliases([AIRelayMerchantAliasReviewItem])
 }
 
-struct AIRelayCategoryReview: Equatable, Identifiable {
+struct AIRelayPreparedReview {
+    let proposal: AIRelayReviewedProposal
+    let details: AIRelayReviewDetails
+    let apply: @MainActor (AIRelayApprovalPermit) async -> AIRelayReviewStatus
+
+    func matches(_ requested: AIRelayReviewedProposal) -> Bool {
+        guard proposal == requested else { return false }
+        switch (requested, details) {
+        case let (.category(requested), .category(prepared, _)):
+            return requested == prepared
+        case let (.merchantAliases(requested), .merchantAliases(prepared)):
+            return prepared.count == requested.count && zip(prepared, requested).allSatisfy { $0.matches($1) }
+        default:
+            return false
+        }
+    }
+}
+
+struct AIRelayReviewPrompt: Identifiable {
     let id: String
-    let proposal: AIRelayCategoryProposal
-    let alreadyExists: Bool
+    let details: AIRelayReviewDetails
 }
 
 /// Read synchronously by the ledger writer at its transaction boundary.
@@ -78,34 +164,44 @@ enum AIRelayReviewedFrame {
     struct Route {
         let session: String
         let call: String
+        let version: AIRelayReviewedVersion
+
+        init(session: String, call: String, version: AIRelayReviewedVersion = .categories) {
+            self.session = session
+            self.call = call
+            self.version = version
+        }
     }
 
-    case ready(String)
-    case propose(Route, grant: String, key: String, proposal: AIRelayCategoryProposal?)
+    case ready(String, version: AIRelayReviewedVersion)
+    case propose(Route, grant: String, key: String, proposal: AIRelayReviewedProposal?)
     case acknowledge(Route, operation: String)
     case status(Route, grant: String, operation: String)
 
     init?(_ text: String) {
         guard text.utf8.count <= 64 * 1_024,
               let fields = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
-              fields["version"] as? Int == 2,
+              let rawVersion = fields["version"] as? Int, let version = AIRelayReviewedVersion(rawValue: rawVersion),
               let type = fields["type"] as? String,
               let session = fields["sessionId"] as? String, Self.uuid(session) else { return nil }
         if type == "reviewed_ready" {
             guard Set(fields.keys) == ["type", "version", "sessionId"] else { return nil }
-            self = .ready(session)
+            self = .ready(session, version: version)
             return
         }
         guard let call = fields["id"] as? String, Self.uuid(call) else { return nil }
-        let route = Route(session: session, call: call)
+        let route = Route(session: session, call: call, version: version)
         switch type {
         case "reviewed_propose":
             guard Set(fields.keys) == ["type", "version", "sessionId", "id", "grantId", "idempotencyKey", "name", "arguments"],
                   let grant = fields["grantId"] as? String, Self.grant(grant),
                   let key = fields["idempotencyKey"] as? String, Self.uuid(key) else { return nil }
-            let proposal = (fields["name"] as? String == "create_category")
-                ? (fields["arguments"] as? [String: Any]).flatMap(AIRelayCategoryProposal.init(arguments:))
-                : nil
+            let proposal: AIRelayReviewedProposal?
+            if let name = fields["name"] as? String, let arguments = fields["arguments"] as? [String: Any] {
+                proposal = AIRelayReviewedProposal(name: name, arguments: arguments, version: version)
+            } else {
+                proposal = nil
+            }
             self = .propose(route, grant: grant, key: key, proposal: proposal)
         case "reviewed_ack":
             guard Set(fields.keys) == ["type", "version", "sessionId", "id", "operationId"],
@@ -137,7 +233,7 @@ struct AIRelayReviewReply: Equatable {
     func packet(for route: AIRelayReviewedFrame.Route, staging: Bool) throws -> String {
         let data = try JSONSerialization.data(withJSONObject: [
             "type": staging ? "reviewed_staged" : "reviewed_status_result",
-            "version": 2, "sessionId": route.session, "id": route.call,
+            "version": route.version.rawValue, "sessionId": route.session, "id": route.call,
             "operationId": operation, "status": status.rawValue,
         ])
         return String(decoding: data, as: UTF8.self)
@@ -147,7 +243,7 @@ struct AIRelayReviewReply: Equatable {
 /// One live proposal and a bounded outcome cache for a single foreground relay socket.
 @MainActor
 final class AIRelayReviewedSession {
-    typealias Prepare = @MainActor (AIRelayCategoryProposal) async throws -> AIRelayPreparedCategory
+    typealias Prepare = @MainActor (AIRelayReviewedProposal) async throws -> AIRelayPreparedReview
 
     private struct Key: Hashable {
         let grant: String
@@ -164,10 +260,10 @@ final class AIRelayReviewedSession {
 
     private struct Record {
         let id: String
-        let proposal: AIRelayCategoryProposal
+        let proposal: AIRelayReviewedProposal
         let expires: TimeInterval
         var phase: Phase
-        var prepared: AIRelayPreparedCategory?
+        var prepared: AIRelayPreparedReview?
 
         var reply: AIRelayReviewReply {
             if case let .terminal(status) = phase { return AIRelayReviewReply(operation: id, status: status) }
@@ -176,6 +272,7 @@ final class AIRelayReviewedSession {
     }
 
     private let capacity = 32
+    private let version: AIRelayReviewedVersion
     private let sessionPermit: AIRelayApprovalPermit
     private let deadline: TimeInterval
     private let now: @Sendable () -> TimeInterval
@@ -184,7 +281,9 @@ final class AIRelayReviewedSession {
     private var records: [Key: Record] = [:]
     private var current: Key?
 
-    init(deadline: TimeInterval, now: @escaping @Sendable () -> TimeInterval, prepare: @escaping Prepare) {
+    init(version: AIRelayReviewedVersion = .categories, deadline: TimeInterval,
+         now: @escaping @Sendable () -> TimeInterval, prepare: @escaping Prepare) {
+        self.version = version
         self.deadline = deadline
         self.now = now
         self.prepare = prepare
@@ -194,19 +293,19 @@ final class AIRelayReviewedSession {
     var lifecyclePermit: AIRelayApprovalPermit { sessionPermit }
     var isNegotiated: Bool { sessionPermit.isValid && sessionID != nil }
 
-    var prompt: AIRelayCategoryReview? {
+    var prompt: AIRelayReviewPrompt? {
         guard sessionPermit.isValid, let current, let row = records[current],
               row.expires > now(), case .ready = row.phase, let draft = row.prepared else { return nil }
-        return AIRelayCategoryReview(id: row.id, proposal: draft.proposal, alreadyExists: draft.alreadyExists)
+        return AIRelayReviewPrompt(id: row.id, details: draft.details)
     }
 
-    func negotiate(session: String) {
-        guard sessionPermit.isValid, sessionID == nil else { return }
+    func negotiate(session: String, version: AIRelayReviewedVersion = .categories) {
+        guard sessionPermit.isValid, sessionID == nil, self.version == version else { return }
         sessionID = session
     }
 
-    func matches(session: String) -> Bool {
-        sessionPermit.isValid && sessionID == session
+    func matches(_ route: AIRelayReviewedFrame.Route) -> Bool {
+        sessionPermit.isValid && sessionID == route.session && version == route.version
     }
 
     func close() {
@@ -218,10 +317,10 @@ final class AIRelayReviewedSession {
     }
 
     func stage(
-        route: AIRelayReviewedFrame.Route, grant: String, key: String, proposal: AIRelayCategoryProposal?
+        route: AIRelayReviewedFrame.Route, grant: String, key: String, proposal: AIRelayReviewedProposal?
     ) async -> AIRelayReviewReply {
         expire()
-        guard !Task.isCancelled, matches(session: route.session), let proposal else { return Self.refused() }
+        guard !Task.isCancelled, matches(route), let proposal, proposal.isSupported(in: version) else { return Self.refused() }
         let address = Key(grant: grant, idempotency: key.lowercased())
         if var existing = records[address] {
             guard proposal == existing.proposal else { return Self.refused() }
@@ -242,11 +341,11 @@ final class AIRelayReviewedSession {
         current = address
         let draft = try? await prepare(proposal)
         expire()
-        guard matches(session: route.session), current == address,
+        guard matches(route), current == address,
               records[address]?.id == id, case .preparing? = records[address]?.phase else {
             return records[address]?.reply ?? Self.refused(operation: id)
         }
-        guard !Task.isCancelled, now() < started + 15, let draft, draft.proposal == proposal else {
+        guard !Task.isCancelled, now() < started + 15, let draft, draft.matches(proposal) else {
             let status: AIRelayReviewStatus = Task.isCancelled ? .cancelled : (now() >= started + 15 ? .expired : .refused)
             finish(address, status: status)
             return records[address]?.reply ?? Self.refused(operation: id)
@@ -259,7 +358,7 @@ final class AIRelayReviewedSession {
 
     func acknowledge(route: AIRelayReviewedFrame.Route, operation: String) {
         expire()
-        guard matches(session: route.session), let current, var record = records[current],
+        guard matches(route), let current, var record = records[current],
               record.id == operation, case let .awaitingAck(call, _) = record.phase, call == route.call else { return }
         record.phase = .ready
         records[current] = record
@@ -267,7 +366,7 @@ final class AIRelayReviewedSession {
 
     func status(route: AIRelayReviewedFrame.Route, grant: String, operation: String) -> AIRelayReviewReply {
         expire()
-        guard matches(session: route.session),
+        guard matches(route),
               let record = records.first(where: { $0.key.grant == grant && $0.value.id == operation })?.value else {
             return Self.refused(operation: operation)
         }

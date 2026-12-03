@@ -7,11 +7,17 @@ struct AIRelayScreen: View {
     @ObservedObject private var lock = AppLockManager.shared
     @ObservedObject private var profiles = LocalProfilesStore.shared
     @Environment(\.scenePhase) private var phase
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @State private var endpoint = AIRelayServer.standard.url.absoluteString
     @State private var confirmRemove = false
     @State private var connectorToDisconnect: AIRelayConnection?
     @State private var reviewOwner = UUID()
-    @State private var reviewDuration: Int?
+    @State private var reviewStart: ReviewStart?
+
+    private struct ReviewStart {
+        let minutes: Int
+        let version: AIRelayReviewedVersion
+    }
 
     init(facade: PennyWiseSharedFacade) {
         self.facade = facade
@@ -58,23 +64,28 @@ struct AIRelayScreen: View {
         .onChange(of: visible) { shown in
             if !shown {
                 client.stopReviewed(owner: reviewOwner)
-                reviewDuration = nil
+                reviewStart = nil
                 connectorToDisconnect = nil
                 confirmRemove = false
             }
         }
         .onDisappear { client.stopReviewed(owner: reviewOwner) }
         .confirmationDialog("Start a reviewed session?", isPresented: Binding(
-            get: { visible && reviewDuration != nil },
-            set: { if !$0 { reviewDuration = nil } }
-        ), titleVisibility: .visible, presenting: reviewDuration) { minutes in
-            Button("Allow Category Proposals") {
+            get: { visible && reviewStart != nil },
+            set: { if !$0 { reviewStart = nil } }
+        ), titleVisibility: .visible, presenting: reviewStart) { selection in
+            Button(selection.version == .categories ? LocalizedStringKey("Allow Category Proposals")
+                   : LocalizedStringKey("Allow Reviewed Proposals")) {
                 guard visible else { return }
-                client.startReviewed(minutes: minutes, owner: reviewOwner)
+                client.startReviewed(minutes: selection.minutes, owner: reviewOwner, version: selection.version)
             }
             Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("A connected AI app can suggest a category. You review each request on this iPhone.")
+        } message: { selection in
+            if selection.version == .categories {
+                Text("A connected AI app can suggest a category. You review each request on this iPhone.")
+            } else {
+                Text("A connected AI app can suggest new categories or changes to merchant display names. You review each request on this iPhone.")
+            }
         }
         .alert("Remove relay registration?", isPresented: $confirmRemove) {
             Button("Remove Registration", role: .destructive) { client.removeRegistration() }
@@ -129,8 +140,11 @@ struct AIRelayScreen: View {
                 .disabled(client.busy)
                 if AIRelayAccess.reviewedWritesAvailable {
                     Menu {
-                        ForEach([15, 30, 60], id: \.self) { minutes in
-                            Button("\(minutes) minutes") { reviewDuration = minutes }
+                        Menu("Categories and Merchant Names") {
+                            reviewedDurations(version: .categoriesAndAliases)
+                        }
+                        Menu("Categories Only (Compatible Mode)") {
+                            reviewedDurations(version: .categories)
                         }
                     } label: {
                         Label("Start Reviewed Session", systemImage: "checkmark.shield")
@@ -149,28 +163,74 @@ struct AIRelayScreen: View {
         }
     }
 
+    private func reviewedDurations(version: AIRelayReviewedVersion) -> some View {
+        ForEach([15, 30, 60], id: \.self) { minutes in
+            Button("\(minutes) minutes") { reviewStart = ReviewStart(minutes: minutes, version: version) }
+        }
+    }
+
     @ViewBuilder private var reviewedSection: some View {
         if let review = client.reviewPrompt {
-            Section("Review Category Request") {
-                LabeledContent("Profile", value: profiles.activeProfile.name)
-                LabeledContent("Category", value: review.proposal.name)
-                LabeledContent("Category Type") {
-                    Text(review.proposal.isIncome ? LocalizedStringKey("Income") : LocalizedStringKey("Expense"))
+            switch review.details {
+            case let .category(category, alreadyExists):
+                Section("Review Category Request") {
+                    LabeledContent("Profile", value: profiles.activeProfile.name)
+                    LabeledContent("Category", value: category.name)
+                    LabeledContent("Category Type") {
+                        Text(category.isIncome ? LocalizedStringKey("Income") : LocalizedStringKey("Expense"))
+                    }
+                    LabeledContent("Current state") {
+                        Text(alreadyExists ? LocalizedStringKey("Category already exists") : LocalizedStringKey("No existing category"))
+                    }
+                    Button("Approve Category") { client.approveReview(review.id, owner: reviewOwner) }
+                    Button("Decline Request", role: .cancel) { client.rejectReview(review.id, owner: reviewOwner) }
                 }
-                LabeledContent("Current state") {
-                    Text(review.alreadyExists ? LocalizedStringKey("Category already exists") : LocalizedStringKey("No existing category"))
-                }
-                Button("Approve Category") { client.approveReview(review.id, owner: reviewOwner) }
-                Button("Decline Request", role: .cancel) { client.rejectReview(review.id, owner: reviewOwner) }
+            case let .merchantAliases(items):
+                merchantAliasesReview(review, items: items)
             }
         } else if client.reviewApplying {
-            Section { ProgressView("Applying approved category…") }
+            Section { ProgressView("Applying approved changes…") }
         } else {
             Section("Reviewed Changes") {
-                Text(client.reviewReady ? LocalizedStringKey("Ready for category proposals.")
-                     : LocalizedStringKey("Checking relay support for reviewed changes…"))
-                    .foregroundStyle(.secondary)
+                if client.reviewReady {
+                    if client.reviewVersion == .categoriesAndAliases {
+                        Text("Ready for category and merchant display name proposals.")
+                    } else {
+                        Text("Ready for category proposals.")
+                    }
+                } else {
+                    Text("Checking relay support for reviewed changes…")
+                }
             }
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private func merchantAliasesReview(_ review: AIRelayReviewPrompt, items: [AIRelayMerchantAliasReviewItem]) -> some View {
+        let namesVisible = review.details.isFullyVisible(hidingAmounts: amountsHidden)
+        return Section {
+            LabeledContent("Profile", value: profiles.activeProfile.name)
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                VStack(alignment: .leading, spacing: 6) {
+                    LabeledContent("Original merchant") { MaskedText(item.merchant) }
+                    LabeledContent("Before") { MaskedText(item.previousAlias ?? item.merchant) }
+                    LabeledContent("After") { MaskedText(item.alias ?? item.merchant) }
+                    if item.alias == nil {
+                        Text("Remove the custom display name").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if !namesVisible {
+                Text("Show amounts to review the full names.").foregroundStyle(.secondary)
+                Button("Show Amounts") { amountsHidden = false }
+            }
+            Button("Approve Display Names") { client.approveReview(review.id, owner: reviewOwner) }
+                .disabled(!namesVisible)
+            Button("Decline Request", role: .cancel) { client.rejectReview(review.id, owner: reviewOwner) }
+        } header: {
+            Text("Review Merchant Display Names")
+        } footer: {
+            Text("Display names apply to existing and future transactions with the same merchant name.")
         }
     }
 

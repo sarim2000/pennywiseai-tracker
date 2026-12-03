@@ -830,9 +830,13 @@ abstract class SharedLedgerDao {
         // A ledger date can be edited, so replacing a report requires the independently
         // owned checkpoint. An untouched row can fill an empty observation.
         val previousReportAt = card?.reportedAvailableCreditAtEpochMillis
-        val untouchedCapture = row.createdAtEpochMillis == row.updatedAtEpochMillis &&
-            row.occurredAtEpochMillis <= row.createdAtEpochMillis
-        val canDateObservation = if (previousReportAt == null) wrong != null || untouchedCapture
+        val created = row.createdAtEpochMillis
+        val untouchedCapture = created == row.updatedAtEpochMillis && row.occurredAtEpochMillis <= created
+        // Older iOS writers stored the start of the second for an otherwise untouched capture.
+        // Accept this evidence only for a genuinely empty observation, never a replacement.
+        val truncatedCapture = created == row.updatedAtEpochMillis && created > 0 && created % 1_000L == 0L &&
+            row.occurredAtEpochMillis - created in 1L..999L && card?.reportedAvailableCreditMinor == null
+        val canDateObservation = if (previousReportAt == null) wrong != null || untouchedCapture || truncatedCapture
         else wrong != null && previousReportAt < credit.reportedAtEpochMillis
         val save = canUseCard && canUseAccount && !routeExists && canDateObservation
         if (clearLegacy == null && !save) return null

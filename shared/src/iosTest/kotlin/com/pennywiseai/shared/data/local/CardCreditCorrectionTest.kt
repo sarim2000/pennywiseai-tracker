@@ -5,6 +5,7 @@ import androidx.room3.withWriteTransaction
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
+import com.pennywiseai.shared.domain.cards.CardCreditEvidence
 import com.pennywiseai.shared.domain.cards.LEGACY_EMIRATES_CARD_PURCHASE
 import com.pennywiseai.shared.domain.cards.ReportedCardCredit
 import com.pennywiseai.shared.domain.cards.parseCardCreditEvidence
@@ -105,6 +106,77 @@ class CardCreditCorrectionTest {
         database.withWriteTransaction { ledger.applyCardCreditCorrection(review, now) }
         assertEquals(olderReport, database.cardDao().observeAll().first().single().reportedCredit)
         assertEquals(captured + 50, database.transactionDao().getById(id)?.occurredAtEpochMillis)
+    }
+
+    @Test
+    fun aVerifiedCaptureInTheSameTruncatedSecondCanFillAnEmptyObservation() = runTest {
+        val (row, evidence) = insertTruncatedSbiCapture()
+        val proposed = assertNotNull(ledger.planCardCreditCorrection(evidence, row, now))
+        assertNull(proposed.legacyBalanceMinor)
+        assertNull(proposed.checkpoint)
+        assertTrue(proposed.saveObservation)
+        assertTrue(database.cardDao().observeAll().first().isEmpty())
+
+        database.withWriteTransaction { ledger.applyCardCreditCorrection(proposed, now) }
+
+        assertEquals(
+            evidence.credit.copy(reportedAtEpochMillis = row.occurredAtEpochMillis),
+            database.cardDao().observeAll().first().single().reportedCredit
+        )
+        assertEquals(row, database.transactionDao().getById(row.id))
+        assertTrue(database.accountBalanceDao().observeAll().first().isEmpty())
+        assertNull(ledger.planCardCreditCorrection(evidence, row, now))
+    }
+
+    @Test
+    fun rejectsEditedAcrossSecondAndUnprovenCapturesForTruncationRecovery() = runTest {
+        val (row, evidence) = insertTruncatedSbiCapture()
+        assertNull(ledger.planCardCreditCorrection(evidence, row, row.occurredAtEpochMillis - 1L))
+        assertNull(ledger.planCardCreditCorrection(evidence.copy(transactionHash = "fixture-unmatched"), row, now))
+        for (candidate in listOf(
+            row.copy(updatedAtEpochMillis = captured + 1L),
+            row.copy(occurredAtEpochMillis = captured + 1_000L),
+            row.copy(createdAtEpochMillis = captured + 1L, updatedAtEpochMillis = captured + 1L),
+            row.copy(createdAtEpochMillis = 0L, updatedAtEpochMillis = 0L)
+        )) {
+            database.transactionDao().update(candidate)
+            val stored = assertNotNull(database.transactionDao().getById(row.id))
+            assertNull(ledger.planCardCreditCorrection(evidence, stored, now))
+        }
+        assertTrue(database.cardDao().observeAll().first().isEmpty())
+    }
+
+    @Test
+    fun aTruncatedCaptureCannotOverwriteAnObservationRecordedAfterReview() = runTest {
+        val (row, evidence) = insertTruncatedSbiCapture()
+        assertNotNull(ledger.planCardCreditCorrection(evidence, row, now))
+        val oldObservation = evidence.credit.copy(availableMinor = 100_000L, reportedAtEpochMillis = captured - 1L)
+        database.withWriteTransaction { ledger.recordReportedCardCredit(oldObservation, now) }
+
+        assertNull(ledger.planCardCreditCorrection(evidence, row, now))
+        assertEquals(oldObservation, database.cardDao().observeAll().first().single().reportedCredit)
+        assertEquals(row, database.transactionDao().getById(row.id))
+    }
+
+    private suspend fun insertTruncatedSbiCapture(): Pair<SharedTransactionEntity, CardCreditEvidence> {
+        val message = "Rs.259.00 spent on your SBI Credit Card ending with 7432 on 15Jan26. " +
+            "Your available limit is Rs.1,235.00. If not done by you, call SBI."
+        val evidence = assertNotNull(parseCardCreditEvidence("State Bank of India", "7432", null, "SBICRD", message, now))
+        val row = SharedTransactionEntity(
+            amountMinor = evidence.transactionAmountMinor,
+            merchantName = "Fixture Store",
+            category = "Fixture Category",
+            transactionType = evidence.transactionType,
+            occurredAtEpochMillis = captured + 106L,
+            currency = evidence.transactionCurrency,
+            transactionHash = evidence.transactionHash,
+            bankName = evidence.credit.bankName,
+            accountLast4 = evidence.credit.cardLast4,
+            createdAtEpochMillis = captured,
+            updatedAtEpochMillis = captured
+        )
+        val id = database.transactionDao().insert(row)
+        return assertNotNull(database.transactionDao().getById(id)) to evidence.copy(expectedTransactionId = id)
     }
 
     private suspend fun insertLegacyTransaction(): Long {

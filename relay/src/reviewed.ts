@@ -1,11 +1,13 @@
-import { textResult, type ToolResult } from "./tools";
+import { TOOLS, textResult, type ToolResult } from "./tools";
 
-export type ReviewedVersion = 2 | 3 | 4;
+export type ReviewedVersion = 2 | 3 | 4 | 5;
 export const REVIEWED_HEADER = "X-PennyWise-Reviewed-Writes";
 export const PROPOSE_CATEGORY = "propose_create_category";
 export const PROPOSE_ALIASES = "propose_set_merchant_aliases";
 export const PROPOSE_TRANSACTIONS = "propose_update_transactions";
 export const CHANGE_STATUS = "get_change_status";
+const planningActions = ["create_budget", "update_budget", "delete_budget", "create_goal", "update_goal", "delete_goal"] as const;
+type PlanningAction = typeof planningActions[number];
 
 const uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const grantPattern = /^[0-9a-f]{32}$/;
@@ -18,7 +20,8 @@ type TransactionEdit = { id: string; category?: string; tags?: string[]; exclude
 export type ReviewedProposal =
 	| { idempotencyKey: string; name: "create_category"; arguments: CategoryArguments }
 	| { idempotencyKey: string; name: "set_merchant_aliases"; arguments: MerchantAliasArguments }
-	| { idempotencyKey: string; name: "update_transactions"; arguments: { updates: TransactionEdit[] } };
+	| { idempotencyKey: string; name: "update_transactions"; arguments: { updates: TransactionEdit[] } }
+	| { idempotencyKey: string; name: PlanningAction; arguments: Record<string, unknown> };
 
 const REVIEWED_TOOLS = [
 	{
@@ -107,7 +110,7 @@ const REVIEWED_TOOLS = [
 ] as const;
 
 export function isReviewedVersion(value: unknown): value is ReviewedVersion {
-	return value === 2 || value === 3 || value === 4;
+	return value === 2 || value === 3 || value === 4 || value === 5;
 }
 
 export function requestedReviewedVersion(value: string | null): ReviewedVersion | null {
@@ -116,14 +119,66 @@ export function requestedReviewedVersion(value: string | null): ReviewedVersion 
 }
 
 export function reviewedTools(version: ReviewedVersion) {
-	return REVIEWED_TOOLS.filter(({ name }) =>
+	const base = REVIEWED_TOOLS.filter(({ name }) =>
 		(name !== PROPOSE_ALIASES || version >= 3) && (name !== PROPOSE_TRANSACTIONS || version >= 4));
+	return version < 5 ? base : [...base.slice(0, -1), ...planningReviewTools(), base[base.length - 1]];
 }
 
 export function supportsReviewedProposal(version: ReviewedVersion, proposal: ReviewedProposal): boolean {
 	return proposal.name === "create_category" ||
 		(proposal.name === "set_merchant_aliases" && version >= 3) ||
-		(proposal.name === "update_transactions" && version >= 4);
+		(proposal.name === "update_transactions" && version >= 4) ||
+		(isPlanningAction(proposal.name) && version >= 5);
+}
+
+function isPlanningAction(name: string): name is PlanningAction {
+	return (planningActions as readonly string[]).includes(name);
+}
+
+export function planningActionForTool(name: string): PlanningAction | null {
+	const action = name.startsWith("propose_") ? name.slice("propose_".length) : "";
+	return isPlanningAction(action) ? action : null;
+}
+
+const planningDescriptions: Record<PlanningAction, string> = {
+	create_budget: "Propose a spending budget. Give a name and a plain decimal limit. An optional currency is the ISO code to use for the new budget; otherwise the phone uses its current display currency. Category limits use the same currency.",
+	update_budget: "Propose changes to an existing spending budget by the ID from list_budgets. Decimal amounts use that budget’s stored currency. Sending categories replaces the whole list.",
+	delete_budget: "Propose deleting a budget by the ID from list_budgets. The phone shows the budget, category limits and history that would be removed.",
+	create_goal: "Propose a savings goal with a name, target amount, optional deadline, currency and money already set aside.",
+	update_goal: "Propose changes to a savings goal by the ID from list_goals. The phone shows the target and the money already set aside.",
+	delete_goal: "Propose deleting a goal by the ID from list_goals. The phone shows the goal and the recorded contributions that would be removed.",
+};
+
+function planningReviewTools() {
+	return TOOLS.flatMap((tool) => {
+		if (!isPlanningAction(tool.name)) return [];
+		const schema = tool.inputSchema;
+		if (!("required" in schema)) return [];
+		const currency = { type: "string", pattern: "^[A-Z]{3}$" };
+		const amount = { type: "string", pattern: "^[0-9]+(\\.[0-9]+)?$", description:
+			tool.name === "create_budget" ? "The amount in the chosen currency, or the phone’s display currency when currency is omitted." :
+				"The amount in the budget’s stored currency from list_budgets." };
+		return [{
+			name: `propose_${tool.name}`,
+			title: `Propose: ${tool.title}`,
+			description: planningDescriptions[tool.name] + " Only local confirmation in PennyWise on the iPhone can apply a proposal. Keep the same idempotency key for retries.",
+			inputSchema: {
+				...schema,
+				properties: {
+					...schema.properties,
+					...(tool.name === "create_budget" ? { currency } : {}),
+					...(tool.name === "create_budget" || tool.name === "update_budget" ? { limit: amount } : {}),
+					...(tool.name === "create_goal" || tool.name === "update_goal" ? { currency: { ...currency,
+						description: tool.name === "create_goal" ? "The phone’s display currency when omitted." : "Only an unfunded goal can change currency." } } : {}),
+					idempotency_key: { type: "string", format: "uuid" },
+				},
+				required: [...schema.required, "idempotency_key"],
+				additionalProperties: false,
+				...(tool.name.startsWith("update_") ? { minProperties: 3 } : {}),
+			},
+			annotations: { ...tool.annotations, idempotentHint: true },
+		}];
+	});
 }
 
 export function reviewedEnabled(env: Env): boolean {
@@ -183,7 +238,7 @@ export function transactionEditProposal(raw: unknown): ReviewedProposal | null {
 		const row = record(input);
 		if (!row || Object.keys(row).some((key) => !["id", "category", "tags", "excluded_from_analytics"].includes(key))) return null;
 		const { id, category, tags, excluded_from_analytics } = row;
-		if (typeof id !== "string" || !/^[1-9][0-9]{0,18}$/.test(id) || BigInt(id) > 9223372036854775807n || ids.has(id)) return null;
+		if (!transactionID(id) || ids.has(id)) return null;
 		const edit: TransactionEdit = { id };
 		if ("category" in row) {
 			if (!aliasText(category, false)) return null;
@@ -203,6 +258,72 @@ export function transactionEditProposal(raw: unknown): ReviewedProposal | null {
 		updates.push(edit);
 	}
 	return { idempotencyKey, name: "update_transactions", arguments: { updates } };
+}
+
+const budgetFields = ["name", "limit", "period", "week_start_day", "month_start_day", "start_date", "end_date", "rollover", "categories"];
+const goalFields = ["name", "target_amount", "currency", "deadline"];
+
+export function planningProposal(action: PlanningAction, raw: unknown): ReviewedProposal | null {
+	const value = record(raw);
+	if (!value) return null;
+	const { idempotency_key, ...args } = value;
+	const idempotencyKey = uuid(idempotency_key);
+	const budget = action.endsWith("_budget");
+	const create = action.startsWith("create_");
+	const remove = action.startsWith("delete_");
+	const fields = remove ? [] : budget ? budgetFields : goalFields;
+	const allowed = [...fields, ...(create ? [budget ? "currency" : "already_saved"] : ["id"])];
+	if (!idempotencyKey || Object.keys(args).some((field) => !allowed.includes(field))) return null;
+	if (create && (!aliasText(args.name, false) || !decimal(args[budget ? "limit" : "target_amount"]))) return null;
+	if (!create && !transactionID(args.id)) return null;
+	if (action.startsWith("update_") && Object.keys(args).length < 2) return null;
+	if (!Object.entries(args).every(([key, field]) => validPlanningField(key, field))) return null;
+	return { idempotencyKey, name: action, arguments: args };
+}
+
+function validPlanningField(key: string, value: unknown): boolean {
+	switch (key) {
+		case "id": return transactionID(value);
+		case "name": return aliasText(value, false);
+		case "limit":
+		case "target_amount": return decimal(value);
+		case "already_saved": return decimal(value, true);
+		case "currency": return typeof value === "string" && /^[A-Z]{3}$/.test(value);
+		case "period": return value === "weekly" || value === "monthly" || value === "one_time";
+		case "week_start_day": return integerInRange(value, 1, 7);
+		case "month_start_day": return integerInRange(value, 1, 31);
+		case "start_date":
+		case "end_date":
+		case "deadline": return calendarDate(value);
+		case "rollover": return typeof value === "boolean";
+		case "categories": return Array.isArray(value) && value.length <= 50 && value.every(validBudgetCategory);
+		default: return false;
+	}
+}
+
+function validBudgetCategory(raw: unknown): boolean {
+	const category = record(raw);
+	return category !== null && Object.keys(category).every((field) => field === "name" || field === "limit") &&
+		aliasText(category.name, false) && (!("limit" in category) || decimal(category.limit, true));
+}
+
+function transactionID(value: unknown): value is string {
+	return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;
+}
+
+function decimal(value: unknown, allowZero = false): boolean {
+	return typeof value === "string" && value.length <= 64 && /^[0-9]+(?:\.[0-9]+)?$/.test(value) &&
+		(allowZero || /[1-9]/.test(value));
+}
+
+function integerInRange(value: unknown, minimum: number, maximum: number): boolean {
+	return typeof value === "number" && Number.isInteger(value) && value >= minimum && value <= maximum;
+}
+
+function calendarDate(value: unknown): boolean {
+	if (typeof value !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) return false;
+	const date = new Date(`${value}T00:00:00Z`);
+	return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
 function aliasText(value: unknown, allowEmpty: boolean): value is string {

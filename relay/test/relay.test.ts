@@ -122,7 +122,7 @@ type ReviewedPacket = {
 	idempotencyKey?: string; arguments?: unknown; operationId?: string;
 };
 
-async function connectReviewedPhone(auth: Record<string, string>, version: 2 | 3 | 4 = 2) {
+async function connectReviewedPhone(auth: Record<string, string>, version: 2 | 3 | 4 | 5 = 2) {
 	const result = await reviewedEnabledCall("/device/connect", {
 		headers: { ...auth, Upgrade: "websocket", "X-PennyWise-Reviewed-Writes": String(version) },
 	});
@@ -495,6 +495,71 @@ describe("version 4 reviewed transaction edits", () => {
 		];
 		for (const updates of invalid) {
 			expect((await reviewedMcp(token!, "propose_update_transactions", { updates, idempotency_key: crypto.randomUUID() })).error?.code).toEqual(-32602);
+		}
+		expect(phone.seen).toHaveLength(1);
+		phone.ws.close();
+	});
+});
+
+describe("version 5 reviewed budget and goal changes", () => {
+	const examples = [
+		["create_budget", {
+			name: "Fixture Budget", limit: "180.500", currency: "JOD", period: "weekly", week_start_day: 1,
+			categories: [{ name: "Groceries", limit: "45.250" }], rollover: true,
+		}],
+		["update_budget", { id: "71", limit: "200.125", categories: [], period: "one_time", start_date: "2028-02-28", end_date: "2028-02-29" }],
+		["delete_budget", { id: "71" }],
+		["create_goal", { name: "Fixture Goal", target_amount: "100.125", already_saved: "0.000", currency: "JOD", deadline: "2028-02-29" }],
+		["update_goal", { id: "4294967296123456", name: "Updated Fixture Goal", deadline: "2028-06-01" }],
+		["delete_goal", { id: "4294967296123456" }],
+	] as const;
+
+	it("offers planning reviews only in v5 and stages each operation with exact values", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const older = await connectReviewedPhone(auth, 4);
+		const before = await reviewedToolNames(token!);
+		for (const [name, args] of examples) {
+			expect(before).not.toContain(`propose_${name}`);
+			expect((await reviewedMcp(token!, `propose_${name}`, { ...args, idempotency_key: crypto.randomUUID() })).result?.isError).toBe(true);
+		}
+		expect(older.seen).toHaveLength(1);
+		const phone = await connectReviewedPhone(auth, 5);
+		const after = await reviewedToolNames(token!);
+		for (const [name, args] of examples) {
+			expect(after).toContain(`propose_${name}`);
+			expect(after).not.toContain(name);
+			const future = reviewedMcp(token!, `propose_${name}`, { ...args, idempotency_key: crypto.randomUUID() });
+			const proposal = await phone.next();
+			expect(proposal).toMatchObject({ type: "reviewed_propose", version: 5, name, arguments: args });
+			const operationId = crypto.randomUUID();
+			phone.ws.send(JSON.stringify(staged(proposal, operationId)));
+			expect(await phone.next()).toMatchObject({ type: "reviewed_ack", version: 5, operationId });
+			expect((await future).result?.structuredContent).toEqual({ operation_id: operationId, status: "pending_confirmation" });
+		}
+		phone.ws.close();
+	});
+
+	it("refuses untagged amounts outside the decimal syntax, invalid civil dates and unsupported changes", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const phone = await connectReviewedPhone(auth, 5);
+		const invalid = [
+			["create_budget", { name: "Fixture Budget" }],
+			["create_budget", { name: "Fixture Budget", limit: 125.25 }],
+			["create_budget", { name: "Fixture Budget", limit: "10,000", currency: "USD" }],
+			["create_budget", { name: "Fixture Budget", limit: "100", rollover: "false" }],
+			["update_budget", { id: "7", currency: "USD", limit: "100" }],
+			["update_budget", { id: "7", categories: [{ name: "Food", limit: "-1" }] }],
+			["create_goal", { name: "Fixture Goal", target_amount: "1e3" }],
+			["create_goal", { name: "Fixture Goal", target_amount: "100", deadline: "2026-02-29" }],
+			["update_goal", { id: "007", target_amount: "100" }],
+			["update_goal", { id: "7", already_saved: "0" }],
+			["update_goal", { id: "7" }],
+			["delete_goal", { id: "7", confirm: true }],
+		] as const;
+		for (const [name, args] of invalid) {
+			expect((await reviewedMcp(token!, `propose_${name}`, { ...args, idempotency_key: crypto.randomUUID() })).error?.code).toBe(-32602);
 		}
 		expect(phone.seen).toHaveLength(1);
 		phone.ws.close();

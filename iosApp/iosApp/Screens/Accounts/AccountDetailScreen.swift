@@ -27,6 +27,12 @@ struct AccountDetailScreen: View {
                                 settings: card.statementSettings, currency: account.currency,
                                 outstanding: account.balanceMinor, reportedCredit: card.reportedCredit
                             )
+                            NavigationLink {
+                                CardStatementPaymentsScreen(facade: viewModel.facade, bankName: account.bankName,
+                                                           last4: account.accountLast4, currency: account.currency)
+                            } label: {
+                                Label("Statement Payments", systemImage: "creditcard.and.123")
+                            }
                         }
                         NavigationLink {
                             CardStatementScreen(

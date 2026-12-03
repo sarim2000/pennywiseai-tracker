@@ -11,6 +11,7 @@
 		A30B8F7B2D39B001007A8A11 /* Shared.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B50B8F7B2D39B001007A8A11 /* Shared.framework */; };
 		AA0001002D39B001007A8A11 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0001002D39B001007A8A11 /* MainTabView.swift */; };
 		AA0002002D39B001007A8A11 /* HomeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0002002D39B001007A8A11 /* HomeScreen.swift */; };
+		B6D29C4A87F24CA6BA79E0AE /* HomeSafeToSpend.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8FC46BB28AC44E4A366AA9C /* HomeSafeToSpend.swift */; };
 		KK0008002D39B001007A8A11 /* AnalyticsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = KK0001002D39B001007A8A11 /* AnalyticsScreen.swift */; };
 		50B4DB4584425808E4A67B11 /* AnalyticsPDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = A748D28215ED758AFDB2A01E /* AnalyticsPDF.swift */; };
 		KK0009002D39B001007A8A11 /* AnalyticsSummaryCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = KK0002002D39B001007A8A11 /* AnalyticsSummaryCard.swift */; };
@@ -175,6 +176,7 @@
 		CCB3862FA61026C8A39A9B7F /* CategoryAppearanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0FA6D205881EE1524502CF /* CategoryAppearanceTests.swift */; };
 		54244487503182CE82B889EE /* HomeAccountPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0F9DE6F01999EC2545842D1 /* HomeAccountPreferences.swift */; };
 		57D79ACC15E08F65B87F16E9 /* CardStatementScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 336460976DC9188A2E57304A /* CardStatementScreen.swift */; };
+		AA3F97B68E5757781489E410 /* CardStatementPaymentsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = C61C62B0833FE3452A9C7932 /* CardStatementPaymentsScreen.swift */; };
 		9E36D22B20625A9E9D8FE8E6 /* BillShares.swift in Sources */ = {isa = PBXBuildFile; fileRef = 947BC6066A9FAE7157DFD7F1 /* BillShares.swift */; };
 		63ABA6665DFC242AFE073E80 /* CardAndAccountSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9CB7A2A5F1C7C482964DFA0 /* CardAndAccountSettingsTests.swift */; };
 		8E5058712ECCF27D906F33AE /* BillingInsightsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BFC1D9A2F0EA2F03357107A /* BillingInsightsSheet.swift */; };
@@ -211,6 +213,7 @@
 		B50B8F7B2D39B001007A8A11 /* Shared.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; path = Shared.framework; sourceTree = "<group>"; };
 		BB0001002D39B001007A8A11 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		BB0002002D39B001007A8A11 /* HomeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeScreen.swift; sourceTree = "<group>"; };
+		F8FC46BB28AC44E4A366AA9C /* HomeSafeToSpend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeSafeToSpend.swift; sourceTree = "<group>"; };
 		KK0001002D39B001007A8A11 /* AnalyticsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalyticsScreen.swift; sourceTree = "<group>"; };
 		A748D28215ED758AFDB2A01E /* AnalyticsPDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalyticsPDF.swift; sourceTree = "<group>"; };
 		KK0002002D39B001007A8A11 /* AnalyticsSummaryCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalyticsSummaryCard.swift; sourceTree = "<group>"; };
@@ -374,6 +377,7 @@
 		CF0FA6D205881EE1524502CF /* CategoryAppearanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryAppearanceTests.swift; sourceTree = "<group>"; };
 		D0F9DE6F01999EC2545842D1 /* HomeAccountPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeAccountPreferences.swift; sourceTree = "<group>"; };
 		336460976DC9188A2E57304A /* CardStatementScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardStatementScreen.swift; sourceTree = "<group>"; };
+		C61C62B0833FE3452A9C7932 /* CardStatementPaymentsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardStatementPaymentsScreen.swift; sourceTree = "<group>"; };
 		947BC6066A9FAE7157DFD7F1 /* BillShares.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BillShares.swift; sourceTree = "<group>"; };
 		D9CB7A2A5F1C7C482964DFA0 /* CardAndAccountSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardAndAccountSettingsTests.swift; sourceTree = "<group>"; };
 		1BFC1D9A2F0EA2F03357107A /* BillingInsightsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BillingInsightsSheet.swift; sourceTree = "<group>"; };
@@ -512,6 +516,7 @@
 			isa = PBXGroup;
 			children = (
 				BB0002002D39B001007A8A11 /* HomeScreen.swift */,
+				F8FC46BB28AC44E4A366AA9C /* HomeSafeToSpend.swift */,
 			);
 			path = Home;
 			sourceTree = "<group>";
@@ -537,6 +542,7 @@
 			isa = PBXGroup;
 			children = (
 				336460976DC9188A2E57304A /* CardStatementScreen.swift */,
+				C61C62B0833FE3452A9C7932 /* CardStatementPaymentsScreen.swift */,
 				D0F9DE6F01999EC2545842D1 /* HomeAccountPreferences.swift */,
 				HH0001002D39B001007A8A11 /* AccountListScreen.swift */,
 				HH0002002D39B001007A8A11 /* AccountDetailScreen.swift */,
@@ -1040,6 +1046,7 @@
 				8E5058712ECCF27D906F33AE /* BillingInsightsSheet.swift in Sources */,
 				9E36D22B20625A9E9D8FE8E6 /* BillShares.swift in Sources */,
 				57D79ACC15E08F65B87F16E9 /* CardStatementScreen.swift in Sources */,
+				AA3F97B68E5757781489E410 /* CardStatementPaymentsScreen.swift in Sources */,
 				54244487503182CE82B889EE /* HomeAccountPreferences.swift in Sources */,
 				CE220B370BFA7E753F6EE7B9 /* CategoryAppearance.swift in Sources */,
 				2EE362B7CFADD323C1655566 /* MerchantAliases.swift in Sources */,
@@ -1065,6 +1072,7 @@
 				A20B8F7B2D39B001007A8A11 /* iosAppApp.swift in Sources */,
 				AA0001002D39B001007A8A11 /* MainTabView.swift in Sources */,
 				AA0002002D39B001007A8A11 /* HomeScreen.swift in Sources */,
+				B6D29C4A87F24CA6BA79E0AE /* HomeSafeToSpend.swift in Sources */,
 				KK0008002D39B001007A8A11 /* AnalyticsScreen.swift in Sources */,
 				50B4DB4584425808E4A67B11 /* AnalyticsPDF.swift in Sources */,
 				KK0009002D39B001007A8A11 /* AnalyticsSummaryCard.swift in Sources */,

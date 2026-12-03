@@ -101,7 +101,8 @@ interface SharedTransactionDao {
           AND (
             :isRefund = 0 OR transaction_type != 'INCOME' OR (
               NOT EXISTS(SELECT 1 FROM shared_goal_contributions WHERE transaction_id = :id) AND
-              NOT EXISTS(SELECT 1 FROM shared_loan_payments WHERE transaction_id = :id)
+              NOT EXISTS(SELECT 1 FROM shared_loan_payments WHERE transaction_id = :id) AND
+              NOT EXISTS(SELECT 1 FROM shared_card_statement_payments WHERE counterpart_transaction_id = :id)
             )
           )
     """
@@ -119,7 +120,8 @@ interface SharedTransactionDao {
         UPDATE shared_transactions
         SET reimbursement_status = :status, updated_at_epoch_millis = :updatedAtEpochMillis
         WHERE id = :id AND is_deleted = 0
-          AND (:status IS NULL OR (transaction_type IN ('EXPENSE', 'CREDIT') AND transfer_pair_id IS NULL))
+          AND (:status IS NULL OR (transaction_type IN ('EXPENSE', 'CREDIT') AND transfer_pair_id IS NULL
+              AND NOT EXISTS(SELECT 1 FROM shared_card_statement_payments WHERE transaction_id = :id)))
     """
     )
     suspend fun setReimbursement(id: Long, status: String?, updatedAtEpochMillis: Long): Int

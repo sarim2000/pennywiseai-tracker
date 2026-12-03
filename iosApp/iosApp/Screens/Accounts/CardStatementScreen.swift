@@ -17,6 +17,8 @@ struct CardStatementScreen: View {
     @State private var statementAmount = ""
     @State private var originalLimit: AmountFormatter.ExistingEntry?
     @State private var originalStatement: AmountFormatter.ExistingEntry?
+    @State private var savedStatement: (date: Int64, amount: Int64)?
+    @State private var hasManagedCard = false
     @State private var reportedCredit: ReportedCardCredit?
     @State private var loaded = false
     @State private var saving = false
@@ -44,6 +46,12 @@ struct CardStatementScreen: View {
         return schedule.problem()
     }
 
+    private var hasUnsavedStatement: Bool {
+        guard let savedStatement else { return hasEnteredStatement }
+        return !hasEnteredStatement || CardStatementDate.stored(statementDate) != savedStatement.date ||
+            parsed(statementAmount, original: originalStatement) != savedStatement.amount
+    }
+
     var body: some View {
         Form {
             Section("Credit Limit") {
@@ -65,6 +73,14 @@ struct CardStatementScreen: View {
                         .environment(\.calendar, CardStatementDate.calendar)
                     amountField("Statement amount", value: $statementAmount)
                 }
+                if hasManagedCard {
+                    NavigationLink {
+                        CardStatementPaymentsScreen(facade: facade, bankName: bankName, last4: last4, currency: currency)
+                    } label: {
+                        Label("Statement Payments", systemImage: "creditcard.and.123")
+                    }
+                    .disabled(hasUnsavedStatement)
+                }
             }
             if let message = feedback ?? issue {
                 Text(message)
@@ -75,6 +91,7 @@ struct CardStatementScreen: View {
         .navigationTitle("Card Schedule & Limit")
         .navigationBarTitleDisplayMode(.inline)
         .disabled(saving || !loaded)
+        .modifier(CardPaymentPrivacyCover())
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") { Task { await save() } }
@@ -86,6 +103,7 @@ struct CardStatementScreen: View {
             let card = facade.getAllCards().first {
                 $0.bankName == bankName && $0.cardLast4 == last4 && $0.cardType == "CREDIT" && $0.currency == currency
             }
+            hasManagedCard = card != nil
             reportedCredit = card?.reportedCredit
             if let details = card?.statementSettings {
                 statementDay = details.statementDay?.int32Value
@@ -96,6 +114,7 @@ struct CardStatementScreen: View {
                     limit = entry.text
                 }
                 if let amount = details.statementAmountMinor?.int64Value, let date = details.statementDateEpochMillis?.int64Value {
+                    savedStatement = (date, amount)
                     let entry = AmountFormatter.ExistingEntry(minorUnits: amount, currency: currency)
                     originalStatement = entry
                     statementAmount = entry.text

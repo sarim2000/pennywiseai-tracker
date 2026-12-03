@@ -37,8 +37,11 @@ import com.pennywiseai.shared.data.statement.SharedStatementBalanceCheck
 import com.pennywiseai.shared.data.statement.SharedStatementImportResult
 import com.pennywiseai.shared.data.statement.SharedStatementPreview
 import com.pennywiseai.shared.data.util.currentTimeMillis
+import com.pennywiseai.shared.domain.cards.CardStatementPayments
 import com.pennywiseai.shared.domain.cards.CardStatementSettings
 import com.pennywiseai.shared.domain.cards.ReportedCardCredit
+import com.pennywiseai.shared.domain.cards.SharedCardStatementPaymentCandidate
+import com.pennywiseai.shared.domain.cards.SharedCardStatementStatus
 import com.pennywiseai.shared.domain.categories.CategoryHierarchy
 import com.pennywiseai.shared.domain.chat.ChatAssistant
 import com.pennywiseai.shared.domain.chat.ChatToolResult
@@ -58,6 +61,9 @@ import com.pennywiseai.shared.domain.money.PaydayLedger
 import com.pennywiseai.shared.domain.money.PaydayProjectionRow
 import com.pennywiseai.shared.domain.money.PeriodSpending
 import com.pennywiseai.shared.domain.money.PeriodTotals
+import com.pennywiseai.shared.domain.money.SafeToSpend
+import com.pennywiseai.shared.domain.money.SafeToSpendAccountIdentity
+import com.pennywiseai.shared.domain.money.SafeToSpendSnapshot
 import com.pennywiseai.shared.domain.money.SpendingPeriod
 import com.pennywiseai.shared.domain.money.SubscriptionCadence
 import com.pennywiseai.shared.domain.money.SubscriptionRecognition
@@ -1157,6 +1163,9 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         val projection = database.withReadTransaction {
             val cards = database.cardDao().listCreditCards()
             val paymentStart = PaydayLedger.paymentStart(cards, zone)?.takeIf { it <= now }
+            val ledger = database.ledgerDao()
+            val links = ledger.cardStatementPayments()
+            val incoming = if (paymentStart == null) emptyList() else database.transactionDao().incomingCardPaymentCandidates(paymentStart, now)
             PaydayLedger.read(
                 today = PaydayLedger.today(now, zone),
                 zone = zone,
@@ -1164,14 +1173,60 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
                 subscriptions = database.subscriptionDao().list(),
                 templates = database.recurringTemplateDao().list(),
                 cards = cards,
-                transactions = if (paymentStart == null) emptyList() else {
-                    database.transactionDao().incomingCardPaymentCandidates(paymentStart, now)
-                }
+                transactions = incoming + if (links.isEmpty()) emptyList() else ledger.cardStatementPaymentTransactions(),
+                payments = links
             )
         }
         check(isCurrentProfileScope && profileId == SharedDataGraph.activeProfileId())
         projection
     }
+
+    /** A coherent cash, bill and budget snapshot for the active Home ledger. */
+    @Throws(Exception::class)
+    suspend fun readSafeToSpend(excludedAccounts: List<SafeToSpendAccountIdentity>): SafeToSpendSnapshot =
+        withContext(Dispatchers.Default) {
+            check(isCurrentProfileScope && profileId == SharedDataGraph.activeProfileId())
+            val database = graph.database
+            val now = currentTimeMillis()
+            val zone = TimeZone.currentSystemDefault()
+            val today = PaydayLedger.today(now, zone)
+            val end = SafeToSpend.calendarEnd(today)
+            val result = database.withReadTransaction {
+                val accounts = database.accountBalanceDao().getDistinctAccounts()
+                val exclusions = excludedAccounts.toSet()
+                val spendable = accounts.filter(SafeToSpend::isSpendable).map {
+                    SafeToSpend.account(it, it.toAccountItem(), exclusions)
+                }
+                val cards = database.cardDao().listCreditCards()
+                val ledger = database.ledgerDao()
+                val paymentStart = CardStatementPayments.paymentStart(cards, zone)?.takeIf { it <= now }
+                val incoming = if (paymentStart == null) emptyList() else {
+                    database.transactionDao().incomingCardPaymentCandidates(paymentStart, now)
+                }
+                val links = ledger.cardStatementPayments()
+                val explicitEvidence = if (links.isEmpty()) emptyList() else ledger.cardStatementPaymentTransactions()
+                val statuses = CardStatementPayments.statuses(cards, accounts, incoming + explicitEvidence, links, today, zone)
+                val (bills, gaps) = SafeToSpend.commitments(today, end, zone, database.subscriptionDao().list(), cards, statuses)
+                val budgets = database.budgetDao().activeAllExpenseLimits().mapNotNull { budget ->
+                    val period = BudgetCycles.resolve(budget, now, zone)
+                    if (period.contains(now)) budget to period else null
+                }
+                val budgetItems = if (budgets.isEmpty()) emptyList() else {
+                    val from = budgets.minOf { (budget, period) ->
+                        if (budget.rolloverSinceEpochMillis != null && budget.repeatAnchor != null) {
+                            BudgetCycles.resolve(budget, period.startEpochMillis - 1, zone).startEpochMillis
+                        } else period.startEpochMillis
+                    }
+                    val through = budgets.maxOf { (_, period) -> period.endEpochMillis } - 1
+                    val rows = database.transactionDao().liveTransactionsInRange(from, through).map { it.toDomain().toItem() }
+                    val parents = CategoryHierarchy.parents(database.categoryDao().listCategories().map { it.toDomain().toCategoryItem() })
+                    budgets.map { (budget, period) -> budgetItem(budget, emptyList(), rows, parents, period, zone) }
+                }
+                SafeToSpend.calculate(today, end, now, spendable, bills, budgetItems, gaps)
+            }
+            check(isCurrentProfileScope && profileId == SharedDataGraph.activeProfileId())
+            result
+        }
 
     /** Read the requested sections from this pinned ledger. A failed read must not clear a receiver's snapshots. */
     @Throws(Exception::class)
@@ -1245,7 +1300,7 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
     ): SharedBudgetItem {
         val selected = categories.mapTo(mutableSetOf()) { it.categoryName }
         fun spending(window: SpendingPeriod): Map<String, Long> {
-            val rows = transactions.filter { it.currency == budget.currency && window.contains(it.occurredAtEpochMillis) }
+            val rows = transactions.filter { it.currency.equals(budget.currency, true) && window.contains(it.occurredAtEpochMillis) }
             // A split spends in each category, and a refund reduces only its own category.
             return PeriodSpending.categoryRows(rows)
                 .mapNotNull { row ->
@@ -1595,16 +1650,8 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
     ): Boolean {
         return try {
             runBlocking {
-                val now = currentTimeMillis()
-                graph.accountRepository.upsertCard(
-                    com.pennywiseai.shared.data.local.entity.SharedCardEntity(
-                        cardLast4 = cardLast4.trim(),
-                        cardType = cardType,
-                        bankName = bankName.trim(),
-                        accountLast4 = accountLast4?.trim(),
-                        createdAtEpochMillis = now,
-                        updatedAtEpochMillis = now
-                    )
+                graph.database.ledgerDao().writeManagedCard(
+                    null, cardLast4.trim(), cardType, bankName.trim(), accountLast4?.trim(), true, currentTimeMillis()
                 )
                 true
             }
@@ -1658,6 +1705,100 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
     ) = withContext(Dispatchers.Default) {
         require(bankName.isNotBlank() && cardLast4.isNotBlank()) { "Choose a tracked credit card." }
         graph.database.ledgerDao().writeCardStatement(bankName, cardLast4, expectedCurrency, settings, currentTimeMillis())
+    }
+
+    @Throws(Exception::class)
+    suspend fun readCardStatementStatus(bankName: String, cardLast4: String, currency: String): SharedCardStatementStatus? =
+        withContext(Dispatchers.Default) {
+            requireCurrentCardLedger()
+            val database = graph.database
+            val now = currentTimeMillis()
+            val zone = TimeZone.currentSystemDefault()
+            val result = database.withReadTransaction {
+                val cards = database.cardDao().listCreditCards().filter {
+                    it.bankName.equals(bankName, true) && it.cardLast4 == cardLast4 && it.currency.equals(currency, true)
+                }
+                val ledger = database.ledgerDao()
+                val links = ledger.cardStatementPayments()
+                val start = CardStatementPayments.paymentStart(cards, zone)?.takeIf { it <= now }
+                val incoming = if (start == null) emptyList() else database.transactionDao().incomingCardPaymentCandidates(start, now)
+                val evidence = if (links.isEmpty()) emptyList() else ledger.cardStatementPaymentTransactions()
+                CardStatementPayments.statuses(
+                    cards, database.accountBalanceDao().getDistinctAccounts(), incoming + evidence, links,
+                    PaydayLedger.today(now, zone), zone, includeInactive = true
+                ).singleOrNull {
+                    it.bankName.equals(bankName, true) && it.cardLast4 == cardLast4 && it.currency.equals(currency, true)
+                }
+            }
+            requireCurrentCardLedger()
+            result
+        }
+
+    @Throws(Exception::class)
+    suspend fun readCardStatementPaymentCandidates(
+        cardId: Long, statementDateEpochMillis: Long, query: String
+    ): List<SharedCardStatementPaymentCandidate> = withContext(Dispatchers.Default) {
+        requireCurrentCardLedger()
+        val database = graph.database
+        val now = currentTimeMillis()
+        val zone = TimeZone.currentSystemDefault()
+        val candidates = database.withReadTransaction {
+            val card = database.cardDao().getById(cardId)?.takeIf {
+                it.isActive && it.cardType == "CREDIT" && it.statementDateEpochMillis == statementDateEpochMillis && (it.statementAmountMinor ?: 0L) > 0L
+            } ?: return@withReadTransaction emptyList()
+            val from = CardStatementPayments.firstPaymentAt(statementDateEpochMillis, zone)?.takeIf { it <= now }
+                ?: return@withReadTransaction emptyList()
+            val ledger = database.ledgerDao()
+            val accounts = database.accountBalanceDao().getDistinctAccounts()
+            val debits = ledger.cardStatementDebitCandidates(card.currency, from, now, query.trim().take(120)).asSequence()
+                .filter { CardStatementPayments.isPayerDebit(it, card) && accounts.any { account -> CardStatementPayments.payerAccount(it, account) } }
+                .take(50).toList()
+            if (debits.isEmpty()) return@withReadTransaction emptyList()
+            val unavailable = ledger.cardStatementPayments().flatMap { listOfNotNull(it.transactionId, it.counterpartTransactionId) }.toSet()
+            val receipts = database.transactionDao().incomingCardPaymentCandidates(from, now).filter { receipt ->
+                receipt.id !in unavailable && debits.any { CardStatementPayments.isPossibleCounterpart(it, receipt, card) } &&
+                    ledger.splitCount(receipt.id) == 0 && ledger.movementAmounts(receipt.id).isEmpty()
+            }
+            debits.map { debit ->
+                val matches = receipts.asSequence().filter { CardStatementPayments.isPossibleCounterpart(debit, it, card) }
+                    .take(8).map(CardStatementPayments::transactionItem).toList()
+                SharedCardStatementPaymentCandidate(CardStatementPayments.transactionItem(debit), matches)
+            }
+        }
+        requireCurrentCardLedger()
+        candidates
+    }
+
+    @Throws(Exception::class)
+    suspend fun linkCardStatementPayment(
+        cardId: Long, statementDateEpochMillis: Long, transactionId: Long, expectedAmountMinor: Long, counterpartTransactionId: Long?
+    ) = withContext(Dispatchers.Default) {
+        requireCurrentCardLedger()
+        val database = graph.database
+        database.withWriteTransaction {
+            requireCurrentCardLedger()
+            database.ledgerDao().linkCardStatementPayment(
+                cardId, statementDateEpochMillis, transactionId, expectedAmountMinor, counterpartTransactionId,
+                currentTimeMillis(), TimeZone.currentSystemDefault()
+            )
+            requireCurrentCardLedger()
+        }
+    }
+
+    @Throws(Exception::class)
+    suspend fun unlinkCardStatementPayment(cardId: Long, transactionId: Long): Boolean = withContext(Dispatchers.Default) {
+        requireCurrentCardLedger()
+        val database = graph.database
+        database.withWriteTransaction {
+            requireCurrentCardLedger()
+            val removed = database.ledgerDao().unlinkCardStatementPayment(cardId, transactionId)
+            requireCurrentCardLedger()
+            removed > 0
+        }
+    }
+
+    private fun requireCurrentCardLedger() {
+        check(isCurrentProfileScope && profileId == SharedDataGraph.activeProfileId()) { "This ledger is no longer open." }
     }
 
     // ── Savings goals ────────────────────────────────────────

@@ -240,6 +240,13 @@ The iPhone restores supported values on deposit accounts, without sending a
 notification during restore. A bank-reported balance must cross the threshold
 from above using the same currency and a current checkpoint to trigger a notice.
 
+Native iPhone v20 archives keep `extras.cardStatementPayments`. Each payment links
+to the card by bank and last four digits and to its debit and optional matching
+card receipt by zero-based transaction positions. Restore checks the currency,
+amount and links before remapping them to the restored ledger rows. An older
+archive restores no statement payment links. Android portable exports keep the
+transactions and report the omitted links.
+
 ## Savings goals (#914)
 
 Two tables, both in `DatabaseSnapshot` with defaulted lists, plus defaulted

@@ -38,6 +38,7 @@ internal class SharedAndroidPlanningExport(
         val (goals, contributions) = goals()
         omit("duplicate transaction groups", snapshot.trips.orEmpty().size - trips.size)
         omit("reported available credit", snapshot.extras?.cards.orEmpty().count { it.reportedCredit != null })
+        omit("card statement payment links", snapshot.extras?.cardStatementPayments.orEmpty().size)
         omit("active state for scheduled income on Android", snapshot.extras?.subscriptions.orEmpty().count {
             it.direction == "INCOME" && it.state == "ACTIVE"
         })

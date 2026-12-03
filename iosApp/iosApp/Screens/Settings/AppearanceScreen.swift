@@ -110,7 +110,7 @@ struct AppearanceScreen: View {
 }
 
 enum HomeSectionOrder: String, CaseIterable, Identifiable {
-    case spending, budgets, accounts, subscriptions, upcomingBills, goals, transactions
+    case spending, safeToSpend, budgets, accounts, subscriptions, upcomingBills, goals, transactions
 
     static let storageKey = "homeSectionOrder"
     var id: String { rawValue }
@@ -118,6 +118,7 @@ enum HomeSectionOrder: String, CaseIterable, Identifiable {
     var title: LocalizedStringKey {
         switch self {
         case .spending: return "Spending Summary"
+        case .safeToSpend: return "Safe to Spend"
         case .budgets: return "Budgets"
         case .accounts: return "Accounts"
         case .subscriptions: return "Subscriptions"

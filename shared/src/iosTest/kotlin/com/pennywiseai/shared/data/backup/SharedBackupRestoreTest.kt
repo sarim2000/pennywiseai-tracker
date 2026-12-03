@@ -87,6 +87,75 @@ class SharedBackupRestoreTest {
     }
 
     @Test
+    fun nativeCardStatementPaymentRestoreRemapsBothLedgerRowsAndTheCard() = runTest {
+        val archive = cardStatementArchive()
+        val firstIds = dao.replace(archive.toTables(july1))
+        val first = dao.read().toSnapshot()
+        val secondIds = dao.replace(first.toTables(july1))
+        val restored = dao.read().toSnapshot()
+        val payment = assertNotNull(restored.extras?.cardStatementPayments).single()
+        assertTrue(firstIds.toSet().intersect(secondIds.toSet()).isEmpty())
+        assertEquals("test-card-debit", restored.transactions[payment.sourceTransactionIndex].transactionHash)
+        assertEquals("test-card-receipt", restored.transactions[assertNotNull(payment.counterpartTransactionIndex)].transactionHash)
+        assertEquals("Test Card Bank", payment.cardBankName)
+        assertEquals("9001", payment.cardLast4)
+        assertEquals(10_005L, payment.amountMinor)
+        assertEquals(first, restored)
+
+        val older = archive.copy(extras = assertNotNull(archive.extras).copy(cardStatementPayments = null))
+        dao.replace(older.toTables(july1))
+        val legacy = dao.read().toSnapshot()
+        assertNull(legacy.extras?.cardStatementPayments)
+        assertEquals(first.transactions, legacy.transactions)
+    }
+
+    @Test
+    fun invalidCardStatementLinkRefusesNativeRestoreBeforeReplacingTheLedger() = runTest {
+        val archive = cardStatementArchive()
+        dao.replace(archive.toTables(july1))
+        val before = dao.read()
+        val extras = assertNotNull(archive.extras)
+        val payment = assertNotNull(extras.cardStatementPayments).single()
+        val wrong = archive.copy(extras = extras.copy(cardStatementPayments = listOf(
+            payment.copy(counterpartTransactionIndex = payment.sourceTransactionIndex)
+        )))
+        assertFailsWith<IllegalArgumentException> { dao.replace(wrong.toTables(july1)) }
+        assertEquals(before, dao.read())
+    }
+
+    @Test
+    fun androidMergeKeepsPayerAndReceiptReservedForAnExistingCardStatementPayment() = runTest {
+        val archive = cardStatementArchive()
+        dao.replace(archive.toTables(july1))
+        val original = dao.read().toSnapshot().extras?.cardStatementPayments
+        val goal = SharedBackupGoal(
+            uid = "test-goal", name = "Test Goal", targetMinor = 20_000, currency = "JOD",
+            alreadySavedMinor = 0, dueEpochMillis = null, isArchived = false, createdAtEpochMillis = june1,
+            contributions = listOf(SharedBackupGoalContribution(
+                uid = "same-debit-contribution", amountMinor = 1_000, occurredAtEpochMillis = june1, note = null,
+                sourceTransactionIndex = 0
+            ))
+        )
+        val loan = androidBillLoan().copy(payments = listOf(
+            SharedBackupLoanPayment("same-receipt-repayment", 1_000, july1, null, sourceTransactionIndex = 1)
+        ))
+        val incoming = archive.copy(
+            goals = listOf(goal),
+            loans = listOf(loan),
+            extras = SharedBackupExtras(billShares = listOf(androidBillShare()))
+        )
+        val result = dao.mergeAndroid(incoming.toTables(july1))
+        assertEquals(2, result.unlinkedMovements)
+        assertEquals(1, result.skippedRows)
+        assertEquals(0, result.billShares)
+        val after = dao.read()
+        assertNotNull(original)
+        assertEquals(original, after.toSnapshot().extras?.cardStatementPayments)
+        assertNull(assertNotNull(after.goals).single().second.single().transactionId)
+        assertNull(assertNotNull(after.loans).single().second.single().transactionId)
+    }
+
+    @Test
     fun restoringTheSameBackupTwiceLeavesOneCopy() = runTest {
         dao.replace(snapshot().toTables(nowEpochMillis = july1))
         dao.replace(snapshot().toTables(nowEpochMillis = july1 + 1))

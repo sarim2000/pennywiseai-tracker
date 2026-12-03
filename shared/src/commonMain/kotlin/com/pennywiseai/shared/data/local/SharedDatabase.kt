@@ -35,6 +35,7 @@ import com.pennywiseai.shared.data.local.entity.SharedBillShareEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
+import com.pennywiseai.shared.data.local.entity.SharedCardStatementPaymentEntity
 import com.pennywiseai.shared.data.local.entity.SharedCategoryBudgetLimitEntity
 import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedExchangeRateEntity
@@ -65,6 +66,7 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
         SharedAccountBalanceEntity::class,
         SharedAccountCaptureAliasEntity::class,
         SharedCardEntity::class,
+        SharedCardStatementPaymentEntity::class,
         SharedTransactionSplitEntity::class,
         SharedMerchantMappingEntity::class,
         SharedRecurringTemplateEntity::class,
@@ -87,7 +89,7 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
         SharedTripExclusionEntity::class,
         SharedTripMemberEntity::class
     ],
-    version = 19,
+    version = 20,
     exportSchema = false
 )
 @ConstructedBy(SharedDatabaseConstructor::class)
@@ -307,6 +309,12 @@ abstract class SharedDatabase : RoomDatabase() {
         val MIGRATION_18_19: Migration = object : Migration(18, 19) {
             override suspend fun migrate(connection: SQLiteConnection) {
                 connection.execSQL("ALTER TABLE shared_account_balances ADD COLUMN low_balance_threshold_minor INTEGER DEFAULT NULL")
+            }
+        }
+
+        val MIGRATION_19_20: Migration = object : Migration(19, 20) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                CARD_STATEMENT_PAYMENT_SCHEMA.forEach { connection.execSQL(it) }
             }
         }
 

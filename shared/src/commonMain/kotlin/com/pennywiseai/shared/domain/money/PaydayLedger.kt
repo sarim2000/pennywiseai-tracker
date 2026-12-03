@@ -5,14 +5,15 @@ package com.pennywiseai.shared.domain.money
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity.Companion.canonicalBank
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
+import com.pennywiseai.shared.data.local.entity.SharedCardStatementPaymentEntity
 import com.pennywiseai.shared.data.local.entity.SharedRecurringTemplateEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
+import com.pennywiseai.shared.domain.cards.CardStatementPayments
 import com.pennywiseai.shared.domain.cards.CardStatements
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
@@ -26,7 +27,8 @@ internal object PaydayLedger {
         subscriptions: List<SharedSubscriptionEntity>,
         templates: List<SharedRecurringTemplateEntity>,
         cards: List<SharedCardEntity>,
-        transactions: List<SharedTransactionEntity>
+        transactions: List<SharedTransactionEntity>,
+        payments: List<SharedCardStatementPaymentEntity> = emptyList()
     ): List<PaydayProjectionRow> {
         val monthEnd = LocalDate(today.year, today.month, 1).plus(1, DateTimeUnit.MONTH).minus(1, DateTimeUnit.DAY)
         val through = maxOf(monthEnd, today.plus(45, DateTimeUnit.DAY))
@@ -85,26 +87,12 @@ internal object PaydayLedger {
             }
         }
 
-        val activeCards = managedCards.filter { it.isActive }
-        val missingStatements = mutableSetOf<String>()
-        for (account in accounts.filter { it.isCreditCard && it.balanceMinor > 0 }) {
-            if (managedCards.none { account.matchesCard(it) }) missingStatements += account.currency
-        }
-        for (card in activeCards) {
-            val owes = (accounts.firstOrNull { it.matchesCard(card) }?.balanceMinor ?: card.lastBalanceMinor ?: 0L) > 0
-            val statement = card.statementDateEpochMillis?.let(CardStatements::civilDate)?.takeIf { it <= today }
-            val amount = card.statementAmountMinor?.takeIf { it >= 0 }
-            val due = statement?.let { card.dueDay?.let { day -> CardStatements.dueAfter(statement.civilMillis(), day) } }
-            val latestStatement = card.statementDay?.let { CardStatements.latestStatement(today.civilMillis(), it) }
-            if (owes && (statement == null || amount == null || due == null ||
-                    (latestStatement != null && latestStatement > statement.civilMillis()))
-            ) missingStatements += card.currency
-            if (statement == null || amount == null || due == null || amount == 0L) continue
-
-            val remaining = statementRemaining(card, amount, statement, zone, transactions)
-            if (remaining > 0) {
-                bills += PaydayBill(card.bankName, card.currency, remaining, due.dateIn(TimeZone.UTC), isStatement = true)
-            }
+        val statements = CardStatementPayments.statuses(managedCards, accounts, transactions, payments, today, zone)
+        val missingStatements = statements.filter { it.isPartial }.mapTo(mutableSetOf()) { it.currency }
+        statements.forEach { statement ->
+            val due = statement.dueDateEpochMillis ?: return@forEach
+            val remaining = statement.remainingMinor?.takeIf { it > 0 } ?: return@forEach
+            bills += PaydayBill(statement.bankName, statement.currency, remaining, due.dateIn(TimeZone.UTC), isStatement = true)
         }
 
         val balances = accounts.asSequence()
@@ -117,10 +105,7 @@ internal object PaydayLedger {
         return PaydayProjection.calculate(today, monthEnd, balances, bills, income, missingStatements)
     }
 
-    fun paymentStart(cards: List<SharedCardEntity>, zone: TimeZone): Long? = cards.asSequence()
-        .filter { it.isActive && it.cardType == "CREDIT" && (it.statementAmountMinor ?: 0L) > 0L && it.dueDay != null }
-        .mapNotNull { it.statementDateEpochMillis?.let(CardStatements::civilDate) }
-        .minOrNull()?.plus(1, DateTimeUnit.DAY)?.atStartOfDayIn(zone)?.toEpochMilliseconds()
+    fun paymentStart(cards: List<SharedCardEntity>, zone: TimeZone): Long? = CardStatementPayments.paymentStart(cards, zone)
 
     fun today(now: Long, zone: TimeZone): LocalDate = now.dateIn(zone)
 
@@ -139,28 +124,6 @@ internal object PaydayLedger {
         val close = card.statementDay?.let { CardStatements.nextStatement(on.civilMillis(), it) } ?: on.civilMillis()
         val due = card.dueDay?.let { CardStatements.dueAfter(close, it) }
         return copy(settlementOn = due?.dateIn(TimeZone.UTC), cardCurrency = card.currency)
-    }
-
-    private fun statementRemaining(
-        card: SharedCardEntity, amount: Long, statement: LocalDate, zone: TimeZone, transactions: List<SharedTransactionEntity>
-    ): Long {
-        val start = statement.plus(1, DateTimeUnit.DAY).atStartOfDayIn(zone).toEpochMilliseconds()
-        val seen = mutableSetOf<String>()
-        var remaining = amount
-        for (row in transactions) {
-            if (remaining == 0L) break
-            if (row.isDeleted || row.occurredAtEpochMillis < start || row.amountMinor <= 0 || row.currency != card.currency ||
-                row.accountLast4 != card.cardLast4 || !card.bankName.equals(row.bankName, true)
-            ) continue
-            val payment = when (row.transactionType) {
-                "TRANSFER" -> row.isTransferIn && row.transferPairId != null
-                "INCOME" -> !row.isRefund && listOfNotNull(row.merchantName, row.category, row.note).none(PURCHASE_CREDIT::containsMatchIn)
-                else -> false
-            }
-            if (!payment || !seen.add(row.transferPairId?.let { "pair:$it" } ?: "row:${row.id}")) continue
-            remaining -= minOf(remaining, row.amountMinor)
-        }
-        return remaining
     }
 
     private fun SharedAccountBalanceEntity.matchesCard(card: SharedCardEntity): Boolean =
@@ -198,6 +161,5 @@ internal object PaydayLedger {
     private fun Long.dateIn(zone: TimeZone): LocalDate = Instant.fromEpochMilliseconds(this).toLocalDateTime(zone).date
 
     private val LIQUID_TYPES = setOf("SAVINGS", "CURRENT", "CASH")
-    private val PURCHASE_CREDIT = Regex("refund|revers|cash\\s?back|charge\\s?back", RegexOption.IGNORE_CASE)
     private val WHITESPACE = Regex("\\s+")
 }

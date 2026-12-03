@@ -45,7 +45,6 @@ class ReviewedRuleInputTest {
             createdAtEpochMillis = 15, updatedAtEpochMillis = 20
         )
         val before = original.asReviewedRuleState()
-        assertNull(before.description)
         assertEquals("Fixture", before.conditions.single().value)
         assertEquals(listOf("CATEGORY", "TYPE"), before.actions.map { it.field })
         val update = parseReviewedRuleEdit("update_rule", """{"id":"fixture-rule","priority":-2147483648}""")

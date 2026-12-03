@@ -44,7 +44,6 @@ data class SharedReviewedRuleAction(val field: String, val actionType: String, v
 data class SharedReviewedRuleState(
     val id: String?,
     val name: String,
-    val description: String?,
     val priority: Int,
     val isEnabled: Boolean,
     val conditions: List<SharedReviewedRuleCondition>,
@@ -285,7 +284,7 @@ internal fun SharedRuleEntity.asReviewedRuleState(): SharedReviewedRuleState {
     } else {
         parseCompoundActions(actionJson, trim = false)
     }
-    return SharedReviewedRuleState(id, name, description = null, priority, isActive, conditions, actions)
+    return SharedReviewedRuleState(id, name, priority, isActive, conditions, actions)
 }
 
 private fun parseCompoundConditions(raw: JsonElement, trim: Boolean = true): List<SharedReviewedRuleCondition> =

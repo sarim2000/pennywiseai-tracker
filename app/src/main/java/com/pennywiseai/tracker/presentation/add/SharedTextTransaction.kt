@@ -36,7 +36,9 @@ object SharedTextTransaction {
     fun read(text: String): Draft? {
         val folded = LABEL.replace(text) { "${it.groupValues[1].lowercase()} ${it.groupValues[2]}." }
         val t = GenericTransactionExtractor.extract("", folded)?.transaction ?: return null
-        return Draft(t.amount, t.currency, TransactionType.valueOf(t.type.name), t.merchant, dateOf(text), t.accountLast4)
+        // A type the form has no entry for (a balance update) is not a transaction to add.
+        val type = TransactionType.entries.firstOrNull { it.name == t.type.name } ?: return null
+        return Draft(t.amount, t.currency, type, t.merchant, dateOf(text), t.accountLast4)
     }
 
     private fun dateOf(text: String): LocalDateTime? {

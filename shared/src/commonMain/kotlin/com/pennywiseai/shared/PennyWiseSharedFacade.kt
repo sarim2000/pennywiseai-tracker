@@ -27,6 +27,7 @@ import com.pennywiseai.shared.data.local.entity.SharedMerchantAliasEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTripEntity
 import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
+import com.pennywiseai.shared.data.local.entity.accountSupportsLowBalanceAlert
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.repository.mapper.toDomain
@@ -138,8 +139,11 @@ data class SharedAccountItem(
     val currency: String,
     val accountType: String?,
     val isCreditCard: Boolean,
-    val lastUpdatedEpochMillis: Long
-)
+    val lastUpdatedEpochMillis: Long,
+    val lowBalanceThresholdMinor: Long? = null
+) {
+    val supportsLowBalanceAlert: Boolean get() = accountSupportsLowBalanceAlert(isCreditCard, accountType)
+}
 
 data class SharedRateQuote(
     val currency: String,
@@ -1401,6 +1405,22 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         }
     }
 
+    @Throws(Exception::class)
+    suspend fun setLowBalanceAlert(bankName: String, accountLast4: String, currency: String, thresholdMinor: Long?) =
+        withContext(Dispatchers.Default) {
+            ImportBankSmsUseCase.withCaptureLock {
+                graph.database.withWriteTransaction {
+                    val dao = graph.database.accountBalanceDao()
+                    val row = requireNotNull(dao.getLatest(bankName, accountLast4)) { "The account no longer exists." }
+                    require(row.currency.equals(currency, true) && accountSupportsLowBalanceAlert(row.isCreditCard, row.accountType)) {
+                        "The account changed. Reopen it and try again."
+                    }
+                    require(thresholdMinor == null || thresholdMinor >= 0) { "Enter a nonnegative balance." }
+                    dao.setLowBalanceThreshold(row.bankName, row.accountLast4, row.currency, thresholdMinor)
+                }
+            }
+        }
+
     /**
      * Add or edit an account; [balanceMinor] is what it holds now. An account opened here (not a
      * credit card, no SMS balance) then follows the transactions added to it.
@@ -2518,7 +2538,8 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
             currency = currency,
             accountType = accountType,
             isCreditCard = isCreditCard,
-            lastUpdatedEpochMillis = timestampEpochMillis
+            lastUpdatedEpochMillis = timestampEpochMillis,
+            lowBalanceThresholdMinor = lowBalanceThresholdMinor
         )
 
     private fun com.pennywiseai.shared.data.local.entity.SharedCardEntity.toCardItem() =

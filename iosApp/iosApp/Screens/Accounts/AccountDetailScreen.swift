@@ -1,12 +1,15 @@
 import Shared
 import SwiftUI
+import UIKit
 
 struct AccountDetailScreen: View {
     @ObservedObject private var currencyManager = CurrencyManager.shared
+    @ObservedObject private var appLock = AppLockManager.shared
     @State var bankName: String
     let accountLast4: String
     @ObservedObject var viewModel: AccountsViewModel
     @State private var showEditSheet = false
+    @State private var showLowBalanceAlert = false
     @State private var selectedTransaction: SharedRecentTransactionItem?
     @Environment(\.isAmoledActive) private var isAmoled
 
@@ -39,6 +42,24 @@ struct AccountDetailScreen: View {
                     .background(AppColors.surface(isAmoled: isAmoled), in: RoundedRectangle(cornerRadius: AppCornerRadius.large))
                 }
                 if let account = currentAccount {
+                    if account.supportsLowBalanceAlert {
+                        Button {
+                            showLowBalanceAlert = true
+                        } label: {
+                            HStack {
+                                Label("Low Balance Alert", systemImage: "bell.badge")
+                                Spacer()
+                                if let threshold = account.lowBalanceThresholdMinor?.int64Value {
+                                    MoneyText(minorUnits: threshold, currency: account.currency)
+                                        .foregroundStyle(.secondary)
+                                } else {
+                                    Text("Off").foregroundStyle(.secondary)
+                                }
+                            }
+                            .padding(AppSpacing.md)
+                            .background(AppColors.surface(isAmoled: isAmoled), in: RoundedRectangle(cornerRadius: AppCornerRadius.large))
+                        }
+                    }
                     NavigationLink {
                         BalanceHistoryScreen(account: account)
                     } label: {
@@ -114,6 +135,14 @@ struct AccountDetailScreen: View {
                 viewModel.loadAccountTransactions(bankName: bankName, accountLast4: accountLast4)
             })
         }
+        .sheet(isPresented: $showLowBalanceAlert) {
+            if let account = currentAccount, account.supportsLowBalanceAlert, !appLock.isLocked {
+                LowBalanceAlertEditor(account: account, facade: viewModel.facade, onSave: viewModel.loadAccounts)
+            }
+        }
+        .onChange(of: appLock.isLocked) { locked in
+            if locked { showLowBalanceAlert = false }
+        }
     }
 
     private var currentAccount: SharedAccountItem? {
@@ -163,6 +192,12 @@ struct AccountDetailScreen: View {
             }
 
             if let account = currentAccount {
+                if let threshold = account.lowBalanceThresholdMinor, account.balanceMinor <= threshold.int64Value {
+                    Label("Balance is at or below your alert threshold", systemImage: "exclamationmark.triangle")
+                        .font(AppTypography.caption)
+                        .foregroundStyle(.orange)
+                        .hiddenWhileAmountsHidden()
+                }
                 Text("Last updated: \(Date(epochMillis: account.lastUpdatedEpochMillis).formatted(as: "dd MMM yyyy, HH:mm"))")
                     .font(AppTypography.caption2)
                     .foregroundStyle(.tertiary)
@@ -202,6 +237,109 @@ struct AccountDetailScreen: View {
                     .buttonStyle(.plain)
                 }
             }
+        }
+    }
+}
+
+private struct LowBalanceAlertEditor: View {
+    let account: SharedAccountItem
+    let facade: PennyWiseSharedFacade
+    let onSave: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var appLock = AppLockManager.shared
+    @State private var text = ""
+    @State private var error: String?
+    @State private var saving = false
+    @State private var needsNotificationPermission = false
+    private let original: AmountFormatter.ExistingEntry?
+
+    init(account: SharedAccountItem, facade: PennyWiseSharedFacade, onSave: @escaping () -> Void) {
+        self.account = account
+        self.facade = facade
+        self.onSave = onSave
+        let original = account.lowBalanceThresholdMinor.map {
+            AmountFormatter.ExistingEntry(minorUnits: $0.int64Value, currency: account.currency)
+        }
+        self.original = original
+        _text = State(initialValue: original?.text ?? "")
+    }
+
+    private var isBlank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    private var threshold: Int64? {
+        guard !isBlank else { return nil }
+        return original?.unchangedMinorUnits(field: text, currency: account.currency)
+            ?? AmountFormatter.minorUnits(field: text, currency: account.currency)
+    }
+
+    private var invalid: Bool { !isBlank && (threshold == nil || (threshold ?? 0) < 0) }
+    private var covered: Bool { appLock.isLocked || (appLock.appLockEnabled && scenePhase != .active) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent("Current balance") {
+                        MoneyText(minorUnits: account.balanceMinor, currency: account.currency)
+                    }
+                    LabeledContent("Balance threshold") {
+                        TextField(account.currency, text: $text)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    if invalid {
+                        Text(AmountFormatter.entryProblem(field: text, currency: account.currency)
+                             ?? String(localized: "Enter zero or a positive amount."))
+                            .foregroundStyle(.red)
+                    }
+                } footer: {
+                    Text("PennyWise can notify you when a bank message takes this account from above the threshold to at or below it. Leave the field blank to turn the alert off.")
+                }
+                if let error { Text(error).foregroundStyle(.red) }
+                if needsNotificationPermission {
+                    Section {
+                        Button("Allow Notifications in Settings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                        }
+                    } footer: {
+                        Text("The threshold is saved. Allow notifications to receive low balance alerts.")
+                    }
+                }
+            }
+            .navigationTitle("Low Balance Alert")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { Task { await save() } }.disabled(invalid || saving)
+                }
+            }
+            .disabled(saving)
+        }
+        .accessibilityHidden(covered)
+        .allowsHitTesting(!covered)
+        .overlay {
+            if covered { Rectangle().fill(.background).ignoresSafeArea() }
+        }
+    }
+
+    @MainActor private func save() async {
+        guard !saving, !invalid else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            try await facade.setLowBalanceAlert(bankName: account.bankName, accountLast4: account.accountLast4,
+                                                currency: account.currency, thresholdMinor: threshold.map { KotlinLong(value: $0) })
+            onSave()
+            if threshold != nil, !(await BudgetAlerts.requestNotificationPermission()) {
+                needsNotificationPermission = true
+                return
+            }
+            dismiss()
+        } catch {
+            self.error = String(localized: "Couldn’t save this balance alert. Open the account again and retry.")
         }
     }
 }

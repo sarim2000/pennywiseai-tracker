@@ -771,7 +771,7 @@ struct BackupPayload: Codable {
     /// v16: account capture routes and subscription billing settings.
     /// v17: card available credit observations from bank messages.
     /// v18: income and expense subscription schedules.
-    static let currentVersion = 18
+    static let currentVersion = 19
 
     let version: Int
     let exportDate: String
@@ -871,11 +871,16 @@ struct BackupPayload: Codable {
             }
             // No type is a stored state of its own (an SMS-reported card has none), not Savings.
             let type = acc.accountType
+            let threshold = version >= 19 ? acc.lowBalanceThresholdMinor : nil
+            if let threshold, threshold < 0 || acc.isCreditCard || ["CREDIT", "LOAN"].contains(type?.uppercased() ?? "") {
+                return .failure(.unreadable)
+            }
             restoredAccounts.append(SharedBackupAccount(
                 bankName: acc.bankName, accountLast4: acc.accountLast4, balanceMinor: balance,
                 currency: acc.currency, accountType: type, isCreditCard: acc.isCreditCard,
                 updatedAtEpochMillis: acc.lastUpdatedEpochMillis ?? nowMillis,
-                openingBalanceMinor: opening
+                openingBalanceMinor: opening,
+                lowBalanceThresholdMinor: threshold.map { KotlinLong(value: $0) }
             ))
         }
 
@@ -1515,6 +1520,7 @@ struct AccountBackup: Codable {
     /// Set on an account opened in the app, so it keeps following its transactions after a
     /// restore. Absent for every other account and in files written before it was kept.
     let openingBalanceMinor: Int64?
+    let lowBalanceThresholdMinor: Int64?
 
     init(_ item: SharedBackupAccount) {
         bankName = item.bankName
@@ -1525,6 +1531,7 @@ struct AccountBackup: Codable {
         isCreditCard = item.isCreditCard
         lastUpdatedEpochMillis = item.updatedAtEpochMillis
         openingBalanceMinor = item.openingBalanceMinor?.int64Value
+        lowBalanceThresholdMinor = item.lowBalanceThresholdMinor?.int64Value
     }
 }
 

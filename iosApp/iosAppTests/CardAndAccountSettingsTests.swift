@@ -84,7 +84,23 @@ final class CardAndAccountSettingsTests: XCTestCase {
     private func account(_ bankName: String, _ last4: String) -> SharedAccountItem {
         SharedAccountItem(
             bankName: bankName, accountLast4: last4, balanceMinor: 1_000, currency: "JOD",
-            accountType: "SAVINGS", isCreditCard: false, lastUpdatedEpochMillis: 0
+            accountType: "SAVINGS", isCreditCard: false, lastUpdatedEpochMillis: 0, lowBalanceThresholdMinor: nil
         )
+    }
+
+    func testNativeArchiveKeepsCurrencySpecificAccountThreshold() throws {
+        let file = """
+        {"version":19,"exportDate":"2026-06-15T00:00:00Z","transactions":[],"categories":[],"budgets":[],"accounts":[
+            {"bankName":"Sample Bank","accountLast4":"0001","balanceMinor":9450,"currency":"JOD",
+             "isCreditCard":false,"lowBalanceThresholdMinor":1255}
+        ]}
+        """
+        let snapshot = try BackupReader.read(Data(file.utf8)).get().snapshot().get()
+        XCTAssertEqual(snapshot.accounts.first?.lowBalanceThresholdMinor?.int64Value, 1255)
+        XCTAssertEqual(snapshot.accounts.first?.currency, "JOD")
+        let encoded = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: Date()))
+        XCTAssertEqual(try BackupReader.read(encoded).get().snapshot().get().accounts, snapshot.accounts)
+        let old = file.replacingOccurrences(of: "\"version\":19", with: "\"version\":18")
+        XCTAssertNil(try BackupReader.read(Data(old.utf8)).get().snapshot().get().accounts.first?.lowBalanceThresholdMinor)
     }
 }

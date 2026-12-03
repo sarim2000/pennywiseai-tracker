@@ -37,7 +37,8 @@ actual class SharedDatabaseFactory actual constructor() {
                 SharedDatabase.MIGRATION_14_15,
                 SharedDatabase.MIGRATION_15_16,
                 SharedDatabase.MIGRATION_16_17,
-                SharedDatabase.MIGRATION_17_18
+                SharedDatabase.MIGRATION_17_18,
+                SharedDatabase.MIGRATION_18_19
             )
             .setDriver(BundledSQLiteDriver())
             .setQueryCoroutineContext(Dispatchers.Default)

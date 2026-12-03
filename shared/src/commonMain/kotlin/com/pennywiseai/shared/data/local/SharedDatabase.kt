@@ -87,7 +87,7 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
         SharedTripExclusionEntity::class,
         SharedTripMemberEntity::class
     ],
-    version = 18,
+    version = 19,
     exportSchema = false
 )
 @ConstructedBy(SharedDatabaseConstructor::class)
@@ -301,6 +301,12 @@ abstract class SharedDatabase : RoomDatabase() {
         val MIGRATION_17_18: Migration = object : Migration(17, 18) {
             override suspend fun migrate(connection: SQLiteConnection) {
                 connection.execSQL("ALTER TABLE shared_subscriptions ADD COLUMN direction TEXT NOT NULL DEFAULT 'EXPENSE'")
+            }
+        }
+
+        val MIGRATION_18_19: Migration = object : Migration(18, 19) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE shared_account_balances ADD COLUMN low_balance_threshold_minor INTEGER DEFAULT NULL")
             }
         }
 

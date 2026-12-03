@@ -832,11 +832,12 @@ final class BackupReaderTests: XCTestCase {
     func testAManualAccountKeepsItsOpeningThroughAFile() throws {
         let manual = SharedBackupAccount(
             bankName: "Test Wallet", accountLast4: "0001", balanceMinor: 89_995, currency: "JOD", accountType: "SAVINGS",
-            isCreditCard: false, updatedAtEpochMillis: 1_781_481_600_000, openingBalanceMinor: KotlinLong(value: 100_000)
+            isCreditCard: false, updatedAtEpochMillis: 1_781_481_600_000, openingBalanceMinor: KotlinLong(value: 100_000),
+            lowBalanceThresholdMinor: nil
         )
         let reported = SharedBackupAccount(
             bankName: "Test Bank", accountLast4: "0002", balanceMinor: 5_000, currency: "JOD", accountType: "SAVINGS",
-            isCreditCard: false, updatedAtEpochMillis: 1_781_481_600_000, openingBalanceMinor: nil
+            isCreditCard: false, updatedAtEpochMillis: 1_781_481_600_000, openingBalanceMinor: nil, lowBalanceThresholdMinor: nil
         )
         let snapshot = SharedBackupSnapshot(categories: [], accounts: [manual, reported], budgets: [], transactions: [], goals: nil, loans: nil, trips: nil, extras: nil)
         let data = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: midJune))

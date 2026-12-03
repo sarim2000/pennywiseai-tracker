@@ -18,6 +18,7 @@ import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
 import com.pennywiseai.shared.data.local.entity.SharedTripEntity
+import com.pennywiseai.shared.data.local.entity.accountSupportsLowBalanceAlert
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.domain.merchants.MerchantAliasNames
@@ -188,7 +189,8 @@ data class SharedBackupAccount(
     val isCreditCard: Boolean,
     val updatedAtEpochMillis: Long,
     /** Set on an account opened in the app, which keeps following its transactions after a restore. */
-    val openingBalanceMinor: Long? = null
+    val openingBalanceMinor: Long? = null,
+    val lowBalanceThresholdMinor: Long? = null
 )
 
 /** [startEpochMillis] inclusive, [endEpochMillis] exclusive, as the budget editor writes them. */
@@ -336,6 +338,8 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
         }
     },
     accounts = accounts.map {
+        require(it.lowBalanceThresholdMinor == null ||
+            (it.lowBalanceThresholdMinor >= 0 && accountSupportsLowBalanceAlert(it.isCreditCard, it.accountType)))
         SharedAccountBalanceEntity(
             bankName = it.bankName,
             accountLast4 = it.accountLast4,
@@ -345,7 +349,8 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             accountType = it.accountType,
             currency = it.currency,
             createdAtEpochMillis = nowEpochMillis,
-            openingBalanceMinor = it.openingBalanceMinor
+            openingBalanceMinor = it.openingBalanceMinor,
+            lowBalanceThresholdMinor = it.lowBalanceThresholdMinor
         )
     },
     budgets = budgets.mapIndexed { index, budget ->
@@ -517,7 +522,8 @@ private fun SharedBackupTables.snapshotWithPositions(positions: Map<Long, Int>):
             accountType = it.accountType,
             isCreditCard = it.isCreditCard,
             updatedAtEpochMillis = it.timestampEpochMillis,
-            openingBalanceMinor = it.openingBalanceMinor
+            openingBalanceMinor = it.openingBalanceMinor,
+            lowBalanceThresholdMinor = it.lowBalanceThresholdMinor
         )
     },
     budgets = budgets.map { (budget, limits) ->

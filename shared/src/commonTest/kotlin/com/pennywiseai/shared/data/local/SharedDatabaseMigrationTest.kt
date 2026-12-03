@@ -476,6 +476,19 @@ class SharedDatabaseMigrationTest {
         assertEquals(listOf(1L), column("shared_subscriptions", "automatically_match"))
     }
 
+    @Test
+    fun versionNineteenLeavesExistingAccountAlertsOff() = runTest {
+        V2_TABLES.forEach { connection.execSQL(it) }
+        connection.execSQL("""
+            INSERT INTO shared_account_balances (id, bank_name, account_last4, timestamp_epoch_millis,
+                balance_minor, is_credit_card, account_type, currency, created_at_epoch_millis)
+            VALUES (1, 'Sample Bank', '0001', 10, 3500, 0, 'SAVINGS', 'JOD', 10)
+        """)
+        SharedDatabase.MIGRATION_18_19.migrate(connection)
+        assertEquals(listOf(3_500L), column("shared_account_balances", "balance_minor"))
+        assertEquals(listOf(null), column("shared_account_balances", "low_balance_threshold_minor"))
+    }
+
     private fun textColumn(table: String, column: String): List<String?> {
         val statement = connection.prepare("SELECT $column FROM $table ORDER BY id")
         try {

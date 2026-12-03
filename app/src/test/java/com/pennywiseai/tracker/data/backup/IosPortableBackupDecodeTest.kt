@@ -63,7 +63,7 @@ class IosPortableBackupDecodeTest {
         val to = from.copy(bankName = "Test Savings", accountLast4 = "0002", isTransferIn = true)
         val snapshot = SharedBackupSnapshot(
             categories = listOf(SharedBackupCategory("Food", "#336699", false, true, 0)),
-            accounts = listOf(SharedBackupAccount("Test Bank", "0001", 89_995, "JOD", "SAVINGS", false, date)),
+            accounts = listOf(SharedBackupAccount("Test Bank", "0001", 89_995, "JOD", "SAVINGS", false, date, lowBalanceThresholdMinor = 12_345)),
             budgets = listOf(
                 SharedBackupBudget(
                     "Test Budget", 111_000, "monthly", "LIMIT", "JOD", true,
@@ -122,6 +122,7 @@ class IosPortableBackupDecodeTest {
         assertEquals(2, backup.database.transactionTagCrossRefs.size)
         assertTrue(backup.database.transactionTagCrossRefs.all { it.tagId == tag.id && it.transactionId in ledger.take(2).map { row -> row.id } })
         assertEquals(BigDecimal("89.995"), backup.database.accountBalances.single().balance)
+        assertEquals(BigDecimal("12.345"), backup.database.accountBalances.single().lowBalanceThreshold)
         assertEquals("MANUAL", backup.database.accountBalances.single().sourceType)
         assertEquals(15, backup.database.budgets.single().monthStartDay)
         assertTrue(backup.database.budgets.single().rolloverEnabled)

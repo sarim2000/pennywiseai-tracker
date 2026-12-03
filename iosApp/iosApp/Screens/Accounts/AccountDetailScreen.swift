@@ -14,6 +14,16 @@ struct AccountDetailScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: AppSpacing.lg) {
                 balanceCard
+                if let account = currentAccount {
+                    NavigationLink {
+                        BalanceHistoryScreen(account: account)
+                    } label: {
+                        Label("Balance History", systemImage: "clock.arrow.circlepath")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(AppSpacing.md)
+                            .background(AppColors.surface(isAmoled: isAmoled), in: RoundedRectangle(cornerRadius: AppCornerRadius.large))
+                    }
+                }
 
                 transactionsSection
             }
@@ -154,6 +164,62 @@ struct AccountDetailScreen: View {
                     .buttonStyle(.plain)
                 }
             }
+        }
+    }
+}
+
+private struct BalanceHistoryScreen: View {
+    let account: SharedAccountItem
+    @State private var checkpoints: [SharedBalanceCheckpoint] = []
+    @State private var hasMore = true
+    @State private var loading = true
+    @State private var loadFailed = false
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(checkpoints, id: \.id) { checkpoint in
+                    LabeledContent {
+                        AmountText(amountMinor: checkpoint.balanceMinor, currency: checkpoint.currency)
+                    } label: {
+                        Text(Date(epochMillis: checkpoint.timestampEpochMillis), format: .dateTime.year().month().day().hour().minute())
+                    }
+                }
+                if loading {
+                    ProgressView()
+                } else if loadFailed {
+                    Button("Retry loading balances") { Task { await loadNextPage() } }
+                } else if checkpoints.isEmpty {
+                    Text("No balance checkpoints")
+                        .foregroundStyle(.secondary)
+                } else if hasMore {
+                    Button("Load more") { Task { await loadNextPage() } }
+                }
+            } footer: {
+                Text("Shows saved balance checkpoints for this account. The current balance can also reflect transactions added since the latest checkpoint.")
+            }
+        }
+        .navigationTitle("Balance History")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            if checkpoints.isEmpty { await loadNextPage() }
+        }
+    }
+
+    private func loadNextPage() async {
+        loading = true
+        defer { loading = false }
+        do {
+            let more = try await PennyWiseSharedFacade.companion.shared.accountBalanceHistory(
+                bankName: account.bankName, accountLast4: account.accountLast4,
+                beforeTime: checkpoints.last?.timestampEpochMillis ?? .max,
+                beforeId: checkpoints.last?.id ?? .max
+            )
+            checkpoints.append(contentsOf: more)
+            loadFailed = false
+            hasMore = more.count == 50
+        } catch {
+            loadFailed = true
         }
     }
 }

@@ -19,7 +19,7 @@ struct RulesScreen: View {
                 EmptyStateView(
                     title: "No Smart Rules",
                     systemImage: "wand.and.stars",
-                    message: "Create a rule that auto-categorizes transactions by keyword."
+                    message: "Create a rule to categorize incoming transactions using the fields you choose."
                 ) {
                     Button("Add Rule") { showAddRule = true }
                         .buttonStyle(.borderedProminent)
@@ -149,20 +149,10 @@ private struct RuleRow: View {
     }
 
     private func extractKeyword(from json: String) -> String? {
-        guard let data = json.data(using: .utf8),
-              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let value = dict["value"] as? String else {
-            return nil
-        }
-        return value
+        RuleEditorCondition.read(json)?.map(\.value).joined(separator: " · ")
     }
 
     private func extractCategory(from json: String) -> String? {
-        guard let data = json.data(using: .utf8),
-              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let category = dict["category"] as? String else {
-            return nil
-        }
-        return category
+        RuleEditorAction.read(json)?.last { $0.field == "CATEGORY" }?.value
     }
 }

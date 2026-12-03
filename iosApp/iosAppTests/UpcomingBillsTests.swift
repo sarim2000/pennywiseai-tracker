@@ -29,6 +29,9 @@ final class UpcomingBillsTests: XCTestCase {
         for sub in facade.getAllSubscriptions() where sub.merchantName.hasPrefix(merchantPrefix) {
             _ = facade.deleteSubscription(id: sub.id)
         }
+        for row in facade.getAllTransactions() where row.merchantName.hasPrefix(merchantPrefix) {
+            _ = facade.deleteTransaction(transactionId: row.transactionId)
+        }
         super.tearDown()
     }
 
@@ -89,5 +92,55 @@ final class UpcomingBillsTests: XCTestCase {
         ))
         let cleared = facade.getAllSubscriptions().first { $0.id == created.id }!
         XCTAssertNil(cleared.nextPaymentEpochMillis)
+    }
+
+    func testReminderDatesOnlyIncludeFutureActiveBills() {
+        let cal = calendar("America/New_York")
+        let today = cal.date(from: DateComponents(year: 2026, month: 3, day: 7, hour: 12))!
+        let tomorrow = cal.date(byAdding: .day, value: 1, to: today)!
+        let due = cal.startOfDay(for: tomorrow)
+        func sub(_ id: Int64, state: String, due: Date?) -> SharedSubscriptionItem {
+            SharedSubscriptionItem(
+                id: id, merchantName: "\(merchantPrefix)Reminder", amountMinor: 100, category: nil,
+                currency: "USD", state: state, nextPaymentEpochMillis: due.map { KotlinLong(value: $0.epochMillis) },
+                createdAtEpochMillis: 0
+            )
+        }
+        let dates = SubscriptionReminders.dueDates(
+            subscriptions: [
+                sub(1, state: "ACTIVE", due: cal.startOfDay(for: today)),
+                sub(2, state: "PAUSED", due: due),
+                sub(3, state: "ACTIVE", due: due),
+                sub(4, state: "ACTIVE", due: nil),
+            ],
+            after: today,
+            calendar: cal
+        )
+        XCTAssertEqual(dates.map(\.id), [3])
+        XCTAssertEqual(dates.first?.date, cal.date(from: DateComponents(year: 2026, month: 3, day: 8, hour: 9)))
+    }
+
+    func testCompletingABillAdvancesOnceAndKeepsCurrency() async throws {
+        let due = SpendingPeriod.day(containing: Date()).start
+        let next = Calendar.current.date(byAdding: .month, value: 1, to: due)!
+        let service = "\(merchantPrefix)Confirmed Bill"
+        XCTAssertTrue(facade.createSubscription(
+            merchantName: service, amountMinor: 1_225, category: nil, currency: "JOD",
+            nextPaymentEpochMillis: KotlinLong(value: due.epochMillis)
+        ))
+        let bill = try XCTUnwrap(facade.getAllSubscriptions().first { $0.merchantName == service })
+        let first = try await BillPayments.shared.complete(
+            subscription: bill, nextDueEpochMillis: KotlinLong(value: next.epochMillis), logExpense: true
+        )
+        let retry = try await BillPayments.shared.complete(
+            subscription: bill, nextDueEpochMillis: KotlinLong(value: next.epochMillis), logExpense: true
+        )
+        XCTAssertTrue(first.boolValue)
+        XCTAssertFalse(retry.boolValue)
+        let paid = facade.getAllTransactions().filter { $0.merchantName == service }
+        XCTAssertEqual(paid.count, 1)
+        XCTAssertEqual(paid.first?.currency, "JOD")
+        XCTAssertEqual(paid.first?.amountMinor, 1_225)
+        XCTAssertEqual(facade.getAllSubscriptions().first { $0.id == bill.id }?.nextPaymentEpochMillis?.int64Value, next.epochMillis)
     }
 }

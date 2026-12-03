@@ -11,6 +11,7 @@ import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.repository.RoomSharedAccountRepository
 import com.pennywiseai.shared.data.repository.RoomSharedCategoryRepository
 import com.pennywiseai.shared.data.repository.RoomSharedTransactionRepository
+import com.pennywiseai.shared.data.statement.SharedStatementCandidate
 import com.pennywiseai.shared.domain.chat.ChatAssistant
 import com.pennywiseai.shared.domain.chat.ChatDraft
 import com.pennywiseai.shared.domain.chat.PendingChatAction
@@ -28,6 +29,7 @@ import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Manual account balances on a real Room database (iOS only: the Android target has no shared database). Synthetic values. */
 class ManualAccountBalanceTest {
@@ -68,6 +70,38 @@ class ManualAccountBalanceTest {
         assertIs<TransactionMutationResult.Success>(create.execute(input)).transactionId
 
     private suspend fun balance(bank: String = "Test Wallet", last4: String = "0001") = balances.getLatest(bank, last4)?.balanceMinor
+
+    @Test
+    fun statementRollsBackAllSelectedRowsIfOneBalanceCannotBeStored() = runTest {
+        openAccount("Test Wallet", "0001", Long.MAX_VALUE - 100)
+        val income = SharedTransaction(
+            merchantName = "Test Merchant", category = "Others", amountMinor = 200,
+            transactionType = SharedTransactionType.INCOME, occurredAtEpochMillis = 1_000,
+            currency = "JOD", bankName = "Test Wallet", accountLast4 = "0001", transactionHash = "test-statement-linked"
+        )
+        val unlinked = income.copy(bankName = null, accountLast4 = null, transactionHash = "test-statement-unlinked")
+        val candidates = listOf(unlinked, income).map { SharedStatementCandidate(it, null, "INCOME", null) }
+
+        assertFailsWith<ArithmeticException> { ledger.commitStatement(candidates, 1_000) }
+
+        assertTrue(transactions.observeTransactions().first().isEmpty())
+        assertEquals(Long.MAX_VALUE - 100, balance())
+    }
+
+    @Test
+    fun statementBalanceWillNotOverwriteAnAccountThatChangedAfterReview() = runTest {
+        openAccount("Test Wallet", "0001", 1_000)
+        val reported = SharedTransaction(
+            merchantName = "Test Merchant", category = "Others", amountMinor = 200,
+            transactionType = SharedTransactionType.EXPENSE, occurredAtEpochMillis = 1_000,
+            currency = "JOD", bankName = "Test Wallet", accountLast4 = "0001", balanceAfterMinor = 800
+        )
+        val check = checkNotNull(ledger.checkStatementBalance(reported))
+        assertTrue(check.canApply)
+        openAccount("Test Wallet", "0001", 900, at = 1_100)
+        assertEquals(false, ledger.applyStatementBalance(check, 1_200))
+        assertEquals(900L, balance())
+    }
 
     @Test
     fun aNewManualAccountFollowsAddEditMoveAndDelete() = runTest {

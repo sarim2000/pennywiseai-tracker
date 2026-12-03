@@ -2,8 +2,8 @@ import SwiftUI
 
 @main
 struct iosAppApp: App {
-    // Result of a PDF handed to the app from outside (Files/Mail/WhatsApp
-    // "Open in PennyWise") — the quickest way to import a bank statement.
+    @ObservedObject private var appLock = AppLockManager.shared
+    @State private var externalStatement: StatementDocument?
     @State private var externalImportResult: String?
 
     // Set by the pennywise://add deep link. Back Tap can't reach an app
@@ -19,8 +19,14 @@ struct iosAppApp: App {
                         showQuickAdd = (url.host == "add")
                         return
                     }
-                    guard url.isFileURL, url.pathExtension.lowercased() == "pdf" else { return }
-                    externalImportResult = StatementImportService.importPDF(at: url)
+                    guard StatementDocument.accepts(url) else { return }
+                    externalStatement = StatementDocument(url: url)
+                }
+                .sheet(item: Binding(
+                    get: { appLock.isLocked ? nil : externalStatement },
+                    set: { externalStatement = $0 }
+                )) { document in
+                    StatementImportFlow(document: document) { externalImportResult = $0 }
                 }
                 .alert(
                     "Statement Import",

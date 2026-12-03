@@ -1,6 +1,7 @@
 import AppIntents
 import Foundation
 import Shared
+import SwiftUI
 import UserNotifications
 
 // Shortcuts / Siri entry points. Both run in the background
@@ -32,8 +33,39 @@ struct AddBankSmsIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         let outcome = await BankSmsImport.run(sender: sender, body: message)
+        BankSmsAutomationStatus.record(outcome.automationStatus)
         await BankSmsImport.notify(outcome)
         return .result(value: outcome.message, dialog: IntentDialog(stringLiteral: outcome.dialog))
+    }
+}
+
+enum BankSmsAutomationStatus: String {
+    case saved, duplicate, balance, queued, review, ignored, retry
+
+    private static let storageKey = "bankSmsAutomationStatus"
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .saved: return "Transaction saved"
+        case .duplicate: return "Already saved"
+        case .balance: return "Balance updated"
+        case .queued: return "Waiting for on-device AI"
+        case .review: return "Waiting for review"
+        case .ignored: return "No transaction found"
+        case .retry: return "Couldn't save. Retry the shortcut."
+        }
+    }
+
+    static func record(_ status: Self) {
+        UserDefaults.standard.set(["date": Date(), "status": status.rawValue], forKey: storageKey)
+    }
+
+    static func latest() -> (Date, Self)? {
+        guard let record = UserDefaults.standard.dictionary(forKey: storageKey),
+              let date = record["date"] as? Date,
+              let key = record["status"] as? String,
+              let status = Self(rawValue: key) else { return nil }
+        return (date, status)
     }
 }
 
@@ -124,24 +156,29 @@ enum BankSmsImport {
         private let hiddenDialog: String?
         /// The message couldn't be held for review: a retry queue keeps it rather than dropping it.
         var keepForRetry = false
+        let automationStatus: BankSmsAutomationStatus
 
         var hasAlert: Bool { visibleAlert != nil }
         var alert: String? { AmountPrivacy.isHidden ? hiddenAlert ?? visibleAlert : visibleAlert }
         var dialog: String { AmountPrivacy.isHidden ? hiddenDialog ?? message : message }
 
-        init(message: String, alert: String?, savedTransactionId: Int64?, hiddenAlert: String? = nil, hiddenDialog: String? = nil) {
+        init(
+            message: String, alert: String?, savedTransactionId: Int64?, hiddenAlert: String? = nil,
+            hiddenDialog: String? = nil, status: BankSmsAutomationStatus = .ignored
+        ) {
             self.message = message
             self.visibleAlert = alert
             self.savedTransactionId = savedTransactionId
             self.hiddenAlert = hiddenAlert
             self.hiddenDialog = hiddenDialog
+            self.automationStatus = savedTransactionId == nil ? status : .saved
         }
     }
 
     /// A known bank's text no parser read, now waiting in Settings. Only a newly held one alerts.
     static func heldOutcome(bankName: String, isNew: Bool) -> Outcome {
         let line = "Couldn't read this \(bankName) message. Add it from Settings › Unrecognized bank messages in PennyWise."
-        return Outcome(message: line, alert: isNew ? line : nil, savedTransactionId: nil)
+        return Outcome(message: line, alert: isNew ? line : nil, savedTransactionId: nil, status: .review)
     }
 
     /// The wording for a newly saved transaction. [amount] is the formatted real figure.
@@ -180,7 +217,7 @@ enum BankSmsImport {
         do {
             result = try facade.importBankSms(sender: sender, body: body, receivedAtEpochMillis: at)
         } catch {
-            var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil)
+            var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil, status: .retry)
             outcome.keepForRetry = true // a retry queue's entry is the only copy
             return outcome
         }
@@ -196,16 +233,16 @@ enum BankSmsImport {
             } catch {
                 if allowQueue {
                     if PendingAiSms.enqueue(sender: sender, body: body, receivedAtEpochMillis: at) {
-                        return Outcome(message: "PennyWise AI will read this message when you next open the app", alert: nil, savedTransactionId: nil)
+                        return Outcome(message: "PennyWise AI will read this message when you next open the app", alert: nil, savedTransactionId: nil, status: .queued)
                     }
                     // The queue is full or can't be written: a text held for review below isn't lost.
                     let held = holdUnread && (result as? BankSmsImportResult.Unparsed)?.reviewable == true
                     if !held {
-                        return Outcome(message: "Couldn't read this message right now. Run the shortcut again later.", alert: nil, savedTransactionId: nil)
+                        return Outcome(message: "Couldn't read this message right now. Run the shortcut again later.", alert: nil, savedTransactionId: nil, status: .retry)
                     }
                 } else if modelRead {
                     // The model read it but saving failed: a retry queue keeps its only copy.
-                    var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil)
+                    var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil, status: .retry)
                     outcome.keepForRetry = true
                     return outcome
                 }
@@ -223,15 +260,15 @@ enum BankSmsImport {
                 id: txn.id
             )
         case is BankSmsImportResult.Duplicate:
-            return Outcome(message: "Already saved", alert: nil, savedTransactionId: nil)
+            return Outcome(message: "Already saved", alert: nil, savedTransactionId: nil, status: .duplicate)
         case is BankSmsImportResult.BalanceOnly:
-            return Outcome(message: "Balance updated, no transaction in this message", alert: nil, savedTransactionId: nil)
+            return Outcome(message: "Balance updated, no transaction in this message", alert: nil, savedTransactionId: nil, status: .balance)
         case let unparsed as BankSmsImportResult.Unparsed where unparsed.reviewable && holdUnread:
             do {
                 let isNew = try facade.holdUnrecognizedSms(sender: sender, body: body, receivedAtEpochMillis: at)
                 return heldOutcome(bankName: unparsed.bankName, isNew: isNew)
             } catch {
-                var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil)
+                var outcome = Outcome(message: "Couldn't save this message. Try again.", alert: nil, savedTransactionId: nil, status: .retry)
                 outcome.keepForRetry = true
                 return outcome
             }

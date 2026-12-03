@@ -38,6 +38,16 @@ class ImportBankSmsUseCaseTest {
     private val useCase = ImportBankSmsUseCase(transactions, accounts, mappings, rules, FakeCategories())
 
     @Test
+    fun previewReadsTheBankAndAmountWithoutWritingRowsOrBalance() {
+        val draft = ImportBankSmsUseCase.preview("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT)
+        assertEquals("HDFC Bank", draft?.bankName)
+        assertEquals(150_000L, draft?.amountMinor)
+        assertEquals("INR", draft?.currency)
+        assertEquals(emptyList(), transactions.rows)
+        assertEquals(emptyList(), accounts.balances)
+    }
+
+    @Test
     fun savesAParsedBankSms() = runTest {
         val result = useCase.execute("AX-HDFCBK-S", HDFC_UPI, RECEIVED_AT)
 

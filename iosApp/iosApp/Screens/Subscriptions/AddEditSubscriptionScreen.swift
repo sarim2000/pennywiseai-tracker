@@ -19,6 +19,8 @@ struct AddEditSubscriptionScreen: View {
     @State private var nextPayment = Calendar.current.startOfDay(for: Date())
     /// The stored date as loaded, so saving an edit that leaves it alone writes it back as is.
     @State private var storedNextPayment: Date?
+    @State private var existingAmount: AmountFormatter.ExistingEntry?
+    @State private var saveError = false
 
     private var isEditing: Bool { editingSubscription != nil }
 
@@ -43,8 +45,9 @@ struct AddEditSubscriptionScreen: View {
             viewModel.loadCategories()
             if let subscription = editingSubscription {
                 merchantName = subscription.merchantName
-                // Keep the paise/cents: "2.99", not a truncated "2".
-                amountText = AmountFormatter.plain(minorUnits: subscription.amountMinor, currency: subscription.currency)
+                let amount = AmountFormatter.ExistingEntry(minorUnits: subscription.amountMinor, currency: subscription.currency)
+                existingAmount = amount
+                amountText = amount.text
                 selectedCategory = subscription.category
                 selectedCurrency = subscription.currency
                 if let millis = subscription.nextPaymentEpochMillis {
@@ -53,6 +56,9 @@ struct AddEditSubscriptionScreen: View {
                     storedNextPayment = nextPayment
                 }
             }
+        }
+        .alert("Couldn’t save the subscription", isPresented: $saveError) {
+            Button("OK", role: .cancel) {}
         }
     }
 
@@ -70,8 +76,9 @@ struct AddEditSubscriptionScreen: View {
                 TextField("Amount", text: $amountText)
                     .keyboardType(.decimalPad)
             }
-            if !amountText.isEmpty && amountMinor == nil {
-                Text(AmountFormatter.invalidAmountMessage)
+            if amountMinor == nil,
+               let problem = AmountFormatter.entryProblem(field: amountText, currency: selectedCurrency) {
+                Text(problem)
                     .font(.footnote)
                     .foregroundStyle(.red)
             }
@@ -130,18 +137,9 @@ struct AddEditSubscriptionScreen: View {
         (amountMinor ?? 0) > 0
     }
 
-    /// Locale-aware ("2,99" with a comma keyboard; the "2.99" prefill also
-    /// parses). Unparseable or out-of-range input is nil: Save stays off and
-    /// the field says so, never storing a substitute.
     private var amountMinor: Int64? {
-        let separator = Locale.current.decimalSeparator ?? "."
-        let normalized = amountText.trimmingCharacters(in: .whitespaces)
-            .replacingOccurrences(of: separator, with: ".")
-        // Plain digits with an optional fraction only: "1,234.56", "1e3",
-        // hex or "inf" are rejected, never read as a different amount.
-        guard normalized.range(of: #"^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$"#, options: .regularExpression) != nil,
-              let value = Double(normalized), value > 0, value < 1_000_000_000_000 else { return nil }
-        return AmountFormatter.minorUnits(value, currency: selectedCurrency)
+        existingAmount?.unchangedMinorUnits(field: amountText, currency: selectedCurrency)
+            ?? AmountFormatter.minorUnits(field: amountText, currency: selectedCurrency)
     }
 
     /// The chosen day's first instant in the device calendar, so a bill due today counts as today.
@@ -157,8 +155,9 @@ struct AddEditSubscriptionScreen: View {
         let currency = selectedCurrency
         guard isValid, let amountMinor else { return }
 
+        let saved: Bool
         if let existing = editingSubscription {
-            _ = viewModel.updateSubscription(
+            saved = viewModel.updateSubscription(
                 id: existing.id,
                 merchantName: merchantName.trimmingCharacters(in: .whitespaces),
                 amountMinor: amountMinor,
@@ -167,13 +166,17 @@ struct AddEditSubscriptionScreen: View {
                 nextPayment: nextPaymentDay
             )
         } else {
-            _ = viewModel.createSubscription(
+            saved = viewModel.createSubscription(
                 merchantName: merchantName.trimmingCharacters(in: .whitespaces),
                 amountMinor: amountMinor,
                 category: selectedCategory,
                 currency: currency,
                 nextPayment: nextPaymentDay
             )
+        }
+        guard saved else {
+            saveError = true
+            return
         }
         onSave()
         dismiss()

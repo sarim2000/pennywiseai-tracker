@@ -1,6 +1,7 @@
 package com.pennywiseai.shared
 
 import com.pennywiseai.shared.data.SharedDataGraph
+import com.pennywiseai.shared.data.backup.SharedBackupMergeResult
 import com.pennywiseai.shared.data.backup.SharedBackupRestoreResult
 import com.pennywiseai.shared.data.backup.SharedBackupSnapshot
 import com.pennywiseai.shared.data.backup.toSnapshot
@@ -8,6 +9,7 @@ import com.pennywiseai.shared.data.backup.toTables
 import com.pennywiseai.shared.data.local.dao.TransactionGoneException
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
+import com.pennywiseai.shared.data.local.entity.SharedExchangeRateEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
@@ -18,7 +20,10 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.repository.mapper.toDomain
+import com.pennywiseai.shared.data.statement.SharedParsedStatementTransaction
+import com.pennywiseai.shared.data.statement.SharedStatementBalanceCheck
 import com.pennywiseai.shared.data.statement.SharedStatementImportResult
+import com.pennywiseai.shared.data.statement.SharedStatementPreview
 import com.pennywiseai.shared.data.util.currentTimeMillis
 import com.pennywiseai.shared.domain.chat.ChatAssistant
 import com.pennywiseai.shared.domain.chat.ChatToolResult
@@ -52,8 +57,10 @@ import com.pennywiseai.shared.domain.usecase.TransferInput
 import com.pennywiseai.shared.domain.usecase.TransferUseCase
 import com.pennywiseai.shared.domain.usecase.UpdateManualTransactionUseCase
 import com.pennywiseai.shared.domain.usecase.readUnrecognizedSms
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 data class SharedCategoryItem(
     val id: Long,
@@ -97,6 +104,21 @@ data class SharedAccountItem(
     val accountType: String?,
     val isCreditCard: Boolean,
     val lastUpdatedEpochMillis: Long
+)
+
+data class SharedRateQuote(
+    val currency: String,
+    val rateMicros: Long,
+    val updatedAtEpochMillis: Long,
+    val expiresAtEpochMillis: Long,
+    val isManual: Boolean
+)
+
+data class SharedBalanceCheckpoint(
+    val id: Long,
+    val balanceMinor: Long,
+    val currency: String,
+    val timestampEpochMillis: Long
 )
 
 data class SharedCardItem(
@@ -303,7 +325,14 @@ class PennyWiseSharedFacade {
     private val updateUseCase by lazy { UpdateManualTransactionUseCase(graph.transactionRepository) }
     private val transferUseCase by lazy { TransferUseCase(graph.transactionRepository) }
     private val importStatementUseCase by lazy {
-        ImportStatementUseCase(graph.transactionRepository, graph.accountRepository, graph.ruleRepository)
+        val ledger = graph.database.ledgerDao()
+        ImportStatementUseCase(
+            graph.transactionRepository,
+            graph.ruleRepository,
+            graph.merchantMappingRepository,
+            references = { reference -> ledger.statementReferenceRows(reference).map { it.toDomain() } },
+            write = ledger::commitStatement
+        )
     }
 
     private val importBankSmsUseCase by lazy {
@@ -573,21 +602,35 @@ class PennyWiseSharedFacade {
         }
     }
 
-    fun importStatementTextAndLoadHome(statementText: String): SharedHomeSnapshot = safeSnapshot {
-        runBlocking {
-            when (val result = importStatementUseCase.importFromText(statementText)) {
-                is SharedStatementImportResult.Success -> {
-                    loadHomeSnapshot(
-                        lastError = null,
-                        imported = result.imported,
-                        parsed = result.totalParsed,
-                        skipped = result.skippedDuplicates
-                    )
+    @Throws(Exception::class)
+    suspend fun previewStatementText(statementText: String): SharedStatementPreview =
+        withContext(Dispatchers.Default) { importStatementUseCase.previewText(statementText) }
+
+    @Throws(Exception::class)
+    suspend fun previewStatementRows(rows: List<SharedParsedStatementTransaction>, invalidRows: Int): SharedStatementPreview =
+        withContext(Dispatchers.Default) { importStatementUseCase.previewRows(rows, invalidRows) }
+
+    @Throws(Exception::class)
+    suspend fun commitStatement(preview: SharedStatementPreview, selectedIndices: List<Int>): SharedStatementImportResult =
+        withContext(Dispatchers.Default) { importStatementUseCase.commit(preview, selectedIndices) }
+
+    @Throws(Exception::class)
+    suspend fun statementBalanceChecks(preview: SharedStatementPreview): List<SharedStatementBalanceCheck> =
+        withContext(Dispatchers.Default) {
+            preview.rows.map { it.candidate.transaction }
+                .filter { it.balanceAfterMinor != null && it.bankName != null }
+                .groupBy { Triple(it.bankName, it.accountLast4.orEmpty(), it.currency) }
+                .values.mapNotNull { rows ->
+                    val latest = rows.maxOf { it.occurredAtEpochMillis }
+                    val possibleClosing = rows.filter { it.occurredAtEpochMillis == latest }.distinctBy { it.balanceAfterMinor }
+                    // Several figures at the same date/time cannot identify a closing balance.
+                    possibleClosing.singleOrNull()?.let { graph.database.ledgerDao().checkStatementBalance(it) }
                 }
-                is SharedStatementImportResult.Error -> loadHomeSnapshot(result.message)
-            }
         }
-    }
+
+    @Throws(Exception::class)
+    suspend fun applyStatementBalance(check: SharedStatementBalanceCheck): Boolean =
+        withContext(Dispatchers.Default) { graph.database.ledgerDao().applyStatementBalance(check, currentTimeMillis()) }
 
     fun getAllTransactions(): List<SharedRecentTransactionItem> {
         return try {
@@ -1083,6 +1126,16 @@ class PennyWiseSharedFacade {
         }
     }
 
+    @Throws(Exception::class)
+    suspend fun accountBalanceHistory(
+        bankName: String,
+        accountLast4: String,
+        beforeTime: Long,
+        beforeId: Long
+    ): List<SharedBalanceCheckpoint> =
+        graph.database.accountBalanceDao().getHistory(bankName, accountLast4, beforeTime, beforeId, BALANCE_HISTORY_PAGE_SIZE)
+            .map { SharedBalanceCheckpoint(it.id, it.balanceMinor, it.currency, it.timestampEpochMillis) }
+
     // ── Card methods ─────────────────────────────────────────
 
     fun getAllCards(): List<SharedCardItem> {
@@ -1558,6 +1611,12 @@ class PennyWiseSharedFacade {
         }
     }
 
+    fun mergeAndroidBackup(snapshot: SharedBackupSnapshot): SharedBackupMergeResult = try {
+        runBlocking { graph.database.backupDao().mergeAndroid(snapshot.toTables(currentTimeMillis())) }
+    } catch (_: Exception) {
+        SharedBackupMergeResult(error = "The backup could not be merged. Nothing was imported.")
+    }
+
     // ── Analytics methods ────────────────────────────────────
 
     /**
@@ -1572,6 +1631,48 @@ class PennyWiseSharedFacade {
             emptyList()
         }
         return CurrencyConverter.fromRates(baseCurrency, rates.map { Triple(it.fromCurrency, it.toCurrency, it.rateMicros) })
+    }
+
+    fun exchangeRates(baseCurrency: String): List<SharedRateQuote> = runCatching {
+        runBlocking {
+            graph.exchangeRateRepository.observeAll().first()
+                .filter { it.toCurrency == baseCurrency }
+                .map { SharedRateQuote(it.fromCurrency, it.rateMicros, it.updatedAtEpochMillis, it.expiresAtEpochMillis, it.isCustomRate) }
+                .sortedBy { it.currency }
+        }
+    }.getOrDefault(emptyList())
+
+    fun saveMarketExchangeRates(
+        baseCurrency: String,
+        quotes: List<SharedRateQuote>
+    ): Boolean = runCatching {
+        require(quotes.isNotEmpty())
+        val rows = quotes.map { rate -> rateEntity(baseCurrency, rate.copy(isManual = false)) }
+        runBlocking { graph.database.exchangeRateDao().refreshMarketRates(rows) }
+    }.isSuccess
+
+    fun saveManualExchangeRate(baseCurrency: String, currency: String, rateMicros: Long): Boolean = runCatching {
+        val quote = SharedRateQuote(currency, rateMicros, currentTimeMillis(), Long.MAX_VALUE, isManual = true)
+        runBlocking { graph.database.exchangeRateDao().upsert(rateEntity(baseCurrency, quote)) }
+    }.isSuccess
+
+    fun removeManualExchangeRate(baseCurrency: String, currency: String): Boolean = runCatching {
+        runBlocking { graph.database.exchangeRateDao().removeCustom(currency, baseCurrency) }
+    }.isSuccess
+
+    private fun rateEntity(baseCurrency: String, quote: SharedRateQuote): SharedExchangeRateEntity {
+        val currencyCode = Regex("[A-Z]{3}")
+        require(baseCurrency.matches(currencyCode) && quote.currency.matches(currencyCode) && quote.currency != baseCurrency)
+        require(quote.rateMicros in 1L..900_000_000_000L && quote.updatedAtEpochMillis in 1L..quote.expiresAtEpochMillis)
+        return SharedExchangeRateEntity(
+            fromCurrency = quote.currency,
+            toCurrency = baseCurrency,
+            rateMicros = quote.rateMicros,
+            provider = if (quote.isManual) "manual" else "ExchangeRate-API",
+            updatedAtEpochMillis = quote.updatedAtEpochMillis,
+            expiresAtEpochMillis = quote.expiresAtEpochMillis,
+            isCustomRate = quote.isManual
+        )
     }
 
     /**
@@ -1901,3 +2002,5 @@ class PennyWiseSharedFacade {
             displayOrder = displayOrder
         )
 }
+
+private const val BALANCE_HISTORY_PAGE_SIZE = 50

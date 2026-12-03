@@ -1,5 +1,4 @@
 import SwiftUI
-import PDFKit
 import Shared
 
 struct SettingsScreen: View {
@@ -8,11 +7,13 @@ struct SettingsScreen: View {
     @StateObject private var exportImportManager = ExportImportManager()
     @State private var showingDocumentPicker = false
     @State private var showingStatementPicker = false
+    @State private var statementDocument: StatementDocument?
     @State private var statementImportResult: String? = nil
     @Environment(\.isAmoledActive) private var isAmoled
     @Environment(\.scenePhase) private var scenePhase
     @State private var aiStatus = OnDeviceAI.status
     @State private var unrecognizedCount = 0
+    @State private var backupPassphrase = ""
 
     var body: some View {
         List {
@@ -53,6 +54,12 @@ struct SettingsScreen: View {
                         Image(systemName: "banknote.fill")
                             .foregroundStyle(.green)
                     }
+                }
+
+                NavigationLink {
+                    ExchangeRatesScreen()
+                } label: {
+                    Label("Exchange Rates", systemImage: "arrow.left.arrow.right.circle.fill")
                 }
             }
 
@@ -248,9 +255,9 @@ struct SettingsScreen: View {
                 } label: {
                     Label {
                         VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                            Text("Import Bank Statement")
+                            Text("Import Statement")
                                 .font(AppTypography.body)
-                            Text("Import GPay, PhonePe, or slice PDF")
+                            Text("Preview PDF, CSV or Excel statements")
                                 .font(AppTypography.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -325,7 +332,7 @@ struct SettingsScreen: View {
                         VStack(alignment: .leading, spacing: AppSpacing.xs) {
                             Text("Import Backup")
                                 .font(AppTypography.body)
-                            Text("Restore from a backup file")
+                            Text("Restore iOS data or merge an Android backup")
                                 .font(AppTypography.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -470,10 +477,14 @@ struct SettingsScreen: View {
                 exportImportManager.importBackup(from: url)
             }
         }
-        .sheet(isPresented: $showingStatementPicker) {
-            PDFDocumentPicker { url in
-                importBankStatement(from: url)
+        .fileImporter(isPresented: $showingStatementPicker, allowedContentTypes: StatementDocument.contentTypes) { result in
+            switch result {
+            case .success(let url): statementDocument = StatementDocument(url: url)
+            case .failure(let error): statementImportResult = error.localizedDescription
             }
+        }
+        .sheet(item: $statementDocument) { document in
+            StatementImportFlow(document: document) { statementImportResult = $0 }
         }
         .alert("Import Result", isPresented: Binding(
             get: { statementImportResult != nil },
@@ -495,15 +506,59 @@ struct SettingsScreen: View {
                 Text(refusal)
             }
         }
-        .alert("Replace Your Data?", isPresented: Binding(
+        .sheet(isPresented: Binding(
+            get: { exportImportManager.needsPassphrase },
+            set: { if !$0 { exportImportManager.cancelPassphrase() } }
+        ), onDismiss: { backupPassphrase = "" }) {
+            NavigationStack {
+                Form {
+                    Section {
+                        SecureField("Passphrase", text: $backupPassphrase)
+                    } footer: {
+                        Text("Enter the passphrase used to encrypt the backup on Android.")
+                    }
+                }
+                .navigationTitle("Unlock Backup")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { exportImportManager.cancelPassphrase() }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Unlock") {
+                            exportImportManager.unlockBackup(passphrase: backupPassphrase)
+                            backupPassphrase = ""
+                        }
+                        .disabled(backupPassphrase.isEmpty || exportImportManager.isImporting)
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: Binding(
             get: { exportImportManager.pendingRestore != nil },
             set: { if !$0 { exportImportManager.pendingRestore = nil } }
         )) {
-            Button("Replace", role: .destructive) { exportImportManager.confirmRestore() }
-            Button("Cancel", role: .cancel) { exportImportManager.pendingRestore = nil }
-        } message: {
             if let pending = exportImportManager.pendingRestore {
-                Text(pending.message)
+                NavigationStack {
+                    Form {
+                        Section {
+                            Text(pending.message)
+                                .font(AppTypography.body)
+                        }
+                    }
+                    .navigationTitle(pending.isMerge ? "Android Backup Preview" : "Replace Your Data?")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") { exportImportManager.pendingRestore = nil }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(pending.isMerge ? "Merge" : "Replace", role: pending.isMerge ? nil : .destructive) {
+                                exportImportManager.confirmRestore()
+                            }
+                        }
+                    }
+                }
             }
         }
         .overlay {
@@ -529,7 +584,4 @@ struct SettingsScreen: View {
         }
     }
 
-    private func importBankStatement(from url: URL) {
-        statementImportResult = StatementImportService.importPDF(at: url)
-    }
 }

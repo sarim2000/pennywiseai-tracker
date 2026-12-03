@@ -7,10 +7,17 @@ import androidx.room3.Query
 import androidx.room3.Transaction
 import androidx.room3.Update
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
+import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
+import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
+import com.pennywiseai.shared.data.repository.mapper.toDomain
+import com.pennywiseai.shared.data.repository.mapper.toEntity
+import com.pennywiseai.shared.data.statement.SharedStatementBalanceCheck
+import com.pennywiseai.shared.data.statement.SharedStatementCandidate
 import com.pennywiseai.shared.domain.money.InvalidSplitException
+import com.pennywiseai.shared.domain.money.MoneyTotals
 import com.pennywiseai.shared.domain.money.SplitParentChangeException
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.reimbursements.Reimbursements
@@ -70,6 +77,94 @@ abstract class SharedLedgerDao {
         insertRows(rows)
         rows.map { it.bankName to it.accountLast4 }.distinct().forEach { (bank, last4) -> rederive(bank, last4, now, userWrite = false) }
     }
+
+    /** Recheck authoritative duplicates and save selected rows and affected balances in one write. */
+    @Transaction
+    internal open suspend fun commitStatement(candidates: List<SharedStatementCandidate>, now: Long): Int {
+        val affectedAccounts = mutableSetOf<Pair<String, String>>()
+        var inserted = 0
+        for (candidate in candidates) {
+            val transaction = candidate.transaction
+            val legacy = candidate.legacyHash
+            if (legacy != null && hasTransactionHash(legacy)) continue
+            val reference = candidate.trustedReference
+            if (reference != null && statementReferenceRows(reference).any { candidate.matchesReference(it.toDomain()) }) continue
+            if (insertRow(transaction.toEntity()) == -1L) continue
+            inserted++
+            val bank = transaction.bankName ?: continue
+            val last4 = transaction.accountLast4.orEmpty()
+            if (last4.isNotEmpty() && balanceRows(bank, last4) == 0) {
+                insertBalance(
+                    SharedAccountBalanceEntity(
+                        bankName = bank,
+                        accountLast4 = last4,
+                        timestampEpochMillis = transaction.occurredAtEpochMillis,
+                        balanceMinor = 0,
+                        currency = transaction.currency,
+                        createdAtEpochMillis = now
+                    )
+                )
+            }
+            affectedAccounts += bank to last4
+        }
+        for ((bank, last4) in affectedAccounts) rederive(bank, last4, now, userWrite = false)
+        return inserted
+    }
+
+    @Query("SELECT * FROM shared_transactions WHERE reference = :reference")
+    internal abstract suspend fun statementReferenceRows(reference: String): List<SharedTransactionEntity>
+
+    @Transaction
+    internal open suspend fun checkStatementBalance(row: SharedTransaction): SharedStatementBalanceCheck? {
+        val bank = row.bankName ?: return null
+        val last4 = row.accountLast4.orEmpty()
+        val reported = row.balanceAfterMinor ?: return null
+        val latest = latestBalance(bank, last4)?.takeIf { it.currency.equals(row.currency, true) } ?: return null
+        val canApply = !latest.isCreditCard && latest.balanceMinor != reported &&
+            (latest.openingBalanceMinor != null || latest.timestampEpochMillis <= row.occurredAtEpochMillis) &&
+            !hasLaterTransactions(bank, last4, latest.currency, row.occurredAtEpochMillis)
+        return SharedStatementBalanceCheck(
+            bank, last4, row.currency, row.occurredAtEpochMillis, reported, latest.balanceMinor, canApply, latest.timestampEpochMillis
+        )
+    }
+
+    /** Change only the account the user reviewed, and only if newer activity has not made the statement stale. */
+    @Transaction
+    internal open suspend fun applyStatementBalance(check: SharedStatementBalanceCheck, now: Long): Boolean {
+        if (!check.canApply) return false
+        val account = latestBalance(check.bankName, check.accountLast4)
+            ?.takeIf {
+                !it.isCreditCard && it.currency.equals(check.currency, true) &&
+                    it.balanceMinor == check.recordedBalanceMinor && it.timestampEpochMillis == check.recordedTimestamp
+            } ?: return false
+        if (hasLaterTransactions(check.bankName, check.accountLast4, check.currency, check.statementTimestamp)) return false
+        if (account.openingBalanceMinor == null) {
+            if (account.timestampEpochMillis > check.statementTimestamp) return false
+            insertBalance(
+                account.copy(
+                    id = 0,
+                    balanceMinor = check.statementBalanceMinor,
+                    timestampEpochMillis = check.statementTimestamp,
+                    createdAtEpochMillis = now
+                )
+            )
+        } else {
+            val opening = check.statementBalanceMinor.minusExact(signedSum(check.bankName, check.accountLast4, check.currency))
+            updateBalance(
+                account.copy(balanceMinor = check.statementBalanceMinor, openingBalanceMinor = opening, timestampEpochMillis = now)
+            )
+        }
+        return true
+    }
+
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM shared_transactions
+            WHERE is_deleted = 0 AND bank_name = :bank AND COALESCE(account_last4, '') = :last4
+                AND UPPER(currency) = UPPER(:currency) AND occurred_at_epoch_millis > :after
+        )
+    """)
+    protected abstract suspend fun hasLaterTransactions(bank: String, last4: String, currency: String, after: Long): Boolean
 
     /**
      * Re-derives the account the row left as well as the one it is on now. A transfer leg keeps
@@ -315,6 +410,49 @@ abstract class SharedLedgerDao {
         if ((this xor other) and (this xor result) < 0) throw ArithmeticException("Balance out of range")
         return result
     }
+
+    /**
+     * Completes one explicitly confirmed occurrence. The old due date is checked
+     * inside the write so a stale sheet or retry cannot move the schedule twice.
+     * An optional expense uses the stable occurrence hash even after a soft delete.
+     */
+    @Transaction
+    internal open suspend fun completeBill(
+        id: Long,
+        expectedDue: Long,
+        nextDue: Long?,
+        confirmedAmount: Long,
+        confirmedCurrency: String,
+        logExpense: Boolean,
+        now: Long
+    ): Boolean {
+        val bill = subscriptionById(id) ?: return false
+        if (!MoneyTotals.isActiveSubscription(bill.state) || bill.nextPaymentEpochMillis != expectedDue ||
+            bill.amountMinor != confirmedAmount || bill.currency != confirmedCurrency) return false
+        if (nextDue != null && nextDue <= expectedDue) return false
+        if (logExpense && bill.amountMinor <= 0) return false
+        if (logExpense && bill.amountMinor > 0) {
+            insertRow(
+                SharedTransactionEntity(
+                    amountMinor = bill.amountMinor,
+                    merchantName = bill.merchantName,
+                    category = bill.category ?: "Others",
+                    transactionType = "EXPENSE",
+                    occurredAtEpochMillis = now,
+                    currency = bill.currency,
+                    transactionHash = "bill:$id:${bill.createdAtEpochMillis}:$expectedDue"
+                )
+            )
+        }
+        advanceSubscription(id, nextDue, now)
+        return true
+    }
+
+    @Query("SELECT * FROM shared_subscriptions WHERE id = :id LIMIT 1")
+    protected abstract suspend fun subscriptionById(id: Long): SharedSubscriptionEntity?
+
+    @Query("UPDATE shared_subscriptions SET next_payment_epoch_millis = :nextDue, updated_at_epoch_millis = :now WHERE id = :id")
+    protected abstract suspend fun advanceSubscription(id: Long, nextDue: Long?, now: Long)
 
     @Query("DELETE FROM shared_unrecognized_sms WHERE id = :id")
     protected abstract suspend fun deleteUnrecognizedSms(id: Long): Int

@@ -36,6 +36,8 @@ class PhonePeSharedStatementParser : SharedStatementParser {
         return blocks.mapNotNull { parseBlock(it) }
     }
 
+    override fun recognizedRows(text: String, parsedCount: Int): Int = splitBlocks(text).size
+
     private fun splitBlocks(text: String): List<String> {
         // Split on date patterns that start each transaction in PhonePe PDFs.
         // Each transaction begins with a date like "Mar 02, 2026".
@@ -84,7 +86,7 @@ class PhonePeSharedStatementParser : SharedStatementParser {
             upper.contains("CREDIT") || upper.contains("RECEIVED FROM") -> SharedTransactionType.INCOME
             else -> return null
         }
-        val timestamp = extractTimestamp(block) ?: fallbackTimestamp()
+        val timestamp = extractTimestamp(block) ?: return null
         val accountLast4 = accountPattern.find(block)?.groupValues?.getOrNull(1)
         return SharedParsedStatementTransaction(
             amountMinor = amountMinor,
@@ -146,6 +148,6 @@ class PhonePeSharedStatementParser : SharedStatementParser {
         }
 
         // Convert to epoch millis (UTC-based, IST = UTC+5:30)
-        return istDateToEpochMillis(year, month, day, hour, minute)
+        return checkedIstDate(year, month, day, hour, minute)
     }
 }

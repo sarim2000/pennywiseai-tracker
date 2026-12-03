@@ -4,6 +4,14 @@ import XCTest
 
 /// Typed amounts into stored minor units. Every number is made up.
 final class MoneyEntryTests: XCTestCase {
+    func testManualRatesRejectTruncatedOrAmbiguousInput() {
+        XCTAssertEqual(ExchangeRateFeed.manualMicros("1,2463", locale: Locale(identifier: "de_DE")), 1_246_300)
+        XCTAssertEqual(ExchangeRateFeed.manualMicros("١٫٢٤٦٣", locale: Locale(identifier: "ar_JO")), 1_246_300)
+        XCTAssertNil(ExchangeRateFeed.manualMicros("2.5oops", locale: Locale(identifier: "en_US")))
+        XCTAssertNil(ExchangeRateFeed.manualMicros("0", locale: Locale(identifier: "en_US")))
+        XCTAssertNil(ExchangeRateFeed.manualMicros("0.0000001", locale: Locale(identifier: "en_US")))
+    }
+
     func testTypedAmountsRoundIntoTheCurrencysMinorUnits() {
         // 1.001 × 1000 is 1000.9999… in a Double: truncating stored 1.000.
         XCTAssertEqual(AmountFormatter.minorUnits(1.001, currency: "JOD"), 1001)

@@ -18,9 +18,10 @@ applicationId `com.pennywiseai.tracker.benchmark`, so they install beside any re
 - `benchmarkRelease` is minified like release and is what gets measured.
 
 Only those two compile `app/src/benchmarkSeed/`: a receiver that skips onboarding and
-writes 1,800 synthetic rows in INR, USD and AED. It is guarded by the `DUMP` permission,
-and the tests call it through `am broadcast`. `release` has neither the seed nor
-`isProfileable`.
+writes 1,800 synthetic rows in INR, USD and AED. Each run replaces the rows the previous
+one seeded, dated from now, in one transaction, and leaves any other rows alone. It is
+guarded by the `DUMP` permission, and the tests call it through `am broadcast`. `release`
+has neither the seed nor `isProfileable`.
 
 ## Prerequisites
 

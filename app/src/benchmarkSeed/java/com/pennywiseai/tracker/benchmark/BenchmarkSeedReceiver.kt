@@ -4,7 +4,10 @@ import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.room3.executeSQL
+import androidx.room3.withWriteTransaction
 import com.pennywiseai.tracker.BuildConfig
+import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.AccountBalanceDao
 import com.pennywiseai.tracker.data.database.dao.TransactionDao
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
@@ -22,22 +25,31 @@ import javax.inject.Inject
 /**
  * Benchmark variants only (never in release): puts the app past onboarding with
  * synthetic multi-currency data, so generation and benchmarks start on a real Home.
- * Safe to repeat: the row hashes are fixed and inserts ignore conflicts.
+ * Safe to repeat: each run replaces the rows the last one seeded, dated from now, so
+ * the history is exactly what this run asked for. Rows seeded any other way stay.
  *   adb shell am broadcast -f 32 -n <pkg>/com.pennywiseai.tracker.benchmark.BenchmarkSeedReceiver
  * `--ei rows <n> --ei days <n>` seeds a heavier history (default: 1,800 rows over a year).
  */
 @AndroidEntryPoint
 class BenchmarkSeedReceiver : BroadcastReceiver() {
+    @Inject lateinit var database: PennyWiseDatabase
     @Inject lateinit var transactions: TransactionDao
     @Inject lateinit var balances: AccountBalanceDao
     @Inject lateinit var preferences: UserPreferencesRepository
 
     override fun onReceive(context: Context, intent: Intent) {
         val result = goAsync()
+        val rows = intent.getIntExtra("rows", ROWS)
+        val days = intent.getIntExtra("days", DAYS)
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                seed(intent.getIntExtra("rows", ROWS), intent.getIntExtra("days", DAYS.toInt()).toLong())
-                result.resultCode = Activity.RESULT_OK
+                if (rows > 0 && days >= 0) {
+                    seed(rows, days.toLong())
+                    result.resultCode = Activity.RESULT_OK
+                } else {
+                    // Reported in `am broadcast`'s output, which seedApp checks.
+                    result.resultData = "rows must be at least 1 and days at least 0"
+                }
             } finally {
                 result.finish()
             }
@@ -53,7 +65,12 @@ class BenchmarkSeedReceiver : BroadcastReceiver() {
         preferences.setLastSeenAppVersion(BuildConfig.VERSION_NAME)
 
         val now = LocalDateTime.now()
-        transactions.insertTransactions(List(rows) { i -> transaction(i, now, rows, days) })
+        val seeded = List(rows) { i -> transaction(i, now, rows, days) }
+        // One transaction: a failed run leaves the last seed, and the app never sees half of one.
+        database.withWriteTransaction {
+            executeSQL("DELETE FROM transactions WHERE transaction_hash LIKE '$HASH_PREFIX%'")
+            transactions.insertTransactions(seeded)
+        }
         ACCOUNTS.forEach { (bank, last4, currency) ->
             balances.insertBalance(
                 AccountBalanceEntity(
@@ -81,14 +98,15 @@ class BenchmarkSeedReceiver : BroadcastReceiver() {
             dateTime = now.minusHours(i * 24L * days / rows),
             bankName = bank,
             accountNumber = last4,
-            transactionHash = "benchmark-seed-$i",
+            transactionHash = "$HASH_PREFIX$i",
             currency = currency,
         )
     }
 
     private companion object {
         const val ROWS = 1800
-        const val DAYS = 365L
+        const val DAYS = 365
+        const val HASH_PREFIX = "benchmark-seed-"
         val ACCOUNTS = listOf(
             Triple("Demo Bank", "0001", "INR"),
             Triple("Demo Bank", "0001", "INR"),

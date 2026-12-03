@@ -534,6 +534,7 @@ final class ExportImportManager: ObservableObject {
             return
         }
         SavedTransactionNotificationTargets.clear(profileID: facade.profileId)
+        BillReminderTargets.clear(profileID: facade.profileId)
         let failedReceipts = await receiptStore.restore(
             pending.receipts, transactionIDs: result.transactionIds.map(\.int64Value), removing: previousReceiptIDs,
             scopeIsAvailable: { facade.isCurrentProfileScope }

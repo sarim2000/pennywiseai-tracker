@@ -15,6 +15,7 @@ import kotlinx.datetime.atStartOfDayIn
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -77,6 +78,49 @@ class SubscriptionAutomationStoreTest {
         assertEquals(due, subscriptions.getById(income)?.nextPaymentEpochMillis)
         assertFalse(database.ledgerDao().completeBill(income, due, on(5, 3), 1_005, "JOD", true, now))
         assertEquals(2, database.transactionDao().observeTransactions().first().size)
+    }
+
+    @Test
+    fun reminderSkipMovesOnlyTheExactExpenseCycleWithoutLoggingOrMarkingPaid() = runTest {
+        val original = subscription().copy(lastPaidAtEpochMillis = on(3, 3))
+        val id = subscriptions.upsert(original)
+        val ledger = database.ledgerDao()
+        assertFalse(ledger.skipBill(id, due, original.createdAtEpochMillis, original.updatedAtEpochMillis + 1, now) { true })
+        assertFalse(ledger.skipBill(id, due, original.createdAtEpochMillis, original.updatedAtEpochMillis, now) { false })
+        assertTrue(ledger.skipBill(id, due, original.createdAtEpochMillis, original.updatedAtEpochMillis, now) { true })
+        assertFalse(ledger.skipBill(id, due, original.createdAtEpochMillis, original.updatedAtEpochMillis, now) { true })
+
+        val current = assertNotNull(subscriptions.getById(id))
+        assertEquals(on(5, 3), current.nextPaymentEpochMillis)
+        assertEquals(original.lastPaidAtEpochMillis, current.lastPaidAtEpochMillis)
+        assertTrue(database.transactionDao().observeTransactions().first().isEmpty())
+        subscriptions.deleteById(id)
+        assertFalse(ledger.skipBill(id, on(5, 3), current.createdAtEpochMillis, current.updatedAtEpochMillis, now) { true })
+    }
+
+    @Test
+    fun reminderPaymentRejectsEditedBillsAndRollsBackAnExpiredApproval() = runTest {
+        val original = subscription()
+        val id = subscriptions.upsert(original)
+        val ledger = database.ledgerDao()
+        val edited = original.copy(id = id, merchantName = "Renamed Fixture", updatedAtEpochMillis = original.updatedAtEpochMillis + 1)
+        subscriptions.update(edited)
+        assertFalse(ledger.completeBill(id, due, on(5, 3), 1_005, "JOD", true, now,
+            expectedCreated = original.createdAtEpochMillis, expectedRevision = original.updatedAtEpochMillis))
+
+        var checks = 0
+        assertFailsWith<IllegalStateException> {
+            ledger.completeBill(id, due, on(5, 3), 1_005, "JOD", true, now,
+                expectedCreated = edited.createdAtEpochMillis, expectedRevision = edited.updatedAtEpochMillis,
+                isAuthorized = { checks++ == 0 })
+        }
+        assertEquals(edited, subscriptions.getById(id))
+        assertTrue(database.transactionDao().observeTransactions().first().isEmpty())
+        assertTrue(ledger.completeBill(id, due, on(5, 3), 1_005, "JOD", true, now,
+            expectedCreated = edited.createdAtEpochMillis, expectedRevision = edited.updatedAtEpochMillis))
+        assertFalse(ledger.completeBill(id, due, on(5, 3), 1_005, "JOD", true, now,
+            expectedCreated = edited.createdAtEpochMillis, expectedRevision = edited.updatedAtEpochMillis))
+        assertEquals(1_005L, database.transactionDao().observeTransactions().first().single().amountMinor)
     }
 
     @Test

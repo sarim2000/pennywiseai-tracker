@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import Shared
 import UIKit
 import UserNotifications
 
@@ -29,19 +30,30 @@ struct PlanningNotificationLink: Sendable {
 
     private static let routeKey = "pennywisePlanningRoute"
     private static let scopeKey = "pennywisePlanningScope"
+    fileprivate static let billTargetKey = "pennywiseBillReminderTarget"
     private static let storageKey = "planningNotificationScopeV1"
 
     private let destination: Destination
     private let scope: UUID
+    private let billTarget: UUID?
+    private let billAction: BillReminderAction?
 
     init?(actionIdentifier: String, isLocal: Bool, userInfo: [AnyHashable: Any]) {
-        guard actionIdentifier == UNNotificationDefaultActionIdentifier, isLocal,
-              userInfo.count == 2, let rawRoute = userInfo[Self.routeKey] as? String,
+        guard isLocal, let rawRoute = userInfo[Self.routeKey] as? String,
               let destination = Destination(rawValue: rawRoute),
               let rawScope = userInfo[Self.scopeKey] as? String,
               let scope = UUID(uuidString: rawScope), scope.uuidString == rawScope else { return nil }
+        let rawTarget = userInfo[Self.billTargetKey] as? String
+        let target = rawTarget.flatMap(UUID.init(uuidString:))
+        guard userInfo.count == (target == nil ? 2 : 3), target == nil || (destination == .bills && target?.uuidString == rawTarget) else {
+            return nil
+        }
+        let action = BillReminderAction(rawValue: actionIdentifier)
+        guard actionIdentifier == UNNotificationDefaultActionIdentifier || (target != nil && action != nil) else { return nil }
         self.destination = destination
         self.scope = scope
+        billTarget = target
+        billAction = action
     }
 
     /// Keeps a notification bound to the original ledger even after a relaunch.
@@ -74,7 +86,100 @@ struct PlanningNotificationLink: Sendable {
         guard activeProfileID != erasingProfileID,
               scope == Self.currentScope(profileID: activeProfileID, defaults: defaults),
               let route = destination.appDestination(identifier: identifier, profileID: activeProfileID) else { return nil }
+        if let billAction, let billTarget {
+            guard let target = BillReminderTargets.target(for: billTarget, profileID: activeProfileID, defaults: defaults),
+                  identifier == SubscriptionReminders.notificationPrefix(profileID: activeProfileID) + String(target.subscriptionID) else { return nil }
+            return AppNavigationRequest(
+                destination: .billReminderAction(token: billTarget, action: billAction), profileID: activeProfileID, notificationScope: scope
+            )
+        }
         return AppNavigationRequest(destination: route, profileID: activeProfileID, notificationScope: scope)
+    }
+}
+
+enum BillReminderAction: String, Hashable, Sendable {
+    case markPaid = "pennywise.bill.markPaid"
+    case skip = "pennywise.bill.skip"
+
+    static let categoryIdentifier = "pennywise.bill.actions"
+
+    static var category: UNNotificationCategory {
+        UNNotificationCategory(
+            identifier: categoryIdentifier,
+            actions: [
+                UNNotificationAction(identifier: Self.markPaid.rawValue, title: String(localized: "Mark Paid"), options: .foreground),
+                UNNotificationAction(identifier: Self.skip.rawValue, title: String(localized: "Skip This Time"), options: .foreground),
+            ],
+            intentIdentifiers: []
+        )
+    }
+}
+
+struct BillReminderTarget: Codable, Equatable, Sendable {
+    let subscriptionID: Int64
+    let due: Int64
+    let created: Int64
+    let revision: Int64
+    let timeZoneID: String
+
+    init?(subscription: SharedSubscriptionItem, timeZoneID: String) {
+        guard subscription.id > 0, subscription.direction == "EXPENSE",
+              MoneyTotals.shared.isActiveSubscription(state: subscription.state),
+              let due = subscription.nextPaymentEpochMillis?.int64Value,
+              SubscriptionAutomation.shared.nextDueAfterPayment(subscription: subscription) != nil else { return nil }
+        subscriptionID = subscription.id
+        self.due = due
+        created = subscription.createdAtEpochMillis
+        revision = subscription.updatedAtEpochMillis
+        self.timeZoneID = timeZoneID
+    }
+
+    func matches(_ subscription: SharedSubscriptionItem, timeZoneID: String) -> Bool {
+        self == Self(subscription: subscription, timeZoneID: timeZoneID)
+    }
+}
+
+/// Keeps the bill identity and schedule revision local. The notification carries a random token.
+enum BillReminderTargets {
+    private struct Entry: Codable {
+        let token: UUID
+        let target: BillReminderTarget
+    }
+
+    private static let storageKey = "billReminderTargetsV1"
+
+    @MainActor
+    static func metadata(_ target: BillReminderTarget, profileID: String, defaults: UserDefaults = .standard) -> [String: String]? {
+        let key = LocalProfilePreferences.key(storageKey, profileId: profileID)
+        var items = entries(key: key, defaults: defaults)
+        let token: UUID
+        if let existing = items.first(where: { $0.target == target }) {
+            token = existing.token
+        } else {
+            token = UUID()
+            items.removeAll { $0.target.subscriptionID == target.subscriptionID }
+            items.append(Entry(token: token, target: target))
+            guard let encoded = try? JSONEncoder().encode(Array(items.suffix(128))) else { return nil }
+            defaults.set(encoded, forKey: key)
+        }
+        var metadata = PlanningNotificationLink.metadata(for: .bills, profileID: profileID, defaults: defaults)
+        metadata[PlanningNotificationLink.billTargetKey] = token.uuidString
+        return metadata
+    }
+
+    static func target(for token: UUID, profileID: String, defaults: UserDefaults = .standard) -> BillReminderTarget? {
+        let key = LocalProfilePreferences.key(storageKey, profileId: profileID)
+        return entries(key: key, defaults: defaults).first { $0.token == token }?.target
+    }
+
+    @MainActor
+    static func clear(profileID: String, defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: LocalProfilePreferences.key(storageKey, profileId: profileID))
+    }
+
+    private static func entries(key: String, defaults: UserDefaults) -> [Entry] {
+        guard let data = defaults.data(forKey: key) else { return [] }
+        return (try? JSONDecoder().decode([Entry].self, from: data)) ?? []
     }
 }
 
@@ -155,7 +260,9 @@ final class PlanningNotificationRequests: ObservableObject {
 
 final class PlanningNotificationAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, willFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        UNUserNotificationCenter.current().delegate = self
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        center.setNotificationCategories([BillReminderAction.category])
         return true
     }
 

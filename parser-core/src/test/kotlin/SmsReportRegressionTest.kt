@@ -14,7 +14,6 @@ import java.math.BigDecimal
  */
 class SmsReportRegressionTest {
 
-
     @TestFactory
     fun `reported messages parse correctly`(): List<DynamicTest> {
         val cases = listOf(
@@ -125,8 +124,7 @@ class SmsReportRegressionTest {
                     currency = "INR",
                     type = TransactionType.INCOME
                 )
-            )
-            ,
+            ),
             SimpleTestCase(
                 description = "Kotak NEFT credit names the sender and keeps the UTR",
                 bankName = "Kotak Bank",
@@ -169,6 +167,21 @@ class SmsReportRegressionTest {
                     type = TransactionType.INCOME,
                     merchant = "Person Name",
                     reference = "IDFB0000A0000000",
+                    accountLast4 = "1111"
+                )
+            ),
+            SimpleTestCase(
+                description = "A name containing \"otp\" (HOTPOINT) is not an OTP message",
+                bankName = "Kotak Bank",
+                sender = "VM-KOTAKB-S",
+                currency = "INR",
+                message = "Rs. 5000 credited to your Kotak Bank a/c XX1111 via NEFT from beneficiary HOTPOINT INDIA. UTR Ref. HDFCH00000000000",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("5000"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "HOTPOINT INDIA",
+                    reference = "HDFCH00000000000",
                     accountLast4 = "1111"
                 )
             )

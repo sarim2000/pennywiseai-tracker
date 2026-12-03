@@ -56,6 +56,8 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.serialization.json.Json
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -1187,25 +1189,26 @@ abstract class SharedLedgerDao {
         confirmedAmount: Long,
         confirmedCurrency: String,
         logExpense: Boolean,
-        now: Long,
+        now: Long?,
         expectedCreated: Long? = null,
         expectedRevision: Long? = null,
         isAuthorized: () -> Boolean = { true }
     ): Boolean {
         val bill = subscriptionById(id) ?: return false
+        val processedAt = now ?: reminderWriteTime()
         if (!isAuthorized() || !bill.isExpense || !MoneyTotals.isActiveSubscription(bill.state) || bill.nextPaymentEpochMillis != expectedDue ||
             (expectedCreated != null && bill.createdAtEpochMillis != expectedCreated) ||
             (expectedRevision != null && bill.updatedAtEpochMillis != expectedRevision) ||
             bill.amountMinor != confirmedAmount || bill.currency != confirmedCurrency) return false
         if (expectedRevision == null && !SubscriptionRecognition.canMarkManuallyPaid(
-                bill.nextPaymentEpochMillis, bill.lastPaidAtEpochMillis, bill.billingCadence, now, TimeZone.currentSystemDefault()
+                bill.nextPaymentEpochMillis, bill.lastPaidAtEpochMillis, bill.billingCadence, processedAt, TimeZone.currentSystemDefault()
             )
         ) return false
         if (nextDue != null && nextDue <= expectedDue) return false
         if (logExpense && bill.amountMinor <= 0) return false
         // A bank transaction can arrive between opening the reminder and the click.
         // Check under the same writer lock as the payment and ordinary reconciliation.
-        val postedPayment = if (expectedRevision != null) matchingReminderPayment(bill, now) else null
+        val postedPayment = if (expectedRevision != null) matchingReminderPayment(bill, processedAt) else null
         if (logExpense && postedPayment == null) {
             insertRow(
                 SharedTransactionEntity(
@@ -1213,14 +1216,14 @@ abstract class SharedLedgerDao {
                     merchantName = bill.merchantName,
                     category = bill.category ?: "Others",
                     transactionType = "EXPENSE",
-                    occurredAtEpochMillis = now,
+                    occurredAtEpochMillis = processedAt,
                     currency = bill.currency,
                     transactionHash = "bill:$id:${bill.createdAtEpochMillis}:$expectedDue"
                 )
             )
         }
         check(isAuthorized()) { "Bill confirmation ended." }
-        advanceSubscription(id, nextDue, now, postedPayment?.occurredAtEpochMillis ?: now)
+        advanceSubscription(id, nextDue, processedAt, postedPayment?.occurredAtEpochMillis ?: processedAt)
         check(isAuthorized()) { "Bill confirmation ended." }
         return true
     }
@@ -1232,18 +1235,19 @@ abstract class SharedLedgerDao {
         expectedDue: Long,
         expectedCreated: Long,
         expectedRevision: Long,
-        now: Long,
+        now: Long?,
         expectedNext: Long? = null,
         isAuthorized: () -> Boolean
     ): Boolean {
         val bill = subscriptionById(id) ?: return false
+        val processedAt = now ?: reminderWriteTime()
         if (!isAuthorized() || !bill.isExpense || !MoneyTotals.isActiveSubscription(bill.state) ||
             bill.nextPaymentEpochMillis != expectedDue || bill.createdAtEpochMillis != expectedCreated ||
             bill.updatedAtEpochMillis != expectedRevision) return false
-        if (matchingReminderPayment(bill, now) != null) return false
+        if (matchingReminderPayment(bill, processedAt) != null) return false
         val next = SubscriptionRecognition.nextDue(bill, TimeZone.currentSystemDefault()) ?: return false
         if (next <= expectedDue || (expectedNext != null && next != expectedNext) || !isAuthorized()) return false
-        skipSubscriptionCycle(id, next, now)
+        skipSubscriptionCycle(id, next, processedAt)
         check(isAuthorized()) { "Bill confirmation ended." }
         return true
     }
@@ -1253,6 +1257,11 @@ abstract class SharedLedgerDao {
             "updated_at_epoch_millis = MAX(updated_at_epoch_millis + 1, :now) WHERE id = :id"
     )
     protected abstract suspend fun skipSubscriptionCycle(id: Long, nextDue: Long, now: Long)
+
+    // Called after Room acquires the writer. A receipt may have arrived while waiting;
+    // its timestamp is millisecond precision even on targets whose legacy clock is not.
+    @OptIn(ExperimentalTime::class)
+    private fun reminderWriteTime(): Long = Clock.System.now().toEpochMilliseconds()
 
     private suspend fun matchingReminderPayment(bill: SharedSubscriptionEntity, now: Long): SubscriptionCharge? {
         if (!bill.automaticallyMatch) return null

@@ -5,6 +5,8 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
+import com.pennywiseai.shared.data.util.currentTimeMillis
+import com.pennywiseai.shared.domain.money.SubscriptionRecognition
 import com.pennywiseai.shared.domain.usecase.ScopedSubscriptionAutomation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -142,6 +144,22 @@ class SubscriptionAutomationStoreTest {
         assertEquals("JOD", settled.currency)
         assertEquals(setOf(postedJod, postedUsd), database.transactionDao().observeTransactions().first().map { it.transaction.id }.toSet())
         assertEquals(0, automation.reconcile())
+    }
+
+    @Test
+    fun reminderProofUsesTheWriterClockForAChargeThatJustArrived() = runTest {
+        val receivedAt = currentTimeMillis() - 1
+        val currentDue = SubscriptionRecognition.day(receivedAt, zone).atStartOfDayIn(zone).toEpochMilliseconds()
+        val original = subscription().copy(nextPaymentEpochMillis = currentDue)
+        val id = subscriptions.upsert(original)
+        val posted = post(1_005, at = receivedAt)
+        val next = assertNotNull(SubscriptionRecognition.nextDue(original, zone))
+        val ledger = database.ledgerDao()
+
+        assertTrue(ledger.completeBill(id, currentDue, next, 1_005, "JOD", true, now = null,
+            expectedCreated = original.createdAtEpochMillis, expectedRevision = original.updatedAtEpochMillis))
+        assertEquals(receivedAt, subscriptions.getById(id)?.lastPaidAtEpochMillis)
+        assertEquals(posted, database.transactionDao().observeTransactions().first().single().transaction.id)
     }
 
     @Test

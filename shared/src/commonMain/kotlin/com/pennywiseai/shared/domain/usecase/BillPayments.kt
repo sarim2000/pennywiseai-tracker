@@ -62,7 +62,7 @@ class ScopedBillPayments internal constructor(private val scope: SharedLedgerSco
                 confirmedAmount = subscription.amountMinor,
                 confirmedCurrency = subscription.currency,
                 logExpense = logExpense,
-                now = currentTimeMillis(),
+                now = null,
                 expectedCreated = subscription.createdAtEpochMillis,
                 expectedRevision = subscription.updatedAtEpochMillis,
                 isAuthorized = allowed
@@ -79,7 +79,7 @@ class ScopedBillPayments internal constructor(private val scope: SharedLedgerSco
         return authorizedWrite(isAuthorized) { allowed ->
             graph.database.ledgerDao().skipBill(
                 subscription.id, due, subscription.createdAtEpochMillis, subscription.updatedAtEpochMillis,
-                currentTimeMillis(), nextDueEpochMillis, allowed
+                now = null, expectedNext = nextDueEpochMillis, isAuthorized = allowed
             )
         }
     }

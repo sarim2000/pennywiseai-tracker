@@ -64,6 +64,12 @@ import kotlin.uuid.Uuid
 private const val TRANSFER = "TRANSFER"
 private const val RETAINED_RULE_APPLICATIONS = 500
 
+private sealed interface ReminderPaymentEvidence {
+    data object Absent : ReminderPaymentEvidence
+    data object RequiresReview : ReminderPaymentEvidence
+    data class Matched(val charge: SubscriptionCharge) : ReminderPaymentEvidence
+}
+
 /**
  * Every transaction write, with the balance of each manual account it touches re-derived in the
  * same database transaction.
@@ -1208,7 +1214,9 @@ abstract class SharedLedgerDao {
         if (logExpense && bill.amountMinor <= 0) return false
         // A bank transaction can arrive between opening the reminder and the click.
         // Check under the same writer lock as the payment and ordinary reconciliation.
-        val postedPayment = if (expectedRevision != null) matchingReminderPayment(bill, processedAt) else null
+        val evidence = if (expectedRevision != null) reminderPaymentEvidence(bill, processedAt) else ReminderPaymentEvidence.Absent
+        if (evidence == ReminderPaymentEvidence.RequiresReview) return false
+        val postedPayment = (evidence as? ReminderPaymentEvidence.Matched)?.charge
         if (logExpense && postedPayment == null) {
             insertRow(
                 SharedTransactionEntity(
@@ -1244,7 +1252,7 @@ abstract class SharedLedgerDao {
         if (!isAuthorized() || !bill.isExpense || !MoneyTotals.isActiveSubscription(bill.state) ||
             bill.nextPaymentEpochMillis != expectedDue || bill.createdAtEpochMillis != expectedCreated ||
             bill.updatedAtEpochMillis != expectedRevision) return false
-        if (matchingReminderPayment(bill, processedAt) != null) return false
+        if (reminderPaymentEvidence(bill, processedAt) != ReminderPaymentEvidence.Absent) return false
         val next = SubscriptionRecognition.nextDue(bill, TimeZone.currentSystemDefault()) ?: return false
         if (next <= expectedDue || (expectedNext != null && next != expectedNext) || !isAuthorized()) return false
         skipSubscriptionCycle(id, next, processedAt)
@@ -1263,12 +1271,15 @@ abstract class SharedLedgerDao {
     @OptIn(ExperimentalTime::class)
     private fun reminderWriteTime(): Long = Clock.System.now().toEpochMilliseconds()
 
-    private suspend fun matchingReminderPayment(bill: SharedSubscriptionEntity, now: Long): SubscriptionCharge? {
-        if (!bill.automaticallyMatch) return null
+    private suspend fun reminderPaymentEvidence(bill: SharedSubscriptionEntity, now: Long): ReminderPaymentEvidence {
         val zone = TimeZone.currentSystemDefault()
-        val exact = exactPostedSubscriptionCharges(SubscriptionRecognition.lookbackStart(now, zone), now, bill.amountMinor)
-        if (exact.isEmpty()) return null
-        return SubscriptionRecognition.reviewablePayment(bill, subscriptionsForChargeMatching(), exact, zone)
+        val candidates = exactPostedSubscriptionCharges(SubscriptionRecognition.lookbackStart(now, zone), now, bill.amountMinor)
+            .filter { SubscriptionRecognition.duePayment(bill, it, zone) }
+        if (candidates.isEmpty()) return ReminderPaymentEvidence.Absent
+        if (!bill.automaticallyMatch || candidates.size > 1) return ReminderPaymentEvidence.RequiresReview
+        val charge = SubscriptionRecognition.reviewablePayment(bill, subscriptionsForChargeMatching(), candidates, zone)
+            ?: return ReminderPaymentEvidence.RequiresReview
+        return ReminderPaymentEvidence.Matched(charge)
     }
 
     @Query(POSTED_CHARGES + "AND t.amount_minor = :amount AND t.occurred_at_epoch_millis BETWEEN :since AND :now")

@@ -1135,6 +1135,15 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         snapshot
     }
 
+    /** Relay reads only user-authored rules from the selected ledger. */
+    @Throws(Exception::class)
+    suspend fun listRelayRules(): List<SharedRuleItem> = withContext(Dispatchers.Default) {
+        check(isCurrentProfileScope && profileId == SharedDataGraph.activeProfileId())
+        val rules = graph.ruleRepository.observeRules().first().filterNot { it.isSystemTemplate }
+        check(isCurrentProfileScope && profileId == SharedDataGraph.activeProfileId())
+        rules.map { it.toRuleItem() }
+    }
+
     /** Read a bounded window and its insight inputs atomically from the active ledger. */
     @Throws(Exception::class)
     suspend fun captureSpendingInsightLedger(from: Long, through: Long): SharedSpendingInsightLedger =

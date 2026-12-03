@@ -56,7 +56,7 @@ struct RecurringTemplatesScreen: View {
         }
         .task { await reload() }
         .refreshable { await reload() }
-        .onReceive(NotificationCenter.default.publisher(for: .automaticTransactionsDidPost)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .transactionsDidPost)) { _ in
             Task { await reload() }
         }
         .sheet(item: $editor) { selection in

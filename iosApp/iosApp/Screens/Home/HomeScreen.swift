@@ -130,7 +130,7 @@ struct HomeScreen: View {
         .onReceive(NotificationCenter.default.publisher(for: .statementImportDidCommit)) { _ in
             viewModel.loadHome()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .automaticTransactionsDidPost)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .transactionsDidPost)) { _ in
             viewModel.loadHome()
         }
         // Midnight passed with the app open: the same.

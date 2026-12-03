@@ -102,7 +102,7 @@ struct SpendingInsightsScreen: View {
         .onChange(of: scenePhase) { phase in
             if phase == .active { requestID = UUID() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .automaticTransactionsDidPost)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .transactionsDidPost)) { _ in
             requestID = UUID()
         }
         .onReceive(NotificationCenter.default.publisher(for: .subscriptionScheduleDidChange)) { event in

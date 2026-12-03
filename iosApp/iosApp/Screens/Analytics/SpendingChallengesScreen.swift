@@ -160,7 +160,7 @@ struct SpendingChallengesScreen: View {
         .onChange(of: scenePhase) { phase in
             if phase == .active { Task { await load() } }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .automaticTransactionsDidPost)) { _ in Task { await load() } }
+        .onReceive(NotificationCenter.default.publisher(for: .transactionsDidPost)) { _ in Task { await load() } }
         .confirmationDialog("End this challenge?", isPresented: $confirmingStop, titleVisibility: .visible) {
             Button("End Challenge", role: .destructive) {
                 var next = archive

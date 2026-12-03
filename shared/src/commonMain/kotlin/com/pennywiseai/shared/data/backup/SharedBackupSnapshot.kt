@@ -12,6 +12,7 @@ import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
 import com.pennywiseai.shared.data.local.entity.SharedMerchantAliasEntity
+import com.pennywiseai.shared.data.local.entity.SharedMerchantMappingEntity
 import com.pennywiseai.shared.data.local.entity.SharedRecurringTemplateEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
@@ -50,6 +51,11 @@ data class SharedBackupSnapshot(
         if (extras?.cardStatementPayments.isNullOrEmpty()) return true
         return runCatching { toTables(nowEpochMillis = 0).hasValidCardStatementPayments() }.getOrDefault(false)
     }
+
+    fun hasValidMerchantMappings(): Boolean = extras?.merchantMappings.orEmpty().let { rows ->
+        rows.all { it.merchantName.isNotBlank() && it.category.isNotBlank() } &&
+            rows.map { it.merchantName }.toSet().size == rows.size
+    }
 }
 
 /** The transaction order in this consistent read also identifies which private files to export. */
@@ -65,7 +71,8 @@ data class SharedBackupExtras(
     val billShares: List<SharedBackupBillShare>? = null,
     /** Legacy replacement archives clear routes along with the balances they replace. */
     val accountCaptureAliases: List<SharedAccountCaptureAliasEntity>? = null,
-    val cardStatementPayments: List<SharedBackupCardStatementPayment>? = null
+    val cardStatementPayments: List<SharedBackupCardStatementPayment>? = null,
+    val merchantMappings: List<SharedMerchantMappingEntity>? = null
 )
 
 internal fun List<SharedAccountCaptureAliasEntity>.eligibleForAccounts(
@@ -289,7 +296,8 @@ data class SharedBackupMergeResult(
     val unlinkedMovements: Int = 0,
     /** Requested archive positions mapped to committed live rows. Tombstones never receive attachments. */
     val receiptTransactions: List<SharedBackupReceiptTarget> = emptyList(),
-    val billShares: Int = 0
+    val billShares: Int = 0,
+    val merchantMappings: Int = 0
 )
 
 data class SharedBackupReceiptTarget(val transactionIndex: Int, val transactionId: Long)
@@ -483,7 +491,10 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             },
             billShares = it.billShares,
             accountCaptureAliases = it.accountCaptureAliases,
-            cardStatementPayments = it.cardStatementPayments
+            cardStatementPayments = it.cardStatementPayments,
+            merchantMappings = it.merchantMappings?.also {
+                require(hasValidMerchantMappings()) { "This backup has invalid saved merchant categories." }
+            }
         )
     },
     goalSourcePositions = goals.orEmpty().flatMap { it.contributions }

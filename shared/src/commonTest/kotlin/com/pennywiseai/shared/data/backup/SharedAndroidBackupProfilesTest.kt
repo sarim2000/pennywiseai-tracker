@@ -61,6 +61,28 @@ class SharedAndroidBackupProfilesTest {
     }
 
     @Test
+    fun scopedPreviewIncludesMappingsForTheSelectedMerchantsAndTheirCategoryDefinitions() {
+        val raw = ANDROID_MULTI_PROFILE_BACKUP.replace(
+            """"account_balances": [""",
+            """
+            "merchant_mappings": [
+              {"merchantName":"TEST WORK SHOP","category":"Test Private"},
+              {"merchantName":"Test Private Shop","category":"Test Office"}
+            ],
+            "account_balances": [
+            """.trimIndent()
+        )
+        val source = assertNotNull(SharedAndroidBackupReader.inspect(raw).source)
+        val scoped = source.preview(42, includeShared = false, timeZoneId = "UTC")
+        val snapshot = assertNotNull(scoped.snapshot)
+        assertEquals("TEST WORK SHOP", snapshot.extras?.merchantMappings?.single()?.merchantName)
+        assertTrue(snapshot.categories.any { it.name == "Test Private" })
+        assertEquals(1, scoped.excludedSections["merchant_mappings"])
+        val shared = source.preview(42, includeShared = true, timeZoneId = "UTC")
+        assertEquals(2, shared.snapshot?.extras?.merchantMappings?.size)
+    }
+
+    @Test
     fun explicitSharedOptInDoesNotBringOtherOwnedRowsOrTheirLinksAcross() {
         val source = assertNotNull(SharedAndroidBackupReader.inspect(ANDROID_MULTI_PROFILE_BACKUP).source)
         val business = source.preview(42, includeShared = true, timeZoneId = "UTC")

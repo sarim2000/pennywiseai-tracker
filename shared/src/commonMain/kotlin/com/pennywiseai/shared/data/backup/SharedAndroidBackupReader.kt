@@ -2,6 +2,7 @@ package com.pennywiseai.shared.data.backup
 
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
 import com.pennywiseai.shared.data.local.entity.SharedMerchantAliasEntity
+import com.pennywiseai.shared.data.local.entity.SharedMerchantMappingEntity
 import com.pennywiseai.shared.data.local.entity.SharedRecurringTemplateEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.accountSupportsLowBalanceAlert
@@ -176,6 +177,9 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
 
         val accounts = rows("account_balances") { row -> account(row) to row }
         val cards = cardsWithStatements(rows("cards", ::card), accounts)
+        val mappings = rows("merchant_mappings", ::merchantMapping)
+        val uniqueMappings = mappings.sortedByDescending { it.updatedAtEpochMillis }.distinctBy { it.merchantName }
+        skipped += mappings.size - uniqueMappings.size
         val snapshot = SharedBackupSnapshot(
             categories = categories(),
             accounts = accounts.map { it.first },
@@ -189,7 +193,8 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
                 cards = cards,
                 recurringTemplates = rows("recurring_transactions", ::recurringTemplate),
                 merchantAliases = rows("merchant_aliases", ::merchantAlias),
-                billShares = loanProjection.shares.takeIf { it.isNotEmpty() }
+                billShares = loanProjection.shares.takeIf { it.isNotEmpty() },
+                merchantMappings = uniqueMappings.takeIf { "merchant_mappings" in database }
             )
         )
         val unsupported = database.mapNotNull { (key, value) ->
@@ -291,6 +296,16 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
             merchantName = merchantName,
             alias = alias,
             updatedAtEpochMillis = row.string("updatedAt")?.let(::moment) ?: 0
+        )
+    }
+
+    private fun merchantMapping(row: JsonObject): SharedMerchantMappingEntity {
+        val created = row.string("createdAt")?.let(::moment) ?: 0L
+        return SharedMerchantMappingEntity(
+            merchantName = row.required("merchantName"),
+            category = row.required("category"),
+            createdAtEpochMillis = created,
+            updatedAtEpochMillis = row.string("updatedAt")?.let(::moment) ?: created
         )
     }
 

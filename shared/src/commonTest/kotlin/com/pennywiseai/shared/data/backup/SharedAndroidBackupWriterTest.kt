@@ -1,5 +1,6 @@
 package com.pennywiseai.shared.data.backup
 
+import com.pennywiseai.shared.data.local.entity.SharedMerchantMappingEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import kotlinx.serialization.json.Json
@@ -16,6 +17,22 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SharedAndroidBackupWriterTest {
+    @Test
+    fun learnedMerchantCategoriesUseAndroidFieldsAndRoundTripWithTimestamps() {
+        val mapping = SharedMerchantMappingEntity("Test Market", "Food", midnight, midnight + 90_125)
+        val payload = snapshot(emptyList()).copy(extras = SharedBackupExtras(merchantMappings = listOf(mapping)))
+        val result = SharedAndroidBackupWriter.encode(SharedBackupExport(payload, emptyList()), source, "Asia/Amman", midnight)
+        val wire = database(result).rows("merchant_mappings").single()
+        assertEquals("Test Market", wire.string("merchantName"))
+        assertEquals("Food", wire.string("category"))
+        assertEquals("2026-06-15T03:00:00", wire.string("createdAt"))
+        assertEquals("2026-06-15T03:01:30.125", wire.string("updatedAt"))
+        val restored = SharedAndroidBackupReader.parse(assertNotNull(result.json), "Asia/Amman")
+        assertEquals(listOf(mapping), restored.snapshot?.extras?.merchantMappings)
+        assertEquals(0, restored.skippedRows)
+        assertTrue(restored.unsupportedSections.isEmpty())
+    }
+
     @Test
     fun incomeSchedulesExportHiddenSoAndroidDoesNotPostMissedDeposits() {
         val income = SharedSubscriptionEntity(

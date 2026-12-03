@@ -172,6 +172,28 @@ class ImportStatementUseCaseTest {
     }
 
     @Test
+    fun amountBlockUsesTheSourceCurrencyEvenForAnExplicitCategory() = runTest {
+        val rules = FakeRules()
+        rules.rows += SharedRuleEntity(
+            id = "fixture-amount-block", name = "Fixture amount block", priority = 0,
+            conditionsJson = """[{"field":"AMOUNT","operator":"LESS_THAN","value":"12.3499"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"BLOCK","value":""}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 0, updatedAtEpochMillis = 0
+        )
+        val reviewed = ImportStatementUseCase(
+            transactions, rules, merchantMappingRepository = null, categoryRepository = null,
+            references = { emptyList() }, write = { _, _ -> 0 }
+        )
+        val row = SliceSharedStatementParser().parse(STATEMENT).single().copy(
+            category = "Fixture Exported", preserveClassification = true, reference = null
+        )
+        val preview = reviewed.previewRows(listOf(row, row.copy(currency = "JOD")), invalidRows = 0)
+        assertEquals(listOf("INR", "JOD"), preview.rows.map { it.currency })
+        assertEquals(listOf(false, true), preview.rows.map { it.isBlocked })
+        assertEquals(listOf("Fixture Exported", "Fixture Exported"), preview.rows.map { it.category })
+    }
+
+    @Test
     fun sameAmountForAnotherMerchantIsNotADuplicate() = runTest {
         val row = SliceSharedStatementParser().parse(STATEMENT).single()
         transactions.insert(

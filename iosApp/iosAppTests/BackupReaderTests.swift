@@ -355,7 +355,7 @@ final class BackupReaderTests: XCTestCase {
         XCTAssertNil(pending.snapshot.goals)
         XCTAssertFalse(pending.summary.contains("goal"), pending.summary)
         XCTAssertTrue(
-            pending.message.contains("recurring templates, saved merchant categories, savings goals and loans stay as they are"),
+            pending.message.contains("recurring templates, saved merchant categories, manual exchange rates, savings goals and loans stay as they are"),
             pending.message
         )
     }
@@ -367,7 +367,7 @@ final class BackupReaderTests: XCTestCase {
         XCTAssertTrue(pending.summary.contains("0 savings goals"), pending.summary)
         XCTAssertTrue(pending.message.contains("accounts, savings goals, loans and trips on this iPhone"), pending.message)
         XCTAssertTrue(
-            pending.message.contains("Subscriptions, rules, cards, recurring templates and saved merchant categories stay as they are."),
+            pending.message.contains("Subscriptions, rules, cards, recurring templates, saved merchant categories and manual exchange rates stay as they are."),
             pending.message
         )
     }
@@ -837,7 +837,7 @@ final class BackupReaderTests: XCTestCase {
         let snapshot = try BackupReader.read(data).get().snapshot(now: midJune, calendar: utc).get()
         let exported = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: midJune))
         let payload = try BackupReader.read(exported).get()
-        XCTAssertEqual(payload.version, 21)
+        XCTAssertEqual(payload.version, BackupPayload.currentVersion)
         let restored = try XCTUnwrap(payload.snapshot(now: midJune, calendar: utc).get().budgets.first)
         XCTAssertEqual(restored.startEpochMillis, 1_772_323_200_000)
         XCTAssertEqual(restored.endEpochMillis, 1_775_001_600_000)

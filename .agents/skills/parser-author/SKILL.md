@@ -19,6 +19,7 @@ as `AX-ICICIT-S`), and SMS samples, masked, one per message shape you need to
 support (debit, credit, card, UPI/transfer, ...), plus any OTP/promo/reminder the
 bank sends. Without at least one sample per shape, stop and ask for them, or hand
 the issue to parser-triage. Never guess a template.
+Have the bank's SMS on an adb phone? `scripts/sms-corpus-audit.sh` lists what no parser reads.
 
 ## Procedure
 

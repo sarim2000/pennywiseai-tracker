@@ -492,7 +492,9 @@ class ManageAccountsViewModel @Inject constructor(
                     // isn't DEBIT, so give it that account now rather than at its next SMS.
                     // Under the card's bank before this edit: its SMS are stored there,
                     // and the parser keeps sending new ones there after a rename.
-                    if (cardType == CardType.CREDIT) {
+                    // Only on the switch itself: a later save of a renamed card would
+                    // look under the new name and open a second, empty account.
+                    if (cardType == CardType.CREDIT && existing.cardType != CardType.CREDIT) {
                         accountBalanceRepository.ensureCreditCardAccount(
                             bankName = existing.bankName,
                             cardLast4 = existing.cardLast4,

@@ -157,16 +157,21 @@ class ReportedCardCreditCaptureTest {
     @OptIn(ExperimentalTime::class)
     @Test
     fun capturesBankAvailableCreditReceivedBetweenWholeSeconds() = runTest {
-        val currentMillis = Clock.System.now().toEpochMilliseconds()
-        val remainder = currentMillis % 1000
-        // Shortcuts supplies Date in milliseconds. Sample a fractional second without
-        // making a virtual coroutine clock decide the timestamp.
+        // Sample both clocks within the same wall-clock second. Crossing a whole
+        // second between samples could otherwise hide truncation in the writer clock.
         val receivedAt = withContext(Dispatchers.Default) {
-            val wait = if (remainder <= 250) 250 - remainder else 1250 - remainder
-            delay(wait)
-            Clock.System.now().toEpochMilliseconds()
+            repeat(10) {
+                val before = Clock.System.now().toEpochMilliseconds()
+                val writer = currentTimeMillis()
+                val after = Clock.System.now().toEpochMilliseconds()
+                if (before % 1000 != 0L && before / 1000 == after / 1000) {
+                    assertTrue(writer in before..after)
+                    return@withContext before
+                }
+                delay(20)
+            }
+            error("Could not sample a fractional wall-clock second.")
         }
-        assertTrue(currentTimeMillis() >= receivedAt)
         val useCase = ImportBankSmsUseCase(
             graph.transactionRepository,
             graph.accountRepository,

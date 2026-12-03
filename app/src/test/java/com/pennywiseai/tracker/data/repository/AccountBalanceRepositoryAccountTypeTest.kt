@@ -7,6 +7,7 @@ import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.domain.model.AccountType
 import com.pennywiseai.tracker.domain.model.getAccountType
 import io.mockk.coEvery
@@ -103,6 +104,14 @@ class AccountBalanceRepositoryAccountTypeTest {
             when (method.name) {
                 "getTransactionsForAccountStrict" ->
                     cardTransactions.filter { it.bankName == args[0] && it.accountNumber == args[1] }
+                // TRANSACTIONS_BY_ACCOUNT_SQL, as TransferRows mirrors it.
+                "getTransactionsByAccountOnce" -> {
+                    val key = TransferRows.accountKey(args[0] as String, args[1] as String)
+                    cardTransactions.filter {
+                        (it.bankName == args[0] && (it.accountNumber == args[1] || it.accountNumber == null)) ||
+                            TransferRows.isListedUnder(it, key, cardTransactions)
+                    }
+                }
                 else -> null
             }
         } as TransactionDao
@@ -653,6 +662,66 @@ class AccountBalanceRepositoryAccountTypeTest {
         markCredit()
 
         assertOwed("700.00")
+    }
+
+    /** A transfer recorded from the bank account ••1111, filed under it. */
+    private fun bankTransfer(id: Long, daysAgo: Long, amount: String, toBankName: String = "Test Bank") =
+        cardTxn(id, daysAgo, TransactionType.TRANSFER, amount).copy(
+            accountNumber = "1111",
+            smsBody = null,
+            fromBankName = "Test Bank",
+            fromAccount = "1111",
+            toBankName = toBankName,
+            toAccount = "4321"
+        )
+
+    @Test
+    fun `a repayment recorded as a transfer from the bank lowers what is owed`() = runBlocking {
+        cardTransactions += cardTxn(1, daysAgo = 2, TransactionType.EXPENSE, "1000.00")
+        cardTransactions += bankTransfer(2, daysAgo = 1, "300.00")
+
+        markCredit()
+
+        assertOwed("700.00")
+    }
+
+    @Test
+    fun `a transfer to the same last 4 at another bank is not the card's`() = runBlocking {
+        cardTransactions += cardTxn(1, daysAgo = 2, TransactionType.EXPENSE, "1000.00")
+        cardTransactions += bankTransfer(2, daysAgo = 1, "300.00", toBankName = "Other Bank")
+
+        markCredit()
+
+        assertOwed("1000.00")
+    }
+
+    @Test
+    fun `a repayment the card has its own SMS for counts once`() = runBlocking {
+        cardTransactions += cardTxn(1, daysAgo = 2, TransactionType.EXPENSE, "1000.00")
+        val transfer = bankTransfer(2, daysAgo = 1, "300.00")
+        cardTransactions += transfer
+        // The card's own "payment received" SMS for the same money.
+        cardTransactions += cardTxn(3, daysAgo = 1, TransactionType.INCOME, "300.00").copy(dateTime = transfer.dateTime)
+
+        markCredit()
+
+        assertOwed("700.00")
+    }
+
+    @Test
+    fun `a live-written account with a repayment from the bank is still rebuilt`() = runBlocking {
+        val spend = cardTxn(1, daysAgo = 2, TransactionType.EXPENSE, "1000.00")
+        val transfer = bankTransfer(2, daysAgo = 1, "300.00")
+        cardTransactions += spend
+        cardTransactions += transfer
+        balanceRows += liveDebitRow(spend, "-1000.00")
+        // The transfer's leg on the debit account: money in, no SMS of its own here.
+        balanceRows += liveDebitRow(transfer, "-700.00").copy(smsSource = null)
+
+        markCredit()
+
+        assertOwed("700.00")
+        assertEquals(3, balanceRows.size)
     }
 
     @Test

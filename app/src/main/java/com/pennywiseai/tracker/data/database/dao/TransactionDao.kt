@@ -716,6 +716,14 @@ interface TransactionDao {
         accountLast4: String
     ): Flow<List<TransactionEntity>>
 
+    /** [getTransactionsByAccount], read once. */
+    @Transaction
+    @Query(TRANSACTIONS_BY_ACCOUNT_SQL)
+    suspend fun getTransactionsByAccountOnce(
+        bankName: String,
+        accountLast4: String
+    ): List<TransactionEntity>
+
     /**
      * One-shot, strict-match transactions for an account — only rows explicitly
      * assigned to (bankName, accountLast4), excluding the `account_number IS NULL`

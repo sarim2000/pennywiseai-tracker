@@ -10,6 +10,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
+import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
 import com.pennywiseai.tracker.data.ledger.ledgerType
 import com.pennywiseai.tracker.data.ledger.signedAccountSum
@@ -351,7 +352,10 @@ open class AccountBalanceRepository @Inject constructor(
      *   the card's first transaction or [cardCreatedAt], whichever is earlier
      *   (at [cardCreatedAt] when it has none), so it opens the history, then the
      *   card's transactions replayed in time order, each moving what is owed by
-     *   its ledger type, so a paired repayment counts. The MANUAL row has no
+     *   its ledger type, so a paired repayment counts. An unpaired transfer that
+     *   names the card, filed under the account it came from (a repayment from
+     *   the bank), is read as the card's Account details list reads it and moves
+     *   what is owed by its direction. The MANUAL row has no
      *   transaction, so clearing local history leaves the account in place even
      *   when its transactions were recorded by hand. A balance stated in those
      *   SMS is not used: they were read while the card was a debit card, so it
@@ -377,11 +381,18 @@ open class AccountBalanceRepository @Inject constructor(
         ) {
             return@withTransaction
         }
-        val transactions = transactionDao.getTransactionsForAccountStrict(bankName, cardLast4)
+        // The card's own rows, plus transfers filed under another account that name
+        // it, as its Account details list shows them (a repayment from the bank).
+        val key = TransferRows.accountKey(bankName, cardLast4)
+        val transactions = transactionDao.getTransactionsByAccountOnce(bankName, cardLast4)
+            .filter {
+                (it.bankName == bankName && it.accountNumber == cardLast4) ||
+                    TransferRows.isStandaloneTransferFor(it, key)
+            }
             .sortedWith(compareBy<TransactionEntity> { it.dateTime }.thenBy { it.id })
         if (existing != null) {
             val rows = accountBalanceDao.getBalanceHistoryForAccount(bankName, cardLast4)
-            if (!isUntouchedLiveDebitAccount(rows, transactions)) {
+            if (!isUntouchedLiveDebitAccount(rows, transactions, key)) {
                 setAccountType(bankName, cardLast4, AccountType.CREDIT)
                 return@withTransaction
             }
@@ -421,14 +432,14 @@ open class AccountBalanceRepository @Inject constructor(
         accountBalanceDao.insertBalance(row(BigDecimal.ZERO, anchorAt, SOURCE_MANUAL, txn = null))
         var running = BigDecimal.ZERO
         for (txn in transactions) {
-            running = BalanceCalculator.balanceAfter(
+            running = balanceAfterOn(
+                txn = txn,
+                key = key,
+                byDirection = TransferRows.isStandaloneTransferFor(txn, key),
                 explicitBalance = null,
                 isCreditCard = true,
-                transactionType = txn.ledgerType(),
-                transactionAmount = txn.amount,
-                transactionCurrency = txn.currency,
                 accountCurrency = accountCurrency,
-                currentBalance = running
+                before = running
             )
             accountBalanceDao.insertBalance(row(running, txn.dateTime, "TRANSACTION", txn))
         }
@@ -448,7 +459,8 @@ open class AccountBalanceRepository @Inject constructor(
      */
     private fun isUntouchedLiveDebitAccount(
         rows: List<AccountBalanceEntity>,
-        transactions: List<TransactionEntity>
+        transactions: List<TransactionEntity>,
+        key: String
     ): Boolean {
         if (transactions.isEmpty() || rows.isEmpty()) return false
         val byId = transactions.associateBy { it.id }
@@ -472,14 +484,17 @@ open class AccountBalanceRepository @Inject constructor(
         for (row in sorted) {
             val txn = byId.getValue(row.transactionId!!)
             if (checked.add(txn.id)) {
-                val now = BalanceCalculator.balanceAfter(
+                // The receiver books a row filed under the card by its type; a
+                // transfer filed elsewhere reached the card as a leg, by direction.
+                val filedHere = txn.bankName == row.bankName && txn.accountNumber == row.accountLast4
+                val now = balanceAfterOn(
+                    txn = txn,
+                    key = key,
+                    byDirection = !filedHere && TransferRows.isStandaloneTransferFor(txn, key),
                     explicitBalance = txn.balanceAfter,
                     isCreditCard = row.isCreditCard,
-                    transactionType = txn.ledgerType(),
-                    transactionAmount = txn.amount,
-                    transactionCurrency = txn.currency,
                     accountCurrency = row.currency,
-                    currentBalance = before
+                    before = before
                 )
                 // A stated balance is the bank's figure whatever the amount became.
                 val expected = if (txn.balanceAfter != null) now else now - (editsAfter[txn.id] ?: BigDecimal.ZERO)
@@ -488,6 +503,46 @@ open class AccountBalanceRepository @Inject constructor(
             before = row.balance
         }
         return true
+    }
+
+    /**
+     * The balance account [key] has after [txn], from [before]. With [byDirection],
+     * [txn] is an unpaired transfer naming the account, which moves it as the live
+     * path moves a transfer leg: money in lowers what a card owes, money out raises
+     * it. A transfer in another currency leaves it as it was, like any transaction.
+     */
+    private fun balanceAfterOn(
+        txn: TransactionEntity,
+        key: String,
+        byDirection: Boolean,
+        explicitBalance: BigDecimal?,
+        isCreditCard: Boolean,
+        accountCurrency: String,
+        before: BigDecimal?
+    ): BigDecimal {
+        if (!byDirection) {
+            return BalanceCalculator.balanceAfter(
+                explicitBalance = explicitBalance,
+                isCreditCard = isCreditCard,
+                transactionType = txn.ledgerType(),
+                transactionAmount = txn.amount,
+                transactionCurrency = txn.currency,
+                accountCurrency = accountCurrency,
+                currentBalance = before
+            )
+        }
+        val start = before ?: BigDecimal.ZERO
+        if (txn.currency != accountCurrency) return start
+        fun names(bank: String?, account: String?) =
+            bank != null && account != null && TransferRows.accountKey(bank, account) == key
+        var moved = start
+        if (names(txn.toBankName, txn.toAccount)) {
+            moved += BalanceCalculator.transferLegEffect(isCreditCard, incoming = true, txn.amount)
+        }
+        if (names(txn.fromBankName, txn.fromAccount)) {
+            moved += BalanceCalculator.transferLegEffect(isCreditCard, incoming = false, txn.amount)
+        }
+        return moved
     }
 
     /**

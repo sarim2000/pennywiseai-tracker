@@ -11,7 +11,11 @@ import java.time.LocalDateTime
 
 @Entity(
     tableName = "transactions",
-    indices = [Index(value = ["transaction_hash"], unique = true)]
+    indices = [
+        Index(value = ["transaction_hash"], unique = true),
+        // Period queries filter and sort on it; without it each one scanned and sorted the table.
+        Index(value = ["date_time"]),
+    ]
 )
 @Serializable
 data class TransactionEntity(

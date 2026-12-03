@@ -147,6 +147,41 @@ class SubscriptionAutomationStoreTest {
     }
 
     @Test
+    fun twoExactDueChargesKeepBothReminderActionsBlockedForReview() = runTest {
+        val original = subscription()
+        val id = subscriptions.upsert(original)
+        val first = post(1_005, at = due + 1)
+        val second = post(1_005, at = due + 2)
+        val ledger = database.ledgerDao()
+
+        assertFalse(ledger.completeBill(id, due, on(5, 3), 1_005, "JOD", true, now,
+            expectedCreated = original.createdAtEpochMillis, expectedRevision = original.updatedAtEpochMillis))
+        assertFalse(ledger.skipBill(id, due, original.createdAtEpochMillis, original.updatedAtEpochMillis, now) { true })
+        assertFalse(ledger.completeBill(id, due, on(5, 3), 1_005, "JOD", false, now,
+            expectedCreated = original.createdAtEpochMillis, expectedRevision = original.updatedAtEpochMillis))
+
+        assertEquals(original.copy(id = id), subscriptions.getById(id))
+        assertEquals(setOf(first, second), database.transactionDao().observeTransactions().first().map { it.transaction.id }.toSet())
+    }
+
+    @Test
+    fun oneDueChargeWithACompetingBillDoesNotCreateAnExpenseOrAdvanceEitherCycle() = runTest {
+        val original = subscription()
+        val id = subscriptions.upsert(original)
+        val competing = subscriptions.upsert(original.copy(amountMinor = 1_100))
+        val posted = post(1_005, at = due + 1)
+        val ledger = database.ledgerDao()
+
+        assertFalse(ledger.completeBill(id, due, on(5, 3), 1_005, "JOD", true, now,
+            expectedCreated = original.createdAtEpochMillis, expectedRevision = original.updatedAtEpochMillis))
+        assertFalse(ledger.skipBill(id, due, original.createdAtEpochMillis, original.updatedAtEpochMillis, now) { true })
+
+        assertEquals(due, subscriptions.getById(id)?.nextPaymentEpochMillis)
+        assertEquals(due, subscriptions.getById(competing)?.nextPaymentEpochMillis)
+        assertEquals(posted, database.transactionDao().observeTransactions().first().single().transaction.id)
+    }
+
+    @Test
     fun reminderProofUsesTheWriterClockForAChargeThatJustArrived() = runTest {
         val receivedAt = currentTimeMillis() - 1
         val currentDue = SubscriptionRecognition.day(receivedAt, zone).atStartOfDayIn(zone).toEpochMilliseconds()

@@ -49,8 +49,35 @@ class QatarBankParsersTest {
                 )
             ),
             ParserTestCase(
+                name = "Credit card purchase in USD - limit stays in QAR",
+                message = "Your credit card has been used for a purchase.\nDetails:\nCard number: 1234\nAmount: USD 58\nLocation: TEST MERCHANT\nAvailable balance: QAR 553.62.\nKeep using your QNB credit card to enjoy unique benefits.",
+                sender = "QNB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("58"),
+                    currency = "USD",
+                    type = TransactionType.CREDIT,
+                    merchant = "TEST MERCHANT",
+                    accountLast4 = "1234",
+                    creditLimit = BigDecimal("553.62"),
+                    accountCurrency = "QAR",
+                    isFromCard = true
+                )
+            ),
+            ParserTestCase(
+                name = "Declined card purchase is not a transaction",
+                message = "Your credit card purchase was declined.\nDetails:\nCard number: 1234\nAmount: QAR 58\nLocation: TEST MERCHANT",
+                sender = "QNB",
+                shouldParse = false
+            ),
+            ParserTestCase(
                 name = "OTP is not a transaction",
                 message = "Your OTP for QNB Mobile is 123456. Do not share it with anyone.",
+                sender = "QNB",
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "Promotional message is not a transaction",
+                message = "Get 5% cashback on your QNB credit card this weekend. T&C apply.",
                 sender = "QNB",
                 shouldParse = false
             )
@@ -59,6 +86,7 @@ class QatarBankParsersTest {
             "QNB" to true,
             "qnb" to true,
             "AD-QNB-S" to true,
+            "AD_QNB_S" to true,
             "QNBFINANSBANK" to false,
             "DohaBank" to false,
             "UNKNOWN" to false
@@ -80,6 +108,22 @@ class QatarBankParsersTest {
                     merchant = "Keeta QFC LLC",
                     accountLast4 = "1234",
                     creditLimit = BigDecimal("37806.62"),
+                    isFromCard = true,
+                    expectNullAccountCurrency = true
+                )
+            ),
+            ParserTestCase(
+                name = "Card debit in USD - limit stays in QAR",
+                message = "QA Visa Infinite card *1234 debited USD 61 at TEST MERCHANT US on 11/27 12:17. Available limit QAR 37806.62 For enquiries call 00000000",
+                sender = "DohaBank",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("61"),
+                    currency = "USD",
+                    type = TransactionType.CREDIT,
+                    merchant = "TEST MERCHANT",
+                    accountLast4 = "1234",
+                    creditLimit = BigDecimal("37806.62"),
+                    accountCurrency = "QAR",
                     isFromCard = true
                 )
             ),
@@ -96,6 +140,18 @@ class QatarBankParsersTest {
                     creditLimit = BigDecimal("31554.62"),
                     isFromCard = true
                 )
+            ),
+            ParserTestCase(
+                name = "OTP is not a transaction",
+                message = "123456 is your OTP for Doha Bank card *1234. Do not share it with anyone.",
+                sender = "DohaBank",
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "Declined card transaction is not a transaction",
+                message = "Your Visa Infinite card *1234 transaction of QAR 61 at TEST MERCHANT QA on 11/27 12:17 was declined.",
+                sender = "DohaBank",
+                shouldParse = false
             ),
             ParserTestCase(
                 name = "Promotional message is not a transaction",

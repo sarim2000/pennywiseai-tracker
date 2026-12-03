@@ -28,6 +28,10 @@ class DohaBankParser : BankParser() {
     override fun transactionCurrency(message: String): String =
         DEBIT.find(message)?.groupValues?.get(2)?.uppercase() ?: getCurrency()
 
+    // The limit's currency when the card is debited in a different one.
+    override fun accountCurrency(message: String): String? =
+        AVAILABLE_LIMIT.find(message)?.groupValues?.get(1)?.uppercase()?.takeIf { it != transactionCurrency(message) }
+
     override fun extractTransactionType(message: String): TransactionType? = when {
         !DEBIT.containsMatchIn(message) -> null
         AVAILABLE_LIMIT.containsMatchIn(message) -> TransactionType.CREDIT
@@ -40,7 +44,7 @@ class DohaBankParser : BankParser() {
     override fun extractAccountLast4(message: String): String? = DEBIT.find(message)?.groupValues?.get(1)
 
     override fun extractAvailableLimit(message: String): BigDecimal? =
-        AVAILABLE_LIMIT.find(message)?.groupValues?.get(1)?.replace(",", "")?.toBigDecimalOrNull()
+        AVAILABLE_LIMIT.find(message)?.groupValues?.get(2)?.replace(",", "")?.toBigDecimalOrNull()
 
     // The limit line is not an account balance.
     override fun extractBalance(message: String): BigDecimal? = null
@@ -55,6 +59,6 @@ class DohaBankParser : BankParser() {
         val DEBIT = Regex(
             """card\s*\*+(\d{4})\s+debited\s+([A-Z]{3})\s*(\d[\d,]*(?:\.\d+)?)\s+at\s+(.+?)(?:\s+[A-Z]{2})?\s+on\s+\d{1,2}/\d{1,2}"""
         )
-        val AVAILABLE_LIMIT = Regex("""Available limit\s+[A-Z]{3}\s*(\d[\d,]*(?:\.\d+)?)""", RegexOption.IGNORE_CASE)
+        val AVAILABLE_LIMIT = Regex("""Available limit\s+([A-Z]{3})\s*(\d[\d,]*(?:\.\d+)?)""", RegexOption.IGNORE_CASE)
     }
 }

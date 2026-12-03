@@ -96,6 +96,12 @@ class CanaraBankParserTest {
                 shouldParse = false
             ),
             ParserTestCase(
+                name = "Credit card bill payment received is not income",
+                message = "Payment of INR 1500.0 received for CanaraBank CreditCard 4321 on 05-11-2026. Avl limit: INR 50000.0",
+                sender = "AX-CANBNK-S",
+                shouldParse = false
+            ),
+            ParserTestCase(
                 name = "UPI credit names the payer without the trailing ';' (#911)",
                 message = upiCredit,
                 sender = "JM-CANBNK-S",

@@ -1,5 +1,5 @@
 {
-  "totalBanks": 181,
+  "totalBanks": 182,
   "totalCountries": 27,
   "countries": [
     {
@@ -91,6 +91,14 @@
       "banks": ["BRAC Bank", "City Bank (Bangladesh)", "IFIC Bank (Bangladesh)", "Standard Chartered Bank (Bangladesh)", "bKash"]
     },
     {
+      "country": "Egypt",
+      "flag": "🇪🇬",
+      "currency": "EGP",
+      "symbol": "E£",
+      "bankCount": 5,
+      "banks": ["Arab Bank", "Banque Misr", "CIB Egypt", "Mashreq Egypt", "National Bank of Egypt"]
+    },
+    {
       "country": "Jordan",
       "flag": "🇯🇴",
       "currency": "JOD",
@@ -105,14 +113,6 @@
       "symbol": "Rs",
       "bankCount": 5,
       "banks": ["Commercial Bank of Ceylon", "National Development Bank", "National Savings Bank", "Nations Trust Bank", "Sampath Bank"]
-    },
-    {
-      "country": "Egypt",
-      "flag": "🇪🇬",
-      "currency": "EGP",
-      "symbol": "E£",
-      "bankCount": 4,
-      "banks": ["Arab Bank", "CIB Egypt", "Mashreq Egypt", "National Bank of Egypt"]
     },
     {
       "country": "Mozambique",

@@ -827,17 +827,6 @@
     </issue>
 
     <issue
-        id="RememberInComposition"
-        message="Calling a @RememberInComposition annotated declaration inside composition without using `remember`"
-        errorLine1="        val anim = heights.getOrPut(bar.key) { Animatable(if (seeded || growIn) 0f else target) }"
-        errorLine2="                                               ~~~~~~~~~~">
-        <location
-            file="src/main/java/com/pennywiseai/tracker/presentation/analytics/SpendingBarChart.kt"
-            line="98"
-            column="48"/>
-    </issue>
-
-    <issue
         id="LocalContextGetResourceValueCall"
         message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes"
         errorLine1="                                contentDescription = context.getString(R.string.home_fab_sync)"

@@ -234,6 +234,12 @@ class TransactionListFiltersTest {
     }
 
     @Test
+    fun `a wallet account includes its bank's transactions with no account suffix`() {
+        val rows = listOf(tx(1, bank = "eMola", last4 = null), tx(2, bank = "eMola"), tx(3, bank = "M-Pesa", last4 = null))
+        assertEquals(listOf(1L), ids(filterTransactionsByAccount(rows, "eMola_WALLET")))
+    }
+
+    @Test
     fun `no account filter keeps every row`() {
         val rows = listOf(tx(1), tx(2, last4 = "5678"))
         assertEquals(rows, filterTransactionsByAccount(rows, null))
@@ -355,6 +361,16 @@ class TransactionListFiltersTest {
     @Test
     fun `income that is not a refund is not pulled in by its budget category`() {
         assertEquals(emptyList<Long>(), listed(refund(1, "Food", impact = BudgetImpactType.ADD_TO_LIMIT), filter = setOf("Food")))
+    }
+
+    @Test
+    fun `a spending figure qualifies a split refund only by its budget category`() {
+        val childRefund = refund(1, "Coffee")
+        val split = split(1, "Food")
+
+        assertEquals(listOf(1L), listed(childRefund, filter = setOf("Food"), splits = listOf(split)))
+        val scoped = filterByCategories(listOf(childRefund), setOf("Food"), listOf(split), refundsByBudgetCategory = true)
+        assertEquals(emptyList<Long>(), ids(scoped))
     }
 
     @Test

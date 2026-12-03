@@ -526,8 +526,11 @@ fun MainScreen(
                     initialTag = key.tag,
                     initialAlsoTag = key.alsoTag,
                     currencyOnly = key.currencyOnly,
+                    unifiedCurrencyPinned = key.unifiedCurrencyPinned,
                     profilePinned = key.profilePinned,
                     initialProfileId = key.profileId,
+                    categoryPinned = key.categoryPinned,
+                    excludedCategories = key.excludedCategories,
                     focusSearch = key.focusSearch,
                     initialTransactionType = key.type,
                     // No back arrow for a plain tab tap; show it for a filtered
@@ -637,7 +640,15 @@ fun MainScreen(
                                 account = drill.account,
                                 tag = drill.tag,
                                 alsoTag = drill.alsoTag,
-                                type = drill.type
+                                type = drill.type,
+                                // Exactly the figure tapped: its currency, profile and category,
+                                // even on a day or in a currency with no rows in them.
+                                currencyOnly = drill.currencyOnly,
+                                unifiedCurrencyPinned = drill.unifiedCurrencyPinned,
+                                profilePinned = true,
+                                profileId = drill.profileId,
+                                categoryPinned = true,
+                                excludedCategories = drill.excludedCategories
                             )
                         )
                     },

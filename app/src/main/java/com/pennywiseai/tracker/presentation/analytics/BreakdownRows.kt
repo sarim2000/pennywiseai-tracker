@@ -55,6 +55,7 @@ internal fun <T> ExpandableGroupedList(
     items: List<T>,
     modifier: Modifier = Modifier,
     visibleCount: Int = 6,
+    enabled: Boolean = true,
     row: @Composable (item: T, position: ListItemPosition) -> Unit
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -66,6 +67,7 @@ internal fun <T> ExpandableGroupedList(
         if (items.size > visibleCount) {
             TextButton(
                 onClick = { expanded = !expanded },
+                enabled = enabled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = Spacing.xs),

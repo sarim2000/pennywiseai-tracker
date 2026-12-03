@@ -5,7 +5,9 @@ import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SharedRuleEvaluatorTest {
 
@@ -142,6 +144,46 @@ class SharedRuleEvaluatorTest {
         assertEquals("Groceries", SharedRuleEvaluator.firstMatch(listOf(compound), buy)?.category)
         assertNull(SharedRuleEvaluator.firstMatch(listOf(compound), buy.copy(type = "INCOME")))
         assertEquals("Groceries", SharedRuleEvaluator.firstMatch(listOf(compound), buy.copy(merchant = "Shop", bank = "Sample Bank"))?.category)
+    }
+
+    @Test
+    fun amountConditionsCompareSignedMajorUnitsAgainstExactUnroundedThresholds() {
+        fun matches(amountMinor: Long, currency: String, operator: String, threshold: String): Boolean {
+            val condition = """[{"field":"AMOUNT","operator":"$operator","value":"$threshold"}]"""
+            return SharedRuleEvaluator.firstMatch(
+                listOf(rule(conditionsJson = condition)),
+                SharedRuleEvaluator.Subject("Fixture Store", amountMinor = amountMinor, currency = currency)
+            ) != null
+        }
+        assertTrue(matches(1_005, "JOD", "EQUALS", "+1.0050000"))
+        assertFalse(matches(1_005, "USD", "EQUALS", "1.005"))
+        assertTrue(matches(100, "USD", "LESS_THAN", "1.000000000000000000000000000000001"))
+        assertTrue(matches(100, "USD", "GREATER_THAN", ".99999999999999999999999999999999"))
+        assertFalse(matches(100, "USD", "EQUALS", "1.00001"))
+        assertTrue(matches(-101, "USD", "LESS_THAN", "-1.005"))
+        assertTrue(matches(-1_000, "JOD", "GREATER_THAN", "-1.0001"))
+        assertTrue(matches(0, "JPY", "EQUALS", "-0.000"))
+        assertTrue(matches(100, "JPY", "EQUALS", "1."))
+        assertTrue(matches(1_005, "JOD", "EQUALS", "١.٠٠٥"))
+        assertTrue(matches(100, "USD", "EQUALS", "1e+00000"))
+        assertTrue(matches(1, "USD", "GREATER_THAN", "1e-2147483647"))
+        assertTrue(matches(0, "USD", "LESS_THAN", "1e2147483648"))
+        assertTrue(matches(Long.MAX_VALUE, "JOD", "EQUALS", "9223372036854775.807"))
+        assertTrue(matches(Long.MIN_VALUE, "USD", "EQUALS", "-92233720368547758.08"))
+    }
+
+    @Test
+    fun malformedAmountConditionsAndMissingMoneyCannotPartiallyApplyViaOr() {
+        val previous = """{"field":"MERCHANT","operator":"STARTS_WITH","value":"Fixture"}"""
+        val subject = SharedRuleEvaluator.Subject("Fixture Store", amountMinor = 100, currency = "USD")
+        for (value in listOf("NaN", ".", "1,000", "1e", "1e2147483649", "0.1e-2147483647", "+-1")) {
+            val invalid = rule(conditionsJson = """[$previous,{"field":"AMOUNT","operator":"EQUALS","value":"$value","logicalOperator":"OR"}]""")
+            assertNull(SharedRuleEvaluator.firstMatch(listOf(invalid), subject), value)
+        }
+        val valid = rule(conditionsJson = """[$previous,{"field":"AMOUNT","operator":"EQUALS","value":"1","logicalOperator":"OR"}]""")
+        assertNull(SharedRuleEvaluator.firstMatch(listOf(valid), subject.copy(currency = null)))
+        assertNull(SharedRuleEvaluator.firstMatch(listOf(valid), subject.copy(amountMinor = null)))
+        assertNull(SharedRuleEvaluator.firstMatch(listOf(valid), subject.copy(currency = "XX")))
     }
 
     @Test

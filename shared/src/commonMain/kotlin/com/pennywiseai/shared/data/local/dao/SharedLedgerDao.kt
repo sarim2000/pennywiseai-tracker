@@ -396,7 +396,9 @@ abstract class SharedLedgerDao {
             val splitIds = selectedSplitIds(chunk).toSet()
             for (row in selectedLiveRows(chunk)) {
                 if (row.transactionType == TRANSFER || row.id in splitIds) continue
-                val subject = SharedRuleEvaluator.Subject(row.merchantName, row.bankName, row.category, row.transactionType)
+                val subject = SharedRuleEvaluator.Subject(
+                    row.merchantName, row.bankName, row.category, row.transactionType, row.amountMinor, row.currency
+                )
                 val category = SharedRuleEvaluator.historicalCategory(rule, subject) ?: continue
                 require(categoryExists(category)) { "The rule's category no longer exists." }
                 updateRow(row.copy(category = category, updatedAtEpochMillis = now))

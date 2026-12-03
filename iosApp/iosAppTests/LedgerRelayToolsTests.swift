@@ -191,6 +191,29 @@ final class LedgerRelayToolsTests: XCTestCase {
         XCTAssertThrowsError(try LedgerRelayTools.categoryRulePreview(arguments: ["id": "off"], rules: [disabled], categories: ["Food"]))
     }
 
+    func testLocalAmountRuleRemainsPrivateToThePhone() throws {
+        let amountConditions = #"[{"field":"AMOUNT","operator":"LESS_THAN","value":"1.0000000000001"}]"#
+        let stored = rule(id: "local-amount", conditions: amountConditions)
+        let condition = try XCTUnwrap(RuleEditorCondition.read(stored.conditionsJson)?.first)
+        XCTAssertEqual(condition.field, .amount)
+        XCTAssertEqual(condition.value, "1.0000000000001")
+        XCTAssertEqual(condition.displayValue(hidingAmounts: true), AmountPrivacy.mask)
+
+        var localized = condition
+        localized.value = "−٠,٠٠٠١"
+        let savedValue = localized.forLocalSave(locale: Locale(identifier: "fr_FR"))
+        XCTAssertEqual(savedValue.value, "-٠.٠٠٠١")
+        XCTAssertTrue(savedValue.validAmount)
+
+        let visible = rule(id: "visible")
+        let envelope = LedgerRelayTools.ruleList([visible, stored])
+        XCTAssertEqual(envelope["omitted_rules"] as? Int, 1)
+        XCTAssertEqual((envelope["rules"] as? [[String: Any]])?.compactMap { $0["id"] as? String }, ["visible"])
+        XCTAssertThrowsError(try LedgerRelayTools.categoryRulePreview(
+            arguments: ["id": stored.id], rules: [stored], categories: ["Food"]
+        ))
+    }
+
     private func rule(
         id: String, conditions: String = #"[{"field":"MERCHANT","operator":"CONTAINS","value":"Test"}]"#
     ) -> SharedRuleItem {

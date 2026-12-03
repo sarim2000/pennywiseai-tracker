@@ -97,6 +97,25 @@ class RuleHistoryStoreTest {
         assertEquals(first, history.recent(null).single().transactionId)
     }
 
+    @Test
+    fun historicalApplyUsesEachSelectedRowsSignedAmountAndCurrency() = runTest {
+        val amountRule = rule.copy(
+            conditionsJson = """[{"field":"AMOUNT","operator":"GREATER_THAN","value":"-0.1201"}]"""
+        )
+        database.ruleDao().upsert(amountRule)
+        database.categoryDao().insert(SharedCategoryEntity(name = "Groceries", colorHex = "#ffffff", createdAtEpochMillis = 1, updatedAtEpochMillis = 1))
+        val debit = transaction("jod", "Others").copy(amountMinor = -120, currency = "JOD")
+        val jod = ledger.insert(debit.toEntity(), false, 2, null, null)
+        val usd = ledger.insert(debit.copy(currency = "USD", transactionHash = "usd").toEntity(), false, 2, null, null)
+
+        assertEquals(1, ledger.applyHistoricalCategoryRule(amountRule.toItem(), listOf(jod, usd), 4))
+        assertEquals("Groceries", ledger.byId(jod)?.category)
+        assertEquals("Others", ledger.byId(usd)?.category)
+        assertEquals(-120L, ledger.byId(jod)?.amountMinor)
+        assertEquals("JOD", ledger.byId(jod)?.currency)
+        assertEquals(jod, history.recent(amountRule.id).single().transactionId)
+    }
+
     private fun SharedRuleEntity.toItem() = com.pennywiseai.shared.SharedRuleItem(
         id = id, name = name, conditionsJson = conditionsJson, actionsJson = actionsJson, isEnabled = isActive, priority = priority
     )

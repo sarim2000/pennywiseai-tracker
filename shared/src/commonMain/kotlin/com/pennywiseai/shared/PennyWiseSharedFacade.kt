@@ -2711,7 +2711,9 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         withContext(Dispatchers.Default) {
             graph.transactionRepository.observeTransactions().first().mapNotNull { row ->
                 if (row.transactionType.name == "TRANSFER" || row.splits.isNotEmpty()) return@mapNotNull null
-                val subject = SharedRuleEvaluator.Subject(row.merchantName, row.bankName, row.category, row.transactionType.name)
+                val subject = SharedRuleEvaluator.Subject(
+                    row.merchantName, row.bankName, row.category, row.transactionType.name, row.amountMinor, row.currency
+                )
                 if (SharedRuleEvaluator.historicalCategory(rule, subject) == null) null else row.toItem()
             }
         }

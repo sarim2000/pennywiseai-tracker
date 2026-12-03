@@ -390,7 +390,8 @@ class QuickCategoryPickerActivity : FragmentActivity() {
                 },
                 onDismiss = { finish() },
                 subject = "${txn.merchantName.ifBlank { stringResource(R.string.notif_txn_unknown_merchant) }} · ${CurrencyFormatter.formatCurrency(txn.amount, txn.currency)}",
-                // The picker stays behind the app, so Back returns to the same row.
+                // The picker closes: it lives in its own task, so left open it would come back
+                // over the launcher once the user backs out of the app.
                 onOpenSubject = {
                     startActivity(
                         Intent(this@QuickCategoryPickerActivity, com.pennywiseai.tracker.MainActivity::class.java).apply {
@@ -399,6 +400,7 @@ class QuickCategoryPickerActivity : FragmentActivity() {
                             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                         }
                     )
+                    finish()
                 },
                 progress = if (total > 1) stringResource(R.string.quick_category_progress, walked.value + 1, total) else null,
                 excludeLabel = stringResource(if (isIncome) R.string.quick_category_not_income else R.string.quick_category_not_expense),

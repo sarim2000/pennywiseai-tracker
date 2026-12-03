@@ -10,10 +10,17 @@ import androidx.test.uiautomator.Until
 internal const val PACKAGE = "com.pennywiseai.tracker.benchmark"
 private const val TIMEOUT_MS = 30_000L
 
-/** Fills the app through its benchmark-only receiver. Run before any Rule resets the profiles. */
+/**
+ * Fills the app through its benchmark-only receiver. Run before any Rule resets the profiles.
+ * `pennywise.benchmark.rows` and `pennywise.benchmark.days` seed a heavier history.
+ */
 internal fun seedApp() {
+    val args = InstrumentationRegistry.getArguments()
+    val size = listOf("rows", "days").mapNotNull { key ->
+        args.getString("pennywise.benchmark.$key")?.toInt()?.let { " --ei $key $it" }
+    }.joinToString("")
     val output = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        .executeShellCommand("am broadcast -f 32 -n $PACKAGE/com.pennywiseai.tracker.benchmark.BenchmarkSeedReceiver")
+        .executeShellCommand("am broadcast -f 32 -n $PACKAGE/com.pennywiseai.tracker.benchmark.BenchmarkSeedReceiver$size")
     check("result=-1" in output) { "Seeding failed: $output" }
 }
 

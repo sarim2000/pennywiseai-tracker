@@ -69,6 +69,40 @@ class PerformanceBenchmarks {
         }
     }
 
+    /**
+     * Switches Transactions from This Month to All Time, which loads every seeded row. Nothing
+     * on screen marks the end of the load (newest rows stay on top), so the block runs for a
+     * fixed [ALL_TIME_SETTLE_MS] and the trace is the measurement: app CPU inside the
+     * [ALL_TIME_TRACE] section, plus peak memory with the whole ledger loaded.
+     */
+    @Test fun allTimeProfile() = rule.measureRepeated(
+        packageName = PACKAGE,
+        metrics = listOf(
+            TraceSectionMetric(ALL_TIME_TRACE, mode = TraceSectionMetric.Mode.First, targetPackageOnly = false),
+            MemoryUsageMetric(MemoryUsageMetric.Mode.Max),
+        ),
+        compilationMode = CompilationMode.Partial(BaselineProfileMode.Require),
+        iterations = iterations,
+        setupBlock = {
+            killProcess()
+            pressHome()
+            startActivityAndWait()
+            waitForHome()
+            device.findObject(By.desc("Transactions")).click()
+            checkNotNull(device.wait(Until.findObject(By.text("This Month")), SEARCH_TIMEOUT_MS)) { "Period chip missing" }.click()
+            check(device.wait(Until.hasObject(By.text("All Time")), SEARCH_TIMEOUT_MS)) { "Period menu never opened" }
+            device.waitForIdle()
+        },
+    ) {
+        Trace.beginSection(ALL_TIME_TRACE)
+        try {
+            device.findObject(By.text("All Time")).click()
+            Thread.sleep(ALL_TIME_SETTLE_MS)
+        } finally {
+            Trace.endSection()
+        }
+    }
+
     private fun startup(mode: CompilationMode) = rule.measureRepeated(
         packageName = PACKAGE,
         // Memory as Home settles: what the app costs just for being open.
@@ -103,6 +137,8 @@ class PerformanceBenchmarks {
     private companion object {
         const val SEARCH_TRACE = "ledgerSearch"
         const val SEARCH_TIMEOUT_MS = 30_000L
+        const val ALL_TIME_TRACE = "ledgerAllTime"
+        const val ALL_TIME_SETTLE_MS = 3_000L
         val WARMUP_ONLY = CompilationMode.Partial(BaselineProfileMode.Disable, warmupIterations = 3)
     }
 }

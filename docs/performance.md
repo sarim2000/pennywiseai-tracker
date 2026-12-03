@@ -1,7 +1,7 @@
 # Performance: Baseline Profiles and Macrobenchmark
 
 `:baselineprofile` holds a profile generator and Macrobenchmarks for cold start to
-Home, scrolling Transactions on All Time, and searching the All Time ledger. Nothing
+Home, switching Transactions to All Time, scrolling it, and searching the All Time ledger. Nothing
 here runs during a normal build: `assembleDebug`, `./init.sh` and `scripts/release.sh`
 never touch the module or a device.
 
@@ -65,6 +65,17 @@ Compare the same journey, device, seed, and compilation mode on both builds.
 The default is 10 iterations per benchmark. For a shorter comparison, pass
 `-Pandroid.testInstrumentationRunnerArguments.pennywise.benchmark.iterations=<count>`
 with the same count for both builds.
+
+`allTimeProfile` switches Transactions from This Month to All Time, which loads every
+seeded row. Nothing on screen marks the end of that load, so the block runs for a fixed
+3 s inside a `ledgerAllTime` trace section: read the app's CPU time inside that section
+from the traces, and peak memory from `MemoryUsageMetric`.
+
+To measure a heavy user, seed more history with
+`-Pandroid.testInstrumentationRunnerArguments.pennywise.benchmark.rows=20000` and
+`-Pandroid.testInstrumentationRunnerArguments.pennywise.benchmark.days=1460`
+(1,800 rows over 365 days by default). Both builds need this seed receiver, so compare
+against a build of the old code that includes it.
 
 ## Performance report
 

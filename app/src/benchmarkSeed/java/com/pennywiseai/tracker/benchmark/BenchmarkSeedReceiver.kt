@@ -12,18 +12,19 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import dagger.hilt.android.AndroidEntryPoint
-import java.math.BigDecimal
-import java.time.LocalDateTime
-import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.time.LocalDateTime
+import javax.inject.Inject
 
 /**
  * Benchmark variants only (never in release): puts the app past onboarding with
  * synthetic multi-currency data, so generation and benchmarks start on a real Home.
  * Safe to repeat: the row hashes are fixed and inserts ignore conflicts.
  *   adb shell am broadcast -f 32 -n <pkg>/com.pennywiseai.tracker.benchmark.BenchmarkSeedReceiver
+ * `--ei rows <n> --ei days <n>` seeds a heavier history (default: 1,800 rows over a year).
  */
 @AndroidEntryPoint
 class BenchmarkSeedReceiver : BroadcastReceiver() {
@@ -35,7 +36,7 @@ class BenchmarkSeedReceiver : BroadcastReceiver() {
         val result = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                seed()
+                seed(intent.getIntExtra("rows", ROWS), intent.getIntExtra("days", DAYS.toInt()).toLong())
                 result.resultCode = Activity.RESULT_OK
             } finally {
                 result.finish()
@@ -43,7 +44,7 @@ class BenchmarkSeedReceiver : BroadcastReceiver() {
         }
     }
 
-    private suspend fun seed() {
+    private suspend fun seed(rows: Int, days: Long) {
         preferences.updateHasCompletedOnboarding(true)
         preferences.updateSkippedSmsPermission(true)
         preferences.markScanTutorialShown()
@@ -52,7 +53,7 @@ class BenchmarkSeedReceiver : BroadcastReceiver() {
         preferences.setLastSeenAppVersion(BuildConfig.VERSION_NAME)
 
         val now = LocalDateTime.now()
-        transactions.insertTransactions(List(ROWS) { i -> transaction(i, now) })
+        transactions.insertTransactions(List(rows) { i -> transaction(i, now, rows, days) })
         ACCOUNTS.forEach { (bank, last4, currency) ->
             balances.insertBalance(
                 AccountBalanceEntity(
@@ -67,7 +68,7 @@ class BenchmarkSeedReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun transaction(i: Int, now: LocalDateTime): TransactionEntity {
+    private fun transaction(i: Int, now: LocalDateTime, rows: Int, days: Long): TransactionEntity {
         val (bank, last4, currency) = ACCOUNTS[i % ACCOUNTS.size]
         val (merchant, category) = MERCHANTS[i % MERCHANTS.size]
         val isIncome = i % 40 == 0
@@ -76,8 +77,8 @@ class BenchmarkSeedReceiver : BroadcastReceiver() {
             merchantName = if (isIncome) "Demo Payroll" else merchant,
             category = if (isIncome) "Salary" else category,
             transactionType = if (isIncome) TransactionType.INCOME else TransactionType.EXPENSE,
-            // About five a day across the last year, newest first.
-            dateTime = now.minusHours(i * 24L * DAYS / ROWS),
+            // Spread evenly over the last [days], newest first: about five a day by default.
+            dateTime = now.minusHours(i * 24L * days / rows),
             bankName = bank,
             accountNumber = last4,
             transactionHash = "benchmark-seed-$i",

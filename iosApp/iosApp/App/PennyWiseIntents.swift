@@ -210,14 +210,18 @@ enum BankSmsImport {
         /// The message couldn't be held for review: a retry queue keeps it rather than dropping it.
         var keepForRetry = false
         let automationStatus: BankSmsAutomationStatus
+        let crossedLowBalance: Bool
 
-        var hasAlert: Bool { visibleAlert != nil }
-        var alert: String? { AmountPrivacy.isHidden ? hiddenAlert ?? visibleAlert : visibleAlert }
+        var hasAlert: Bool { crossedLowBalance || visibleAlert != nil }
+        var alert: String? {
+            if crossedLowBalance { return String(localized: "An account reached its low balance threshold. Open PennyWise to review it.") }
+            return AmountPrivacy.isHidden ? hiddenAlert ?? visibleAlert : visibleAlert
+        }
         var dialog: String { AmountPrivacy.isHidden ? hiddenDialog ?? message : message }
 
         init(
             message: String, alert: String?, savedTransactionId: Int64?, hiddenAlert: String? = nil,
-            hiddenDialog: String? = nil, status: BankSmsAutomationStatus = .ignored
+            hiddenDialog: String? = nil, status: BankSmsAutomationStatus = .ignored, crossedLowBalance: Bool = false
         ) {
             self.message = message
             self.visibleAlert = alert
@@ -225,6 +229,7 @@ enum BankSmsImport {
             self.hiddenAlert = hiddenAlert
             self.hiddenDialog = hiddenDialog
             self.automationStatus = savedTransactionId == nil ? status : .saved
+            self.crossedLowBalance = crossedLowBalance
         }
     }
 
@@ -236,7 +241,7 @@ enum BankSmsImport {
 
     /// The wording for a newly saved transaction. [amount] is the formatted real figure.
     static func savedOutcome(
-        amount: String, merchant: String, isIncome: Bool, readByAI: Bool, id: Int64
+        amount: String, merchant: String, isIncome: Bool, readByAI: Bool, id: Int64, crossedLowBalance: Bool = false
     ) -> Outcome {
         let place = "\(isIncome ? "from" : "at") \(merchant)"
         // A merchant can carry a figure of its own ("Taxi $25"): masked too while hidden.
@@ -245,14 +250,15 @@ enum BankSmsImport {
         if readByAI {
             let line = "Read by AI: \(amount) \(place) – check it"
             let neutral = "Read by AI: \(kind) \(hiddenPlace) – check it"
-            return Outcome(message: line, alert: line, savedTransactionId: id, hiddenAlert: neutral, hiddenDialog: neutral)
+            return Outcome(message: line, alert: line, savedTransactionId: id, hiddenAlert: neutral, hiddenDialog: neutral,
+                           crossedLowBalance: crossedLowBalance)
         }
         return Outcome(
             message: "Saved \(amount) \(place)",
             alert: "\(isIncome ? "Received" : "Spent") \(amount) \(place)",
             savedTransactionId: id,
             hiddenAlert: "New \(isIncome ? "income" : "expense") \(hiddenPlace)",
-            hiddenDialog: "Saved \(kind) \(hiddenPlace)"
+            hiddenDialog: "Saved \(kind) \(hiddenPlace)", crossedLowBalance: crossedLowBalance
         )
     }
 
@@ -347,7 +353,8 @@ enum BankSmsImport {
                 merchant: txn.merchantName,
                 isIncome: txn.transactionType.name == "INCOME",
                 readByAI: txn.note == AiSmsValidator.shared.AI_NOTE,
-                id: txn.id
+                id: txn.id,
+                crossedLowBalance: saved.crossedLowBalance
             )
         case is BankSmsImportResult.Duplicate:
             return Outcome(message: "Already saved", alert: nil, savedTransactionId: nil, status: .duplicate)
@@ -355,8 +362,9 @@ enum BankSmsImport {
             return Outcome(message: "Bank message skipped for an ignored account", alert: nil, savedTransactionId: nil)
         case is BankSmsImportResult.BlockedByRule:
             return Outcome(message: "Bank message skipped by a smart rule", alert: nil, savedTransactionId: nil, status: .blocked)
-        case is BankSmsImportResult.BalanceOnly:
-            return Outcome(message: "Balance updated, no transaction in this message", alert: nil, savedTransactionId: nil, status: .balance)
+        case is BankSmsImportResult.BalanceOnly, is BankSmsImportResult.LowBalanceOnly:
+            return Outcome(message: "Balance updated, no transaction in this message", alert: nil, savedTransactionId: nil,
+                           status: .balance, crossedLowBalance: result is BankSmsImportResult.LowBalanceOnly)
         case let unparsed as BankSmsImportResult.Unparsed where unparsed.reviewable && holdUnread:
             do {
                 let isNew = try facade.holdUnrecognizedSms(sender: sender, body: body, receivedAtEpochMillis: at)

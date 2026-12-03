@@ -4,6 +4,7 @@ import com.pennywiseai.shared.data.local.entity.SharedCardEntity
 import com.pennywiseai.shared.data.local.entity.SharedMerchantAliasEntity
 import com.pennywiseai.shared.data.local.entity.SharedRecurringTemplateEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
+import com.pennywiseai.shared.data.local.entity.accountSupportsLowBalanceAlert
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.domain.cards.CardStatementSettings
@@ -295,9 +296,16 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
 
     private fun account(row: JsonObject): SharedBackupAccount {
         val currency = row.currency()
+        val type = row.string("accountType")
+        val credit = row.bool("isCreditCard")
+        val threshold = if (row.hasValue("lowBalanceThreshold")) {
+            runCatching { row.money("lowBalanceThreshold", currency) }.getOrNull()?.takeIf {
+                it >= 0 && accountSupportsLowBalanceAlert(credit, type)
+            }.also { if (it == null) omitted++ }
+        } else null
         // Android stores opening entries and later snapshots separately. A reported
         // snapshot can be shown exactly on iOS without replaying pre-import rows.
-        if (row.hasAny("transactionId", "alias", "lowBalanceThreshold") ||
+        if (row.hasAny("transactionId", "alias") ||
             row.string("sourceType") == "OPENING"
         ) omitted++
         return SharedBackupAccount(
@@ -305,9 +313,10 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
             accountLast4 = row.string("accountLast4")?.accountSuffix().orEmpty(),
             balanceMinor = row.money("balance", currency),
             currency = currency,
-            accountType = row.string("accountType"),
-            isCreditCard = row.bool("isCreditCard"),
-            updatedAtEpochMillis = moment(row.required("timestamp"))
+            accountType = type,
+            isCreditCard = credit,
+            updatedAtEpochMillis = moment(row.required("timestamp")),
+            lowBalanceThresholdMinor = threshold
         )
     }
 

@@ -64,4 +64,12 @@ interface SharedAccountBalanceDao {
 
     @Query("UPDATE shared_account_balances SET bank_name = :newBankName WHERE bank_name = :oldBankName AND account_last4 = :accountLast4")
     suspend fun renameAccount(oldBankName: String, newBankName: String, accountLast4: String)
+
+    @Query("""
+        UPDATE shared_account_balances SET low_balance_threshold_minor =
+            CASE WHEN currency = :currency COLLATE NOCASE AND is_credit_card = 0 AND
+                UPPER(COALESCE(account_type, '')) NOT IN ('CREDIT', 'LOAN') THEN :threshold ELSE NULL END
+        WHERE bank_name = :bankName AND account_last4 = :accountLast4
+    """)
+    suspend fun setLowBalanceThreshold(bankName: String, accountLast4: String, currency: String, threshold: Long?)
 }

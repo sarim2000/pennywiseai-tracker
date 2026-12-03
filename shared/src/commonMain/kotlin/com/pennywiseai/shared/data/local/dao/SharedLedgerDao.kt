@@ -20,6 +20,7 @@ import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
 import com.pennywiseai.shared.data.local.entity.SharedTripEntity
 import com.pennywiseai.shared.data.local.entity.SharedTripMemberEntity
+import com.pennywiseai.shared.data.local.entity.accountSupportsLowBalanceAlert
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.repository.mapper.toDomain
@@ -602,11 +603,14 @@ abstract class SharedLedgerDao {
 
     private suspend fun writeAccount(row: SharedAccountBalanceEntity) {
         val existing = latestBalance(row.bankName, row.accountLast4)
+        val threshold = existing?.lowBalanceThresholdMinor?.takeIf {
+            existing.currency.equals(row.currency, true) && accountSupportsLowBalanceAlert(row.isCreditCard, row.accountType)
+        }
         // Recreating an account gives its own identity priority permanently.
         deleteCaptureAliasesFrom(canonicalBank(row.bankName), row.accountLast4)
         val newest = maxOf(row.timestampEpochMillis, existing?.timestampEpochMillis ?: row.timestampEpochMillis)
         if (existing != null && existing.openingBalanceMinor == null) {
-            insertBalance(row.copy(timestampEpochMillis = newest, openingBalanceMinor = null))
+            insertBalance(row.copy(timestampEpochMillis = newest, openingBalanceMinor = null, lowBalanceThresholdMinor = threshold))
             return
         }
         val opening = row.balanceMinor.minusExact(signedSum(row.bankName, row.accountLast4, row.currency))
@@ -619,7 +623,8 @@ abstract class SharedLedgerDao {
                     id = existing.id,
                     timestampEpochMillis = if (unchanged) existing.timestampEpochMillis else newest,
                     createdAtEpochMillis = existing.createdAtEpochMillis,
-                    openingBalanceMinor = opening
+                    openingBalanceMinor = opening,
+                    lowBalanceThresholdMinor = threshold
                 )
             )
         }

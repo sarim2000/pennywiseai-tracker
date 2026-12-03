@@ -3,6 +3,7 @@ package com.pennywiseai.shared.domain.usecase
 import com.pennywiseai.shared.data.local.dao.DuplicateSmsTransactionException
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity
+import com.pennywiseai.shared.data.local.entity.accountSupportsLowBalanceAlert
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.repository.SharedAccountRepository
@@ -21,7 +22,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 sealed class BankSmsImportResult {
-    data class Saved(val transaction: SharedTransaction) : BankSmsImportResult()
+    data class Saved(val transaction: SharedTransaction, val crossedLowBalance: Boolean = false) : BankSmsImportResult()
     data object Duplicate : BankSmsImportResult()
     data object IgnoredAccount : BankSmsImportResult()
     data object BlockedByRule : BankSmsImportResult()
@@ -29,6 +30,8 @@ sealed class BankSmsImportResult {
     data object NotATransaction : BankSmsImportResult()
     /** A balance-only alert: the account's balance was recorded, no transaction. */
     data object BalanceOnly : BankSmsImportResult()
+    /** A saved balance-only alert also crossed the configured low balance. */
+    data object LowBalanceOnly : BankSmsImportResult()
     /**
      * From a known bank, but no transaction in it: an OTP, a promo, or a format the parser misses.
      * [reviewable]: it still reads like money moving, so it's worth holding for the user to add.
@@ -149,8 +152,13 @@ class ImportBankSmsUseCase internal constructor(
 
         // Federal Bank's balance-only alert has no spend in it (Android books it as a ₹0 expense).
         if (parsed.type == "BALANCE_UPDATE") {
-            recordBalance(parsed, receivedAt, transactionId = null, alias = alias)
-            return BankSmsImportResult.BalanceOnly
+            val report = prepareBalanceReport(parsed, receivedAt, alias) ?: return BankSmsImportResult.Unparsed(parsed.bankName)
+            accountRepository.insertBalance(report.row)
+            return if (report.crossedLowBalance) {
+                BankSmsImportResult.LowBalanceOnly
+            } else {
+                BankSmsImportResult.BalanceOnly
+            }
         }
         // A soft-deleted row also matches: the user removed it, so don't bring it back (as Android).
         if (transactionRepository.getByHash(parsed.transactionHash) != null) return BankSmsImportResult.Duplicate
@@ -189,38 +197,51 @@ class ImportBankSmsUseCase internal constructor(
             createdAtEpochMillis = now,
             updatedAtEpochMillis = now
         )
+        // A ledger write can rederive an opening-balance account. Compare the bank's
+        // report against the balance the user had immediately before this message.
+        val report = prepareBalanceReport(parsed, receivedAt, alias)
         val id = try {
             write(transaction, body, rule?.application(subject, transaction), parsed.reportedCredit(receivedAt))
         } catch (_: DuplicateSmsTransactionException) {
             return BankSmsImportResult.Duplicate
         }
-        recordBalance(parsed, receivedAt, id, alias)
-        return BankSmsImportResult.Saved(transaction.copy(id = id))
+        if (report != null) accountRepository.insertBalance(report.row.copy(transactionId = id))
+        return BankSmsImportResult.Saved(transaction.copy(id = id), report?.crossedLowBalance == true)
     }
 
-    /** Writes the balance the SMS reports onto its account; an SMS without one leaves accounts alone. */
-    private suspend fun recordBalance(
-        parsed: ParsedBankSms, receivedAt: Long, transactionId: Long?, alias: SharedAccountCaptureAliasEntity?
-    ) {
-        val balance = parsed.balance ?: return
-        val last4 = alias?.targetLast4 ?: targetAccountLast4(parsed) ?: return
+    private data class BalanceReport(val row: SharedAccountBalanceEntity, val crossedLowBalance: Boolean)
+
+    /** Resolves and compares a bank-reported balance under the capture lock. */
+    private suspend fun prepareBalanceReport(
+        parsed: ParsedBankSms, receivedAt: Long, alias: SharedAccountCaptureAliasEntity?
+    ): BalanceReport? {
+        val balance = parsed.balance ?: return null
+        val last4 = alias?.targetLast4 ?: targetAccountLast4(parsed) ?: return null
         val bank = alias?.targetBank ?: parsed.bankName
         val existing = accountRepository.getLatestBalance(bank, last4)
         // The account keeps its own currency (Android's processBalanceUpdate): a USD
         // spend on an INR card must not relabel the INR balance as USD.
-        val currency = existing?.currency ?: parsed.accountCurrency ?: parsed.currency
-        accountRepository.insertBalance(
+        val reportedCurrency = parsed.accountCurrency ?: parsed.currency
+        val currency = existing?.currency ?: reportedCurrency
+        val now = currentTimeMillis()
+        if (!currency.equals(reportedCurrency, true) || receivedAt > now) return null
+        val balanceMinor = toMinor(balance, currency) ?: return null
+        val isCreditCard = existing?.isCreditCard ?: (parsed.type == "CREDIT")
+        val threshold = existing?.lowBalanceThresholdMinor?.takeIf { accountSupportsLowBalanceAlert(isCreditCard, existing.accountType) }
+        val crossed = existing != null && threshold != null && parsed.type != "CREDIT" && receivedAt >= existing.timestampEpochMillis &&
+            existing.balanceMinor > threshold && balanceMinor <= threshold
+        return BalanceReport(
             SharedAccountBalanceEntity(
                 bankName = bank,
                 accountLast4 = last4,
                 timestampEpochMillis = receivedAt,
-                balanceMinor = toMinor(balance, currency) ?: return,
-                transactionId = transactionId,
-                isCreditCard = existing?.isCreditCard ?: (parsed.type == "CREDIT"),
+                balanceMinor = balanceMinor,
+                isCreditCard = isCreditCard,
                 accountType = existing?.accountType,
                 currency = currency,
-                createdAtEpochMillis = currentTimeMillis()
-            )
+                createdAtEpochMillis = now,
+                lowBalanceThresholdMinor = threshold
+            ), crossed
         )
     }
 

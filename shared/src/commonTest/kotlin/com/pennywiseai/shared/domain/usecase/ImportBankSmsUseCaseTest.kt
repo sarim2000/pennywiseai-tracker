@@ -77,6 +77,61 @@ class ImportBankSmsUseCaseTest {
     }
 
     @Test
+    fun aReportedBalanceAlertsWhenItCrossesTheAccountThreshold() = runTest {
+        accounts.balances += SharedAccountBalanceEntity(
+            bankName = "HDFC Bank", accountLast4 = "9999", timestampEpochMillis = RECEIVED_AT - 1,
+            balanceMinor = 900_000, currency = "INR", createdAtEpochMillis = 0, lowBalanceThresholdMinor = 825_050
+        )
+        val crossing = assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT))
+        assertEquals(true, crossing.crossedLowBalance)
+        assertEquals(825_050L, accounts.balances.last().lowBalanceThresholdMinor)
+        assertEquals(BankSmsImportResult.Duplicate, useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT + 1))
+    }
+
+    @Test
+    fun aDelayedBalanceDoesNotTriggerALowBalanceAlert() = runTest {
+        accounts.balances += SharedAccountBalanceEntity(
+            bankName = "HDFC Bank", accountLast4 = "9999", timestampEpochMillis = RECEIVED_AT + 1,
+            balanceMinor = 900_000, currency = "INR", createdAtEpochMillis = 0, lowBalanceThresholdMinor = 825_050
+        )
+        val delayed = assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT))
+        assertEquals(false, delayed.crossedLowBalance)
+        assertEquals(825_050L, accounts.balances.last().lowBalanceThresholdMinor)
+    }
+
+    @Test
+    fun aDifferentCurrencyBalanceDoesNotReplaceTheKnownAccountBalance() = runTest {
+        accounts.balances += balanceRow(balanceMinor = 900_000).copy(
+            accountLast4 = "9999", currency = "JOD", lowBalanceThresholdMinor = 850_000
+        )
+        val debit = assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT))
+        assertEquals("INR", debit.transaction.currency)
+        assertEquals(false, debit.crossedLowBalance)
+        assertEquals(900_000L, accounts.balances.single().balanceMinor)
+        assertEquals("JOD", accounts.balances.single().currency)
+    }
+
+    @Test
+    fun crossingUsesTheBalanceFromBeforeTheLedgerWrite() = runTest {
+        val before = balanceRow(balanceMinor = 425_000L).copy(
+            bankName = "Liv Bank", accountLast4 = "0000", currency = "AED", lowBalanceThresholdMinor = 420_000
+        )
+        accounts.balances += before
+        val withDerivedBalance = ImportBankSmsUseCase(
+            transactions, accounts, mappings, rules, FakeCategories(), captureAlias = { _, _, _ -> null },
+            write = { transaction, body, _, _ ->
+                val id = transactions.insert(transaction, sourceSmsBody = body)
+                accounts.balances += before.copy(balanceMinor = 417_500, timestampEpochMillis = RECEIVED_AT)
+                id
+            }
+        )
+        val body = "Purchase of AED 75.00 with Debit Card ending 0000 at TEST STORE. Avl Balance is AED 4,100.00."
+        val result = assertIs<BankSmsImportResult.Saved>(withDerivedBalance.execute("Liv", body, RECEIVED_AT))
+        assertEquals(true, result.crossedLowBalance)
+        assertEquals(410_000L, accounts.balances.last().balanceMinor)
+    }
+
+    @Test
     fun anExplicitCaptureRouteRespectsBothExclusionsAndPreservesDeduplication() = runTest {
         val routed = ImportBankSmsUseCase(transactions, accounts, mappings, rules, FakeCategories()) { bank, last4, currency ->
             assertEquals("HDFC Bank", bank)

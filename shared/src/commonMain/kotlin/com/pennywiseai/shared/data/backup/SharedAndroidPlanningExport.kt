@@ -94,6 +94,7 @@ internal class SharedAndroidPlanningExport(
                 put("currency", account.currency)
                 put("isCreditCard", account.isCreditCard)
                 account.accountType?.let { put("accountType", it) }
+                account.lowBalanceThresholdMinor?.let { putMoney("lowBalanceThreshold", it, account.currency) }
                 put("createdAt", madeAt)
                 if (account.isCreditCard) {
                     val key = Triple(account.bankName, account.accountLast4, account.currency)

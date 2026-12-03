@@ -10,7 +10,7 @@ struct RulesScreen: View {
     @Environment(\.scenePhase) private var phase
     @ObservedObject private var lock = AppLockManager.shared
     @StateObject private var viewModel = RulesViewModel()
-    @State private var showAddRule = false
+    @State private var newRule: NewRuleDraft?
     @State private var editingRule: SharedRuleItem?
     @State private var previewRule: SharedRuleItem?
     @State private var historyRule: SharedRuleItem?
@@ -20,7 +20,12 @@ struct RulesScreen: View {
     @State private var exportedRules: RuleFile?
     @State private var fileMessage: String?
 
-    private var canReadHistory: Bool {
+    private struct NewRuleDraft: Identifiable {
+        let id = UUID()
+        let preset: RulePreset.Draft?
+    }
+
+    private var canAccessRules: Bool {
         phase == .active && !lock.isLocked && facade.isCurrentProfileScope &&
         facade.profileId == PennyWiseSharedFacade.companion.shared.profileId
     }
@@ -35,7 +40,7 @@ struct RulesScreen: View {
                     } label: {
                         Label("Rule History", systemImage: "clock")
                     }
-                    .disabled(!canReadHistory)
+                    .disabled(!canAccessRules)
                 }
             }
         }
@@ -46,14 +51,15 @@ struct RulesScreen: View {
                     systemImage: "wand.and.stars",
                     message: "Create a rule to categorize incoming transactions using the fields you choose."
                 ) {
-                    Button("Add Rule") { showAddRule = true }
+                    Button("Add Rule") { startNewRule() }
                         .buttonStyle(.borderedProminent)
+                        .disabled(!canAccessRules)
                 }
             }
         }
         .refreshable {
             viewModel.loadRules()
-            if canReadHistory { await viewModel.loadRuleUsage() }
+            if canAccessRules { await viewModel.loadRuleUsage() }
         }
         .navigationTitle("Smart Rules")
         .navigationBarTitleDisplayMode(.inline)
@@ -69,26 +75,34 @@ struct RulesScreen: View {
                 .disabled(fileOperationInProgress)
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showAddRule = true
+                Menu {
+                    Button("Add Rule") { startNewRule() }
+                    Section("Rule Presets") {
+                        ForEach(RulePreset.allCases) { preset in
+                            Button(preset.name) { startNewRule(preset) }
+                        }
+                    }
                 } label: {
-                    Image(systemName: "plus")
+                    Label("Add Rule", systemImage: "plus")
+                        .labelStyle(.iconOnly)
                 }
+                .disabled(!canAccessRules)
             }
         }
         .onAppear {
             viewModel.loadRules()
         }
-        .task(id: canReadHistory) {
-            if canReadHistory { await viewModel.loadRuleUsage() }
+        .task(id: canAccessRules) {
+            if canAccessRules { await viewModel.loadRuleUsage() }
         }
-        .onChange(of: canReadHistory) { visible in
+        .onChange(of: canAccessRules) { visible in
             if !visible { historyRule = nil }
         }
-        .sheet(isPresented: $showAddRule) {
+        .sheet(item: $newRule) { draft in
             NavigationStack {
                 AddEditRuleScreen(
                     viewModel: viewModel,
+                    preset: draft.preset,
                     onSave: { viewModel.loadRules() }
                 )
             }
@@ -103,7 +117,7 @@ struct RulesScreen: View {
             }
         }
         .sheet(item: $previewRule, onDismiss: {
-            if canReadHistory { Task { await viewModel.loadRuleUsage() } }
+            if canAccessRules { Task { await viewModel.loadRuleUsage() } }
         }) { rule in
             HistoricalRuleSheet(rule: rule)
         }
@@ -132,12 +146,18 @@ struct RulesScreen: View {
         }
     }
 
+    private func startNewRule(_ preset: RulePreset? = nil) {
+        guard canAccessRules else { return }
+        if preset != nil { viewModel.loadCategories() }
+        newRule = NewRuleDraft(preset: preset?.draft(availableCategories: viewModel.categories))
+    }
+
     // MARK: - Rules List
 
     private var rulesList: some View {
         Section {
             ForEach(viewModel.rules) { rule in
-                let count = canReadHistory ? viewModel.ruleUsage.map { $0[rule.id, default: 0] } : nil
+                let count = canAccessRules ? viewModel.ruleUsage.map { $0[rule.id, default: 0] } : nil
                 RuleRow(rule: rule, usageCount: count, onToggle: { enabled in
                     _ = viewModel.toggleRule(id: rule.id, isEnabled: enabled)
                 })
@@ -150,7 +170,7 @@ struct RulesScreen: View {
                     if rule.canApplyToPast {
                         Button("Preview Past Transactions", systemImage: "clock.arrow.circlepath") { previewRule = rule }
                     }
-                    if canReadHistory {
+                    if canAccessRules {
                         Button("Rule History", systemImage: "clock") { historyRule = rule }
                     }
                 }

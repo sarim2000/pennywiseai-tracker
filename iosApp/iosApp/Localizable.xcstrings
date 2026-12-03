@@ -4381,6 +4381,66 @@
         }
       }
     },
+    "Block OTP Messages": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حجب رسائل رموز التحقق"
+          }
+        }
+      }
+    },
+    "Block Small Transactions": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حجب المعاملات الصغيرة"
+          }
+        }
+      }
+    },
+    "Daily Investment": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الاستثمار اليومي"
+          }
+        }
+      }
+    },
+    "Mark Credits as Income": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تصنيف المبالغ الواردة كدخل"
+          }
+        }
+      }
+    },
+    "Rule Presets": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قوالب القواعد"
+          }
+        }
+      }
+    },
+    "Small Food Payments": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مدفوعات الطعام الصغيرة"
+          }
+        }
+      }
+    },
     "Save and Enable": {
       "localizations": {
         "ar": {

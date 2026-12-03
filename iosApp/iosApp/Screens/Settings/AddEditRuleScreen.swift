@@ -241,13 +241,74 @@ private struct RuleTagActionDraft: Identifiable {
     var action: RuleEditorAction { RuleEditorAction(field: "TAGS", value: name, actionType: operation.rawValue) }
 }
 
+enum RulePreset: CaseIterable, Hashable, Identifiable {
+    case blockOTP, blockSmall, smallFood, markCredits, dailyInvestment
+
+    struct Draft {
+        let name: String
+        let conditions: [RuleEditorCondition]
+        let actions: [RuleEditorAction]
+    }
+
+    var id: Self { self }
+
+    var name: String {
+        switch self {
+        case .blockOTP: String(localized: "Block OTP Messages")
+        case .blockSmall: String(localized: "Block Small Transactions")
+        case .smallFood: String(localized: "Small Food Payments")
+        case .markCredits: String(localized: "Mark Credits as Income")
+        case .dailyInvestment: String(localized: "Daily Investment")
+        }
+    }
+
+    func draft(availableCategories: [String]) -> Draft {
+        let conditions: [RuleEditorCondition]
+        let actions: [RuleEditorAction]
+        switch self {
+        case .blockOTP:
+            conditions = [condition(.smsText, .contains, "OTP")]
+            actions = [.captureBlock]
+        case .blockSmall:
+            conditions = [condition(.amount, .lessThan, "10")]
+            actions = [.captureBlock]
+        case .smallFood:
+            conditions = [condition(.amount, .lessThan, "200"), condition(.type, .equals, "EXPENSE")]
+            actions = categoryAction("Food & Dining", availableCategories: availableCategories)
+        case .markCredits:
+            conditions = [condition(.smsText, .contains, "credited")]
+            actions = [RuleEditorAction(field: "TYPE", value: "INCOME")]
+        case .dailyInvestment:
+            conditions = [condition(.time, .greaterThanOrEqual, "09:00"), condition(.time, .lessThan, "09:30")]
+            actions = categoryAction("Investments", availableCategories: availableCategories)
+        }
+        return Draft(name: name, conditions: conditions, actions: actions)
+    }
+
+    private func condition(_ field: RuleEditorCondition.Field, _ comparison: RuleEditorCondition.Comparison,
+                           _ value: String) -> RuleEditorCondition {
+        var condition = RuleEditorCondition(value: value)
+        condition.field = field
+        condition.comparison = comparison
+        return condition
+    }
+
+    private func categoryAction(_ category: String, availableCategories: [String]) -> [RuleEditorAction] {
+        guard availableCategories.contains(category) else { return [] }
+        return [RuleEditorAction(field: "CATEGORY", value: category)]
+    }
+}
+
 struct AddEditRuleScreen: View {
     @ObservedObject var viewModel: RulesViewModel
     var editingRule: SharedRuleItem?
     var onSave: () -> Void
+    private let opensFromPreset: Bool
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var phase
+    @ObservedObject private var lock = AppLockManager.shared
     @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @State private var ruleName = ""
     @State private var conditions = [RuleEditorCondition()]
@@ -261,9 +322,29 @@ struct AddEditRuleScreen: View {
 
     private let transactionTypes = ["EXPENSE", "INCOME", "INVESTMENT", "CREDIT", "TRANSFER"]
 
+    init(viewModel: RulesViewModel, editingRule: SharedRuleItem? = nil, preset: RulePreset.Draft? = nil, onSave: @escaping () -> Void) {
+        self.viewModel = viewModel
+        self.editingRule = editingRule
+        self.onSave = onSave
+        opensFromPreset = editingRule == nil && preset != nil
+        if opensFromPreset, let preset {
+            _ruleName = State(initialValue: preset.name)
+            _conditions = State(initialValue: preset.conditions)
+            _selectedCategory = State(initialValue: preset.actions.first { $0.field == "CATEGORY" && !$0.isCaptureBlock }?.value ?? "")
+            _selectedType = State(initialValue: preset.actions.first { $0.field == "TYPE" }?.value ?? "")
+            _blocksCapture = State(initialValue: preset.actions.contains { $0.isCaptureBlock })
+        }
+    }
+
+    private var canAccessDraft: Bool {
+        !opensFromPreset || (phase == .active && !lock.isLocked && viewModel.isActiveLedger)
+    }
+
     var body: some View {
         Form {
-            if unsupportedRule {
+            if !canAccessDraft {
+                EmptyView()
+            } else if unsupportedRule {
                 Section {
                     Text("This rule uses a condition or action this version can't edit.")
                 }
@@ -303,7 +384,8 @@ struct AddEditRuleScreen: View {
                 Button("Cancel") { dismiss() }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save", action: save).disabled(!isValid)
+                Button(opensFromPreset ? LocalizedStringKey("Save and Enable") : "Save", action: save)
+                    .disabled(!canAccessDraft || !isValid)
             }
         }
         .onAppear {
@@ -475,6 +557,7 @@ struct AddEditRuleScreen: View {
     }
 
     private func save() {
+        guard canAccessDraft else { return }
         let cleaned = conditions.map { $0.forLocalSave(locale: locale) }
         let actions: [RuleEditorAction] = blocksCapture ? [.captureBlock] : [
             selectedCategory.isEmpty ? nil : RuleEditorAction(field: "CATEGORY", value: selectedCategory),

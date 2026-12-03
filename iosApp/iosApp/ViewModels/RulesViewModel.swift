@@ -9,6 +9,10 @@ class RulesViewModel: ObservableObject {
     @Published private(set) var accountRuleValues: [String] = []
     @Published private(set) var ruleUsage: [String: Int32]?
 
+    var isActiveLedger: Bool {
+        facade.isCurrentProfileScope && facade.profileId == PennyWiseSharedFacade.companion.shared.profileId
+    }
+
     func loadRules() {
         rules = facade.getAllRules()
     }

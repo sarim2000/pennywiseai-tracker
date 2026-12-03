@@ -266,6 +266,47 @@ final class LedgerRelayToolsTests: XCTestCase {
         ))
     }
 
+    func testSmartRulePresetsOpenFreshDraftsWithAndroidConditionsAndActions() throws {
+        let categories = ["Food & Dining", "Investments"]
+        let blockOTP = RulePreset.blockOTP.draft(availableCategories: categories)
+        XCTAssertEqual(blockOTP.conditions.map(\.field), [.smsText])
+        XCTAssertEqual(blockOTP.conditions.map(\.comparison), [.contains])
+        XCTAssertEqual(blockOTP.conditions.map(\.value), ["OTP"])
+        XCTAssertTrue(try XCTUnwrap(blockOTP.actions.first).isCaptureBlock)
+
+        let blockSmall = RulePreset.blockSmall.draft(availableCategories: categories)
+        XCTAssertEqual(blockSmall.conditions.map(\.field), [.amount])
+        XCTAssertEqual(blockSmall.conditions.map(\.comparison), [.lessThan])
+        XCTAssertEqual(blockSmall.conditions.map(\.value), ["10"])
+        XCTAssertTrue(try XCTUnwrap(blockSmall.actions.first).isCaptureBlock)
+
+        let food = RulePreset.smallFood.draft(availableCategories: categories)
+        XCTAssertEqual(food.conditions.map(\.field), [.amount, .type])
+        XCTAssertEqual(food.conditions.map(\.comparison), [.lessThan, .equals])
+        XCTAssertEqual(food.conditions.map(\.value), ["200", "EXPENSE"])
+        XCTAssertEqual(food.conditions.last?.logicalOperator, .and)
+        XCTAssertEqual(food.actions.first?.field, "CATEGORY")
+        XCTAssertEqual(food.actions.first?.value, "Food & Dining")
+        XCTAssertTrue(RulePreset.smallFood.draft(availableCategories: ["Other Food"]).actions.isEmpty)
+
+        let credits = RulePreset.markCredits.draft(availableCategories: categories)
+        XCTAssertEqual(credits.conditions.map(\.field), [.smsText])
+        XCTAssertEqual(credits.conditions.map(\.comparison), [.contains])
+        XCTAssertEqual(credits.conditions.map(\.value), ["credited"])
+        XCTAssertEqual(credits.actions.first?.field, "TYPE")
+        XCTAssertEqual(credits.actions.first?.value, "INCOME")
+        XCTAssertNotEqual(credits.conditions.first?.id, RulePreset.markCredits.draft(availableCategories: categories).conditions.first?.id)
+
+        let investment = RulePreset.dailyInvestment.draft(availableCategories: categories)
+        XCTAssertEqual(investment.conditions.map(\.field), [.time, .time])
+        XCTAssertEqual(investment.conditions.map(\.comparison), [.greaterThanOrEqual, .lessThan])
+        XCTAssertEqual(investment.conditions.map(\.value), ["09:00", "09:30"])
+        XCTAssertEqual(investment.conditions.last?.logicalOperator, .and)
+        XCTAssertEqual(investment.actions.first?.field, "CATEGORY")
+        XCTAssertEqual(investment.actions.first?.value, "Investments")
+        XCTAssertTrue(RulePreset.dailyInvestment.draft(availableCategories: []).actions.isEmpty)
+    }
+
     private func rule(
         id: String, conditions: String = #"[{"field":"MERCHANT","operator":"CONTAINS","value":"Test"}]"#
     ) -> SharedRuleItem {

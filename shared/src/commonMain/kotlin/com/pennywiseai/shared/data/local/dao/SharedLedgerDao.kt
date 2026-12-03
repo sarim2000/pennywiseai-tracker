@@ -58,8 +58,6 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.serialization.json.Json
-import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -1205,7 +1203,7 @@ abstract class SharedLedgerDao {
         isAuthorized: () -> Boolean = { true }
     ): Boolean {
         val bill = subscriptionById(id) ?: return false
-        val processedAt = now ?: reminderWriteTime()
+        val processedAt = now ?: currentTimeMillis()
         if (!isAuthorized() || !bill.isExpense || !MoneyTotals.isActiveSubscription(bill.state) || bill.nextPaymentEpochMillis != expectedDue ||
             (expectedCreated != null && bill.createdAtEpochMillis != expectedCreated) ||
             (expectedRevision != null && bill.updatedAtEpochMillis != expectedRevision) ||
@@ -1252,7 +1250,7 @@ abstract class SharedLedgerDao {
         isAuthorized: () -> Boolean
     ): Boolean {
         val bill = subscriptionById(id) ?: return false
-        val processedAt = now ?: reminderWriteTime()
+        val processedAt = now ?: currentTimeMillis()
         if (!isAuthorized() || !bill.isExpense || !MoneyTotals.isActiveSubscription(bill.state) ||
             bill.nextPaymentEpochMillis != expectedDue || bill.createdAtEpochMillis != expectedCreated ||
             bill.updatedAtEpochMillis != expectedRevision) return false
@@ -1269,11 +1267,6 @@ abstract class SharedLedgerDao {
             "updated_at_epoch_millis = MAX(updated_at_epoch_millis + 1, :now) WHERE id = :id"
     )
     protected abstract suspend fun skipSubscriptionCycle(id: Long, nextDue: Long, now: Long)
-
-    // Called after Room acquires the writer. A receipt may have arrived while waiting;
-    // its timestamp is millisecond precision even on targets whose legacy clock is not.
-    @OptIn(ExperimentalTime::class)
-    private fun reminderWriteTime(): Long = Clock.System.now().toEpochMilliseconds()
 
     private suspend fun reminderPaymentEvidence(bill: SharedSubscriptionEntity, now: Long): ReminderPaymentEvidence {
         val zone = TimeZone.currentSystemDefault()

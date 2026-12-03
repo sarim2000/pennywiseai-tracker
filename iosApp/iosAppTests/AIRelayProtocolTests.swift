@@ -279,6 +279,58 @@ private final class ReviewTestClock: @unchecked Sendable {
 }
 
 extension AIRelayProtocolTests {
+    func testReviewedTransactionEditsRequireV4AndPreserveEmptyTagsAndFalse() throws {
+        let updates: [[String: Any]] = [
+            ["id": String(Int64.max), "category": "Groceries", "tags": [], "excluded_from_analytics": false]
+        ]
+        let arguments: [String: Any] = ["updates": updates]
+        XCTAssertNil(AIRelayReviewedProposal(name: "update_transactions", arguments: arguments, version: .categoriesAndAliases))
+        guard case let .transactions(changes)? = AIRelayReviewedProposal(
+            name: "update_transactions", arguments: arguments, version: .includingTransactions
+        ) else { return XCTFail("Expected the reviewed transaction edit") }
+        XCTAssertEqual(changes.first?.id, Int64.max)
+        XCTAssertEqual(changes.first?.category, "Groceries")
+        XCTAssertEqual(changes.first?.tags, [])
+        XCTAssertEqual(changes.first?.excludedFromAnalytics, false)
+        let invalid: [[[String: Any]]] = [
+            [["id": "01", "tags": []]], [["id": "1", "excluded_from_analytics": 0]],
+            [["id": "1", "amount": 99]], [["id": "1", "tags": ["\u{202E}Vendor"]]],
+            [["id": "1", "tags": []], ["id": "1", "category": "Groceries"]],
+            [["id": "1", "tags": NSNull()]]
+        ]
+        for rows in invalid {
+            XCTAssertNil(AIRelayReviewedProposal(
+                name: "update_transactions", arguments: ["updates": rows], version: .includingTransactions
+            ))
+        }
+    }
+
+    func testLargestReviewedEditFrameAndAmountPrivacyAreSupported() throws {
+        let tag = String(repeating: "東", count: 39)
+        let rows = (1...100).map { id -> [String: Any] in
+            ["id": String(id), "tags": (0...9).map { tag + String($0) }, "category": "Groceries"]
+        }
+        let packet: [String: Any] = [
+            "type": "reviewed_propose", "version": 4, "sessionId": UUID().uuidString, "id": UUID().uuidString,
+            "grantId": String(repeating: "a", count: 32), "idempotencyKey": UUID().uuidString,
+            "name": "update_transactions", "arguments": ["updates": rows]
+        ]
+        let data = try JSONSerialization.data(withJSONObject: packet)
+        XCTAssertGreaterThan(data.count, AIRelayReviewedVersion.categoriesAndAliases.messageSizeLimit)
+        guard case let .propose(_, _, _, .transactions(changes))? = AIRelayReviewedFrame(String(decoding: data, as: UTF8.self)) else {
+            return XCTFail("Expected the negotiated batch")
+        }
+        XCTAssertEqual(changes.count, 100)
+        let item = AIRelayTransactionReviewItem(
+            id: 1, merchant: "Fixture merchant", amountMinor: 4250, currency: "JOD",
+            date: Date(timeIntervalSince1970: 1), beforeCategory: "Others", category: "Groceries",
+            beforeTags: [], tags: ["Field work"], beforeExcluded: false, excludedFromAnalytics: nil
+        )
+        let review = AIRelayReviewDetails.transactions([item])
+        XCTAssertTrue(review.isFullyVisible(hidingAmounts: false))
+        XCTAssertFalse(review.isFullyVisible(hidingAmounts: true))
+    }
+
     func testReviewedAliasesRequireV3AndValidateAllRowsInUTF16() throws {
         let merchant = "Test Merchant"
         let fullLengthAlias = String(repeating: "😀", count: 50)

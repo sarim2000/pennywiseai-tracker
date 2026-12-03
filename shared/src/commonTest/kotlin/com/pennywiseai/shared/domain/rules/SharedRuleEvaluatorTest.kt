@@ -1,6 +1,8 @@
 package com.pennywiseai.shared.domain.rules
 
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
+import com.pennywiseai.shared.data.model.SharedTransaction
+import com.pennywiseai.shared.data.model.SharedTransactionType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -95,6 +97,26 @@ class SharedRuleEvaluatorTest {
         )
         assertEquals("INCOME", hit?.transactionType)
         assertNull(hit?.category)
+    }
+
+    @Test
+    fun application_records_changed_fields_only() {
+        val subject = SharedRuleEvaluator.Subject("Sample Merchant", "Sample Bank", "Others", "EXPENSE")
+        val adjustment = SharedRuleEvaluator.Adjustment("Groceries", "INCOME", "rule-1", "Sample Rule")
+        val changed = SharedTransaction(
+            amountMinor = 500,
+            merchantName = subject.merchant,
+            bankName = subject.bank,
+            category = "Groceries",
+            transactionType = SharedTransactionType.INCOME,
+            occurredAtEpochMillis = 1
+        )
+        assertEquals(
+            SharedRuleApplicationDraft("rule-1", "Sample Rule", listOf("CATEGORY", "TYPE")),
+            adjustment.application(subject, changed)
+        )
+        assertEquals(listOf("TYPE"), adjustment.application(subject.copy(category = changed.category), changed)?.fields)
+        assertNull(adjustment.application(subject.copy(category = changed.category, type = "INCOME"), changed))
     }
 
     @Test

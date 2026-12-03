@@ -6,12 +6,15 @@ struct SpendingInsightsScreen: View {
 
     @ObservedObject private var aliases: MerchantAliasStore
     @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
+    @Environment(\.scenePhase) private var scenePhase
     @State private var query = SpendingInsightQuery()
     @State private var ledger: SpendingInsightLedger?
     @State private var report: SpendingInsightReport?
     @State private var requestID = UUID()
     @State private var snapshotID = UUID()
     @State private var selected: SpendingInsight?
+    @State private var payday: [PaydayProjectionRow] = []
+    @State private var paydayUnavailable = false
 
     init(facade: PennyWiseSharedFacade) {
         self.facade = facade
@@ -31,6 +34,7 @@ struct SpendingInsightsScreen: View {
                         .foregroundStyle(.secondary)
                 }
             } else {
+                paydaySection
                 filters
                 if let report {
                     findings(report)
@@ -70,7 +74,22 @@ struct SpendingInsightsScreen: View {
             }.value
             if !Task.isCancelled { report = result }
         }
+        .task(id: requestID) {
+            do {
+                let projections = try await facade.readPaydayProjection()
+                guard !Task.isCancelled else { return }
+                payday = projections
+                paydayUnavailable = false
+            } catch {
+                guard !Task.isCancelled else { return }
+                payday = []
+                paydayUnavailable = true
+            }
+        }
         .refreshable { requestID = UUID() }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { requestID = UUID() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .automaticTransactionsDidPost)) { _ in
             requestID = UUID()
         }
@@ -83,6 +102,63 @@ struct SpendingInsightsScreen: View {
                 requestID = UUID()
             }
         }
+    }
+
+    @ViewBuilder private var paydaySection: some View {
+        if !payday.isEmpty || paydayUnavailable {
+            Section {
+                ForEach(payday, id: \.currency) { row in paydayRow(row) }
+                if paydayUnavailable {
+                    Text("Couldn’t load payday projections.")
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Payday Projection")
+            } footer: {
+                Text("Uses recorded cash and scheduled bills before the next income or through calendar month-end. Card balances reflect recorded card payments.")
+            }
+        }
+    }
+
+    private func paydayRow(_ row: PaydayProjectionRow) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(row.currency).font(.headline)
+            if let name = row.incomeName, let date = row.incomeOn?.int64Value {
+                LabeledContent("Next income") {
+                    Text("\(aliases.displayName(for: name)) · \(CardStatementDate.local(date), format: .dateTime.month(.abbreviated).day())")
+                }
+            } else {
+                LabeledContent("Through calendar month-end") {
+                    Text(CardStatementDate.local(row.monthEnd), format: .dateTime.month(.abbreviated).day())
+                }
+            }
+            if let balance = row.balanceMinor?.int64Value {
+                LabeledContent("Recorded cash") { MoneyText(minorUnits: balance, currency: row.currency) }
+            }
+            if row.billsCount > 0 {
+                LabeledContent("Scheduled payments") { Text(row.billsCount, format: .number) }
+            }
+            if let lowest = row.lowestMinor?.int64Value, let date = row.lowestOn?.int64Value {
+                LabeledContent("Lowest projected balance") { MoneyText(minorUnits: lowest, currency: row.currency) }
+                if let below = row.belowZeroFrom?.int64Value {
+                    Label {
+                        Text("Below zero from \(CardStatementDate.local(below), format: .dateTime.month(.abbreviated).day())")
+                    } icon: { Image(systemName: "exclamationmark.triangle") }
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                } else {
+                    Text("Lowest on \(CardStatementDate.local(date), format: .dateTime.month(.abbreviated).day())")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if row.isPartial {
+                Text("Incomplete coverage. Check your account balances and card statements.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .font(.subheadline)
     }
 
     private var filters: some View {

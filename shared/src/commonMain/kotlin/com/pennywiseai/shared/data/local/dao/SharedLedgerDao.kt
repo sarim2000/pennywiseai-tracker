@@ -13,6 +13,7 @@ import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity.
 import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity.Companion.eligibleSuffix
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
 import com.pennywiseai.shared.data.local.entity.SharedRecurringTemplateEntity
+import com.pennywiseai.shared.data.local.entity.SharedRuleApplicationEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
@@ -27,6 +28,7 @@ import com.pennywiseai.shared.data.statement.SharedStatementBalanceCheck
 import com.pennywiseai.shared.data.statement.SharedStatementCandidate
 import com.pennywiseai.shared.data.util.currentTimeMillis
 import com.pennywiseai.shared.domain.cards.CardStatementSettings
+import com.pennywiseai.shared.domain.cards.ReportedCardCredit
 import com.pennywiseai.shared.domain.money.InvalidSplitException
 import com.pennywiseai.shared.domain.money.LinkedMovements
 import com.pennywiseai.shared.domain.money.LinkedSourceChangeException
@@ -37,14 +39,19 @@ import com.pennywiseai.shared.domain.money.SplitParentChangeException
 import com.pennywiseai.shared.domain.money.SubscriptionRecognition
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.reimbursements.Reimbursements
+import com.pennywiseai.shared.domain.rules.SharedRuleApplicationDraft
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import com.pennywiseai.shared.domain.trips.Trips
 import com.pennywiseai.shared.domain.usecase.AiSmsValidator
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
+import kotlinx.serialization.json.Json
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 private const val TRANSFER = "TRANSFER"
+private const val RETAINED_RULE_APPLICATIONS = 500
 
 /**
  * Every transaction write, with the balance of each manual account it touches re-derived in the
@@ -75,7 +82,9 @@ abstract class SharedLedgerDao {
         opensAccount: Boolean,
         now: Long,
         resolvesUnrecognizedSmsId: Long?,
-        sourceSmsBody: String?
+        sourceSmsBody: String?,
+        application: SharedRuleApplicationDraft? = null,
+        reportedCredit: ReportedCardCredit? = null
     ): Long {
         if (sourceSmsBody != null && hasTransactionHash(AiSmsValidator.aiTransactionHash(sourceSmsBody))) {
             throw DuplicateSmsTransactionException()
@@ -88,6 +97,11 @@ abstract class SharedLedgerDao {
         val id = insertRow(row)
         // Roll back a pending review deletion or account creation on a hash collision.
         if (id == -1L) throw DuplicateSmsTransactionException()
+        if (reportedCredit != null) recordReportedCardCredit(reportedCredit, now)
+        if (application != null && ruleById(application.ruleId) != null) {
+            recordRuleApplication(application, id, now)
+            trimRuleApplications()
+        }
         if (sourceSmsBody != null) deleteUnrecognizedSmsByBody(sourceSmsBody)
         rederive(row.bankName, row.accountLast4, now, userWrite = opensAccount)
         if (Trips.automaticCandidate(row.transactionType, row.excludedFromAnalytics)) {
@@ -110,6 +124,8 @@ abstract class SharedLedgerDao {
         val affectedAccounts = mutableSetOf<Pair<String, String>>()
         val zone = TimeZone.currentSystemDefault()
         val trip = activeAutomaticTrips(Trips.storedDay(now, zone)).singleOrNull()
+        val existingRules = candidates.mapNotNull { it.application?.ruleId }.distinct().filter { ruleById(it) != null }.toSet()
+        var recordedApplication = false
         var inserted = 0
         for (candidate in candidates) {
             val transaction = candidate.transaction
@@ -121,6 +137,11 @@ abstract class SharedLedgerDao {
             val id = insertRow(row)
             if (id == -1L) continue
             inserted++
+            val application = candidate.application
+            if (application != null && application.ruleId in existingRules) {
+                recordRuleApplication(application, id, now)
+                recordedApplication = true
+            }
             if (trip != null) addToAutomaticTrip(row, id, trip, zone)
             val bank = transaction.bankName ?: continue
             val last4 = transaction.accountLast4.orEmpty()
@@ -139,6 +160,7 @@ abstract class SharedLedgerDao {
             }
             affectedAccounts += bank to last4
         }
+        if (recordedApplication) trimRuleApplications()
         for ((bank, last4) in affectedAccounts) rederive(bank, last4, now, userWrite = false)
         return inserted
     }
@@ -289,6 +311,36 @@ abstract class SharedLedgerDao {
     @Query("SELECT * FROM shared_transaction_rules WHERE id = :id")
     protected abstract suspend fun ruleById(id: String): SharedRuleEntity?
 
+    @OptIn(ExperimentalUuidApi::class)
+    private suspend fun recordRuleApplication(application: SharedRuleApplicationDraft, transactionId: Long, now: Long) {
+        insertRuleApplication(
+            SharedRuleApplicationEntity(
+                id = Uuid.random().toString(),
+                ruleId = application.ruleId,
+                ruleName = application.ruleName.take(120),
+                transactionId = transactionId,
+                fieldsModifiedJson = Json.encodeToString(application.fields),
+                appliedAtEpochMillis = now
+            )
+        )
+    }
+
+    @Insert
+    protected abstract suspend fun insertRuleApplication(application: SharedRuleApplicationEntity)
+
+    @Query(
+        """
+        DELETE FROM shared_rule_applications WHERE id IN (
+            SELECT id FROM shared_rule_applications ORDER BY applied_at_epoch_millis DESC, rowid DESC
+            LIMIT -1 OFFSET $RETAINED_RULE_APPLICATIONS
+        )
+        """
+    )
+    protected abstract suspend fun trimRuleApplications()
+
+    @Query("DELETE FROM shared_rule_applications WHERE transaction_id = :transactionId")
+    protected abstract suspend fun deleteRuleApplications(transactionId: Long)
+
     @Query("SELECT name FROM shared_transaction_rules")
     protected abstract suspend fun ruleNames(): List<String>
 
@@ -326,6 +378,7 @@ abstract class SharedLedgerDao {
         require(
             current?.isActive == true && current.conditionsJson == rule.conditionsJson && current.actionsJson == rule.actionsJson
         ) { "The rule changed. Open a new preview." }
+        val application = SharedRuleApplicationDraft(current.id, current.name, listOf("CATEGORY"))
         var changed = 0
         for (chunk in ids.distinct().chunked(500)) {
             val splitIds = selectedSplitIds(chunk).toSet()
@@ -335,9 +388,11 @@ abstract class SharedLedgerDao {
                 val category = SharedRuleEvaluator.historicalCategory(rule, subject) ?: continue
                 require(categoryExists(category)) { "The rule's category no longer exists." }
                 updateRow(row.copy(category = category, updatedAtEpochMillis = now))
+                recordRuleApplication(application, row.id, now)
                 changed++
             }
         }
+        if (changed > 0) trimRuleApplications()
         return changed
     }
 
@@ -384,6 +439,7 @@ abstract class SharedLedgerDao {
         if (rows.isEmpty()) return
         rows.forEach {
             markDeleted(it.id, now)
+            deleteRuleApplications(it.id)
             deleteSplits(it.id)
             deleteTagLinks(it.id)
             deleteTripLink(it.id)
@@ -690,6 +746,44 @@ abstract class SharedLedgerDao {
     @Query("UPDATE shared_cards SET account_last4 = :targetLast4 WHERE bank_name = :bank AND account_last4 = :sourceLast4")
     protected abstract suspend fun moveLinkedCards(bank: String, sourceLast4: String, targetLast4: String)
 
+    /** Writes only from a confirmed bank capture inside its transaction. */
+    internal suspend fun recordReportedCardCredit(credit: ReportedCardCredit, now: Long) {
+        if (credit.availableMinor < 0 || credit.reportedAtEpochMillis !in 1L..now) return
+        val cards = matchingCardIdentities(credit.bankName, credit.cardLast4)
+        val accountNames = matchingCardAccountNames(credit.bankName, credit.cardLast4)
+        if (cards.size > 1 || accountNames.size > 1) return
+        val card = cards.singleOrNull()
+        val account = accountNames.singleOrNull()?.let { latestBalance(it, credit.cardLast4) }
+        if (card != null) {
+            if (card.cardType != "CREDIT" || !card.isActive || !card.currency.equals(credit.currency, true)) return
+            if ((card.reportedAvailableCreditAtEpochMillis ?: 0) >= credit.reportedAtEpochMillis) return
+        }
+        if (account != null && (!account.isCreditCard || !account.currency.equals(credit.currency, true))) return
+        val updated = (card ?: SharedCardEntity(
+            bankName = account?.bankName ?: credit.bankName, cardLast4 = credit.cardLast4, currency = credit.currency,
+            createdAtEpochMillis = now, updatedAtEpochMillis = now
+        )).copy(
+            reportedAvailableCreditMinor = credit.availableMinor,
+            reportedAvailableCreditAtEpochMillis = credit.reportedAtEpochMillis,
+            updatedAtEpochMillis = now
+        )
+        if (card == null) {
+            insertManagedCard(updated)
+            deleteCaptureAliasesFrom(canonicalBank(updated.bankName), updated.cardLast4)
+        } else {
+            updateManagedCard(updated)
+        }
+    }
+
+    @Query("SELECT * FROM shared_cards WHERE LOWER(TRIM(bank_name)) = LOWER(TRIM(:bank)) AND card_last4 = :last4")
+    protected abstract suspend fun matchingCardIdentities(bank: String, last4: String): List<SharedCardEntity>
+
+    @Query(
+        "SELECT DISTINCT bank_name FROM shared_account_balances " +
+            "WHERE LOWER(TRIM(bank_name)) = LOWER(TRIM(:bank)) AND account_last4 = :last4"
+    )
+    protected abstract suspend fun matchingCardAccountNames(bank: String, last4: String): List<String>
+
     @Transaction
     internal open suspend fun writeManagedCard(
         id: Long?, cardLast4: String, cardType: String, bank: String, last4: String?,
@@ -707,11 +801,17 @@ abstract class SharedLedgerDao {
                 "Clear the recorded card amounts before changing its currency."
             }
         }
+        val reportedCredit = current?.takeIf {
+            cardType == "CREDIT" && it.currency.equals(currency, true) &&
+                it.bankName.equals(bank, true) && it.cardLast4 == cardLast4
+        }?.reportedCredit
         val updated = SharedCardEntity(
             id = current?.id ?: 0L, cardLast4 = cardLast4, cardType = cardType, bankName = bank,
             accountLast4 = last4, isActive = active, lastBalanceMinor = current?.lastBalanceMinor,
             currency = currency,
-            createdAtEpochMillis = current?.createdAtEpochMillis ?: now, updatedAtEpochMillis = now
+            createdAtEpochMillis = current?.createdAtEpochMillis ?: now, updatedAtEpochMillis = now,
+            reportedAvailableCreditMinor = reportedCredit?.availableMinor,
+            reportedAvailableCreditAtEpochMillis = reportedCredit?.reportedAtEpochMillis
         ).withStatementSettings(current?.statementSettings?.takeIf { cardType == "CREDIT" } ?: CardStatementSettings())
         if (current == null) insertManagedCard(updated) else updateManagedCard(updated)
         deleteCaptureAliasesFrom(canonicalBank(bank), cardLast4)
@@ -740,6 +840,8 @@ abstract class SharedLedgerDao {
             val updated = card.copy(
                 currency = currency,
                 lastBalanceMinor = card.lastBalanceMinor?.takeIf { card.currency == currency },
+                reportedAvailableCreditMinor = card.reportedAvailableCreditMinor?.takeIf { card.currency.equals(currency, true) },
+                reportedAvailableCreditAtEpochMillis = card.reportedAvailableCreditAtEpochMillis?.takeIf { card.currency.equals(currency, true) },
                 updatedAtEpochMillis = now
             )
             updateManagedCard(updated.withStatementSettings(settings))

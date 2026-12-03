@@ -17,6 +17,7 @@ struct CardStatementScreen: View {
     @State private var statementAmount = ""
     @State private var originalLimit: AmountFormatter.ExistingEntry?
     @State private var originalStatement: AmountFormatter.ExistingEntry?
+    @State private var reportedCredit: ReportedCardCredit?
     @State private var loaded = false
     @State private var saving = false
     @State private var feedback: String?
@@ -47,6 +48,7 @@ struct CardStatementScreen: View {
         Form {
             Section("Credit Limit") {
                 amountField("Limit", value: $limit)
+                if let reportedCredit { ReportedCardCreditDetails(credit: reportedCredit) }
             }
             Section {
                 dayPicker("Statement day", selection: $statementDay)
@@ -84,6 +86,7 @@ struct CardStatementScreen: View {
             let card = facade.getAllCards().first {
                 $0.bankName == bankName && $0.cardLast4 == last4 && $0.cardType == "CREDIT" && $0.currency == currency
             }
+            reportedCredit = card?.reportedCredit
             if let details = card?.statementSettings {
                 statementDay = details.statementDay?.int32Value
                 dueDay = details.dueDay?.int32Value
@@ -143,10 +146,12 @@ struct CardStatementSummary: View {
     let settings: CardStatementSettings
     let currency: String
     var outstanding: Int64? = nil
+    var reportedCredit: ReportedCardCredit? = nil
 
     var body: some View {
-        if settings.hasSettings {
+        if settings.hasSettings || reportedCredit != nil {
             VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                if let reportedCredit { ReportedCardCreditDetails(credit: reportedCredit) }
                 if let limit = settings.creditLimitMinor?.int64Value {
                     LabeledContent("Credit limit") { MoneyText(minorUnits: limit, currency: currency) }
                     if let outstanding, outstanding >= 0 {
@@ -181,6 +186,19 @@ struct CardStatementSummary: View {
 
     private func dateText(_ day: Int64) -> some View {
         Text(CardStatementDate.local(day), format: .dateTime.year().month(.abbreviated).day())
+    }
+}
+
+private struct ReportedCardCreditDetails: View {
+    let credit: ReportedCardCredit
+
+    var body: some View {
+        LabeledContent("Reported available credit") {
+            MoneyText(minorUnits: credit.availableMinor, currency: credit.currency)
+        }
+        LabeledContent("Reported on") {
+            Text(Date(epochMillis: credit.reportedAtEpochMillis), format: .dateTime.year().month().day().hour().minute())
+        }
     }
 }
 

@@ -1,6 +1,7 @@
 package com.pennywiseai.shared.data.statement
 
 import com.pennywiseai.shared.data.model.SharedTransaction
+import com.pennywiseai.shared.domain.rules.SharedRuleApplicationDraft
 
 class SharedStatementPreview internal constructor(
     val rows: List<SharedStatementPreviewRow>,
@@ -41,7 +42,8 @@ internal data class SharedStatementCandidate(
     val transaction: SharedTransaction,
     val legacyHash: String?,
     val parsedType: String,
-    val trustedReference: String?
+    val trustedReference: String?,
+    val application: SharedRuleApplicationDraft? = null
 ) {
     // Bank references can repeat across two accounts or opposite directions of one payment.
     fun samePayment(existing: SharedTransaction): Boolean =

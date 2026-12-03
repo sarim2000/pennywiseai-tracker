@@ -182,6 +182,9 @@ struct PasteBankSmsScreen: View {
     @State private var receivedAt: Int64 = 0
     @State private var feedback: String?
     @State private var saving = false
+    @FocusState private var field: Field?
+
+    private enum Field: Hashable { case message, sender }
 
     init(
         initialMessage: String = "", initialSender: String = "", messageReceivedAt: Int64? = nil,
@@ -207,9 +210,11 @@ struct PasteBankSmsScreen: View {
                 TextEditor(text: $message)
                     .frame(minHeight: 120)
                     .accessibilityLabel("Message text")
+                    .focused($field, equals: .message)
                 TextField("Sender ID (optional)", text: $sender)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.characters)
+                    .focused($field, equals: .sender)
                 Button("Preview message", action: read)
                     .disabled(bodyText.isEmpty || saving)
             }
@@ -248,6 +253,7 @@ struct PasteBankSmsScreen: View {
     }
 
     private func read() {
+        field = nil
         let at = messageReceivedAt ?? Date().epochMillis
         let supported = ImportBankSmsUseCase.companion.preview(sender: senderHint, body: bodyText, receivedAt: at)
         let taught = supported == nil ? TaughtBankSms.shared.preview(

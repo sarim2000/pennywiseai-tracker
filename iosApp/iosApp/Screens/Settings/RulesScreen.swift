@@ -7,20 +7,36 @@ extension SharedRuleItem: @retroactive Identifiable {}
 struct RulesScreen: View {
     private let facade = PennyWiseSharedFacade.companion.shared
 
+    @Environment(\.scenePhase) private var phase
+    @ObservedObject private var lock = AppLockManager.shared
     @StateObject private var viewModel = RulesViewModel()
     @State private var showAddRule = false
     @State private var editingRule: SharedRuleItem?
     @State private var previewRule: SharedRuleItem?
+    @State private var historyRule: SharedRuleItem?
     @State private var importingRules = false
     @State private var exportingRules = false
     @State private var fileOperationInProgress = false
     @State private var exportedRules: RuleFile?
     @State private var fileMessage: String?
 
+    private var canReadHistory: Bool {
+        phase == .active && !lock.isLocked && facade.isCurrentProfileScope &&
+        facade.profileId == PennyWiseSharedFacade.companion.shared.profileId
+    }
+
     var body: some View {
         List {
             if !viewModel.rules.isEmpty {
                 rulesList
+                Section {
+                    NavigationLink {
+                        RuleHistoryScreen(facade: facade, ruleId: nil)
+                    } label: {
+                        Label("Rule History", systemImage: "clock")
+                    }
+                    .disabled(!canReadHistory)
+                }
             }
         }
         .overlay {
@@ -37,6 +53,7 @@ struct RulesScreen: View {
         }
         .refreshable {
             viewModel.loadRules()
+            if canReadHistory { await viewModel.loadRuleUsage() }
         }
         .navigationTitle("Smart Rules")
         .navigationBarTitleDisplayMode(.inline)
@@ -62,6 +79,12 @@ struct RulesScreen: View {
         .onAppear {
             viewModel.loadRules()
         }
+        .task(id: canReadHistory) {
+            if canReadHistory { await viewModel.loadRuleUsage() }
+        }
+        .onChange(of: canReadHistory) { visible in
+            if !visible { historyRule = nil }
+        }
         .sheet(isPresented: $showAddRule) {
             NavigationStack {
                 AddEditRuleScreen(
@@ -79,8 +102,20 @@ struct RulesScreen: View {
                 )
             }
         }
-        .sheet(item: $previewRule) { rule in
+        .sheet(item: $previewRule, onDismiss: {
+            if canReadHistory { Task { await viewModel.loadRuleUsage() } }
+        }) { rule in
             HistoricalRuleSheet(rule: rule)
+        }
+        .sheet(item: $historyRule) { rule in
+            NavigationStack {
+                RuleHistoryScreen(facade: facade, ruleId: rule.id)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { historyRule = nil }
+                        }
+                    }
+            }
         }
         .fileImporter(isPresented: $importingRules, allowedContentTypes: [.json]) { result in
             Task { await importRules(result) }
@@ -102,7 +137,8 @@ struct RulesScreen: View {
     private var rulesList: some View {
         Section {
             ForEach(viewModel.rules) { rule in
-                RuleRow(rule: rule, onToggle: { enabled in
+                let count = canReadHistory ? viewModel.ruleUsage.map { $0[rule.id, default: 0] } : nil
+                RuleRow(rule: rule, usageCount: count, onToggle: { enabled in
                     _ = viewModel.toggleRule(id: rule.id, isEnabled: enabled)
                 })
                 .contentShape(Rectangle())
@@ -113,6 +149,9 @@ struct RulesScreen: View {
                     Button("Edit", systemImage: "pencil") { editingRule = rule }
                     if rule.canApplyToPast {
                         Button("Preview Past Transactions", systemImage: "clock.arrow.circlepath") { previewRule = rule }
+                    }
+                    if canReadHistory {
+                        Button("Rule History", systemImage: "clock") { historyRule = rule }
                     }
                 }
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -362,10 +401,88 @@ private struct HistoricalRuleSheet: View {
     }
 }
 
+private struct RuleHistoryScreen: View {
+    let facade: PennyWiseSharedFacade
+    let ruleId: String?
+
+    @Environment(\.scenePhase) private var phase
+    @ObservedObject private var lock = AppLockManager.shared
+    @State private var rows: [SharedRuleHistoryItem]?
+    @State private var loadFailed = false
+
+    private var visible: Bool {
+        phase == .active && !lock.isLocked && facade.isCurrentProfileScope &&
+        facade.profileId == PennyWiseSharedFacade.companion.shared.profileId
+    }
+
+    var body: some View {
+        List {
+            if visible {
+                if let rows {
+                    if rows.isEmpty {
+                        Text("No rule changes recorded yet.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Section {
+                            ForEach(rows, id: \.id) { row in
+                                VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                                    MaskedText(row.ruleName)
+                                        .font(AppTypography.body)
+                                    changeLabel(row)
+                                        .font(AppTypography.caption)
+                                        .foregroundStyle(.secondary)
+                                    Text(Date(timeIntervalSince1970: Double(row.appliedAtEpochMillis) / 1000),
+                                         format: .dateTime.year().month(.abbreviated).day().hour().minute())
+                                        .font(AppTypography.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .accessibilityElement(children: .combine)
+                            }
+                        } footer: {
+                            if rows.count == 50 { Text("Showing the 50 most recent changes.") }
+                        }
+                    }
+                } else if loadFailed {
+                    Text("Couldn’t load rule history. Pull to refresh.")
+                } else {
+                    ProgressView()
+                        .accessibilityLabel("Loading rule history")
+                }
+            }
+        }
+        .navigationTitle("Rule History")
+        .task(id: visible) { await reload() }
+        .refreshable { await reload() }
+    }
+
+    private func reload() async {
+        guard visible else {
+            rows = nil
+            loadFailed = false
+            return
+        }
+        do {
+            let history = try await facade.recentRuleApplications(ruleId: ruleId)
+            guard visible, !Task.isCancelled else { return }
+            rows = history
+            loadFailed = false
+        } catch {
+            if visible && !Task.isCancelled { loadFailed = true }
+        }
+    }
+
+    private func changeLabel(_ row: SharedRuleHistoryItem) -> Text {
+        if row.categoryChanged && row.typeChanged { return Text("Changed category and type") }
+        if row.categoryChanged { return Text("Changed category") }
+        return Text("Changed transaction type")
+    }
+}
+
 // MARK: - Rule Row
 
 private struct RuleRow: View {
     let rule: SharedRuleItem
+    let usageCount: Int32?
     let onToggle: (Bool) -> Void
 
     var body: some View {
@@ -374,6 +491,12 @@ private struct RuleRow: View {
                 Text(rule.name)
                     .font(AppTypography.body)
                     .lineLimit(1)
+
+                if let usageCount {
+                    Text("^[\(usageCount) recorded application](inflect: true)")
+                        .font(AppTypography.caption2)
+                        .foregroundStyle(.secondary)
+                }
 
                 HStack(spacing: AppSpacing.sm) {
                     if let keyword = extractKeyword(from: rule.conditionsJson) {

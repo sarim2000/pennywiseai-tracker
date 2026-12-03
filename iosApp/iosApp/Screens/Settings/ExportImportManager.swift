@@ -761,7 +761,8 @@ struct BackupPayload: Codable {
     /// v14: one-level category hierarchy, automatic trip assignment and exclusions.
     /// v15: person-level bill shares, archived loans and credit card statement settings.
     /// v16: account capture routes and subscription billing settings.
-    static let currentVersion = 16
+    /// v17: card available credit observations from bank messages.
+    static let currentVersion = 17
 
     let version: Int
     let exportDate: String
@@ -818,6 +819,7 @@ struct BackupPayload: Codable {
     func snapshot(now: Date = Date(), calendar: Calendar = .current) -> Result<SharedBackupSnapshot, BackupReader.Refusal> {
         if version >= 13, extras?.validMerchantAliases == false { return .failure(.unreadable) }
         if version >= 15, extras?.validCardStatements == false { return .failure(.unreadable) }
+        if version >= 17, extras?.validReportedCardCredit == false { return .failure(.unreadable) }
         let minor = { (amount: Int64, currency: String) in
             Self.minorUnits(amount, currency: currency, version: version)
         }
@@ -988,7 +990,7 @@ struct BackupPayload: Codable {
                     exclusions: version >= 14 ? ($0.exclusions ?? []).map(\.row) : []
                 )
             },
-            extras: version >= 11 ? extras?.snapshot(version: version) : nil
+            extras: version >= 11 ? extras?.snapshot(version: version, nowEpochMillis: nowMillis) : nil
         ))
     }
 }
@@ -1026,17 +1028,24 @@ struct BackupExtras: Codable {
         } ?? true
     }
 
+    var validReportedCardCredit: Bool {
+        cards?.allSatisfy { card in
+            if card.reportedAvailableCreditMinor == nil && card.reportedAvailableCreditAtEpochMillis == nil { return true }
+            return card.row(version: 17).reportedCredit != nil
+        } ?? true
+    }
+
     func validAccountCaptureAliases(in accounts: [AccountBackup]) -> Bool {
         AccountCaptureAliasBackup.valid(
             accountCaptureAliases ?? [], accounts: accounts, cards: cards ?? []
         )
     }
 
-    func snapshot(version: Int) -> SharedBackupExtras {
+    func snapshot(version: Int, nowEpochMillis: Int64) -> SharedBackupExtras {
         SharedBackupExtras(
             subscriptions: subscriptions?.map { $0.row(version: version) },
             rules: rules?.map(\.row),
-            cards: cards?.map { $0.row(version: version) },
+            cards: cards?.map { $0.row(version: version, creditThrough: nowEpochMillis) },
             recurringTemplates: recurringTemplates?.map(\.row),
             merchantAliases: version >= 13 ? merchantAliases?.compactMap(\.row) : nil,
             billShares: version >= 15 ? billShares?.map(\.row) : nil,
@@ -1280,6 +1289,8 @@ struct CardBackup: Codable {
     let dueDay: Int32?
     let statementDateEpochMillis: Int64?
     let statementAmountMinor: Int64?
+    let reportedAvailableCreditMinor: Int64?
+    let reportedAvailableCreditAtEpochMillis: Int64?
 
     init(_ row: SharedCardEntity) {
         cardLast4 = row.cardLast4
@@ -1296,6 +1307,8 @@ struct CardBackup: Codable {
         dueDay = row.dueDay?.int32Value
         statementDateEpochMillis = row.statementDateEpochMillis?.int64Value
         statementAmountMinor = row.statementAmountMinor?.int64Value
+        reportedAvailableCreditMinor = row.reportedAvailableCreditMinor?.int64Value
+        reportedAvailableCreditAtEpochMillis = row.reportedAvailableCreditAtEpochMillis?.int64Value
     }
 
     func settings(version: Int) -> CardStatementSettings {
@@ -1308,14 +1321,17 @@ struct CardBackup: Codable {
         )
     }
 
-    func row(version: Int) -> SharedCardEntity {
+    func row(version: Int, creditThrough: Int64 = .max) -> SharedCardEntity {
         let details = settings(version: version)
+        let keepObservation = version >= 17 && (reportedAvailableCreditAtEpochMillis ?? 0) <= creditThrough
         return SharedCardEntity(
             id: 0, cardLast4: cardLast4, cardType: cardType, bankName: bankName, accountLast4: accountLast4,
             isActive: isActive, lastBalanceMinor: lastBalanceMinor.map { KotlinLong(value: $0) }, currency: currency,
             createdAtEpochMillis: createdAtEpochMillis, updatedAtEpochMillis: updatedAtEpochMillis,
             creditLimitMinor: details.creditLimitMinor, statementDay: details.statementDay, dueDay: details.dueDay,
-            statementDateEpochMillis: details.statementDateEpochMillis, statementAmountMinor: details.statementAmountMinor
+            statementDateEpochMillis: details.statementDateEpochMillis, statementAmountMinor: details.statementAmountMinor,
+            reportedAvailableCreditMinor: (keepObservation ? reportedAvailableCreditMinor : nil).map { KotlinLong(value: $0) },
+            reportedAvailableCreditAtEpochMillis: (keepObservation ? reportedAvailableCreditAtEpochMillis : nil).map { KotlinLong(value: $0) }
         )
     }
 }

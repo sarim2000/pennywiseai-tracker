@@ -5,6 +5,7 @@ import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 import com.pennywiseai.shared.domain.cards.CardStatementSettings
+import com.pennywiseai.shared.domain.cards.ReportedCardCredit
 
 @Entity(
     tableName = "shared_cards",
@@ -40,10 +41,27 @@ data class SharedCardEntity(
     @ColumnInfo(name = "statement_date_epoch_millis", defaultValue = "NULL")
     val statementDateEpochMillis: Long? = null,
     @ColumnInfo(name = "statement_amount_minor", defaultValue = "NULL")
-    val statementAmountMinor: Long? = null
+    val statementAmountMinor: Long? = null,
+    @ColumnInfo(name = "reported_available_credit_minor", defaultValue = "NULL")
+    val reportedAvailableCreditMinor: Long? = null,
+    @ColumnInfo(name = "reported_available_credit_at_epoch_millis", defaultValue = "NULL")
+    val reportedAvailableCreditAtEpochMillis: Long? = null
 ) {
     val statementSettings: CardStatementSettings
         get() = CardStatementSettings(creditLimitMinor, statementDay, dueDay, statementDateEpochMillis, statementAmountMinor)
+
+    val reportedCredit: ReportedCardCredit?
+        get() {
+            val amount = reportedAvailableCreditMinor ?: return null
+            val date = reportedAvailableCreditAtEpochMillis ?: return null
+            if (cardType != "CREDIT" || amount < 0 || date <= 0 ||
+                !cardLast4.matches(Regex("[0-9]{4}")) || !currency.matches(Regex("[A-Za-z]{3}"))
+            ) return null
+            return ReportedCardCredit(bankName, cardLast4, currency, amount, date)
+        }
+
+    internal fun hasValidReportedCredit(): Boolean =
+        (reportedAvailableCreditMinor == null && reportedAvailableCreditAtEpochMillis == null) || reportedCredit != null
 
     internal fun withStatementSettings(settings: CardStatementSettings): SharedCardEntity = copy(
         creditLimitMinor = settings.creditLimitMinor,

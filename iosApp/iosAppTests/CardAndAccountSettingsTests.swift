@@ -44,6 +44,41 @@ final class CardAndAccountSettingsTests: XCTestCase {
         XCTAssertEqual(card.dueDay?.int32Value, 7)
         XCTAssertEqual(card.statementDateEpochMillis?.int64Value, 1_780_272_000_000)
         XCTAssertFalse(CardBackup(card).row(version: 14).statementSettings.hasSettings)
+        XCTAssertNil(card.reportedCredit)
+    }
+
+    func testVersionSeventeenRoundTripsDatedAvailableCreditIndependentlyOfManualSettings() throws {
+        let archive = """
+        {
+          "version": 17, "exportDate": "2026-06-16T00:00:00Z",
+          "categories": [], "budgets": [], "accounts": [], "transactions": [],
+          "extras": {"cards": [{
+            "cardLast4":"1111","bankName":"Test Bank","cardType":"CREDIT","isActive":true,"currency":"AED",
+            "createdAtEpochMillis":1,"updatedAtEpochMillis":2,"creditLimitMinor":120000,"statementDay":31,"dueDay":7,
+            "reportedAvailableCreditMinor":102405,"reportedAvailableCreditAtEpochMillis":1781481600000
+          }]}
+        }
+        """
+        let snapshot = try BackupReader.read(Data(archive.utf8)).get().snapshot().get()
+        let card = try XCTUnwrap(snapshot.extras?.cards?.first)
+        XCTAssertEqual(card.reportedCredit?.availableMinor, 102_405)
+        XCTAssertEqual(card.reportedCredit?.currency, "AED")
+        XCTAssertEqual(card.reportedCredit?.reportedAtEpochMillis, 1_781_481_600_000)
+        XCTAssertEqual(card.creditLimitMinor?.int64Value, 120_000)
+        XCTAssertEqual(card.dueDay?.int32Value, 7)
+        XCTAssertNil(CardBackup(card).row(version: 16).reportedCredit)
+
+        let encoded = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: Date()))
+        XCTAssertEqual(try BackupReader.read(encoded).get().snapshot().get().extras?.cards?.first, card)
+        let incompatible = archive.replacingOccurrences(of: "\"cardType\":\"CREDIT\"", with: "\"cardType\":\"DEBIT\"")
+        XCTAssertThrowsError(try BackupReader.read(Data(incompatible.utf8)).get().snapshot().get())
+        let undated = archive.replacingOccurrences(of: ",\"reportedAvailableCreditAtEpochMillis\":1781481600000", with: "")
+        XCTAssertThrowsError(try BackupReader.read(Data(undated.utf8)).get().snapshot().get())
+        let future = archive.replacingOccurrences(of: "1781481600000", with: String(Int64.max))
+        let futureSnapshot = try BackupReader.read(Data(future.utf8)).get().snapshot().get()
+        let preserved = try XCTUnwrap(futureSnapshot.extras?.cards?.first)
+        XCTAssertNil(preserved.reportedCredit)
+        XCTAssertEqual(preserved.statementSettings, card.statementSettings)
     }
 
     private func account(_ bankName: String, _ last4: String) -> SharedAccountItem {

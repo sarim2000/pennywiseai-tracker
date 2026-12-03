@@ -31,6 +31,7 @@ internal class SharedAndroidPlanningExport(
         val (budgets, limits) = budgets()
         val (goals, contributions) = goals()
         omit("duplicate transaction groups", snapshot.trips.orEmpty().size - trips.size)
+        omit("reported available credit", snapshot.extras?.cards.orEmpty().count { it.reportedCredit != null })
         return linkedMapOf(
             "account_balances" to accounts(),
             "budgets" to budgets,

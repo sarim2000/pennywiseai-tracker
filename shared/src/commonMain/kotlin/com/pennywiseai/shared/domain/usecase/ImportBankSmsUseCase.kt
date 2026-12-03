@@ -11,8 +11,10 @@ import com.pennywiseai.shared.data.repository.SharedMerchantMappingRepository
 import com.pennywiseai.shared.data.repository.SharedRuleRepository
 import com.pennywiseai.shared.data.repository.SharedTransactionRepository
 import com.pennywiseai.shared.data.util.currentTimeMillis
+import com.pennywiseai.shared.domain.cards.ReportedCardCredit
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
 import com.pennywiseai.shared.domain.money.MinorUnits
+import com.pennywiseai.shared.domain.rules.SharedRuleApplicationDraft
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -52,14 +54,27 @@ data class BankSmsPreview(
  *
  * The caller supplies the accounts opted out of SMS capture.
  */
-class ImportBankSmsUseCase(
+class ImportBankSmsUseCase internal constructor(
     private val transactionRepository: SharedTransactionRepository,
     private val accountRepository: SharedAccountRepository,
     private val merchantMappingRepository: SharedMerchantMappingRepository,
     private val ruleRepository: SharedRuleRepository,
     private val categoryRepository: SharedCategoryRepository,
-    private val captureAlias: suspend (bank: String, last4: String, currency: String) -> SharedAccountCaptureAliasEntity? = { _, _, _ -> null }
+    private val captureAlias: suspend (bank: String, last4: String, currency: String) -> SharedAccountCaptureAliasEntity?,
+    private val write: suspend (SharedTransaction, String, SharedRuleApplicationDraft?, ReportedCardCredit?) -> Long
 ) {
+    constructor(
+        transactionRepository: SharedTransactionRepository,
+        accountRepository: SharedAccountRepository,
+        merchantMappingRepository: SharedMerchantMappingRepository,
+        ruleRepository: SharedRuleRepository,
+        categoryRepository: SharedCategoryRepository,
+        captureAlias: suspend (bank: String, last4: String, currency: String) -> SharedAccountCaptureAliasEntity? = { _, _, _ -> null }
+    ) : this(
+        transactionRepository, accountRepository, merchantMappingRepository, ruleRepository, categoryRepository, captureAlias,
+        write = { transaction, body, _, _ -> transactionRepository.insert(transaction, sourceSmsBody = body) }
+    )
+
     suspend fun execute(
         sender: String?,
         body: String,
@@ -175,7 +190,7 @@ class ImportBankSmsUseCase(
             updatedAtEpochMillis = now
         )
         val id = try {
-            transactionRepository.insert(transaction, sourceSmsBody = body)
+            write(transaction, body, rule?.application(subject, transaction), parsed.reportedCredit(receivedAt))
         } catch (_: DuplicateSmsTransactionException) {
             return BankSmsImportResult.Duplicate
         }
@@ -273,8 +288,22 @@ internal data class ParsedBankSms(
     val isFromCard: Boolean,
     val currency: String,
     val accountCurrency: String?,
-    val isMobileWallet: Boolean
-)
+    val isMobileWallet: Boolean,
+    val reportedAvailableCredit: String? = null
+) {
+    fun reportedCredit(receivedAt: Long): ReportedCardCredit? {
+        val value = reportedAvailableCredit ?: return null
+        val suffix = accountLast4?.takeIf { it.length == 4 && it.all { digit -> digit in '0'..'9' } } ?: return null
+        val cardCurrency = accountCurrency ?: currency
+        // Initially Dubai First's verified available amounts are in AED. A USD
+        // purchase may carry an AED observation and keeps its own original currency.
+        if (!isFromCard || type != "CREDIT" || cardCurrency != "AED" || receivedAt <= 0) return null
+        val digits = MinorUnits.digits(cardCurrency)
+        if (value.substringAfter('.', "").drop(digits).any { it != '0' }) return null
+        val minor = ImportBankSmsUseCase.toMinor(value, cardCurrency)?.takeIf { it >= 0 } ?: return null
+        return ReportedCardCredit(bankName, suffix, cardCurrency, minor, receivedAt)
+    }
+}
 
 internal sealed class BankParseAttempt {
     data object NoParser : BankParseAttempt()

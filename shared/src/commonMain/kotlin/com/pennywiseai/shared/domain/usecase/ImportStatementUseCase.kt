@@ -58,14 +58,8 @@ internal class ImportStatementUseCase(
             // use the learned mapping first and then the user's active rules.
             val originalCategory = parsed.category ?: merchantMappingRepository?.getByMerchant(merchant)?.category
                 ?: SharedCategoryMapping.determineCategory(merchant, parsed.transactionType.name)
-            val adjustment = if (parsed.preserveClassification) {
-                null
-            } else {
-                SharedRuleEvaluator.firstMatch(
-                    rules,
-                    SharedRuleEvaluator.Subject(merchant, parsed.bankName, originalCategory, parsed.transactionType.name)
-                )
-            }
+            val subject = SharedRuleEvaluator.Subject(merchant, parsed.bankName, originalCategory, parsed.transactionType.name)
+            val adjustment = if (parsed.preserveClassification) null else SharedRuleEvaluator.firstMatch(rules, subject)
             val type = adjustment?.transactionType?.let { raw -> SharedTransactionType.entries.firstOrNull { it.name == raw } }
                 ?: parsed.transactionType
             val category = adjustment?.category ?: originalCategory
@@ -86,7 +80,9 @@ internal class ImportStatementUseCase(
                 createdAtEpochMillis = now,
                 updatedAtEpochMillis = now
             )
-            val candidate = SharedStatementCandidate(transaction, legacyHash, parsed.transactionType.name, reference)
+            val candidate = SharedStatementCandidate(
+                transaction, legacyHash, parsed.transactionType.name, reference, adjustment?.application(subject, transaction)
+            )
             val existingReferences = if (reference == null) emptyList() else references(reference)
             val confirmed = transactionRepository.getByHash(checkNotNull(transaction.transactionHash)) != null ||
                 (legacyHash != null && transactionRepository.getByHash(legacyHash) != null) ||

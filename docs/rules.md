@@ -77,3 +77,11 @@ On iPhone, **Skip matching transaction messages** writes Android’s single
 The iPhone rule editor supports merchant, bank, category and transaction
 type conditions. A match skips both the captured transaction and any balance
 reported with it. Existing rows remain available to edit.
+
+On iPhone, **Smart Rules → Rule History** shows the rule name, the time it ran,
+and whether it changed the category, transaction type, or both. Counts reflect
+the latest 500 recorded applications in the current profile. The history view
+shows up to 50, and a rule's menu opens its own recent applications. History
+records saved bank messages, committed statement rows, and confirmed past
+transaction changes. It stays on the iPhone and clears when you replace the
+ledger from a backup. Deleting a transaction or rule removes its entries.

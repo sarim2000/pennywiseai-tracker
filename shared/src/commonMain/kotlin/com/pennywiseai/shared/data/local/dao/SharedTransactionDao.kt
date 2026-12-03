@@ -29,6 +29,15 @@ interface SharedTransactionDao {
     @Query(TRANSACTION_WITH_BILL_REPAYMENT + "WHERE t.is_deleted = 0 AND t.occurred_at_epoch_millis BETWEEN :from AND :through")
     suspend fun liveTransactionsInRange(from: Long, through: Long): List<SharedTransactionWithSplits>
 
+    @Query("""
+        SELECT * FROM shared_transactions
+        WHERE is_deleted = 0 AND account_last4 IS NOT NULL AND amount_minor > 0
+          AND occurred_at_epoch_millis BETWEEN :from AND :through
+          AND (transaction_type = 'INCOME' OR (transaction_type = 'TRANSFER' AND is_transfer_in = 1))
+        ORDER BY occurred_at_epoch_millis, id
+    """)
+    suspend fun incomingCardPaymentCandidates(from: Long, through: Long): List<SharedTransactionEntity>
+
     /** Live reimbursable expenses, waiting or paid back, newest first, with their split parts. */
     @Transaction
     @Query(

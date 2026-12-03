@@ -247,7 +247,7 @@ struct SubscriptionsScreen: View {
                 }
             }
         } header: {
-            Text("\(viewModel.subscriptions.count) subscription\(viewModel.subscriptions.count == 1 ? "" : "s")")
+            Text("^[\(viewModel.subscriptions.count) subscription](inflect: true)")
         }
     }
 

@@ -14860,6 +14860,36 @@
           }
         }
       }
+    },
+    "Budget dates": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تواريخ الميزانية"
+          }
+        }
+      }
+    },
+    "Current cycle": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الدورة الحالية"
+          }
+        }
+      }
+    },
+    "Next reset": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بداية الدورة التالية"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

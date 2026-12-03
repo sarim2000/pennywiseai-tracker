@@ -452,15 +452,15 @@ class SmsScanPipelineTest {
         job.cancel()
         release.complete(Unit)
         job.join()
-        // The feed buffer, the result buffer, one held by each parser and the one being saved.
-        val bound = SmsScanPipeline.PARSE_CHANNEL_CAPACITY + SmsScanPipeline.RESULT_CHANNEL_CAPACITY + parsers + 2
+        // The feed and pending slots include the result being saved. The source counts successful sends.
+        val bound = SmsScanPipeline.PARSE_CHANNEL_CAPACITY + SmsScanPipeline.RESULT_CHANNEL_CAPACITY
         assertTrue("sent $sent messages past a blocked saver (bound $bound)", sent <= bound)
     }
 
     @Test
-    fun `results waiting behind a slow first parse also stay bounded`() = scanTest {
+    fun `the feed stays bounded while the oldest message is still being parsed`() = scanTest {
         val parsers = 3
-        val bound = SmsScanPipeline.PARSE_CHANNEL_CAPACITY + SmsScanPipeline.RESULT_CHANNEL_CAPACITY + parsers + 1
+        val bound = SmsScanPipeline.PARSE_CHANNEL_CAPACITY + SmsScanPipeline.RESULT_CHANNEL_CAPACITY
         val inbox = (1..bound * 2).map(::hdfcDebit)
         val source = ListSmsSource(inbox)
         val firstParse = CompletableDeferred<Unit>()

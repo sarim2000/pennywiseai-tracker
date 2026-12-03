@@ -76,7 +76,7 @@ internal class SmsScanPipeline(
         // feed (oldest first), so the saver can put the results back in that order.
         // A slot belongs to a message until it is saved. This also bounds parsed
         // results held outside the channel while an earlier parse is still running.
-        val pendingSlots = Semaphore(RESULT_CHANNEL_CAPACITY + parserConcurrency + 1)
+        val pendingSlots = Semaphore(RESULT_CHANNEL_CAPACITY)
         val takeNext = Mutex()
         var fed = 0
         val parserJobs = (1..parserConcurrency).map { id ->
@@ -85,15 +85,16 @@ internal class SmsScanPipeline(
                 Trace.beginSection("parse.$id")
                 try {
                     while (true) {
-                        pendingSlots.acquire()
-                        val entry = takeNext.withLock {
-                            feed.receiveCatching().getOrNull()?.let { IndexedValue(fed++, it) }
-                        }
-                        if (entry == null) {
-                            pendingSlots.release()
-                            break
-                        }
-                        val (index, sms) = entry
+                        val (index, sms) = takeNext.withLock {
+                            pendingSlots.acquire()
+                            val next = feed.receiveCatching().getOrNull()
+                            if (next == null) {
+                                pendingSlots.release()
+                                null
+                            } else {
+                                IndexedValue(fed++, next)
+                            }
+                        } ?: break
                         val result = try {
                             classify(sms)
                         } catch (e: Exception) {

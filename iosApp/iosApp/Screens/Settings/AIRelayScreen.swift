@@ -13,11 +13,33 @@ struct AIRelayScreen: View {
     @State private var connectorToDisconnect: AIRelayConnection?
     @State private var reviewOwner = UUID()
     @State private var reviewStart: ReviewStart?
-    @State private var deletionToConfirm: PlanningDeletion?
+    @State private var deletionToConfirm: ReviewedDeletion?
 
-    private struct PlanningDeletion {
+    private enum DeletionTarget {
+        case budget
+        case goal
+        case rule(historyCount: Int)
+
+        var buttonTitle: LocalizedStringKey {
+            switch self {
+            case .budget: "Delete Budget…"
+            case .goal: "Delete Goal…"
+            case .rule: "Delete Rule…"
+            }
+        }
+
+        var confirmTitle: LocalizedStringKey {
+            switch self {
+            case .budget: "Delete Budget"
+            case .goal: "Delete Goal"
+            case .rule: "Delete Rule"
+            }
+        }
+    }
+
+    private struct ReviewedDeletion {
         let id: String
-        let operation: AIRelayPlanningOperation
+        let target: DeletionTarget
     }
 
     private struct ReviewStart {
@@ -92,6 +114,8 @@ struct AIRelayScreen: View {
         } message: { selection in
             if selection.version == .categories {
                 Text("A connected AI app can suggest a category. You review each request on this iPhone.")
+            } else if selection.version == .includingRules {
+                Text("A connected AI app can suggest rule and merchant category changes alongside other supported edits. You review each request on this iPhone.")
             } else if selection.version == .includingPlanning {
                 Text("A connected AI app can suggest changes to budgets, goals, transaction details, categories and merchant display names. You review each request on this iPhone.")
             } else if selection.version == .includingTransactions {
@@ -153,6 +177,9 @@ struct AIRelayScreen: View {
                 .disabled(client.busy)
                 if AIRelayAccess.reviewedWritesAvailable {
                     Menu {
+                        Menu("Rules, Merchant Categories and Other Edits") {
+                            reviewedDurations(version: .includingRules)
+                        }
                         Menu("Budgets, Goals and Other Edits") {
                             reviewedDurations(version: .includingPlanning)
                         }
@@ -212,13 +239,19 @@ struct AIRelayScreen: View {
                 budgetReview(review, change: change)
             case let .goal(change):
                 goalReview(review, change: change)
+            case let .rule(change):
+                ruleReview(review, change: change)
+            case let .merchantCategories(items):
+                merchantCategoryReview(review, items: items)
             }
         } else if client.reviewApplying {
             Section { ProgressView("Applying approved changes…") }
         } else {
             Section("Reviewed Changes") {
                 if client.reviewReady {
-                    if client.reviewVersion == .includingPlanning {
+                    if client.reviewVersion == .includingRules {
+                        Text("Ready for reviewed changes, including rules and merchant categories.")
+                    } else if client.reviewVersion == .includingPlanning {
                         Text("Ready for budget, goal, transaction, category and merchant display name proposals.")
                     } else if client.reviewVersion == .includingTransactions {
                         Text("Ready for transaction, category and merchant display name proposals.")
@@ -314,7 +347,7 @@ struct AIRelayScreen: View {
                 Text("Existing transactions stay in your ledger.").foregroundStyle(.secondary)
             }
         }
-        planningActions(review, operation: change.operation)
+        scopedReviewActions(review, deletion: change.operation.deletes ? (change.operation.isBudget ? .budget : .goal) : nil)
     }
 
     @ViewBuilder private func budgetFields(_ state: AIRelayBudgetReviewState) -> some View {
@@ -379,7 +412,7 @@ struct AIRelayScreen: View {
                 LabeledContent("Linked transactions retained") { Text(before.linkedTransactionCount, format: .number) }
             }
         }
-        planningActions(review, operation: change.operation)
+        scopedReviewActions(review, deletion: change.operation.deletes ? (change.operation.isBudget ? .budget : .goal) : nil)
     }
 
     @ViewBuilder private func goalFields(_ state: AIRelayGoalReviewState) -> some View {
@@ -394,37 +427,177 @@ struct AIRelayScreen: View {
         LabeledContent("Status") { Text(state.isArchived ? LocalizedStringKey("Archived") : LocalizedStringKey("Active")) }
     }
 
-    private func planningActions(_ review: AIRelayReviewPrompt, operation: AIRelayPlanningOperation) -> some View {
-        Section {
-            if amountsHidden {
+    private func scopedReviewActions(_ review: AIRelayReviewPrompt, deletion: DeletionTarget? = nil) -> some View {
+        let fullyVisible = review.details.isFullyVisible(hidingAmounts: amountsHidden)
+        return Section {
+            if !fullyVisible {
                 Text("Show amounts to review this change.").foregroundStyle(.secondary)
                 Button("Show Amounts") { amountsHidden = false }
             }
-            if operation.deletes {
-                Button(operation.isBudget ? LocalizedStringKey("Delete Budget…") : LocalizedStringKey("Delete Goal…"), role: .destructive) {
-                    deletionToConfirm = PlanningDeletion(id: review.id, operation: operation)
+            if let deletion {
+                Button(deletion.buttonTitle, role: .destructive) {
+                    deletionToConfirm = ReviewedDeletion(id: review.id, target: deletion)
                 }
-                .disabled(amountsHidden)
+                .disabled(!fullyVisible)
             } else {
                 Button("Approve Change") { client.approveReview(review.id, owner: reviewOwner) }
-                    .disabled(amountsHidden)
+                    .disabled(!fullyVisible)
             }
             Button("Decline Request", role: .cancel) { client.rejectReview(review.id, owner: reviewOwner) }
         }
         .confirmationDialog("Confirm permanent deletion", isPresented: Binding(
-            get: { visible && !amountsHidden && deletionToConfirm?.id == client.reviewPrompt?.id && deletionToConfirm != nil },
+            get: { visible && fullyVisible && deletionToConfirm?.id == client.reviewPrompt?.id && deletionToConfirm != nil },
             set: { if !$0 { deletionToConfirm = nil } }
         ), titleVisibility: .visible, presenting: deletionToConfirm) { deletion in
-            Button(deletion.operation.isBudget ? LocalizedStringKey("Delete Budget") : LocalizedStringKey("Delete Goal"), role: .destructive) {
-                guard visible, !amountsHidden, client.reviewPrompt?.id == deletion.id else { return }
+            Button(deletion.target.confirmTitle, role: .destructive) {
+                guard visible, fullyVisible, client.reviewPrompt?.id == deletion.id else { return }
                 client.approveReview(deletion.id, owner: reviewOwner, confirmedDeletion: true)
             }
             Button("Cancel", role: .cancel) {}
         } message: { deletion in
-            if deletion.operation.isBudget {
+            switch deletion.target {
+            case .budget:
                 Text("This permanently removes the budget and the category limits shown in the review. Existing transactions stay in your ledger.")
-            } else {
+            case .goal:
                 Text("This permanently removes the goal and the recorded contributions shown in the review. Existing transactions stay in your ledger.")
+            case let .rule(historyCount):
+                Text("This permanently removes the rule. Rule history entries to remove: \(historyCount). Past transactions stay unchanged.")
+            }
+        }
+    }
+
+    @ViewBuilder private func ruleReview(_ review: AIRelayReviewPrompt, change: AIRelayRuleReview) -> some View {
+        Section("Review Rule Change") {
+            LabeledContent("Profile", value: profiles.activeProfile.name)
+            LabeledContent("Action") {
+                let title: LocalizedStringKey = switch change.operation {
+                case .create: "Create Rule"
+                case .update: "Edit Rule"
+                case .delete: "Delete Rule"
+                }
+                Text(title)
+            }
+        }
+        if let before = change.before { Section("Before") { ruleFields(before) } }
+        if let after = change.after { Section("After") { ruleFields(after) } }
+        if change.operation == .delete {
+            Section("Items to Remove") {
+                LabeledContent("Rule history entries") { Text(change.deletedHistoryCount, format: .number) }
+                Text("Past transactions stay unchanged.").foregroundStyle(.secondary)
+            }
+        } else {
+            Section("Past Transactions") {
+                LabeledContent("Apply to past") {
+                    let scope: LocalizedStringKey = switch change.applyToPast {
+                    case "uncategorized": "Only uncategorized matches"
+                    case "all": "All matching transactions"
+                    default: "None"
+                    }
+                    Text(scope)
+                }
+                LabeledContent("Affected transactions") { Text(change.historicalChanges.count, format: .number) }
+                historicalDetails(change.historicalChanges)
+            }
+        }
+        scopedReviewActions(review, deletion: change.operation == .delete ? .rule(historyCount: change.deletedHistoryCount) : nil)
+    }
+
+    @ViewBuilder private func ruleFields(_ state: AIRelayRuleReviewState) -> some View {
+        LabeledContent("Rule Name") { MaskedText(state.name) }
+        LabeledContent("Priority") { Text(state.priority, format: .number) }
+        LabeledContent("Status") { Text(state.isEnabled ? LocalizedStringKey("Enabled") : LocalizedStringKey("Disabled")) }
+        Text("Conditions").font(AppTypography.caption.weight(.semibold))
+        ForEach(Array(state.conditions.enumerated()), id: \.offset) { index, condition in
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                if index > 0 {
+                    Text(condition.logicalOperator == "OR" ? LocalizedStringKey("Or") : LocalizedStringKey("And"))
+                        .font(AppTypography.caption)
+                        .foregroundStyle(.secondary)
+                }
+                LabeledContent(ruleFieldLabel(condition.field)) {
+                    VStack(alignment: .trailing, spacing: AppSpacing.xs) {
+                        Text(ruleOperatorLabel(condition.operatorName)).font(AppTypography.caption)
+                        ruleValue(field: condition.field, value: condition.value)
+                    }
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+        Text("Actions").font(AppTypography.caption.weight(.semibold))
+        ForEach(Array(state.actions.enumerated()), id: \.offset) { _, action in
+            LabeledContent(ruleFieldLabel(action.field)) {
+                VStack(alignment: .trailing, spacing: AppSpacing.xs) {
+                    Text("Set").font(AppTypography.caption)
+                    ruleValue(field: action.field, value: action.value)
+                }
+            }
+        }
+    }
+
+    private func ruleFieldLabel(_ field: String) -> LocalizedStringKey {
+        RuleEditorCondition.Field(rawValue: field)?.title ?? "Field"
+    }
+
+    private func ruleOperatorLabel(_ operation: String) -> LocalizedStringKey {
+        RuleEditorCondition.Comparison(rawValue: operation)?.title ?? "Comparison"
+    }
+
+    @ViewBuilder private func ruleValue(field: String, value: String) -> some View {
+        if field == "TYPE" {
+            let label: LocalizedStringKey = switch value {
+            case "EXPENSE": "Expense"
+            case "INCOME": "Income"
+            case "CREDIT": "Credit"
+            case "TRANSFER": "Transfer"
+            case "INVESTMENT": "Investment"
+            default: "Unknown"
+            }
+            Text(label)
+        } else {
+            MaskedText(value)
+        }
+    }
+
+    @ViewBuilder private func merchantCategoryReview(
+        _ review: AIRelayReviewPrompt, items: [AIRelayMerchantCategoryReviewItem]
+    ) -> some View {
+        Section("Review Merchant Categories") {
+            LabeledContent("Profile", value: profiles.activeProfile.name)
+            LabeledContent("Affected transactions") { Text(items.map(\.pastTransactionCount).reduce(0, +), format: .number) }
+        }
+        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+            Section {
+                LabeledContent("Merchant") { MaskedText(item.merchant) }
+                changeSummary("Category for new transactions") {
+                    if let previous = item.previousCategory { MaskedText(previous) }
+                    else { Text("No existing mapping") }
+                } after: {
+                    MaskedText(item.category)
+                }
+                LabeledContent("Source category for past transactions") { MaskedText(item.fromCategory) }
+                LabeledContent("Affected transactions") { Text(item.pastTransactionCount, format: .number) }
+                historicalDetails(item.pastTransactions)
+            }
+        }
+        scopedReviewActions(review)
+    }
+
+    @ViewBuilder private func historicalDetails(_ items: [AIRelayClassificationHistoryItem]) -> some View {
+        if !items.isEmpty {
+            DisclosureGroup("Affected transaction details") {
+                ForEach(items) { item in
+                    VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                        MaskedText(item.merchant).font(AppTypography.headline)
+                        LabeledContent {
+                            MoneyText(minorUnits: item.amountMinor, currency: item.currency)
+                        } label: {
+                            Text(item.date, style: .date)
+                        }
+                        changeSummary("Category") { MaskedText(item.beforeCategory) } after: {
+                            MaskedText(item.afterCategory)
+                        }
+                    }
+                }
             }
         }
     }

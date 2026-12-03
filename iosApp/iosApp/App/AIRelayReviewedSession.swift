@@ -60,6 +60,7 @@ enum AIRelayReviewedVersion: Int {
     case categoriesAndAliases = 3
     case includingTransactions = 4
     case includingPlanning = 5
+    case includingRules = 6
 
     var messageSizeLimit: Int { rawValue >= Self.includingTransactions.rawValue ? 256 * 1024 : 64 * 1024 }
 }
@@ -345,11 +346,234 @@ private func planningReviewMatches(
     return after.currency.uppercased() == expectedCurrency
 }
 
+private enum AIRelayClassificationValidation {
+    static let transactionTypes: Set<String> = ["EXPENSE", "INCOME", "INVESTMENT", "CREDIT", "TRANSFER"]
+
+    static func label(_ raw: Any?) -> String? {
+        guard let raw = raw as? String, raw.utf16.count <= 100,
+              raw.unicodeScalars.allSatisfy(AIRelayTransactionChange.allowsLabelScalar) else { return nil }
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.unicodeScalars.contains(where: AIRelayReviewText.allowed) ? value : nil
+    }
+
+    static func merchantKey(_ name: String) -> Data {
+        // This matches Android's whole-name SQLite LOWER, which folds only ASCII.
+        Data(name.trimmingCharacters(in: .whitespacesAndNewlines).utf8.map { byte in
+            (65...90).contains(byte) ? byte + 32 : byte
+        })
+    }
+}
+
+enum AIRelayRuleOperation: String, Equatable, Sendable {
+    case create = "create_rule"
+    case update = "update_rule"
+    case delete = "delete_rule"
+}
+
+struct AIRelayRuleConditionReview: Equatable {
+    let field: String
+    let operatorName: String
+    let value: String
+    let logicalOperator: String
+
+    var canPresent: Bool {
+        guard AIRelayClassificationValidation.label(value) != nil, ["AND", "OR"].contains(logicalOperator) else { return false }
+        switch field {
+        case "MERCHANT", "BANK_NAME", "CATEGORY": return ["EQUALS", "CONTAINS", "STARTS_WITH"].contains(operatorName)
+        case "TYPE": return ["EQUALS", "NOT_EQUALS"].contains(operatorName) &&
+            AIRelayClassificationValidation.transactionTypes.contains(value)
+        default: return false
+        }
+    }
+}
+
+struct AIRelayRuleActionReview: Equatable {
+    let field: String
+    let actionType: String
+    let value: String
+
+    var canPresent: Bool {
+        guard actionType == "SET", AIRelayClassificationValidation.label(value) != nil else { return false }
+        return field == "CATEGORY" || (field == "TYPE" && AIRelayClassificationValidation.transactionTypes.contains(value))
+    }
+}
+
+struct AIRelayRuleProposal: Equatable, Sendable {
+    let operation: AIRelayRuleOperation
+    let argumentsJSON: String
+    let ruleID: String?
+    let applyToPast: String
+
+    init?(operation: AIRelayRuleOperation, arguments: [String: Any]) {
+        self.operation = operation
+        let keys = Set(arguments.keys)
+        switch operation {
+        case .create:
+            guard Set(["name", "conditions", "actions"]).isSubset(of: keys) else { return nil }
+            ruleID = nil
+        case .update, .delete:
+            guard let id = AIRelayClassificationValidation.label(arguments["id"]) else { return nil }
+            guard operation == .delete ? keys == ["id"] : keys.count > 1 else { return nil }
+            ruleID = id
+        }
+        let definition: Set<String> = ["name", "priority", "conditions", "actions", "apply_to_past"]
+        let allowed = operation == .create ? definition : definition.union(["id"])
+        guard keys.isSubset(of: allowed) else { return nil }
+        if let name = arguments["name"], AIRelayClassificationValidation.label(name) == nil { return nil }
+        if let priority = arguments["priority"] {
+            guard let number = priority as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                  let numberValue = priority as? Int, Int32(exactly: numberValue) != nil else { return nil }
+        }
+        if let raw = arguments["apply_to_past"] {
+            guard let mode = raw as? String, ["none", "uncategorized", "all"].contains(mode) else { return nil }
+            applyToPast = mode
+        } else {
+            applyToPast = "none"
+        }
+        if let conditions = arguments["conditions"] {
+            guard let rows = conditions as? [[String: Any]], (1...20).contains(rows.count),
+                  rows.allSatisfy(Self.validCondition) else { return nil }
+        }
+        if let actions = arguments["actions"] {
+            guard let rows = actions as? [[String: Any]], (1...2).contains(rows.count) else { return nil }
+            let parsed = rows.compactMap(Self.action)
+            guard parsed.count == rows.count, Set(parsed.map(\.field)).count == parsed.count,
+                  applyToPast == "none" || (parsed.count == 1 && parsed[0].field == "CATEGORY") else { return nil }
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: arguments, options: [.sortedKeys]) else { return nil }
+        argumentsJSON = String(decoding: data, as: UTF8.self)
+    }
+
+    private static func validCondition(_ row: [String: Any]) -> Bool {
+        guard Set(row.keys).isSubset(of: ["field", "operator", "value", "logicalOperator"]),
+              let field = row["field"] as? String, let operation = row["operator"] as? String,
+              let value = row["value"] as? String else { return false }
+        if let logicalOperator = row["logicalOperator"], !(logicalOperator is String) { return false }
+        return AIRelayRuleConditionReview(field: field, operatorName: operation, value: value,
+                                          logicalOperator: row["logicalOperator"] as? String ?? "AND").canPresent
+    }
+
+    private static func action(_ row: [String: Any]) -> AIRelayRuleActionReview? {
+        guard Set(row.keys) == ["field", "actionType", "value"],
+              let field = row["field"] as? String, let actionType = row["actionType"] as? String,
+              let value = row["value"] as? String else { return nil }
+        let action = AIRelayRuleActionReview(field: field, actionType: actionType, value: value)
+        return action.canPresent ? action : nil
+    }
+}
+
+struct AIRelayRuleReviewState: Equatable {
+    let id: String?
+    let name: String
+    let priority: Int
+    let isEnabled: Bool
+    let conditions: [AIRelayRuleConditionReview]
+    let actions: [AIRelayRuleActionReview]
+
+    var canPresent: Bool {
+        AIRelayClassificationValidation.label(name) != nil && (1...20).contains(conditions.count) &&
+            (1...2).contains(actions.count) && conditions.allSatisfy(\.canPresent) &&
+            actions.allSatisfy(\.canPresent) && Set(actions.map(\.field)).count == actions.count
+    }
+
+    var visibleLabels: [String] {
+        [name] + conditions.map(\.value) + actions.map(\.value)
+    }
+}
+
+struct AIRelayClassificationHistoryItem: Equatable, Identifiable {
+    let id: Int64
+    let merchant: String
+    let amountMinor: Int64
+    let currency: String
+    let date: Date
+    let beforeCategory: String
+    let afterCategory: String
+
+    var canPresent: Bool {
+        id > 0 && AIRelayPlanningProposal.isCurrency(currency) &&
+            [merchant, beforeCategory, afterCategory].allSatisfy {
+                $0.unicodeScalars.allSatisfy(AIRelayTransactionChange.allowsLabelScalar)
+            }
+    }
+}
+
+struct AIRelayRuleReview: Equatable {
+    let operation: AIRelayRuleOperation
+    let before: AIRelayRuleReviewState?
+    let after: AIRelayRuleReviewState?
+    let applyToPast: String
+    let historicalChanges: [AIRelayClassificationHistoryItem]
+    let deletedHistoryCount: Int
+
+    func matches(_ requested: AIRelayRuleProposal) -> Bool {
+        guard operation == requested.operation, applyToPast == requested.applyToPast,
+              deletedHistoryCount >= 0, operation == .delete || deletedHistoryCount == 0,
+              historicalChanges.count <= 500, historicalChanges.allSatisfy(\.canPresent),
+              Set(historicalChanges.map(\.id)).count == historicalChanges.count,
+              [before, after].compactMap({ $0 }).allSatisfy(\.canPresent),
+              applyToPast != "none" || historicalChanges.isEmpty else { return false }
+        switch operation {
+        case .create: return before == nil && after != nil && after?.id == nil
+        case .update: return before?.id == requested.ruleID && after?.id == requested.ruleID
+        case .delete: return before?.id == requested.ruleID && after == nil && historicalChanges.isEmpty
+        }
+    }
+}
+
+struct AIRelayMerchantCategoryChange: Equatable, Sendable {
+    let merchant: String
+    let category: String
+    let fromCategory: String?
+
+    init?(wire: [String: Any]) {
+        guard Set(wire.keys).isSubset(of: ["merchant", "category", "from_category"]),
+              let merchant = AIRelayClassificationValidation.label(wire["merchant"]),
+              let category = AIRelayClassificationValidation.label(wire["category"]) else { return nil }
+        if let raw = wire["from_category"] {
+            guard let from = AIRelayClassificationValidation.label(raw) else { return nil }
+            fromCategory = from
+        } else {
+            fromCategory = nil
+        }
+        self.merchant = merchant
+        self.category = category
+    }
+
+    var merchantKey: Data { AIRelayClassificationValidation.merchantKey(merchant) }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.merchant.utf8.elementsEqual(rhs.merchant.utf8) && lhs.category.utf8.elementsEqual(rhs.category.utf8) &&
+            lhs.fromCategory.map { Data($0.utf8) } == rhs.fromCategory.map { Data($0.utf8) }
+    }
+}
+
+struct AIRelayMerchantCategoryReviewItem: Equatable {
+    let merchant: String
+    let previousCategory: String?
+    let category: String
+    let fromCategory: String
+    let pastTransactionCount: Int
+    let pastTransactions: [AIRelayClassificationHistoryItem]
+
+    func matches(_ requested: AIRelayMerchantCategoryChange) -> Bool {
+        AIRelayClassificationValidation.merchantKey(merchant) == requested.merchantKey &&
+            category.caseInsensitiveCompare(requested.category) == .orderedSame &&
+            fromCategory.caseInsensitiveCompare(requested.fromCategory ?? "Others") == .orderedSame &&
+            pastTransactionCount == pastTransactions.count && pastTransactions.allSatisfy(\.canPresent) &&
+            visibleLabels.allSatisfy { $0.unicodeScalars.allSatisfy(AIRelayTransactionChange.allowsLabelScalar) }
+    }
+
+    var visibleLabels: [String] { [merchant, category, fromCategory] + [previousCategory].compactMap { $0 } }
+}
+
 enum AIRelayReviewedProposal: Equatable, Sendable {
     case category(AIRelayCategoryProposal)
     case merchantAliases([AIRelayMerchantAliasChange])
     case transactions([AIRelayTransactionChange])
     case planning(AIRelayPlanningProposal)
+    case rule(AIRelayRuleProposal)
+    case merchantCategories([AIRelayMerchantCategoryChange])
 
     init?(name: String, arguments: [String: Any], version: AIRelayReviewedVersion) {
         switch name {
@@ -380,10 +604,23 @@ enum AIRelayReviewedProposal: Equatable, Sendable {
             let changes = rows.compactMap(AIRelayTransactionChange.init(wire:))
             guard changes.count == rows.count, Set(changes.map(\.id)).count == changes.count else { return nil }
             self = .transactions(changes)
+        case "categorize_merchants" where version == .includingRules:
+            guard Set(arguments.keys) == ["mappings"], let rows = arguments["mappings"] as? [[String: Any]],
+                  (1...20).contains(rows.count) else { return nil }
+            let mappings = rows.compactMap(AIRelayMerchantCategoryChange.init(wire:))
+            guard mappings.count == rows.count, Set(mappings.map(\.merchantKey)).count == mappings.count else { return nil }
+            self = .merchantCategories(mappings)
         default:
-            guard version == .includingPlanning, let operation = AIRelayPlanningOperation(rawValue: name),
-                  let proposal = AIRelayPlanningProposal(operation: operation, arguments: arguments) else { return nil }
-            self = .planning(proposal)
+            if version.rawValue >= AIRelayReviewedVersion.includingPlanning.rawValue,
+               let operation = AIRelayPlanningOperation(rawValue: name),
+               let proposal = AIRelayPlanningProposal(operation: operation, arguments: arguments) {
+                self = .planning(proposal)
+            } else if version == .includingRules, let operation = AIRelayRuleOperation(rawValue: name),
+                      let proposal = AIRelayRuleProposal(operation: operation, arguments: arguments) {
+                self = .rule(proposal)
+            } else {
+                return nil
+            }
         }
     }
 
@@ -392,13 +629,14 @@ enum AIRelayReviewedProposal: Equatable, Sendable {
         case .category: true
         case .merchantAliases: version != .categories
         case .transactions: version.rawValue >= AIRelayReviewedVersion.includingTransactions.rawValue
-        case .planning: version == .includingPlanning
+        case .planning: version.rawValue >= AIRelayReviewedVersion.includingPlanning.rawValue
+        case .rule, .merchantCategories: version == .includingRules
         }
     }
 
     var reviewInterval: TimeInterval {
         switch self {
-        case .transactions, .planning: 300
+        case .transactions, .planning, .rule, .merchantCategories: 300
         case .category, .merchantAliases: 60
         }
     }
@@ -415,11 +653,14 @@ enum AIRelayReviewDetails: Equatable {
     case transactions([AIRelayTransactionReviewItem])
     case budget(AIRelayBudgetReview)
     case goal(AIRelayGoalReview)
+    case rule(AIRelayRuleReview)
+    case merchantCategories([AIRelayMerchantCategoryReviewItem])
 
     var requiresDestructiveConfirmation: Bool {
         switch self {
         case let .budget(review): review.operation.deletes
         case let .goal(review): review.operation.deletes
+        case let .rule(review): review.operation == .delete
         default: false
         }
     }
@@ -443,6 +684,12 @@ struct AIRelayPreparedReview {
             return prepared.matches(requested)
         case let (.planning(requested), .goal(prepared)):
             return prepared.matches(requested)
+        case let (.rule(requested), .rule(prepared)):
+            return prepared.matches(requested)
+        case let (.merchantCategories(requested), .merchantCategories(prepared)):
+            let ids = prepared.flatMap { $0.pastTransactions.map(\.id) }
+            return prepared.count == requested.count && zip(prepared, requested).allSatisfy { $0.matches($1) } &&
+                ids.count <= 500 && Set(ids).count == ids.count
         default:
             return false
         }
@@ -500,7 +747,7 @@ enum AIRelayReviewedFrame {
     case status(Route, grant: String, operation: String)
 
     init?(_ text: String) {
-        guard text.utf8.count <= AIRelayReviewedVersion.includingPlanning.messageSizeLimit,
+        guard text.utf8.count <= AIRelayReviewedVersion.includingRules.messageSizeLimit,
               let fields = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
               let rawVersion = fields["version"] as? Int, let version = AIRelayReviewedVersion(rawValue: rawVersion),
               text.utf8.count <= version.messageSizeLimit,

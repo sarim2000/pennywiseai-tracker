@@ -568,3 +568,135 @@ extension AIRelayProtocolTests {
         XCTAssertTrue(details.isFullyVisible(hidingAmounts: false))
     }
 }
+
+extension AIRelayProtocolTests {
+    func testV6RuleAndMerchantWireRejectUnsupportedPrivateFieldsAndOlderVersions() throws {
+        let create: [String: Any] = [
+            "name": "Test Rule", "priority": 20,
+            "conditions": [["field": "MERCHANT", "operator": "CONTAINS", "value": "Test Cafe"]],
+            "actions": [["field": "CATEGORY", "actionType": "SET", "value": "Food"]],
+            "apply_to_past": "uncategorized",
+        ]
+        let update: [String: Any] = ["id": "test-rule-id", "name": "Updated Test Rule"]
+        let delete: [String: Any] = ["id": "test-rule-id"]
+        for (name, fields) in [("create_rule", create), ("update_rule", update), ("delete_rule", delete)] {
+            guard case let .rule(proposal)? = AIRelayReviewedProposal(name: name, arguments: fields, version: .includingRules) else {
+                return XCTFail("Expected accepted v6 rule proposal")
+            }
+            XCTAssertEqual(proposal.operation.rawValue, name)
+            let result = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(proposal.argumentsJSON.utf8)) as? NSDictionary)
+            XCTAssertEqual(result, fields as NSDictionary)
+            XCTAssertNil(AIRelayReviewedProposal(name: name, arguments: fields, version: .includingPlanning))
+        }
+        var rejected = create
+        rejected["description"] = "Private note"
+        XCTAssertNil(AIRelayRuleProposal(operation: .create, arguments: rejected))
+        rejected = create
+        rejected["conditions"] = [["field": "SMS_TEXT", "operator": "CONTAINS", "value": "Private text"]]
+        XCTAssertNil(AIRelayRuleProposal(operation: .create, arguments: rejected))
+        rejected = create
+        rejected["actions"] = [["field": "TYPE", "actionType": "SET", "value": "EXPENSE"]]
+        XCTAssertNil(AIRelayRuleProposal(operation: .create, arguments: rejected))
+        rejected = create
+        rejected["priority"] = true
+        XCTAssertNil(AIRelayRuleProposal(operation: .create, arguments: rejected))
+        XCTAssertNil(AIRelayRuleProposal(operation: .delete, arguments: ["id": "test-rule-id", "apply_to_past": "all"]))
+
+        let mappings = ["mappings": [["merchant": "Test Cafe", "category": "Food", "from_category": "Dining"]]]
+        guard case let .merchantCategories(changes)? =
+            AIRelayReviewedProposal(name: "categorize_merchants", arguments: mappings, version: .includingRules) else {
+            return XCTFail("Expected explicit Android source category")
+        }
+        XCTAssertEqual(changes.first?.fromCategory, "Dining")
+        XCTAssertNil(AIRelayReviewedProposal(name: "categorize_merchants", arguments: mappings, version: .includingPlanning))
+        XCTAssertNil(AIRelayReviewedProposal(name: "categorize_merchants", arguments: [
+            "mappings": [["merchant": "Test Cafe", "category": "Food"], ["merchant": "test cafe", "category": "Dining"]]
+        ], version: .includingRules))
+        XCTAssertNotNil(AIRelayReviewedProposal(name: "categorize_merchants", arguments: [
+            "mappings": [["merchant": "Test CAFÉ", "category": "Food"], ["merchant": "Test Café", "category": "Dining"]]
+        ], version: .includingRules))
+        XCTAssertNotNil(AIRelayReviewedProposal(name: "delete_goal", arguments: ["id": "1"], version: .includingRules))
+        XCTAssertNotNil(AIRelayReviewedProposal(name: "update_transactions", arguments: [
+            "updates": [["id": "9", "tags": ["Test"]]]
+        ], version: .includingRules))
+    }
+
+    @MainActor
+    func testV6RuleDeletionRequiresCurrentVersionAcknowledgmentAndExplicitConfirmation() async throws {
+        let clock = ReviewTestClock()
+        let before = AIRelayRuleReviewState(
+            id: "fixture-rule", name: "Test Rule", priority: 1, isEnabled: true,
+            conditions: [AIRelayRuleConditionReview(field: "MERCHANT", operatorName: "EQUALS", value: "Test Cafe", logicalOperator: "AND")],
+            actions: [AIRelayRuleActionReview(field: "CATEGORY", actionType: "SET", value: "Food")]
+        )
+        let state = AIRelayRuleReview(
+            operation: .delete, before: before, after: nil, applyToPast: "none", historicalChanges: [], deletedHistoryCount: 2
+        )
+        let command = try XCTUnwrap(AIRelayRuleProposal(operation: .delete, arguments: ["id": "fixture-rule"]))
+        var writes = 0
+        let session = AIRelayReviewedSession(version: .includingRules, deadline: 100, now: { clock.now }) { proposal in
+            AIRelayPreparedReview(proposal: proposal, details: .rule(state)) { permit in
+                guard permit.isValid else { return .refused }
+                writes += 1
+                return .applied
+            }
+        }
+        let sessionID = UUID().uuidString
+        let call = UUID().uuidString
+        let route = AIRelayReviewedFrame.Route(session: sessionID, call: call, version: .includingRules)
+        session.negotiate(session: sessionID, version: .includingRules)
+        let staged = await session.stage(route: route, grant: String(repeating: "a", count: 32),
+                                         key: UUID().uuidString, proposal: .rule(command))
+        XCTAssertEqual(staged.status, .pending)
+        session.acknowledge(route: .init(session: sessionID, call: call, version: .includingPlanning), operation: staged.operation)
+        XCTAssertNil(session.prompt)
+        session.acknowledge(route: route, operation: staged.operation)
+        XCTAssertEqual(session.prompt?.details, .rule(state))
+        await session.approve(operation: staged.operation)
+        XCTAssertEqual(writes, 0)
+        XCTAssertNotNil(session.prompt)
+        await session.approve(operation: staged.operation, confirmedDeletion: true)
+        await session.approve(operation: staged.operation, confirmedDeletion: true)
+        XCTAssertEqual(writes, 1)
+        XCTAssertNil(session.prompt)
+    }
+
+    func testV6HistoricalChangesStayLocalAndBlockHiddenAmountApprovals() throws {
+        let row = AIRelayClassificationHistoryItem(id: 42, merchant: "Test Cafe", amountMinor: 2_250, currency: "JOD",
+                                                    date: Date(timeIntervalSince1970: 1), beforeCategory: "Others", afterCategory: "Food")
+        let mapped = AIRelayMerchantCategoryReviewItem(
+            merchant: "Test Cafe", previousCategory: "Shopping", category: "Food", fromCategory: "Others",
+            pastTransactionCount: 1, pastTransactions: [row]
+        )
+        let command = try XCTUnwrap(AIRelayMerchantCategoryChange(wire: ["merchant": "Test Cafe", "category": "Food"]))
+        XCTAssertTrue(mapped.matches(command))
+        let wrongSource = try XCTUnwrap(AIRelayMerchantCategoryChange(wire: [
+            "merchant": "Test Cafe", "category": "Food", "from_category": "Rent",
+        ]))
+        XCTAssertFalse(mapped.matches(wrongSource))
+        let accented = AIRelayMerchantCategoryReviewItem(
+            merchant: "Test CAFÉ", previousCategory: nil, category: "Food", fromCategory: "Others",
+            pastTransactionCount: 0, pastTransactions: []
+        )
+        XCTAssertFalse(accented.matches(try XCTUnwrap(AIRelayMerchantCategoryChange(wire: [
+            "merchant": "Test Café", "category": "Food",
+        ]))))
+        let details = AIRelayReviewDetails.merchantCategories([mapped])
+        XCTAssertFalse(details.isFullyVisible(hidingAmounts: true))
+        XCTAssertTrue(details.isFullyVisible(hidingAmounts: false))
+
+        let ordinaryRule = AIRelayRuleReviewState(
+            id: nil, name: "Test Rule", priority: 1, isEnabled: true,
+            conditions: [AIRelayRuleConditionReview(field: "MERCHANT", operatorName: "EQUALS", value: "Test Cafe", logicalOperator: "AND")],
+            actions: [AIRelayRuleActionReview(field: "CATEGORY", actionType: "SET", value: "Food")]
+        )
+        let futureOnly = AIRelayReviewDetails.rule(.init(
+            operation: .create, before: nil, after: ordinaryRule, applyToPast: "none", historicalChanges: [], deletedHistoryCount: 0
+        ))
+        XCTAssertTrue(futureOnly.isFullyVisible(hidingAmounts: true))
+        let historical = AIRelayReviewDetails.rule(.init(
+            operation: .create, before: nil, after: ordinaryRule, applyToPast: "all", historicalChanges: [row], deletedHistoryCount: 0
+        ))
+        XCTAssertFalse(historical.isFullyVisible(hidingAmounts: true))
+    }
+}

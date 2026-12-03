@@ -12831,12 +12831,22 @@
         }
       }
     },
-    "%lld transactions imported. %lld were already saved.": {
+    "One transaction imported.": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "عدد المعاملات المستوردة هو %lld. عدد المعاملات المحفوظة مسبقًا هو %lld."
+            "value": "تم استيراد معاملة واحدة."
+          }
+        }
+      }
+    },
+    "%lld already saved.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عدد المعاملات المحفوظة مسبقًا هو %lld."
           }
         }
       }

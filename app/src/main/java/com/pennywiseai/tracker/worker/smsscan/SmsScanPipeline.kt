@@ -10,6 +10,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicReference
 
@@ -59,8 +60,11 @@ internal class SmsScanPipeline(
         }
 
         // Stage 2 – Parse (all available CPU cores). Each message keeps its place in the
-        // feed (oldest first), so the saver can put the results back in that order.
+        // feed (oldest first), so the saver can put the results back in that order. A parser
+        // takes a message only while fewer than a result buffer's worth are between the feed
+        // and the saver, so one slow parse can't let the rest of the inbox pile up behind it.
         val takeNext = Mutex()
+        val inFlight = Semaphore(RESULT_CHANNEL_CAPACITY)
         var fed = 0
         val parserJobs = (1..parserConcurrency).map { id ->
             launch(Dispatchers.Default) {
@@ -69,7 +73,9 @@ internal class SmsScanPipeline(
                 try {
                     while (true) {
                         val (index, sms) = takeNext.withLock {
+                            inFlight.acquire()
                             feed.receiveCatching().getOrNull()?.let { IndexedValue(fed++, it) }
+                                ?: null.also { inFlight.release() }
                         } ?: break
                         val result = try {
                             classify(sms)
@@ -112,8 +118,7 @@ internal class SmsScanPipeline(
             var widgetNeedsUpdate = false
             var lastReportTime = 0L
 
-            // ponytail: results that finish ahead of a slow parse wait here, unbounded; it stays a
-            // few entries while parses take similar time. Cap it only if one parse can stall.
+            // Results that finish ahead of a slower parse wait here; inFlight caps how many.
             val ahead = HashMap<Int, ParseResult>()
             var nextIndex = 0
             Trace.beginSection("save")
@@ -123,6 +128,7 @@ internal class SmsScanPipeline(
                     while (true) {
                         val result = ahead.remove(nextIndex) ?: break
                         nextIndex++
+                        inFlight.release()
                         val p = stats.processed.incrementAndGet()
                         stats.recordCompletion()
 

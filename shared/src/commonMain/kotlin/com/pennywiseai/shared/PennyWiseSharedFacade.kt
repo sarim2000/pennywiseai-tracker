@@ -91,6 +91,7 @@ import com.pennywiseai.shared.domain.review.ReviewedTransactionEdits
 import com.pennywiseai.shared.domain.review.SharedReviewedGoalEdits
 import com.pennywiseai.shared.domain.review.SharedReviewedRuleEdits
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
+import com.pennywiseai.shared.domain.rules.withCategoryReferencesRenamed
 import com.pennywiseai.shared.domain.tags.Tags
 import com.pennywiseai.shared.domain.trips.InvalidTripException
 import com.pennywiseai.shared.domain.trips.Trips
@@ -1206,16 +1207,28 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
     ): Boolean {
         return try {
             runBlocking {
-                val existing = graph.categoryRepository.getById(id) ?: return@runBlocking false
-                graph.database.categoryDao().updateCustom(
-                    existing.copy(
-                        name = name,
-                        colorHex = colorHex,
-                        isIncome = isIncome,
-                        updatedAtEpochMillis = currentTimeMillis(),
-                        parentId = if (replaceParent) parentId else existing.parentId
-                    ).toEntity()
-                )
+                val database = graph.database
+                database.withWriteTransaction {
+                    val categoryDao = database.categoryDao()
+                    val existing = categoryDao.getById(id) ?: return@withWriteTransaction false
+                    val updated = categoryDao.updateCustom(
+                        existing.copy(
+                            name = name,
+                            colorHex = colorHex,
+                            isIncome = isIncome,
+                            updatedAtEpochMillis = currentTimeMillis(),
+                            parentId = if (replaceParent) parentId else existing.parentId
+                        )
+                    )
+                    if (updated && existing.name != name) {
+                        val ruleDao = database.ruleDao()
+                        for (rule in ruleDao.listForReview()) {
+                            val renamed = rule.withCategoryReferencesRenamed(existing.name, name)
+                            if (renamed != rule) ruleDao.upsert(renamed)
+                        }
+                    }
+                    updated
+                }
             }
         } catch (_: Throwable) {
             false

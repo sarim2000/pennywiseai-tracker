@@ -2,9 +2,13 @@ package com.pennywiseai.shared.data.backup
 
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -83,6 +87,75 @@ class SharedAndroidRuleBackupTest {
     }
 
     @Test
+    fun portableExportCanonicalizesLegacyRuleIdsAndTermsWithoutChangingTheirEffect() {
+        val original = portableRule(
+            id = "rule_1470000000123",
+            conditions = """{"type":"merchant_contains","value":"  Fixture & Store  "}""",
+            actions = """{"category":"Fixture Transport","transactionType":"INVESTMENT"}"""
+        )
+        val categoryOnly = original.copy(
+            id = "rule_1470000000124", name = "Fixture other", isActive = false,
+            actionsJson = """{"category":"Fixture Transport","transactionType":""}"""
+        )
+        val mixed = original.copy(
+            id = "rule_1470000000125", name = "Fixture hybrid",
+            conditionsJson = """[$merchant]"""
+        )
+        val result = exportRules(listOf(original, categoryOnly, mixed))
+        assertTrue(result.omittedSections.isEmpty())
+        val wire = assertNotNull(result.json)
+        val decoded = assertNotNull(SharedAndroidBackupReader.parse(wire, "Asia/Amman").snapshot?.extras?.rules)
+        assertEquals(listOf(original.id, categoryOnly.id, mixed.id), decoded.map { it.id })
+        assertEquals(
+            Json.parseToJsonElement("""[{"field":"MERCHANT","operator":"CONTAINS","value":"Fixture & Store"}]"""),
+            Json.parseToJsonElement(decoded.first().conditionsJson)
+        )
+        assertEquals(
+            Json.parseToJsonElement("""[$categoryAction,{"field":"TYPE","actionType":"SET","value":"INVESTMENT"}]"""),
+            Json.parseToJsonElement(decoded.first().actionsJson)
+        )
+        assertEquals(Json.parseToJsonElement("""[$categoryAction]"""), Json.parseToJsonElement(decoded[1].actionsJson))
+        for ((before, after) in listOf(original, categoryOnly, mixed).zip(decoded)) {
+            assertEquals(before, after.copy(conditionsJson = before.conditionsJson, actionsJson = before.actionsJson))
+            for (name in listOf("  the fixture & store shop ", "Fixture Store", "Another Store")) {
+                assertEquals(
+                    SharedRuleEvaluator.firstMatch(listOf(before), name),
+                    SharedRuleEvaluator.firstMatch(listOf(after), name)
+                )
+            }
+        }
+    }
+
+    @Test
+    fun refusesUnsupportedLegacyConversionsAndPreservesExistingCompoundWire() {
+        val androidOnly = portableRule(
+            id = "fixture-android-only",
+            conditions = """[ { "field":"AMOUNT", "operator":"LESS_THAN", "value":"55" } ]""",
+            actions = """[ { "field":"TAGS", "actionType":"ADD_TAG", "value":"Fixture Tag" } ]"""
+        )
+        val malformed = listOf(
+            portableRule("legacy-pattern", """{"type":"unknown","value":"Fixture Store"}"""),
+            portableRule("legacy-empty-term", """{"type":"merchant_contains","value":"  "}"""),
+            portableRule("legacy-term-type", """{"type":"merchant_contains","value":1}"""),
+            portableRule("legacy-extra-condition", """{"type":"merchant_contains","value":"Fixture Store","future":true}"""),
+            portableRule("legacy-extra-action", actions = """{"category":"Fixture Transport","future":true}"""),
+            portableRule("legacy-empty-action", actions = """{"category":"  ","transactionType":""}"""),
+            portableRule("legacy-action-type", actions = """{"category":null,"transactionType":"EXPENSE"}"""),
+            portableRule("legacy-bad-type", actions = """{"category":"Fixture Transport","transactionType":"expense"}"""),
+            portableRule("legacy-padded-type", actions = """{"category":"Fixture Transport","transactionType":" EXPENSE "}"""),
+            portableRule("hybrid-bad-type", actions = """[{"field":"TYPE","actionType":"SET","value":"expense"}]"""),
+            portableRule("legacy-unreadable", actions = """{""")
+        )
+        val result = exportRules(listOf(androidOnly) + malformed)
+        assertEquals(malformed.size, result.omittedSections["rules without Android-compatible conditions and actions"])
+        val rules = Json.parseToJsonElement(assertNotNull(result.json)).jsonObject.getValue("database").jsonObject.getValue("rules").jsonArray
+        val wire = rules.single().jsonObject
+        assertEquals(androidOnly.id, wire.getValue("id").jsonPrimitive.content)
+        assertEquals(androidOnly.conditionsJson, wire.getValue("conditions").jsonPrimitive.content)
+        assertEquals(androidOnly.actionsJson, wire.getValue("actions").jsonPrimitive.content)
+    }
+
+    @Test
     fun sharedRulesOnlyFollowExplicitProfileOptIn() {
         val backup = ANDROID_MULTI_PROFILE_BACKUP.replace(
             """"account_balances": [""",
@@ -101,6 +174,26 @@ class SharedAndroidRuleBackupTest {
         put("_format", "PennyWise Backup v1.3")
         put("database", buildJsonObject { put("rules", JsonArray(rules)) })
     }.toString()
+
+    private fun portableRule(
+        id: String,
+        conditions: String = """{"type":"merchant_contains","value":"Fixture & Store"}""",
+        actions: String = """{"category":"Fixture Transport"}"""
+    ) = SharedRuleEntity(
+        id = id, name = "Fixture portable $id", priority = 17, description = "Fixture local description",
+        conditionsJson = conditions, actionsJson = actions, isActive = true, isSystemTemplate = false,
+        createdAtEpochMillis = 1_781_481_600_000L, updatedAtEpochMillis = 1_781_481_620_125L
+    )
+
+    private fun exportRules(rules: List<SharedRuleEntity>): SharedAndroidBackupWriteResult {
+        val snapshot = SharedBackupSnapshot(
+            categories = emptyList(), accounts = emptyList(), budgets = emptyList(), transactions = emptyList(),
+            extras = SharedBackupExtras(rules = rules)
+        )
+        return SharedAndroidBackupWriter.encode(
+            SharedBackupExport(snapshot, emptyList()), "ad27a740-267f-4d80-b440-8481e354037d", "Asia/Amman", 1_781_481_620_125L
+        )
+    }
 
     private fun rule(
         id: String,

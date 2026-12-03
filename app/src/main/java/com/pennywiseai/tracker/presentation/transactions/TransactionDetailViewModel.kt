@@ -1337,7 +1337,7 @@ class TransactionDetailViewModel @Inject constructor(
         if (merged.isSelfTransfer()) return res(R.string.txn_detail_error_same_accounts)
         // A split bill's shares (#346) are in its currency, on an expense, and within its amount.
         fresh.lentSharesTotal?.let { shares ->
-            if (!fresh.currency.equals(merged.currency, ignoreCase = true)) return res(R.string.txn_detail_error_loan_currency_locked)
+            if (!fresh.currency.equals(merged.currency, ignoreCase = true)) return res(R.string.split_error_currency_locked)
             if (merged.transactionType != TransactionType.EXPENSE) return res(R.string.split_error_type_locked)
             if (merged.amount < shares) return res(R.string.split_error_amount_below_shares)
         }

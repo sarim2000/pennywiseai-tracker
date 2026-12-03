@@ -201,6 +201,17 @@ class TransactionDetailStaleSaveTest {
     }
 
     @Test
+    fun `a split bill's currency change is refused as a split, not a loan`() {
+        val vm = viewModel()
+        vm.enterEditMode()
+        beforeTransaction = { stored = stored.copy(lentSharesTotal = BigDecimal("10")) }
+        vm.updateCurrency("USD")
+        vm.saveChanges()
+        assertTrue(written.isEmpty())
+        assertEquals(UiText.Res(R.string.split_error_currency_locked), vm.errorMessage.value)
+    }
+
+    @Test
     fun `a cleared amount field blocks the save until a valid amount is typed`() {
         val vm = viewModel()
         vm.enterEditMode()

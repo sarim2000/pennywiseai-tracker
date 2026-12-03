@@ -1,10 +1,25 @@
 import Shared
+import SwiftUI
 import XCTest
 @testable import iosApp
 
 /// One spending rule behind Home, Analytics, budgets and the chat. Every merchant and amount
 /// here is made up, and the rows sit in January 2001 so they never touch a real month.
 final class PeriodSpendingTests: XCTestCase {
+    @MainActor
+    func testDonutGroupsOnlyTheRemainingPositiveCategoriesWithoutOverflow() {
+        let first = ["Others", "Food", "Fuel", "Transport", "Travel", "Bills", "Health"]
+        let remaining = ["Subscriptions", "Books"]
+        let amounts = (first + remaining).map {
+            CategoryBreakdownItem(name: $0, totalMinor: Int64.max, count: 1, percentage: 10, color: .gray)
+        }
+        let refund = CategoryBreakdownItem(name: "Refunds", totalMinor: -100, count: 1, percentage: 0, color: .gray)
+        let slices = CategoryPieChart.slices(for: amounts + [refund])
+        XCTAssertEqual(slices.prefix(7).flatMap(\.names), first)
+        XCTAssertEqual(slices.last?.names, remaining)
+        XCTAssertEqual(slices.last?.amount, Decimal(Int64.max) * 2)
+    }
+
     func testMonthEndOutlookSubtractsBillsThenAppliesTightestSameCurrencyCap() {
         let outlook = CashOutlook.estimate(
             balances: [CurrencyTotal(currency: "JOD", amountMinor: 20_000), CurrencyTotal(currency: "USD", amountMinor: 5_000)],

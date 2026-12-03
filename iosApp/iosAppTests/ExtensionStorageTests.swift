@@ -1,3 +1,4 @@
+import Shared
 import UIKit
 import XCTest
 @testable import iosApp
@@ -46,6 +47,52 @@ final class ExtensionStorageTests: XCTestCase {
         XCTAssertNil(stored.summary(for: .budgets, at: expiry))
         XCTAssertTrue(store.remove())
         XCTAssertNil(store.load())
+    }
+
+    func testFinancialWidgetURLsOpenOnlyKnownDestinations() throws {
+        let targets: [WidgetSnapshot.Kind: AppTab] = [
+            .budgets: .settings, .recent: .transactions, .spending: .analytics,
+            .goals: .settings, .bills: .settings, .challenge: .settings,
+        ]
+        for kind in WidgetSnapshot.Kind.allCases {
+            XCTAssertEqual(kind.destinationURL.absoluteString, "pennywise://widget/\(kind.rawValue)")
+            XCTAssertEqual(WidgetSnapshot.Kind(destinationURL: kind.destinationURL), kind)
+            XCTAssertEqual(AppDestination.financialWidget(kind).tab, targets[kind])
+        }
+        for text in [
+            "pennywise://add", "pennywise://widget", "pennywise://widget/unknown",
+            "pennywise://widget/budgets/anything", "pennywise://widget/budgets?profile=anything",
+            "pennywise://widget/budgets#goals", "pennywise://widget/%62udgets", "https://widget/budgets",
+        ] {
+            XCTAssertNil(WidgetSnapshot.Kind(destinationURL: try XCTUnwrap(URL(string: text))), text)
+        }
+    }
+
+    func testFinancialWidgetNavigationWaitsForForegroundUnlockInItsProfile() {
+        let request = AppNavigationRequest(destination: .financialWidget(.budgets), profileID: "fixture-a")
+        XCTAssertFalse(request.canOpen(profileID: "fixture-a", isLocked: true, isForeground: true))
+        XCTAssertFalse(request.canOpen(profileID: "fixture-a", isLocked: false, isForeground: false))
+        XCTAssertFalse(request.canOpen(profileID: "fixture-b", isLocked: false, isForeground: true))
+        XCTAssertTrue(request.canOpen(profileID: "fixture-a", isLocked: false, isForeground: true))
+    }
+
+    func testWidgetBudgetRowsRequireAnActiveHalfOpenWindowBeforeTheRowCap() {
+        func budget(_ id: Int64, from start: Int64, through end: Int64, active: Bool = true) -> SharedBudgetItem {
+            SharedBudgetItem(
+                id: id, name: "Fixture Budget \(id)", limitMinor: 10_005, spentMinor: 2_005, periodType: "custom",
+                groupType: "LIMIT", currency: "JOD", isActive: active, categoryBreakdowns: [],
+                startEpochMillis: start, endEpochMillis: end, baseLimitMinor: 10_005, rolloverMinor: 0,
+                repeatAnchor: nil, rolloverEnabled: false, weekendRegion: ""
+            )
+        }
+        let budgets = [
+            budget(1, from: 60, through: 100), budget(2, from: 101, through: 289),
+            budget(3, from: 90, through: 110, active: false),
+            budget(4, from: 100, through: 101), budget(5, from: 99, through: 109),
+            budget(6, from: 88, through: 101), budget(7, from: 90, through: 102),
+        ]
+        XCTAssertEqual(WidgetSnapshotPublisher.currentBudgets(from: budgets, at: 100).map(\.id), [4, 5, 6])
+        XCTAssertEqual(WidgetSnapshotPublisher.currentBudgets(from: budgets, at: 101).map(\.id), [2, 5, 7])
     }
 
     func testShareInboxKeepsItemsSeparateAndEnforcesCapacity() throws {

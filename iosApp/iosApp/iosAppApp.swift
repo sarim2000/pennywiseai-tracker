@@ -13,6 +13,7 @@ struct iosAppApp: App {
     // directly, so the user points Settings > Accessibility > Touch > Back Tap
     // at a Shortcut that opens this URL.
     @State private var showQuickAdd = false
+    @State private var navigationRequest: AppNavigationRequest?
     @State private var handledQuickAddRequest = 0
 
     private struct ScopedStatement: Identifiable {
@@ -28,7 +29,9 @@ struct iosAppApp: App {
             if profiles.pendingErase?.profileID == profile.id {
                 eraseProgress
             } else {
-                MainTabView(showQuickAdd: $showQuickAdd, profile: profile, facade: facade)
+                MainTabView(
+                    showQuickAdd: $showQuickAdd, navigationRequest: $navigationRequest, profile: profile, facade: facade
+                )
                     .modifier(WidgetSnapshotLifecycle(facade: facade))
                     .modifier(ShareInboxSurface(facade: facade))
                     .modifier(BudgetAlertSurface(facade: facade))
@@ -43,7 +46,11 @@ struct iosAppApp: App {
                     }
                     .onOpenURL { url in
                         if url.scheme == "pennywise" {
-                            if url.host == "add" { showQuickAdd = true }
+                            if url.host == "add" {
+                                showQuickAdd = true
+                            } else if let kind = WidgetSnapshot.Kind(destinationURL: url) {
+                                navigationRequest = AppNavigationRequest(destination: .financialWidget(kind), profileID: facade.profileId)
+                            }
                             return
                         }
                         guard StatementDocument.accepts(url) else { return }
@@ -79,11 +86,13 @@ struct iosAppApp: App {
                         externalStatement = nil
                         externalImportResult = nil
                         showQuickAdd = false
+                        navigationRequest = nil
                     }
                     .onChange(of: profiles.resetRevision) { _ in
                         externalStatement = nil
                         externalImportResult = nil
                         showQuickAdd = false
+                        navigationRequest = nil
                     }
             }
         }

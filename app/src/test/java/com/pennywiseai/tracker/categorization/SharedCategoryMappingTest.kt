@@ -127,6 +127,48 @@ class SharedCategoryMappingTest {
     }
 
     @Test
+    fun `Jordanian card merchants cut at 25 characters still find their category`() {
+        assertCategory("Groceries", "EXAMPLE FAMILY SUPERM")
+        assertCategory("Food & Dining", "EXAMPLE HOUSE REST")
+        assertCategory("Food & Dining", "EXAMPLE COFFE AMMAN")
+        assertCategory("Healthcare", "EXAMPLE CURE PHARMA")
+        // "university" used to win: this is a hospital, not tuition.
+        assertCategory("Healthcare", "JORDAN UNIVERSITY HOSPITA")
+    }
+
+    @Test
+    fun `more Jordanian shops and services are recognised`() {
+        assertCategory("Food & Dining", "PLANET DONUTS - AMMAN")
+        assertCategory("Food & Dining", "EXAMPLE ROASTERY - AMMAN")
+        assertCategory("Food & Dining", "Example Roasters - Amman")
+        assertCategory("Food & Dining", "QAHWA EXAMPLE")
+        assertCategory("Food & Dining", "EXAMPLE SNACK")
+        assertCategory("Food & Dining", "EXAMPLE SHAWERMA")
+        assertCategory("Food & Dining", "CRISPY CHICKEN EXAMPLE")
+        assertCategory("Food & Dining", "GOLDEN MEAL - AMMAN")
+        assertCategory("Food & Dining", "AL HANAYEN - AMMAN")
+        assertCategory("Groceries", "C.TOWN AMMAN")
+        assertCategory("Groceries", "ASWAQ EXAMPLE")
+        assertCategory("Groceries", "ALBAN AND AJBAN EXAMPLE")
+        assertCategory("Shopping", "EXAMPLE ELECTRONICS")
+        assertCategory("Shopping", "EBAY O*00-00000-00000")
+        assertCategory("Healthcare", "iHerb EXAMPLE")
+        assertCategory("Healthcare", "MEDLABS")
+        assertCategory("Personal Care", "EXAMPLE DRYCLEAN AMMAN")
+        assertCategory("Bills & Utilities", "JEPCO")
+        assertCategory("Bills & Utilities", "MIYAHUNA")
+        assertCategory("Entertainment", "ANGHAMI")
+    }
+
+    @Test
+    fun `the cut-off keywords only match as whole words`() {
+        // A transfer to a person must not become a meal or a grocery run.
+        assertCategory("Others", "ERNEST SUPERMAN")
+        assertCategory("Others", "SAMI KHALIL")
+        assertCategory("Others", "FOREST HOLDINGS")
+    }
+
+    @Test
     fun `a person called Zain is not a phone bill`() {
         assertCategory("Others", "ZAIN AHMAD")
         // "marketing" is not a market, and Al-Manaseer is a family before it's a fuel chain.

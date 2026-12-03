@@ -59,10 +59,18 @@ object SharedRuleEvaluator {
         val category: String? = null,
         val type: String? = null,
         val amountMinor: Long? = null,
-        val currency: String? = null
-    )
+        val currency: String? = null,
+        val ruleLocalTimestamp: String? = null
+    ) {
+        internal val calendarTime by lazy { ruleLocalTimestamp?.let(RuleCalendarTime::parse) }
+    }
 
     fun isValidAmountThreshold(value: String): Boolean = RuleAmountThreshold.parse(value) != null
+
+    fun isValidCalendarCondition(field: String, operator: String, value: String): Boolean =
+        RuleCalendarCondition.supports(field, operator, value)
+
+    fun normalizeCalendarConditionValue(value: String): String = RuleCalendarCondition.normalize(value)
 
     internal fun supportsAmountCondition(operator: String?, value: String): Boolean =
         operator in amountComparisons && isValidAmountThreshold(value)
@@ -166,6 +174,9 @@ object SharedRuleEvaluator {
     }
 
     private fun matchesCondition(field: String?, operator: String?, value: String, subject: Subject): Boolean? {
+        if (RuleCalendarCondition.hasField(field)) {
+            return RuleCalendarCondition.matches(field, operator, value, subject.calendarTime)
+        }
         if (field == "AMOUNT") {
             if (operator !in amountComparisons) return null
             val threshold = RuleAmountThreshold.parse(value) ?: return null

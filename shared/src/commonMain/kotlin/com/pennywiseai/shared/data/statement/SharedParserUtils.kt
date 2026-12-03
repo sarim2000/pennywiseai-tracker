@@ -1,7 +1,15 @@
 package com.pennywiseai.shared.data.statement
 
 import com.pennywiseai.shared.domain.money.MinorUnits
+import com.pennywiseai.shared.domain.rules.RuleCalendarTime
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+
+private val statementZone = TimeZone.of("+05:30")
+
+/** Invert the same fixed IST offset used to construct these statements' ledger timestamps. */
+internal fun statementRuleTime(epochMillis: Long, hasClock: Boolean): String? =
+    RuleCalendarTime.fromEpoch(epochMillis, statementZone, hasClock)?.encode()
 
 internal fun amountToMinor(amount: String): Long? {
     val normalized = amount.replace(",", "").trim()

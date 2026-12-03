@@ -90,6 +90,7 @@ import com.pennywiseai.shared.domain.review.ReviewedMerchantCategories
 import com.pennywiseai.shared.domain.review.ReviewedTransactionEdits
 import com.pennywiseai.shared.domain.review.SharedReviewedGoalEdits
 import com.pennywiseai.shared.domain.review.SharedReviewedRuleEdits
+import com.pennywiseai.shared.domain.rules.RuleCalendarTime
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import com.pennywiseai.shared.domain.rules.withCategoryReferencesRenamed
 import com.pennywiseai.shared.domain.tags.Tags
@@ -2715,10 +2716,12 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
     @Throws(Exception::class)
     suspend fun previewHistoricalCategoryRule(rule: SharedRuleItem): List<SharedRecentTransactionItem> =
         withContext(Dispatchers.Default) {
+            val zone = TimeZone.currentSystemDefault()
             graph.transactionRepository.observeTransactions().first().mapNotNull { row ->
                 if (row.transactionType.name == "TRANSFER" || row.splits.isNotEmpty()) return@mapNotNull null
                 val subject = SharedRuleEvaluator.Subject(
-                    row.merchantName, row.bankName, row.category, row.transactionType.name, row.amountMinor, row.currency
+                    row.merchantName, row.bankName, row.category, row.transactionType.name, row.amountMinor, row.currency,
+                    RuleCalendarTime.storedOrDate(row.ruleLocalTimestamp, row.occurredAtEpochMillis, zone)
                 )
                 if (SharedRuleEvaluator.historicalCategory(rule, subject) == null) null else row.toItem()
             }

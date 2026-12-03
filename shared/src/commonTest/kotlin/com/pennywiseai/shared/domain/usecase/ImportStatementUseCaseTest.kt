@@ -57,6 +57,7 @@ class ImportStatementUseCaseTest {
     @Test
     fun aSameDayRowInAnotherCurrencyIsNotADuplicate() = runTest {
         val row = SliceSharedStatementParser().parse(STATEMENT).single()
+        assertEquals("2026-01-04", row.ruleLocalTimestamp)
         assertEquals(1_235L, row.amountMinor) // INR 12.35
         // JOD 1.235 stores the same integer on the same day; it isn't the same money.
         transactions.insert(
@@ -259,6 +260,7 @@ class ImportStatementUseCaseTest {
         assertEquals(listOf("INCOME", "EXPENSE"), preview.rows.map { it.transactionType })
         assertEquals(listOf("Example Bank", "Example Bank"), preview.rows.map { it.bankName })
         assertEquals(86_580_000L, preview.rows[1].occurredAtEpochMillis - preview.rows[0].occurredAtEpochMillis)
+        assertEquals(listOf("2025-09-01T15:02", "2025-09-02T15:05"), preview.rows.map { it.candidate.ruleSubject.ruleLocalTimestamp })
     }
 
     @Test
@@ -290,6 +292,7 @@ class ImportStatementUseCaseTest {
         assertEquals(listOf(22_000L, 5_000L), preview.rows.map { it.amountMinor })
         assertEquals(listOf("EXPENSE", "INCOME"), preview.rows.map { it.transactionType })
         assertTrue(preview.rows[0].occurredAtEpochMillis > preview.rows[1].occurredAtEpochMillis)
+        assertEquals(listOf("2026-07-17T20:24", "2025-12-29T09:30"), preview.rows.map { it.candidate.ruleSubject.ruleLocalTimestamp })
         assertEquals(0, preview.invalidRows)
     }
 

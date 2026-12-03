@@ -180,10 +180,10 @@ enum LedgerRelayTools {
 
     private static let transactionTypes: Set<String> = ["EXPENSE", "INCOME", "TRANSFER", "CREDIT", "INVESTMENT"]
 
-    // Amount thresholds stay local to the rule editor and capture pipeline.
+    // Keep the relay's supported model independent from richer local rule conditions.
     private static func validConditions(_ conditions: [RuleEditorCondition]) -> Bool {
         !conditions.isEmpty && conditions.allSatisfy {
-            $0.field != .amount &&
+            [.merchant, .bank, .category, .type].contains($0.field) &&
                 !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
                 $0.field.operators.contains($0.comparison) &&
                 ($0.field != .type || transactionTypes.contains($0.value))

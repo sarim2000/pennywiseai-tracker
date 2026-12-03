@@ -9,6 +9,8 @@ import com.pennywiseai.shared.data.util.currentTimeMillis
 import com.pennywiseai.shared.domain.cards.CardStatementPaymentChangeException
 import com.pennywiseai.shared.domain.money.LinkedSourceChangeException
 import com.pennywiseai.shared.domain.money.SplitParentChangeException
+import com.pennywiseai.shared.domain.rules.RuleCalendarTime
+import kotlinx.datetime.TimeZone
 
 class UpdateManualTransactionUseCase(
     private val transactionRepository: SharedTransactionRepository
@@ -23,6 +25,7 @@ class UpdateManualTransactionUseCase(
         val bankName = input.bankName?.trim()?.takeIf { it.isNotEmpty() }
         val accountLast4 = input.accountLast4?.trim()?.takeIf { it.isNotEmpty() }
         val currency = input.currency.trim().uppercase()
+        val changedTime = input.occurredAtEpochMillis?.takeUnless { it == existing.occurredAtEpochMillis }
 
         try {
             transactionRepository.update(
@@ -38,7 +41,9 @@ class UpdateManualTransactionUseCase(
                     accountLast4 = accountLast4,
                     // Only INCOME can be a refund: a row edited into another type stops being one.
                     isRefund = existing.isRefund && input.transactionType == SharedTransactionType.INCOME,
-                    updatedAtEpochMillis = currentTimeMillis()
+                    updatedAtEpochMillis = currentTimeMillis(),
+                    ruleLocalTimestamp = if (changedTime == null) existing.ruleLocalTimestamp else
+                        RuleCalendarTime.fromEpoch(changedTime, TimeZone.currentSystemDefault(), hasClock = true)?.encode()
                 ),
                 opensAccount = true
             )

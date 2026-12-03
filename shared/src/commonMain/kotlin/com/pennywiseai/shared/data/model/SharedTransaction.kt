@@ -30,5 +30,6 @@ data class SharedTransaction(
     /** Amount owed by others on this expense, in the transaction's original currency. */
     val billShareMinor: Long = 0,
     /** Incoming repayments to loans that originated as shares of a bill. */
-    val billRepaymentMinor: Long = 0
+    val billRepaymentMinor: Long = 0,
+    val ruleLocalTimestamp: String? = null
 )

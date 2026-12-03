@@ -214,6 +214,19 @@ final class LedgerRelayToolsTests: XCTestCase {
         ))
     }
 
+    func testLocalCalendarConditionsAreValidatedAndExcludedFromTheRelay() throws {
+        let stored = rule(id: "local-time", conditions: #"[{"field":"TRANSACTION_TIME","operator":"LESS_THAN_OR_EQUAL","value":"٠٩:٣٠"}]"#)
+        let condition = try XCTUnwrap(RuleEditorCondition.read(stored.conditionsJson)?.first)
+        XCTAssertTrue(condition.validCalendar)
+        XCTAssertEqual(condition.forLocalSave(locale: Locale(identifier: "ar")).value, "09:30")
+        XCTAssertNil(RuleEditorCondition.read(#"[{"field":"TRANSACTION_TIME","operator":"EQUALS","value":"24:00"}]"#))
+        let envelope = LedgerRelayTools.ruleList([rule(id: "visible"), stored])
+        XCTAssertEqual(envelope["omitted_rules"] as? Int, 1)
+        XCTAssertThrowsError(try LedgerRelayTools.categoryRulePreview(
+            arguments: ["id": stored.id], rules: [stored], categories: ["Food"]
+        ))
+    }
+
     private func rule(
         id: String, conditions: String = #"[{"field":"MERCHANT","operator":"CONTAINS","value":"Test"}]"#
     ) -> SharedRuleItem {

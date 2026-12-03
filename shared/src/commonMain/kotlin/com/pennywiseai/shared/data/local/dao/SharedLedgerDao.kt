@@ -46,6 +46,7 @@ import com.pennywiseai.shared.domain.money.SplitParentChangeException
 import com.pennywiseai.shared.domain.money.SubscriptionRecognition
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.reimbursements.Reimbursements
+import com.pennywiseai.shared.domain.rules.RuleCalendarTime
 import com.pennywiseai.shared.domain.rules.SharedRuleApplicationDraft
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import com.pennywiseai.shared.domain.trips.Trips
@@ -210,7 +211,8 @@ abstract class SharedLedgerDao {
     internal open suspend fun checkStatementBalance(
         row: SharedTransaction,
         ruleSubject: SharedRuleEvaluator.Subject = SharedRuleEvaluator.Subject(
-            row.merchantName, row.bankName, row.category, row.transactionType.name
+            row.merchantName, row.bankName, row.category, row.transactionType.name,
+            ruleLocalTimestamp = RuleCalendarTime.storedOrDate(row.ruleLocalTimestamp, row.occurredAtEpochMillis, TimeZone.currentSystemDefault())
         )
     ): SharedStatementBalanceCheck? {
         val bank = row.bankName ?: return null
@@ -405,13 +407,15 @@ abstract class SharedLedgerDao {
             current?.isActive == true && current.conditionsJson == rule.conditionsJson && current.actionsJson == rule.actionsJson
         ) { "The rule changed. Open a new preview." }
         val application = SharedRuleApplicationDraft(current.id, current.name, listOf("CATEGORY"))
+        val zone = TimeZone.currentSystemDefault()
         var changed = 0
         for (chunk in ids.distinct().chunked(500)) {
             val splitIds = selectedSplitIds(chunk).toSet()
             for (row in selectedLiveRows(chunk)) {
                 if (row.transactionType == TRANSFER || row.id in splitIds) continue
                 val subject = SharedRuleEvaluator.Subject(
-                    row.merchantName, row.bankName, row.category, row.transactionType, row.amountMinor, row.currency
+                    row.merchantName, row.bankName, row.category, row.transactionType, row.amountMinor, row.currency,
+                    RuleCalendarTime.storedOrDate(row.ruleLocalTimestamp, row.occurredAtEpochMillis, zone)
                 )
                 val category = SharedRuleEvaluator.historicalCategory(rule, subject) ?: continue
                 require(categoryExists(category)) { "The rule's category no longer exists." }

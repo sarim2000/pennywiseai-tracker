@@ -547,6 +547,22 @@ class SharedDatabaseMigrationTest {
         assertTrue(column("shared_budget_categories", "id").isEmpty())
     }
 
+    @Test
+    fun versionTwentyTwoKeepsExistingTransactionInstantsWithoutInventingAClock() = runTest {
+        V2_TABLES.forEach { connection.execSQL(it) }
+        connection.execSQL("""
+            INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type,
+                occurred_at_epoch_millis, created_at_epoch_millis, updated_at_epoch_millis)
+            VALUES (1, 555, 'Fixture record', 'Others', 'EXPENSE', 123456, 10, 20)
+        """)
+        SharedDatabase.MIGRATION_21_22.migrate(connection)
+        assertEquals(listOf(123456L), column("shared_transactions", "occurred_at_epoch_millis"))
+        assertEquals(listOf(555L), column("shared_transactions", "amount_minor"))
+        assertEquals(listOf(null), textColumn("shared_transactions", "rule_local_timestamp"))
+        connection.execSQL("UPDATE shared_transactions SET rule_local_timestamp = '2026-06-15T00:30' WHERE id = 1")
+        assertEquals(listOf("2026-06-15T00:30"), textColumn("shared_transactions", "rule_local_timestamp"))
+    }
+
     private fun textColumn(table: String, column: String): List<String?> {
         val statement = connection.prepare("SELECT $column FROM $table ORDER BY id")
         try {

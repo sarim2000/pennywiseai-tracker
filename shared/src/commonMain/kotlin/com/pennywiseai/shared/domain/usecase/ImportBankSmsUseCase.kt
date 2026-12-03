@@ -16,11 +16,13 @@ import com.pennywiseai.shared.domain.cards.ReportedCardCredit
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
 import com.pennywiseai.shared.domain.merchants.MerchantClassifier
 import com.pennywiseai.shared.domain.money.MinorUnits
+import com.pennywiseai.shared.domain.rules.RuleCalendarTime
 import com.pennywiseai.shared.domain.rules.SharedRuleApplicationDraft
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.TimeZone
 
 sealed class BankSmsImportResult {
     data class Saved(val transaction: SharedTransaction, val crossedLowBalance: Boolean = false) : BankSmsImportResult()
@@ -177,8 +179,10 @@ class ImportBankSmsUseCase internal constructor(
         // Evaluate against the same currency-tagged amount that would be written to the ledger.
         val amountMinor = toMinor(parsed.amount, parsed.currency)
         val rules = ruleRepository.observeRules().first()
+        // The Message automation can supply the time it ran, without the bank's transaction clock.
+        val ruleLocalTimestamp = RuleCalendarTime.fromEpoch(receivedAt, TimeZone.currentSystemDefault(), hasClock = false)?.encode()
         val subject = SharedRuleEvaluator.Subject(
-            merchant, parsed.bankName, mappedCategory ?: defaultCategory, type.name, amountMinor, parsed.currency
+            merchant, parsed.bankName, mappedCategory ?: defaultCategory, type.name, amountMinor, parsed.currency, ruleLocalTimestamp
         )
         if (SharedRuleEvaluator.blocksBankCapture(rules, subject)) return BankSmsImportResult.BlockedByRule
         val rule = SharedRuleEvaluator.firstMatch(rules, subject)
@@ -203,7 +207,8 @@ class ImportBankSmsUseCase internal constructor(
                 ?.takeIf { (parsed.accountCurrency ?: parsed.currency).equals(parsed.currency, ignoreCase = true) }
                 ?.let { toMinor(it, parsed.currency) },
             createdAtEpochMillis = now,
-            updatedAtEpochMillis = now
+            updatedAtEpochMillis = now,
+            ruleLocalTimestamp = ruleLocalTimestamp
         )
         // A ledger write can rederive an opening-balance account. Compare the bank's
         // report against the balance the user had immediately before this message.

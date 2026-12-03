@@ -1,6 +1,166 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Transaction date": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تاريخ المعاملة"
+          }
+        }
+      }
+    },
+    "Time of day": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الوقت من اليوم"
+          }
+        }
+      }
+    },
+    "Hour of day": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ساعة اليوم"
+          }
+        }
+      }
+    },
+    "Day of week": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يوم الأسبوع"
+          }
+        }
+      }
+    },
+    "Day of month": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يوم الشهر"
+          }
+        }
+      }
+    },
+    "At or before": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "في هذا الوقت أو قبله"
+          }
+        }
+      }
+    },
+    "At or after": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "في هذا الوقت أو بعده"
+          }
+        }
+      }
+    },
+    "Is one of": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "واحد من"
+          }
+        }
+      }
+    },
+    "Date (YYYY-MM-DD)": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التاريخ (YYYY-MM-DD)"
+          }
+        }
+      }
+    },
+    "Time (HH:mm, 24-hour)": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الوقت (HH:mm بنظام ٢٤ ساعة)"
+          }
+        }
+      }
+    },
+    "Hour (0–23)": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الساعة (٠–٢٣)"
+          }
+        }
+      }
+    },
+    "Weekdays (1–7, comma-separated)": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أيام الأسبوع (١–٧، مفصولة بفواصل)"
+          }
+        }
+      }
+    },
+    "Weekday (1 = Monday, 7 = Sunday)": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يوم الأسبوع (١ = الإثنين، ٧ = الأحد)"
+          }
+        }
+      }
+    },
+    "Days (1–31, comma-separated)": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأيام (١–٣١، مفصولة بفواصل)"
+          }
+        }
+      }
+    },
+    "Day (1–31)": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اليوم (١–٣١)"
+          }
+        }
+      }
+    },
+    "Time and hour conditions require a known transaction time.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتطلّب شروط الوقت والساعة معرفة وقت المعاملة."
+          }
+        }
+      }
+    },
     "Amount conditions compare each transaction in its own currency.": {
       "localizations": {
         "ar": {

@@ -26,6 +26,7 @@ import com.pennywiseai.shared.domain.merchants.MerchantAliasNames
 import com.pennywiseai.shared.domain.money.BudgetCycles
 import com.pennywiseai.shared.domain.money.SubscriptionCadence
 import com.pennywiseai.shared.domain.reimbursements.Reimbursements
+import com.pennywiseai.shared.domain.rules.RuleCalendarTime
 import com.pennywiseai.shared.domain.tags.Tags
 
 /**
@@ -276,7 +277,8 @@ data class SharedBackupTransaction(
     val isTransferIn: Boolean = false,
     val tags: List<String> = emptyList(),
     val tripUid: String? = null,
-    val reimbursementStatus: String? = null
+    val reimbursementStatus: String? = null,
+    val ruleLocalTimestamp: String? = null
 )
 
 /** What a restore wrote, or why it wrote nothing. */
@@ -437,7 +439,10 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             isTransferIn = it.isTransferIn && pairId != null,
             // Only money out can be paid back, whatever the file says; a status this build
             // doesn't know is dropped rather than stored.
-            reimbursementStatus = Reimbursements.parse(it.reimbursementStatus)?.takeIf { Reimbursements.canCarry(type.name) }
+            reimbursementStatus = Reimbursements.parse(it.reimbursementStatus)?.takeIf { Reimbursements.canCarry(type.name) },
+            ruleLocalTimestamp = it.ruleLocalTimestamp?.let { value ->
+                requireNotNull(RuleCalendarTime.parse(value)) { "Invalid transaction rule date or time." }.encode()
+            }
         )
     },
     // Trimmed as replaceSplits stores them, so a part still matches its budget line by name.
@@ -605,7 +610,8 @@ private fun SharedBackupTables.snapshotWithPositions(positions: Map<Long, Int>):
             splits = transactionSplits.getOrNull(index).orEmpty().map { part -> SharedTransactionSplit(part.category, part.amountMinor) },
             tags = transactionTags.getOrNull(index).orEmpty(),
             tripUid = transactionTrips.getOrNull(index),
-            reimbursementStatus = it.reimbursementStatus
+            reimbursementStatus = it.reimbursementStatus,
+            ruleLocalTimestamp = it.ruleLocalTimestamp
         )
     },
     goals = goals?.map { (goal, contributions) ->

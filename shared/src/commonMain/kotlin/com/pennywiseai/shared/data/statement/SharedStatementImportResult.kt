@@ -65,7 +65,8 @@ internal data class SharedStatementCandidate(
     val application: SharedRuleApplicationDraft? = null,
     /** Keep the pre-rule fields so approval never matches on a category or type assigned by a rule. */
     val ruleSubject: SharedRuleEvaluator.Subject = SharedRuleEvaluator.Subject(
-        transaction.merchantName, transaction.bankName, transaction.category, parsedType
+        transaction.merchantName, transaction.bankName, transaction.category, parsedType,
+        ruleLocalTimestamp = transaction.ruleLocalTimestamp
     ),
     val blockedAtPreview: Boolean = false
 ) {

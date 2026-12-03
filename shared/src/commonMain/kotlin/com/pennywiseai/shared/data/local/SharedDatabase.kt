@@ -89,7 +89,7 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
         SharedTripExclusionEntity::class,
         SharedTripMemberEntity::class
     ],
-    version = 21,
+    version = 22,
     exportSchema = false
 )
 @ConstructedBy(SharedDatabaseConstructor::class)
@@ -326,6 +326,12 @@ abstract class SharedDatabase : RoomDatabase() {
                     "CREATE UNIQUE INDEX index_shared_budget_categories_budget_id_category_name_match_type " +
                         "ON shared_budget_categories(budget_id, category_name, match_type)"
                 )
+            }
+        }
+
+        val MIGRATION_21_22: Migration = object : Migration(21, 22) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE shared_transactions ADD COLUMN rule_local_timestamp TEXT DEFAULT NULL")
             }
         }
 

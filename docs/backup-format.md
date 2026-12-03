@@ -275,6 +275,15 @@ skips that budget to avoid broadening its scope. Portable export assigns a
 distinct wire label when Android requires unique names within a budget.
 If an iPhone reads that portable export, it restores the original matching name.
 
+## Transaction calendar evidence for iPhone rules
+
+Native iPhone transactions can carry an optional `ruleLocalTimestamp`, either
+an ISO civil date or that date followed by a known local hour and minute.
+Restores keep the value independently of the ledger timestamp and device
+time zone. Older archives omit it. Those rows can match rules on the ledger
+date without inventing a transaction clock. Portable Android exports retain
+the existing transaction timestamp.
+
 ## Savings goals (#914)
 
 Two tables, both in `DatabaseSnapshot` with defaulted lists, plus defaulted

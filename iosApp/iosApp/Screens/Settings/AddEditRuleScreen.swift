@@ -8,6 +8,11 @@ struct RuleEditorCondition: Identifiable, Codable {
         case category = "CATEGORY"
         case type = "TYPE"
         case amount = "AMOUNT"
+        case date = "TRANSACTION_DATE"
+        case time = "TRANSACTION_TIME"
+        case hour = "TRANSACTION_HOUR"
+        case weekday = "TRANSACTION_DAY_OF_WEEK"
+        case dayOfMonth = "TRANSACTION_DAY_OF_MONTH"
 
         var title: LocalizedStringKey {
             switch self {
@@ -16,6 +21,11 @@ struct RuleEditorCondition: Identifiable, Codable {
             case .category: return "Category"
             case .type: return "Transaction type"
             case .amount: return "Amount"
+            case .date: return "Transaction date"
+            case .time: return "Time of day"
+            case .hour: return "Hour of day"
+            case .weekday: return "Day of week"
+            case .dayOfMonth: return "Day of month"
             }
         }
 
@@ -23,7 +33,18 @@ struct RuleEditorCondition: Identifiable, Codable {
             switch self {
             case .type: return [.equals, .notEquals]
             case .amount: return [.lessThan, .greaterThan, .equals]
+            case .date, .hour: return [.equals, .lessThan, .greaterThan]
+            case .time: return [.lessThan, .greaterThan, .greaterThanOrEqual, .lessThanOrEqual, .equals]
+            case .weekday: return [.equals, .isOneOf, .notEquals]
+            case .dayOfMonth: return [.equals, .isOneOf, .lessThan, .greaterThan]
             default: return [.contains, .equals, .startsWith]
+            }
+        }
+
+        var isCalendar: Bool {
+            switch self {
+            case .date, .time, .hour, .weekday, .dayOfMonth: return true
+            default: return false
             }
         }
     }
@@ -35,6 +56,9 @@ struct RuleEditorCondition: Identifiable, Codable {
         case startsWith = "STARTS_WITH"
         case lessThan = "LESS_THAN"
         case greaterThan = "GREATER_THAN"
+        case lessThanOrEqual = "LESS_THAN_OR_EQUAL"
+        case greaterThanOrEqual = "GREATER_THAN_OR_EQUAL"
+        case isOneOf = "IN"
 
         var title: LocalizedStringKey {
             switch self {
@@ -44,6 +68,9 @@ struct RuleEditorCondition: Identifiable, Codable {
             case .startsWith: return "Starts with"
             case .lessThan: return "Less than"
             case .greaterThan: return "Greater than"
+            case .lessThanOrEqual: return "At or before"
+            case .greaterThanOrEqual: return "At or after"
+            case .isOneOf: return "Is one of"
             }
         }
     }
@@ -76,10 +103,28 @@ struct RuleEditorCondition: Identifiable, Codable {
         if field == .amount, !validAmount {
             throw DecodingError.dataCorruptedError(forKey: .value, in: container, debugDescription: "Invalid amount condition.")
         }
+        if field.isCalendar, !validCalendar {
+            throw DecodingError.dataCorruptedError(forKey: .value, in: container, debugDescription: "Invalid date or time condition.")
+        }
     }
 
     var validAmount: Bool {
         field.operators.contains(comparison) && SharedRuleEvaluator.shared.isValidAmountThreshold(value: value)
+    }
+
+    var validCalendar: Bool {
+        SharedRuleEvaluator.shared.isValidCalendarCondition(field: field.rawValue, operator: comparison.rawValue, value: value)
+    }
+
+    var calendarPrompt: LocalizedStringKey {
+        switch field {
+        case .date: return "Date (YYYY-MM-DD)"
+        case .time: return "Time (HH:mm, 24-hour)"
+        case .hour: return "Hour (0–23)"
+        case .weekday: return comparison == .isOneOf ? "Weekdays (1–7, comma-separated)" : "Weekday (1 = Monday, 7 = Sunday)"
+        case .dayOfMonth: return comparison == .isOneOf ? "Days (1–31, comma-separated)" : "Day (1–31)"
+        default: return "Match value"
+        }
     }
 
     func displayValue(hidingAmounts: Bool) -> String {
@@ -96,6 +141,8 @@ struct RuleEditorCondition: Identifiable, Codable {
                 .replacingOccurrences(of: separator, with: ".")
                 .replacingOccurrences(of: "٫", with: ".")
                 .replacingOccurrences(of: "−", with: "-")
+        } else if field.isCalendar {
+            condition.value = SharedRuleEvaluator.shared.normalizeCalendarConditionValue(value: condition.value)
         }
         return condition
     }
@@ -245,6 +292,9 @@ struct AddEditRuleScreen: View {
                             }
                         }
                         .keyboardType(.numbersAndPunctuation)
+                    } else if condition.field.isCalendar {
+                        TextField(condition.calendarPrompt, text: $condition.value)
+                            .keyboardType(.numbersAndPunctuation)
                     } else {
                         TextField("Match value", text: $condition.value)
                     }
@@ -271,6 +321,9 @@ struct AddEditRuleScreen: View {
                 if conditions.contains(where: { $0.field == .amount }) {
                     Text("Amount conditions compare each transaction in its own currency.")
                 }
+                if conditions.contains(where: { $0.field == .time || $0.field == .hour }) {
+                    Text("Time and hour conditions require a known transaction time.")
+                }
             }
         }
     }
@@ -289,7 +342,9 @@ struct AddEditRuleScreen: View {
     private var isValid: Bool {
         !unsupportedRule && !ruleName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         conditions.map { $0.forLocalSave(locale: locale) }.allSatisfy {
-            $0.field == .amount ? $0.validAmount : !$0.value.isEmpty
+            if $0.field == .amount { return $0.validAmount }
+            if $0.field.isCalendar { return $0.validCalendar }
+            return !$0.value.isEmpty
         } &&
         (blocksCapture || !selectedCategory.isEmpty || !selectedType.isEmpty)
     }

@@ -959,7 +959,7 @@ struct BackupPayload: Codable {
                 // Whether the file has that trip is checked on restore, which refuses the file if not.
                 tripUid: tx.tripUid,
                 // Kept only on money out, and only when it is a status this build knows.
-                reimbursementStatus: tx.reimbursementStatus
+                reimbursementStatus: tx.reimbursementStatus, ruleLocalTimestamp: tx.ruleLocalTimestamp
             ))
         }
 
@@ -1495,6 +1495,8 @@ struct TransactionBackup: Codable {
     /// "PENDING" or "REIMBURSED" on an expense someone pays back (v10). Absent when it isn't one,
     /// and in older files.
     let reimbursementStatus: String?
+    /// Civil date or date plus the known source clock. Older files leave it missing.
+    let ruleLocalTimestamp: String?
 
     init(_ item: SharedBackupTransaction) {
         merchantName = item.merchantName
@@ -1517,6 +1519,7 @@ struct TransactionBackup: Codable {
         tags = item.tags.isEmpty ? nil : item.tags
         tripUid = item.tripUid
         reimbursementStatus = item.reimbursementStatus
+        ruleLocalTimestamp = item.ruleLocalTimestamp
     }
 }
 

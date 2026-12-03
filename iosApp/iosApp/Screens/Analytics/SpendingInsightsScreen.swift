@@ -6,6 +6,7 @@ struct SpendingInsightsScreen: View {
 
     @ObservedObject private var aliases: MerchantAliasStore
     @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
+    @AppStorage private var nudgesEnabled: Bool
     @Environment(\.scenePhase) private var scenePhase
     @State private var query = SpendingInsightQuery()
     @State private var ledger: SpendingInsightLedger?
@@ -15,10 +16,15 @@ struct SpendingInsightsScreen: View {
     @State private var selected: SpendingInsight?
     @State private var payday: [PaydayProjectionRow] = []
     @State private var paydayUnavailable = false
+    @State private var requestingNudges = false
+    @State private var nudgePermissionDenied = false
 
     init(facade: PennyWiseSharedFacade) {
         self.facade = facade
         _aliases = ObservedObject(wrappedValue: MerchantAliasStore.forProfile(facade.profileId))
+        _nudgesEnabled = AppStorage(
+            wrappedValue: false, LocalProfilePreferences.key(SpendingInsightNudges.enabledKey, profileId: facade.profileId)
+        )
     }
 
     private struct Work: Hashable {
@@ -42,11 +48,17 @@ struct SpendingInsightsScreen: View {
                     ProgressView("Checking completed periods…")
                 }
             }
+            nudgeSettings
         }
         .navigationTitle("Spending Insights")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { HideAmountsButton() }
+        }
+        .alert("Notifications Are Off", isPresented: $nudgePermissionDenied) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Allow notifications in Settings to receive spending nudges.")
         }
         .task(id: requestID) {
             let pinnedFacade = facade
@@ -104,6 +116,33 @@ struct SpendingInsightsScreen: View {
                 selected = nil
                 requestID = UUID()
             }
+        }
+    }
+
+    private var nudgeSettings: some View {
+        Section {
+            Toggle(isOn: Binding(get: { nudgesEnabled }, set: setNudgesEnabled)) {
+                Label("Spending Nudges", systemImage: "bell")
+            }
+            .disabled(requestingNudges)
+        } footer: {
+            Text("After you open PennyWise, it can schedule a weekly reminder when it finds an unusual spending pattern. The notification asks you to review Spending Insights.")
+        }
+    }
+
+    private func setNudgesEnabled(_ enabled: Bool) {
+        guard enabled else {
+            nudgesEnabled = false
+            Task { await SpendingInsightNudges.cancelProfile(facade.profileId) }
+            return
+        }
+        requestingNudges = true
+        Task {
+            let permitted = await SpendingInsightNudges.requestPermission()
+            requestingNudges = false
+            guard SpendingInsightNudges.canChangePreference(facade) else { return }
+            nudgesEnabled = permitted
+            nudgePermissionDenied = !permitted
         }
     }
 

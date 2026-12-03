@@ -21,6 +21,7 @@ object WidgetLedgerChanges {
                     "shared_budgets",
                     "shared_budget_categories",
                     "shared_category_budget_limits",
+                    "shared_categories",
                     "shared_transaction_splits",
                     "shared_bill_shares",
                     "shared_loans",

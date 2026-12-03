@@ -180,6 +180,7 @@
 		8E5058712ECCF27D906F33AE /* BillingInsightsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BFC1D9A2F0EA2F03357107A /* BillingInsightsSheet.swift */; };
 		BC2176BCE0ECF42CD0FC87E5 /* SpendingInsights.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73EB9106FC36C6D08A72B1A3 /* SpendingInsights.swift */; };
 		E81AB3D58F9E7B9CDEEDC950 /* SpendingInsightsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7654E5FDB5453F33E3494761 /* SpendingInsightsScreen.swift */; };
+		C2F9ADC56E647EEA174C1218 /* SpendingInsightNudges.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62A3D7751EEC4E7AE5B401E8 /* SpendingInsightNudges.swift */; };
 		9167D7B21916A61B48A72E9D /* SpendingInsightsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BEBE829E0B7F8F534EB6832 /* SpendingInsightsTests.swift */; };
 		6B7166D5A2CD459BD19CE68B /* AIRelayClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EB5859A707FE42C704297C6 /* AIRelayClient.swift */; };
 		7DD8EEB2BF1C69A189745E0B /* AIRelayScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAC2DFFFF8EF9EDD55792765 /* AIRelayScreen.swift */; };
@@ -378,6 +379,7 @@
 		1BFC1D9A2F0EA2F03357107A /* BillingInsightsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BillingInsightsSheet.swift; sourceTree = "<group>"; };
 		73EB9106FC36C6D08A72B1A3 /* SpendingInsights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingInsights.swift; sourceTree = "<group>"; };
 		7654E5FDB5453F33E3494761 /* SpendingInsightsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingInsightsScreen.swift; sourceTree = "<group>"; };
+		62A3D7751EEC4E7AE5B401E8 /* SpendingInsightNudges.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingInsightNudges.swift; sourceTree = "<group>"; };
 		1BEBE829E0B7F8F534EB6832 /* SpendingInsightsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingInsightsTests.swift; sourceTree = "<group>"; };
 		6EB5859A707FE42C704297C6 /* AIRelayClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIRelayClient.swift; sourceTree = "<group>"; };
 		DAC2DFFFF8EF9EDD55792765 /* AIRelayScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIRelayScreen.swift; sourceTree = "<group>"; };
@@ -558,6 +560,7 @@
 			isa = PBXGroup;
 			children = (
 				7654E5FDB5453F33E3494761 /* SpendingInsightsScreen.swift */,
+				62A3D7751EEC4E7AE5B401E8 /* SpendingInsightNudges.swift */,
 				73EB9106FC36C6D08A72B1A3 /* SpendingInsights.swift */,
 				AB53F62EFBD8263B79253730 /* SpendingChallengesScreen.swift */,
 				1627BE220EB4A8E7264ED2E9 /* TrackingAchievementsScreen.swift */,
@@ -1032,6 +1035,7 @@
 				7DD8EEB2BF1C69A189745E0B /* AIRelayScreen.swift in Sources */,
 				6B7166D5A2CD459BD19CE68B /* AIRelayClient.swift in Sources */,
 				E81AB3D58F9E7B9CDEEDC950 /* SpendingInsightsScreen.swift in Sources */,
+				C2F9ADC56E647EEA174C1218 /* SpendingInsightNudges.swift in Sources */,
 				BC2176BCE0ECF42CD0FC87E5 /* SpendingInsights.swift in Sources */,
 				8E5058712ECCF27D906F33AE /* BillingInsightsSheet.swift in Sources */,
 				9E36D22B20625A9E9D8FE8E6 /* BillShares.swift in Sources */,

@@ -95,6 +95,39 @@ final class SpendingInsightsTests: XCTestCase {
         XCTAssertEqual(Set(insight.earlier.map(\.row.transactionId)), [1, 2])
     }
 
+    func testSpendingNudgesReuseVerifiedPatternsAndSkipSavingsAlone() {
+        let rows = [
+            row(1, "2026-03-24T12:00:00Z", "Food", 500),
+            row(2, "2026-03-31T12:00:00Z", "Food", 500),
+            row(3, "2026-04-08T12:00:00Z", "Food", 2_000)
+        ]
+        XCTAssertTrue(SpendingNudgePlan.hasPattern(evaluate(rows, query: .init(cycle: .week))))
+        XCTAssertFalse(SpendingNudgePlan.hasPattern(evaluate([
+            row(4, "2026-04-08T12:00:00Z", "Salary", 20_000, type: "INCOME"),
+            row(5, "2026-04-08T12:00:00Z", "Food", 10_000)
+        ], query: .init(cycle: .week))))
+    }
+
+    func testSpendingNudgeKeepsOnePendingTimeAndExpiresAtTheCurrentWeekBoundary() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        calendar.firstWeekday = 2
+        let wednesday = date("2026-04-15T12:00:00Z")
+        let period = AnalyticsReviewCycle.week.latestCompleted(on: wednesday, calendar: calendar)
+        let plan = try XCTUnwrap(SpendingNudgePlan.next(period: period, previous: nil, now: wednesday, calendar: calendar))
+        let thursday = date("2026-04-16T09:00:00Z")
+        XCTAssertEqual(plan.fireAt, thursday)
+        XCTAssertEqual(SpendingNudgePlan.next(period: period, previous: plan, now: thursday.addingTimeInterval(-20), calendar: calendar), plan)
+        XCTAssertNil(SpendingNudgePlan.next(period: period, previous: plan, now: thursday, calendar: calendar))
+        let lateSunday = date("2026-04-19T12:00:00Z")
+        XCTAssertNil(SpendingNudgePlan.next(period: period, previous: nil, now: lateSunday, calendar: calendar))
+        let nextMonday = date("2026-04-20T08:00:00Z")
+        let nextPeriod = AnalyticsReviewCycle.week.latestCompleted(on: nextMonday, calendar: calendar)
+        XCTAssertNil(SpendingNudgePlan.next(period: period, previous: nil, now: nextMonday, calendar: calendar))
+        XCTAssertEqual(SpendingNudgePlan.next(period: nextPeriod, previous: plan, now: nextMonday, calendar: calendar)?.fireAt,
+                       date("2026-04-20T09:00:00Z"))
+    }
+
     private func evaluate(
         _ rows: [SharedRecentTransactionItem], parents: [String: String] = [:],
         payments: [SharedSubscriptionItem] = [], query: SpendingInsightQuery = .init()

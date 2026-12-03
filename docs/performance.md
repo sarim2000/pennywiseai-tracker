@@ -78,7 +78,8 @@ from the traces, and peak memory from `MemoryUsageMetric`.
 To measure a heavy user, seed more history with
 `-Pandroid.testInstrumentationRunnerArguments.pennywise.benchmark.rows=20000` and
 `-Pandroid.testInstrumentationRunnerArguments.pennywise.benchmark.days=1460`
-(1,800 rows over 365 days by default). Both builds need this seed receiver (the search
+(1,800 rows over 365 days by default; `rows` must be at least 100 so the scroll journey has
+a list to fling, and the run fails before any trace otherwise). Both builds need this seed receiver (the search
 benchmark needs its archive rows), so compare against a build of the old code that includes it.
 
 ## Performance report

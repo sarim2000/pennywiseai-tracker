@@ -10,6 +10,9 @@ import androidx.test.uiautomator.Until
 internal const val PACKAGE = "com.pennywiseai.tracker.benchmark"
 private const val TIMEOUT_MS = 30_000L
 
+/** Fewer rows can fit on one screen, and then [scrollTransactions] has nothing to fling. */
+private const val MIN_ROWS = 100
+
 /** Only transaction rows have a "category · time" line, which tells them from chips and headers. */
 private val LIST_ROW = By.textContains(" · ")
 
@@ -19,6 +22,9 @@ private val LIST_ROW = By.textContains(" · ")
  */
 internal fun seedApp() {
     val args = InstrumentationRegistry.getArguments()
+    args.getString("pennywise.benchmark.rows")?.toInt()?.let { rows ->
+        require(rows >= MIN_ROWS) { "pennywise.benchmark.rows must be at least $MIN_ROWS so the list scrolls, got $rows" }
+    }
     val size = listOf("rows", "days").mapNotNull { key ->
         args.getString("pennywise.benchmark.$key")?.toInt()?.let { " --ei $key $it" }
     }.joinToString("")

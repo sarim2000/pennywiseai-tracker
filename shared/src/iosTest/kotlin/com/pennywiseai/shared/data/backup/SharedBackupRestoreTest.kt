@@ -89,6 +89,23 @@ class SharedBackupRestoreTest {
     }
 
     @Test
+    fun replaceDoesNotReuseLiveOrDeletedTransactionIds() = runTest {
+        val original = dao.replace(snapshot().toTables(july1))
+        val transactions = db.transactionDao()
+        transactions.softDelete(original.last(), updatedAtEpochMillis = july1)
+        assertTrue(assertNotNull(transactions.getById(original.last())).isDeleted)
+
+        // Restore one still-live source and one tombstoned source, both with the same SMS hashes.
+        val restored = dao.replace(snapshot().toTables(july1 + 1))
+
+        assertTrue(restored.first() > original.last())
+        assertTrue(restored.last() > restored.first())
+        for (id in original) assertNull(transactions.getById(id))
+        assertEquals(restored.first(), transactions.getByHash("hash-1")?.id)
+        assertEquals(restored.last(), transactions.getByHash("hash-2")?.id)
+    }
+
+    @Test
     fun budgetBucketRestoreAndMergeKeepTypedAndSameNameOrdinaryRowsDistinct() = runTest {
         val archive = snapshot().let { source ->
             source.copy(budgets = source.budgets.map {

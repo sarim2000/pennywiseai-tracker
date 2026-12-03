@@ -167,6 +167,63 @@ final class ExtensionStorageTests: XCTestCase {
         XCTAssertNotNil(new.navigationRequest(identifier: identifier, activeProfileID: profile, erasingProfileID: nil, defaults: reopened))
     }
 
+    @MainActor
+    func testSavedBankSmsNotificationUsesAnOpaqueProfileScopedTargetAcrossRelaunch() async throws {
+        let suite = "SavedSmsNotificationFixture.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let personal = LocalLedgerProfile.personalID
+        let other = "02a318f8-a32c-49ce-902c-7befd96427cb"
+        let token = UUID()
+        let transactionID: Int64 = 4_321
+        let metadata = try XCTUnwrap(SavedTransactionNotificationTargets.register(
+            token: token, transactionID: transactionID, profileID: personal, defaults: defaults
+        ))
+        XCTAssertEqual(metadata.count, 2)
+        XCTAssertFalse(metadata.values.contains(String(transactionID)))
+        XCTAssertFalse(metadata.values.contains(token.uuidString))
+        XCTAssertNil(SavedTransactionNotificationTargets.register(
+            token: token, transactionID: 6_543, profileID: personal, defaults: defaults
+        ))
+
+        let reopened = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let link = try XCTUnwrap(PlanningNotificationLink(
+            actionIdentifier: UNNotificationDefaultActionIdentifier, isLocal: true, userInfo: metadata
+        ))
+        let identifier = BankSmsImport.notificationPrefix(personal) + token.uuidString
+        let request = try XCTUnwrap(link.navigationRequest(
+            identifier: identifier, activeProfileID: personal, erasingProfileID: nil, defaults: reopened
+        ))
+        XCTAssertEqual(request.destination, .savedTransactionNotification(token))
+        XCTAssertEqual(request.destination.tab, .transactions)
+        XCTAssertEqual(SavedTransactionNotificationTargets.transactionID(for: token, profileID: personal, defaults: reopened), transactionID)
+        XCTAssertNil(SavedTransactionNotificationTargets.transactionID(for: token, profileID: other, defaults: reopened))
+        XCTAssertNil(link.navigationRequest(identifier: identifier, activeProfileID: other, erasingProfileID: nil, defaults: reopened))
+        XCTAssertNil(link.navigationRequest(
+            identifier: BudgetAlerts.notificationPrefix(personal) + token.uuidString,
+            activeProfileID: personal, erasingProfileID: nil, defaults: reopened
+        ))
+
+        SavedTransactionNotificationTargets.clear(profileID: personal, defaults: reopened)
+        XCTAssertNil(SavedTransactionNotificationTargets.transactionID(for: token, profileID: personal, defaults: defaults))
+    }
+
+    func testOnlySavedTransactionAlertsCarryAnExactTarget() {
+        let regular = BankSmsImport.savedOutcome(
+            amount: "JD 1.235", merchant: "Synthetic", isIncome: false, readByAI: false, id: 42
+        )
+        let lowBalance = BankSmsImport.savedOutcome(
+            amount: "JD 1.235", merchant: "Synthetic", isIncome: false, readByAI: false, id: 42, crossedLowBalance: true
+        )
+        XCTAssertEqual(regular.notificationTransactionID, 42)
+        XCTAssertNil(lowBalance.notificationTransactionID)
+        XCTAssertNil(BankSmsImport.heldOutcome(bankName: "Test Bank", isNew: true).notificationTransactionID)
+        let balance = BankSmsImport.Outcome(
+            message: "Fixture balance alert", alert: nil, savedTransactionId: nil, status: .balance, crossedLowBalance: true
+        )
+        XCTAssertNil(balance.notificationTransactionID)
+    }
+
     func testWidgetBudgetRowsRequireAnActiveHalfOpenWindowBeforeTheRowCap() {
         func budget(_ id: Int64, from start: Int64, through end: Int64, active: Bool = true) -> SharedBudgetItem {
             SharedBudgetItem(

@@ -319,6 +319,12 @@ enum BankSmsImport {
         let crossedLowBalance: Bool
 
         var hasAlert: Bool { crossedLowBalance || visibleAlert != nil }
+        var notificationTransactionID: Int64? {
+            guard automationStatus == .saved, !crossedLowBalance, visibleAlert != nil,
+                  let savedTransactionId, savedTransactionId > 0 else { return nil }
+            return savedTransactionId
+        }
+
         var alert: String? {
             if crossedLowBalance { return String(localized: "An account reached its low balance threshold. Open PennyWise to review it.") }
             return AmountPrivacy.isHidden ? hiddenAlert ?? visibleAlert : visibleAlert
@@ -505,15 +511,35 @@ enum BankSmsImport {
         guard outcome.hasAlert, canNotify(facade) else { return }
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
-        guard [.authorized, .provisional, .ephemeral].contains(status), canNotify(facade),
-              let text = outcome.alert else { return }
+        guard [.authorized, .provisional, .ephemeral].contains(status), canNotify(facade) else { return }
+        let token = UUID()
+        let profileID = facade.profileId
+        let metadata: [String: String]?
+        if let transactionID = outcome.notificationTransactionID {
+            metadata = await MainActor.run {
+                guard canNotify(facade) else { return nil }
+                return SavedTransactionNotificationTargets.register(token: token, transactionID: transactionID, profileID: profileID)
+            }
+        } else {
+            metadata = nil
+        }
+
+        guard canNotify(facade), let text = outcome.alert else {
+            if metadata != nil { await SavedTransactionNotificationTargets.remove(token: token, profileID: profileID) }
+            return
+        }
         let content = UNMutableNotificationContent()
         content.body = text
-        let id = notificationPrefix(facade.profileId) + UUID().uuidString
-        try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
-        if !canNotify(facade) {
+        if let metadata { content.userInfo = metadata }
+        let id = notificationPrefix(profileID) + token.uuidString
+        let added = (try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))) != nil
+        let stillAllowed = canNotify(facade)
+        if !stillAllowed {
             center.removePendingNotificationRequests(withIdentifiers: [id])
             center.removeDeliveredNotifications(withIdentifiers: [id])
+        }
+        if metadata != nil, !added || !stillAllowed {
+            await SavedTransactionNotificationTargets.remove(token: token, profileID: profileID)
         }
     }
 
@@ -530,7 +556,7 @@ enum BankSmsImport {
         !Task.isCancelled && facade.isCurrentProfileScope && !LocalProfilePreferences.isErasePending(facade.profileId)
     }
 
-    private static func notificationPrefix(_ profileID: String) -> String {
+    static func notificationPrefix(_ profileID: String) -> String {
         "pennywise.sms.\(profileID)."
     }
 }

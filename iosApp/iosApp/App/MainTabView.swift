@@ -36,10 +36,11 @@ struct AppNavigationRequest: Equatable {
 enum AppDestination: Hashable {
     case financialWidget(WidgetSnapshot.Kind)
     case bankSmsCheckup
+    case savedTransactionNotification(UUID)
 
     var tab: AppTab {
         switch self {
-        case .financialWidget(.recent): .transactions
+        case .financialWidget(.recent), .savedTransactionNotification: .transactions
         case .financialWidget(.spending): .analytics
         default: .settings
         }
@@ -56,6 +57,7 @@ struct MainTabView: View {
     @State private var selectedTab: AppTab = .home
     @State private var tabRootIDs: [AppTab: UUID] = [:]
     @State private var settingsPath: [AppDestination] = []
+    @State private var transactionsPath: [Int64] = []
     @ObservedObject private var themeManager = ThemeManager.shared
     @ObservedObject private var appLockManager = AppLockManager.shared
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
@@ -107,8 +109,15 @@ struct MainTabView: View {
                     }
                     .tag(AppTab.home)
 
-                    NavigationStack {
+                    NavigationStack(path: $transactionsPath) {
                         TransactionListView(facade: facade)
+                            .navigationDestination(for: Int64.self) { transactionID in
+                                if isActiveLedger {
+                                    TransactionDetailView(transactionId: transactionID, facade: facade) {
+                                        NotificationCenter.default.post(name: .transactionsDidPost, object: nil)
+                                    }
+                                }
+                            }
                     }
                     .id(tabRootIDs[.transactions])
                     .tabItem {
@@ -186,7 +195,7 @@ struct MainTabView: View {
             }
             .task(id: pendingDestination) {
                 guard !Task.isCancelled, let request = pendingDestination else { return }
-                openDestination(request)
+                await openDestination(request)
             }
             .task { await PendingAiSms.processAllProfiles() }
             .task(id: scenePhase == .active && !appLockManager.isLocked) {
@@ -206,7 +215,30 @@ struct MainTabView: View {
         }
     }
 
-    private func openDestination(_ request: AppNavigationRequest) {
+    private func openDestination(_ request: AppNavigationRequest) async {
+        switch request.destination {
+        case .savedTransactionNotification(let token):
+            guard let transactionID = SavedTransactionNotificationTargets.transactionID(for: token, profileID: request.profileID) else {
+                navigationRequest = nil
+                return
+            }
+            let facade = facade
+            let liveID = await Task.detached(priority: .userInitiated) {
+                facade.getTransactionById(transactionId: transactionID)?.transactionId
+            }.value
+            guard !Task.isCancelled, pendingDestination?.id == request.id else { return }
+            guard liveID == transactionID,
+                  SavedTransactionNotificationTargets.transactionID(for: token, profileID: request.profileID) == transactionID else {
+                navigationRequest = nil
+                return
+            }
+            transactionsPath = [transactionID]
+        case .financialWidget(.recent):
+            transactionsPath = []
+        default:
+            break
+        }
+
         let tab = request.destination.tab
         showQuickAdd = false
         if tab == .settings { settingsPath = [request.destination] }
@@ -224,7 +256,7 @@ struct MainTabView: View {
             case .financialWidget(.bills): SubscriptionsScreen(facade: facade)
             case .financialWidget(.challenge): SpendingChallengesScreen(facade: facade)
             case .bankSmsCheckup: BankSmsSetupScreen()
-            case .financialWidget(.recent), .financialWidget(.spending): EmptyView()
+            case .financialWidget(.recent), .financialWidget(.spending), .savedTransactionNotification: EmptyView()
             }
         }
     }

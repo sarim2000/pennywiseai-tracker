@@ -53,6 +53,9 @@ data class SharedBackupSnapshot(
         return runCatching { toTables(nowEpochMillis = 0).hasValidCardStatementPayments() }.getOrDefault(false)
     }
 
+    fun hasValidRuleLocalTimestamps(): Boolean =
+        transactions.all { row -> row.ruleLocalTimestamp == null || RuleCalendarTime.parse(row.ruleLocalTimestamp) != null }
+
     fun hasValidMerchantMappings(): Boolean = extras?.merchantMappings.orEmpty().let { rows ->
         rows.all { it.merchantName.isNotBlank() && it.category.isNotBlank() } &&
             rows.map { it.merchantName }.toSet().size == rows.size

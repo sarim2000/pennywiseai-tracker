@@ -181,6 +181,22 @@ final class BackupReaderTests: XCTestCase {
         XCTAssertEqual(restored.map(\.occurredAtEpochMillis), snapshot.transactions.map(\.occurredAtEpochMillis))
     }
 
+    func testInvalidRuleClockRefusesNativeBackupPreviewWithoutCardPayments() throws {
+        let base = try XCTUnwrap(JSONSerialization.jsonObject(with: json(version: 22, filled: true)) as? [String: Any])
+        let original = try XCTUnwrap(base["transactions"] as? [[String: Any]])
+        for evidence in ["2026-06-15T24:00", "2026-02-30", "2026-06-15T00:30Z"] {
+            var archive = base
+            var rows = original
+            rows[0]["ruleLocalTimestamp"] = evidence
+            archive["transactions"] = rows
+            let payload = try BackupReader.read(JSONSerialization.data(withJSONObject: archive)).get()
+            XCTAssertNil(payload.extras?.cardStatementPayments)
+            XCTAssertThrowsError(try payload.snapshot().get()) {
+                XCTAssertEqual($0 as? BackupReader.Refusal, .unreadable)
+            }
+        }
+    }
+
     func testASplitSurvivesExportAndReadInThreeDecimals() throws {
         let parts = [
             SharedTransactionSplit(category: "Groceries", amountMinor: 3_001),

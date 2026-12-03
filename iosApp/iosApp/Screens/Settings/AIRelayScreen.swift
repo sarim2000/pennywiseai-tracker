@@ -13,6 +13,12 @@ struct AIRelayScreen: View {
     @State private var connectorToDisconnect: AIRelayConnection?
     @State private var reviewOwner = UUID()
     @State private var reviewStart: ReviewStart?
+    @State private var deletionToConfirm: PlanningDeletion?
+
+    private struct PlanningDeletion {
+        let id: String
+        let operation: AIRelayPlanningOperation
+    }
 
     private struct ReviewStart {
         let minutes: Int
@@ -65,11 +71,14 @@ struct AIRelayScreen: View {
             if !shown {
                 client.stopReviewed(owner: reviewOwner)
                 reviewStart = nil
+                deletionToConfirm = nil
                 connectorToDisconnect = nil
                 confirmRemove = false
             }
         }
         .onDisappear { client.stopReviewed(owner: reviewOwner) }
+        .onChange(of: client.reviewPrompt?.id) { _ in deletionToConfirm = nil }
+        .onChange(of: amountsHidden) { if $0 { deletionToConfirm = nil } }
         .confirmationDialog("Start a reviewed session?", isPresented: Binding(
             get: { visible && reviewStart != nil },
             set: { if !$0 { reviewStart = nil } }
@@ -83,6 +92,8 @@ struct AIRelayScreen: View {
         } message: { selection in
             if selection.version == .categories {
                 Text("A connected AI app can suggest a category. You review each request on this iPhone.")
+            } else if selection.version == .includingPlanning {
+                Text("A connected AI app can suggest changes to budgets, goals, transaction details, categories and merchant display names. You review each request on this iPhone.")
             } else if selection.version == .includingTransactions {
                 Text("A connected AI app can suggest transaction edits, categories and merchant display names. You review each request on this iPhone.")
             } else {
@@ -142,6 +153,9 @@ struct AIRelayScreen: View {
                 .disabled(client.busy)
                 if AIRelayAccess.reviewedWritesAvailable {
                     Menu {
+                        Menu("Budgets, Goals and Other Edits") {
+                            reviewedDurations(version: .includingPlanning)
+                        }
                         Menu("Transactions, Categories and Merchant Names") {
                             reviewedDurations(version: .includingTransactions)
                         }
@@ -194,13 +208,19 @@ struct AIRelayScreen: View {
                 merchantAliasesReview(review, items: items)
             case let .transactions(items):
                 transactionsReview(review, items: items)
+            case let .budget(change):
+                budgetReview(review, change: change)
+            case let .goal(change):
+                goalReview(review, change: change)
             }
         } else if client.reviewApplying {
             Section { ProgressView("Applying approved changes…") }
         } else {
             Section("Reviewed Changes") {
                 if client.reviewReady {
-                    if client.reviewVersion == .includingTransactions {
+                    if client.reviewVersion == .includingPlanning {
+                        Text("Ready for budget, goal, transaction, category and merchant display name proposals.")
+                    } else if client.reviewVersion == .includingTransactions {
                         Text("Ready for transaction, category and merchant display name proposals.")
                     } else if client.reviewVersion == .categoriesAndAliases {
                         Text("Ready for category and merchant display name proposals.")
@@ -274,6 +294,158 @@ struct AIRelayScreen: View {
             Button("Approve Transaction Edits") { client.approveReview(review.id, owner: reviewOwner) }
                 .disabled(amountsHidden)
             Button("Decline Request", role: .cancel) { client.rejectReview(review.id, owner: reviewOwner) }
+        }
+    }
+
+    @ViewBuilder private func budgetReview(_ review: AIRelayReviewPrompt, change: AIRelayBudgetReview) -> some View {
+        Section("Review Budget Change") {
+            LabeledContent("Profile", value: profiles.activeProfile.name)
+            LabeledContent("Action") { Text(planningAction(change.operation)) }
+        }
+        if let before = change.before { Section("Before") { budgetFields(before) } }
+        if let after = change.after { Section("After") { budgetFields(after) } }
+        if change.resetsRollover {
+            Section { Label("Rollover restarts with the updated budget.", systemImage: "arrow.clockwise") }
+        }
+        if change.operation.deletes {
+            Section("Items to Remove") {
+                LabeledContent("Category limits") { Text(change.deletedCategoryCount, format: .number) }
+                LabeledContent("Saved history entries") { Text(change.deletedHistoryCount, format: .number) }
+                Text("Existing transactions stay in your ledger.").foregroundStyle(.secondary)
+            }
+        }
+        planningActions(review, operation: change.operation)
+    }
+
+    @ViewBuilder private func budgetFields(_ state: AIRelayBudgetReviewState) -> some View {
+        LabeledContent("Budget") { MaskedText(state.name) }
+        LabeledContent("Currency") { Text(verbatim: state.currency) }
+        LabeledContent("Budget type") {
+            let label: LocalizedStringKey = switch state.kind {
+            case "target": "Target"
+            case "expected": "Expected"
+            default: "Spending Limit"
+            }
+            Text(label)
+        }
+        LabeledContent("Limit") { MoneyText(minorUnits: state.limitMinor, currency: state.currency) }
+        LabeledContent("Period") {
+            let label: LocalizedStringKey = switch state.period {
+            case "weekly": "Weekly"
+            case "monthly": "Monthly"
+            default: "One-time"
+            }
+            Text(label)
+        }
+        if let week = state.weekStartDay, (1...7).contains(week) {
+            LabeledContent("Week starts on") { Text(Calendar.current.standaloneWeekdaySymbols[week % 7]) }
+        }
+        if let day = state.monthStartDay {
+            LabeledContent("Month starts on") {
+                if day == -1 { Text("Last Working Day") } else { Text(day, format: .number) }
+            }
+        }
+        if let startDate = state.startDate {
+            LabeledContent("Start Date") { planningDate(startDate) }
+        }
+        if let endDate = state.endDate {
+            LabeledContent("End Date") { planningDate(endDate) }
+        }
+        LabeledContent("Rollover") { Text(state.rollover ? LocalizedStringKey("On") : LocalizedStringKey("Off")) }
+        if state.categories.isEmpty {
+            LabeledContent("Categories") { Text("All spending") }
+        } else {
+            ForEach(Array(state.categories.enumerated()), id: \.offset) { _, item in
+                LabeledContent {
+                    if item.limitMinor > 0 { MoneyText(minorUnits: item.limitMinor, currency: state.currency) }
+                    else { Text("No separate allowance").foregroundStyle(.secondary) }
+                } label: {
+                    MaskedText(item.name)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func goalReview(_ review: AIRelayReviewPrompt, change: AIRelayGoalReview) -> some View {
+        Section("Review Goal Change") {
+            LabeledContent("Profile", value: profiles.activeProfile.name)
+            LabeledContent("Action") { Text(planningAction(change.operation)) }
+        }
+        if let before = change.before { Section("Before") { goalFields(before) } }
+        if let after = change.after { Section("After") { goalFields(after) } }
+        if change.operation.deletes, let before = change.before {
+            Section("Items to Remove") {
+                LabeledContent("Recorded contributions") { Text(before.contributionCount, format: .number) }
+                LabeledContent("Linked transactions retained") { Text(before.linkedTransactionCount, format: .number) }
+            }
+        }
+        planningActions(review, operation: change.operation)
+    }
+
+    @ViewBuilder private func goalFields(_ state: AIRelayGoalReviewState) -> some View {
+        LabeledContent("Goal") { MaskedText(state.name) }
+        LabeledContent("Currency") { Text(verbatim: state.currency) }
+        LabeledContent("Savings Target") { MoneyText(minorUnits: state.targetMinor, currency: state.currency) }
+        LabeledContent("Already Saved") { MoneyText(minorUnits: state.alreadySavedMinor, currency: state.currency) }
+        LabeledContent("Saved So Far") { MoneyText(minorUnits: state.savedMinor, currency: state.currency) }
+        LabeledContent("Target Date") {
+            if let dueDate = state.dueDate { planningDate(dueDate) } else { Text("None") }
+        }
+        LabeledContent("Status") { Text(state.isArchived ? LocalizedStringKey("Archived") : LocalizedStringKey("Active")) }
+    }
+
+    private func planningActions(_ review: AIRelayReviewPrompt, operation: AIRelayPlanningOperation) -> some View {
+        Section {
+            if amountsHidden {
+                Text("Show amounts to review this change.").foregroundStyle(.secondary)
+                Button("Show Amounts") { amountsHidden = false }
+            }
+            if operation.deletes {
+                Button(operation.isBudget ? LocalizedStringKey("Delete Budget…") : LocalizedStringKey("Delete Goal…"), role: .destructive) {
+                    deletionToConfirm = PlanningDeletion(id: review.id, operation: operation)
+                }
+                .disabled(amountsHidden)
+            } else {
+                Button("Approve Change") { client.approveReview(review.id, owner: reviewOwner) }
+                    .disabled(amountsHidden)
+            }
+            Button("Decline Request", role: .cancel) { client.rejectReview(review.id, owner: reviewOwner) }
+        }
+        .confirmationDialog("Confirm permanent deletion", isPresented: Binding(
+            get: { visible && !amountsHidden && deletionToConfirm?.id == client.reviewPrompt?.id && deletionToConfirm != nil },
+            set: { if !$0 { deletionToConfirm = nil } }
+        ), titleVisibility: .visible, presenting: deletionToConfirm) { deletion in
+            Button(deletion.operation.isBudget ? LocalizedStringKey("Delete Budget") : LocalizedStringKey("Delete Goal"), role: .destructive) {
+                guard visible, !amountsHidden, client.reviewPrompt?.id == deletion.id else { return }
+                client.approveReview(deletion.id, owner: reviewOwner, confirmedDeletion: true)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { deletion in
+            if deletion.operation.isBudget {
+                Text("This permanently removes the budget and the category limits shown in the review. Existing transactions stay in your ledger.")
+            } else {
+                Text("This permanently removes the goal and the recorded contributions shown in the review. Existing transactions stay in your ledger.")
+            }
+        }
+    }
+
+    private func planningAction(_ operation: AIRelayPlanningOperation) -> LocalizedStringKey {
+        switch operation {
+        case .createBudget: "Create Budget"
+        case .updateBudget: "Edit Budget"
+        case .deleteBudget: "Delete Budget"
+        case .createGoal: "Create Goal"
+        case .updateGoal: "Edit Goal"
+        case .deleteGoal: "Delete Goal"
+        }
+    }
+
+    @ViewBuilder private func planningDate(_ civilDate: String) -> some View {
+        if let date = AIRelayPlanningDate.parse(civilDate) {
+            Text(date, format: Date.FormatStyle(date: .abbreviated, time: .omitted,
+                                                calendar: Calendar(identifier: .gregorian), timeZone: .gmt))
+        } else {
+            Text(verbatim: civilDate)
         }
     }
 

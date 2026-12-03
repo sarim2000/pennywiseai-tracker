@@ -450,3 +450,121 @@ extension AIRelayProtocolTests {
         XCTAssertTrue(details.isFullyVisible(hidingAmounts: false))
     }
 }
+
+extension AIRelayProtocolTests {
+    func testV5PlanningAcceptsAndroidShapesAndKeepsOlderModesExplicit() throws {
+        let createBudget: [String: Any] = [
+            "name": "Test budget", "limit": "25.125", "period": "weekly", "currency": "JOD",
+            "week_start_day": 1, "rollover": true,
+            "categories": [["name": "Food", "limit": "12.005"], ["name": "Transportation"]],
+        ]
+        let updateBudget: [String: Any] = ["id": "20", "categories": [], "month_start_day": 31]
+        let createGoal: [String: Any] = [
+            "name": "Test goal", "target_amount": "25.125", "currency": "JOD",
+            "already_saved": "0", "deadline": "2028-02-29",
+        ]
+        let scenarios: [(String, [String: Any])] = [
+            ("create_budget", createBudget), ("update_budget", updateBudget), ("delete_budget", ["id": "20"]),
+            ("create_goal", createGoal), ("update_goal", ["id": "30", "currency": "USD"]), ("delete_goal", ["id": "30"]),
+        ]
+        for (name, arguments) in scenarios {
+            guard case let .planning(command)? = AIRelayReviewedProposal(name: name, arguments: arguments, version: .includingPlanning) else {
+                return XCTFail("Expected a version 5 planning proposal for \(name)")
+            }
+            XCTAssertEqual(command.operation.rawValue, name)
+            let preserved = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(command.argumentsJSON.utf8)) as? NSDictionary)
+            XCTAssertEqual(preserved, arguments as NSDictionary)
+            for version: AIRelayReviewedVersion in [.categories, .categoriesAndAliases, .includingTransactions] {
+                XCTAssertNil(AIRelayReviewedProposal(name: name, arguments: arguments, version: version))
+            }
+        }
+        XCTAssertNotNil(AIRelayReviewedProposal(name: "create_category", arguments: ["name": "Test"], version: .includingPlanning))
+        XCTAssertNotNil(AIRelayReviewedProposal(name: "set_merchant_aliases", arguments: ["aliases": [
+            ["merchant": "Test merchant", "alias": "Display name"]
+        ]], version: .includingPlanning))
+        XCTAssertNotNil(AIRelayReviewedProposal(name: "update_transactions", arguments: ["updates": [
+            ["id": "9", "tags": ["Test tag"]]
+        ]], version: .includingPlanning))
+
+        var wrong = createBudget
+        wrong["limit"] = 25.125
+        XCTAssertNil(AIRelayPlanningProposal(operation: .createBudget, arguments: wrong))
+        wrong = createBudget
+        wrong["week_start_day"] = true
+        XCTAssertNil(AIRelayPlanningProposal(operation: .createBudget, arguments: wrong))
+        XCTAssertNil(AIRelayPlanningProposal(operation: .updateBudget, arguments: ["id": "20", "currency": "USD"]))
+        XCTAssertNil(AIRelayPlanningProposal(operation: .updateGoal, arguments: ["id": "30", "already_saved": "10"]))
+        XCTAssertNil(AIRelayPlanningProposal(operation: .deleteGoal, arguments: ["id": 30]))
+        XCTAssertNil(AIRelayPlanningProposal(operation: .deleteGoal, arguments: ["id": "30", "name": "Test"]))
+        XCTAssertNil(AIRelayPlanningProposal(operation: .updateGoal, arguments: ["id": "30", "deadline": "2027-02-29"]))
+    }
+
+    @MainActor
+    func testPlanningDeletionCannotApplyWithoutExplicitConfirmation() async throws {
+        let clock = ReviewTestClock()
+        let before = AIRelayGoalReviewState(
+            id: 8, name: "Test goal", currency: "JOD", targetMinor: 20_000, alreadySavedMinor: 2_500,
+            savedMinor: 6_500, dueDate: "2027-11-25", contributionCount: 2, linkedTransactionCount: 1, isArchived: false
+        )
+        let preview = AIRelayGoalReview(operation: .deleteGoal, before: before, after: nil)
+        let sessionID = UUID().uuidString
+        let route = AIRelayReviewedFrame.Route(session: sessionID, call: UUID().uuidString, version: .includingPlanning)
+        let command = try XCTUnwrap(AIRelayPlanningProposal(operation: .deleteGoal, arguments: ["id": "8"]))
+        var writes = 0
+        let session = AIRelayReviewedSession(version: .includingPlanning, deadline: 500, now: { clock.now }) { proposal in
+            AIRelayPreparedReview(proposal: proposal, details: .goal(preview)) { permit in
+                guard permit.isValid else { return .refused }
+                writes += 1
+                return .applied
+            }
+        }
+        session.negotiate(session: sessionID, version: .includingPlanning)
+        let response = await session.stage(route: route, grant: String(repeating: "f", count: 32),
+                                           key: UUID().uuidString, proposal: .planning(command))
+        XCTAssertEqual(response.status, .pending)
+        session.acknowledge(route: route, operation: response.operation)
+        XCTAssertEqual(session.prompt?.details, .goal(preview))
+        XCTAssertEqual(session.prompt?.details.requiresDestructiveConfirmation, true)
+        await session.approve(operation: response.operation)
+        XCTAssertEqual(writes, 0)
+        XCTAssertNotNil(session.prompt)
+        await session.approve(operation: response.operation, confirmedDeletion: true)
+        await session.approve(operation: response.operation, confirmedDeletion: true)
+        XCTAssertEqual(writes, 1)
+        XCTAssertNil(session.prompt)
+    }
+
+    func testPlanningReviewVerifiesSnapshotIdentityAndCurrencyBeforeApproval() throws {
+        let request = try XCTUnwrap(AIRelayPlanningProposal(operation: .createBudget, arguments: [
+            "name": "Test budget", "limit": "25.125", "currency": "JOD",
+        ]))
+        func budget(_ currency: String) -> AIRelayBudgetReviewState {
+            AIRelayBudgetReviewState(
+                id: nil, name: "Test budget", currency: currency, kind: "limit", limitMinor: 25_125,
+                period: "monthly", weekStartDay: nil, monthStartDay: 1, startDate: nil, endDate: nil,
+                rollover: false, categories: []
+            )
+        }
+        let good = AIRelayBudgetReview(operation: .createBudget, before: nil, after: budget("JOD"),
+                                       deletedCategoryCount: 0, deletedHistoryCount: 0, resetsRollover: false)
+        let bad = AIRelayBudgetReview(operation: .createBudget, before: nil, after: budget("USD"),
+                                      deletedCategoryCount: 0, deletedHistoryCount: 0, resetsRollover: false)
+        XCTAssertTrue(good.matches(request))
+        XCTAssertFalse(bad.matches(request))
+
+        let deletion = try XCTUnwrap(AIRelayPlanningProposal(operation: .deleteGoal, arguments: ["id": "2"]))
+        let wrongGoal = AIRelayGoalReviewState(id: 1, name: "Test goal", currency: "JOD", targetMinor: 50_005,
+            alreadySavedMinor: 1_000, savedMinor: 2_000, dueDate: "2028-02-29",
+            contributionCount: 1, linkedTransactionCount: 0, isArchived: false)
+        XCTAssertFalse(AIRelayGoalReview(operation: .deleteGoal, before: wrongGoal, after: nil).matches(deletion))
+    }
+
+    func testPlanningPreviewsRequireVisibleAmounts() {
+        let state = AIRelayGoalReviewState(id: nil, name: "Test goal", currency: "JOD", targetMinor: 20_000,
+            alreadySavedMinor: 2_500, savedMinor: 2_500, dueDate: "2027-11-25",
+            contributionCount: 0, linkedTransactionCount: 0, isArchived: false)
+        let details = AIRelayReviewDetails.goal(AIRelayGoalReview(operation: .createGoal, before: nil, after: state))
+        XCTAssertFalse(details.isFullyVisible(hidingAmounts: true))
+        XCTAssertTrue(details.isFullyVisible(hidingAmounts: false))
+    }
+}

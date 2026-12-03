@@ -279,10 +279,82 @@ final class AIRelayClient: ObservableObject {
                         return .refused
                     }
                 }
+            case let .planning(change):
+                return try await preparePlanningReview(change, proposal: proposal, facade: facade)
             }
         }
         clients[facade.profileId] = client
         return client
+    }
+
+    private static func preparePlanningReview(
+        _ change: AIRelayPlanningProposal, proposal: AIRelayReviewedProposal, facade: PennyWiseSharedFacade
+    ) async throws -> AIRelayPreparedReview {
+        let operation = change.operation
+        let currency = CurrencyManager.shared.displayCurrency
+        if operation.isBudget {
+            let editor = facade.reviewedBudgetEdits()
+            let draft = try await editor.prepare(operation: operation.rawValue, argumentsJson: change.argumentsJSON, defaultCurrency: currency)
+            guard draft.operation == operation.rawValue else { throw AIRelayFailure.invalidResponse }
+            let review = AIRelayBudgetReview(
+                operation: operation, before: draft.before.map(budgetState), after: draft.after.map(budgetState),
+                deletedCategoryCount: Int(draft.deletedCategoryCount), deletedHistoryCount: Int(draft.deletedHistoryCount),
+                resetsRollover: draft.resetsRollover
+            )
+            return AIRelayPreparedReview(proposal: proposal, details: .budget(review)) { permit in
+                await planningResult(facade: facade) {
+                    try await editor.apply(draft: draft, isAuthorized: { KotlinBoolean(value: permit.isValid) })
+                }
+            }
+        }
+        let editor = facade.reviewedGoalEdits()
+        let draft = try await editor.prepare(operation: operation.rawValue, argumentsJson: change.argumentsJSON, defaultCurrency: currency)
+        guard draft.operation == operation.rawValue else { throw AIRelayFailure.invalidResponse }
+        let review = AIRelayGoalReview(operation: operation, before: draft.before.map(goalState), after: draft.after.map(goalState))
+        return AIRelayPreparedReview(proposal: proposal, details: .goal(review)) { permit in
+            await planningResult(facade: facade) {
+                try await editor.apply(draft: draft, isAuthorized: { KotlinBoolean(value: permit.isValid) })
+            }
+        }
+    }
+
+    private static func planningResult(
+        facade: PennyWiseSharedFacade, _ apply: @MainActor () async throws -> SharedReviewedPlanningResult
+    ) async -> AIRelayReviewStatus {
+        do {
+            let result = try await apply()
+            if result == .applied {
+                if facade.isCurrentProfileScope && facade.profileId == LocalProfilesStore.shared.activeProfile.id {
+                    NotificationCenter.default.post(name: .transactionsDidPost, object: nil)
+                }
+                return .applied
+            }
+            if result == .unchanged { return .unchanged }
+            if result == .stale { return .stale }
+            return .refused
+        } catch {
+            return .refused
+        }
+    }
+
+    private static func budgetState(_ state: SharedReviewedBudgetState) -> AIRelayBudgetReviewState {
+        AIRelayBudgetReviewState(
+            id: state.id?.int64Value, name: state.name, currency: state.currency, kind: state.kind,
+            limitMinor: state.limitMinor, period: state.period,
+            weekStartDay: state.weekStartDay.map { Int($0.int32Value) },
+            monthStartDay: state.monthStartDay.map { Int($0.int32Value) },
+            startDate: state.startDate, endDate: state.endDate, rollover: state.rollover,
+            categories: state.categories.map { .init(name: $0.name, limitMinor: $0.limitMinor) }
+        )
+    }
+
+    private static func goalState(_ state: SharedReviewedGoalState) -> AIRelayGoalReviewState {
+        AIRelayGoalReviewState(
+            id: state.id?.int64Value, name: state.name, currency: state.currency, targetMinor: state.targetMinor,
+            alreadySavedMinor: state.alreadySavedMinor, savedMinor: state.savedMinor, dueDate: state.dueDate,
+            contributionCount: Int(state.contributionCount), linkedTransactionCount: Int(state.linkedTransactionCount),
+            isArchived: state.isArchived
+        )
     }
 
     static func eraseProfile(_ profileID: String) throws {
@@ -571,10 +643,11 @@ final class AIRelayClient: ObservableObject {
         reviewPrompt = review.prompt
     }
 
-    func approveReview(_ id: String, owner: UUID) {
+    func approveReview(_ id: String, owner: UUID, confirmedDeletion: Bool = false) {
         guard reviewOwner == owner, approvalTask == nil, let socket, replyAllowed(socket),
               let review = reviewedSession, let prompt = review.prompt, prompt.id == id,
-              prompt.details.isFullyVisible(hidingAmounts: AmountPrivacy.isHidden) else { return }
+              prompt.details.isFullyVisible(hidingAmounts: AmountPrivacy.isHidden),
+              !prompt.details.requiresDestructiveConfirmation || confirmedDeletion else { return }
         approvalTask = Task { [weak self, weak review] in
             guard let self, let review, self.reviewedSession === review else { return }
             defer {
@@ -586,7 +659,7 @@ final class AIRelayClient: ObservableObject {
             }
             guard self.replyAllowed(socket), let prompt = review.prompt, prompt.id == id,
                   prompt.details.isFullyVisible(hidingAmounts: AmountPrivacy.isHidden) else { return }
-            await review.approve(operation: id) {
+            await review.approve(operation: id, confirmedDeletion: confirmedDeletion) {
                 self.reviewApplying = true
                 self.reviewPrompt = nil
             }
@@ -701,7 +774,7 @@ extension AIRelayReviewDetails {
         guard hidingAmounts else { return true }
         switch self {
         case .category: return true
-        case .transactions: return false
+        case .transactions, .budget, .goal: return false
         case let .merchantAliases(items):
             return items.allSatisfy { item in
                 [item.merchant, item.previousAlias, item.alias].compactMap { $0 }.allSatisfy { name in

@@ -2,6 +2,7 @@ package com.pennywiseai.shared.data.backup
 
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.pennywiseai.shared.SharedRuleItem
 import com.pennywiseai.shared.data.local.SharedDatabase
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
 import com.pennywiseai.shared.data.local.entity.SharedMerchantAliasEntity
@@ -111,6 +112,59 @@ class SharedBackupRestoreTest {
         assertFailsWith<IllegalArgumentException> { dao.replace(invalid.toTables(july1)) }
         assertEquals(archive.budgets, dao.read().toSnapshot().budgets)
     }
+
+    @Test
+    fun androidRuleMergeKeepsLocalRuleIdentityAuditAndExistingOrImportedClassifications() = runTest {
+        val local = ruleForAndroidMerge("fixture-local-rule", "Fixture Rule Owned Here")
+        val ownedName = ruleForAndroidMerge("fixture-local-name", "Fixture Name With Spaces")
+        val preservedTransaction = tx("Test Store Already Classified", "fixture-kept-transaction").copy(category = "Others")
+        val source = snapshot(listOf(preservedTransaction)).copy(accounts = emptyList(), budgets = emptyList())
+        val id = dao.replace(source.toTables(june1)).single()
+        db.ruleDao().upsert(local)
+        db.ruleDao().upsert(ownedName)
+        val historical = SharedRuleItem(local.id, local.name, local.conditionsJson, local.actionsJson, local.isActive, local.priority)
+        assertEquals(1, db.ledgerDao().applyHistoricalCategoryRule(historical, listOf(id), june1))
+        val localRow = assertNotNull(db.transactionDao().getById(id))
+        val existingAudit = db.ruleDao().applicationsForReview(local.id)
+        assertEquals(1, existingAudit.size)
+
+        val collision = local.copy(name = "Fixture Android Variant", priority = -8)
+        val sibling = ownedName.copy(id = "fixture-android-name", name = "  Fixture name with spaces ")
+        val supported = ruleForAndroidMerge("fixture-compatible-rule", "Fixture From Android").copy(isActive = false, priority = -4)
+        val active = ruleForAndroidMerge("fixture-compatible-active", "Fixture Active From Android")
+            .copy(actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Fixture Category"}]""")
+        val unsupported = ruleForAndroidMerge("fixture-unsupported-rule", "Fixture Unsupported")
+            .copy(conditionsJson = """[{"field":"SMS_TEXT","operator":"CONTAINS","value":"fixture"}]""")
+        val incoming = source.copy(
+            categories = emptyList(),
+            transactions = listOf(tx("Test Store Already Classified", "fixture-android-transaction").copy(category = "Others")),
+            extras = SharedBackupExtras(rules = listOf(collision, sibling, supported, active, unsupported))
+        )
+        val results = dao.mergeAndroid(incoming.toTables(july1))
+        assertEquals(2, results.rules)
+        assertEquals(2, results.existingRows)
+        assertEquals(1, results.skippedRows)
+        assertEquals(1, results.transactions)
+        val stored = db.ruleDao().listForReview().associateBy { it.id }
+        assertEquals(mapOf(local.id to local, ownedName.id to ownedName, supported.id to supported, active.id to active), stored)
+        assertEquals(localRow, db.transactionDao().getById(id))
+        assertEquals(existingAudit, db.ruleDao().applicationsForReview(local.id))
+        val imported = assertNotNull(db.transactionDao().getByHash("fixture-android-transaction"))
+        assertEquals("Others", imported.category)
+        assertTrue(db.ruleApplicationDao().getByTransaction(imported.id).isEmpty())
+
+        val repeat = dao.mergeAndroid(incoming.toTables(july1))
+        assertEquals(0, repeat.rules)
+        assertEquals(0, repeat.transactions)
+        assertEquals(stored, db.ruleDao().listForReview().associateBy { it.id })
+    }
+
+    private fun ruleForAndroidMerge(id: String, name: String) = SharedRuleEntity(
+        id = id, name = name, priority = 40,
+        conditionsJson = """[{"field":"MERCHANT","operator":"STARTS_WITH","value":"Test Store"}]""",
+        actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Food"}]""",
+        isActive = true, isSystemTemplate = false, createdAtEpochMillis = june1, updatedAtEpochMillis = june1 + 100
+    )
 
     @Test
     fun nativeCardStatementPaymentRestoreRemapsBothLedgerRowsAndTheCard() = runTest {

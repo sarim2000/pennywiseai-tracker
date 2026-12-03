@@ -15,6 +15,7 @@ import com.pennywiseai.shared.data.backup.SharedBackupTables
 import com.pennywiseai.shared.data.backup.SharedBackupTripExclusion
 import com.pennywiseai.shared.data.backup.eligibleForAccounts
 import com.pennywiseai.shared.data.backup.hasValidCardStatementPayments
+import com.pennywiseai.shared.data.backup.supportedAndroidBackupRule
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity
 import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity.Companion.canonicalBank
@@ -463,6 +464,7 @@ abstract class SharedBackupDao {
             subscriptionKeys.add(it.mergeKey()).also { added -> if (!added) counts.existing++ }
         }
         if (newSubscriptions.isNotEmpty()) insertSubscriptions(newSubscriptions)
+        val newRules = mergeAndroidRules(tables.extras?.rules.orEmpty(), counts)
         val cardKeys = cards().mapTo(mutableSetOf()) { it.bankName to it.cardLast4 }
         val newCards = tables.extras?.cards.orEmpty().filter {
             cardKeys.add(it.bankName to it.cardLast4).also { added -> if (!added) counts.existing++ }
@@ -505,8 +507,38 @@ abstract class SharedBackupDao {
             receiptTransactions = resolveLiveTransactions(tables, receiptPositions)
                 .map { (position, row) -> SharedBackupReceiptTarget(position, row.id) },
             billShares = planning.billShares,
-            merchantMappings = newMappings.size
+            merchantMappings = newMappings.size,
+            rules = newRules
         )
+    }
+
+    private suspend fun mergeAndroidRules(incoming: List<SharedRuleEntity>, counts: MergeCounts): Int {
+        if (incoming.isEmpty()) return 0
+        val local = rules()
+        val ids = local.mapTo(mutableSetOf()) { it.id }
+        val names = local.mapTo(mutableSetOf()) { it.name.trim().lowercase() }
+        val duplicates = incoming.groupingBy { it.id }.eachCount()
+        val accepted = incoming.sortedWith(compareBy({ it.priority }, { it.createdAtEpochMillis }, { it.id })).mapNotNull { source ->
+            val nameKey = source.name.trim().lowercase()
+            val supported = source.supportedAndroidBackupRule()
+            when {
+                duplicates[source.id] != 1 || supported == null -> {
+                    counts.skipped++
+                    null
+                }
+                source.id in ids || nameKey in names -> {
+                    counts.existing++
+                    null
+                }
+                else -> {
+                    ids.add(source.id)
+                    names.add(nameKey)
+                    supported
+                }
+            }
+        }
+        if (accepted.isNotEmpty()) insertRules(accepted)
+        return accepted.size
     }
 
     private suspend fun clearShadowedCaptureAliases(accounts: List<SharedAccountBalanceEntity>, cards: List<SharedCardEntity>) {

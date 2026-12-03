@@ -122,6 +122,9 @@ final class ExportImportManager: ObservableObject {
                 if androidPreview.omittedDetails > 0 {
                     lines.append("Some Android details are unavailable on iPhone (\(androidPreview.omittedDetails)).")
                 }
+                if snapshot.extras?.rules?.isEmpty == false {
+                    lines.append(String(localized: "Imported rules apply to future captures. iPhone checks blocking rules first and then uses the first matching rule. Past transactions keep their classifications."))
+                }
                 if snapshot.extras?.recurringTemplates?.isEmpty == false {
                     lines.append("Imported recurring templates start paused. Turn them on in Subscriptions when they should create entries on this iPhone.")
                 }
@@ -555,10 +558,13 @@ final class ExportImportManager: ObservableObject {
         let added = [
             result.transactions, result.categories, result.accounts, result.budgets, result.goals,
             result.loans, result.trips, result.subscriptions, result.cards, result.recurringTemplates, result.merchantAliases,
-            result.billShares, result.merchantMappings,
+            result.billShares, result.merchantMappings, result.rules,
         ].reduce(0) { $0 + Int($1) }
         let skipped = Int(preview.skippedRows) + preview.unsupportedSections.values.reduce(0) { $0 + $1.intValue } + Int(result.skippedRows)
         var summary = "Added \(added). Already present: \(result.existingRows). Skipped: \(skipped)."
+        if preview.snapshot?.extras?.rules?.isEmpty == false {
+            summary += " " + String(localized: "Smart rules added: \(result.rules).")
+        }
         if result.unlinkedMovements > 0 {
             summary += " Kept \(result.unlinkedMovements) goal or loan movements without a transaction link."
         }

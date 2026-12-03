@@ -184,6 +184,12 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         val mappings = rows("merchant_mappings", ::merchantMapping)
         val uniqueMappings = mappings.sortedByDescending { it.updatedAtEpochMillis }.distinctBy { it.merchantName }
         skipped += mappings.size - uniqueMappings.size
+        val ruleRows = rows("rules") { it }
+        val ruleIds = ruleRows.mapNotNull { (it["id"] as? JsonPrimitive)?.takeIf { id -> id.isString }?.content }
+            .groupingBy { it }.eachCount()
+        // Android uses UTC for rule timestamps. Older portable iPhone exports used their selected local clock.
+        val ruleZone = if (isPortableIPhone) zone else TimeZone.UTC
+        val rules = ruleRows.mapNotNull { readAndroidBackupRule(it, ruleZone)?.takeIf { rule -> ruleIds[rule.id] == 1 } }
         val snapshot = SharedBackupSnapshot(
             categories = categories(),
             accounts = accounts.map { it.first },
@@ -194,6 +200,7 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
             trips = trips.values.toList(),
             extras = SharedBackupExtras(
                 subscriptions = rows("subscriptions", ::subscription),
+                rules = rules.takeIf { "rules" in database },
                 cards = cards,
                 recurringTemplates = rows("recurring_transactions", ::recurringTemplate),
                 merchantAliases = rows("merchant_aliases", ::merchantAlias),
@@ -212,6 +219,7 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         val (receipts, rejectedReceipts) = receiptCandidates(root["receipts"], transactionRecords.values.toList())
         if (rejectedReceipts > 0) unsupported["receipts"] = rejectedReceipts
         if (unsupportedBudgetTypes > 0) unsupported["transaction_type_budget_buckets"] = unsupportedBudgetTypes
+        if (ruleRows.size > rules.size) unsupported["unsupported_smart_rules"] = ruleRows.size - rules.size
         val preferences = root["preferences"] as? JsonObject
         val appPreferences = preferences?.get("app") as? JsonObject
         val taughtTemplates = (appPreferences?.get("taught_templates") as? JsonArray)

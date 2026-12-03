@@ -312,7 +312,8 @@ data class SharedBackupMergeResult(
     /** Requested archive positions mapped to committed live rows. Tombstones never receive attachments. */
     val receiptTransactions: List<SharedBackupReceiptTarget> = emptyList(),
     val billShares: Int = 0,
-    val merchantMappings: Int = 0
+    val merchantMappings: Int = 0,
+    val rules: Int = 0
 )
 
 data class SharedBackupReceiptTarget(val transactionIndex: Int, val transactionId: Long)

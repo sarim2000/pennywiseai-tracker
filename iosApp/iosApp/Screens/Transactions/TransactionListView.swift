@@ -340,7 +340,7 @@ struct TransactionListView: View {
             if selecting { bulkToolbar }
         }
         .onAppear { reloadTransactions() }
-        .onReceive(NotificationCenter.default.publisher(for: .automaticTransactionsDidPost)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .transactionsDidPost)) { _ in
             reloadTransactions()
         }
         .task { await TransactionReceiptStore.forLedger(facade).purgeDeletedTransactions() }

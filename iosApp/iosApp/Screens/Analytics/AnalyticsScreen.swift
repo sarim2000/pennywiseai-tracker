@@ -108,7 +108,7 @@ struct AnalyticsScreen: View {
         .onAppear {
             viewModel.loadAnalytics()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .automaticTransactionsDidPost)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .transactionsDidPost)) { _ in
             viewModel.loadAnalytics()
         }
         .sheet(item: $drillDown) { drill in

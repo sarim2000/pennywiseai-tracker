@@ -111,7 +111,9 @@ struct MainTabView: View {
                     set: { showQuickAdd = $0 }
                 )) {
                     NavigationStack {
-                        AddEditTransactionView(facade: facade, showsCancel: true)
+                        AddEditTransactionView(facade: facade, onSave: {
+                            NotificationCenter.default.post(name: .transactionsDidPost, object: nil)
+                        }, showsCancel: true)
                     }
                     // Sheets don't inherit the TabView's tint.
                     .tint(themeManager.accentColor)
@@ -142,7 +144,7 @@ struct MainTabView: View {
                 guard scenePhase == .active, !appLockManager.isLocked else { return }
                 let templates = RecurringTemplates.shared.forLedger(facade: facade)
                 if let result = try? await templates.catchUp(), result.written > 0, !Task.isCancelled {
-                    NotificationCenter.default.post(name: .automaticTransactionsDidPost, object: nil)
+                    NotificationCenter.default.post(name: .transactionsDidPost, object: nil)
                 }
                 if !Task.isCancelled { await TransactionReceiptStore.forProfile(facade.profileId).purgeDeletedTransactions() }
                 if !Task.isCancelled { await SubscriptionReminders.reconcileLedger(facade: facade) }
@@ -157,5 +159,5 @@ struct MainTabView: View {
 }
 
 extension Notification.Name {
-    static let automaticTransactionsDidPost = Notification.Name("pennywise.automaticTransactionsDidPost")
+    static let transactionsDidPost = Notification.Name("pennywise.transactionsDidPost")
 }

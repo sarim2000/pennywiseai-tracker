@@ -6171,6 +6171,26 @@
         }
       }
     },
+    "Apple Intelligence is still getting ready. PennyWise AI turns on once the model has downloaded.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يزال Apple Intelligence قيد التجهيز. تصبح ميزات PennyWise AI متاحة بعد اكتمال تنزيل النموذج."
+          }
+        }
+      }
+    },
+    "Turn on Apple Intelligence in Settings › Apple Intelligence & Siri to chat with PennyWise AI and read bank texts no parser knows.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فعّل Apple Intelligence في قسم «Apple Intelligence وSiri» ضمن الإعدادات للدردشة مع PennyWise AI وقراءة الرسائل المصرفية التي يتعذّر تحليلها."
+          }
+        }
+      }
+    },
     "Turn on Apple Intelligence": {
       "localizations": {
         "ar": {
@@ -11787,6 +11807,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "إغلاق تنبيه الميزانية"
+          }
+        }
+      }
+    },
+    "Overspent": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الإنفاق الزائد"
           }
         }
       }

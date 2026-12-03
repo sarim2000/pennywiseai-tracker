@@ -100,6 +100,22 @@ class ImportBankSmsUseCaseTest {
     }
 
     @Test
+    fun aBalanceOnlyReportMustChangeTheCurrentBalanceToCountAsAnUpdate() = runTest {
+        fun federalBalance(amount: String) = "Your available balance for a/c no(s) SBA0001 is INR $amount . - Federal Bank"
+        val first = federalBalance("15000.50")
+        fun latestAmount() = accounts.balances.maxBy { it.timestampEpochMillis }.balanceMinor
+
+        assertEquals(BankSmsImportResult.BalanceOnly, useCase.execute("VM-FEDBNK-S", first, RECEIVED_AT))
+        assertEquals(BankSmsImportResult.BalanceUnchanged, useCase.execute("VM-FEDBNK-S", first, RECEIVED_AT + 1))
+        assertEquals(1_500_050L, latestAmount())
+        assertEquals(BankSmsImportResult.BalanceOnly, useCase.execute("VM-FEDBNK-S", federalBalance("17000.75"), RECEIVED_AT + 2))
+        assertEquals(BankSmsImportResult.BalanceUnchanged, useCase.execute("VM-FEDBNK-S", first, RECEIVED_AT - 1))
+        assertEquals(1_700_075L, latestAmount())
+        assertEquals(4, accounts.balances.size) // Known older balance reports remain in account history.
+        assertEquals(emptyList(), transactions.rows)
+    }
+
+    @Test
     fun aDifferentCurrencyBalanceDoesNotReplaceTheKnownAccountBalance() = runTest {
         accounts.balances += balanceRow(balanceMinor = 900_000).copy(
             accountLast4 = "9999", currency = "JOD", lowBalanceThresholdMinor = 850_000

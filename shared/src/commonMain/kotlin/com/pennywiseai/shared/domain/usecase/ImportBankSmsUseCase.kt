@@ -31,6 +31,8 @@ sealed class BankSmsImportResult {
     data object NotATransaction : BankSmsImportResult()
     /** A balance-only alert: the account's balance was recorded, no transaction. */
     data object BalanceOnly : BankSmsImportResult()
+    /** A balance-only report left the account's current amount and source unchanged. */
+    data object BalanceUnchanged : BankSmsImportResult()
     /** A saved balance-only alert also crossed the configured low balance. */
     data object LowBalanceOnly : BankSmsImportResult()
     /**
@@ -155,10 +157,10 @@ class ImportBankSmsUseCase internal constructor(
         if (parsed.type == "BALANCE_UPDATE") {
             val report = prepareBalanceReport(parsed, receivedAt, alias) ?: return BankSmsImportResult.Unparsed(parsed.bankName)
             accountRepository.insertBalance(report.row)
-            return if (report.crossedLowBalance) {
-                BankSmsImportResult.LowBalanceOnly
-            } else {
-                BankSmsImportResult.BalanceOnly
+            return when {
+                report.crossedLowBalance -> BankSmsImportResult.LowBalanceOnly
+                report.changesCurrentBalance -> BankSmsImportResult.BalanceOnly
+                else -> BankSmsImportResult.BalanceUnchanged
             }
         }
         // A soft-deleted row also matches: the user removed it, so don't bring it back (as Android).
@@ -213,7 +215,11 @@ class ImportBankSmsUseCase internal constructor(
         return BankSmsImportResult.Saved(transaction.copy(id = id), report?.crossedLowBalance == true)
     }
 
-    private data class BalanceReport(val row: SharedAccountBalanceEntity, val crossedLowBalance: Boolean)
+    private data class BalanceReport(
+        val row: SharedAccountBalanceEntity,
+        val crossedLowBalance: Boolean,
+        val changesCurrentBalance: Boolean
+    )
 
     /** Resolves and compares a bank-reported balance under the capture lock. */
     private suspend fun prepareBalanceReport(
@@ -234,6 +240,8 @@ class ImportBankSmsUseCase internal constructor(
         val threshold = existing?.lowBalanceThresholdMinor?.takeIf { accountSupportsLowBalanceAlert(isCreditCard, existing.accountType) }
         val crossed = existing != null && threshold != null && parsed.type != "CREDIT" && receivedAt >= existing.timestampEpochMillis &&
             existing.balanceMinor > threshold && balanceMinor <= threshold
+        val changesCurrentBalance = existing == null || (receivedAt >= existing.timestampEpochMillis &&
+            (existing.balanceMinor != balanceMinor || existing.openingBalanceMinor != null))
         return BalanceReport(
             SharedAccountBalanceEntity(
                 bankName = bank,
@@ -245,7 +253,7 @@ class ImportBankSmsUseCase internal constructor(
                 currency = currency,
                 createdAtEpochMillis = now,
                 lowBalanceThresholdMinor = threshold
-            ), crossed
+            ), crossed, changesCurrentBalance
         )
     }
 

@@ -4,7 +4,7 @@ import Shared
 import SwiftUI
 import UserNotifications
 
-// Shortcuts / Siri entry points. Both run in the background
+// The two capture and manual logging entry points run in the background
 // (openAppWhenRun = false) and answer with one line built only from what was
 // just saved — never balances, totals or other stored data — so app lock does
 // not need to gate them. A bank SMS arrives while the phone is locked, and the
@@ -36,7 +36,7 @@ struct AddBankSmsIntent: AppIntent {
         let outcome = await BankSmsImport.run(sender: sender, body: message, facade: facade)
         let shouldNotify = await MainActor.run {
             guard facade.isCurrentProfileScope, !LocalProfilePreferences.isErasePending(facade.profileId) else { return false }
-            BankSmsAutomationStatus.record(outcome.automationStatus, profileID: facade.profileId)
+            BankSmsAutomationStatus.recordAttempt(outcome.automationStatus, profileID: facade.profileId)
             return true
         }
         if shouldNotify {
@@ -48,15 +48,26 @@ struct AddBankSmsIntent: AppIntent {
 }
 
 enum BankSmsAutomationStatus: String {
-    case saved, duplicate, balance, queued, review, ignored, blocked, retry
+    case saved, duplicate, balance, balanceUnchanged, queued, review, ignored, blocked, retry
 
-    private static let storageKey = "bankSmsAutomationStatus"
+    /// Only a time and an outcome leave the import pipeline for diagnostics.
+    struct Record: Equatable {
+        let date: Date
+        let status: BankSmsAutomationStatus
+    }
+
+    static let didChange = Notification.Name("pennywise.bankSmsAutomationStatusDidChange")
+    private static let attemptKey = "bankSmsAutomationStatus"
+    private static let successKey = "bankSmsAutomationLastSuccess"
+
+    var isSuccessful: Bool { self == .saved || self == .balance }
 
     var title: LocalizedStringKey {
         switch self {
         case .saved: return "Transaction saved"
         case .duplicate: return "Already saved"
         case .balance: return "Balance updated"
+        case .balanceUnchanged: return "Current balance unchanged"
         case .queued: return "Waiting for on-device AI"
         case .review: return "Waiting for review"
         case .ignored: return "No transaction found"
@@ -65,18 +76,101 @@ enum BankSmsAutomationStatus: String {
         }
     }
 
-    static func record(_ status: Self, profileID: String = LocalLedgerProfile.personalID) {
-        let key = LocalProfilePreferences.key(storageKey, profileId: profileID)
-        UserDefaults.standard.set(["date": Date(), "status": status.rawValue], forKey: key)
+    @MainActor static func recordAttempt(
+        _ status: Self, profileID: String, at date: Date = .now, defaults: UserDefaults = .standard
+    ) {
+        guard valid(date) else { return }
+        // Preserve a legacy success before the next attempt replaces that older single record.
+        updateSuccess(status, profileID: profileID, at: date, defaults: defaults)
+        if latestAttempt(profileID: profileID, defaults: defaults).map({ $0.date <= date }) ?? true {
+            save(Record(date: date, status: status), key: attemptKey, profileID: profileID, defaults: defaults)
+        }
+        NotificationCenter.default.post(name: didChange, object: nil)
     }
 
-    static func latest(profileID: String = LocalLedgerProfile.personalID) -> (Date, Self)? {
-        let key = LocalProfilePreferences.key(storageKey, profileId: profileID)
-        guard let record = UserDefaults.standard.dictionary(forKey: key),
-              let date = record["date"] as? Date,
-              let key = record["status"] as? String,
-              let status = Self(rawValue: key) else { return nil }
-        return (date, status)
+    /// A queued bank message can succeed after its originating shortcut has returned.
+    @MainActor static func recordDeferredSuccess(
+        _ status: Self, profileID: String, at date: Date = .now, defaults: UserDefaults = .standard
+    ) {
+        guard status.isSuccessful, valid(date) else { return }
+        updateSuccess(status, profileID: profileID, at: date, defaults: defaults)
+        NotificationCenter.default.post(name: didChange, object: nil)
+    }
+
+    @MainActor static func latestAttempt(profileID: String, defaults: UserDefaults = .standard) -> Record? {
+        load(attemptKey, profileID: profileID, defaults: defaults)
+    }
+
+    @MainActor static func latestSuccess(profileID: String, defaults: UserDefaults = .standard) -> Record? {
+        let recorded = load(successKey, profileID: profileID, defaults: defaults)
+        let previous = latestAttempt(profileID: profileID, defaults: defaults)
+        return [recorded, previous].compactMap { $0 }.filter { $0.status.isSuccessful }.max { $0.date < $1.date }
+    }
+
+    @MainActor static func erase(profileID: String, defaults: UserDefaults = .standard) {
+        for key in [attemptKey, successKey] {
+            defaults.removeObject(forKey: LocalProfilePreferences.key(key, profileId: profileID))
+        }
+        NotificationCenter.default.post(name: didChange, object: nil)
+    }
+
+    @MainActor private static func updateSuccess(_ status: Self, profileID: String, at date: Date, defaults: UserDefaults) {
+        var latest = latestSuccess(profileID: profileID, defaults: defaults)
+        if status.isSuccessful, latest.map({ $0.date <= date }) ?? true {
+            latest = Record(date: date, status: status)
+        }
+        if let latest, latest != load(successKey, profileID: profileID, defaults: defaults) {
+            save(latest, key: successKey, profileID: profileID, defaults: defaults)
+        }
+    }
+
+    private static func load(_ key: String, profileID: String, defaults: UserDefaults) -> Record? {
+        let key = LocalProfilePreferences.key(key, profileId: profileID)
+        guard let record = defaults.dictionary(forKey: key),
+              let date = record["date"] as? Date, valid(date),
+              let value = record["status"] as? String,
+              let status = Self(rawValue: value) else { return nil }
+        return Record(date: date, status: status)
+    }
+
+    private static func save(_ record: Record, key: String, profileID: String, defaults: UserDefaults) {
+        let key = LocalProfilePreferences.key(key, profileId: profileID)
+        defaults.set(["date": record.date, "status": record.status.rawValue], forKey: key)
+    }
+
+    private static func valid(_ date: Date) -> Bool {
+        date.timeIntervalSince1970.isFinite && date.timeIntervalSince1970 >= 0
+    }
+}
+
+@MainActor
+final class BankSmsCheckupRequests: ObservableObject {
+    struct Request: Equatable {
+        let id: UUID
+        let profileID: String
+    }
+
+    static let shared = BankSmsCheckupRequests()
+    @Published private(set) var pending: Request?
+
+    func request(profileID: String) {
+        pending = Request(id: UUID(), profileID: profileID)
+    }
+
+    func consume(_ request: Request) {
+        if pending == request { pending = nil }
+    }
+}
+
+struct OpenBankSmsCheckupIntent: AppIntent {
+    static let title: LocalizedStringResource = "Bank SMS tracking checkup"
+    static let description = IntentDescription("Opens bank SMS tracking status and setup in PennyWise.")
+    static let openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        BankSmsCheckupRequests.shared.request(profileID: LocalProfilePreferences.catalog().active.id)
+        return .result()
     }
 }
 
@@ -158,6 +252,12 @@ struct PennyWiseShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: LogExpenseIntent(),
             phrases: ["Log an expense in \(.applicationName)", "Add an expense to \(.applicationName)"]
+        )
+        AppShortcut(
+            intent: OpenBankSmsCheckupIntent(),
+            phrases: ["Check bank SMS tracking in \(.applicationName)"],
+            shortTitle: "Bank SMS tracking",
+            systemImageName: "checkmark.circle"
         )
     }
 }
@@ -378,6 +478,8 @@ enum BankSmsImport {
         case is BankSmsImportResult.BalanceOnly, is BankSmsImportResult.LowBalanceOnly:
             return Outcome(message: String(localized: "Balance updated, no transaction in this message"), alert: nil, savedTransactionId: nil,
                            status: .balance, crossedLowBalance: result is BankSmsImportResult.LowBalanceOnly)
+        case is BankSmsImportResult.BalanceUnchanged:
+            return Outcome(message: String(localized: "Current balance unchanged"), alert: nil, savedTransactionId: nil, status: .balanceUnchanged)
         case let unparsed as BankSmsImportResult.Unparsed where unparsed.reviewable && holdUnread:
             do {
                 let isNew = try facade.holdUnrecognizedSms(sender: sender, body: body, receivedAtEpochMillis: at)

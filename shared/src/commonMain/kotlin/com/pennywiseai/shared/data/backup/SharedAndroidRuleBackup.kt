@@ -7,11 +7,14 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
 
 internal fun readAndroidBackupRule(row: JsonObject, timeZone: TimeZone): SharedRuleEntity? {
     val template = row["isSystemTemplate"]?.let {
@@ -31,6 +34,29 @@ internal fun readAndroidBackupRule(row: JsonObject, timeZone: TimeZone): SharedR
         updatedAtEpochMillis = row.ruleDate("updatedAt", timeZone) ?: return null
     )
     return entity.supportedAndroidBackupRule()
+}
+
+/** Preserve the existing array wire, and translate complete legacy iPhone rules to it. */
+internal fun SharedRuleEntity.forPortableAndroidExport(): SharedRuleEntity? {
+    val conditions = ruleElement(conditionsJson)
+    val actions = ruleElement(actionsJson)
+    if (conditions is JsonArray && actions is JsonArray) {
+        return takeIf { conditions.isNotEmpty() && actions.isNotEmpty() }
+    }
+    val portableConditions = when (conditions) {
+        is JsonArray -> conditions
+        is JsonObject -> conditions.legacyMerchantCondition()
+        else -> null
+    } ?: return null
+    val portableActions = when (actions) {
+        is JsonArray -> actions
+        is JsonObject -> actions.legacySetActions()
+        else -> null
+    } ?: return null
+    val converted = copy(conditionsJson = portableConditions.toString(), actionsJson = portableActions.toString())
+    val validated = converted.supportedAndroidBackupRule() ?: return null
+    // A hybrid can carry array values that Android normalizes but iOS would never match.
+    return converted.takeIf { it == validated }
 }
 
 /** Keeps only complete expressions the shared evaluator and iPhone rule editor both support. */
@@ -60,6 +86,34 @@ internal fun SharedRuleEntity.supportedAndroidBackupRule(): SharedRuleEntity? {
         }
     }
     return copy(conditionsJson = JsonArray(conditions).toString(), actionsJson = JsonArray(actions).toString())
+}
+
+private fun JsonObject.legacyMerchantCondition(): JsonArray? {
+    if (keys != setOf("type", "value") || ruleString("type") != "merchant_contains") return null
+    val keyword = ruleString("value")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return JsonArray(listOf(buildJsonObject {
+        put("field", "MERCHANT")
+        put("operator", "CONTAINS")
+        put("value", keyword)
+    }))
+}
+
+private fun JsonObject.legacySetActions(): JsonArray? {
+    if (keys.any { it != "category" && it != "transactionType" } || values.any { it !is JsonPrimitive || !it.isString }) return null
+    val category = ruleString("category")?.takeIf { it.isNotBlank() }
+    val type = ruleString("transactionType")?.takeIf { it.isNotBlank() }
+    if (type != null && SharedTransactionType.entries.none { it.name == type }) return null
+    val actions = listOfNotNull(
+        category?.let { setAction("CATEGORY", it) },
+        type?.let { setAction("TYPE", it) }
+    )
+    return actions.takeIf { it.isNotEmpty() }?.let(::JsonArray)
+}
+
+private fun setAction(field: String, value: String): JsonObject = buildJsonObject {
+    put("field", field)
+    put("actionType", "SET")
+    put("value", value)
 }
 
 private fun supportedCondition(condition: JsonObject): JsonObject? {
@@ -95,4 +149,7 @@ private fun JsonObject.ruleDate(key: String, zone: TimeZone): Long? =
     ruleString(key)?.let { value -> runCatching { LocalDateTime.parse(value).toInstant(zone).toEpochMilliseconds() }.getOrNull() }
 
 private fun ruleArray(text: String): JsonArray? =
-    runCatching { Json.parseToJsonElement(text) as? JsonArray }.getOrNull()?.takeIf { it.isNotEmpty() }
+    (ruleElement(text) as? JsonArray)?.takeIf { it.isNotEmpty() }
+
+private fun ruleElement(text: String): JsonElement? =
+    runCatching { Json.parseToJsonElement(text) }.getOrNull()

@@ -6,7 +6,6 @@ import com.pennywiseai.shared.domain.money.SubscriptionCadence
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -313,10 +312,9 @@ internal class SharedAndroidPlanningExport(
         }
     }
 
-    private fun rules(): List<JsonObject> = snapshot.extras?.rules.orEmpty().mapNotNull { rule ->
-        val conditions = runCatching { Json.parseToJsonElement(rule.conditionsJson) }.getOrNull()
-        val actions = runCatching { Json.parseToJsonElement(rule.actionsJson) }.getOrNull()
-        if (conditions !is JsonArray || actions !is JsonArray || conditions.isEmpty() || actions.isEmpty()) {
+    private fun rules(): List<JsonObject> = snapshot.extras?.rules.orEmpty().mapNotNull { stored ->
+        val rule = stored.forPortableAndroidExport()
+        if (rule == null) {
             omit("rules without Android-compatible conditions and actions", 1)
             return@mapNotNull null
         }

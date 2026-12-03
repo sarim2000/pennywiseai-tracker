@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.presentation.analytics
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.presentation.common.TimePeriod
+import com.pennywiseai.tracker.ui.components.PointSpan
 import com.pennywiseai.tracker.utils.Money
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -30,5 +31,16 @@ class AnalyticsTrendTest {
         val first = trend.line.first()
         assertEquals(LocalDate.of(2024, 1, 1), first.timestamp.toLocalDate())
         assertEquals(0, BigDecimal("70").compareTo(first.balance))
+    }
+
+    @Test
+    fun `a one-bucket trend keeps the granularity used to compute it`() {
+        val day = LocalDate.of(2026, 11, 1)
+        val range = day to day.plusDays(29)
+        val daily = calculateTrend(emptyList(), range, TimePeriod.CUSTOM, "JOD", emptyMap(), today = day)
+        val monthly = calculateTrend(emptyList(), range, TimePeriod.CURRENT_FY, "JOD", emptyMap(), today = day)
+        assertEquals(daily.line, monthly.line)
+        assertEquals(PointSpan.DAY, daily.lineSpan)
+        assertEquals(PointSpan.MONTH, monthly.lineSpan)
     }
 }

@@ -2,8 +2,10 @@ package com.pennywiseai.shared.data.repository.mapper
 
 import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
+import com.pennywiseai.shared.data.local.entity.SharedTransactionWithSplits
 import com.pennywiseai.shared.data.model.SharedCategory
 import com.pennywiseai.shared.data.model.SharedTransaction
+import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.model.SharedTransactionType
 
 internal fun SharedTransactionEntity.toDomain(): SharedTransaction =
@@ -23,7 +25,18 @@ internal fun SharedTransactionEntity.toDomain(): SharedTransaction =
         balanceAfterMinor = balanceAfterMinor,
         isDeleted = isDeleted,
         createdAtEpochMillis = createdAtEpochMillis,
-        updatedAtEpochMillis = updatedAtEpochMillis
+        updatedAtEpochMillis = updatedAtEpochMillis,
+        isRefund = isRefund,
+        excludedFromAnalytics = excludedFromAnalytics,
+        transferPairId = transferPairId,
+        isTransferIn = isTransferIn,
+        reimbursementStatus = reimbursementStatus
+    )
+
+/** A deleted row has no parts: its figures are gone with it. */
+internal fun SharedTransactionWithSplits.toDomain(): SharedTransaction =
+    transaction.toDomain().copy(
+        splits = if (transaction.isDeleted) emptyList() else splits.sortedBy { it.id }.map { SharedTransactionSplit(it.category, it.amountMinor) }
     )
 
 internal fun SharedTransaction.toEntity(): SharedTransactionEntity =
@@ -43,7 +56,12 @@ internal fun SharedTransaction.toEntity(): SharedTransactionEntity =
         balanceAfterMinor = balanceAfterMinor,
         isDeleted = isDeleted,
         createdAtEpochMillis = createdAtEpochMillis,
-        updatedAtEpochMillis = updatedAtEpochMillis
+        updatedAtEpochMillis = updatedAtEpochMillis,
+        isRefund = isRefund,
+        excludedFromAnalytics = excludedFromAnalytics,
+        transferPairId = transferPairId,
+        isTransferIn = isTransferIn,
+        reimbursementStatus = reimbursementStatus
     )
 
 internal fun SharedCategoryEntity.toDomain(): SharedCategory =

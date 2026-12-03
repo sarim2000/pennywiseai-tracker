@@ -24,13 +24,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.BudgetGroupType
 import com.pennywiseai.tracker.data.repository.BudgetGroupSpending
@@ -53,12 +54,14 @@ import com.pennywiseai.tracker.ui.animations.pwExpand
 import com.pennywiseai.tracker.ui.animations.rememberEntranceDone
 import com.pennywiseai.tracker.ui.animations.staggerDelayMs
 import com.pennywiseai.tracker.ui.components.CategoryIcon
+import com.pennywiseai.tracker.ui.components.ClearSelectionOnBack
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.DockNavAction
 import com.pennywiseai.tracker.ui.components.LocalNavDock
 import com.pennywiseai.tracker.ui.components.NavDockAction
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.PinWidgetMenu
+import com.pennywiseai.tracker.ui.components.ScrubLineChart
 import com.pennywiseai.tracker.ui.components.WavyMeter
 import com.pennywiseai.tracker.ui.components.cards.BudgetStatusContent
 import com.pennywiseai.tracker.ui.components.cards.GroupedColumn
@@ -85,10 +88,9 @@ import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.widget.WidgetPinning
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import ir.ehsannarmani.compose_charts.LineChart
-import ir.ehsannarmani.compose_charts.models.*
 import kotlinx.coroutines.flow.first
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -356,6 +358,19 @@ private fun BudgetGroupsContent(
     val selectedMonth = YearMonth.of(uiState.selectedYear, uiState.selectedMonth)
     val isCurrentMonth = selectedMonth == YearMonth.from(today)
     val summaryReady = uiState.summaryMonth == selectedMonth
+    var paceSelection by rememberSaveable { mutableStateOf<String?>(null) }
+    val paceIsActive = summaryReady && summary.currency == uiState.currency && !AmountPrivacy.hidden
+    val selectedPaceBudget = paceSelection?.substringBeforeLast('|')?.takeIf { paceIsActive }?.let { scope ->
+        summary.groups.firstOrNull { it.paceSelectionScope(summary.currency, uiState.isUnifiedMode) == scope }
+    }
+    val selectedPaceIndex = paceSelection?.substringAfterLast('|')?.toIntOrNull()?.takeIf { index ->
+        selectedPaceBudget?.let { index in it.dailyCumulativeSpending.indices && index in it.dailyBudgetPace.indices } == true
+    }
+    if (paceSelection != null && selectedPaceIndex == null) {
+        LaunchedEffect(paceSelection) { paceSelection = null }
+    }
+    ClearSelectionOnBack(selectedPaceIndex != null) { paceSelection = null }
+
     val heroId = if (isCurrentMonth && summaryReady) {
         summary.heroBudget(today)?.budgetId
     } else null
@@ -485,6 +500,14 @@ private fun BudgetGroupsContent(
                 onMoveDown = { onMoveGroupDown(budget.id) },
                 onViewHistory = { onNavigateToHistory(budget.id) },
                 onCategoryClick = { onCategoryClick(spending, it) },
+                selectedPaceIndex = selectedPaceIndex.takeIf { budget.id == selectedPaceBudget?.group?.budget?.id },
+                onSelectPaceIndex = if (paceIsActive) { index ->
+                    if (index != null) {
+                        paceSelection = "${spending.paceSelectionScope(summary.currency, uiState.isUnifiedMode)}|$index"
+                    } else if (budget.id == selectedPaceBudget?.group?.budget?.id) {
+                        paceSelection = null
+                    }
+                } else null,
                 onAddRate = onAddRate
             )
         }
@@ -590,6 +613,8 @@ private fun BudgetCard(
     onMoveDown: () -> Unit,
     onViewHistory: () -> Unit,
     onCategoryClick: (String) -> Unit,
+    selectedPaceIndex: Int?,
+    onSelectPaceIndex: ((Int?) -> Unit)?,
     onAddRate: () -> Unit
 ) {
     var expanded by rememberSaveable(groupSpending.group.budget.id) { mutableStateOf(false) }
@@ -612,7 +637,10 @@ private fun BudgetCard(
                 else ListItemPosition.Middle
             } else position,
             containerColor = color,
-            onClick = { expanded = !expanded },
+            onClick = {
+                expanded = !expanded
+                if (!expanded) onSelectPaceIndex?.invoke(null)
+            },
             modifier = Modifier.semantics { stateDescription = detailAction }
         ) {
             BudgetStatusContent(groupSpending, currency, hero = hero, dense = !hero, containerColor = color) {
@@ -646,7 +674,9 @@ private fun BudgetCard(
                     onMoveUp = onMoveUp,
                     onMoveDown = onMoveDown,
                     onViewHistory = onViewHistory,
-                    onCategoryClick = onCategoryClick
+                    onCategoryClick = onCategoryClick,
+                    selectedPaceIndex = selectedPaceIndex.takeIf { expanded },
+                    onSelectPaceIndex = onSelectPaceIndex.takeIf { expanded }
                 )
             }
         }
@@ -665,7 +695,9 @@ private fun BudgetDetails(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onViewHistory: () -> Unit,
-    onCategoryClick: (String) -> Unit
+    onCategoryClick: (String) -> Unit,
+    selectedPaceIndex: Int?,
+    onSelectPaceIndex: ((Int?) -> Unit)?
 ) {
     val budget = groupSpending.group.budget
     val isLimit = budget.groupType == BudgetGroupType.LIMIT
@@ -720,7 +752,9 @@ private fun BudgetDetails(
     if (isLimit && !AmountPrivacy.hidden &&
         groupSpending.dailyCumulativeSpending.size >= 2 && groupSpending.dailyBudgetPace.isNotEmpty()
     ) {
-        SpendingPaceChart(groupSpending, currency)
+        key(currency, groupSpending.windowStart, groupSpending.windowEnd) {
+            SpendingPaceChart(groupSpending, currency, selectedPaceIndex, onSelectPaceIndex)
+        }
     }
 
     var showCalculation by rememberSaveable { mutableStateOf(false) }
@@ -807,102 +841,70 @@ private fun BudgetDetails(
 @Composable
 private fun SpendingPaceChart(
     spending: BudgetGroupSpending,
-    currency: String
+    currency: String,
+    selectedIndex: Int?,
+    onSelect: ((Int?) -> Unit)?
 ) {
     val cumulativeSpending = spending.dailyCumulativeSpending
     val paceValues = spending.dailyBudgetPace
     val themeColors = MaterialTheme.colorScheme
-    val isOverPace = cumulativeSpending.lastOrNull()?.let { actual ->
-        paceValues.getOrNull(cumulativeSpending.lastIndex.coerceAtMost(paceValues.lastIndex))?.let { pace -> actual > pace }
-    } ?: false
+    val currentPlan = paceValues[cumulativeSpending.lastIndex.coerceAtMost(paceValues.lastIndex)]
+    val isOverPace = cumulativeSpending.last() > currentPlan
     val spendingColor = if (isOverPace) themeColors.error else themeColors.primary
-    // The pace line in onSurfaceVariant, as before, nudged only if it misses 3:1 on the card or
-    // on the spending wash it crosses.
-    val card = themeColors.surfaceContainerLow
-    val paceColor = themeColors.onSurfaceVariant.readableOn(
-        listOf(card, spendingColor.copy(alpha = 0.2f).compositeOver(card)),
-        GRAPHIC_CONTRAST
-    )
     val today = rememberToday()
     val pace = if (today in spending.windowStart..spending.windowEnd) {
         val elapsed = java.time.temporal.ChronoUnit.DAYS.between(spending.windowStart, today).toInt() + 1
         budgetPace(spending.totalActual, spending.totalBudget, elapsed, spending.windowDays)
     } else null
 
+    val actualPlot = remember(cumulativeSpending) { cumulativeSpending.map(BigDecimal::toDouble) }
+    val planPlot = remember(paceValues) { paceValues.map(BigDecimal::toDouble) }
+    val dateFormat = AppDates.dateFormatter()
+    val dayMonth = AppDates.dayMonthFormatter()
+
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        LineChart(
-            modifier = Modifier
-                .fillMaxWidth()
-                // Room for a tapped point's popup, which hangs below the point, above the caption.
-                .padding(bottom = Spacing.md)
-                .height(Dimensions.Component.budgetPaceChartHeight),
-            data = listOf(
-                Line(
-                    label = stringResource(R.string.budgets_chart_actual),
-                    values = cumulativeSpending,
-                    color = SolidColor(spendingColor),
-                    firstGradientFillColor = spendingColor.copy(alpha = 0.2f),
-                    secondGradientFillColor = Color.Transparent,
-                    strokeAnimationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
-                    gradientAnimationDelay = 600,
-                    drawStyle = DrawStyle.Stroke(width = Dimensions.Component.paceTickWidth),
-                    curvedEdges = true,
-                    dotProperties = DotProperties(
-                        enabled = false
-                    )
-                ),
-                Line(
-                    label = stringResource(R.string.budgets_chart_pace),
-                    values = paceValues,
-                    color = SolidColor(paceColor),
-                    drawStyle = DrawStyle.Stroke(width = Dimensions.Component.dividerThicknessEmphasis),
-                    strokeAnimationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
-                    curvedEdges = false,
-                    dotProperties = DotProperties(enabled = false)
-                )
+        ScrubLineChart(
+            values = actualPlot,
+            comparison = planPlot,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            yLabel = { CurrencyFormatter.formatAbbreviated(it, currency) },
+            xLabel = { index -> spending.windowStart.plusDays(index.toLong()).format(dayMonth) },
+            contentDescription = stringResource(
+                R.string.line_chart_summary,
+                stringResource(R.string.budgets_chart_actual),
+                spending.windowStart.format(dateFormat),
+                spending.windowStart.plusDays(cumulativeSpending.lastIndex.toLong()).format(dateFormat),
+                CurrencyFormatter.formatCurrency(cumulativeSpending.max(), currency),
+                CurrencyFormatter.formatCurrency(cumulativeSpending.min(), currency)
             ),
-            dividerProperties = DividerProperties(enabled = false),
-            indicatorProperties = HorizontalIndicatorProperties(
-                enabled = true,
-                textStyle = PennyWiseText.chartLabel.copy(
-                    color = themeColors.onSurfaceVariant
-                ),
-                contentBuilder = { value ->
-                    CurrencyFormatter.formatAbbreviated(value, currency)
-                }
-            ),
-            popupProperties = PopupProperties(
-                textStyle = PennyWiseText.chartLabel.copy(color = themeColors.inverseOnSurface),
-                containerColor = themeColors.inverseSurface,
-                contentBuilder = { CurrencyFormatter.formatCurrency(it.value, currency) }
-            ),
-            labelHelperProperties = LabelHelperProperties(enabled = false),
-            labelProperties = LabelProperties(enabled = false),
-            gridProperties = GridProperties(
-                enabled = true,
-                xAxisProperties = GridProperties.AxisProperties(
-                    enabled = false
-                ),
-                yAxisProperties = GridProperties.AxisProperties(
-                    enabled = true,
-                    style = StrokeStyle.Dashed(),
-                    color = SolidColor(themeColors.onSurface.copy(alpha = 0.08f))
-                )
-            ),
-            animationMode = AnimationMode.Together(delayBuilder = { it * 100L }),
+            lineColor = spendingColor,
+            height = Dimensions.Component.budgetPaceChartHeight
         )
 
-        Text(
+        val caption = if (selectedIndex != null) {
+            val day = paceDay(spending.windowStart, selectedIndex, cumulativeSpending[selectedIndex], paceValues[selectedIndex], currency)
+            val date = day.date.format(dayMonth)
+            val spent = CurrencyFormatter.formatCurrency(day.spent, currency)
+            val plan = CurrencyFormatter.formatCurrency(day.plan, currency)
+            val gap = CurrencyFormatter.formatCurrency(day.gap.abs(), currency)
+            when (day.gap.signum()) {
+                1 -> stringResource(R.string.plan_budget_pace_day_over, date, spent, plan, gap)
+                -1 -> stringResource(R.string.plan_budget_pace_day_under, date, spent, plan, gap)
+                else -> stringResource(R.string.plan_budget_pace_day_on, date, spent, plan)
+            }
+        } else {
             stringResource(
                 R.string.plan_budget_pace_summary,
-                CurrencyFormatter.formatCurrency(BigDecimal.valueOf(cumulativeSpending.last()), currency),
-                CurrencyFormatter.formatCurrency(
-                    BigDecimal.valueOf(paceValues[cumulativeSpending.lastIndex.coerceAtMost(paceValues.lastIndex)]),
-                    currency
-                )
-            ),
+                CurrencyFormatter.formatCurrency(cumulativeSpending.last(), currency),
+                CurrencyFormatter.formatCurrency(currentPlan, currency)
+            )
+        }
+        Text(
+            caption,
             style = MaterialTheme.typography.bodySmall,
-            color = themeColors.onSurfaceVariant
+            color = themeColors.onSurfaceVariant,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         )
         if (pace != null) {
             WavyMeter(
@@ -941,6 +943,24 @@ private fun SpendingPaceChart(
         )
     }
 }
+
+/** A day on a budget's pace chart: [spent] by then against the even-pace [plan], [gap] over it (negative: under). */
+internal data class PaceDay(val date: LocalDate, val spent: BigDecimal, val plan: BigDecimal) {
+    val gap: BigDecimal get() = spent - plan
+}
+
+/** Round to the same precision as the displayed amounts before measuring the gap. */
+internal fun paceDay(windowStart: LocalDate, index: Int, spent: BigDecimal, plan: BigDecimal, currency: String): PaceDay {
+    val digits = MinorUnits.digits(currency)
+    return PaceDay(
+        date = windowStart.plusDays(index.toLong()),
+        spent = spent.setScale(digits, RoundingMode.HALF_EVEN),
+        plan = plan.setScale(digits, RoundingMode.HALF_EVEN)
+    )
+}
+
+private fun BudgetGroupSpending.paceSelectionScope(currency: String, isUnified: Boolean): String =
+    "${group.budget.id}|$currency|$isUnified|$windowStart|$windowEnd"
 
 /**
  * The rows behind a budget's category line: [category] over the days its spend was counted, in

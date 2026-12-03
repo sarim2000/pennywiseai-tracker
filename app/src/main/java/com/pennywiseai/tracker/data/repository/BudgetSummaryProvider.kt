@@ -457,9 +457,8 @@ class BudgetSummaryProvider @Inject constructor(
         suspend fun buildGroupPace(
             matchTypes: Set<String>,
             groupBudget: BigDecimal
-        ): Pair<List<Double>, List<Double>> {
-            if (daysElapsed < 1) return emptyList<Double>() to emptyList()
-            val effectiveDays = daysElapsed
+        ): Pair<List<BigDecimal>, List<BigDecimal>> {
+            if (daysElapsed < 1) return emptyList<BigDecimal>() to emptyList()
             // Each line as the total counts it: a parent's sub-categories (#374) but for one
             // with its own line (#1425), its refunds floored at zero (#1381).
             val lineOf = group.paceLineOf(parentOf)
@@ -477,7 +476,7 @@ class BudgetSummaryProvider @Inject constructor(
                 // Skip the whole txn if its currency has no rate — face value would
                 // corrupt the pace chart (#670). Splits share the currency, so if the
                 // total is unconvertible the per-category amounts are too.
-                val convertedAmount = currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, displayCurrency)?.toDouble() ?: continue
+                val convertedAmount = currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, displayCurrency) ?: continue
 
                 if (tx.transactionType.name in matchTypes) {
                     lines.add(PaceLines.typeLine(tx.transactionType.name), dayIndex, convertedAmount)
@@ -485,7 +484,7 @@ class BudgetSummaryProvider @Inject constructor(
                     for ((cat, amount) in txWithSplits.getAmountByCategory()) {
                         val line = lineOf(cat.ifEmpty { "Others" }) ?: continue
                         currencyConversionService.convertAmountOrNull(amount, tx.currency, displayCurrency)
-                            ?.let { lines.add(line, dayIndex, it.toDouble()) }
+                            ?.let { lines.add(line, dayIndex, it) }
                     }
                 }
             }
@@ -501,19 +500,11 @@ class BudgetSummaryProvider @Inject constructor(
                 val dayIndex = (java.time.temporal.ChronoUnit.DAYS.between(displayedWindow.start, tx.dateTime.toLocalDate()).toInt())
                     .coerceIn(0, displayedWindow.days - 1)
 
-                val convertedAmount = currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, displayCurrency)?.toDouble() ?: continue
+                val convertedAmount = currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, displayCurrency) ?: continue
                 lines.add(line, dayIndex, -convertedAmount)
             }
 
-            val cumulative = lines.cumulative(effectiveDays)
-            val pace = mutableListOf<Double>()
-            if (groupBudget > BigDecimal.ZERO && displayedWindow.days > 0) {
-                val dailyPace = groupBudget.toDouble() / displayedWindow.days
-                for (i in 0 until effectiveDays) {
-                    pace.add(dailyPace * (i + 1))
-                }
-            }
-            return cumulative to pace
+            return lines.cumulative(daysElapsed) to plannedPace(groupBudget, displayedWindow.days, daysElapsed)
         }
 
         val matchTypes = group.categories.mapNotNull { it.matchType }.toSet()

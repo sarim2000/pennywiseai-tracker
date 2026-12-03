@@ -117,12 +117,13 @@ fun AmountBarHost(modifier: Modifier = Modifier, content: @Composable () -> Unit
 }
 
 /**
- * An AlertDialog's text, with the operator row under it while one of its amount
- * fields has focus. The dialog keeps itself above the keyboard: no padding for it here.
+ * A dialog's or sheet's body, with the operator row under it while one of its
+ * amount fields has focus. The window keeps itself above the keyboard: no
+ * padding for it here. [PennyWiseFormSheet] already wraps its form in one.
  */
 @Composable
-fun AmountBarDialogHost(content: @Composable () -> Unit) {
-    StackedHost(Modifier, content)
+fun AmountBarDialogHost(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    StackedHost(modifier, content)
 }
 
 @Composable

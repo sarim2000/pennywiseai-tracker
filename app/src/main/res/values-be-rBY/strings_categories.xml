@@ -23,4 +23,8 @@
     <string name="category_travel">Падарожжы</string>
     <string name="category_others">Іншае</string>
     <string name="category_subscriptions">Падпіскі</string>
+    <string name="category_rent">Арэнда</string>
+    <string name="category_gifts">Падарункі</string>
+    <string name="category_charity">Дабрачыннасць</string>
+    <string name="category_freelance">Фрыланс</string>
 </resources>

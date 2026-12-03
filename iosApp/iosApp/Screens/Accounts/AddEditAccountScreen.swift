@@ -14,6 +14,7 @@ struct AddEditAccountScreen: View {
     @State private var accountLast4 = ""
     @State private var accountType = "SAVINGS"
     @State private var balanceText = ""
+    @State private var originalBalance: AmountFormatter.ExistingEntry?
     @State private var currency = CurrencyManager.shared.displayCurrency
 
     private let accountTypes = ["SAVINGS", "CURRENT", "CREDIT"]
@@ -42,11 +43,11 @@ struct AddEditAccountScreen: View {
                 }
             }
 
-            Section("Balance") {
-                TextField("Initial Balance", text: $balanceText)
+            Section {
+                TextField(isEditing ? "Current Balance" : "Initial Balance", text: $balanceText)
                     .keyboardType(.decimalPad)
-                if balanceMinor == nil {
-                    Text(AmountFormatter.invalidAmountMessage)
+                if balanceMinor == nil, let problem = AmountFormatter.entryProblem(field: balanceText, currency: currency) {
+                    Text(problem)
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }
@@ -55,6 +56,13 @@ struct AddEditAccountScreen: View {
                     ForEach(currencies, id: \.self) { curr in
                         Text(curr).tag(curr)
                     }
+                }
+            } header: {
+                Text("Balance")
+            } footer: {
+                // A card's balance is what's owed, so it isn't moved by what you add.
+                if !isEditing && accountType != "CREDIT" {
+                    Text("Income and expenses you add to this account move its balance.")
                 }
             }
         }
@@ -78,7 +86,9 @@ struct AddEditAccountScreen: View {
                 accountLast4 = account.accountLast4
                 accountType = account.accountType ?? "SAVINGS"
                 currency = account.currency
-                balanceText = AmountFormatter.plain(minorUnits: account.balanceMinor, currency: account.currency)
+                let balance = AmountFormatter.ExistingEntry(minorUnits: account.balanceMinor, currency: account.currency)
+                originalBalance = balance
+                balanceText = balance.text
             }
         }
     }
@@ -90,8 +100,11 @@ struct AddEditAccountScreen: View {
     }
 
     /// Nil when the balance can't be stored: Save stays off, nothing is renamed or written.
+    /// A balance left as it opened saves as stored, even one finer than its currency is typed in
+    /// now (a fractional yen saved before), so it can't block an unrelated edit.
     private var balanceMinor: Int64? {
-        AmountFormatter.minorUnits(field: balanceText, currency: currency)
+        originalBalance?.unchangedMinorUnits(field: balanceText, currency: currency)
+            ?? AmountFormatter.minorUnits(field: balanceText, currency: currency)
     }
 
     private func saveAccount() {

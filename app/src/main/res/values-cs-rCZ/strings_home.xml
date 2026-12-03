@@ -33,6 +33,7 @@
     <string name="home_resync_scan_again">Znovu naskenovat všechny zprávy</string>
     <string name="home_resync_scan_again_desc">Doplní vše, co chybělo. Vaše úpravy i všechny stávající transakce zůstanou beze změny.</string>
     <string name="home_resync_rebuild">Sestavit znovu od začátku</string>
+    <!-- Second step before "Rebuild from scratch" runs (#1555) -->
     <!-- More options sheet -->
     <string name="home_menu_title">Další možnosti</string>
     <string name="home_menu_edit_home">Upravit domácí obrazovku</string>
@@ -342,6 +343,8 @@
     </plurals>
     <!-- Balance chart legend -->
     <string name="balance_chart_label">Vývoj zůstatku</string>
+    <!-- A selected chart point that averages several days: their first and last date -->
+    <!-- Under the date range above: the averaged amount (%1$s). Keep it short. -->
     <!-- One-time Home card for engaged free users (#945). No price, link or website. -->
     <string name="pro_home_card_title">Líbí se vám PennyWise?</string>
     <string name="pro_home_card_body">Pro přidává neomezená pravidla, cíle, exporty a importy výpisů.</string>

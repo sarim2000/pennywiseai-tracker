@@ -3,10 +3,17 @@ package com.pennywiseai.tracker.worker.smsscan
 import com.pennywiseai.tracker.core.TimeConstants
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.manager.SmsScanParamsCalculator
 import com.pennywiseai.tracker.data.manager.SmsScanParamsInput
 import com.pennywiseai.tracker.data.mapper.toEntity
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
+import com.pennywiseai.tracker.domain.model.rule.ActionType
+import com.pennywiseai.tracker.domain.model.rule.ConditionOperator
+import com.pennywiseai.tracker.domain.model.rule.RuleAction
+import com.pennywiseai.tracker.domain.model.rule.RuleCondition
+import com.pennywiseai.tracker.domain.model.rule.TransactionField
+import com.pennywiseai.tracker.domain.model.rule.TransactionRule
 import com.pennywiseai.tracker.domain.smsimport.SmsScanCounts
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -88,6 +95,41 @@ class SmsScanPipelineTest {
 
         assertEquals(expected, h.store.all.hashes())
         assertEquals(h.store.all.map { it.dateTime }.sorted(), h.balanceTimes.sorted())
+    }
+
+    @Test
+    fun `a card spend whose parse finishes late still counts in the card balance`() = scanTest {
+        // Card rows aren't shifted by a back-dated row (AccountBalanceRepository.insertSmsTransactionBalance),
+        // so each one moves from the row at or before it, exactly as the fake below does.
+        coEvery { h.balances.insertSmsTransactionBalance(any(), any(), any(), any(), any()) } answers {
+            val at = thirdArg<LocalDateTime>()
+            val before = h.builtBalances.filter { !it.timestamp.isAfter(at) }.maxByOrNull { it.timestamp }
+            arg<(BigDecimal?) -> AccountBalanceEntity>(4).invoke(before?.balance).also { h.builtBalances += it }
+        }
+        val older = scannedSms(
+            "AD-SBICRD-S",
+            "Rs.200.00 spent on your SBI Credit Card ending with 0001 at TESTSHOP on 15/11/26.",
+            id = 1L,
+            timestamp = 1_760_000_000_000L,
+        )
+        val newer = scannedSms(
+            "AD-SBICRD-S",
+            "Rs.300.00 spent on your SBI Credit Card ending with 0001 at TESTMART on 16/11/26.",
+            id = 2L,
+            timestamp = 1_760_000_000_500L,
+        )
+
+        h.scan(
+            listOf(older, newer),
+            classify = { sms ->
+                if (sms.id == older.id) Thread.sleep(300)
+                h.classifier.classify(sms)
+            },
+        )
+
+        val latest = h.builtBalances.maxBy { it.timestamp }
+        assertTrue(latest.isCreditCard)
+        assertEquals("both spends are owed", BigDecimal("500.00"), latest.balance.setScale(2))
     }
 
     @Test
@@ -415,6 +457,38 @@ class SmsScanPipelineTest {
     }
 
     @Test
+    fun `the feed stays bounded while the oldest message is still being parsed`() = scanTest {
+        val inbox = (1..5000).map(::hdfcDebit)
+        val source = ListSmsSource(inbox)
+        val parsers = 3
+        val release = CompletableDeferred<Unit>()
+        val job = launch(Dispatchers.Default) {
+            h.pipeline(
+                source,
+                classify = { sms ->
+                    if (sms.id == inbox.first().id) runBlocking { release.await() }
+                    h.classifier.classify(sms)
+                },
+                parserConcurrency = parsers,
+            ).run(0L, ProcessingStats(total = inbox.size))
+        }
+
+        // The held parse can't be cancelled, so it's let go even when the wait below times out.
+        val sent = try {
+            while (source.sent.get() < SmsScanPipeline.PARSE_CHANNEL_CAPACITY) delay(10)
+            delay(300)
+            source.sent.get()
+        } finally {
+            job.cancel()
+            release.complete(Unit)
+        }
+        job.join()
+        // The feed buffer, what waits between the parsers and the saver, and the one the feed holds.
+        val bound = SmsScanPipeline.PARSE_CHANNEL_CAPACITY + SmsScanPipeline.RESULT_CHANNEL_CAPACITY + 1
+        assertTrue("sent $sent messages past a stalled parse (bound $bound)", sent <= bound)
+    }
+
+    @Test
     fun `a rebuild hands its start time and the saved account types to the balance write`() = scanTest {
         val startedAt = LocalDateTime.of(2026, 10, 1, 9, 0)
         val typedBefore = AccountBalanceEntity(
@@ -450,5 +524,60 @@ class SmsScanPipelineTest {
         h.scan(inbox, onProgress = { last = it.processed.get() })
 
         assertEquals(inbox.size, last)
+    }
+
+    private fun hdfcDebitOn(account: String, n: Int) =
+        hdfcDebit(n).let { it.copy(body = it.body.replace("XX1234", "XX$account")) }
+
+    private fun moveToAccountScan(tracked: Set<Pair<String, String>>): ScanHarness {
+        val rule = TransactionRule(
+            name = "Move 1234 to 5678",
+            conditions = listOf(RuleCondition(TransactionField.ACCOUNT, ConditionOperator.EQUALS, "HDFC Bank||1234")),
+            actions = listOf(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "HDFC Bank||5678"))
+        )
+        return ScanHarness(
+            ScanRunContext(
+                merchantCategories = emptyMap(),
+                categoryIsIncome = emptyMap(),
+                rulesByType = TransactionType.entries.associateWith { listOf(rule) },
+                accountsBeforeRebuild = emptyMap(),
+                rebuildStartedAt = LocalDateTime.of(2026, 10, 1, 9, 0),
+                trackedAccounts = tracked,
+            )
+        )
+    }
+
+    private suspend fun ScanHarness.scanInOrder(messages: List<ScannedSms>) {
+        pipeline(ListSmsSource(messages), parserConcurrency = 1).run(0L, ProcessingStats(total = messages.size))
+    }
+
+    @Test
+    fun `a rebuild moves a row onto a tracked account whether its own messages come before or after`() = scanTest {
+        val tracked = setOf("HDFC Bank" to "5678")
+        for (inbox in listOf(
+            listOf(hdfcDebitOn("1234", 1), hdfcDebitOn("5678", 2)),
+            listOf(hdfcDebitOn("5678", 2), hdfcDebitOn("1234", 1)),
+            listOf(hdfcDebitOn("1234", 1)),
+        )) {
+            val scan = moveToAccountScan(tracked)
+            scan.scanInOrder(inbox)
+            val moved = scan.store.all.single { it.smsBody?.contains("XX1234") == true }
+            assertEquals("5678", moved.accountNumber)
+            unmockkStatic(ROOM_COMPAT)
+        }
+    }
+
+    @Test
+    fun `a scan counts an account it has already filed a row under as tracked`() = scanTest {
+        val scan = moveToAccountScan(tracked = emptySet())
+        scan.scanInOrder(listOf(hdfcDebitOn("5678", 2), hdfcDebitOn("1234", 1)))
+        assertEquals("5678", scan.store.all.single { it.smsBody?.contains("XX1234") == true }.accountNumber)
+    }
+
+    @Test
+    fun `a rule's target that no balance row, scan start or message knows stays put`() = scanTest {
+        val scan = moveToAccountScan(tracked = emptySet())
+        scan.scanInOrder(listOf(hdfcDebitOn("1234", 1)))
+        assertEquals("1234", scan.store.all.single().accountNumber)
     }
 }

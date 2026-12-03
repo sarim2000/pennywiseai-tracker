@@ -98,6 +98,9 @@
     <string name="settings_folder_backup_subtitle_pro">Pro · Сохранять резервную копию каждый день в 2:00 утра</string>
     <string name="settings_folder_backup_subtitle_disabled">Сохранять резервную копию в папку каждый день в 2:00 утра</string>
     <string name="settings_folder_backup_include_receipts_subtitle">Каждая ежедневная копия станет больше</string>
+    <!-- Settings > Data > Automatic Folder Backup: lock each daily backup with a passphrase -->
+    <!-- Asked before turning off encryption for automatic folder backups -->
+    <!-- Shown when the saved passphrase for automatic backups couldn't be unlocked; backups retry later -->
     <string name="settings_backup_now_title">Резервное копирование сейчас</string>
     <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">Последняя резервная копия: %1$s</string>
@@ -203,6 +206,7 @@
     <string name="settings_folder_select_first">Сначала выберите папку с резервной копией</string>
     <string name="settings_folder_not_writable">Запись в выбранную папку резервной копии невозможна</string>
     <string name="settings_folder_backup_saved">Резервное копирование сохранено в папку</string>
+    <!-- The backup reached the folder, but the provider didn't confirm its file name -->
     <string name="settings_folder_backup_enabled">Автоматическое резервное копирование папок включено. Резервные копии выполняются ежедневно в 2:00 утра.</string>
     <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">Сохранить резервную копию</string>
@@ -220,6 +224,7 @@
     <string name="settings_notification_access_disabled">Нажмите, чтобы включить уведомления от банковских приложений</string>
     <string name="settings_notification_access_on">На</string>
     <string name="settings_notification_access_off">Выкл</string>
+    <!-- Dismiss the SMS app's alert for a bank SMS PennyWise already alerted on -->
     <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
     <string name="settings_daily_summary_title">Итоги дня</string>
     <string name="settings_daily_summary_subtitle">Сводка расходов за день в 21:00</string>

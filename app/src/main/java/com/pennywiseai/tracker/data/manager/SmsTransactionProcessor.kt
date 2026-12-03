@@ -18,8 +18,12 @@ import com.pennywiseai.tracker.data.ledger.BalanceCalculator
 import com.pennywiseai.tracker.data.ledger.cashWallets
 import com.pennywiseai.tracker.data.ledger.routeAtmToCashWallet
 import com.pennywiseai.tracker.data.ledger.walletLeg
+import com.pennywiseai.tracker.data.mapper.atEnqueuedAccount
+import com.pennywiseai.tracker.data.mapper.keptOnTrackedAccount
+import com.pennywiseai.tracker.data.mapper.movedOntoManualAccount
 import com.pennywiseai.tracker.data.mapper.toEntity
 import com.pennywiseai.tracker.data.mapper.toEntityType
+import com.pennywiseai.tracker.data.mapper.withBalanceOf
 import com.pennywiseai.tracker.data.notification.BankNotificationConfig
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
@@ -185,11 +189,11 @@ class SmsTransactionProcessor @Inject constructor(
             if (existingTransaction != null) {
                 if (existingTransaction.isDeleted) {
                     Log.d(TAG, "Skipping previously deleted transaction with hash: ${entity.transactionHash}")
-                    return ProcessingResult(false, reason = "Transaction was previously deleted")
+                    return ProcessingResult(false, reason = "Transaction was previously deleted", intentionallySkipped = true)
                 }
                 // Transaction already exists and not deleted - normal deduplication
                 Log.d(TAG, "Transaction already exists: ${entity.transactionHash}")
-                return ProcessingResult(false, reason = "Duplicate transaction")
+                return ProcessingResult(false, reason = "Duplicate transaction", intentionallySkipped = true)
             }
 
             // Same SMS already stored under an older hash (a parser fix changed the
@@ -204,24 +208,28 @@ class SmsTransactionProcessor @Inject constructor(
                     if (!stored.isDeleted && TransactionDeduplication.isParseArtifact(stored, entity)) {
                         transactionRepository.correctParsedAmount(stored, entity)
                     }
-                    return ProcessingResult(false, reason = "Duplicate transaction")
+                    return ProcessingResult(false, reason = "Duplicate transaction", intentionallySkipped = true)
                 }
             }
 
             // Same charge already booked from the bank's other channel (SMS vs app
             // notification). Runs under saveLock, together with the insert below.
-            if (entity.bankName in BankNotificationConfig.notificationBankNames) {
-                val nearby = transactionRepository.getTransactionByAmountAndDate(
+            val otherChannel = if (entity.bankName in BankNotificationConfig.notificationBankNames) {
+                transactionRepository.getTransactionByAmountAndDateIncludingDeleted(
                     entity.amount,
                     entity.dateTime.minusMinutes(2),
                     entity.dateTime.plusMinutes(2)
                 )
+            } else {
+                emptyList()
+            }
+            if (otherChannel.isNotEmpty()) {
                 if (TransactionDeduplication.isBookedByOtherChannel(
-                        entity, nearby, BankNotificationConfig.notificationAliases
+                        entity, otherChannel, BankNotificationConfig.notificationAliases, bankAccountMerges::resolve
                     )
                 ) {
                     Log.d(TAG, "Already booked from the other channel: ${entity.transactionHash}")
-                    return ProcessingResult(false, reason = "Duplicate transaction")
+                    return ProcessingResult(false, reason = "Duplicate transaction", intentionallySkipped = true)
                 }
             }
 
@@ -280,32 +288,37 @@ class SmsTransactionProcessor @Inject constructor(
                 entityWithRules.copy(isRecurring = true)
             } else {
                 entityWithRules
-            }
+            }.keptOnTrackedAccount(parsedTransaction, ::isTrackedAccount).withBalanceOf(parsedTransaction)
 
             // The bank leg moves in processBalanceUpdate below. A Cash wallet on the
             // receiving end is a manual account, derived from its rows: pin its
             // opening first or the recompute after the insert absorbs this row.
             val walletLeg = finalEntity.walletLeg()
-            walletLeg?.let { (bank, account) -> accountBalanceRepository.ensureManualOpening(bank, account) }
+            // Likewise a manual account a rule moved the row onto.
+            val manualTarget = finalEntity.movedOntoManualAccount(parsedTransaction, accountBalanceRepository::isManualAccount)
+            val manualAccounts = listOfNotNull(walletLeg, manualTarget).distinct()
 
-            val rowId = if (matchedSubscription != null) {
-                // Atomicity: advance the billing cycle only if the charge row commits.
-                // Insert returning -1L (duplicate hash) or a throw must leave
-                // next_payment_date untouched. Callees are DAO passthroughs; no
-                // nested transactions.
+            val rowId = if (matchedSubscription == null && manualAccounts.isEmpty()) {
+                transactionRepository.insertTransaction(finalEntity)
+            } else {
+                // An SMS retry skips a row by hash. Commit its manual balances and any
+                // subscription advance with the row, so a failure leaves it safe to retry.
                 database.withTransaction {
+                    manualAccounts.forEach { (bank, account) ->
+                        accountBalanceRepository.ensureManualOpening(bank, account)
+                    }
                     val id = transactionRepository.insertTransaction(finalEntity)
                     if (id != -1L) {
-                        subscriptionRepository.recordCharge(matchedSubscription, finalEntity.dateTime.toLocalDate())
+                        matchedSubscription?.let { subscriptionRepository.recordCharge(it, finalEntity.dateTime.toLocalDate()) }
+                        manualAccounts.forEach { (bank, account) ->
+                            accountBalanceRepository.recomputeManualBalance(bank, account)
+                        }
                     }
                     id
                 }
-            } else {
-                transactionRepository.insertTransaction(finalEntity)
             }
             if (rowId != -1L) {
                 Log.d(TAG, "Saved new transaction with ID: $rowId${if (finalEntity.isRecurring) " (Recurring)" else ""}")
-                walletLeg?.let { (bank, account) -> accountBalanceRepository.recomputeManualBalance(bank, account) }
 
                 // Save rule applications if any rules were applied. The engine ran
                 // before the insert, so each application still carries the entity's
@@ -321,8 +334,27 @@ class SmsTransactionProcessor @Inject constructor(
                     if (add.isNotEmpty() || remove.isNotEmpty()) tagRepository.applyTagChanges(rowId, add, remove)
                 }
 
-                // Process balance updates
-                processBalanceUpdate(parsedTransaction, finalEntity, rowId)
+                // Process balance updates. A rule may have moved the row to another
+                // account or changed its type: follow it as the inbox scan does, so
+                // that account moves by the saved type and amount, and the SMS's
+                // balance, which is the source account's, isn't written onto it. A
+                // routed ATM withdrawal still debits the bank as the SMS's own type.
+                val bankView = if (walletLeg != null && entityWithMapping !== mapped) {
+                    finalEntity.copy(transactionType = mapped.transactionType)
+                } else {
+                    finalEntity
+                }
+                // A manual account it moved onto was recomputed above.
+                if (manualTarget == null) {
+                    parsedTransaction.atEnqueuedAccount(parsedTransaction, bankView)?.let {
+                        processBalanceUpdate(
+                            it.account.copy(type = it.type, amount = it.amount),
+                            finalEntity,
+                            rowId,
+                            smsType = parsedTransaction.type
+                        )
+                    }
+                }
 
                 // Trigger widget refresh for the transaction-derived widgets
                 transactionWidgets.refresh()
@@ -341,7 +373,7 @@ class SmsTransactionProcessor @Inject constructor(
                 )
             } else {
                 Log.d(TAG, "Transaction already exists (duplicate): ${entity.transactionHash}")
-                return ProcessingResult(false, reason = "Duplicate transaction")
+                return ProcessingResult(false, reason = "Duplicate transaction", intentionallySkipped = true)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error saving transaction: ${e.message}")
@@ -349,10 +381,16 @@ class SmsTransactionProcessor @Inject constructor(
         }
     }
 
+    private suspend fun isTrackedAccount(bankName: String, accountLast4: String): Boolean =
+        accountBalanceRepository.getBalanceCountForAccount(bankName, accountLast4) > 0
+
     private suspend fun processBalanceUpdate(
         parsedTransaction: ParsedTransaction,
         entity: TransactionEntity,
-        rowId: Long
+        rowId: Long,
+        // The SMS's own type says whether the card is a credit card; a rule's type
+        // change moves the balance, not what kind of card it is.
+        smsType: com.pennywiseai.parser.core.TransactionType = parsedTransaction.type
     ) {
         if (parsedTransaction.accountLast4 == null) {
             // Mobile-money wallets (eMola, M-Pesa Mozambique) have no per-account
@@ -373,7 +411,7 @@ class SmsTransactionProcessor @Inject constructor(
             }
 
             if (card == null) {
-                val isCredit = (parsedTransaction.type.toEntityType() == TransactionType.CREDIT)
+                val isCredit = (smsType.toEntityType() == TransactionType.CREDIT)
                 card = parsedTransaction.accountLast4?.let { accountLast4 ->
                     cardRepository.findOrCreateCard(
                         cardLast4 = accountLast4,
@@ -409,6 +447,8 @@ class SmsTransactionProcessor @Inject constructor(
         }
 
         if (targetAccountLast4 != null) {
+            // The saved type: a rule's INCOME on a deposit some parsers send as CREDIT
+            // isn't a card charge. A card made as credit above still counts as one.
             val isCreditCard = (parsedTransaction.type.toEntityType() == TransactionType.CREDIT) ||
                 parsedTransaction.accountLast4?.let {
                     cardRepository.getCard(parsedTransaction.bankName, it)?.cardType

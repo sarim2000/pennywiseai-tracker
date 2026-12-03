@@ -51,6 +51,53 @@ internal const val MERCHANT_SUGGESTIONS_SQL = """
         LIMIT :limit
     """
 
+/**
+ * An account's rows for its details screen: those filed under it (or under its bank
+ * with no account), plus standalone transfers that name it on either side. A transfer
+ * is one row filed under one account (the source for a manual one, the account whose
+ * SMS created it otherwise), so the other side only finds it by `to_bank_name` /
+ * `to_account` or `from_bank_name` / `from_account`, matched exactly. A bank name is
+ * only set when the user, a rule or ATM routing chose that account, so plain parsed
+ * SMS transfers (no bank) never match. Marked pairs, whose legs are already filed one
+ * per account, are left to their own rows. One SELECT, so a row that matches more
+ * than one way is listed once. Mirrors `TransferRows.isStandaloneTransferFor`.
+ *
+ * The NOT EXISTS leaves out a transfer the account already has its own row for (its
+ * bank's own SMS, or the other half of two transfers edited one by one): same amount and
+ * currency within TransferPairs' MATCH_WINDOW (60 min = 3600 s), money in for a target,
+ * money out for a source. Mirrors `TransferRows.hasOwnRowFor`; change both together.
+ */
+internal const val TRANSACTIONS_BY_ACCOUNT_SQL = """
+        SELECT * FROM transactions t
+        WHERE t.is_deleted = 0
+        AND (
+            (t.bank_name = :bankName AND (t.account_number = :accountLast4 OR t.account_number IS NULL))
+            OR (
+                t.transaction_type = 'TRANSFER'
+                AND t.transfer_pair_id IS NULL
+                AND (
+                    (t.to_bank_name = :bankName AND t.to_account = :accountLast4)
+                    OR (t.from_bank_name = :bankName AND t.from_account = :accountLast4)
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM transactions o
+                    WHERE o.is_deleted = 0
+                    AND o.bank_name = :bankName AND o.account_number = :accountLast4
+                    AND o.currency = t.currency
+                    AND CAST(o.amount AS REAL) = CAST(t.amount AS REAL)
+                    AND ABS(strftime('%s', o.date_time) - strftime('%s', t.date_time)) <= 3600
+                    AND (
+                        (t.to_bank_name = :bankName AND t.to_account = :accountLast4
+                            AND o.transaction_type IN ('INCOME', 'TRANSFER'))
+                        OR (t.from_bank_name = :bankName AND t.from_account = :accountLast4
+                            AND o.transaction_type IN ('EXPENSE', 'TRANSFER'))
+                    )
+                )
+            )
+        )
+        ORDER BY t.date_time DESC
+    """
+
 /** A row a rebuild may delete: its id and the SMS sender and body it was parsed from. */
 data class RebuildCandidate(val id: Long, val smsSender: String?, val smsBody: String?)
 
@@ -265,11 +312,12 @@ interface TransactionDao {
         return id
     }
 
-    /** [insertClearingDanglingGroup] for a batch: one read-free repair per 500 grouped rows. */
+    /** [insertClearingDanglingGroup] for a batch: one read-free repair per 500 grouped rows. Returns each row's id, -1 if ignored. */
     @Transaction
-    suspend fun insertAllClearingDanglingGroups(transactions: List<TransactionEntity>) {
-        insertTransactions(transactions)
+    suspend fun insertAllClearingDanglingGroups(transactions: List<TransactionEntity>): List<Long> {
+        val ids = insertTransactions(transactions)
         transactions.filter { it.groupId != null }.map { it.transactionHash }.chunked(500).forEach { clearDanglingGroups(it) }
+        return ids
     }
 
     @Query("SELECT transaction_hash FROM trip_exclusions WHERE group_id = :groupId")
@@ -279,7 +327,7 @@ interface TransactionDao {
     suspend fun insertTransaction(transaction: TransactionEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertTransactions(transactions: List<TransactionEntity>)
+    suspend fun insertTransactions(transactions: List<TransactionEntity>): List<Long>
 
     @Update
     suspend fun updateTransaction(transaction: TransactionEntity)
@@ -660,14 +708,9 @@ interface TransactionDao {
     @Query("SELECT MIN(date_time) FROM transactions WHERE is_deleted = 0")
     suspend fun getOldestTransactionDateTime(): LocalDateTime?
 
+    /** An account's rows, newest first; see [TRANSACTIONS_BY_ACCOUNT_SQL]. */
     @Transaction
-    @Query("""
-        SELECT * FROM transactions
-        WHERE is_deleted = 0
-        AND bank_name = :bankName
-        AND (account_number = :accountLast4 OR account_number IS NULL)
-        ORDER BY date_time DESC
-    """)
+    @Query(TRANSACTIONS_BY_ACCOUNT_SQL)
     fun getTransactionsByAccount(
         bankName: String,
         accountLast4: String

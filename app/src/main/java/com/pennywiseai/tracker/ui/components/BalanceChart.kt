@@ -1,38 +1,20 @@
 package com.pennywiseai.tracker.ui.components
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import com.pennywiseai.tracker.R
-import com.pennywiseai.tracker.ui.animations.rememberAnimationsEnabled
-import com.pennywiseai.tracker.ui.theme.PennyWiseText
-import com.pennywiseai.tracker.ui.theme.Spacing
+import com.pennywiseai.tracker.ui.theme.Dimensions
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
-import ir.ehsannarmani.compose_charts.LineChart
-import ir.ehsannarmani.compose_charts.models.AnimationMode
-import ir.ehsannarmani.compose_charts.models.DividerProperties
-import ir.ehsannarmani.compose_charts.models.DotProperties
-import ir.ehsannarmani.compose_charts.models.DrawStyle
-import ir.ehsannarmani.compose_charts.models.GridProperties
-import ir.ehsannarmani.compose_charts.models.HorizontalIndicatorProperties
-import ir.ehsannarmani.compose_charts.models.LabelHelperProperties
-import ir.ehsannarmani.compose_charts.models.LabelProperties
-import ir.ehsannarmani.compose_charts.models.Line
-import ir.ehsannarmani.compose_charts.models.LineProperties
-import ir.ehsannarmani.compose_charts.models.StrokeStyle
-import ir.ehsannarmani.compose_charts.models.ZeroLineProperties
 import java.math.BigDecimal
+import java.math.MathContext
+import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import kotlin.math.abs
 
 data class BalancePoint(
     val timestamp: LocalDateTime,
@@ -40,176 +22,177 @@ data class BalancePoint(
     val currency: String = "INR"
 )
 
+/** What one plotted point stands for: a day's figure, or a month's or a year's total. */
+enum class PointSpan { DAY, MONTH, YEAR }
+
+/** [history] as it is plotted: sorted by time and thinned by [smoothBalanceData]. */
 @Composable
-fun BalanceChart(
+internal fun rememberBalanceBuckets(history: List<BalancePoint>): List<BalanceBucket> =
+    remember(history) { smoothBalanceData(history.sortedBy { it.timestamp }) }
+
+/**
+ * A balance (or a period total) over time, read point by point: see [ScrubLineChart]. The caller
+ * owns the selection, an index into [buckets] (from [rememberBalanceBuckets]), and reads it out.
+ *
+ * @param span what each point is, for its axis label; balances are always [PointSpan.DAY].
+ * @param label names the series in the chart's TalkBack summary.
+ */
+@Composable
+internal fun BalanceChart(
+    buckets: List<BalanceBucket>,
     primaryCurrency: String,
-    balanceHistory: List<BalancePoint>,
+    selectedIndex: Int?,
+    onSelect: ((Int?) -> Unit)?,
     modifier: Modifier = Modifier,
-    height: Int = 200,
-    label: String = stringResource(R.string.balance_chart_label)
+    span: PointSpan = PointSpan.DAY,
+    label: String = stringResource(R.string.balance_chart_label),
+    height: Dp = Dimensions.Component.balanceChartHeight
 ) {
-    if (balanceHistory.isEmpty()) return
-
-    val sortedHistory = remember(balanceHistory) {
-        balanceHistory.sortedBy { it.timestamp }
+    if (buckets.isEmpty()) return
+    val points = remember(buckets) { buckets.map { it.point } }
+    val values = remember(points) { points.map { it.balance.toDouble() } }
+    // The balances' own currency, as the readout shows it; the caller's only when they mix.
+    val axisCurrency = remember(points, primaryCurrency) {
+        points.map { it.currency }.distinct().singleOrNull() ?: primaryCurrency
     }
-
-    val smoothedHistory = remember(sortedHistory) {
-        smoothBalanceData(sortedHistory)
-    }
-
-    val themeColors = MaterialTheme.colorScheme
-    // One style for every label this chart draws — axis ticks, the value
-    // indicator and the legend — so they can't drift apart.
-    val chartLabel = PennyWiseText.chartLabel
-
-    val chartValues = remember(smoothedHistory) {
-        smoothedHistory.map { it.balance.toDouble() }
-    }
-
-    val labels = remember(smoothedHistory) {
-        val isYearly = smoothedHistory.size > 1 && smoothedHistory.all { it.timestamp.dayOfYear == 1 }
-        val isMonthly = !isYearly && smoothedHistory.all { it.timestamp.dayOfMonth == 1 }
-        val spansMultipleYears = if (smoothedHistory.isNotEmpty()) {
-            smoothedHistory.first().timestamp.year != smoothedHistory.last().timestamp.year
-        } else false
-
-        // The chart lays its labels out at equal intervals. Use ticks that land on data points.
-        val ticks = when {
-            smoothedHistory.size <= 4 -> smoothedHistory
-            smoothedHistory.size % 2 == 1 -> listOf(smoothedHistory.first(), smoothedHistory[smoothedHistory.size / 2], smoothedHistory.last())
-            else -> listOf(smoothedHistory.first(), smoothedHistory.last())
+    val dateStyle = AppDates.dateFormatStyle
+    val xLabels = remember(points, span, dateStyle) {
+        val spansMultipleYears = points.first().timestamp.year != points.last().timestamp.year
+        val format = when (span) {
+            PointSpan.YEAR -> AppDates.pattern("yyyy")
+            PointSpan.MONTH -> AppDates.pattern(if (spansMultipleYears) "MMM yy" else "MMM")
+            PointSpan.DAY -> AppDates.pattern("dd MMM")
         }
-        ticks.map {
-            val date = it.timestamp
-            when {
-                isYearly -> date.format(DateTimeFormatter.ofPattern("yyyy"))
-                isMonthly && spansMultipleYears -> date.format(AppDates.pattern("MMM yy"))
-                isMonthly -> date.format(AppDates.pattern("MMM"))
-                else -> date.format(AppDates.pattern("dd MMM"))
-            }
-        }
+        points.map { it.timestamp.format(format) }
     }
+    val summary = balanceChartSummary(label, buckets, span)
+    ScrubLineChart(
+        values = values,
+        selectedIndex = selectedIndex,
+        onSelect = onSelect,
+        yLabel = { value ->
+            // formatAbbreviated drops the sign; a card or loan balance below zero must still read negative.
+            val abbreviated = CurrencyFormatter.formatAbbreviated(value, axisCurrency)
+            if (value < 0 && !AmountPrivacy.hidden) CurrencyFormatter.signed("-", abbreviated) else abbreviated
+        },
+        xLabel = { xLabels[it] },
+        contentDescription = summary,
+        modifier = modifier,
+        height = height
+    )
+}
 
-    val animationsEnabled = rememberAnimationsEnabled()
-    LineChart(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height.dp)
-            .padding(horizontal = Spacing.sm, vertical = Spacing.md),
-        data = listOf(
-            Line(
-                label = label,
-                values = chartValues,
-                color = SolidColor(themeColors.primary),
-                firstGradientFillColor = themeColors.primary.copy(alpha = 0.3f),
-                secondGradientFillColor = Color.Transparent,
-                strokeAnimationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
-                gradientAnimationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
-                gradientAnimationDelay = 750,
-                drawStyle = DrawStyle.Stroke(width = 2.dp),
-                curvedEdges = true,
-                dotProperties = DotProperties(
-                    enabled = true,
-                    color = SolidColor(themeColors.primary),
-                    strokeWidth = 3.dp,
-                    radius = 4.dp,
-                    strokeColor = SolidColor(themeColors.surface)
-                )
-            )
-        ),
-        dividerProperties = DividerProperties(
-            enabled = true,
-            xAxisProperties = LineProperties(
-                color = SolidColor(themeColors.onSurface.copy(alpha = 0f)),
-                thickness = 0.dp
-            ),
-            yAxisProperties = LineProperties(
-                color = SolidColor(themeColors.onSurface.copy(alpha = 0f)),
-                thickness = 0.dp
-            )
-        ),
-        indicatorProperties = HorizontalIndicatorProperties(
-            enabled = true,
-            textStyle = chartLabel.copy(
-                color = themeColors.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            ),
-            contentBuilder = { value ->
-                CurrencyFormatter.formatAbbreviated(abs(value), primaryCurrency)
-            }
-        ),
-        labelHelperProperties = LabelHelperProperties(
-            enabled = true,
-            textStyle = chartLabel.copy(
-                color = themeColors.onSurface,
-                textAlign = TextAlign.End
-            ),
-        ),
-        labelProperties = LabelProperties(
-            enabled = true,
-            textStyle = chartLabel.copy(
-                color = themeColors.onSurfaceVariant,
-                textAlign = TextAlign.End
-            ),
-            labels = labels,
-            padding = 16.dp,
-        ),
-        zeroLineProperties = ZeroLineProperties(
-            enabled = true,
-            style = StrokeStyle.Dashed(),
-            color = SolidColor(themeColors.onSurface.copy(alpha = 0.1f)),
-        ),
-        gridProperties = GridProperties(
-            enabled = true,
-            xAxisProperties = GridProperties.AxisProperties(
-                enabled = true,
-                style = StrokeStyle.Dashed(),
-                color = SolidColor(themeColors.onSurface.copy(alpha = 0.1f))
-            ),
-            yAxisProperties = GridProperties.AxisProperties(
-                enabled = true,
-                style = StrokeStyle.Dashed(),
-                color = SolidColor(themeColors.onSurface.copy(alpha = 0.1f))
-            )
-        ),
-        // The library's coroutine delays ignore Remove animations; None draws it at once.
-        animationMode = if (animationsEnabled) AnimationMode.Together(delayBuilder = { it * 200L }) else AnimationMode.None,
+/** "Balance Trend, 1 Nov 2026 to 30 Nov 2026. Highest …, lowest …", each amount in its own currency. */
+@Composable
+private fun balanceChartSummary(label: String, buckets: List<BalanceBucket>, span: PointSpan): String {
+    val high = buckets.maxBy { it.point.balance }.point
+    val low = buckets.minBy { it.point.balance }.point
+    val dates = AppDates.dateFormatter()
+    return stringResource(
+        R.string.line_chart_summary,
+        label,
+        span.readoutDate(buckets.first().from.toLocalDate()) { it.format(dates) },
+        span.readoutDate(buckets.last().to.toLocalDate()) { it.format(dates) },
+        CurrencyFormatter.formatCurrency(high.balance, high.currency),
+        CurrencyFormatter.formatCurrency(low.balance, low.currency)
     )
 }
 
 /**
- * Smooth balance data to reduce noise in the chart
- * Applies time-based aggregation and moving average smoothing
+ * A selected point as its readout shows it: its dates, then its value in its own currency,
+ * marked as an average when it averages several days. [day] names a single day.
  */
-private fun smoothBalanceData(
+@Composable
+internal fun BalanceBucket.readout(span: PointSpan, day: (LocalDate) -> String): Pair<String, String> {
+    val resources = LocalResources.current
+    val fullDate = AppDates.dateFormatter()
+    val dayMonth = AppDates.dayMonthFormatter()
+    val dates = readoutDates(
+        single = { date -> span.readoutDate(date, day) },
+        range = { first, last ->
+            resources.getString(
+                R.string.balance_chart_date_range,
+                span.readoutDate(first) { it.format(if (first.year == last.year) dayMonth else fullDate) },
+                span.readoutDate(last) { it.format(fullDate) }
+            )
+        }
+    )
+    val amount = CurrencyFormatter.formatCurrency(point.balance, point.currency)
+    return dates to if (isAverage) stringResource(R.string.balance_chart_average, amount) else amount
+}
+
+internal fun PointSpan.readoutDate(date: LocalDate, day: (LocalDate) -> String): String = when (this) {
+    PointSpan.YEAR -> date.format(AppDates.pattern("yyyy"))
+    PointSpan.MONTH -> date.format(AppDates.pattern("MMM yyyy"))
+    PointSpan.DAY -> day(date)
+}
+
+/** The point's own day (or month, or year), or the first and last of the days it averages. */
+internal fun BalanceBucket.readoutDates(single: (LocalDate) -> String, range: (LocalDate, LocalDate) -> String): String {
+    val first = from.toLocalDate()
+    val last = to.toLocalDate()
+    return if (first == last) single(first) else range(first, last)
+}
+
+/** Which bucket a selection saved by its [BalanceBucket.from] is, if any. */
+internal fun List<BalanceBucket>.indexOfKey(key: LocalDateTime?): Int? =
+    key?.let { from -> indexOfFirst { it.from == from }.takeIf { it >= 0 } }
+
+/**
+ * One plotted point: a single balance, or the average of the [count] balances
+ * from [from] to [to] when [smoothBalanceData] thinned the history.
+ */
+internal data class BalanceBucket(
+    val point: BalancePoint,
+    val from: LocalDateTime,
+    val to: LocalDateTime,
+    val count: Int
+) {
+    val isAverage: Boolean get() = count > 1
+}
+
+/**
+ * Thins a history sorted by time to about [maxPoints] by averaging the balances
+ * in each run of days. A run never spans a currency change: an average of a JOD
+ * and a USD balance is not a balance in either.
+ */
+internal fun smoothBalanceData(
     balanceHistory: List<BalancePoint>,
     maxPoints: Int = 50
-): List<BalancePoint> {
+): List<BalanceBucket> {
     if (balanceHistory.size <= maxPoints) {
-        return balanceHistory
+        return balanceHistory.map { BalanceBucket(it, it.timestamp, it.timestamp, 1) }
     }
 
-    val timeSpan = balanceHistory.last().timestamp.toLocalDate()
-        .toEpochDay() - balanceHistory.first().timestamp.toLocalDate().toEpochDay()
+    val firstDay = balanceHistory.first().timestamp.toLocalDate().toEpochDay()
+    val timeSpan = balanceHistory.last().timestamp.toLocalDate().toEpochDay() - firstDay
 
     val intervalDays = maxOf(1, (timeSpan / maxPoints).toInt())
 
-    val groupedData = balanceHistory.groupBy { point ->
-        val dayIndex = (point.timestamp.toLocalDate().toEpochDay() -
-            balanceHistory.first().timestamp.toLocalDate().toEpochDay()) / intervalDays
-        dayIndex
+    val groups = mutableListOf<MutableList<BalancePoint>>()
+    var lastKey: Pair<Long, String>? = null
+    balanceHistory.forEach { point ->
+        val key = (point.timestamp.toLocalDate().toEpochDay() - firstDay) / intervalDays to point.currency
+        if (key != lastKey) groups += mutableListOf<BalancePoint>()
+        groups.last() += point
+        lastKey = key
     }
 
-    return groupedData.map { (_, group) ->
-        val avgBalance = group.sumOf { it.balance } / group.size.toBigDecimal()
+    return groups.map { group ->
+        // Plain `/` keeps the dividend's scale, so the average of 0 and 1 would be 0.
+        val avgBalance = group.sumOf { it.balance }.divide(group.size.toBigDecimal(), MathContext.DECIMAL64)
         val middleIndex = group.size / 2
         val representativePoint = group[middleIndex]
 
-        BalancePoint(
-            timestamp = representativePoint.timestamp,
-            balance = avgBalance,
-            currency = representativePoint.currency
+        BalanceBucket(
+            point = BalancePoint(
+                timestamp = representativePoint.timestamp,
+                balance = avgBalance,
+                currency = representativePoint.currency
+            ),
+            from = group.first().timestamp,
+            to = group.last().timestamp,
+            count = group.size
         )
-    }.sortedBy { it.timestamp }
+    }
 }

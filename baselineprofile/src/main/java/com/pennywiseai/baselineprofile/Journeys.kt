@@ -10,6 +10,9 @@ import androidx.test.uiautomator.Until
 internal const val PACKAGE = "com.pennywiseai.tracker.benchmark"
 private const val TIMEOUT_MS = 30_000L
 
+/** Only transaction rows have a "category · time" line, which tells them from chips and headers. */
+private val LIST_ROW = By.textContains(" · ")
+
 /**
  * Fills the app through its benchmark-only receiver. Run before any Rule resets the profiles.
  * `pennywise.benchmark.rows` and `pennywise.benchmark.days` seed a heavier history.
@@ -24,8 +27,15 @@ internal fun seedApp() {
     check("result=-1" in output) { "Seeding failed: $output" }
 }
 
+/**
+ * Waits for Home with its data, not just its frame: Recent rows appear once transactions load,
+ * around when Home reports itself fully drawn. Returning before that can stop the trace ahead
+ * of the frame that reports it, and startup then fails with "No Choreographer#doFrame ends
+ * after reportFullyDrawn".
+ */
 internal fun MacrobenchmarkScope.waitForHome() {
     checkNotNull(device.wait(Until.findObject(By.desc("Transactions")), TIMEOUT_MS)) { "Home never appeared" }
+    checkNotNull(device.wait(Until.findObject(LIST_ROW), TIMEOUT_MS)) { "Home's transactions never loaded" }
     device.waitForIdle()
 }
 
@@ -42,14 +52,12 @@ private fun MacrobenchmarkScope.tap(text: String) {
 }
 
 internal fun MacrobenchmarkScope.scrollTransactions() {
-    // Only list rows have a "time · category" line, which tells the list from the chip row above it.
-    val row = By.textContains(" · ")
-    val list = checkNotNull(device.wait(Until.findObject(By.scrollable(true).hasDescendant(row)), TIMEOUT_MS)) {
+    val list = checkNotNull(device.wait(Until.findObject(By.scrollable(true).hasDescendant(LIST_ROW)), TIMEOUT_MS)) {
         "Transaction list never appeared"
     }
-    val before = list.findObjects(row).map { it.text }
+    val before = list.findObjects(LIST_ROW).map { it.text }
     list.setGestureMarginPercentage(0.2f)
     repeat(4) { list.fling(Direction.DOWN) }
     device.waitForIdle()
-    check(list.findObjects(row).map { it.text } != before) { "The list did not scroll" }
+    check(list.findObjects(LIST_ROW).map { it.text } != before) { "The list did not scroll" }
 }

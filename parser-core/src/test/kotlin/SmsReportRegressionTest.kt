@@ -14,7 +14,6 @@ import java.math.BigDecimal
  */
 class SmsReportRegressionTest {
 
-
     @TestFactory
     fun `reported messages parse correctly`(): List<DynamicTest> {
         val cases = listOf(
@@ -125,8 +124,7 @@ class SmsReportRegressionTest {
                     currency = "INR",
                     type = TransactionType.INCOME
                 )
-            )
-            ,
+            ),
             SimpleTestCase(
                 description = "Kotak NEFT credit names the sender and keeps the UTR",
                 bankName = "Kotak Bank",
@@ -171,6 +169,29 @@ class SmsReportRegressionTest {
                     reference = "IDFB0000A0000000",
                     accountLast4 = "1111"
                 )
+            ),
+            SimpleTestCase(
+                description = "A name containing \"otp\" or \"asba\" is not an OTP or ASBA message",
+                bankName = "Kotak Bank",
+                sender = "VM-KOTAKB-S",
+                currency = "INR",
+                message = "Rs. 5000 credited to your Kotak Bank a/c XX1111 via NEFT from beneficiary SHOTPUT CASBAH TRADERS. UTR Ref. HDFCH00000000000",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("5000"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "SHOTPUT CASBAH TRADERS",
+                    reference = "HDFCH00000000000",
+                    accountLast4 = "1111"
+                )
+            ),
+            SimpleTestCase(
+                description = "An OTP glued to its code (OTP123456) is still an OTP message",
+                bankName = "Kotak Bank",
+                sender = "VM-KOTAKB-S",
+                currency = "INR",
+                message = "OTP123456 to confirm Rs. 5000 debited from your Kotak Bank a/c XX1111. Do not share it with anyone.",
+                shouldParse = false
             )
         )
 

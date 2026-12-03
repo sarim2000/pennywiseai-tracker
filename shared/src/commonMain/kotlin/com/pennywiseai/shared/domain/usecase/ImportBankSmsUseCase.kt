@@ -18,6 +18,7 @@ import com.pennywiseai.shared.domain.merchants.MerchantClassifier
 import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.shared.domain.rules.RuleAccountIdentity
 import com.pennywiseai.shared.domain.rules.RuleCalendarTime
+import com.pennywiseai.shared.domain.rules.RuleTextEvidence
 import com.pennywiseai.shared.domain.rules.SharedRuleApplicationDraft
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import kotlinx.coroutines.flow.first
@@ -188,8 +189,9 @@ class ImportBankSmsUseCase internal constructor(
             merchant, parsed.bankName, mappedCategory ?: defaultCategory, type.name, amountMinor, parsed.currency, ruleLocalTimestamp,
             accountKey = RuleAccountIdentity.ledgerKey(ledgerBank, ledgerSuffix, parsed.transactionHash)
         )
-        if (SharedRuleEvaluator.blocksBankCapture(rules, subject)) return BankSmsImportResult.BlockedByRule
-        val rule = SharedRuleEvaluator.firstMatch(rules, subject)
+        val text = RuleTextEvidence.originalBankMessage(body)
+        if (SharedRuleEvaluator.blocksBankCapture(rules, subject, text)) return BankSmsImportResult.BlockedByRule
+        val rule = SharedRuleEvaluator.firstMatch(rules, subject, text)
         val finalType = rule?.transactionType?.let { raw -> SharedTransactionType.entries.firstOrNull { it.name == raw } } ?: type
 
         if (amountMinor == null) return BankSmsImportResult.Unparsed(parsed.bankName)

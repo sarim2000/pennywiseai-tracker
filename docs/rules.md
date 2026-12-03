@@ -89,6 +89,15 @@ partial suffixes, generic statement bank labels, wallet tokens and AI-derived
 SMS identities satisfy neither comparison. Account criteria stay out of AI
 relay rule listings and proposals.
 
+The iPhone editor and local rule files also support `NARRATION` and
+`SMS_TEXT` with contains, equals and starts with. Description uses a stored
+note or the description supplied by the statement. The app's generated AI
+review marker is ignored. SMS text can match the original body during a bank
+message import. It is unavailable to statement and history matching.
+The criteria stay in your local rule configuration and the rule files or
+backups you choose to export. Both fields stay out of AI relay listings and
+proposals.
+
 Date and clock matching use the transaction's interpreted civil date and time.
 GPay, PhonePe and Paytm statement rows preserve their India Standard Time
 clock when the file supplies one. Slice and ICICI rows preserve only the

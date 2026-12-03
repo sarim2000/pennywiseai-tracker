@@ -133,7 +133,7 @@ final class LedgerRelayToolsTests: XCTestCase {
         XCTAssertNil(LedgerRelayTools.subscriptionRecord(subscription(direction: "INCOME", state: "PAUSED"), day: day))
     }
 
-    func testRuleListUsesAndroidEnvelopeAndNeverSerializesUnsupportedPrivateConditions() throws {
+    func testRuleListUsesAndroidEnvelopeAndNeverSerializesPrivateConditions() throws {
         let visible = rule(id: "legacy", conditions: #"{"type":"merchant_contains","value":"Test Store"}"#)
         let hidden = rule(id: "hidden", conditions: #"[{"field":"SMS_TEXT","operator":"CONTAINS","value":"synthetic private SMS"}]"#)
         let hiddenAction = SharedRuleItem(
@@ -142,9 +142,18 @@ final class LedgerRelayToolsTests: XCTestCase {
             actionsJson: #"[{"field":"NARRATION","actionType":"SET","value":"synthetic private note"}]"#,
             isEnabled: true, priority: 10
         )
-        let envelope = LedgerRelayTools.ruleList([visible, hidden, hiddenAction])
+        let narration = rule(id: "hidden-narration", conditions: #"[{"field":"NARRATION","operator":"EQUALS","value":"  synthetic private description  "}]"#)
+        let storedNarration = try XCTUnwrap(RuleEditorCondition.read(narration.conditionsJson)?.first)
+        XCTAssertEqual(storedNarration.field, .narration)
+        XCTAssertTrue(storedNarration.validPrivateText)
+        XCTAssertEqual(storedNarration.forLocalSave(locale: Locale(identifier: "ar")).value, "  synthetic private description  ")
+        let storedSms = try XCTUnwrap(RuleEditorCondition.read(hidden.conditionsJson)?.first)
+        XCTAssertEqual(storedSms.field, .smsText)
+        XCTAssertTrue(storedSms.validPrivateText)
+        XCTAssertNil(RuleEditorCondition.read(#"[{"field":"SMS_TEXT","operator":"NOT_EQUALS","value":"Fixture"}]"#))
+        let envelope = LedgerRelayTools.ruleList([visible, hidden, narration, hiddenAction])
         XCTAssertEqual(envelope["version"] as? Int, 1)
-        XCTAssertEqual(envelope["omitted_rules"] as? Int, 2)
+        XCTAssertEqual(envelope["omitted_rules"] as? Int, 3)
         let exported = try XCTUnwrap((envelope["rules"] as? [[String: Any]])?.first)
         XCTAssertEqual(exported["id"] as? String, "legacy")
         XCTAssertEqual(exported["isActive"] as? Bool, true)
@@ -152,6 +161,11 @@ final class LedgerRelayToolsTests: XCTestCase {
         XCTAssertEqual((exported["actions"] as? [[String: String]])?.first?["value"], "Food")
         let wire = String(decoding: try JSONSerialization.data(withJSONObject: envelope), as: UTF8.self)
         XCTAssertFalse(wire.contains("synthetic private"))
+        for localOnly in [hidden, narration] {
+            XCTAssertThrowsError(try LedgerRelayTools.categoryRulePreview(
+                arguments: ["id": localOnly.id], rules: [localOnly], categories: ["Food"]
+            ))
+        }
     }
 
     func testRulePreviewValidatesScopeOfRuleAndCountsWithoutExposingRows() throws {
@@ -181,6 +195,7 @@ final class LedgerRelayToolsTests: XCTestCase {
             ["id": "unknown"], ["id": "stored", "apply_to_past": "none"], ["id": "stored", "dry_run": true],
             ["id": "stored", "conditions": [["field": "AMOUNT", "operator": "GREATER_THAN", "value": "5"]]],
             ["id": "stored", "conditions": [["field": "SMS_TEXT", "operator": "CONTAINS", "value": "synthetic"]]],
+            ["id": "stored", "conditions": [["field": "NARRATION", "operator": "CONTAINS", "value": "synthetic"]]],
             ["id": "stored", "actions": [["field": "TAGS", "actionType": "ADD_TAG", "value": "Fixture"]]]
         ]
         for args in refused {

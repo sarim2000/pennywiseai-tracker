@@ -125,7 +125,7 @@ private fun supportedCondition(condition: JsonObject): JsonObject? {
     val value = condition.ruleString("value")?.takeIf { it.isNotBlank() } ?: return null
     val comparison = condition.ruleString("operator")
     return when (val field = condition.ruleString("field")) {
-        "CATEGORY", "MERCHANT", "BANK_NAME" -> condition.takeIf { comparison in textOperators }
+        "CATEGORY", "MERCHANT", "BANK_NAME", "NARRATION", "SMS_TEXT" -> condition.takeIf { comparison in textOperators }
         "TYPE" -> if (comparison in typeOperators) condition.normalizedType(value) else null
         "AMOUNT" -> condition.takeIf { SharedRuleEvaluator.supportsAmountCondition(comparison, value) }
         "ACCOUNT" -> condition.takeIf { RuleAccountIdentity.supports(comparison, value) }

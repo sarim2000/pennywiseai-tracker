@@ -6,6 +6,8 @@ struct RuleEditorCondition: Identifiable, Codable {
         case merchant = "MERCHANT"
         case bank = "BANK_NAME"
         case account = "ACCOUNT"
+        case narration = "NARRATION"
+        case smsText = "SMS_TEXT"
         case category = "CATEGORY"
         case type = "TYPE"
         case amount = "AMOUNT"
@@ -20,6 +22,8 @@ struct RuleEditorCondition: Identifiable, Codable {
             case .merchant: return "Merchant"
             case .bank: return "Bank"
             case .account: return "Account"
+            case .narration: return "Description"
+            case .smsText: return "SMS text"
             case .category: return "Category"
             case .type: return "Transaction type"
             case .amount: return "Amount"
@@ -42,6 +46,8 @@ struct RuleEditorCondition: Identifiable, Codable {
             default: return [.contains, .equals, .startsWith]
             }
         }
+
+        var isPrivateText: Bool { self == .narration || self == .smsText }
 
         var isCalendar: Bool {
             switch self {
@@ -111,6 +117,9 @@ struct RuleEditorCondition: Identifiable, Codable {
         if field.isCalendar, !validCalendar {
             throw DecodingError.dataCorruptedError(forKey: .value, in: container, debugDescription: "Invalid date or time condition.")
         }
+        if field.isPrivateText, !validPrivateText {
+            throw DecodingError.dataCorruptedError(forKey: .value, in: container, debugDescription: "Invalid text condition.")
+        }
     }
 
     var validAmount: Bool {
@@ -123,6 +132,10 @@ struct RuleEditorCondition: Identifiable, Codable {
 
     var validAccount: Bool {
         SharedRuleEvaluator.shared.isValidAccountCondition(operator: comparison.rawValue, value: value)
+    }
+
+    var validPrivateText: Bool {
+        field.operators.contains(comparison) && !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var calendarPrompt: LocalizedStringKey {
@@ -139,6 +152,7 @@ struct RuleEditorCondition: Identifiable, Codable {
     func displayValue(hidingAmounts: Bool) -> String {
         if field == .amount && hidingAmounts { return AmountPrivacy.mask }
         if field == .account { return Self.accountLabel(value) }
+        if field.isPrivateText { return AmountPrivacy.maskAmounts(in: value, hidden: hidingAmounts) }
         return value
     }
 
@@ -150,6 +164,7 @@ struct RuleEditorCondition: Identifiable, Codable {
 
     /// The rule's threshold is kept as decimal text and has no currency-specific rounding.
     func forLocalSave(locale: Locale) -> Self {
+        if field.isPrivateText { return self }
         var condition = self
         condition.value = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if field == .amount {
@@ -312,6 +327,14 @@ struct AddEditRuleScreen: View {
                             }
                         }
                         .keyboardType(.numbersAndPunctuation)
+                    } else if condition.field.isPrivateText {
+                        if amountsHidden {
+                            SecureField("Match value", text: $condition.value)
+                        } else {
+                            TextField("Match value", text: $condition.value, axis: .vertical)
+                                .lineLimit(1...4)
+                                .autocorrectionDisabled()
+                        }
                     } else if condition.field.isCalendar {
                         TextField(condition.calendarPrompt, text: $condition.value)
                             .keyboardType(.numbersAndPunctuation)
@@ -347,6 +370,12 @@ struct AddEditRuleScreen: View {
                 if conditions.contains(where: { $0.field == .account }) {
                     Text("Account conditions require a named bank and the last four account digits.")
                 }
+                if conditions.contains(where: { $0.field == .narration }) {
+                    Text("Description matches a transaction’s note or statement description.")
+                }
+                if conditions.contains(where: { $0.field == .smsText }) {
+                    Text("SMS text is available only while importing the original bank message.")
+                }
             }
         }
     }
@@ -381,6 +410,7 @@ struct AddEditRuleScreen: View {
             if $0.field == .amount { return $0.validAmount }
             if $0.field == .account { return $0.validAccount }
             if $0.field.isCalendar { return $0.validCalendar }
+            if $0.field.isPrivateText { return $0.validPrivateText }
             return !$0.value.isEmpty
         } &&
         (blocksCapture || !selectedCategory.isEmpty || !selectedType.isEmpty)

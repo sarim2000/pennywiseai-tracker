@@ -109,6 +109,28 @@ class ImportBankSmsUseCaseTest {
     }
 
     @Test
+    fun aiValidatedSmsMatchesItsOriginalBodyRatherThanItsGeneratedNote() = runTest {
+        rules.rows += SharedRuleEntity(
+            id = "fixture-ai-marker", name = "Fixture note rule", priority = 0,
+            conditionsJson = """[{"field":"NARRATION","operator":"STARTS_WITH","value":"Read by AI"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"BLOCK","value":""}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+        )
+        rules.rows += rules.rows.single().copy(
+            id = "fixture-sms-rule",
+            conditionsJson = """[{"field":"SMS_TEXT","operator":"CONTAINS","value":"fixture account"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Fixture Category"}]"""
+        )
+        val reading = AiSmsReading(true, "10.00", "JOD", "expense", "Fixture shop", "1234", "Fixture Bank")
+        val result = useCase.executeAiReading(
+            "Fixture account 1234 paid JOD 10.00 at Fixture shop.", RECEIVED_AT, reading, knownBank = null
+        )
+        val saved = assertIs<BankSmsImportResult.Saved>(result).transaction
+        assertEquals("Fixture Category", saved.category)
+        assertEquals(AiSmsValidator.AI_NOTE, saved.note)
+    }
+
+    @Test
     fun ignoredAccountSkipsBothTransactionAndReportedBalance() = runTest {
         val ignored = listOf(IgnoredSmsAccount(bankName = "hdfc bank", accountLast4 = "9999"))
         val outcome = useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT, ignored)
@@ -238,9 +260,15 @@ class ImportBankSmsUseCaseTest {
         assertEquals(emptyList(), transactions.rows)
         assertEquals(emptyList(), accounts.balances)
 
-        // An unsupported condition cannot turn a capture rule into a partial block.
         rules.rows[1] = rules.rows[1].copy(
-            conditionsJson = """[{"field":"SMS_TEXT","operator":"CONTAINS","value":"Update","logicalOperator":"AND"}]"""
+            conditionsJson = """[{"field":"SMS_TEXT","operator":"STARTS_WITH","value":"update!"}]"""
+        )
+        assertEquals(BankSmsImportResult.BlockedByRule, useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT))
+        assertEquals(emptyList(), accounts.balances)
+
+        // An unsupported comparison cannot turn a capture rule into a partial block.
+        rules.rows[1] = rules.rows[1].copy(
+            conditionsJson = """[{"field":"SMS_TEXT","operator":"NOT_EQUALS","value":"Fixture"}]"""
         )
         assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT))
         assertEquals(1, accounts.balances.size)

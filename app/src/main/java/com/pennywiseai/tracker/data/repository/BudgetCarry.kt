@@ -6,6 +6,7 @@ import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.domain.spending.BudgetRollover
 import com.pennywiseai.tracker.utils.Money
 import java.math.BigDecimal
+import java.math.MathContext
 
 /** Why a budget carried nothing: some of last period's spending couldn't be counted. */
 enum class CarryGap {
@@ -101,19 +102,19 @@ fun BudgetWithCategories.paceLineOf(parentOf: Map<String, String>): (String) -> 
  * the chart below zero or below where the total ends (#1381).
  */
 internal class PaceLines(private val days: Int) {
-    private val daily = mutableMapOf<String, DoubleArray>()
+    private val daily = mutableMapOf<String, Array<BigDecimal>>()
 
-    fun add(line: String, day: Int, amount: Double) {
-        daily.getOrPut(line) { DoubleArray(days) }[day] += amount
+    fun add(line: String, day: Int, amount: BigDecimal) {
+        daily.getOrPut(line) { Array(days) { BigDecimal.ZERO } }[day] += amount
     }
 
-    fun cumulative(upTo: Int): List<Double> {
+    fun cumulative(upTo: Int): List<BigDecimal> {
         val lines = daily.values.toList()
-        val running = DoubleArray(lines.size)
+        val running = Array(lines.size) { BigDecimal.ZERO }
         return (0 until upTo).map { day ->
             lines.indices.sumOf { l ->
                 running[l] += lines[l][day]
-                running[l].coerceAtLeast(0.0)
+                running[l].coerceAtLeast(BigDecimal.ZERO)
             }
         }
     }
@@ -121,6 +122,14 @@ internal class PaceLines(private val days: Int) {
     companion object {
         /** A type bucket's line: no category can be named this. */
         fun typeLine(type: String) = "\u0000$type"
+    }
+}
+
+/** The even spending plan through each day in the visible part of the budget window. */
+internal fun plannedPace(budget: BigDecimal, windowDays: Int, daysElapsed: Int): List<BigDecimal> {
+    if (budget.signum() <= 0 || windowDays <= 0) return emptyList()
+    return (1..daysElapsed).map { day ->
+        (budget * day.toBigDecimal()).divide(windowDays.toBigDecimal(), MathContext.DECIMAL128)
     }
 }
 

@@ -40,6 +40,7 @@ import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.PennyWiseText
 import com.pennywiseai.tracker.ui.theme.Spacing
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -96,11 +97,14 @@ internal fun CategoryDetailSheet(
             item(key = "stats") {
                 val count = category.transactionCount
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.padding(bottom = Spacing.md)) {
-                    StatTile(
-                        label = stringResource(R.string.insights_category_share_label),
-                        value = stringResource(R.string.insights_category_share_value, category.percentage.toInt()),
-                        modifier = Modifier.weight(1f)
-                    )
+                    // A share gives away the proportions hidden amounts keep to themselves.
+                    if (!AmountPrivacy.hidden) {
+                        StatTile(
+                            label = stringResource(R.string.insights_category_share_label),
+                            value = stringResource(R.string.insights_category_share_value, category.percentage.toInt()),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     StatTile(
                         label = stringResource(R.string.insights_category_count_label),
                         value = NumberFormat.getIntegerInstance().format(count),

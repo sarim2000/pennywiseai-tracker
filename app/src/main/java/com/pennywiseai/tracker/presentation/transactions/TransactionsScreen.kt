@@ -88,9 +88,12 @@ fun TransactionsScreen(
     initialCustomStartEpochDay: Long? = null,
     initialCustomEndEpochDay: Long? = null,
     currencyOnly: Boolean = false,
+    unifiedCurrencyPinned: Boolean = false,
     // Only initialProfileId's rows (null for all), leaving the selected profile as it is
     profilePinned: Boolean = false,
     initialProfileId: Long? = null,
+    // Keeps initialCategory on even where it has no rows
+    categoryPinned: Boolean = false,
     // The profile of the row a "More from"/"More in" link came from (see keepRowProfile)
     rowProfileId: Long? = null,
     // A budget's other lines, left out of initialCategory's list where they're its sub-categories (#1425)
@@ -282,6 +285,8 @@ fun TransactionsScreen(
 
     // Apply initial filters only once when screen is first created
     LaunchedEffect(Unit) {
+        // Before the filters: each one re-filters the list, and the pin isn't a flow that would.
+        if (categoryPinned) initialCategory?.let(viewModel::pinCategory)
         viewModel.applyInitialFilters(
             initialCategory,
             initialMerchant,
@@ -294,7 +299,9 @@ fun TransactionsScreen(
             initialTransactionType,
             initialAlsoTag
         )
-        if (currencyOnly) initialCurrency?.let(viewModel::pinCurrency)
+        if (currencyOnly || unifiedCurrencyPinned) {
+            initialCurrency?.let { viewModel.pinCurrency(it, unified = unifiedCurrencyPinned) }
+        }
         if (profilePinned) viewModel.pinProfile(initialProfileId)
         rowProfileId?.let(viewModel::keepRowProfile)
         initialCategory?.let { viewModel.leaveOutOf(it, excludedCategories) }

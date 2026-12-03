@@ -11,7 +11,10 @@ import kotlinx.serialization.Serializable
 data class CategoryPieSlice(
     val name: String,
     val colorArgb: Long,
-    val percent: Float
+    val percent: Float,
+    /** The category's glyph ([CategoryGlyphRef]); null for the aggregate "Other" slice and in older snapshots. */
+    val icon: String? = null,
+    val builtinKey: String? = null
 )
 
 /**

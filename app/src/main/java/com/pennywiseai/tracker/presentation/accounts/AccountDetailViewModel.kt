@@ -50,6 +50,11 @@ class AccountDetailViewModel @Inject constructor(
     private val _selectedDateRange = MutableStateFlow(DateRange.LAST_30_DAYS)
     val selectedDateRange: StateFlow<DateRange> = _selectedDateRange.asStateFlow()
 
+    /** Split counts by transaction id, so a row's badge can say it's split rather than unsorted. */
+    val splitCounts: StateFlow<Map<Long, Int>> = flow { emitAll(transactionRepository.observeSplitCounts()) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     init {
         loadAccountData()
         observeTransactions()

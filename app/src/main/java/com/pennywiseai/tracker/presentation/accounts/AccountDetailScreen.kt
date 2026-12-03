@@ -42,6 +42,8 @@ import com.pennywiseai.tracker.ui.animations.pwExpand
 import com.pennywiseai.tracker.ui.components.*
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
+import com.pennywiseai.tracker.ui.components.cards.TransactionCornerBadge
+import com.pennywiseai.tracker.ui.components.cards.needsCategory
 import com.pennywiseai.tracker.ui.components.skeleton.TransactionItemSkeleton
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.ui.effects.rememberOverscrollFlingBehavior
@@ -67,6 +69,7 @@ fun AccountDetailScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val selectedDateRange by viewModel.selectedDateRange.collectAsStateWithLifecycle()
+    val splitCounts by viewModel.splitCounts.collectAsStateWithLifecycle()
 
     // The balance chart's state lives here, not in its card, which leaves composition when
     // scrolled away. A selected point is saved with the range and currency it was picked in,
@@ -229,6 +232,7 @@ fun AccountDetailScreen(
                 ) { transaction ->
                     AccountTransactionItem(
                         transaction = transaction,
+                        splitCount = splitCounts[transaction.id] ?: 0,
                         viewedAccountKey = TransferRows.accountKey(uiState.bankName, uiState.accountLast4),
                         primaryCurrency = uiState.primaryCurrency,
                         onClick = { onTransactionClick(transaction.id) },
@@ -613,6 +617,7 @@ private fun DateRangeFilter(
 @Composable
 private fun AccountTransactionItem(
     transaction: TransactionEntity,
+    splitCount: Int,
     /** This screen's account, `"${bankName}_${accountLast4}"`: signs a transfer by its direction. */
     viewedAccountKey: String,
     primaryCurrency: String,
@@ -656,12 +661,25 @@ private fun AccountTransactionItem(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BrandIcon(
-                    merchantName = transaction.merchantName,
-                    category = transaction.category,
-                    size = 48.dp,
-                    showBackground = true
-                )
+                Box {
+                    BrandIcon(
+                        merchantName = transaction.merchantName,
+                        category = transaction.category,
+                        size = Dimensions.Icon.avatarLarge,
+                        showBackground = true
+                    )
+                    // The row names neither category nor status, so the badge says it.
+                    TransactionCornerBadge(
+                        merchantName = transaction.merchantName,
+                        category = transaction.category,
+                        backdrop = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                        unsorted = transaction.needsCategory(splitCount),
+                        splitCount = splitCount,
+                        transfer = transaction.transactionType == TransactionType.TRANSFER,
+                        describe = true
+                    )
+                }
 
                 Column(
                     modifier = Modifier.weight(1f)

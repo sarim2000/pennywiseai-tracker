@@ -133,6 +133,18 @@ class CategoryMappingTest {
         assertTrue(result is IconResource.DrawableResource, "Expected DrawableResource for a known brand")
     }
 
+    // The category resolver skips the logo, and keeps the merchant-derived fallback.
+    @Test
+    fun testGetCategoryIcon_ignoresBrand() {
+        val food = CategoryMapping.categories["Food & Dining"]!!
+        val transport = CategoryMapping.categories["Transportation"]!!
+        assertEquals(transport.icon, (IconProvider.getCategoryIcon("Starbucks", "Transportation") as IconResource.VectorIcon).icon)
+        assertEquals(food.icon, (IconProvider.getCategoryIcon("Piri Piri Flaming Grill", null) as IconResource.VectorIcon).icon)
+        assertEquals(food.icon, (IconProvider.getCategoryIcon("Piri Piri Flaming Grill", "Uncategorized") as IconResource.VectorIcon).icon)
+        val others = CategoryMapping.categories["Others"]!!
+        assertEquals(others.icon, (IconProvider.getCategoryIcon("Starbucks", "NonExistentCategory") as IconResource.VectorIcon).icon)
+    }
+
     @Test
     fun testGetTransactionIcon_nonExistentCategory_fallsBackToOthers() {
         // Non-existent category name → fallback to "Others"
@@ -166,9 +178,10 @@ class CategoryMappingTest {
             assertTrue(emoji is IconResource.Emoji, "Expected Emoji but got $emoji")
             assertEquals("\uD83D\uDC36", (emoji as IconResource.Emoji).emoji)
 
-            // An explicit emoji category outranks a recognised brand logo.
+            // A recognised brand logo leads; the emoji stays the category's own glyph for its badge.
             val branded = IconProvider.getTransactionIcon("Starbucks", "Pets")
-            assertTrue(branded is IconResource.Emoji, "Expected Emoji over brand logo but got $branded")
+            assertTrue(branded is IconResource.DrawableResource, "Expected the brand logo but got $branded")
+            assertEquals("\uD83D\uDC36", (IconProvider.getCategoryIcon("Starbucks", "Pets") as IconResource.Emoji).emoji)
             assertTrue(IconProvider.getTransactionIcon("Starbucks", null) is IconResource.DrawableResource)
 
             val vector = IconProvider.getTransactionIcon("Unknown Shop", "Plants") as IconResource.VectorIcon
@@ -179,8 +192,9 @@ class CategoryMappingTest {
         }
     }
 
-    // A category given an icon from the picker shows it, over a brand logo like an emoji;
-    // a key this build doesn't know falls back to the default icon, never to text.
+    // A category given an icon from the picker shows it; a brand logo still leads, with the
+    // picked icon as the category's own glyph. A key this build doesn't know falls back to
+    // the default icon, never to text.
     @Test
     fun testGetTransactionIcon_pickedIcon() {
         try {
@@ -194,7 +208,10 @@ class CategoryMappingTest {
             assertEquals(null, CategoryMapping.emojiFor("Treats"))
 
             val branded = IconProvider.getTransactionIcon("Starbucks", "Treats")
-            assertTrue(branded is IconResource.VectorIcon && branded.icon == pizza.vector, "Expected picked icon over brand logo but got $branded")
+            assertTrue(branded is IconResource.DrawableResource, "Expected the brand logo but got $branded")
+            val badge = IconProvider.getCategoryIcon("Starbucks", "Treats") as IconResource.VectorIcon
+            assertEquals(pizza.vector, badge.icon)
+            assertEquals(CategoryMapping.colorFor("Treats"), badge.tint)
 
             val unknown = IconProvider.getTransactionIcon("Unknown Shop", "Future") as IconResource.VectorIcon
             assertEquals(CategoryMapping.categories["Others"]!!.icon, unknown.icon)

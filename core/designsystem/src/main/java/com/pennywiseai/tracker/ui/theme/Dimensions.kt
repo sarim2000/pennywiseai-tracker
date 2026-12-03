@@ -109,6 +109,14 @@ object Dimensions {
         val detailBadge = 92.dp
         val detailBadgeGlyph = 44.dp
 
+        /** The category badge at the bottom end of a merchant logo in a list row, and its glyph. */
+        val cornerBadge = 20.dp
+        val cornerBadgeGlyph = 12.dp
+
+        /** The same badge on the transaction detail screen's [detailBadge], and its glyph. */
+        val detailCornerBadge = 32.dp
+        val detailCornerBadgeGlyph = 20.dp
+
         /** The glyph inside an empty-state circle. */
         val emptyStateGlyph = 32.dp
 

@@ -40,7 +40,7 @@ object CurrencyUtils {
             // South Asia
             "NPR", "LKR", "BDT", "PKR",
             // Asia Pacific
-            "SGD", "AUD", "THB", "MYR", "KRW",
+            "SGD", "AUD", "THB", "MYR", "KRW", "IDR",
             // Americas
             "CAD", "MXN", "COP", "BRL", "ARS", "CLP", "UYU",
             // Africa

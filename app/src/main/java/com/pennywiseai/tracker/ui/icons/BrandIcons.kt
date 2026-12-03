@@ -246,6 +246,7 @@ object BrandIcons {
         "priorbank" to R.drawable.ic_brand_priorbank,
         "alinma" to R.drawable.ic_brand_alinma_bank,
         "cib egypt" to R.drawable.ic_brand_cib_egypt,
+        "banque misr" to R.drawable.ic_brand_banque_misr,
         "national bank of egypt" to R.drawable.ic_brand_nbe,
         // Sri Lanka
         "dialog axiata" to R.drawable.ic_brand_dialog,
@@ -262,23 +263,28 @@ object BrandIcons {
     private val colorCache = android.util.LruCache<String, String>(512)
 
     fun getIconResource(merchantName: String): Int? =
-        (iconCache.get(merchantName) ?: (findIconResource(merchantName) ?: 0).also { iconCache.put(merchantName, it) })
+        (iconCache.get(merchantName) ?: (brandKey(merchantName)?.let(brandMappings::get) ?: 0).also { iconCache.put(merchantName, it) })
             .takeIf { it != 0 }
+
+    /** The logo [brandKey] names, for a key stored earlier; null for a key this build dropped. */
+    fun iconForKey(key: String): Int? = brandMappings[key]
 
     fun getBrandColor(merchantName: String): String? =
         (colorCache.get(merchantName) ?: (findBrandColor(merchantName) ?: "").also { colorCache.put(merchantName, it) })
             .ifEmpty { null }
 
-    private fun findIconResource(merchantName: String): Int? {
+    /**
+     * The key of [merchantName]'s bundled logo ("starbucks"), or null. Unlike the
+     * resource id, it stays the same across builds, so a widget snapshot can keep it.
+     */
+    fun brandKey(merchantName: String): String? {
         val normalized = merchantName.lowercase()
 
         // Special handling for "cred": match it as a whole word so banking terms
         // ("credit"/"credited") and embeddings ("Incredible", "Accreditation") do
         // not resolve to the CRED icon. Word-boundary matching makes the old
         // !contains("credit") guard unnecessary.
-        if (normalized.containsWord("cred")) {
-            brandMappings["cred"]?.let { return it }
-        }
+        if (normalized.containsWord("cred")) return "cred"
 
         // Match brand keys on whole-word boundaries and prefer the most specific
         // (longest) match. A plain substring + first-match scan produced wrong
@@ -287,7 +293,7 @@ object BrandIcons {
         return brandMappings.entries
             .filter { (key, _) -> key != "cred" && normalized.containsWord(key) }
             .maxByOrNull { (key, _) -> key.length }
-            ?.value
+            ?.key
     }
 
     /**
@@ -393,6 +399,7 @@ object BrandIcons {
         merchantName.contains("citi", ignoreCase = true) -> "#003B70"
         merchantName.contains("emirates nbd", ignoreCase = true) -> "#003366"
         merchantName.contains("mashreq", ignoreCase = true) -> "#ED1C24"
+        merchantName.contains("banque misr", ignoreCase = true) -> "#862F3C"
         merchantName.contains("adcb", ignoreCase = true) -> "#00263E"
         merchantName.contains("navy federal", ignoreCase = true) -> "#003468"
         merchantName.contains("huntington", ignoreCase = true) -> "#00703C"

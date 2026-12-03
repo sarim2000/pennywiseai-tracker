@@ -323,6 +323,19 @@ class CurrencyFormatterTest {
         assertTrue("expected \$U in: $uyu", uyu.contains("\$U"))
     }
 
+    @Test
+    fun `IDR is selectable and formats whole rupiah with dot grouping`() {
+        CurrencyFormatter.numberFormatStyle = NumberFormatStyle.AUTO
+        assertTrue("IDR" in CurrencyFormatter.getSupportedCurrencies())
+        assertTrue("IDR" in CurrencyUtils.getAllSupportedCurrencies())
+        assertEquals("Rp", CurrencyFormatter.getCurrencySymbol("IDR"))
+        listOf("50000" to "50.000", "1500000" to "1.500.000").forEach { (amount, grouped) ->
+            val out = CurrencyFormatter.formatCurrency(BigDecimal(amount), "IDR")
+            assertTrue("expected Rp and $grouped in: $out", out.contains("Rp") && out.contains(grouped))
+            assertTrue("no decimals expected in: $out", !out.contains(","))
+        }
+    }
+
     // \u2500\u2500\u2500 RTL (Arabic): amounts are LTR isolates (LRI\u2026PDI), never a bare LRM \u2500\u2500\u2500
     // java.text.Bidi implements the same UBA (isolates included) Android uses, so
     // these check the rendered direction, not just the inserted characters.

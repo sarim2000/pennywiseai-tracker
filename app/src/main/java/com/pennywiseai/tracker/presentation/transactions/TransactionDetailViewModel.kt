@@ -404,7 +404,8 @@ class TransactionDetailViewModel @Inject constructor(
                         bankName = balance.bankName,
                         accountLast4 = balance.accountLast4,
                         displayName = balance.displayLabel,
-                        isCreditCard = balance.isCreditCard
+                        isCreditCard = balance.isCreditCard,
+                        manualCurrency = balance.currency.takeIf { balance.sourceType == AccountBalanceRepository.SOURCE_MANUAL }
                     )
                 }
                 .distinctBy { "${it.bankName}_${it.accountLast4}" }
@@ -419,7 +420,10 @@ class TransactionDetailViewModel @Inject constructor(
         val bankName: String,
         val accountLast4: String,
         val displayName: String,
-        val isCreditCard: Boolean
+        val isCreditCard: Boolean,
+        // The account's currency when its balance is derived from its rows (a manual account),
+        // which count only rows in this currency; null for a bank-stated balance.
+        val manualCurrency: String? = null
     )
 
     fun loadTransaction(transactionId: Long) {

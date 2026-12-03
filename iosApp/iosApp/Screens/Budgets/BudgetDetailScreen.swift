@@ -96,7 +96,7 @@ struct BudgetDetailScreen: View {
                 MoneyText(minorUnits: budget.spentMinor, currency: budget.currency)
                     .font(AppTypography.amountLarge)
                     .foregroundStyle(tint(for: budget.progress))
-                MoneyText(minorUnits: budget.limitMinor, currency: budget.currency, prefix: "of ")
+                MoneyText(minorUnits: budget.limitMinor, currency: budget.currency, wording: .ofTotal)
                     .font(AppTypography.body)
                     .foregroundStyle(.secondary)
             }

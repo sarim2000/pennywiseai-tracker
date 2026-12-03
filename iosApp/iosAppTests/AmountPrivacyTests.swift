@@ -24,6 +24,36 @@ final class AmountPrivacyTests: XCTestCase {
         )
     }
 
+    func testMoneyWordingUsesTheArabicTemplateAndSpeaksTheHiddenAmount() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bundle")
+        let arabic = root.appendingPathComponent("ar.lproj")
+        try FileManager.default.createDirectory(at: arabic, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try """
+        "of %@" = "من %@";
+        "Over by %@" = "تجاوز الحد بمقدار %@";
+        "%@ to go" = "المتبقي %@";
+        """.write(to: arabic.appendingPathComponent("Localizable.strings"), atomically: true, encoding: .utf8)
+        let bundle = try XCTUnwrap(Bundle(url: arabic))
+        let locale = Locale(identifier: "ar_JO")
+
+        let shown = AmountPrivacy.display(minorUnits: 1_235, currency: "JOD", hidden: false)
+        let masked = AmountPrivacy.display(minorUnits: 1_235, currency: "JOD", hidden: true)
+        let target = MoneyText.Wording.ofTotal.localized(shown, bundle: bundle, locale: locale)
+        let over = MoneyText.Wording.overBudget.localized(shown, bundle: bundle, locale: locale)
+        let remaining = MoneyText.Wording.remainingGoal.localized(masked, bundle: bundle, locale: locale)
+        XCTAssertTrue(target.hasPrefix("من "))
+        XCTAssertTrue(target.contains(shown))
+        XCTAssertTrue(over.hasPrefix("تجاوز الحد بمقدار "))
+        XCTAssertTrue(over.contains(shown))
+        XCTAssertTrue(remaining.hasPrefix("المتبقي "))
+        XCTAssertTrue(remaining.contains(AmountPrivacy.mask))
+        XCTAssertFalse(remaining.contains(shown))
+        let spoken = AmountPrivacy.spoken(remaining)
+        XCTAssertTrue(spoken.contains(AmountPrivacy.spokenMask))
+        XCTAssertFalse(spoken.contains(AmountPrivacy.mask))
+    }
+
     func testHiddenUnconvertedLinesLoseTheirSignAndFigure() {
         let total = ConvertedTotal(
             currency: "JOD",

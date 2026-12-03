@@ -88,8 +88,8 @@ data class BudgetGroupSpending(
     val daysRemaining: Int,
     val daysElapsed: Int,
     val isTrackingAllExpenses: Boolean = false,
-    val dailyCumulativeSpending: List<Double> = emptyList(),
-    val dailyBudgetPace: List<Double> = emptyList(),
+    val dailyCumulativeSpending: List<BigDecimal> = emptyList(),
+    val dailyBudgetPace: List<BigDecimal> = emptyList(),
     /**
      * The window the card is rendering for this budget. For the current
      * month this is the [windowsForMonth] window that contains today.

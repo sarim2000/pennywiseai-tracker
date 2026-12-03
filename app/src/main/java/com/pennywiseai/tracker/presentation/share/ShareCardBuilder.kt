@@ -29,6 +29,7 @@ import com.pennywiseai.tracker.ui.components.achievementName
 import com.pennywiseai.tracker.ui.components.comparisonTarget
 import com.pennywiseai.tracker.ui.components.shareLabel
 import com.pennywiseai.tracker.ui.components.tierLabel
+import com.pennywiseai.tracker.ui.icons.CategoryMapping
 import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
@@ -120,6 +121,16 @@ private fun sign(signum: Int): String = when {
 
 private fun count(value: Int): String = formatCount(value)
 
+/**
+ * The icon the app shows for category [name]: the user's emoji or picked icon, else the
+ * built-in's, else Others'. Read from the style mirror, so a changed icon redraws the card.
+ */
+internal fun categoryGlyph(name: String): ShareGlyph =
+    CategoryMapping.emojiFor(name)?.let(ShareGlyph::Emoji) ?: ShareGlyph.Vector(
+        CategoryMapping.pickedIconFor(name)
+            ?: (CategoryMapping.categories[name] ?: CategoryMapping.categories.getValue("Others")).icon
+    )
+
 /** Bar lengths, scaled so the largest magnitude is 1. */
 private fun relative(values: List<Double>): List<Double> {
     val max = values.maxOfOrNull { abs(it) }?.takeIf { it > 0 } ?: return values.map { 0.0 }
@@ -159,6 +170,7 @@ private fun recapCard(review: PeriodReview, c: CurrencyReview, details: Set<Shar
                 ShareChartPoint(
                     label = categoryLabel(share.name),
                     value = values[i],
+                    glyph = categoryGlyph(share.name),
                     display = when {
                         amounts -> money(share.amount, c.currency)
                         percents -> percent(share.sharePercent)
@@ -212,6 +224,7 @@ private fun spendingCard(review: PeriodReview, c: CurrencyReview, details: Set<S
                 ShareChartPoint(
                     label = categoryLabel(line.name),
                     value = values[i],
+                    glyph = categoryGlyph(line.name),
                     display = when {
                         amounts -> signedMoney(line.amount - (line.previous ?: BigDecimal.ZERO), c.currency)
                         percents -> categoryChangePercent(line)?.let { signedPercent(it) }

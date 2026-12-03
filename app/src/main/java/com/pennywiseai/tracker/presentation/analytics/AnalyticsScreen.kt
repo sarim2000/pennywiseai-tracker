@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.*
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -50,6 +52,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
+import java.time.LocalDate
 
 private enum class CategoryViewType { CHART, LIST }
 
@@ -63,10 +66,18 @@ data class TransactionsDrillDown(
     val alsoTag: String? = null,
     /** A [TransactionTypeFilter] name; null for all types. */
     val type: String? = null,
+    /** A [TimePeriod] name; null for the period Analytics shows. CUSTOM takes both epoch days. */
     val period: String? = null,
     val currency: String? = null,
     val startDateEpochDay: Long? = null,
-    val endDateEpochDay: Long? = null
+    val endDateEpochDay: Long? = null,
+    /** Only [currency]'s own rows, even in unified mode: the figure was native. */
+    val currencyOnly: Boolean = false,
+    val unifiedCurrencyPinned: Boolean = false,
+    /** The profile the figure was worked out in; null for all of them. */
+    val profileId: Long? = null,
+    /** Categories counted separately from this slice (the focused parent's own spending). */
+    val excludedCategories: List<String> = emptyList()
 )
 
 /**
@@ -99,6 +110,63 @@ fun AnalyticsScreen(
     var tagViewType by rememberSaveable { mutableStateOf(CategoryViewType.LIST) }
     // The category whose detail sheet is open, by name so it survives a rotation.
     var openCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    // The heatmap day or line point selected in the trend card, saved with the view it was
+    // picked in: a selection only belongs to those figures, so another period, filter, currency,
+    // profile or chart drops it, and a restored one is checked against the view once that has loaded.
+    var trendSelection by rememberSaveable { mutableStateOf<String?>(null) }
+    val hasData = uiState.topMerchants.isNotEmpty() || uiState.categoryBreakdown.isNotEmpty()
+    val showTrend = hasData && uiState.dailyTrend.size >= 2 && !AmountPrivacy.hidden
+    val trendScope = uiState.selectionScope(chartType)
+    val trendBuckets = rememberBalanceBuckets(uiState.spendingTrend)
+    val savedSelection = ScopedChartDate.decode(trendSelection)
+    val selectedDay = if (!showTrend) null else when (chartType) {
+        ChartType.HEATMAP -> savedSelection?.trendDayIn(uiState, trendScope)
+        ChartType.LINE -> savedSelection?.dayAmong(trendBuckets, trendScope)
+    }
+    if (trendSelection != null && selectedDay == null && !uiState.isLoading) {
+        LaunchedEffect(trendSelection) { trendSelection = null }
+    }
+    // The hero's selected bar, by its period's start, kept the same way; the chart type is no
+    // part of it. One selection at a time: picking a bar or a day drops the other, so Back
+    // clears whichever is showing. Gone with the chart, too (no hero, amounts hidden).
+    var periodSelection by rememberSaveable { mutableStateOf<String?>(null) }
+    val periodScope = uiState.selectionScope()
+    val showHero = uiState.totalSpending > BigDecimal.ZERO || uiState.transactionCount > 0
+    val heroSelection = ScopedChartDate.decode(periodSelection)?.periodIn(uiState, periodScope)
+        ?.takeIf { showHero && !AmountPrivacy.hidden }
+    if (periodSelection != null && heroSelection == null && !uiState.isLoading) {
+        LaunchedEffect(periodSelection) { periodSelection = null }
+    }
+    // The donut slice selected in "Where it went", saved and checked the same way, with the
+    // grouping it was picked in. Only the chart view holds one.
+    var donutSelection by rememberSaveable { mutableStateOf<String?>(null) }
+    val donutScope = uiState.selectionScope(grouping = groupBy)
+    val donutShown = !AmountPrivacy.hidden && uiState.canShowDonut(groupBy) && when (groupBy) {
+        AnalyticsGroupBy.CATEGORY -> categoryViewType == CategoryViewType.CHART
+        AnalyticsGroupBy.TAG -> tagViewType == CategoryViewType.CHART
+        else -> false
+    }
+    val selectedSlice = if (donutShown) {
+        DonutSelection.decode(donutSelection)?.keyIn(uiState, groupBy, donutScope)
+    } else null
+    if (donutSelection != null && selectedSlice == null && !uiState.isLoading) {
+        LaunchedEffect(donutSelection) { donutSelection = null }
+    }
+    // Hiding amounts takes the charts away; showing them again doesn't bring a selection back.
+    LaunchedEffect(AmountPrivacy.hidden) {
+        if (AmountPrivacy.hidden) {
+            trendSelection = null
+            donutSelection = null
+            periodSelection = null
+        }
+    }
+    // Here rather than in the cards, which leave composition when scrolled away. An open
+    // sheet or dialog takes Back first; navigation only once nothing is selected.
+    ClearSelectionOnBack(selected = selectedDay != null || selectedSlice != null || heroSelection != null) {
+        trendSelection = null
+        donutSelection = null
+        periodSelection = null
+    }
     val scope = rememberCoroutineScope()
 
     // Remember scroll position across navigation
@@ -106,29 +174,24 @@ fun AnalyticsScreen(
         LazyListState()
     }
 
+    val focusCategory: ((CategoryData) -> Unit)? = if (uiState.categoryFilter == null) {
+        { category ->
+            openCategory = null
+            donutSelection = null
+            periodSelection = null
+            trendSelection = null
+            viewModel.setCategoryFilter(category.name)
+            scope.launch { listState.animateScrollToItem(0) }
+        }
+    } else null
+
     val periodChipLabel = selectedPeriod.chipLabel(
         budgetCycleStartDay, DateRangeUtils.formatDateRange(customDateRange), selectedPeriod.label
     )
     // A tapped row uses the scope of the figures on screen while new data loads.
     val drillDown: (TransactionsDrillDown) -> Unit = { group ->
-        val custom = uiState.dateRange.takeIf { uiState.period == TimePeriod.CUSTOM }
-        val (tag, alsoTag) = drillDownTags(group.tag, uiState.tagFilter)
-        onNavigateToTransactions(
-            group.copy(
-                category = group.category ?: uiState.categoryFilter,
-                account = group.account ?: uiState.accountFilter,
-                tag = tag,
-                alsoTag = alsoTag,
-                type = uiState.typeFilter.name,
-                period = uiState.period.name,
-                currency = uiState.currency,
-                startDateEpochDay = custom?.first?.toEpochDay(),
-                endDateEpochDay = custom?.second?.toEpochDay()
-            )
-        )
+        onNavigateToTransactions(group.inScopeOf(uiState))
     }
-    val hasData = uiState.topMerchants.isNotEmpty() || uiState.categoryBreakdown.isNotEmpty()
-    val showHero = uiState.totalSpending > BigDecimal.ZERO || uiState.transactionCount > 0
 
     // Scroll behaviors for collapsible TopAppBar
     val scrollBehaviorSmall = TopAppBarDefaults.pinnedScrollBehavior()
@@ -214,7 +277,16 @@ fun AnalyticsScreen(
                         currency = uiState.currency,
                         history = history,
                         typeFilter = uiState.typeFilter,
-                        forecast = uiState.forecast
+                        forecast = uiState.forecast,
+                        selectedPeriod = heroSelection,
+                        onSelectPeriod = { day ->
+                            periodSelection = day?.let { ScopedChartDate(it, periodScope).encode() }
+                            if (day != null) {
+                                trendSelection = null
+                                donutSelection = null
+                            }
+                        },
+                        onSeePeriod = { period -> drillDown(daysDrillDown(period.start, period.end)) }
                     )
                 }
             }
@@ -241,20 +313,44 @@ fun AnalyticsScreen(
                             }
                         },
                         drillDown = drillDown,
-                        onCategoryClick = { openCategory = it.name }
+                        onCategoryClick = { openCategory = it.name },
+                        onFocusCategory = focusCategory,
+                        selectedSlice = selectedSlice,
+                        onSelectSlice = { key ->
+                            donutSelection = key?.let { DonutSelection(groupBy, it, donutScope).encode() }
+                            if (key != null) {
+                                trendSelection = null
+                                periodSelection = null
+                            }
+                        }
                     )
                 }
             }
 
-            if (hasData && uiState.dailyTrend.size >= 2 && !AmountPrivacy.hidden) {
+            if (showTrend) {
                 item(key = "trend") {
                     TrendSection(
                         chartType = chartType,
-                        onChartTypeSelected = viewModel::setChartType,
+                        onChartTypeSelected = { type ->
+                            if (type != chartType) trendSelection = null
+                            viewModel.setChartType(type)
+                        },
                         data = uiState.spendingTrend,
+                        lineSpan = uiState.spendingTrendSpan,
+                        selectionScope = trendScope,
+                        buckets = trendBuckets,
                         currency = uiState.currency,
                         typeFilter = uiState.typeFilter,
                         dailyData = uiState.dailyTrend,
+                        selectedDay = selectedDay,
+                        onSelectDay = { day ->
+                            trendSelection = day?.let { ScopedChartDate(it, trendScope).encode() }
+                            if (day != null) {
+                                periodSelection = null
+                                donutSelection = null
+                            }
+                        },
+                        drillDown = drillDown,
                         onOpenCalendar = onNavigateToCalendar
                     )
                 }
@@ -298,20 +394,13 @@ fun AnalyticsScreen(
                 currency = uiState.currency,
                 onMerchantClick = { merchant ->
                     openCategory = null
-                    drillDown(TransactionsDrillDown(category = name, merchant = merchant))
+                    drillDown(uiState.categoryDrillDown(name, merchant))
                 },
                 onSeeTransactions = {
                     openCategory = null
-                    drillDown(TransactionsDrillDown(category = name))
+                    drillDown(uiState.categoryDrillDown(name))
                 },
-                // Already scoped to one category: the page is this category's detail.
-                onFocus = if (uiState.categoryFilter == null) {
-                    {
-                        openCategory = null
-                        viewModel.setCategoryFilter(name)
-                        scope.launch { listState.animateScrollToItem(0) }
-                    }
-                } else null,
+                onFocus = focusCategory?.let { focus -> { focus(category) } },
                 onDismiss = { openCategory = null }
             )
         }
@@ -344,10 +433,14 @@ private fun BreakdownSection(
     onToggleTagView: () -> Unit,
     onGroupBySelected: (AnalyticsGroupBy) -> Unit,
     drillDown: (TransactionsDrillDown) -> Unit,
-    onCategoryClick: (CategoryData) -> Unit
+    onCategoryClick: (CategoryData) -> Unit,
+    onFocusCategory: ((CategoryData) -> Unit)?,
+    selectedSlice: String?,
+    onSelectSlice: (String?) -> Unit
 ) {
     val motion = MaterialTheme.motionScheme
     val currency = uiState.currency
+    val chartOffered = !AmountPrivacy.hidden && uiState.canShowDonut(groupBy)
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Layout.headerToContent)) {
         SectionHeaderV2(
             title = stringResource(R.string.analytics_where_it_went),
@@ -365,7 +458,7 @@ private fun BreakdownSection(
                 AnalyticsGroupBy.TAG -> tagViewType
                 else -> null
             }
-            if (viewType != null && !AmountPrivacy.hidden) {
+            if (viewType != null && chartOffered) {
                 IconButton(
                     onClick = if (groupBy == AnalyticsGroupBy.CATEGORY) onToggleCategoryView else onToggleTagView,
                     shapes = IconButtonDefaults.shapes()
@@ -383,8 +476,9 @@ private fun BreakdownSection(
 
         when (groupBy) {
             AnalyticsGroupBy.CATEGORY -> {
+                val targetView = categoryViewType.takeIf { chartOffered } ?: CategoryViewType.LIST
                 AnimatedContent(
-                    targetState = if (AmountPrivacy.hidden) CategoryViewType.LIST else categoryViewType,
+                    targetState = targetView,
                     transitionSpec = {
                         fadeIn(motion.defaultEffectsSpec()) togetherWith
                             fadeOut(motion.fastEffectsSpec()) using
@@ -392,19 +486,28 @@ private fun BreakdownSection(
                     },
                     label = "category_view_transition"
                 ) { viewType ->
-                    when (viewType) {
-                        CategoryViewType.CHART -> if (!AmountPrivacy.hidden) ChartCard {
-                            CategoryPieChart(
+                    val active = viewType == targetView
+                    Box(Modifier.inertWhileLeaving(active)) {
+                        when (viewType) {
+                            CategoryViewType.CHART -> if (chartOffered) ChartCard {
+                                CategoryPieChart(
+                                    categories = uiState.categoryBreakdown,
+                                    currency = currency,
+                                    selectedCategory = selectedSlice,
+                                    onSelect = onSelectSlice,
+                                    onDetails = onCategoryClick,
+                                    onSeeTransactions = { drillDown(uiState.categoryDrillDown(it.name)) },
+                                    onFocus = onFocusCategory,
+                                    active = active
+                                )
+                            }
+                            CategoryViewType.LIST -> CategoryBreakdownCard(
                                 categories = uiState.categoryBreakdown,
                                 currency = currency,
-                                onCategoryClick = onCategoryClick
+                                onCategoryClick = onCategoryClick,
+                                enabled = active
                             )
                         }
-                        CategoryViewType.LIST -> CategoryBreakdownCard(
-                            categories = uiState.categoryBreakdown,
-                            currency = currency,
-                            onCategoryClick = onCategoryClick
-                        )
                     }
                 }
                 // Explain why the bars can sum above the headline total: refunds are
@@ -416,12 +519,15 @@ private fun BreakdownSection(
                             CurrencyFormatter.formatCurrency(uiState.refundNettedFromTotal, currency)
                         )
                     )
+                } else if (uiState.categoryBreakdown.isNotEmpty() && !uiState.categorySharesReconcile) {
+                    Footnote(stringResource(R.string.analytics_category_rounding_note))
                 }
             }
 
             AnalyticsGroupBy.TAG -> {
+                val targetView = tagViewType.takeIf { chartOffered } ?: CategoryViewType.LIST
                 AnimatedContent(
-                    targetState = if (AmountPrivacy.hidden) CategoryViewType.LIST else tagViewType,
+                    targetState = targetView,
                     transitionSpec = {
                         fadeIn(motion.defaultEffectsSpec()) togetherWith
                             fadeOut(motion.fastEffectsSpec()) using
@@ -429,25 +535,32 @@ private fun BreakdownSection(
                     },
                     label = "tag_view_transition"
                 ) { viewType ->
-                    when (viewType) {
-                        CategoryViewType.CHART -> if (!AmountPrivacy.hidden) ChartCard {
-                            TagPieChart(
+                    val active = viewType == targetView
+                    Box(Modifier.inertWhileLeaving(active)) {
+                        when (viewType) {
+                            CategoryViewType.CHART -> if (chartOffered) ChartCard {
+                                TagPieChart(
+                                    tags = uiState.tagBreakdown,
+                                    currency = currency,
+                                    selectedTag = selectedSlice,
+                                    onSelect = onSelectSlice,
+                                    onSeeTransactions = { tag -> drillDown(TransactionsDrillDown(tag = tag.name)) },
+                                    active = active
+                                )
+                            }
+                            CategoryViewType.LIST -> TagBreakdownCard(
                                 tags = uiState.tagBreakdown,
                                 currency = currency,
-                                onTagClick = { tag ->
-                                    if (!tag.isUntagged) drillDown(TransactionsDrillDown(tag = tag.name))
-                                }
+                                onTagClick = { tag -> drillDown(TransactionsDrillDown(tag = tag.name)) },
+                                enabled = active
                             )
                         }
-                        CategoryViewType.LIST -> TagBreakdownCard(
-                            tags = uiState.tagBreakdown,
-                            currency = currency,
-                            onTagClick = { tag -> drillDown(TransactionsDrillDown(tag = tag.name)) }
-                        )
                     }
                 }
                 if (uiState.tagsOverlap) {
                     Footnote(stringResource(R.string.analytics_tag_overlap_note))
+                } else if (uiState.tagBreakdown.isNotEmpty() && !uiState.tagSharesReconcile) {
+                    Footnote(stringResource(R.string.analytics_tag_refund_note))
                 }
             }
 
@@ -588,16 +701,26 @@ private fun MerchantRows(
     }
 }
 
-/** Activity within the selected period, grouped by day, month or year. */
+/**
+ * Activity within the selected period, grouped by day, month or year. A heatmap day or a line
+ * point ([selectedDay], the point's first day) is selected in place and read out under the
+ * chart, with a way to its list.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TrendSection(
     chartType: ChartType,
     onChartTypeSelected: (ChartType) -> Unit,
     data: List<BalancePoint>,
+    lineSpan: PointSpan,
+    selectionScope: String,
+    buckets: List<BalanceBucket>,
     currency: String,
     typeFilter: TransactionTypeFilter,
     dailyData: List<BalancePoint>,
+    selectedDay: LocalDate?,
+    onSelectDay: (LocalDate?) -> Unit,
+    drillDown: (TransactionsDrillDown) -> Unit,
     onOpenCalendar: () -> Unit
 ) {
     val label = when (typeFilter) {
@@ -605,7 +728,15 @@ private fun TrendSection(
             stringResource(R.string.insights_spending_trend)
         else -> stringResource(R.string.insights_type_trend, typeFilter.shortLabel())
     }
+    val seeTransactions = stringResource(R.string.chart_selection_see_transactions)
     var showValues by rememberSaveable { mutableStateOf(false) }
+    // A day the data no longer holds (a reload moved the range) shows as nothing selected.
+    val selectedPoint = selectedDay?.takeIf { chartType == ChartType.HEATMAP }
+        ?.let { day -> dailyData.firstOrNull { it.timestamp.toLocalDate() == day } }
+    val selectedIndex = buckets.indexOfKey(selectedDay?.takeIf { chartType == ChartType.LINE }?.atStartOfDay())
+    val trendDays = dailyData.first().timestamp.toLocalDate()..dailyData.last().timestamp.toLocalDate()
+    val dayLabel = rememberDayReadoutLabel()
+    val tick = rememberSelectionHaptic()
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Layout.headerToContent)) {
         SectionHeaderV2(title = stringResource(R.string.analytics_trends), topSpacing = Spacing.none)
         ChartCard {
@@ -621,21 +752,65 @@ private fun TrendSection(
                         }
                     }
                 )
-                Crossfade(
-                    targetState = chartType,
-                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                    label = "chart_transition"
-                ) { type ->
-                    when (type) {
-                        ChartType.LINE -> BalanceChart(
-                            primaryCurrency = currency,
-                            balanceHistory = data,
-                            modifier = Modifier.clearAndSetSemantics {},
-                            height = 220,
-                            label = label
-                        )
-                        ChartType.HEATMAP -> SpendingHeatmap(data = dailyData)
+                Column {
+                    val selectedDate = selectedPoint?.timestamp?.toLocalDate()
+                    Crossfade(
+                        targetState = chartType,
+                        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                        label = "chart_transition"
+                    ) { type ->
+                        when (type) {
+                            ChartType.LINE -> key(selectionScope) {
+                                BalanceChart(
+                                    buckets = buckets,
+                                    primaryCurrency = currency,
+                                    selectedIndex = selectedIndex,
+                                    onSelect = if (type == chartType) {
+                                        { index -> onSelectDay(index?.let { buckets[it].from.toLocalDate() }) }
+                                    } else null,
+                                    span = lineSpan,
+                                    label = label,
+                                    height = Dimensions.Component.trendChartHeight
+                                )
+                            }
+                            ChartType.HEATMAP -> SpendingHeatmap(
+                                data = dailyData,
+                                selectedDate = selectedDate,
+                                // The heatmap fading out under the line chart takes no taps.
+                                onDateClick = if (type == chartType) {
+                                    { day ->
+                                        tick()
+                                        onSelectDay(toggledSelection(selectedDate, day))
+                                    }
+                                } else null,
+                                spendView = typeFilter.isSpendView()
+                            )
+                        }
                     }
+                    val lineReadout = selectedIndex?.let { index ->
+                        val bucket = buckets[index]
+                        val (dates, amount) = bucket.readout(lineSpan, dayLabel)
+                        ChartReadout(
+                            label = dates,
+                            amount = amount,
+                            primaryAction = ChartReadoutAction(seeTransactions) {
+                                val (start, end) = trendLineDays(bucket, lineSpan.granularity(), trendDays)
+                                drillDown(daysDrillDown(start, end))
+                            }
+                        )
+                    }
+                    ChartSelectionReadout(
+                        readout = lineReadout ?: selectedPoint?.let { point ->
+                            val day = point.timestamp.toLocalDate()
+                            ChartReadout(
+                                label = dayLabel(day),
+                                amount = CurrencyFormatter.formatCurrency(point.balance, point.currency),
+                                primaryAction = ChartReadoutAction(seeTransactions) { drillDown(daysDrillDown(day)) }
+                            )
+                        },
+                        onClear = { onSelectDay(null) },
+                        modifier = Modifier.padding(top = Spacing.md)
+                    )
                 }
                 // Both actions share one row instead of stacking two text buttons.
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -652,8 +827,10 @@ private fun TrendSection(
         }
     }
     if (showValues) {
-        val points = if (chartType == ChartType.HEATMAP) dailyData else data
-        val frame = remember(points, currency) { BarFrame.from(points, currency) }
+        val heatmap = chartType == ChartType.HEATMAP
+        val points = remember(heatmap, dailyData, data) { (if (heatmap) dailyData else data).sortedBy { it.timestamp } }
+        val span = if (heatmap) PointSpan.DAY else lineSpan
+        val fullDate = AppDates.dateFormatter()
         ModalBottomSheet(
             onDismissRequest = { showValues = false },
             sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
@@ -669,15 +846,27 @@ private fun TrendSection(
                 item {
                     SectionHeaderV2(title = label, topSpacing = Spacing.none)
                 }
-                items(frame.bars.size, key = { frame.bars[it].key }) { i ->
-                    val bar = frame.bars[i]
-                    GroupedRow(position = ListItemPosition.from(i, frame.bars.size)) {
+                items(points.size, key = { points[it].timestamp }) { i ->
+                    val point = points[i]
+                    val day = point.timestamp.toLocalDate()
+                    GroupedRow(
+                        position = ListItemPosition.from(i, points.size),
+                        onClick = {
+                            showValues = false
+                            val (start, end) = trendBucketDays(day, span.granularity(), trendDays)
+                            drillDown(daysDrillDown(start, end))
+                        },
+                        onClickLabel = seeTransactions
+                    ) {
                         RowLabels(
-                            title = if (chartType == ChartType.HEATMAP) {
-                                bar.key.toLocalDate().format(AppDates.dateFormatter())
-                            } else bar.label,
-                            subtitle = CurrencyFormatter.formatCurrency(points[i].balance, currency),
+                            title = span.readoutDate(day) { it.format(fullDate) },
+                            subtitle = CurrencyFormatter.formatCurrency(point.balance, point.currency),
                             titleMaxLines = Int.MAX_VALUE
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(Dimensions.Icon.inline)
                         )
                     }
                 }
@@ -685,6 +874,23 @@ private fun TrendSection(
         }
     }
 }
+
+/** A selected day as the readout names it: "Tue, 14 Nov", with the year when it isn't this one. */
+@Composable
+private fun rememberDayReadoutLabel(): (LocalDate) -> String {
+    val resources = LocalResources.current
+    val style = AppDates.dateFormatStyle
+    return remember(resources, style) {
+        { day ->
+            val date = if (day.year == LocalDate.now().year) AppDates.dayMonthFormatter() else AppDates.dateFormatter()
+            resources.getString(R.string.calendar_day_date, day.format(AppDates.pattern("EEE")), day.format(date))
+        }
+    }
+}
+
+/** A view fading out under the next one: still drawn, but it takes no touches and leaves the accessibility tree. */
+private fun Modifier.inertWhileLeaving(active: Boolean): Modifier =
+    if (active) this else blockTouches().clearAndSetSemantics {}
 
 /** A roomy flat card for a chart, matching the hero. */
 @Composable

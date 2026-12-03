@@ -33,6 +33,7 @@
     <string name="home_resync_scan_again">Analisar novamente todas as mensagens</string>
     <string name="home_resync_scan_again_desc">Acrescenta o que tiver ficado de fora. As suas edições e todas as transações existentes ficam como estão.</string>
     <string name="home_resync_rebuild">Reconstruir de raiz</string>
+    <!-- Second step before "Rebuild from scratch" runs (#1555) -->
     <!-- More options sheet -->
     <string name="home_menu_title">Mais opções</string>
     <string name="home_menu_edit_home">Editar tela inicial</string>
@@ -310,6 +311,8 @@
     </plurals>
     <!-- Balance chart legend -->
     <string name="balance_chart_label">Tendência de saldo</string>
+    <!-- A selected chart point that averages several days: their first and last date -->
+    <!-- Under the date range above: the averaged amount (%1$s). Keep it short. -->
     <!-- One-time Home card for engaged free users (#945). No price, link or website. -->
     <string name="pro_home_card_title">Está a gostar do PennyWise?</string>
     <string name="pro_home_card_body">O Pro acrescenta regras, objetivos, exportações e importações de extratos ilimitados.</string>

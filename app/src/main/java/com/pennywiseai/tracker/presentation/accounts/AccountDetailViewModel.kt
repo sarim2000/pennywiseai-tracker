@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pennywiseai.parser.core.bank.BankParserFactory
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.currency.CurrencyConversionService
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
@@ -17,6 +18,7 @@ import com.pennywiseai.tracker.domain.spending.CardBillsLoader
 import com.pennywiseai.tracker.ui.components.BalancePoint
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -47,6 +49,11 @@ class AccountDetailViewModel @Inject constructor(
 
     private val _selectedDateRange = MutableStateFlow(DateRange.LAST_30_DAYS)
     val selectedDateRange: StateFlow<DateRange> = _selectedDateRange.asStateFlow()
+
+    /** Split counts by transaction id, so a row's badge can say it's split rather than unsorted. */
+    val splitCounts: StateFlow<Map<Long, Int>> = flow { emitAll(transactionRepository.observeSplitCounts()) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     init {
         loadAccountData()
@@ -195,41 +202,29 @@ class AccountDetailViewModel @Inject constructor(
     }
 
     private fun observeBalanceChartData() {
-        // Fetch balance chart data based on selected date range
+        // Currency evidence must stay available even when its timestamp is off the plot.
+        val history = accountBalanceRepository.getBalanceHistory(
+            bankName,
+            accountLast4,
+            LocalDateTime.of(1, 1, 1, 0, 0),
+            LocalDateTime.of(9999, 12, 31, 23, 59, 59, 999_999_999)
+        )
         viewModelScope.launch {
-            selectedDateRange.flatMapLatest { dateRange ->
-                val (startDate, endDate) = getDateRangeValues(dateRange)
-
-                // For chart purposes, extend the range to show more context
-                val chartStartDate = when (dateRange) {
-                    DateRange.LAST_7_DAYS -> endDate.minusDays(14)  // Show 2 weeks for 7-day view
-                    DateRange.LAST_30_DAYS -> endDate.minusMonths(2)  // Show 2 months for 30-day view
-                    DateRange.LAST_3_MONTHS -> endDate.minusMonths(4)  // Show 4 months for 3-month view
-                    DateRange.LAST_6_MONTHS -> endDate.minusMonths(8)  // Show 8 months for 6-month view
-                    DateRange.LAST_YEAR -> endDate.minusMonths(15)  // Show 15 months for 1-year view
-                    DateRange.ALL_TIME -> LocalDateTime.of(2000, 1, 1, 0, 0)  // Show all available data
+            history.map { rows -> balanceChartPoints(rows, rows.firstOrNull(), bankName) }
+                .combine(selectedDateRange) { points, dateRange ->
+                    val (_, endDate) = getDateRangeValues(dateRange)
+                    val chartStartDate = when (dateRange) {
+                        DateRange.LAST_7_DAYS -> endDate.minusDays(14)
+                        DateRange.LAST_30_DAYS -> endDate.minusMonths(2)
+                        DateRange.LAST_3_MONTHS -> endDate.minusMonths(4)
+                        DateRange.LAST_6_MONTHS -> endDate.minusMonths(8)
+                        DateRange.LAST_YEAR -> endDate.minusMonths(15)
+                        DateRange.ALL_TIME -> LocalDateTime.of(2000, 1, 1, 0, 0)
+                    }
+                    dateRange to points.filter { it.timestamp in chartStartDate..endDate }
+                }.flowOn(Dispatchers.Default).collect { (dateRange, chartData) ->
+                    _uiState.update { it.copy(balanceChartData = chartData, balanceChartRange = dateRange) }
                 }
-
-                accountBalanceRepository.getBalanceHistory(
-                    bankName,
-                    accountLast4,
-                    chartStartDate,
-                    endDate
-                )
-            }.collect { balanceHistory ->
-                // Convert to BalancePoint for chart
-                val chartData = balanceHistory.map { entity ->
-                    BalancePoint(
-                        timestamp = entity.timestamp,
-                        balance = entity.balance,
-                        currency = entity.currency
-                    )
-                }
-
-                _uiState.update { state ->
-                    state.copy(balanceChartData = chartData)
-                }
-            }
         }
     }
 
@@ -297,11 +292,55 @@ class AccountDetailViewModel @Inject constructor(
     }
 }
 
+/**
+ * Resolve the currency from the full account history before filtering to the chart window.
+ * A manual edit can set a currency outside the parser's markets, and subsequent balance
+ * writers carry it forward. A stored currency outside those markets needs a matching edit
+ * or unambiguous account evidence.
+ */
+internal fun balanceChartPoints(
+    history: List<AccountBalanceEntity>,
+    latest: AccountBalanceEntity?,
+    bankName: String
+): List<BalancePoint> {
+    if (latest == null) return emptyList()
+    val parser = BankParserFactory.getParserByName(bankName)
+    val bankCurrencies = parser?.getAccountCurrencies().orEmpty()
+    val chartHistory = history.filter { it.timestamp <= latest.timestamp }
+    val evidence = chartHistory + latest
+    val manualRows = evidence.filter { it.sourceType == "MANUAL" }.sortedBy { it.timestamp }
+
+    fun anchorOf(row: AccountBalanceEntity): AccountBalanceEntity? {
+        val index = manualRows.binarySearchBy(row.timestamp) { it.timestamp }
+        return manualRows.getOrNull(if (index < 0) -index - 2 else index)
+    }
+
+    fun statedCurrency(row: AccountBalanceEntity): String? = row.currency.takeIf { currency ->
+        parser == null || currency in bankCurrencies || anchorOf(row)?.currency == currency
+    }
+
+    // An edit supplies evidence for later snapshots. It cannot relabel earlier balances.
+    val currenciesByAnchor = evidence.groupBy { anchorOf(it)?.timestamp }
+        .mapValues { (_, rows) -> rows.mapNotNull(::statedCurrency).toSet() }
+
+    fun currencyOf(row: AccountBalanceEntity): String? {
+        statedCurrency(row)?.let { return it }
+        val stated = currenciesByAnchor[anchorOf(row)?.timestamp].orEmpty()
+        return stated.singleOrNull() ?: bankCurrencies.singleOrNull()?.takeIf { stated.isEmpty() }
+    }
+
+    val accountCurrency = currencyOf(latest) ?: return emptyList()
+    return chartHistory.filter { currencyOf(it) == accountCurrency }.map { row ->
+        BalancePoint(timestamp = row.timestamp, balance = row.balance, currency = accountCurrency)
+    }
+}
+
 data class AccountDetailUiState(
     val bankName: String = "",
     val accountLast4: String = "",
     val currentBalance: AccountBalanceEntity? = null,
     val balanceChartData: List<BalancePoint> = emptyList(),
+    val balanceChartRange: DateRange? = null,
     val transactions: List<TransactionEntity> = emptyList(),
     val totalIncome: BigDecimal = BigDecimal.ZERO,
     val totalExpenses: BigDecimal = BigDecimal.ZERO,

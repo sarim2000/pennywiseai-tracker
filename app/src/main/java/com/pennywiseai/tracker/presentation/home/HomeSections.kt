@@ -49,6 +49,7 @@ import com.pennywiseai.tracker.ui.components.cards.TransactionAvatar
 import com.pennywiseai.tracker.ui.components.cards.TransactionItem
 import com.pennywiseai.tracker.ui.components.cards.toShape
 import com.pennywiseai.tracker.ui.components.skeleton.TransactionItemSkeleton
+import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.ui.theme.*
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
@@ -486,7 +487,11 @@ private fun ComingUpRow(
         if (category.isNullOrBlank()) {
             BrandIcon(merchantName = subscription.merchantName, size = Dimensions.Icon.list)
         } else {
-            TransactionAvatar(merchantName = subscription.merchantName, category = category)
+            TransactionAvatar(
+                merchantName = subscription.merchantName,
+                category = category,
+                contentDescription = categoryLabel(category)
+            )
         }
         RowLabels(
             title = subscription.merchantName,

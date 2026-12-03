@@ -138,6 +138,7 @@ internal fun settingsSearchIndex(sdkInt: Int = Build.VERSION.SDK_INT): List<Sett
         Row(R.string.settings_sms_scan_title),
         Row(R.string.settings_unrecognized_sms_title, R.string.settings_unrecognized_sms_subtitle, UnrecognizedSms),
         Row(R.string.settings_notification_access_title),
+        Row(R.string.settings_hide_sms_alerts_title, R.string.settings_hide_sms_alerts_subtitle),
         Row(R.string.settings_tracked_apps_title),
         Row(R.string.background_access_title, R.string.background_access_settings_subtitle, BackgroundAccess),
     )
@@ -231,6 +232,7 @@ internal fun settingsSearchIndex(sdkInt: Int = Build.VERSION.SDK_INT): List<Sett
             keywords = listOf(
                 R.string.settings_backup_now_title,
                 R.string.settings_folder_backup_include_receipts_title,
+                R.string.settings_folder_backup_encrypt_title,
                 R.string.settings_change_backup_folder_title,
             ),
         ),

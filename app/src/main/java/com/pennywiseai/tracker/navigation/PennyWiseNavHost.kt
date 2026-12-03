@@ -155,6 +155,7 @@ fun PennyWiseNavHost(
     onEditComplete: () -> Unit = {},
     widgetPlan: Plan? = null,
     onWidgetPlanHandled: () -> Unit = {},
+    onHomeOnTopChange: (Boolean) -> Unit = {},
 ) {
     val motion = MaterialTheme.motionScheme
     val fadeOnly = remember(motion) { fadeOnly(motion) }
@@ -196,6 +197,7 @@ fun PennyWiseNavHost(
                                 rootBackStack = backStack,
                                 widgetPlan = widgetPlan,
                                 onWidgetPlanHandled = onWidgetPlanHandled,
+                                onHomeOnTopChange = onHomeOnTopChange,
                             )
                         }
                     }
@@ -351,6 +353,19 @@ fun PennyWiseNavHost(
                             onNavigateBack = { backStack.pop(key) },
                             onTransactionClick = { id ->
                                 backStack.navigate(TransactionDetail(id))
+                            },
+                            onOpenTransactions = { account, start, end, currency ->
+                                backStack.navigate(
+                                    TransactionsWithFilter(
+                                        period = com.pennywiseai.tracker.presentation.common.TimePeriod.CUSTOM.name,
+                                        currency = currency,
+                                        startDate = start.toEpochDay(),
+                                        endDate = end.toEpochDay(),
+                                        currencyOnly = true,
+                                        allProfiles = true,
+                                        account = account,
+                                    )
+                                )
                             }
                         )
                     }
@@ -509,6 +524,7 @@ fun PennyWiseNavHost(
                         com.pennywiseai.tracker.presentation.insights.InsightsScreen(
                             onNavigateBack = { backStack.pop(key) },
                             onAction = { action -> backStack.navigate(insightDestination(action)) },
+                            onOpenTransactions = { drill -> backStack.navigate(cycleTransactions(drill)) },
                         )
                     }
 
@@ -596,9 +612,12 @@ fun PennyWiseNavHost(
                             initialCustomStartEpochDay = args.startDate,
                             initialCustomEndEpochDay = args.endDate,
                             currencyOnly = args.currencyOnly,
-                            profilePinned = args.allProfiles,
+                            profilePinned = args.allProfiles || args.profilePinned,
+                            initialProfileId = args.profileId.takeUnless { args.allProfiles },
+                            initialTransactionType = args.type,
                             rowProfileId = args.rowProfileId,
                             excludedCategories = args.withoutCategories,
+                            initialAccount = args.account,
                             onNavigateBack = { backStack.pop(args) },
                             onTransactionClick = { transactionId ->
                                 backStack.navigate(TransactionDetail(transactionId))
@@ -626,6 +645,21 @@ internal fun relatedTransactions(merchant: String?, category: String?, currency:
     currency = currency,
     currencyOnly = true,
     rowProfileId = profileId,
+)
+
+/**
+ * The list behind an Insights cycle bar: the cycle's days in its own currency only (never
+ * converted), the type view its spend was counted as, kept to the profile it was worked out in.
+ */
+internal fun cycleTransactions(drill: com.pennywiseai.tracker.presentation.insights.CycleDrillDown) = TransactionsWithFilter(
+    period = com.pennywiseai.tracker.presentation.common.TimePeriod.CUSTOM.name,
+    currency = drill.currency,
+    startDate = drill.start.toEpochDay(),
+    endDate = drill.end.toEpochDay(),
+    currencyOnly = true,
+    type = drill.type.name,
+    profilePinned = true,
+    profileId = drill.profileId,
 )
 
 /** Where an insight's button leads; the domain names the target, the app picks the screen. */

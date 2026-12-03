@@ -17,17 +17,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
-import com.pennywiseai.tracker.ui.components.CategoryChip
+import com.pennywiseai.tracker.ui.components.CategoryAvatar
+import com.pennywiseai.tracker.ui.components.CategoryEditDialog
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.ui.effects.rememberOverscrollFlingBehavior
+import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.theme.readableOn
@@ -45,6 +48,7 @@ fun CategoriesScreen(
     val showAddEditDialog by viewModel.showAddEditDialog.collectAsStateWithLifecycle()
     val editingCategory by viewModel.editingCategory.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
+    val saveError by viewModel.saveError.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -179,7 +183,8 @@ fun CategoriesScreen(
                     viewModel.deleteCategory(cat)
                     viewModel.hideDialog()
                 }
-            }
+            },
+            saveError = saveError?.asString()
         )
     }
 }
@@ -259,16 +264,21 @@ private fun CategoryItem(
                 .padding(Dimensions.Padding.content),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Category with colored dot. A hidden one's name is dimmed so it reads as tucked
+            // Category icon and name. A hidden one's name is dimmed so it reads as tucked
             // away, but only as far as it still reads; the controls stay at full strength.
             val ink = LocalContentColor.current
             val card = MaterialTheme.colorScheme.surfaceContainerLow
             val hiddenInk = remember(ink, card) { hiddenCategoryInk(ink, card) }
+            CategoryAvatar(category = category)
             CompositionLocalProvider(LocalContentColor provides if (category.isHidden) hiddenInk else ink) {
-                CategoryChip(
-                    category = category,
-                    showText = true,
-                    modifier = Modifier.weight(1f)
+                Text(
+                    text = categoryLabel(category.name),
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = Spacing.md)
                 )
             }
 

@@ -12,12 +12,14 @@
     <string name="analytics_toggle_view">Toggle View</string>
     <!-- %1$s = formatted refund amount -->
     <string name="analytics_refund_note">Total is net of %1$s in refunds. Category bars can\'t go below zero, so they may add up to more than the total shown.</string>
+    <string name="analytics_category_rounding_note">Converted category amounts can round differently from the spending total.</string>
     <string name="analytics_top_tags">Top Tags</string>
     <string name="analytics_top_merchants">Top Merchants</string>
     <string name="analytics_by_account">By Account</string>
     <string name="analytics_by_day_of_week">By day of week</string>
     <string name="analytics_no_tag">No tag</string>
     <string name="analytics_tag_overlap_note">A transaction with several tags counts under each one, so tag totals can add up to more than the total.</string>
+    <string name="analytics_tag_refund_note">The spending total includes refunds. Tag amounts are shown before refunds.</string>
 
     <!-- Group by picker (#422); the chip and menu show one of these -->
     <string name="analytics_group_by_category">By category</string>
@@ -74,7 +76,6 @@
     <string name="analytics_summary_percent_of_total">%1$d%% of total</string>
 
     <!-- Pie charts -->
-    <string name="analytics_pie_unknown">Unknown</string>
     <string name="analytics_pie_percent">(%1$d%%)</string>
 
     <!-- Breakdown cards -->
@@ -278,7 +279,6 @@
     <string name="category_edit_type_income">Income</string>
     <string name="category_edit_parent_label">Parent category (optional)</string>
     <string name="category_edit_parent_none">None</string>
-    <string name="category_edit_icon_label">Icon (emoji, optional)</string>
     <string name="category_edit_icon_placeholder">Tap to pick an emoji</string>
     <string name="category_edit_clear_icon">Clear icon</string>
     <string name="category_edit_color">Color</string>

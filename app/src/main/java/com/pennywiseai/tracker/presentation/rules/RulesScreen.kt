@@ -41,6 +41,8 @@ import com.pennywiseai.tracker.domain.usecase.BatchApplyResult
 import com.pennywiseai.tracker.domain.usecase.DryRunResult
 import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
+import com.pennywiseai.tracker.ui.components.FormSheetButtons
+import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
 import com.pennywiseai.tracker.ui.components.cards.GroupedColumn
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.toShape
@@ -212,6 +214,7 @@ fun RulesScreen(
                             viewModel.resetToDefaults()
                             showResetDialog = false
                         },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         shapes = ButtonDefaults.shapes()
                     ) {
                         Text(stringResource(R.string.rules_reset))
@@ -628,7 +631,7 @@ private fun RuleClause(
 
 private fun String.capitalized(): String = replaceFirstChar { it.titlecase(Locale.getDefault()) }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BatchApplyDialog(
     rule: com.pennywiseai.tracker.domain.model.rule.TransactionRule,
@@ -648,278 +651,277 @@ private fun BatchApplyDialog(
         else -> stringResource(R.string.rules_batch_title)
     }
 
-    AlertDialog(
+    PennyWiseFormSheet(
         onDismissRequest = {
             if (progress == null && !isLoading) {
                 onDismiss()
             }
         },
-        title = { Text(text = title) },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(Spacing.md)
-            ) {
-                when {
-                    // Loading preview
-                    isLoading && dryRunResult == null && progress == null && result == null -> {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-                        ) {
-                            val progressColors = readableProgressColors()
-                            LinearWavyProgressIndicator(
-                                modifier = Modifier.fillMaxWidth(),
-                                color = progressColors.indicator,
-                                trackColor = progressColors.track
-                            )
-                            Text(stringResource(R.string.rules_batch_scanning), style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-
-                    // Preview result (dry run) — before actual apply
-                    dryRunResult != null && result == null && progress == null -> {
-                        if (dryRunResult.totalMatched == 0) {
-                            Text(
-                                text = stringResource(R.string.rules_batch_no_matches, dryRunResult.totalScanned),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        } else {
-                            Text(
-                                text = pluralStringResource(R.plurals.rules_batch_scanned, dryRunResult.totalScanned, dryRunResult.totalScanned),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = stringResource(R.string.rules_batch_would_update, dryRunResult.totalWouldUpdate),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Medium
-                            )
-                            if (dryRunResult.totalWouldBlock > 0) {
-                                Text(
-                                    text = stringResource(R.string.rules_batch_would_block, dryRunResult.totalWouldBlock),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.error,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-
-                            if (dryRunResult.samples.isNotEmpty()) {
-                                HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.xs))
-                                Text(
-                                    text = stringResource(R.string.rules_batch_sample_changes),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                dryRunResult.samples.take(5).forEach { diff ->
-                                    // The half-tint matches no on* role (onSurface was 2:1 on it in some
-                                    // themes), so ink it against the fill as composited on the dialog.
-                                    val blockFill = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
-                                        .compositeOver(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(
-                                            containerColor = if (diff.isBlock)
-                                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
-                                            else
-                                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                            contentColor = if (diff.isBlock)
-                                                MaterialTheme.colorScheme.onSurface.readableOn(listOf(blockFill))
-                                            else
-                                                LocalContentColor.current
-                                        )
-                                    ) {
-                                        Column(modifier = Modifier.padding(Spacing.sm)) {
-                                            val orig = diff.original
-                                            Text(
-                                                text = "${orig.merchantName} - ${com.pennywiseai.tracker.utils.CurrencyFormatter.formatCurrency(orig.amount, orig.currency)}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.Medium
-                                            )
-                                            if (diff.isBlock) {
-                                                Text(
-                                                    text = stringResource(R.string.rules_batch_sample_blocked),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.error.readableOn(listOf(blockFill))
-                                                )
-                                            } else if (diff.modified != null) {
-                                                val mod = diff.modified
-                                                if (orig.category != mod.category) {
-                                                    Text(
-                                                        text = stringResource(R.string.rules_batch_change_category, categoryLabel(orig.category), categoryLabel(mod.category)),
-                                                        style = MaterialTheme.typography.bodySmall
-                                                    )
-                                                }
-                                                if (orig.merchantName != mod.merchantName) {
-                                                    Text(
-                                                        text = stringResource(R.string.rules_batch_change_merchant, orig.merchantName, mod.merchantName),
-                                                        style = MaterialTheme.typography.bodySmall
-                                                    )
-                                                }
-                                                if (orig.transactionType != mod.transactionType) {
-                                                    Text(
-                                                        text = stringResource(R.string.rules_batch_change_type, orig.transactionType, mod.transactionType),
-                                                        style = MaterialTheme.typography.bodySmall
-                                                    )
-                                                }
-                                                if (orig.description != mod.description) {
-                                                    Text(
-                                                        text = stringResource(
-                                                            R.string.rules_batch_change_description,
-                                                            orig.description ?: stringResource(R.string.rules_batch_none),
-                                                            mod.description ?: stringResource(R.string.rules_batch_none)
-                                                        ),
-                                                        style = MaterialTheme.typography.bodySmall
-                                                    )
-                                                }
-                                                if (diff.tagChanges.isNotEmpty()) {
-                                                    Text(
-                                                        text = stringResource(R.string.rules_batch_change_tags, diff.tagChanges.joinToString(", ")),
-                                                        style = MaterialTheme.typography.bodySmall
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                if (dryRunResult.totalMatched > 5) {
-                                    Text(
-                                        text = stringResource(R.string.rules_batch_and_more, dryRunResult.totalMatched - 5),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Initial state — show options with preview button
-                    progress == null && result == null -> {
-                        Text(
-                            text = stringResource(R.string.rules_batch_confirm, rule.displayName()),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            text = stringResource(R.string.rules_batch_preview_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    // Processing state
-                    progress != null -> {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-                        ) {
-                            val progressColors = readableProgressColors()
-                            LinearWavyProgressIndicator(
-                                modifier = Modifier.fillMaxWidth(),
-                                color = progressColors.indicator,
-                                trackColor = progressColors.track
-                            )
-                            Text(
-                                text = pluralStringResource(R.plurals.rules_batch_processing, progress.second, progress.first, progress.second),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
-
-                    // Result state
-                    result != null -> {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    if (result.errors.isEmpty()) Icons.Default.CheckCircle else Icons.Default.Warning,
-                                    contentDescription = null,
-                                    tint = if (result.errors.isEmpty())
-                                        MaterialTheme.colorScheme.primary
-                                    else
-                                        MaterialTheme.colorScheme.error
-                                )
-                                Text(
-                                    text = stringResource(R.string.rules_batch_completed),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-
-                            HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.sm))
-
-                            Text(
-                                text = stringResource(R.string.rules_batch_result_processed, result.totalProcessed),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            Text(
-                                text = stringResource(R.string.rules_batch_result_updated, result.totalUpdated),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Medium
-                            )
-                            if (result.totalDeleted > 0) {
-                                Text(
-                                    text = stringResource(R.string.rules_batch_result_blocked, result.totalDeleted),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                            if (result.errors.isNotEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.rules_batch_result_errors, result.errors.size),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
+        title = title,
+        // Applying can't be interrupted, so the sheet holds still while it runs.
+        dismissible = progress == null && !isLoading,
+        actions = {
             when {
                 // Loading — no buttons
                 isLoading -> {}
 
                 // Preview result — show Apply or Cancel
                 dryRunResult != null && result == null && progress == null -> {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.rules_cancel)) }
-                        if (dryRunResult.totalMatched > 0) {
-                            TextButton(onClick = onApplyToUncategorized, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.rules_batch_apply_uncategorized)) }
-                            TextButton(onClick = onApplyToAll, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.rules_batch_apply_all)) }
+                    if (dryRunResult.totalMatched > 0) {
+                        OutlinedButton(
+                            onClick = onApplyToUncategorized,
+                            modifier = Modifier.fillMaxWidth(),
+                            shapes = ButtonDefaults.shapes()
+                        ) { Text(stringResource(R.string.rules_batch_apply_uncategorized)) }
+                        FormSheetButtons(
+                            dismissText = stringResource(R.string.rules_cancel),
+                            confirmText = stringResource(R.string.rules_batch_apply_all),
+                            onConfirm = onApplyToAll,
+                        )
+                    } else {
+                        TextButton(onClick = { dismiss() }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
+                            Text(stringResource(R.string.rules_cancel))
                         }
                     }
                 }
 
                 // Initial state — show Preview + direct apply buttons
                 progress == null && result == null -> {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.rules_cancel)) }
-                        OutlinedButton(onClick = onPreview, shapes = ButtonDefaults.shapes()) {
-                            Icon(Icons.Default.Preview, contentDescription = null, modifier = Modifier.size(Dimensions.Icon.small))
-                            Spacer(modifier = Modifier.width(Spacing.xs))
-                            Text(stringResource(R.string.rules_batch_preview))
-                        }
-                    }
+                    FormSheetButtons(
+                        dismissText = stringResource(R.string.rules_cancel),
+                        confirmText = stringResource(R.string.rules_batch_preview),
+                        onConfirm = onPreview,
+                    )
                 }
 
                 // Done — close button
                 result != null -> {
-                    TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.rules_close)) }
+                    Button(onClick = { dismiss() }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
+                        Text(stringResource(R.string.rules_close))
+                    }
+                }
+            }
+        },
+    ) {
+        when {
+            // Loading preview
+            isLoading && dryRunResult == null && progress == null && result == null -> {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    val progressColors = readableProgressColors()
+                    LinearWavyProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = progressColors.indicator,
+                        trackColor = progressColors.track
+                    )
+                    Text(stringResource(R.string.rules_batch_scanning), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
+            // Preview result (dry run) — before actual apply
+            dryRunResult != null && result == null && progress == null -> {
+                if (dryRunResult.totalMatched == 0) {
+                    Text(
+                        text = stringResource(R.string.rules_batch_no_matches, dryRunResult.totalScanned),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                } else {
+                    Text(
+                        text = pluralStringResource(R.plurals.rules_batch_scanned, dryRunResult.totalScanned, dryRunResult.totalScanned),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = stringResource(R.string.rules_batch_would_update, dryRunResult.totalWouldUpdate),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
+                    )
+                    if (dryRunResult.totalWouldBlock > 0) {
+                        Text(
+                            text = stringResource(R.string.rules_batch_would_block, dryRunResult.totalWouldBlock),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    if (dryRunResult.samples.isNotEmpty()) {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.xs))
+                        Text(
+                            text = stringResource(R.string.rules_batch_sample_changes),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        dryRunResult.samples.take(5).forEach { diff ->
+                            // The half-tint matches no on* role (onSurface was 2:1 on it in some
+                            // themes), so ink it against the fill as composited on the sheet.
+                            val blockFill = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+                                .compositeOver(MaterialTheme.colorScheme.surfaceContainerLow)
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (diff.isBlock)
+                                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+                                    else
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    contentColor = if (diff.isBlock)
+                                        MaterialTheme.colorScheme.onSurface.readableOn(listOf(blockFill))
+                                    else
+                                        LocalContentColor.current
+                                )
+                            ) {
+                                Column(modifier = Modifier.padding(Spacing.sm)) {
+                                    val orig = diff.original
+                                    Text(
+                                        text = "${orig.merchantName} - ${com.pennywiseai.tracker.utils.CurrencyFormatter.formatCurrency(orig.amount, orig.currency)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    if (diff.isBlock) {
+                                        Text(
+                                            text = stringResource(R.string.rules_batch_sample_blocked),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error.readableOn(listOf(blockFill))
+                                        )
+                                    } else if (diff.modified != null) {
+                                        val mod = diff.modified
+                                        if (orig.category != mod.category) {
+                                            Text(
+                                                text = stringResource(R.string.rules_batch_change_category, categoryLabel(orig.category), categoryLabel(mod.category)),
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                        if (orig.merchantName != mod.merchantName) {
+                                            Text(
+                                                text = stringResource(R.string.rules_batch_change_merchant, orig.merchantName, mod.merchantName),
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                        if (orig.transactionType != mod.transactionType) {
+                                            Text(
+                                                text = stringResource(R.string.rules_batch_change_type, orig.transactionType, mod.transactionType),
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                        if (orig.description != mod.description) {
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.rules_batch_change_description,
+                                                    orig.description ?: stringResource(R.string.rules_batch_none),
+                                                    mod.description ?: stringResource(R.string.rules_batch_none)
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                        if (diff.tagChanges.isNotEmpty()) {
+                                            Text(
+                                                text = stringResource(R.string.rules_batch_change_tags, diff.tagChanges.joinToString(", ")),
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (dryRunResult.totalMatched > 5) {
+                            Text(
+                                text = stringResource(R.string.rules_batch_and_more, dryRunResult.totalMatched - 5),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Initial state — show options with preview button
+            progress == null && result == null -> {
+                Text(
+                    text = stringResource(R.string.rules_batch_confirm, rule.displayName()),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    text = stringResource(R.string.rules_batch_preview_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Processing state
+            progress != null -> {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    val progressColors = readableProgressColors()
+                    LinearWavyProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = progressColors.indicator,
+                        trackColor = progressColors.track
+                    )
+                    Text(
+                        text = pluralStringResource(R.plurals.rules_batch_processing, progress.second, progress.first, progress.second),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            // Result state
+            result != null -> {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            if (result.errors.isEmpty()) Icons.Default.CheckCircle else Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = if (result.errors.isEmpty())
+                                MaterialTheme.colorScheme.primary
+                            else
+                                MaterialTheme.colorScheme.error
+                        )
+                        Text(
+                            text = stringResource(R.string.rules_batch_completed),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.sm))
+
+                    Text(
+                        text = stringResource(R.string.rules_batch_result_processed, result.totalProcessed),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = stringResource(R.string.rules_batch_result_updated, result.totalUpdated),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
+                    )
+                    if (result.totalDeleted > 0) {
+                        Text(
+                            text = stringResource(R.string.rules_batch_result_blocked, result.totalDeleted),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    if (result.errors.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.rules_batch_result_errors, result.errors.size),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
         }
-    )
+    }
 }

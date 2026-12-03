@@ -136,7 +136,10 @@ enum PendingAiSms {
 
     static var count: Int { lock.withLock { load().count } }
 
-    /// Runs on app open. A message the model still can't read is dropped, not retried forever.
+    /// Runs on app open. A message the model still can't read is dropped, not retried forever,
+    /// unless it's a bank's text that BankSmsImport holds for review: that one leaves only once
+    /// it's held or saved, so a failed hand-off or save keeps it for the next open. Each drain
+    /// tries every entry once, so one that keeps failing never holds up the ones behind it.
     static func processAll() async {
         guard OnDeviceAI.isAvailable else { return }
         // One drain at a time (app open fires both .task and the scene-phase change).
@@ -147,10 +150,11 @@ enum PendingAiSms {
         }
         guard started else { return }
         defer { lock.withLock { draining = false } }
-        while let entry = lock.withLock({ load().first }) {
+        for entry in lock.withLock({ load() }) {
             let outcome = await BankSmsImport.run(sender: entry.sender, body: entry.body, receivedAt: entry.receivedAt, allowQueue: false)
+            if outcome.keepForRetry { continue }
             let removed = lock.withLock { save(load().filter { $0.id != entry.id }) }
-            if let alert = outcome.alert { await BankSmsImport.notify(alert) }
+            await BankSmsImport.notify(outcome)
             // If the entry can't be removed (disk full), stop: retrying it in a loop helps nobody.
             guard removed else { return }
         }

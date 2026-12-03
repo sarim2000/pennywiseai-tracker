@@ -16,10 +16,11 @@ fun CategoryBreakdownCard(
     categories: List<CategoryData>,
     currency: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onCategoryClick: (CategoryData) -> Unit = {}
 ) {
     val maxAmount = categories.maxOfOrNull { it.amount } ?: BigDecimal.ZERO
-    ExpandableGroupedList(items = categories, modifier = modifier) { category, position ->
+    ExpandableGroupedList(items = categories, modifier = modifier, enabled = enabled) { category, position ->
         ShareRow(
             position = position,
             title = categoryLabel(category.name),
@@ -28,7 +29,7 @@ fun CategoryBreakdownCard(
             fraction = shareOfMax(category.amount, maxAmount),
             // The user's colour for the category, else the built-in palette (#586).
             barColor = CategoryMapping.colorFor(category.name, category.color),
-            onClick = { onCategoryClick(category) },
+            onClick = if (enabled) ({ onCategoryClick(category) }) else null,
             leading = { CategoryBadge(category.name, category.color) }
         )
     }

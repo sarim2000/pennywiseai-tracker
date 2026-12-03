@@ -1,19 +1,15 @@
 package com.pennywiseai.tracker.ui.components
 
-import com.pennywiseai.tracker.R
-import androidx.compose.ui.res.stringResource
 import android.content.Context
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import com.pennywiseai.tracker.BuildConfig
-import androidx.compose.ui.Alignment
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.Icons
+import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
 
@@ -75,44 +71,26 @@ fun WhatsNewDialog(
     version: WhatsNewVersion,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    // A sheet, not a dialog: a release can list a dozen changes, which a
+    // centred dialog squeezes into a small scrolling box.
+    PennyWiseFormSheet(
         onDismissRequest = onDismiss,
-        icon = {
-            Icon(
-                Icons.Rounded.AutoAwesome,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        title = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = stringResource(R.string.whats_new_title),
-                    style = MaterialTheme.typography.headlineSmall
-                )
-                Text(
-                    text = stringResource(R.string.whats_new_version, BuildConfig.VERSION_NAME),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md)
+        title = stringResource(R.string.whats_new_title),
+        subtitle = stringResource(R.string.whats_new_version, BuildConfig.VERSION_NAME),
+        actions = {
+            Button(
+                onClick = { dismiss() },
+                modifier = Modifier.fillMaxWidth(),
+                shapes = ButtonDefaults.shapes()
             ) {
-                version.items.forEach { item ->
-                    WhatsNewItemRow(item = item)
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.whats_new_got_it))
             }
         }
-    )
+    ) {
+        version.items.forEach { item ->
+            WhatsNewItemRow(item = item)
+        }
+    }
 }
 
 @Composable

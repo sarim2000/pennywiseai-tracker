@@ -7,6 +7,7 @@ struct AnalyticsSummaryCard: View {
     @ObservedObject private var currencyManager = CurrencyManager.shared
     let summary: AnalyticsSummaryData
     @Environment(\.isAmoledActive) private var isAmoled
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
 
     private var currency: String { currencyManager.displayCurrency }
 
@@ -24,6 +25,7 @@ struct AnalyticsSummaryCard: View {
 
                     if let trend = summary.spendingTrendPct {
                         trendBadge(trend)
+                            .hiddenWhileAmountsHidden()
                     }
                 }
             }
@@ -60,7 +62,12 @@ struct AnalyticsSummaryCard: View {
             ConvertedAmountText(total: summary.totalSpending, font: AppTypography.amountMedium, color: .red)
         }
         statColumn("Net") {
-            ConvertedAmountText(total: summary.net, font: AppTypography.amountMedium, color: summary.net.amountMinor >= 0 ? .green : .red)
+            // Neutral while amounts are hidden: green/red would give the sign away.
+            ConvertedAmountText(
+                total: summary.net,
+                font: AppTypography.amountMedium,
+                color: amountsHidden ? .primary : summary.net.amountMinor >= 0 ? .green : .red
+            )
         }
     }
 
@@ -101,7 +108,7 @@ struct AnalyticsSummaryCard: View {
     }
 
     private func amount(_ minor: Int64, tint: Color) -> some View {
-        Text(AmountFormatter.format(minorUnits: minor, currency: currency))
+        MoneyText(minorUnits: minor, currency: currency)
             .font(AppTypography.amountMedium)
             .foregroundStyle(tint)
             .lineLimit(1)

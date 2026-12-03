@@ -1,8 +1,10 @@
 package com.pennywiseai.tracker.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,8 +19,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -33,6 +39,27 @@ import com.pennywiseai.tracker.ui.theme.bestInk
 import com.pennywiseai.tracker.ui.theme.inkOnWash
 import com.pennywiseai.tracker.ui.theme.neutralSurfaces
 import com.pennywiseai.tracker.ui.theme.readableOn
+
+@Composable
+internal fun BrandLogo(
+    @DrawableRes resId: Int,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    shape: Shape = MaterialTheme.shapes.extraSmall,
+) {
+    val painter = painterResource(resId)
+    val intrinsicSize = painter.intrinsicSize
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Image(
+            painter = painter,
+            contentDescription = contentDescription,
+            // Fit the drawable before clipping so rectangular logos get rounded corners too.
+            modifier = Modifier
+                .aspectRatio(intrinsicSize.width / intrinsicSize.height)
+                .clip(shape),
+        )
+    }
+}
 
 /**
  * Displays a brand icon with intelligent fallback
@@ -80,8 +107,8 @@ fun BrandIcon(
         when (iconResource) {
             is IconResource.DrawableResource -> {
                 // Brand logo from drawable
-                Image(
-                    painter = painterResource(id = iconResource.resId),
+                BrandLogo(
+                    resId = iconResource.resId,
                     contentDescription = merchantName,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -115,20 +142,30 @@ fun CategoryIcon(
     size: Dp = 24.dp,
     tint: Color? = null,
     // Set when the icon sits on an [washAlpha] wash of its own category colour.
-    washAlpha: Float? = null
+    washAlpha: Float? = null,
+    // True beside a label that already names the category, so TalkBack says it once.
+    decorative: Boolean = false,
+    // The category's own picked icon, when the caller holds its row; otherwise read from the mirror.
+    icon: ImageVector? = null
 ) {
-    CategoryMapping.emojiFor(category)?.let { emoji ->
-        Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+    if (icon == null) CategoryMapping.emojiFor(category)?.let { emoji ->
+        // TalkBack says the category's name, like the icon below, not the emoji's.
+        val label = if (decorative) null else categoryLabel(category)
+        Box(
+            modifier = modifier.size(size).clearAndSetSemantics { label?.let { contentDescription = it } },
+            contentAlignment = Alignment.Center
+        ) {
             EmojiGlyph(emoji, size * 0.8f)
         }
         return
     }
-    val categoryInfo = CategoryMapping.categories[category]
-        ?: CategoryMapping.categories["Others"]!!
+    val vector = icon
+        ?: CategoryMapping.pickedIconFor(category)
+        ?: (CategoryMapping.categories[category] ?: CategoryMapping.categories["Others"]!!).icon
 
     Icon(
-        imageVector = categoryInfo.icon,
-        contentDescription = categoryLabel(category),
+        imageVector = vector,
+        contentDescription = if (decorative) null else categoryLabel(category),
         // A caller's tint owns its fill; otherwise the category hue must read at 3:1 on its
         // own wash, or bare on any surface.
         tint = tint ?: CategoryMapping.colorFor(category).let { hue ->
@@ -142,12 +179,16 @@ fun CategoryIcon(
     )
 }
 
-/** An emoji drawn at a font size that fills [box] like a glyph would (#760). */
+/**
+ * An emoji drawn at a font size that fills [box] like a glyph would (#760).
+ * [decorative]: silent for TalkBack, beside a label that already names it.
+ */
 @Composable
-fun EmojiGlyph(emoji: String, box: Dp) {
+fun EmojiGlyph(emoji: String, box: Dp, decorative: Boolean = false) {
     val fontSize = with(LocalDensity.current) { box.toSp() }
     Text(
         text = emoji,
+        modifier = if (decorative) Modifier.clearAndSetSemantics {} else Modifier,
         fontSize = fontSize,
         lineHeight = fontSize,
         maxLines = 1,

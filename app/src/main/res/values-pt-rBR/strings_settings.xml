@@ -94,6 +94,9 @@
     <string name="settings_folder_backup_subtitle_pro">Pro · Salve um backup em uma pasta todos os dias às 2:00 AM</string>
     <string name="settings_folder_backup_subtitle_disabled">Salve um backup em uma pasta todos os dias às 2:00 AM</string>
     <string name="settings_folder_backup_include_receipts_subtitle">Deixa cada backup diário maior</string>
+    <!-- Settings > Data > Automatic Folder Backup: lock each daily backup with a passphrase -->
+    <!-- Asked before turning off encryption for automatic folder backups -->
+    <!-- Shown when the saved passphrase for automatic backups couldn't be unlocked; backups retry later -->
     <string name="settings_backup_now_title">Fazer backup agora</string>
     <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">Último backup: %1$s</string>
@@ -185,6 +188,7 @@
     <string name="settings_folder_select_first">Selecione uma pasta de backup primeiro</string>
     <string name="settings_folder_not_writable">Não é possível gravar a pasta de backup selecionada</string>
     <string name="settings_folder_backup_saved">Backup salvo na pasta</string>
+    <!-- The backup reached the folder, but the provider didn't confirm its file name -->
     <string name="settings_folder_backup_enabled">Backup automático de pastas ativado. Backups executam diariamente às 2:00 AM.</string>
     <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">Salvar Backup</string>
@@ -202,6 +206,7 @@
     <string name="settings_notification_access_disabled">Toque para ativar as notificações de apps bancários</string>
     <string name="settings_notification_access_on">Ligado</string>
     <string name="settings_notification_access_off">Desligado</string>
+    <!-- Dismiss the SMS app's alert for a bank SMS PennyWise already alerted on -->
     <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
     <string name="settings_daily_summary_title">Resumo diário</string>
     <string name="settings_daily_summary_subtitle">Um resumo dos gastos de hoje às 21h</string>

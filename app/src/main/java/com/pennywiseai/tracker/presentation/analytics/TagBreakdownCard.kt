@@ -47,11 +47,12 @@ fun TagBreakdownCard(
     visibleItemCount: Int = 6,
     barColor: (String) -> Color = ::tagColor,
     icon: ImageVector? = Icons.Default.Sell,
+    enabled: Boolean = true,
     // Null, or the "No tag" row: the row isn't tappable (no Transactions filter for it).
     onTagClick: ((TagData) -> Unit)? = {}
 ) {
     val maxAmount = tags.maxOfOrNull { it.amount } ?: BigDecimal.ZERO
-    ExpandableGroupedList(items = tags, modifier = modifier, visibleCount = visibleItemCount) { tag, position ->
+    ExpandableGroupedList(items = tags, modifier = modifier, visibleCount = visibleItemCount, enabled = enabled) { tag, position ->
         val color = barColor(tag.name)
         ShareRow(
             position = position,
@@ -60,7 +61,7 @@ fun TagBreakdownCard(
             percent = tag.percentage.toInt(),
             fraction = shareOfMax(tag.amount, maxAmount),
             barColor = color,
-            onClick = if (onTagClick == null || tag.isUntagged) null else ({ onTagClick(tag) }),
+            onClick = if (!enabled || onTagClick == null || tag.isUntagged) null else ({ onTagClick(tag) }),
             leading = icon?.let { { TintBadge(it, color) } }
         )
     }

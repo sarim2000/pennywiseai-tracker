@@ -58,7 +58,6 @@
     <string name="analytics_summary_per_day">" /jour"</string>
     <string name="analytics_summary_percent_of_total">%1$d %% du total</string>
     <!-- Pie charts -->
-    <string name="analytics_pie_unknown">Inconnu</string>
     <string name="analytics_pie_percent">(%1$d%%)</string>
     <!-- Breakdown cards -->
     <string name="analytics_spending_by_category">Dépenses par Catégorie</string>
@@ -218,7 +217,6 @@
     <string name="category_edit_type_income">Revenu</string>
     <string name="category_edit_parent_label">Catégorie parente (facultatif)</string>
     <string name="category_edit_parent_none">Aucun</string>
-    <string name="category_edit_icon_label">Icône (emoji, optionnel)</string>
     <string name="category_edit_icon_placeholder">Tapotez pour choisir un emoji</string>
     <string name="category_edit_clear_icon">Effacer l\'icône</string>
     <string name="category_edit_color">Couleur</string>

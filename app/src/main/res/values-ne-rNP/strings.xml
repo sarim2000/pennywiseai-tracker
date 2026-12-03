@@ -47,9 +47,22 @@
     <!-- Home hero under the budget meter: "₹4,264 spent of ₹40,000"; both are formatted amounts -->
     <!-- Home row: this month's transactions still in Others -->
     <!-- rd:insights -->
+    <!-- Chart selection: the × on the readout under a chart, and what TalkBack offers on a selected mark -->
+    <!-- What TalkBack offers on a chart mark that isn't selected, e.g. a day of the spending heatmap -->
+    <!-- The readout's action under a chart: opens the transactions behind the selected day, month or slice -->
+    <!-- What TalkBack says on the hero chart's last bar while that period is still running -->
+    <!-- What TalkBack says on the hero chart's last bar when that period has ended (e.g. Last month): the period the total above is for -->
+    <!-- What TalkBack offers on a hero chart bar that isn't selected; %1$s is the period, e.g. "October" -->
+    <!-- The readout under the hero chart names the selected period, then its days: "October · 1 Oct - 31 Oct" -->
+    <!-- The readout's action under the category donut: opens the selected category's detail sheet -->
+    <!-- What TalkBack reads for the Insights donut drawing -->
+    <!-- What TalkBack reads for a line chart: its name (%1$s), first and last date (%2$s, %3$s), then its highest and lowest amount (%4$s, %5$s) -->
     <!-- rd:add -->
     <!-- rd:browse -->
     <!-- rd:plan -->
+    <!-- A day picked on a budget's pace chart: its date (%1$s), spent so far by then (%2$s), the even pace by then (%3$s), and how far over that pace (%4$s) -->
+    <!-- As above, %4$s under the even pace -->
+    <!-- As above, exactly on the even pace -->
     <!-- rd:settings -->
     <!-- rd:lead -->
     <!-- Settings → Security, shown while App Lock is on -->

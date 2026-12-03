@@ -6,11 +6,14 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.FragmentActivity
@@ -22,11 +25,13 @@ import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
+import com.pennywiseai.tracker.data.repository.AddForPick
 import com.pennywiseai.tracker.data.repository.AppLockRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.usecase.LearnCategoryUseCase
+import com.pennywiseai.tracker.ui.components.CategoryEditDialog
 import com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet
 import com.pennywiseai.tracker.ui.components.forPicker
 import com.pennywiseai.tracker.ui.security.BiometricAuthManager
@@ -55,6 +60,8 @@ import javax.inject.Inject
  *
  * On pick: file the transaction and learn the merchant (see
  * [LearnCategoryUseCase]), swap the alert for a short confirmation, finish.
+ * "Add category" opens the same dialog as the in-app pickers; the new category
+ * counts as the pick.
  * On dismiss without picking: finish. "Not an expense" (or "Not income")
  * keeps the row but drops it from totals, like the detail screen's toggle
  * (#451) — never a delete, which would shift the balance ledger.
@@ -97,8 +104,10 @@ class QuickCategoryPickerActivity : FragmentActivity() {
     private var walkFromHome = false
     private val walked = mutableStateOf(0)
     private var saving = false
+    // True while the picker's "Add category" is creating the category.
+    private var adding = false
     // Bumped by each (re)start: a walk's pending step must not steer a picker re-targeted meanwhile.
-    private var walkGen = 0
+    private var walkGen by mutableIntStateOf(0)
 
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(newBase.withLatinDigits())
@@ -134,7 +143,7 @@ class QuickCategoryPickerActivity : FragmentActivity() {
         setContent {
             PennyWiseUserTheme {
                 val args by currentArgs
-                if (unlocked.value) args?.let { PickerHost(it) }
+                if (unlocked.value) args?.let { PickerHost(it, walkGen) }
             }
         }
     }
@@ -151,8 +160,8 @@ class QuickCategoryPickerActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // singleTask routes second-tap intents here. Update the args so the
-        // Compose tree re-keys produceState onto the new transactionId; the
-        // bottom-sheet keeps its surface and just refreshes its content.
+        // Compose tree reloads the current row and clears the Add draft, even
+        // when a new intent targets the same transaction.
         setIntent(intent)
         PickerArgs.from(intent)?.let {
             currentArgs.value = it
@@ -251,27 +260,29 @@ class QuickCategoryPickerActivity : FragmentActivity() {
     }
 
     @androidx.compose.runtime.Composable
-    private fun PickerHost(args: PickerArgs) {
+    private fun PickerHost(args: PickerArgs, generation: Int) {
         // Explicit "loaded" flags so we can tell "still resolving" apart from
         // "resolved as null/empty" — important because the activity otherwise
         // leaves a blank transparent window on screen when data is missing.
-        var transaction by remember(args.transactionId) { mutableStateOf<TransactionEntity?>(null) }
-        var transactionLoaded by remember(args.transactionId) { mutableStateOf(false) }
+        var transaction by remember(args.transactionId, generation) { mutableStateOf<TransactionEntity?>(null) }
+        var transactionLoaded by remember(args.transactionId, generation) { mutableStateOf(false) }
         var categories by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
         var categoriesLoaded by remember { mutableStateOf(false) }
         var mostUsed by remember { mutableStateOf<List<String>>(emptyList()) }
         // Tags for the inline tag section (#696): the txn's current tags seed
         // the field, and every known tag name feeds autocomplete.
-        var initialTags by remember(args.transactionId) { mutableStateOf<List<String>>(emptyList()) }
-        var tagsLoaded by remember(args.transactionId) { mutableStateOf(false) }
+        var initialTags by remember(args.transactionId, generation) { mutableStateOf<List<String>>(emptyList()) }
+        var tagsLoaded by remember(args.transactionId, generation) { mutableStateOf(false) }
         var tagSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+        // Non-null while "Add category" is open, in place of the sheet: its pre-filled name.
+        var addDialogName by rememberSaveable(args.transactionId, generation) { mutableStateOf<String?>(null) }
 
-        LaunchedEffect(args.transactionId) {
+        LaunchedEffect(args.transactionId, generation) {
             val loaded = transactionRepository.getTransactionById(args.transactionId)
             // Walk: a row deleted, sorted or excluded since the recap (or answered just
             // before a rotation) is skipped, not shown, and a missing one doesn't end the walk.
             if (walkQueue != null && stillUnsorted(listOfNotNull(loaded), BuiltinCategoryNames.current("Others")).isEmpty()) {
-                advance(walkGen, args.transactionId, answered = false)
+                advance(generation, args.transactionId, answered = false)
                 return@LaunchedEffect
             }
             transaction = loaded
@@ -284,8 +295,12 @@ class QuickCategoryPickerActivity : FragmentActivity() {
             tagsLoaded = true
         }
         LaunchedEffect(Unit) {
-            categories = categoryRepository.getVisibleCategories().first()
-            categoriesLoaded = true
+            categoryRepository.getVisibleCategories().collect {
+                categories = it
+                categoriesLoaded = true
+            }
+        }
+        LaunchedEffect(Unit) {
             mostUsed = transactionRepository.observeRecentCategoryUsage().first()
             tagSuggestions = tagRepository.observeAllTagNames().first()
         }
@@ -301,7 +316,56 @@ class QuickCategoryPickerActivity : FragmentActivity() {
         }
 
         val txn = transaction
-        if (txn != null && categories.isNotEmpty() && tagsLoaded) {
+        val newName = addDialogName
+        if (txn != null && newName != null) {
+            val isIncome = txn.transactionType == TransactionType.INCOME
+            CategoryEditDialog(
+                defaultIsIncome = isIncome,
+                lockType = true,
+                initialName = newName,
+                // Same parent picker as Settings → Categories (#876).
+                parentOptions = categories,
+                // Back to the sheet, which still has the transaction.
+                onDismiss = { addDialogName = null },
+                onSave = { name, color, _, icon, parentId ->
+                    val trimmed = name.trim()
+                    // A second tap while the first is saving would file the transaction twice.
+                    if (trimmed.isEmpty() || adding || saving || generation != walkGen) return@CategoryEditDialog
+                    adding = true
+                    val notificationId = args.notificationId
+                    lifecycleScope.launch {
+                        // Creating the category and filing the transaction are one app-scope
+                        // job: a recreation mid-save cancels only this wait, never the filing.
+                        val added = appScope.async {
+                            runCatching {
+                                categoryRepository.addForPick(trimmed, color, isIncome, icon, parentId).also {
+                                    if (it != AddForPick.Ready) return@also
+                                    // Filed like a pick from the list, so the merchant is learned too.
+                                    learnCategory(txn.id, trimmed) { learned ->
+                                        SmsBroadcastReceiver.showLearnedNotification(applicationContext, notificationId, learned)
+                                    }
+                                    transactionWidgets.refresh()
+                                }
+                            }.onFailure { Log.e(TAG, "Error adding a category", it) }.getOrNull()
+                        }.await()
+                        adding = false
+                        // The current picker observes the category list, but an earlier
+                        // save must not display a toast or dismiss/advance this intent.
+                        if (generation != walkGen) return@launch
+                        if (added != AddForPick.Ready) {
+                            // The dialog stays open with what the user typed.
+                            Toast.makeText(this@QuickCategoryPickerActivity, addFailedMessage(added, trimmed), Toast.LENGTH_SHORT).show()
+                            return@launch
+                        }
+                        if (walkQueue == null) {
+                            finish()
+                            return@launch
+                        }
+                        advance(generation, txn.id, answered = true)
+                    }
+                }
+            )
+        } else if (txn != null && categories.isNotEmpty() && tagsLoaded) {
             // Snapshot the args this composition is targeting so the callback
             // doesn't accidentally see an args update from onNewIntent mid-flight.
             val activeNotificationId = args.notificationId
@@ -345,10 +409,26 @@ class QuickCategoryPickerActivity : FragmentActivity() {
                     // consumer — no reorder, and no loss when the picker retargets
                     // to another transaction via onNewIntent. (#710)
                     tagRepository.enqueueSetTags(txn.id, newTags)
+                    // The sheet leaves the screen while "Add category" is open; it must
+                    // come back with these tags, not the ones it opened with.
+                    initialTags = newTags
                 },
-                mostUsed = mostUsed
+                mostUsed = mostUsed,
+                // Create a category without opening the app (#584 for the in-app pickers).
+                onAddCategory = { addDialogName = it }
             )
         }
+    }
+
+    /** Why "Add category" didn't file the transaction: [added] null is a failed write. */
+    private fun addFailedMessage(added: AddForPick?, name: String): String = when (added) {
+        is AddForPick.OtherType -> getString(
+            if (added.isIncome) R.string.txn_detail_error_category_exists_income
+            else R.string.txn_detail_error_category_exists_expense,
+            name
+        )
+        AddForPick.OtherParent -> getString(R.string.txn_detail_error_category_exists_other_parent, name)
+        AddForPick.Ready, null -> getString(R.string.quick_category_save_failed)
     }
 
     private data class PickerArgs(val transactionId: Long, val notificationId: Int) {

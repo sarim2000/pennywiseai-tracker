@@ -70,6 +70,146 @@ class RuleEngineTest {
         assertNull(result.bankName)
     }
 
+    // --- Picked account on the SET account action (#1394) ---
+
+    @Test
+    fun `SET account action with a picked account sets bank and last4 together`() {
+        val (result, applications) = engine.evaluateRules(
+            transaction(bankName = "Bank A", accountNumber = "1111", merchantName = "Coffee Shop"),
+            smsText = null,
+            rules = listOf(rule(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "Bank B||2222")))
+        )
+
+        assertEquals("Bank B", result.bankName)
+        assertEquals("2222", result.accountNumber)
+        val mod = applications.single().fieldsModified.single()
+        assertEquals("Bank A||1111", mod.oldValue)
+        assertEquals("Bank B||2222", mod.newValue)
+    }
+
+    @Test
+    fun `SET account action keeps a cash account's blank number`() {
+        val (result, _) = engine.evaluateRules(
+            transaction(bankName = "Bank A", accountNumber = "1111", merchantName = "Coffee Shop"),
+            smsText = null,
+            rules = listOf(rule(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "Cash||")))
+        )
+
+        assertEquals("Cash", result.bankName)
+        assertEquals("", result.accountNumber)
+    }
+
+    @Test
+    fun `SET account action already on that account changes nothing`() {
+        val original = transaction(bankName = "Bank B", accountNumber = "99992222", merchantName = "Coffee Shop")
+        val (result, applications) = engine.evaluateRules(
+            original,
+            smsText = null,
+            rules = listOf(rule(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "Bank B||2222")))
+        )
+
+        // The stored full number isn't trimmed to its last four.
+        assertEquals(original, result)
+        assertTrue(applications.isEmpty())
+    }
+
+    @Test
+    fun `SET account action gives a cash row with no number the cash account's blank one`() {
+        // Rows saved before #913 can hold a null number; the ACCOUNT condition
+        // only matches "Cash||" once it is "".
+        val (result, applications) = engine.evaluateRules(
+            transaction(bankName = "Cash", accountNumber = null, merchantName = "Coffee Shop"),
+            smsText = null,
+            rules = listOf(rule(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "Cash||")))
+        )
+
+        assertEquals("", result.accountNumber)
+        assertEquals("Cash||", applications.single().fieldsModified.single().newValue)
+    }
+
+    @Test
+    fun `SET account action moves between cash accounts whose names end alike`() {
+        val (result, applications) = engine.evaluateRules(
+            transaction(bankName = "Cash", accountNumber = "Home 2026", merchantName = "Coffee Shop"),
+            smsText = null,
+            rules = listOf(rule(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "Cash||Trip 2026")))
+        )
+
+        assertEquals("Trip 2026", result.accountNumber)
+        assertEquals("Cash||Trip 2026", applications.single().fieldsModified.single().newValue)
+    }
+
+    @Test
+    fun `SET account action moves a cash row onto a cash account named like its last four`() {
+        val (result, applications) = engine.evaluateRules(
+            transaction(bankName = "Cash", accountNumber = "Home 2026", merchantName = "Coffee Shop"),
+            smsText = null,
+            rules = listOf(rule(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "Cash||2026")))
+        )
+
+        assertEquals("2026", result.accountNumber)
+        val mod = applications.single().fieldsModified.single()
+        // The recorded old value names the whole Cash account, not "Cash||2026".
+        assertEquals("Cash||Home 2026", mod.oldValue)
+        assertEquals("Cash||2026", mod.newValue)
+    }
+
+    @Test
+    fun `SET account action leaves one leg of a linked transfer on its account`() {
+        // Each leg carries the pair's shared from/to; moved alone it would match
+        // neither end and drop out of both balances.
+        val leg = transaction(bankName = "Bank A", accountNumber = "1111", merchantName = "Coffee Shop").copy(
+            transactionType = TransactionType.TRANSFER,
+            transferPairId = "pair-1",
+            fromBankName = "Bank A",
+            fromAccount = "1111",
+            toBankName = "Bank B",
+            toAccount = "2222"
+        )
+        val (result, applications) = engine.evaluateRules(
+            leg,
+            smsText = null,
+            rules = listOf(rule(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "Bank C||3333")))
+        )
+
+        assertEquals(leg, result)
+        assertTrue(applications.isEmpty())
+    }
+
+    @Test
+    fun `ACCOUNT condition matches a cash account by its whole name`() {
+        val condition = { op: ConditionOperator ->
+            TransactionRule(
+                name = "rule",
+                conditions = listOf(RuleCondition(TransactionField.ACCOUNT, op, "Cash||Trip 2026")),
+                actions = listOf(RuleAction(TransactionField.CATEGORY, ActionType.SET, "Travel"))
+            )
+        }
+        val txn = transaction(bankName = "Cash", accountNumber = "Trip 2026")
+
+        assertTrue(engine.evaluateRules(txn, null, listOf(condition(ConditionOperator.EQUALS))).second.isNotEmpty())
+        assertTrue(engine.evaluateRules(txn, null, listOf(condition(ConditionOperator.NOT_EQUALS))).second.isEmpty())
+    }
+
+    @Test
+    fun `legacy free-text account action still sets the bank name only`() {
+        // A rule saved before the picker, as it decodes from the database or a backup.
+        val legacy = engine.deserializeActions(
+            """[{"field":"BANK_NAME","actionType":"SET","value":"Bank B"}]"""
+        ).single()
+
+        val (result, applications) = engine.evaluateRules(
+            transaction(bankName = "Bank A", accountNumber = "1111", merchantName = "Coffee Shop"),
+            smsText = null,
+            rules = listOf(rule(legacy))
+        )
+
+        assertTrue(legacy.validate())
+        assertEquals("Bank B", result.bankName)
+        assertEquals("1111", result.accountNumber)
+        assertEquals("Bank B", applications.single().fieldsModified.single().newValue)
+    }
+
     // --- Transfer leg actions (#1068) ---
 
     @Test
@@ -393,6 +533,21 @@ class RuleEngineTest {
         val result = engine.shouldBlockTransaction(txn, null, listOf(rule))
 
         assertNotNull("Expected blocking rule to match", result)
+    }
+
+    // --- No SMS text (file imports, manual entries) ---
+
+    @Test
+    fun `SMS text conditions never match a transaction without SMS text`() {
+        val blockUnlessOtp = rule(RuleCondition(TransactionField.SMS_TEXT, ConditionOperator.NOT_CONTAINS, "OTP"))
+            .copy(actions = listOf(RuleAction(TransactionField.CATEGORY, ActionType.BLOCK, "")))
+        val tagEmpty = rule(RuleCondition(TransactionField.SMS_TEXT, ConditionOperator.IS_EMPTY, ""))
+
+        assertNull(engine.shouldBlockTransaction(transaction(), null, listOf(blockUnlessOtp)))
+        assertTrue(engine.evaluateRules(transaction(), null, listOf(tagEmpty)).second.isEmpty())
+        // With SMS text the same conditions still apply.
+        assertNotNull(engine.shouldBlockTransaction(transaction(), "Debited Rs.100", listOf(blockUnlessOtp)))
+        assertFalse(engine.evaluateRules(transaction(), "", listOf(tagEmpty)).second.isEmpty())
     }
 
     // --- TYPE action / condition tests (#515) ---

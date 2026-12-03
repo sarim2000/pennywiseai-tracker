@@ -42,15 +42,15 @@ interface SubscriptionDao {
     
     @Query("SELECT * FROM subscriptions WHERE umn = :umn LIMIT 1")
     suspend fun getSubscriptionByUmn(umn: String): SubscriptionEntity?
-    
     @Query("SELECT * FROM subscriptions WHERE merchant_name = :merchantName AND amount = :amount AND next_payment_date = :paymentDate LIMIT 1")
     suspend fun getSubscriptionByMerchantAmountAndDate(
         merchantName: String,
         amount: BigDecimal,
         paymentDate: LocalDate
     ): SubscriptionEntity?
-    
-    @Query("SELECT * FROM subscriptions WHERE merchant_name = :merchantName AND amount = :amount LIMIT 1")
+
+    // As numbers: amounts are stored as text with their scale, and "649" must find "649.00" (#1548).
+    @Query("SELECT * FROM subscriptions WHERE merchant_name = :merchantName AND CAST(amount AS REAL) = CAST(:amount AS REAL) LIMIT 1")
     suspend fun getSubscriptionByMerchantAndAmount(
         merchantName: String,
         amount: BigDecimal

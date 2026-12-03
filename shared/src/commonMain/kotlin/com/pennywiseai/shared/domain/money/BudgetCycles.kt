@@ -52,6 +52,21 @@ internal object BudgetCycles {
     fun effectiveLimit(baseLimit: Long, rollover: Long): Long =
         baseLimit + rollover.coerceAtMost(Long.MAX_VALUE - baseLimit.coerceAtLeast(0))
 
+    fun rolloverSince(
+        previous: SharedBudgetEntity?,
+        next: SharedBudgetEntity,
+        previousLimits: Map<String, Long>,
+        nextLimits: Map<String, Long>,
+        enabled: Boolean
+    ): Long? {
+        if (!enabled || next.groupType != "LIMIT" || next.repeatAnchor == null) return null
+        val sameScope = previous != null && previousLimits == nextLimits &&
+            previous.limitMinor == next.limitMinor && previous.periodType == next.periodType &&
+            previous.groupType == next.groupType && previous.currency == next.currency &&
+            previous.repeatAnchor == next.repeatAnchor && previous.weekendRegion == next.weekendRegion
+        return previous?.rolloverSinceEpochMillis?.takeIf { sameScope } ?: next.updatedAtEpochMillis
+    }
+
     private fun monthAnchor(date: LocalDate, anchor: Int, region: String): LocalDate {
         val first = LocalDate(date.year, date.month, 1)
         val last = first.plus(1, DateTimeUnit.MONTH).minus(1, DateTimeUnit.DAY)

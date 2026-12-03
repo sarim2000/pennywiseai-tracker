@@ -43,6 +43,7 @@ abstract class BankParser {
 
         private val ONE_TIME_PASSWORD = Regex("""one[-\s]?time password""")
         private val OTP_WORD = Regex("""(?<![a-z])otps?(?![a-z])""")
+        private val ASBA_WORD = Regex("""\basba\b""")
 
         /** Debit verbs that mark a convert-to-EMI SMS as a completed payment, not an offer. */
         private val EMI_DEBIT_VERB = Regex("""\b(debited|deducted|spent|charged|withdrawn)\b""")
@@ -238,7 +239,7 @@ abstract class BankParser {
 
         // Skip IPO/ASBA fund blocking — the money is earmarked, not debited.
         // ("Your ASBA application ... value of Rs X is blocked in your ... account")
-        if (lowerMessage.contains("asba") ||
+        if (ASBA_WORD.containsMatchIn(lowerMessage) ||
             lowerMessage.contains("is blocked in your")
         ) {
             return true

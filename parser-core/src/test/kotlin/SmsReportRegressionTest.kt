@@ -171,16 +171,16 @@ class SmsReportRegressionTest {
                 )
             ),
             SimpleTestCase(
-                description = "A name containing \"otp\" (SHOTPUT) is not an OTP message",
+                description = "A name containing \"otp\" or \"asba\" is not an OTP or ASBA message",
                 bankName = "Kotak Bank",
                 sender = "VM-KOTAKB-S",
                 currency = "INR",
-                message = "Rs. 5000 credited to your Kotak Bank a/c XX1111 via NEFT from beneficiary SHOTPUT TRADERS. UTR Ref. HDFCH00000000000",
+                message = "Rs. 5000 credited to your Kotak Bank a/c XX1111 via NEFT from beneficiary SHOTPUT CASBAH TRADERS. UTR Ref. HDFCH00000000000",
                 expected = ExpectedTransaction(
                     amount = BigDecimal("5000"),
                     currency = "INR",
                     type = TransactionType.INCOME,
-                    merchant = "SHOTPUT TRADERS",
+                    merchant = "SHOTPUT CASBAH TRADERS",
                     reference = "HDFCH00000000000",
                     accountLast4 = "1111"
                 )

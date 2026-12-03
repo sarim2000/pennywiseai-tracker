@@ -64,7 +64,7 @@ struct StatementImportFlow: View {
                     Rectangle().fill(.ultraThickMaterial).ignoresSafeArea()
                 }
             }
-            .navigationTitle("Import Statement")
+            .navigationTitle(phase == .preview ? "Preview" : "Import Statement")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.data.repository
 
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.AccountBalanceDao
+import com.pennywiseai.tracker.data.database.dao.BalanceRowAfter
 import com.pennywiseai.tracker.data.database.dao.TransactionDao
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
@@ -10,6 +11,7 @@ import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.domain.model.AccountType
 import com.pennywiseai.tracker.domain.model.getAccountType
+import com.pennywiseai.tracker.domain.model.toDatabaseString
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -46,9 +48,40 @@ class AccountBalanceRepositoryAccountTypeTest {
         ) { _, method, args ->
             when (method.name) {
                 "insertBalance" -> {
-                    val entity = args[0] as AccountBalanceEntity
+                    val entity = (args[0] as AccountBalanceEntity).let {
+                        if (it.id == 0L) it.copy(id = (balanceRows.maxOfOrNull { row -> row.id } ?: 0L) + 1) else it
+                    }
                     balanceRows.add(entity)
-                    balanceRows.size.toLong()
+                    entity.id
+                }
+                "getBalanceAtOrBefore" ->
+                    balanceRows
+                        .filter { it.bankName == args[0] && it.accountLast4 == args[1] && !it.timestamp.isAfter(args[2] as LocalDateTime) }
+                        .maxByOrNull { it.timestamp }
+                // AccountBalanceDao.getBalanceRowsAfter's `derived` rule.
+                "getBalanceRowsAfter" -> {
+                    val frozenBefore = args[3] as LocalDateTime?
+                    balanceRows
+                        .filter { it.bankName == args[0] && it.accountLast4 == args[1] && it.timestamp.isAfter(args[2] as LocalDateTime) }
+                        .sortedBy { it.timestamp }
+                        .map { row ->
+                            val txn = cardTransactions.find { it.id == row.transactionId }
+                            val derived = row.sourceType == "TRANSACTION" && (
+                                (row.smsSource == null && (frozenBefore == null || !row.createdAt.isBefore(frozenBefore))) ||
+                                    (row.smsSource != null && txn != null && txn.balanceAfter == null)
+                                )
+                            BalanceRowAfter(row.id, row.balance, row.creditLimit, derived)
+                        }
+                }
+                "updateBalanceById" -> {
+                    balanceRows.replaceAll { if (it.id == args[0]) it.copy(balance = args[1] as BigDecimal) else it }
+                    Unit
+                }
+                "updateBalanceAndLimitById" -> {
+                    balanceRows.replaceAll {
+                        if (it.id == args[0]) it.copy(balance = args[1] as BigDecimal, creditLimit = args[2] as BigDecimal?) else it
+                    }
+                    Unit
                 }
                 "getLatestBalance" -> {
                     val bankName = args[0] as String
@@ -359,7 +392,7 @@ class AccountBalanceRepositoryAccountTypeTest {
 
     private val cardCreatedAt: LocalDateTime = LocalDateTime.now().minusDays(10)
 
-    private suspend fun markCredit(bankName: String = "Test Bank", last4: String = "4321") =
+    private suspend fun markCredit(bankName: String = "Test Bank", last4: String = "4321"): Boolean =
         repository.ensureCreditCardAccount(bankName, last4, cardCreatedAt)
 
     private fun cardTxn(
@@ -443,19 +476,30 @@ class AccountBalanceRepositoryAccountTypeTest {
         markCredit()
 
         assertOwed("1200.00")
-        // A MANUAL zero anchor first, then one row per transaction in time order.
+        // One row per transaction in time order; a card with its own SMS gets no zero row.
         val ordered = balanceRows.sortedBy { it.timestamp }
-        assertEquals(listOf(null, 1L, 2L, 3L), ordered.map { it.transactionId })
-        assertEquals(AccountBalanceRepository.SOURCE_MANUAL, ordered.first().sourceType)
-        assertEquals(0, BigDecimal.ZERO.compareTo(ordered.first().balance))
-        // A second before the card's createdAt, which here is earlier than its first transaction.
-        assertEquals(cardCreatedAt.minusSeconds(1), ordered.first().timestamp)
+        assertEquals(listOf(1L, 2L, 3L), ordered.map { it.transactionId })
+        assertEquals(listOf("1000.00", "1500.00", "1200.00"), ordered.map { it.balance.toPlainString() })
+    }
+
+    @Test
+    fun `a card with only hand-recorded transactions gets a zero row a second before the card was first seen`() = runBlocking {
+        cardTransactions += cardTxn(1, daysAgo = 3, TransactionType.EXPENSE, "1000.00").copy(smsBody = null)
+
+        markCredit()
+
+        assertOwed("1000.00")
+        val anchor = balanceRows.minBy { it.timestamp }
+        assertEquals(AccountBalanceRepository.SOURCE_MANUAL, anchor.sourceType)
+        assertEquals(0, BigDecimal.ZERO.compareTo(anchor.balance))
+        // createdAt is earlier than the transaction here.
+        assertEquals(cardCreatedAt.minusSeconds(1), anchor.timestamp)
     }
 
     @Test
     fun `the anchor goes a second before a first transaction older than the card`() = runBlocking {
         // A hand-recorded transaction dated before the app first saw the card.
-        val first = cardTxn(1, daysAgo = 20, TransactionType.EXPENSE, "100.00")
+        val first = cardTxn(1, daysAgo = 20, TransactionType.EXPENSE, "100.00").copy(smsBody = null)
         cardTransactions += first
 
         markCredit()
@@ -472,10 +516,10 @@ class AccountBalanceRepositoryAccountTypeTest {
         // Bank math: the spend took the account to -1,000.
         balanceRows += liveDebitRow(spend, "-1000.00")
 
-        markCredit()
+        assertTrue(markCredit())
 
         assertOwed("1000.00")
-        assertEquals(2, balanceRows.size)
+        assertEquals(1, balanceRows.size)
         assertTrue(balanceRows.all { it.currency == "USD" })
     }
 
@@ -501,7 +545,7 @@ class AccountBalanceRepositoryAccountTypeTest {
     }
 
     @Test
-    fun `an account with rows from elsewhere only switches its type`() = runBlocking {
+    fun `an account with rows from elsewhere is left as it is`() = runBlocking {
         val spend = cardTxn(1, daysAgo = 1, TransactionType.EXPENSE, "1000.00")
         cardTransactions += spend
         balanceRows += liveDebitRow(spend, "4000.00")
@@ -512,12 +556,37 @@ class AccountBalanceRepositoryAccountTypeTest {
             timestamp = LocalDateTime.now().minusDays(4),
             sourceType = AccountBalanceRepository.SOURCE_MANUAL
         )
+        val before = balanceRows.toList()
 
-        markCredit()
+        assertFalse(markCredit())
 
-        assertOwed("4000.00")
-        assertEquals(2, balanceRows.size)
-        assertTrue(balanceRows.all { it.isCreditCard })
+        assertEquals(before, balanceRows)
+    }
+
+    @Test
+    fun `a bank account the user typed is left as it is, not turned into a card`() = runBlocking {
+        // A savings account sharing the card's bank and last 4, its type set by the user (#792).
+        val salary = cardTxn(1, daysAgo = 2, TransactionType.INCOME, "45000.00")
+        cardTransactions += salary
+        balanceRows += liveDebitRow(salary, "45000.00").copy(accountType = AccountType.SAVINGS.toDatabaseString())
+        val before = balanceRows.toList()
+
+        assertFalse(markCredit())
+
+        assertEquals(before, balanceRows)
+    }
+
+    @Test
+    fun `the card's own credit account with no type set is typed CREDIT`() = runBlocking {
+        val spend = cardTxn(1, daysAgo = 1, TransactionType.EXPENSE, "1000.00")
+        cardTransactions += spend
+        // Written by the scan while the card was a credit card, before a switch to debit and back.
+        balanceRows += liveDebitRow(spend, "1000.00").copy(isCreditCard = true)
+
+        assertTrue(markCredit())
+
+        assertOwed("1000.00")
+        assertEquals(1, balanceRows.size)
     }
 
     @Test
@@ -575,16 +644,16 @@ class AccountBalanceRepositoryAccountTypeTest {
     }
 
     @Test
-    fun `an account whose figure the user corrected is relabelled, not rebuilt`() = runBlocking {
+    fun `an account whose figure the user corrected is left as it is`() = runBlocking {
         val spend = cardTxn(1, daysAgo = 1, TransactionType.EXPENSE, "1000.00")
         cardTransactions += spend
         // Balance History edit: same source and transaction, the user's figure.
         balanceRows += liveDebitRow(spend, "-1000.00").copy(balance = BigDecimal("2500.00"))
+        val before = balanceRows.toList()
 
-        markCredit()
+        assertFalse(markCredit())
 
-        assertOwed("2500.00")
-        assertEquals(1, balanceRows.size)
+        assertEquals(before, balanceRows)
     }
 
     /** The correction a transaction edit adds: no SMS, stamped when the edit was made. */
@@ -602,7 +671,7 @@ class AccountBalanceRepositoryAccountTypeTest {
         markCredit()
 
         assertOwed("1200.00")
-        assertEquals(2, balanceRows.size)
+        assertEquals(1, balanceRows.size)
     }
 
     @Test
@@ -620,22 +689,21 @@ class AccountBalanceRepositoryAccountTypeTest {
         markCredit()
 
         assertOwed("1000.00")
-        assertEquals(3, balanceRows.size)
+        assertEquals(2, balanceRows.size)
     }
 
     @Test
-    fun `a figure the user corrected after an edit is relabelled, not rebuilt`() = runBlocking {
+    fun `a figure the user corrected after an edit is left as it is`() = runBlocking {
         val spend = cardTxn(1, daysAgo = 1, TransactionType.EXPENSE, "1200.00")
         cardTransactions += spend
         balanceRows += liveDebitRow(spend, "-1000.00")
         // The edit's correction, then changed in Balance History.
         balanceRows += editRow(spend, "-1200.00", hoursAgo = 1).copy(balance = BigDecimal("-1500.00"))
+        val before = balanceRows.toList()
 
-        markCredit()
+        assertFalse(markCredit())
 
-        assertEquals(2, balanceRows.size)
-        assertTrue(balanceRows.all { it.isCreditCard })
-        assertEquals(0, BigDecimal("-1500.00").compareTo(repository.getLatestBalance("Test Bank", "4321")!!.balance))
+        assertEquals(before, balanceRows)
     }
 
     @Test
@@ -721,7 +789,7 @@ class AccountBalanceRepositoryAccountTypeTest {
         markCredit()
 
         assertOwed("700.00")
-        assertEquals(3, balanceRows.size)
+        assertEquals(2, balanceRows.size)
     }
 
     @Test
@@ -731,6 +799,56 @@ class AccountBalanceRepositoryAccountTypeTest {
         markCredit()
 
         assertOwed("125.50")
+    }
+
+    /** A credit card SMS saved after the switch, dated [daysAgo], as the scan writes it. */
+    private suspend fun backDatedSpend(id: Long, daysAgo: Long, amount: String) {
+        val txn = cardTxn(id, daysAgo, TransactionType.EXPENSE, amount)
+        cardTransactions += txn
+        repository.insertSmsTransactionBalance("Test Bank", "4321", txn.dateTime) { before ->
+            AccountBalanceEntity(
+                bankName = "Test Bank",
+                accountLast4 = "4321",
+                balance = (before ?: BigDecimal.ZERO) + txn.amount,
+                timestamp = txn.dateTime,
+                transactionId = txn.id,
+                isCreditCard = true,
+                smsSource = txn.smsBody,
+                sourceType = "TRANSACTION",
+                accountType = AccountType.CREDIT.toDatabaseString()
+            )
+        }
+    }
+
+    @Test
+    fun `a back-dated SMS saved after the switch reaches what is owed`() = runBlocking {
+        // Spends 100…500 on days 15…11 whose SMS state a debit-read balance, and a
+        // repayment from the bank on day 12.
+        listOf("100.00", "200.00", "300.00", "400.00", "500.00").forEachIndexed { i, amount ->
+            cardTransactions += cardTxn(i + 1L, daysAgo = 15L - i, TransactionType.EXPENSE, amount, statedBalance = "9000.00")
+        }
+        cardTransactions += bankTransfer(6, daysAgo = 12, "250.00").copy(smsBody = "Bank SMS 6")
+        markCredit()
+        assertOwed("1250.00")
+
+        // A longer scan period finds an older spend.
+        backDatedSpend(9, daysAgo = 20, "2000.00")
+
+        assertOwed("3250.00")
+    }
+
+    @Test
+    fun `rows whose SMS stated a balance or came from the bank are written without it`() = runBlocking {
+        cardTransactions += cardTxn(1, daysAgo = 3, TransactionType.EXPENSE, "100.00")
+        cardTransactions += cardTxn(2, daysAgo = 2, TransactionType.EXPENSE, "200.00", statedBalance = "9000.00")
+        cardTransactions += bankTransfer(3, daysAgo = 1, "50.00").copy(smsBody = "Bank SMS 3")
+
+        markCredit()
+
+        assertEquals(
+            listOf("Test SMS 1", null, null),
+            balanceRows.sortedBy { it.timestamp }.map { it.smsSource }
+        )
     }
 
     @Test

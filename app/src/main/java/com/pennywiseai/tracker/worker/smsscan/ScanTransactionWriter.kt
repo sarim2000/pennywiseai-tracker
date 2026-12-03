@@ -406,6 +406,14 @@ internal class ScanTransactionWriter(
             else                                                         -> return
         }
 
+        // The save released the lock before this write. A card switched to Credit
+        // in between replayed this transaction into its new account already.
+        if (rowId != -1L &&
+            accountBalanceRepository.hasBalanceForTransaction(parsed.bankName, targetAccount, rowId)
+        ) {
+            return
+        }
+
         val isCreditCard = card?.cardType == CardType.CREDIT ||
             parsed.type.toEntityType() == TransactionType.CREDIT
 

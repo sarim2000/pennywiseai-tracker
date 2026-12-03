@@ -90,6 +90,11 @@ open class AccountBalanceRepository @Inject constructor(
         row
     }
 
+    /** True when [transactionId] already has a balance row on the account. */
+    suspend fun hasBalanceForTransaction(bankName: String, accountLast4: String, transactionId: Long): Boolean =
+        accountBalanceDao.getBalancesForTransaction(transactionId)
+            .any { it.bankName == bankName && it.accountLast4 == accountLast4 }
+
     /**
      * Removes [transactionId]'s balance rows before its SMS is applied again,
      * taking back what each row changed from the derived rows after it, so
@@ -340,27 +345,37 @@ open class AccountBalanceRepository @Inject constructor(
      * renames the card. The account is made there so the card's next SMS lands
      * on it.
      *
-     * - Already a credit account: left alone.
+     * - Already a credit card account (the card's own, from SMS read while it
+     *   was a credit card): left alone, typed CREDIT if it had no type.
      * - An account the live receiver wrote as a bank account while the card was
-     *   an unlinked debit card (every row a TRANSACTION row of this card's own
-     *   transactions, each still the figure that transaction gave): a spend
-     *   lowered it, so relabelling it would read the debt as money the bank
+     *   an unlinked debit card (no type set, every row a TRANSACTION row of this
+     *   card's own transactions, each still the figure that transaction gave): a
+     *   spend lowered it, so relabelling it would read the debt as money the bank
      *   owes. Its rows are dropped and the card's transactions replayed.
-     * - Any other existing account, including one whose figures the user
-     *   corrected in Balance History: switched to CREDIT, its rows kept.
-     * - Otherwise the account is built: a MANUAL zero row dated a second before
-     *   the card's first transaction or [cardCreatedAt], whichever is earlier
-     *   (at [cardCreatedAt] when it has none), so it opens the history, then the
-     *   card's transactions replayed in time order, each moving what is owed by
-     *   its ledger type, so a paired repayment counts. An unpaired transfer that
-     *   names the card, filed under the account it came from (a repayment from
-     *   the bank), is read as the card's Account details list reads it and moves
-     *   what is owed by its direction. The MANUAL row has no
-     *   transaction, so clearing local history leaves the account in place even
-     *   when its transactions were recorded by hand. A balance stated in those
-     *   SMS is not used: they were read while the card was a debit card, so it
-     *   can be an available balance, not what is owed. Replayed rows keep their
-     *   SMS as `smsSource`, like the scan's.
+     * - Any other existing account (a type the user set, or rows from elsewhere,
+     *   including figures corrected in Balance History) may be a real bank
+     *   account sharing the bank and last 4: left as it is, and false returned so
+     *   the switch is refused rather than retyping it (#792).
+     * - Otherwise the account is built from the card's transactions, replayed in
+     *   time order, each moving what is owed by its ledger type, so a paired
+     *   repayment counts. An unpaired transfer that names the card, filed under
+     *   the account it came from (a repayment from the bank), is read as the
+     *   card's Account details list reads it and moves what is owed by its
+     *   direction.
+     *
+     * A balance stated in those SMS is not used: they were read while the card
+     * was a debit card, so it can be an available balance, not what is owed.
+     * A Rebuild from scratch does use it (the existing card-SMS behaviour), so
+     * on a card whose SMS state one, a rebuild can change what is owed.
+     *
+     * Replayed rows are written as the live path writes them, so an SMS saved
+     * later but dated earlier moves them (see [insertSmsTransactionBalance]): a
+     * row keeps its SMS as `smsSource` only when that SMS stated no balance, and
+     * a repayment from the bank has none, since its SMS is the bank's. When the
+     * card has no SMS of its own, a MANUAL zero row opens the history instead,
+     * dated a second before its first transaction or [cardCreatedAt], whichever
+     * is earlier (at [cardCreatedAt] when it has none): it has no transaction,
+     * so "Delete all transactions" leaves the account in place.
      *
      * The account keeps the currency it has; a new one takes its bank parser's
      * currency, else the one its transactions share, else INR. A transaction in
@@ -369,17 +384,21 @@ open class AccountBalanceRepository @Inject constructor(
      * The check, the read and the writes share one transaction, so a
      * transaction edited meanwhile either lands before the replay reads it or
      * finds the new account to adjust.
+     *
+     * @return false when another account already holds the card's bank and
+     *   last 4 and was left as it is; true when the card has its account.
      */
     suspend fun ensureCreditCardAccount(
         bankName: String,
         cardLast4: String,
         cardCreatedAt: LocalDateTime
-    ): Unit = database.withTransaction {
+    ): Boolean = database.withTransaction {
         val existing = accountBalanceDao.getLatestBalance(bankName, cardLast4)
         if (existing != null && existing.isCreditCard &&
-            existing.accountType == AccountType.CREDIT.toDatabaseString()
+            (existing.accountType == null || existing.accountType == AccountType.CREDIT.toDatabaseString())
         ) {
-            return@withTransaction
+            if (existing.accountType == null) setAccountType(bankName, cardLast4, AccountType.CREDIT)
+            return@withTransaction true
         }
         // The card's own rows, plus transfers filed under another account that name
         // it, as its Account details list shows them (a repayment from the bank).
@@ -392,9 +411,8 @@ open class AccountBalanceRepository @Inject constructor(
             .sortedWith(compareBy<TransactionEntity> { it.dateTime }.thenBy { it.id })
         if (existing != null) {
             val rows = accountBalanceDao.getBalanceHistoryForAccount(bankName, cardLast4)
-            if (!isUntouchedLiveDebitAccount(rows, transactions, key)) {
-                setAccountType(bankName, cardLast4, AccountType.CREDIT)
-                return@withTransaction
+            if (existing.accountType != null || !isUntouchedLiveDebitAccount(rows, transactions, key)) {
+                return@withTransaction false
             }
             accountBalanceDao.deleteAccount(bankName, cardLast4)
         }
@@ -404,6 +422,12 @@ open class AccountBalanceRepository @Inject constructor(
                 storedCurrency = transactions.map { it.currency }.distinct().singleOrNull() ?: "INR",
                 bankName = bankName
             )
+        // Rows the live path writes without an SMS, so a back-dated SMS shifts
+        // them: one whose SMS stated a balance (the replay doesn't hold that
+        // figure), and a repayment from the bank (its SMS is the bank's).
+        fun keepsSms(txn: TransactionEntity) =
+            txn.smsBody != null && txn.balanceAfter == null && !TransferRows.isStandaloneTransferFor(txn, key)
+
         // A rebuilt account keeps what the user set on it.
         fun row(
             balance: BigDecimal,
@@ -417,7 +441,7 @@ open class AccountBalanceRepository @Inject constructor(
             timestamp = timestamp,
             transactionId = txn?.id,
             isCreditCard = true,
-            smsSource = txn?.smsBody?.take(500),
+            smsSource = txn?.takeIf { keepsSms(it) }?.smsBody?.take(500),
             accountType = AccountType.CREDIT.toDatabaseString(),
             currency = accountCurrency,
             sourceType = sourceType,
@@ -426,10 +450,14 @@ open class AccountBalanceRepository @Inject constructor(
             lowBalanceThreshold = existing?.lowBalanceThreshold
         ).withAccountFieldsOf(existing)
 
-        val anchorAt = transactions.firstOrNull()?.dateTime
-            ?.let { minOf(it, cardCreatedAt).minusSeconds(1) }
-            ?: cardCreatedAt
-        accountBalanceDao.insertBalance(row(BigDecimal.ZERO, anchorAt, SOURCE_MANUAL, txn = null))
+        // Only for a card with no SMS of its own: it stops a back-dated SMS's shift.
+        val hasOwnSms = transactions.any { it.smsBody != null && !TransferRows.isStandaloneTransferFor(it, key) }
+        if (!hasOwnSms) {
+            val anchorAt = transactions.firstOrNull()?.dateTime
+                ?.let { minOf(it, cardCreatedAt).minusSeconds(1) }
+                ?: cardCreatedAt
+            accountBalanceDao.insertBalance(row(BigDecimal.ZERO, anchorAt, SOURCE_MANUAL, txn = null))
+        }
         var running = BigDecimal.ZERO
         for (txn in transactions) {
             running = balanceAfterOn(
@@ -443,6 +471,7 @@ open class AccountBalanceRepository @Inject constructor(
             )
             accountBalanceDao.insertBalance(row(running, txn.dateTime, "TRANSACTION", txn))
         }
+        true
     }
 
     /**

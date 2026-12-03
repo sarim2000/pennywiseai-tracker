@@ -120,7 +120,7 @@ class SubscriptionAutomationStoreTest {
             expectedCreated = edited.createdAtEpochMillis, expectedRevision = edited.updatedAtEpochMillis))
         assertFalse(ledger.completeBill(id, due, on(5, 3), 1_005, "JOD", true, now,
             expectedCreated = edited.createdAtEpochMillis, expectedRevision = edited.updatedAtEpochMillis))
-        assertEquals(1_005L, database.transactionDao().observeTransactions().first().single().amountMinor)
+        assertEquals(1_005L, database.transactionDao().observeTransactions().first().single().transaction.amountMinor)
     }
 
     @Test

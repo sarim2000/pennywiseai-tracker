@@ -261,6 +261,20 @@ amount and links before remapping them to the restored ledger rows. An older
 archive restores no statement payment links. Android portable exports keep the
 transactions and report the omitted links.
 
+## Investment budget buckets on iPhone
+
+Native iPhone v21 archives preserve an investment bucket's transaction type
+along with its name and limit. Ordinary category budgets from earlier archives
+retain category-based matching. An ordinary category and a transaction-type
+bucket can have the same name and independent limits.
+
+Android archives can carry `matchType: "INVESTMENT"` on a budget category.
+The iPhone import preview counts transaction-type buckets it cannot represent.
+If no bucket remains for a budget scoped to specific buckets, the import
+skips that budget to avoid broadening its scope. Portable export assigns a
+distinct wire label when Android requires unique names within a budget.
+If an iPhone reads that portable export, it restores the original matching name.
+
 ## Savings goals (#914)
 
 Two tables, both in `DatabaseSnapshot` with defaulted lists, plus defaulted

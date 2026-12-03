@@ -66,9 +66,11 @@ open class AccountBalanceRepository @Inject constructor(
      * handled in any order end with the history that time order gives. A row
      * whose SMS stated a balance keeps that figure and rebases the derived
      * rows after it. Pass [rebuildStartedAt] while a resync puts the SMS history
-     * back (see [AccountBalanceDao.getBalanceRowsAfter]). Card and loan accounts
-     * aren't shifted: their rows carry a limit the bank reported (#486) that a
-     * shift can't keep right, so they keep the latest-row behaviour.
+     * back (see [AccountBalanceDao.getBalanceRowsAfter]). Card and loan rows shift
+     * too (#1621): a later row whose SMS stated its available limit (#486) keeps
+     * that available, so its limit moves with its balance; a later row whose
+     * limit is the one before it (copied, or set by the user) follows that row's
+     * limit instead; see [shiftDerivedRowsAfter].
      */
     suspend fun insertSmsTransactionBalance(
         bankName: String,
@@ -80,9 +82,10 @@ open class AccountBalanceRepository @Inject constructor(
         val before = accountBalanceDao.getBalanceAtOrBefore(bankName, accountLast4, at)
         val row = build(before?.balance)
         accountBalanceDao.insertBalance(row)
-        if (!row.isLiability) {
-            shiftDerivedRowsAfter(bankName, accountLast4, at, row.balance - (before?.balance ?: BigDecimal.ZERO), rebuildStartedAt)
-        }
+        shiftDerivedRowsAfter(
+            bankName, accountLast4, at, row.balance - (before?.balance ?: BigDecimal.ZERO), rebuildStartedAt,
+            limits = if (row.isLiability) before?.creditLimit to row.creditLimit else null
+        )
         row
     }
 
@@ -96,28 +99,49 @@ open class AccountBalanceRepository @Inject constructor(
         // would leave their figures in this list stale.
         for (row in accountBalanceDao.getBalancesForTransaction(transactionId).sortedByDescending { it.timestamp }) {
             accountBalanceDao.deleteBalanceById(row.id)
-            if (row.isLiability) continue
             val before = accountBalanceDao.getBalanceAtOrBefore(row.bankName, row.accountLast4, row.timestamp)
+            val delta = (before?.balance ?: BigDecimal.ZERO) - row.balance
             shiftDerivedRowsAfter(
-                row.bankName, row.accountLast4, row.timestamp, (before?.balance ?: BigDecimal.ZERO) - row.balance, rebuildStartedAt
+                row.bankName, row.accountLast4, row.timestamp, delta, rebuildStartedAt,
+                // With no limit before it, the limit moves with the balance, as inserting the row moved it:
+                // handing on "no limit" would wipe the limit of every row after.
+                limits = if (row.isLiability) row.creditLimit to (before?.creditLimit ?: row.creditLimit?.plus(delta)) else null
             )
         }
     }
 
-    /** Adds [delta] to the derived rows after [at], up to the next anchor. */
+    /**
+     * Adds [delta] to the derived rows after [at], up to the next anchor.
+     * [limits] (card and loan rows only) is the limit of the row before [at]'s
+     * change and after it. A later row whose limit equals the limit before it
+     * copied that limit (or the user set it), so it takes the new one; any other
+     * limit was worked out as stated available + balance, so it moves by [delta]
+     * and its available stays what the bank said.
+     */
     private suspend fun shiftDerivedRowsAfter(
         bankName: String,
         accountLast4: String,
         at: LocalDateTime,
         delta: BigDecimal,
-        rebuildStartedAt: LocalDateTime?
+        rebuildStartedAt: LocalDateTime?,
+        limits: Pair<BigDecimal?, BigDecimal?>? = null
     ) {
-        if (delta.signum() == 0) return
+        if (delta.signum() == 0 && (limits == null || limits.first.sameAs(limits.second))) return
+        var (oldLimit, newLimit) = limits ?: (null to null)
         for (later in accountBalanceDao.getBalanceRowsAfter(bankName, accountLast4, at, rebuildStartedAt)) {
             if (!later.derived) break
-            accountBalanceDao.updateBalanceById(later.id, later.balance + delta)
+            if (limits == null) {
+                accountBalanceDao.updateBalanceById(later.id, later.balance + delta)
+                continue
+            }
+            val limit = if (later.creditLimit.sameAs(oldLimit)) newLimit else later.creditLimit?.plus(delta)
+            accountBalanceDao.updateBalanceAndLimitById(later.id, later.balance + delta, limit)
+            oldLimit = later.creditLimit
+            newLimit = limit
         }
     }
+
+    private fun BigDecimal?.sameAs(other: BigDecimal?) = if (this == null || other == null) this == other else compareTo(other) == 0
 
     fun getLatestBalanceFlow(bankName: String, accountLast4: String): Flow<AccountBalanceEntity?> {
         return accountBalanceDao.getLatestBalanceFlow(bankName, accountLast4)

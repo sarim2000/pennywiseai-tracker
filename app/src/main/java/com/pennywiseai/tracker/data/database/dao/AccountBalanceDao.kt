@@ -208,6 +208,9 @@ interface AccountBalanceDao {
     @Query("UPDATE account_balances SET balance = :newBalance WHERE id = :id")
     suspend fun updateBalanceById(id: Long, newBalance: BigDecimal)
 
+    @Query("UPDATE account_balances SET balance = :newBalance, credit_limit = :creditLimit WHERE id = :id")
+    suspend fun updateBalanceAndLimitById(id: Long, newBalance: BigDecimal, creditLimit: BigDecimal?)
+
     @Query("""SELECT COUNT(*) FROM account_balances
         WHERE bank_name = :bankName AND account_last4 = :accountLast4""")
     suspend fun getBalanceCountForAccount(bankName: String, accountLast4: String): Int

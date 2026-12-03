@@ -1187,7 +1187,7 @@ class TransactionDetailViewModel @Inject constructor(
                     // Nothing was written: drop the receipt just saved and close the edit.
                     savedReceiptPath?.let(receiptManager::deleteReceipt)
                     exitEditMode()
-                    _saveSuccess.value = true
+                    _errorMessage.value = UiText.Res(R.string.txn_detail_error_gone)
                     return@launch
                 }
 

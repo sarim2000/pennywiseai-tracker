@@ -197,6 +197,8 @@ class TransactionDetailStaleSaveTest {
         vm.saveChanges()
         assertTrue(written.isEmpty())
         assertEquals(false, vm.isEditMode.value)
+        assertEquals(false, vm.saveSuccess.value)
+        assertEquals(UiText.Res(R.string.txn_detail_error_gone), vm.errorMessage.value)
         io.mockk.coVerify(exactly = 0) { balances.reflectTransactionEdit(any(), any()) }
     }
 

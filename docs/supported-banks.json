@@ -1,6 +1,6 @@
 {
-  "totalBanks": 179,
-  "totalCountries": 26,
+  "totalBanks": 181,
+  "totalCountries": 27,
   "countries": [
     {
       "country": "India",
@@ -153,6 +153,14 @@
       "symbol": "Ksh",
       "bankCount": 2,
       "banks": ["Equity Bank", "M-PESA"]
+    },
+    {
+      "country": "Qatar",
+      "flag": "🇶🇦",
+      "currency": "QAR",
+      "symbol": "ر.ق",
+      "bankCount": 2,
+      "banks": ["Doha Bank", "QNB Qatar"]
     },
     {
       "country": "United Kingdom",

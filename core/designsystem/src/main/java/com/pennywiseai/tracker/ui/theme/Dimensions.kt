@@ -176,6 +176,18 @@ object Dimensions {
         /** The Pro "membership ring" edging Home's avatar. */
         val avatarRingWidth = 2.dp
 
+        /** The outline around a selected chart mark, such as a heatmap day. */
+        val chartSelectionRing = 2.dp
+
+        /** A line chart's series stroke, a plotted point's dot and the selected point's larger dot. */
+        val chartLineWidth = 2.dp
+        val chartPointRadius = 3.dp
+        val chartSelectedPointRadius = 5.dp
+
+        /** Line charts: Analytics' trend, and an account's balance inside its card. */
+        val trendChartHeight = 220.dp
+        val balanceChartHeight = 180.dp
+
         /** Outline of an upcoming step dot in onboarding's progress row. */
         val stepDotRingWidth = 1.5.dp
 
@@ -259,6 +271,10 @@ object Dimensions {
         val insightsChartHeight = 160.dp
         val insightsBarMaxWidth = 32.dp
         val insightsBarMinHeight = 12.dp
+
+        /** The "Where it went" donut and its ring; the hole fits a selected slice's readout. */
+        val insightsDonut = 200.dp
+        val insightsDonutRing = 12.dp
 
         /** One column of a spreadsheet preview (statement import's column mapping, #13). */
         val tableCellWidth = 112.dp

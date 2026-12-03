@@ -400,6 +400,10 @@
 
     <!-- Balance chart legend -->
     <string name="balance_chart_label">Balance Trend</string>
+    <!-- A selected chart point that averages several days: their first and last date -->
+    <string name="balance_chart_date_range">%1$s – %2$s</string>
+    <!-- Under the date range above: the averaged amount (%1$s). Keep it short. -->
+    <string name="balance_chart_average">Avg. %1$s</string>
 
     <!-- One-time Home card for engaged free users (#945). No price, link or website. -->
     <string name="pro_home_card_title">Enjoying PennyWise?</string>

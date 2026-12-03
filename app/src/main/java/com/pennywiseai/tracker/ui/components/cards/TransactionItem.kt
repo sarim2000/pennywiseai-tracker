@@ -2,7 +2,6 @@ package com.pennywiseai.tracker.ui.components.cards
 
 import android.content.res.Resources
 import android.view.HapticFeedbackConstants
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +29,6 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -49,6 +47,7 @@ import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.data.ledger.countedAmount
 import com.pennywiseai.tracker.ui.LocalNavAnimatedVisibilityScope
 import com.pennywiseai.tracker.ui.LocalSharedTransitionScope
+import com.pennywiseai.tracker.ui.components.BrandLogo
 import com.pennywiseai.tracker.ui.components.EmojiGlyph
 import com.pennywiseai.tracker.ui.icons.BrandIcons
 import com.pennywiseai.tracker.ui.icons.IconProvider
@@ -372,6 +371,7 @@ fun TransactionAvatar(
     cornerGlyphSize: Dp = Dimensions.Icon.cornerBadgeGlyph,
     /** Read out for the avatar; null keeps it silent beside a title and category already read. */
     contentDescription: String? = null,
+    logoShape: Shape = MaterialTheme.shapes.extraSmall,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     // Not remembered: these read the live user category styles, so a changed icon shows at once.
@@ -404,10 +404,11 @@ fun TransactionAvatar(
                 modifier = base.background(colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center
             ) {
-                Image(
-                    painter = painterResource(id = icon.resId),
+                BrandLogo(
+                    resId = icon.resId,
                     contentDescription = null,
-                    modifier = Modifier.size(glyphSize)
+                    modifier = Modifier.size(glyphSize),
+                    shape = logoShape,
                 )
             }
             icon is IconResource.VectorIcon -> {

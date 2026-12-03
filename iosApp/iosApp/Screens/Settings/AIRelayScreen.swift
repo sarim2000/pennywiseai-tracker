@@ -5,23 +5,30 @@ struct AIRelayScreen: View {
     let facade: PennyWiseSharedFacade
     @ObservedObject private var client: AIRelayClient
     @ObservedObject private var lock = AppLockManager.shared
+    @ObservedObject private var profiles = LocalProfilesStore.shared
     @Environment(\.scenePhase) private var phase
     @State private var endpoint = AIRelayServer.standard.url.absoluteString
     @State private var confirmRemove = false
     @State private var connectorToDisconnect: AIRelayConnection?
+    @State private var reviewOwner = UUID()
+    @State private var reviewDuration: Int?
 
     init(facade: PennyWiseSharedFacade) {
         self.facade = facade
         _client = ObservedObject(wrappedValue: AIRelayClient.forLedger(facade))
     }
 
-    private var visible: Bool { phase == .active && !lock.isLocked && facade.isCurrentProfileScope }
+    private var visible: Bool {
+        phase == .active && !lock.isLocked && facade.isCurrentProfileScope &&
+            profiles.activeProfile.id == facade.profileId && profiles.pendingErase?.profileID != facade.profileId
+    }
 
     var body: some View {
         List {
             if visible {
                 if let server = client.server {
                     sessionSection
+                    if client.reviewOwner == reviewOwner { reviewedSection }
                     pairingSection(server)
                     connectionsSection
                     Section {
@@ -39,9 +46,35 @@ struct AIRelayScreen: View {
                 }
             }
         }
+        .accessibilityHidden(!visible)
+        .allowsHitTesting(visible)
+        .overlay {
+            if !visible { Color(uiColor: .systemBackground).ignoresSafeArea() }
+        }
         .navigationTitle("AI Access")
         .task(id: visible) {
             if visible { client.loadRegistration() }
+        }
+        .onChange(of: visible) { shown in
+            if !shown {
+                client.stopReviewed(owner: reviewOwner)
+                reviewDuration = nil
+                connectorToDisconnect = nil
+                confirmRemove = false
+            }
+        }
+        .onDisappear { client.stopReviewed(owner: reviewOwner) }
+        .confirmationDialog("Start a reviewed session?", isPresented: Binding(
+            get: { visible && reviewDuration != nil },
+            set: { if !$0 { reviewDuration = nil } }
+        ), titleVisibility: .visible, presenting: reviewDuration) { minutes in
+            Button("Allow Category Proposals") {
+                guard visible else { return }
+                client.startReviewed(minutes: minutes, owner: reviewOwner)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("A connected AI app can suggest a category. You review each request on this iPhone.")
         }
         .alert("Remove relay registration?", isPresented: $confirmRemove) {
             Button("Remove Registration", role: .destructive) { client.removeRegistration() }
@@ -72,7 +105,7 @@ struct AIRelayScreen: View {
         } header: {
             Text("Relay")
         } footer: {
-            Text("AI apps can read transactions, accounts and plans from this profile during a session. They can’t make changes or read SMS text, notes or receipts. The AI app’s provider receives the answers.")
+            Text("In a read-only session, AI apps can read transactions, accounts and plans from this profile. SMS text, notes and receipts stay on this iPhone. The AI app’s provider receives the answers.")
         }
     }
 
@@ -94,11 +127,50 @@ struct AIRelayScreen: View {
                     Label("Start Read-Only Session", systemImage: "play.circle")
                 }
                 .disabled(client.busy)
+                if AIRelayAccess.reviewedWritesAvailable {
+                    Menu {
+                        ForEach([15, 30, 60], id: \.self) { minutes in
+                            Button("\(minutes) minutes") { reviewDuration = minutes }
+                        }
+                    } label: {
+                        Label("Start Reviewed Session", systemImage: "checkmark.shield")
+                    }
+                    .disabled(client.busy)
+                }
             }
         } header: {
             Text("Current Profile")
         } footer: {
-            Text("The session ends when you lock the app, leave it, or switch profiles.")
+            if client.reviewOwner != nil {
+                Text("Keep AI Access open to review requests. Leaving this screen ends the reviewed session.")
+            } else {
+                Text("The session ends when you lock the app, leave it, or switch profiles.")
+            }
+        }
+    }
+
+    @ViewBuilder private var reviewedSection: some View {
+        if let review = client.reviewPrompt {
+            Section("Review Category Request") {
+                LabeledContent("Profile", value: profiles.activeProfile.name)
+                LabeledContent("Category", value: review.proposal.name)
+                LabeledContent("Category Type") {
+                    Text(review.proposal.isIncome ? LocalizedStringKey("Income") : LocalizedStringKey("Expense"))
+                }
+                LabeledContent("Current state") {
+                    Text(review.alreadyExists ? LocalizedStringKey("Category already exists") : LocalizedStringKey("No existing category"))
+                }
+                Button("Approve Category") { client.approveReview(review.id, owner: reviewOwner) }
+                Button("Decline Request", role: .cancel) { client.rejectReview(review.id, owner: reviewOwner) }
+            }
+        } else if client.reviewApplying {
+            Section { ProgressView("Applying approved category…") }
+        } else {
+            Section("Reviewed Changes") {
+                Text(client.reviewReady ? LocalizedStringKey("Ready for category proposals.")
+                     : LocalizedStringKey("Checking relay support for reviewed changes…"))
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 

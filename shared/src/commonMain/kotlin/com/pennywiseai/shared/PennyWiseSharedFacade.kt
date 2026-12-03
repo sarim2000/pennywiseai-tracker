@@ -18,6 +18,7 @@ import com.pennywiseai.shared.data.local.dao.TransactionGoneException
 import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
+import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedExchangeRateEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
@@ -43,6 +44,9 @@ import com.pennywiseai.shared.domain.cards.ReportedCardCredit
 import com.pennywiseai.shared.domain.cards.SharedCardStatementPaymentCandidate
 import com.pennywiseai.shared.domain.cards.SharedCardStatementStatus
 import com.pennywiseai.shared.domain.categories.CategoryHierarchy
+import com.pennywiseai.shared.domain.categories.RelayCategoryAuthorizationExpired
+import com.pennywiseai.shared.domain.categories.SharedRelayCategoryDraft
+import com.pennywiseai.shared.domain.categories.SharedRelayCategoryWriteResult
 import com.pennywiseai.shared.domain.chat.ChatAssistant
 import com.pennywiseai.shared.domain.chat.ChatToolResult
 import com.pennywiseai.shared.domain.chat.PendingChatAction
@@ -1044,6 +1048,47 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
             }
         } catch (_: Throwable) {
             false
+        }
+    }
+
+    @Throws(Exception::class)
+    suspend fun prepareRelayCategoryCreation(name: String, isIncome: Boolean): SharedRelayCategoryDraft =
+        withContext(Dispatchers.Default) {
+            val trimmed = name.trim()
+            require(trimmed.isNotEmpty() && trimmed.length <= 100 && trimmed.none { it.isISOControl() })
+            val selection = SharedDataGraph.currentSelection()
+            check(selection.profileId == profileId && scope.available && SharedDataGraph.isCurrent(scope))
+            val matches = graph.database.categoryDao().listCategories().filter { it.name.equals(trimmed, ignoreCase = true) }
+            check(matches.size <= 1)
+            val existing = matches.singleOrNull()
+            check(existing == null || existing.isIncome == isIncome)
+            check(scope.available && SharedDataGraph.currentSelection() === selection)
+            SharedRelayCategoryDraft(existing?.name ?: trimmed, isIncome, scope, selection, existing)
+        }
+
+    @Throws(Exception::class)
+    suspend fun commitRelayCategoryCreation(
+        draft: SharedRelayCategoryDraft,
+        isAuthorized: () -> Boolean
+    ): SharedRelayCategoryWriteResult = withContext(Dispatchers.Default) {
+        fun canCommit() = draft.scope === scope && scope.available && SharedDataGraph.isCurrent(scope) &&
+            SharedDataGraph.currentSelection() === draft.selection && isAuthorized()
+        if (!canCommit()) return@withContext SharedRelayCategoryWriteResult.STALE
+        val now = currentTimeMillis()
+        try {
+            graph.database.categoryDao().commitRelayCreation(
+                category = SharedCategoryEntity(
+                    name = draft.name,
+                    colorHex = "#78909C",
+                    isIncome = draft.isIncome,
+                    createdAtEpochMillis = now,
+                    updatedAtEpochMillis = now
+                ),
+                expected = draft.existing,
+                isAuthorized = ::canCommit
+            )
+        } catch (_: RelayCategoryAuthorizationExpired) {
+            SharedRelayCategoryWriteResult.STALE
         }
     }
 

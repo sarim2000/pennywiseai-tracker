@@ -17,6 +17,7 @@ struct TransactionDetailView: View {
     @State private var tags: [String] = []
     @State private var showTripSheet = false
     @State private var showMerchantAliasEditor = false
+    @State private var showCardCreditReview = false
     /// The trip the row is in, if any.
     @State private var trip: SharedTripRef?
     /// Set when this row is one side of a transfer between the user's accounts.
@@ -99,6 +100,14 @@ struct TransactionDetailView: View {
                 MerchantAliasEditor(merchant: txn.merchantName)
             }
         }
+        .sheet(isPresented: $showCardCreditReview) {
+            if let txn = transaction, let bank = txn.bankName, let last4 = txn.accountLast4 {
+                CardCreditCorrectionSheet(facade: facade, bankName: bank, last4: last4, transactionId: txn.transactionId) { _ in
+                    loadTransaction()
+                    onUpdate?()
+                }
+            }
+        }
         .onAppear { loadTransaction() }
     }
 
@@ -158,6 +167,15 @@ struct TransactionDetailView: View {
                     }
                     if let account = txn.accountLast4, !account.isEmpty {
                         detailRow("Account", "••\(account)", icon: "creditcard")
+                    }
+                }
+                if let bank = txn.bankName, let last4 = txn.accountLast4, last4.utf8.count == 4,
+                   ["Emirates Islamic", "Standard Chartered Bank"].contains(bank),
+                   txn.transactionType == "EXPENSE" || txn.transactionType == "CREDIT" {
+                    Button {
+                        showCardCreditReview = true
+                    } label: {
+                        Label("Review Card Credit", systemImage: "text.magnifyingglass")
                     }
                 }
                 if let note = txn.note, !note.isEmpty {

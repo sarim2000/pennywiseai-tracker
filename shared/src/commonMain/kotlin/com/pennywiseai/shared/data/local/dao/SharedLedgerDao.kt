@@ -29,6 +29,8 @@ import com.pennywiseai.shared.data.repository.mapper.toEntity
 import com.pennywiseai.shared.data.statement.SharedStatementBalanceCheck
 import com.pennywiseai.shared.data.statement.SharedStatementCandidate
 import com.pennywiseai.shared.data.util.currentTimeMillis
+import com.pennywiseai.shared.domain.cards.CardCreditCorrectionPlan
+import com.pennywiseai.shared.domain.cards.CardCreditEvidence
 import com.pennywiseai.shared.domain.cards.CardStatementPaymentChangeException
 import com.pennywiseai.shared.domain.cards.CardStatementPayments
 import com.pennywiseai.shared.domain.cards.CardStatementSettings
@@ -762,6 +764,85 @@ abstract class SharedLedgerDao {
 
     @Query("UPDATE shared_cards SET account_last4 = :targetLast4 WHERE bank_name = :bank AND account_last4 = :sourceLast4")
     protected abstract suspend fun moveLinkedCards(bank: String, sourceLast4: String, targetLast4: String)
+
+    internal suspend fun planCardCreditCorrection(
+        evidence: CardCreditEvidence,
+        transaction: SharedTransactionEntity?,
+        now: Long
+    ): CardCreditCorrectionPlan? {
+        val row = transaction?.takeUnless { it.isDeleted } ?: return null
+        if (row.transactionHash != evidence.transactionHash ||
+            (evidence.expectedTransactionId != null && row.id != evidence.expectedTransactionId) ||
+            !row.bankName.equals(evidence.credit.bankName, true) || row.accountLast4 != evidence.credit.cardLast4 ||
+            row.transactionType != evidence.transactionType || !row.currency.equals(evidence.transactionCurrency, true) ||
+            row.amountMinor != evidence.transactionAmountMinor || row.isRefund || row.transferPairId != null ||
+            row.occurredAtEpochMillis !in 1L..now
+        ) return null
+
+        val legacy = evidence.legacyAvailabilityMinor?.takeIf { it == row.balanceAfterMinor }
+        val linked = if (legacy == null) emptyList() else balanceCheckpointsOwnedBy(row.id)
+        val wrong = linked.singleOrNull()?.takeIf {
+            it.bankName == row.bankName && it.accountLast4 == row.accountLast4 && it.currency.equals(row.currency, true) &&
+                it.timestampEpochMillis == row.occurredAtEpochMillis && it.balanceMinor == legacy && it.openingBalanceMinor == null
+        }
+        val clearLegacy = legacy?.takeIf { linked.isEmpty() || wrong != null }
+        val credit = evidence.credit.copy(reportedAtEpochMillis = row.occurredAtEpochMillis)
+        val cards = matchingCardIdentities(credit.bankName, credit.cardLast4)
+        val card = cards.singleOrNull()
+        val accountNames = matchingCardAccountNames(credit.bankName, credit.cardLast4)
+        val surviving = accountNames.singleOrNull()?.let { latestBalanceIgnoring(it, credit.cardLast4, wrong?.id) }
+        val canUseCard = cards.size <= 1 && (card == null ||
+            (card.isActive && card.cardType == "CREDIT" && card.currency.equals(credit.currency, true)))
+        val canUseAccount = accountNames.size <= 1 &&
+            (surviving == null || (surviving.isCreditCard && surviving.currency.equals(credit.currency, true)))
+        val routeExists = card == null && hasCaptureAliasFrom(canonicalBank(credit.bankName), credit.cardLast4)
+        // A ledger date can be edited, so replacing a report requires the independently
+        // owned checkpoint. An untouched row can fill an empty observation.
+        val previousReportAt = card?.reportedAvailableCreditAtEpochMillis
+        val untouchedCapture = row.createdAtEpochMillis == row.updatedAtEpochMillis &&
+            row.occurredAtEpochMillis <= row.createdAtEpochMillis
+        val canDateObservation = if (previousReportAt == null) wrong != null || untouchedCapture
+        else wrong != null && previousReportAt < credit.reportedAtEpochMillis
+        val save = canUseCard && canUseAccount && !routeExists && canDateObservation
+        if (clearLegacy == null && !save) return null
+        return CardCreditCorrectionPlan(row.id, credit, clearLegacy, wrong, surviving, card, save)
+    }
+
+    /** The caller rechecked the reviewed plan on this write connection. */
+    internal suspend fun applyCardCreditCorrection(plan: CardCreditCorrectionPlan, now: Long) {
+        plan.legacyBalanceMinor?.let {
+            check(clearLegacyBalanceProjection(plan.transactionId, it) == 1) { "The transaction changed. Review the message again." }
+        }
+        plan.checkpoint?.let {
+            check(deleteOwnedBalanceCheckpoint(it.id, plan.transactionId) == 1) { "The balance changed. Review the message again." }
+        }
+        if (plan.saveObservation) {
+            recordReportedCardCredit(plan.credit, now)
+            val saved = matchingCardIdentities(plan.credit.bankName, plan.credit.cardLast4).singleOrNull()?.reportedCredit
+            check(saved != null && saved.availableMinor == plan.credit.availableMinor &&
+                saved.reportedAtEpochMillis == plan.credit.reportedAtEpochMillis
+            ) { "The card changed. Review the message again." }
+        }
+    }
+
+    @Query("SELECT * FROM shared_account_balances WHERE transaction_id = :transactionId")
+    protected abstract suspend fun balanceCheckpointsOwnedBy(transactionId: Long): List<SharedAccountBalanceEntity>
+
+    @Query("""
+        SELECT * FROM shared_account_balances WHERE bank_name = :bank AND account_last4 = :last4
+            AND (:ignoredId IS NULL OR id != :ignoredId)
+        ORDER BY timestamp_epoch_millis DESC, id DESC LIMIT 1
+    """)
+    protected abstract suspend fun latestBalanceIgnoring(bank: String, last4: String, ignoredId: Long?): SharedAccountBalanceEntity?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM shared_account_capture_aliases WHERE source_bank = :bank AND source_last4 = :last4)")
+    protected abstract suspend fun hasCaptureAliasFrom(bank: String, last4: String): Boolean
+
+    @Query("UPDATE shared_transactions SET balance_after_minor = NULL WHERE id = :id AND balance_after_minor = :expected")
+    protected abstract suspend fun clearLegacyBalanceProjection(id: Long, expected: Long): Int
+
+    @Query("DELETE FROM shared_account_balances WHERE id = :id AND transaction_id = :transactionId")
+    protected abstract suspend fun deleteOwnedBalanceCheckpoint(id: Long, transactionId: Long): Int
 
     /** Writes only from a confirmed bank capture inside its transaction. */
     internal suspend fun recordReportedCardCredit(credit: ReportedCardCredit, now: Long) {

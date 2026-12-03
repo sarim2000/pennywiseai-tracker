@@ -20,6 +20,7 @@ struct CardStatementScreen: View {
     @State private var savedStatement: (date: Int64, amount: Int64)?
     @State private var hasManagedCard = false
     @State private var reportedCredit: ReportedCardCredit?
+    @State private var showCreditReview = false
     @State private var loaded = false
     @State private var saving = false
     @State private var feedback: String?
@@ -57,6 +58,11 @@ struct CardStatementScreen: View {
             Section("Credit Limit") {
                 amountField("Limit", value: $limit)
                 if let reportedCredit { ReportedCardCreditDetails(credit: reportedCredit) }
+                Button {
+                    showCreditReview = true
+                } label: {
+                    Label("Review Bank Message", systemImage: "text.magnifyingglass")
+                }
             }
             Section {
                 dayPicker("Statement day", selection: $statementDay)
@@ -92,6 +98,19 @@ struct CardStatementScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .disabled(saving || !loaded)
         .modifier(CardPaymentPrivacyCover())
+        .sheet(isPresented: $showCreditReview) {
+            CardCreditCorrectionSheet(facade: facade, bankName: bankName, last4: last4, transactionId: nil) { review in
+                onSave()
+                if review.updatesAvailableCredit {
+                    if review.credit.currency == currency {
+                        reportedCredit = review.credit
+                        hasManagedCard = true
+                    } else {
+                        dismiss()
+                    }
+                }
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") { Task { await save() } }
@@ -230,4 +249,153 @@ enum CardStatementDate {
 
     static func stored(_ date: Date) -> Int64 { TripDraft.stored(day: date, calendar: calendar) }
     static func local(_ day: Int64) -> Date { TripDraft.localDay(stored: day, calendar: calendar) }
+}
+
+struct CardCreditCorrectionSheet: View {
+    let facade: PennyWiseSharedFacade
+    let bankName: String
+    let last4: String
+    let transactionId: Int64?
+    var onSave: (CardCreditCorrectionReview) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var appLock = AppLockManager.shared
+    @State private var bodyText = ""
+    @State private var sender = ""
+    @State private var review: CardCreditCorrectionReview?
+    @State private var failure: String?
+    @State private var work: Task<Void, Never>?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let review {
+                    Section("Bank Message Review") {
+                        LabeledContent("Original transaction") {
+                            MoneyText(minorUnits: review.transactionAmountMinor, currency: review.transactionCurrency)
+                        }
+                        if review.updatesAvailableCredit {
+                            ReportedCardCreditDetails(credit: review.credit)
+                        } else {
+                            LabeledContent("Available credit in message") {
+                                MoneyText(minorUnits: review.credit.availableMinor, currency: review.credit.currency)
+                            }
+                        }
+                    }
+                    Section("Changes") {
+                        if review.updatesAvailableCredit {
+                            Text("Save the bank’s available credit at the original capture time.")
+                        }
+                        if review.clearsLegacyBalance {
+                            if review.removesBalanceCheckpoint {
+                                Text("Remove the account balance that was saved from this message’s available credit.")
+                            } else {
+                                Text("Clear the balance recorded on this transaction from its available credit.")
+                            }
+                        }
+                    }
+                } else {
+                    Section {
+                        TextEditor(text: $bodyText)
+                            .frame(minHeight: 100)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .accessibilityLabel("Original bank message")
+                            .privacySensitive()
+                        TextField("Sender ID (optional)", text: $sender)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    } header: {
+                        Text("Original Bank Message")
+                    } footer: {
+                        Text("Paste the complete message as imported for this card. PennyWise matches it to a saved transaction to review its available credit.")
+                    }
+                }
+                if let failure { Text(failure).foregroundStyle(.red) }
+            }
+            .disabled(work != nil)
+            .navigationTitle("Review Card Credit")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        clear()
+                        dismiss()
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if let review {
+                        Button("Apply Correction") { apply(review) }.disabled(work != nil || !active)
+                    } else {
+                        Button("Review") { preview() }
+                            .disabled(work != nil || !active || bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+            }
+        }
+        .modifier(CardPaymentPrivacyCover())
+        .onDisappear { clear() }
+        .onChange(of: scenePhase) { _ in closeIfUnavailable() }
+        .onChange(of: appLock.isLocked) { _ in closeIfUnavailable() }
+    }
+
+    private var active: Bool {
+        scenePhase == .active && !appLock.isLocked && facade.isCurrentProfileScope &&
+            facade.profileId == PennyWiseSharedFacade.companion.shared.profileId
+    }
+
+    @MainActor private func preview() {
+        guard active, work == nil else { return }
+        failure = nil
+        work = Task {
+            defer { work = nil }
+            do {
+                let preview = try await facade.reviewCardCreditCorrection(
+                    bankName: bankName, cardLast4: last4, transactionId: transactionId.map { KotlinLong(value: $0) },
+                    sender: sender.isEmpty ? nil : sender, body: bodyText
+                )
+                guard !Task.isCancelled, active else { return }
+                bodyText = ""
+                sender = ""
+                review = preview
+            } catch {
+                guard !Task.isCancelled, active else { return }
+                failure = String(localized: "No matching card transaction has a correctable balance or a newer reported amount. Check the original message and sender ID.")
+            }
+        }
+    }
+
+    @MainActor private func apply(_ review: CardCreditCorrectionReview) {
+        guard active, work == nil else { return }
+        failure = nil
+        work = Task {
+            defer { work = nil }
+            do {
+                try await facade.saveCardCreditCorrection(review: review)
+                guard !Task.isCancelled, active else { return }
+                onSave(review)
+                dismiss()
+            } catch {
+                guard !Task.isCancelled, active else { return }
+                self.review = nil
+                failure = String(localized: "The card or balance changed. Paste the original message to review it again.")
+            }
+        }
+    }
+
+    private func closeIfUnavailable() {
+        guard !active else { return }
+        clear()
+        dismiss()
+    }
+
+    private func clear() {
+        work?.cancel()
+        work = nil
+        bodyText = ""
+        sender = ""
+        review = nil
+        failure = nil
+    }
 }

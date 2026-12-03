@@ -38,11 +38,13 @@ import com.pennywiseai.shared.data.statement.SharedStatementBalanceCheck
 import com.pennywiseai.shared.data.statement.SharedStatementImportResult
 import com.pennywiseai.shared.data.statement.SharedStatementPreview
 import com.pennywiseai.shared.data.util.currentTimeMillis
+import com.pennywiseai.shared.domain.cards.CardCreditCorrectionReview
 import com.pennywiseai.shared.domain.cards.CardStatementPayments
 import com.pennywiseai.shared.domain.cards.CardStatementSettings
 import com.pennywiseai.shared.domain.cards.ReportedCardCredit
 import com.pennywiseai.shared.domain.cards.SharedCardStatementPaymentCandidate
 import com.pennywiseai.shared.domain.cards.SharedCardStatementStatus
+import com.pennywiseai.shared.domain.cards.parseCardCreditEvidence
 import com.pennywiseai.shared.domain.categories.CategoryHierarchy
 import com.pennywiseai.shared.domain.categories.RelayCategoryAuthorizationExpired
 import com.pennywiseai.shared.domain.categories.SharedRelayCategoryDraft
@@ -1833,6 +1835,47 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         graph.database.ledgerDao().writeManagedCard(
             id, cardLast4, cardType, bankName.trim(), link, isActive, currentTimeMillis(), selectedCurrency = currency
         )
+    }
+
+    @Throws(Exception::class)
+    suspend fun reviewCardCreditCorrection(
+        bankName: String,
+        cardLast4: String,
+        transactionId: Long?,
+        sender: String?,
+        body: String
+    ): CardCreditCorrectionReview = withContext(Dispatchers.Default) {
+        requireCurrentCardLedger()
+        val now = currentTimeMillis()
+        val evidence = requireNotNull(parseCardCreditEvidence(bankName, cardLast4, transactionId, sender, body, now)) {
+            "Use the original bank message for this card with an explicitly reported available credit amount."
+        }
+        val database = graph.database
+        val plan = database.withReadTransaction {
+            val row = database.transactionDao().getByHash(evidence.transactionHash)
+            database.ledgerDao().planCardCreditCorrection(evidence, row, now)
+        }
+        requireCurrentCardLedger()
+        CardCreditCorrectionReview(evidence, requireNotNull(plan) {
+            "No matching saved transaction has a correctable balance or a newer available credit observation."
+        })
+    }
+
+    @Throws(Exception::class)
+    suspend fun saveCardCreditCorrection(review: CardCreditCorrectionReview) = withContext(Dispatchers.Default) {
+        ImportBankSmsUseCase.withCaptureLock {
+            requireCurrentCardLedger()
+            val database = graph.database
+            database.withWriteTransaction {
+                requireCurrentCardLedger()
+                val now = currentTimeMillis()
+                val row = database.transactionDao().getByHash(review.evidence.transactionHash)
+                val current = database.ledgerDao().planCardCreditCorrection(review.evidence, row, now)
+                check(current == review.plan) { "The card or balance changed. Review the message again." }
+                database.ledgerDao().applyCardCreditCorrection(review.plan, now)
+                requireCurrentCardLedger()
+            }
+        }
     }
 
     @Throws(Exception::class)

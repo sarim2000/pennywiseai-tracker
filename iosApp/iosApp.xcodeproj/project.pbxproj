@@ -21,6 +21,7 @@
 		KK0013002D39B001007A8A11 /* TopMerchantsList.swift in Sources */ = {isa = PBXBuildFile; fileRef = KK0006002D39B001007A8A11 /* TopMerchantsList.swift */; };
 		KK0014002D39B001007A8A11 /* AnalyticsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = KK0007002D39B001007A8A11 /* AnalyticsViewModel.swift */; };
 		AA0005002D39B001007A8A11 /* SettingsPlaceholderScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0005002D39B001007A8A11 /* SettingsPlaceholderScreen.swift */; };
+		25F95CC3A730493B88B110A4 /* BankLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25F95CC3A730493B88B110A3 /* BankLogo.swift */; };
 		AA0006002D39B001007A8A11 /* TransactionRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0006002D39B001007A8A11 /* TransactionRow.swift */; };
 		AA0007002D39B001007A8A11 /* CategoryChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0007002D39B001007A8A11 /* CategoryChip.swift */; };
 		AA0008002D39B001007A8A11 /* AmountText.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0008002D39B001007A8A11 /* AmountText.swift */; };
@@ -94,6 +95,7 @@
 		RR0006002D39B001007A8A11 /* SubscriptionsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = RR0003002D39B001007A8A11 /* SubscriptionsViewModel.swift */; };
 		TT0002002D39B001007A8A11 /* BudgetCarousel.swift in Sources */ = {isa = PBXBuildFile; fileRef = TT0001002D39B001007A8A11 /* BudgetCarousel.swift */; };
 		TT0004002D39B001007A8A11 /* AccountCarousel.swift in Sources */ = {isa = PBXBuildFile; fileRef = TT0003002D39B001007A8A11 /* AccountCarousel.swift */; };
+		25F95CC3A730493B88B110A2 /* BankLogos in Resources */ = {isa = PBXBuildFile; fileRef = 25F95CC3A730493B88B110A1 /* BankLogos */; };
 		UU0001002D39B001007A8A11 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = UU0002002D39B001007A8A11 /* Assets.xcassets */; };
 		ABAD2E33A649C96D618F1E8D /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B377E6BA6BE0CA97D7B5102A /* Localizable.xcstrings */; };
 		12A27D6513F8475C91DF3401 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 12A27D6513F8475C91DF3404 /* AppShortcuts.strings */; };
@@ -229,6 +231,7 @@
 		KK0006002D39B001007A8A11 /* TopMerchantsList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopMerchantsList.swift; sourceTree = "<group>"; };
 		KK0007002D39B001007A8A11 /* AnalyticsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalyticsViewModel.swift; sourceTree = "<group>"; };
 		BB0005002D39B001007A8A11 /* SettingsPlaceholderScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPlaceholderScreen.swift; sourceTree = "<group>"; };
+		25F95CC3A730493B88B110A3 /* BankLogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BankLogo.swift; sourceTree = "<group>"; };
 		BB0006002D39B001007A8A11 /* TransactionRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionRow.swift; sourceTree = "<group>"; };
 		BB0007002D39B001007A8A11 /* CategoryChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryChip.swift; sourceTree = "<group>"; };
 		BB0008002D39B001007A8A11 /* AmountText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmountText.swift; sourceTree = "<group>"; };
@@ -302,6 +305,7 @@
 		VV0002002D39B001007A8A11 /* TransactionTotalsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionTotalsCard.swift; sourceTree = "<group>"; };
 		5E5B00A12E9A0001007A8A11 /* UpcomingBillsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpcomingBillsCard.swift; sourceTree = "<group>"; };
 		SK0002002D39B001007A8A11 /* TransactionRowSkeleton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionRowSkeleton.swift; sourceTree = "<group>"; };
+		25F95CC3A730493B88B110A1 /* BankLogos */ = {isa = PBXFileReference; lastKnownFileType = folder; path = BankLogos; sourceTree = "<group>"; };
 		UU0002002D39B001007A8A11 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B377E6BA6BE0CA97D7B5102A /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		12A27D6513F8475C91DF3405 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
@@ -454,6 +458,7 @@
 				DD0007002D39B001007A8A11 /* Components */,
 				DD0008002D39B001007A8A11 /* ViewModels */,
 				DD0009002D39B001007A8A11 /* Extensions */,
+				25F95CC3A730493B88B110A1 /* BankLogos */,
 				UU0002002D39B001007A8A11 /* Assets.xcassets */,
 				B377E6BA6BE0CA97D7B5102A /* Localizable.xcstrings */,
 				12A27D6513F8475C91DF3404 /* AppShortcuts.strings */,
@@ -631,6 +636,7 @@
 		DD0007002D39B001007A8A11 /* Components */ = {
 			isa = PBXGroup;
 			children = (
+				25F95CC3A730493B88B110A3 /* BankLogo.swift */,
 				BB0006002D39B001007A8A11 /* TransactionRow.swift */,
 				BB0007002D39B001007A8A11 /* CategoryChip.swift */,
 				BB0008002D39B001007A8A11 /* AmountText.swift */,
@@ -1006,6 +1012,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				DCA2AEDF01C6B8055F7A296C /* PrivacyInfo.xcprivacy in Resources */,
+				25F95CC3A730493B88B110A2 /* BankLogos in Resources */,
 				UU0001002D39B001007A8A11 /* Assets.xcassets in Resources */,
 				ABAD2E33A649C96D618F1E8D /* Localizable.xcstrings in Resources */,
 				12A27D6513F8475C91DF3401 /* AppShortcuts.strings in Resources */,
@@ -1119,6 +1126,7 @@
 				KK0013002D39B001007A8A11 /* TopMerchantsList.swift in Sources */,
 				KK0014002D39B001007A8A11 /* AnalyticsViewModel.swift in Sources */,
 				AA0005002D39B001007A8A11 /* SettingsPlaceholderScreen.swift in Sources */,
+				25F95CC3A730493B88B110A4 /* BankLogo.swift in Sources */,
 				AA0006002D39B001007A8A11 /* TransactionRow.swift in Sources */,
 				AA0007002D39B001007A8A11 /* CategoryChip.swift in Sources */,
 				AA0008002D39B001007A8A11 /* AmountText.swift in Sources */,

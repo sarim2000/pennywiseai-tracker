@@ -163,7 +163,7 @@ struct TransactionDetailView: View {
                     detailRow("To", Self.label(transfer.toBankName, transfer.toAccountLast4), icon: "arrow.down.left")
                 } else {
                     if let bank = txn.bankName, !bank.isEmpty {
-                        detailRow("Bank", bank, icon: "building.columns")
+                        detailRow("Bank", bank, icon: "building.columns", logoBank: bank)
                     }
                     if let account = txn.accountLast4, !account.isEmpty {
                         detailRow("Account", "••\(account)", icon: "creditcard")
@@ -386,11 +386,21 @@ struct TransactionDetailView: View {
     }
 
     @ViewBuilder
-    private func detailRow(_ label: String, _ value: String, icon: String, masksAmounts: Bool = false) -> some View {
+    private func detailRow(
+        _ label: String, _ value: String, icon: String, masksAmounts: Bool = false, logoBank: String? = nil
+    ) -> some View {
         HStack {
-            Label(label, systemImage: icon)
-                .foregroundStyle(.secondary)
-                .frame(width: 120, alignment: .leading)
+            Label {
+                Text(label)
+            } icon: {
+                if let logoBank {
+                    BankLogo(bankName: logoBank, fallback: icon, size: 18)
+                } else {
+                    Image(systemName: icon)
+                }
+            }
+            .foregroundStyle(.secondary)
+            .frame(width: 120, alignment: .leading)
             Spacer()
             Group {
                 if masksAmounts { MaskedText(value) } else { Text(value) }

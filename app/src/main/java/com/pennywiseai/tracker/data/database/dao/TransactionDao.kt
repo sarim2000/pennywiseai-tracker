@@ -858,12 +858,14 @@ interface TransactionDao {
     """)
     suspend fun getTransactionsByReference(reference: String): List<TransactionEntity>
 
+    // Amounts are stored as text with their scale ("640.00"), so these lookups compare them
+    // as numbers: an SMS stating "640" has to find the row another wrote as "640.00" (#1548).
     @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
         AND reference = :reference
-        AND amount = :amount
+        AND CAST(amount AS REAL) = CAST(:amount AS REAL)
         AND (transaction_type = :transactionType OR transfer_pair_id IS NOT NULL)
         AND currency = :currency
         AND date_time BETWEEN :startDate AND :endDate
@@ -897,7 +899,7 @@ interface TransactionDao {
     @Transaction
     @Query("""
         SELECT * FROM transactions
-        WHERE amount = :amount
+        WHERE CAST(amount AS REAL) = CAST(:amount AS REAL)
         AND date_time BETWEEN :dateStart AND :dateEnd
     """)
     suspend fun getTransactionByAmountAndDateIncludingDeleted(
@@ -910,7 +912,7 @@ interface TransactionDao {
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
-        AND amount = :amount
+        AND CAST(amount AS REAL) = CAST(:amount AS REAL)
         AND date_time BETWEEN :dateStart AND :dateEnd
     """)
     suspend fun getTransactionByAmountAndDate(

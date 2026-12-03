@@ -1,6 +1,46 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Amount conditions compare each transaction in its own currency.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُقارَن قيمة كل معاملة بالحدّ المحدّد وفق عملتها."
+          }
+        }
+      }
+    },
+    "Match amount": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مبلغ المطابقة"
+          }
+        }
+      }
+    },
+    "Greater than": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أكبر من"
+          }
+        }
+      }
+    },
+    "Less than": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أقل من"
+          }
+        }
+      }
+    },
     " · Refund": {
       "localizations": {
         "ar": {

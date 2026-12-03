@@ -143,9 +143,9 @@ struct AddEditRuleScreen: View {
                     if !blocksCapture {
                         Picker("Category", selection: $selectedCategory) {
                             Text("Keep current").tag("")
-                            ForEach(viewModel.categories, id: \.self) { Text($0).tag($0) }
+                            ForEach(viewModel.categories, id: \.self) { CategoryOptionLabel(category: $0).tag($0) }
                             if !selectedCategory.isEmpty && !viewModel.categories.contains(selectedCategory) {
-                                Text(selectedCategory).tag(selectedCategory)
+                                CategoryOptionLabel(category: selectedCategory).tag(selectedCategory)
                             }
                         }
                         typePicker("Transaction Type", selection: $selectedType, keepCurrent: true)

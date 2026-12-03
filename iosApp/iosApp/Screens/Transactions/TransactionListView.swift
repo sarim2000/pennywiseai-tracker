@@ -571,7 +571,9 @@ struct TransactionListView: View {
                 if !categoryNames.isEmpty {
                     Section {
                         ForEach(categoryNames, id: \.self) { category in
-                            Toggle(categoryTree.title(for: category), isOn: filterChoice(category, in: $selectedCategories))
+                            Toggle(isOn: filterChoice(category, in: $selectedCategories)) {
+                                CategoryOptionLabel(category: category, title: categoryTree.title(for: category))
+                            }
                         }
                     } header: {
                         Text("Categories")
@@ -739,9 +741,11 @@ struct TransactionListView: View {
             List {
                 Section {
                     ForEach(categories, id: \.self) { category in
-                        Button(categoryTree.title(for: category)) {
+                        Button {
                             choosingCategory = false
                             applyEdit(.category, to: selectedVisibleIDs, category: category)
+                        } label: {
+                            CategoryOptionLabel(category: category, title: categoryTree.title(for: category))
                         }
                     }
                 } footer: {

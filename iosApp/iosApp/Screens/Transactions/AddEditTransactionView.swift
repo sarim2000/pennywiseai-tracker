@@ -339,7 +339,7 @@ struct AddEditTransactionView: View {
             } else {
                 Picker("Category", selection: $selectedCategory) {
                     ForEach(categories, id: \.self) { category in
-                        Text(categoryTree.title(for: category)).tag(category)
+                        CategoryOptionLabel(category: category, title: categoryTree.title(for: category)).tag(category)
                     }
                 }
             }

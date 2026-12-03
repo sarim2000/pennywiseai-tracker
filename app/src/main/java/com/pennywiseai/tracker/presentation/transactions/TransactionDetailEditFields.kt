@@ -18,7 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
-import com.pennywiseai.tracker.presentation.categories.CategoryEditDialog
+import com.pennywiseai.tracker.ui.components.CategoryEditDialog
 import com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet
 import com.pennywiseai.tracker.ui.components.SelectedCategoryIcon
 import com.pennywiseai.tracker.ui.components.forPicker
@@ -191,7 +191,7 @@ internal fun DateTimeField(
                 ) {
                     Text(
                         text = String.format("%02d", hour),
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.inkOnWash(MaterialTheme.colorScheme.primary, 0.2f),
                         style = PennyWiseText.amountMedium,
                         modifier = Modifier.padding(Spacing.xs)
                     )
@@ -309,7 +309,9 @@ internal fun CurrencyDropdown(
         modifier = modifier
     ) {
         TextField(
-            state = rememberSyncedTextFieldState("${CurrencyFormatter.getCurrencySymbol(selectedCurrency)} $selectedCurrency") { },
+            state = rememberSyncedTextFieldState(
+                CurrencyFormatter.getCurrencySymbol(selectedCurrency).let { if (it == selectedCurrency) it else "$it $selectedCurrency" }
+            ) { },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
                 .fillMaxWidth()

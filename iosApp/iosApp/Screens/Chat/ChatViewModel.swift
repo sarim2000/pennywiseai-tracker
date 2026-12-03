@@ -142,7 +142,7 @@ struct MonthSummaryTool: Tool {
     struct Arguments {}
 
     func call(arguments: Arguments) async throws -> String {
-        context.record(try PennyWiseSharedFacade.companion.shared.chatMonthSummary())
+        context.record(try PennyWiseSharedFacade.companion.shared.chatMonthSummary(month: SpendingPeriod.month()))
     }
 }
 
@@ -159,7 +159,7 @@ struct SpendingByCategoryTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        context.record(try PennyWiseSharedFacade.companion.shared.chatSpendingByCategory(category: arguments.category))
+        context.record(try PennyWiseSharedFacade.companion.shared.chatSpendingByCategory(category: arguments.category, month: SpendingPeriod.month()))
     }
 }
 
@@ -236,7 +236,7 @@ final class ChatViewModel: ObservableObject {
         if let session { return session }
         let currency = UserDefaults.standard.string(forKey: "displayCurrency") ?? "INR"
         let facade = self.facade
-        let instructions = try await Task.detached { try facade.chatSystemPrompt() }.value
+        let instructions = try await Task.detached { try facade.chatSystemPrompt(month: SpendingPeriod.month()) }.value
         let context = ChatToolContext(currency: currency)
         let tools: [any Tool] = [
             AddTransactionTool(context: context),
@@ -347,9 +347,14 @@ final class ChatViewModel: ObservableObject {
         pending = result?.action
     }
 
+    func debugMonthSummary(_ text: String) {
+        lines.append(ChatLine(text: text, isUser: true))
+        lines.append(ChatLine(text: (try? facade.chatMonthSummary(month: SpendingPeriod.month())) ?? "", isUser: false))
+    }
+
     func debugAnswer(_ text: String, category: String) {
         lines.append(ChatLine(text: text, isUser: true))
-        lines.append(ChatLine(text: (try? facade.chatSpendingByCategory(category: category)) ?? "", isUser: false))
+        lines.append(ChatLine(text: (try? facade.chatSpendingByCategory(category: category, month: SpendingPeriod.month())) ?? "", isUser: false))
     }
     #endif
 }

@@ -121,18 +121,17 @@ class BudgetGroupRepository @Inject constructor(
     fun getActiveGroups(): Flow<List<BudgetWithCategories>> =
         budgetDao.getActiveBudgetsWithCategories()
 
-    fun getAssignedCategories(): Flow<List<String>> =
-        budgetDao.getAllAssignedCategoryNames()
-
-    suspend fun hasAnyGroups(): Boolean =
-        budgetDao.getActiveGroupCount() > 0
-
     /**
      * Single-budget lookup by id, used by the Budget History drill-down
      * screen. Returns null if the budget was deleted.
      */
     suspend fun getGroupById(budgetId: Long): BudgetEntity? =
         budgetDao.getBudgetById(budgetId)
+
+    /** An active budget with its category lines, one-shot, so it can be read inside a DB transaction. */
+    suspend fun getActiveGroup(budgetId: Long): BudgetWithCategories? =
+        budgetDao.getBudgetById(budgetId)?.takeIf { it.isActive }
+            ?.let { BudgetWithCategories(it, budgetDao.getCategoriesForBudgetList(budgetId)) }
 
     suspend fun createGroup(
         name: String,
@@ -376,6 +375,10 @@ class BudgetGroupRepository @Inject constructor(
         )
     }
 
+    /**
+     * Reordering leaves `updatedAt` alone: it's display only, and the under-budget card
+     * reads `updatedAt` as "the limit may have changed since the cycle ended".
+     */
     suspend fun moveGroupUp(budgetId: Long) {
         val groups = budgetDao.getActiveBudgets().first()
             .sortedBy { it.displayOrder }
@@ -383,11 +386,12 @@ class BudgetGroupRepository @Inject constructor(
         if (index > 0) {
             val current = groups[index]
             val above = groups[index - 1]
-            budgetDao.updateBudget(current.copy(displayOrder = above.displayOrder, updatedAt = LocalDateTime.now()))
-            budgetDao.updateBudget(above.copy(displayOrder = current.displayOrder, updatedAt = LocalDateTime.now()))
+            budgetDao.updateBudget(current.copy(displayOrder = above.displayOrder))
+            budgetDao.updateBudget(above.copy(displayOrder = current.displayOrder))
         }
     }
 
+    /** As [moveGroupUp]: `updatedAt` stays. */
     suspend fun moveGroupDown(budgetId: Long) {
         val groups = budgetDao.getActiveBudgets().first()
             .sortedBy { it.displayOrder }
@@ -395,36 +399,9 @@ class BudgetGroupRepository @Inject constructor(
         if (index >= 0 && index < groups.size - 1) {
             val current = groups[index]
             val below = groups[index + 1]
-            budgetDao.updateBudget(current.copy(displayOrder = below.displayOrder, updatedAt = LocalDateTime.now()))
-            budgetDao.updateBudget(below.copy(displayOrder = current.displayOrder, updatedAt = LocalDateTime.now()))
+            budgetDao.updateBudget(current.copy(displayOrder = below.displayOrder))
+            budgetDao.updateBudget(below.copy(displayOrder = current.displayOrder))
         }
-    }
-
-    suspend fun addCategoryToGroup(budgetId: Long, categoryName: String, amount: BigDecimal) {
-        budgetDao.insertBudgetCategory(
-            BudgetCategoryEntity(
-                budgetId = budgetId,
-                categoryName = categoryName,
-                budgetAmount = amount
-            )
-        )
-        recomputeGroupTotal(budgetId)
-    }
-
-    suspend fun updateCategoryBudget(budgetId: Long, categoryName: String, amount: BigDecimal) {
-        budgetDao.updateCategoryBudgetAmount(budgetId, categoryName, amount)
-        recomputeGroupTotal(budgetId)
-    }
-
-    suspend fun removeCategoryFromGroup(budgetId: Long, categoryName: String) {
-        budgetDao.deleteCategoryFromBudget(budgetId, categoryName)
-        recomputeGroupTotal(budgetId)
-    }
-
-    private suspend fun recomputeGroupTotal(budgetId: Long) {
-        val categories = budgetDao.getCategoriesForBudgetList(budgetId)
-        val total = categories.fold(BigDecimal.ZERO) { acc, cat -> acc + cat.budgetAmount }
-        budgetDao.updateBudgetLimitAmount(budgetId, total)
     }
 
     private fun percentOf(part: BigDecimal, total: BigDecimal, coerceMinZero: Boolean = true): Float {
@@ -447,9 +424,16 @@ class BudgetGroupRepository @Inject constructor(
      * the displayed window is the one in the list that contains the most
      * recent day in the month, and the older windows go into
      * [BudgetGroupSpending.previousWindows] for the per-week sub-list.
+     *
+     * [today] is the day the page is read as of: a past day reads the page as it
+     * stood then, e.g. a cycle's last day for the cycle that just ended.
      */
-    fun getGroupSpending(year: Int, month: Int, currency: String): Flow<BudgetOverallSummary> {
-        val today = LocalDate.now()
+    fun getGroupSpending(
+        year: Int,
+        month: Int,
+        currency: String,
+        today: LocalDate = LocalDate.now(),
+    ): Flow<BudgetOverallSummary> {
         val ym = YearMonth.of(year, month)
         val monthStart = ym.atDay(1)
         val monthEnd = ym.atEndOfMonth()
@@ -514,8 +498,6 @@ class BudgetGroupRepository @Inject constructor(
                             transactionsByWindow = emptyMap(),
                             today = today,
                             isCurrentMonth = isCurrentMonth,
-                            monthStart = monthStart,
-                            monthEnd = monthEnd,
                             currency = currency
                         )
                     } else {
@@ -563,8 +545,6 @@ class BudgetGroupRepository @Inject constructor(
                             transactionsByWindow = transactionsByWindow,
                             today = today,
                             isCurrentMonth = isCurrentMonth,
-                            monthStart = monthStart,
-                            monthEnd = monthEnd,
                             currency = currency,
                             displayedCapDate = if (isCurrentWeekInCurrentMonth(displayWindow, today, isCurrentMonth)) today else monthEnd,
                             displayedIsLive = isCurrentWeekInCurrentMonth(displayWindow, today, isCurrentMonth),
@@ -636,8 +616,12 @@ class BudgetGroupRepository @Inject constructor(
         }
     }
 
-    fun getGroupSpendingAllCurrencies(year: Int, month: Int): Flow<BudgetGroupSpendingRaw> {
-        val today = LocalDate.now()
+    /** [today]: as [getGroupSpending]. */
+    fun getGroupSpendingAllCurrencies(
+        year: Int,
+        month: Int,
+        today: LocalDate = LocalDate.now(),
+    ): Flow<BudgetGroupSpendingRaw> {
         val ym = YearMonth.of(year, month)
         val monthStart = ym.atDay(1)
         val monthEnd = ym.atEndOfMonth()
@@ -1061,8 +1045,6 @@ class BudgetGroupRepository @Inject constructor(
         transactionsByWindow: Map<BudgetWindow, List<com.pennywiseai.tracker.data.database.entity.TransactionWithSplits>>,
         today: LocalDate,
         isCurrentMonth: Boolean,
-        monthStart: LocalDate = displayWindow.start,
-        monthEnd: LocalDate = displayWindow.end,
         currency: String,
         displayedCapDate: LocalDate = displayWindow.end,
         displayedIsLive: Boolean = false,
@@ -1100,9 +1082,8 @@ class BudgetGroupRepository @Inject constructor(
         fun buildGroupPace(
             matchTypes: Set<String>, // transaction-type buckets in this group
             groupBudget: BigDecimal
-        ): Pair<List<Double>, List<Double>> {
-            if (daysElapsed < 1) return emptyList<Double>() to emptyList()
-            val effectiveDays = daysElapsed
+        ): Pair<List<BigDecimal>, List<BigDecimal>> {
+            if (daysElapsed < 1) return emptyList<BigDecimal>() to emptyList()
             val lineOf = group.paceLineOf(parentOf)
             val lines = PaceLines(displayWindow.days)
             displayTxs.forEach { rawWithSplits ->
@@ -1114,10 +1095,10 @@ class BudgetGroupRepository @Inject constructor(
                 val dayIndex = (ChronoUnit.DAYS.between(displayWindow.start, tx.dateTime.toLocalDate()).toInt())
                     .coerceIn(0, displayWindow.days - 1)
                 if (tx.transactionType.name in matchTypes) {
-                    lines.add(PaceLines.typeLine(tx.transactionType.name), dayIndex, tx.amount.toDouble())
+                    lines.add(PaceLines.typeLine(tx.transactionType.name), dayIndex, tx.amount)
                 } else if (tx.transactionType !in BUDGET_TYPE_BUCKETS) {
                     txWithSplits.getAmountByCategory().forEach { (cat, amount) ->
-                        lineOf(countedCategory(cat))?.let { lines.add(it, dayIndex, amount.toDouble()) }
+                        lineOf(countedCategory(cat))?.let { lines.add(it, dayIndex, amount) }
                     }
                 }
             }
@@ -1129,14 +1110,9 @@ class BudgetGroupRepository @Inject constructor(
                 val line = tx.budgetCategory?.let(lineOf) ?: return@forEach
                 val dayIndex = (ChronoUnit.DAYS.between(displayWindow.start, tx.dateTime.toLocalDate()).toInt())
                     .coerceIn(0, displayWindow.days - 1)
-                lines.add(line, dayIndex, -tx.amount.toDouble())
+                lines.add(line, dayIndex, -tx.amount)
             }
-            val cumulative = lines.cumulative(effectiveDays)
-            val pace = if (groupBudget > BigDecimal.ZERO) {
-                val dailyPace = groupBudget.toDouble() / displayWindow.days
-                (1..effectiveDays).map { it * dailyPace }
-            } else emptyList()
-            return cumulative to pace
+            return lines.cumulative(daysElapsed) to plannedPace(groupBudget, displayWindow.days, daysElapsed)
         }
 
         val isTrackingAll = group.categories.isEmpty()

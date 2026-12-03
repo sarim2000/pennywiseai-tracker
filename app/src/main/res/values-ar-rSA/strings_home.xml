@@ -16,6 +16,7 @@
     <string name="home_section_loans">القروض</string>
     <string name="home_section_groups">المجموعات</string>
     <string name="home_section_accounts">الحسابات البنكية</string>
+    <!-- Last row of Home's accounts: the credit cards' unused limit, totalled per currency -->
     <string name="home_section_money_in_motion">حركة الأموال</string>
     <string name="home_section_activity">النشاط</string>
     <!-- Empty state -->
@@ -33,7 +34,7 @@
     <string name="home_resync_scan_again">فحص جميع الرسائل مجددًا</string>
     <string name="home_resync_scan_again_desc">يضيف أي شيء فاتنا. تبقى تعديلاتك وجميع المعاملات الحالية كما هي.</string>
     <string name="home_resync_rebuild">إعادة البناء من البداية</string>
-    <string name="home_resync_rebuild_desc">يعيد قراءة معاملات الرسائل القصيرة للاستفادة من تحسينات قراءة الرسائل. تُلغى تعديلاتك على هذه المعاملات، ويُحتفظ بالمعاملات اليدوية والمستوردة ومعاملات القروض والمعاملات المجمّعة.</string>
+    <!-- Second step before "Rebuild from scratch" runs (#1555) -->
     <!-- More options sheet -->
     <string name="home_menu_title">المزيد من الخيارات</string>
     <string name="home_menu_edit_home">تعديل الشاشة الرئيسية</string>
@@ -93,7 +94,7 @@
     <string name="type_filter_all">الكل</string>
     <string name="type_filter_income">دخل</string>
     <string name="type_filter_expense">مصروف</string>
-    <string name="type_filter_credit">ائتمان</string>
+    <string name="type_filter_credit">إنفاق البطاقة</string>
     <string name="type_filter_spending">الإنفاق</string>
     <string name="type_filter_transfer">تحويل</string>
     <string name="type_filter_investment">استثمار</string>
@@ -128,7 +129,6 @@
     <string name="sms_scan_failed">فشل الفحص. يرجى المحاولة مرة أخرى.</string>
     <string name="sms_scan_cancelled">تم إلغاء الفحص</string>
     <string name="sms_scan_starting">جارٍ بدء الفحص...</string>
-    <string name="sms_scan_indicator">جارٍ فحص الرسائل: %1$d/%2$d</string>
     <!-- Short elapsed/remaining durations -->
     <string name="duration_hours_minutes">%1$d س %2$d د</string>
     <string name="duration_minutes_seconds">%1$d د %2$d ث</string>
@@ -270,11 +270,11 @@
     <!-- Cash flow card -->
     <string name="cash_flow_title">حركة الأموال</string>
     <string name="cash_flow_subtitle">أموال لا تدخل في صافي تدفقك النقدي هذا الشهر</string>
-    <string name="cash_flow_credit">ائتمان</string>
+    <string name="cash_flow_credit">إنفاق البطاقة</string>
     <string name="cash_flow_invested">مستثمر</string>
     <string name="cash_flow_transferred">محول</string>
     <!-- Transaction row -->
-    <string name="txn_item_tag_credit">ائتمان</string>
+    <string name="txn_item_tag_credit">بطاقة</string>
     <string name="txn_item_tag_transfer">تحويل</string>
     <string name="txn_item_tag_investment">استثمار</string>
     <string name="txn_item_tag_recurring">متكرر</string>
@@ -401,6 +401,8 @@
     </plurals>
     <!-- Balance chart legend -->
     <string name="balance_chart_label">اتجاه الرصيد</string>
+    <!-- A selected chart point that averages several days: their first and last date -->
+    <!-- Under the date range above: the averaged amount (%1$s). Keep it short. -->
     <!-- One-time Home card for engaged free users (#945). No price, link or website. -->
     <string name="pro_home_card_title">يعجبك PennyWise؟</string>
     <string name="pro_home_card_body">مع Pro تحصل على قواعد وأهداف وعمليات تصدير واستيراد كشوف حساب بلا حدود.</string>
@@ -442,4 +444,9 @@
     <string name="safe_to_spend_choose_accounts">اختيار الحسابات</string>
     <string name="safe_to_spend_done">تم</string>
     <string name="safe_to_spend_footnote">تأتي الفواتير من اشتراكاتك النشطة. لا تُحتسب البطاقات الائتمانية والقروض أموالًا قابلة للإنفاق.</string>
+    <!-- Weekly guess: a Home card and its sheet. %1$s is a category name, %2$s a currency code. -->
+    <!-- %1$s is the setting's name, "Count card spend as expense". -->
+    <!-- %1$s is the guessed amount. -->
+    <!-- %1$d is a whole percent. -->
+    <!-- %1$s is an amount, %2$d a whole percent. -->
 </resources>

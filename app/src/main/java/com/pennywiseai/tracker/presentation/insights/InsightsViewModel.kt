@@ -10,9 +10,12 @@ import com.pennywiseai.tracker.domain.insights.Insight
 import com.pennywiseai.tracker.domain.insights.InsightFact
 import com.pennywiseai.tracker.domain.insights.InsightsLoader
 import com.pennywiseai.tracker.domain.insights.InsightsSnapshot
+import com.pennywiseai.tracker.domain.insights.PaydayProjectionLoader
+import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.review.CurrencyReview
 import com.pennywiseai.tracker.domain.review.CycleTotal
 import com.pennywiseai.tracker.domain.review.ReviewRange
+import com.pennywiseai.tracker.domain.spending.PaydayProjection
 import com.pennywiseai.tracker.domain.spending.Runway
 import com.pennywiseai.tracker.utils.Money
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -25,6 +28,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -39,6 +43,10 @@ data class InsightsUiState(
     val review: CurrencyReview?,
     /** The selected currency's last cycles, oldest first, ending with this one. */
     val cycles: List<CycleTotal>,
+    /** The type view [cycles]' spend is counted as: a cycle's transactions open in it. */
+    val spendFilter: TransactionTypeFilter = TransactionTypeFilter.EXPENSE,
+    /** The profile the figures were worked out in (null for every profile): a cycle's list keeps to it. */
+    val profileId: Long? = null,
     val insights: List<Insight>,
     val dismissed: List<Insight>,
     /** What active subscriptions in this currency cost a month; null without any. */
@@ -47,19 +55,39 @@ data class InsightsUiState(
     val hasHistory: Boolean = false,
     /** How long this currency's money would last; null without enough history. */
     val runway: Runway? = null,
+    /** Whether this currency's balance covers the bills due before payday; null without a known balance. */
+    val paydayProjection: PaydayProjection? = null,
 ) {
     /** Nothing recorded this cycle and nothing to say. */
     val isEmpty: Boolean get() = currencies.isEmpty()
 }
 
+/**
+ * The list behind a cycle's bar: its days in its [currency], the [type] view its spend was
+ * counted as, and the [profileId] it was worked out in (null for every profile).
+ */
+data class CycleDrillDown(
+    val currency: String,
+    val start: LocalDate,
+    val end: LocalDate,
+    val type: TransactionTypeFilter,
+    val profileId: Long?,
+)
+
 /** [chosen] when it still has something to show, else the busiest currency. */
-internal fun insightsUiState(snapshot: InsightsSnapshot, chosen: String?): InsightsUiState {
+internal fun insightsUiState(
+    snapshot: InsightsSnapshot,
+    chosen: String?,
+    projections: Map<String, PaydayProjection> = emptyMap(),
+): InsightsUiState {
     val reviewed = snapshot.review.currencies.filter { it.hasActivity }
     // A currency with only a subscription in it (an annual bill, say) still gets a page for its monthly cost,
-    // and a runway stands on earlier months, so a quiet cycle still has it to show.
+    // and a runway stands on earlier months, so a quiet cycle still has it to show. So does a payday
+    // projection with a bill or an income in it; a balance alone, flat until the cycle ends, says nothing.
     val currencies = (
         reviewed.map { it.currency } + snapshot.insights.map { it.currency } +
-            snapshot.subscriptionsMonthly.keys + snapshot.runways.keys
+            snapshot.subscriptionsMonthly.keys + snapshot.runways.keys +
+            projections.filterValues { it.hasSomethingDue }.keys
         ).distinct()
     val currency = chosen?.takeIf { it in currencies } ?: currencies.firstOrNull()
     val inCurrency = snapshot.insights.filter { it.currency == currency }
@@ -69,11 +97,14 @@ internal fun insightsUiState(snapshot: InsightsSnapshot, chosen: String?): Insig
         currency = currency,
         review = reviewed.firstOrNull { it.currency == currency },
         cycles = currency?.let { snapshot.review.detail?.cycles?.get(it) }.orEmpty(),
+        spendFilter = snapshot.review.detail?.spendFilter ?: TransactionTypeFilter.EXPENSE,
+        profileId = snapshot.profileId,
         insights = inCurrency.filter { it.id !in snapshot.dismissed },
         dismissed = inCurrency.filter { it.id in snapshot.dismissed },
         subscriptionsMonthly = currency?.let { snapshot.subscriptionsMonthly[it] },
         hasHistory = snapshot.review.hasOlder,
         runway = currency?.let { snapshot.runways[it] },
+        paydayProjection = currency?.let { projections[it] }?.takeIf { it.hasSomethingDue },
     )
 }
 
@@ -93,6 +124,7 @@ private const val HOME_COUNT = 2
 @HiltViewModel
 class InsightsViewModel @Inject constructor(
     loader: InsightsLoader,
+    paydayProjectionLoader: PaydayProjectionLoader,
     private val insightPreferences: InsightPreferences,
     private val savedStateHandle: SavedStateHandle,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
@@ -110,10 +142,15 @@ class InsightsViewModel @Inject constructor(
         .flowOn(defaultDispatcher)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Only the Insights page reads it, through [state]: Home's card never starts it. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val projections = today.flatMapLatest { paydayProjectionLoader.observe(it) }
+        .onStart { emit(emptyMap()) }
+
     /** Null while loading. */
     val state: StateFlow<InsightsUiState?> =
-        combine(snapshot, savedStateHandle.getStateFlow<String?>(KEY_CURRENCY, null)) { loaded, chosen ->
-            loaded?.let { insightsUiState(it, chosen) }
+        combine(snapshot, savedStateHandle.getStateFlow<String?>(KEY_CURRENCY, null), projections) { loaded, chosen, payday ->
+            loaded?.let { insightsUiState(it, chosen, payday) }
         }.flowOn(defaultDispatcher).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Not dismissed, what matters most first; Home picks its card from these with [homeInsights]. */

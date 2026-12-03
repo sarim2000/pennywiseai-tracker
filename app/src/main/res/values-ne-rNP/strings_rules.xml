@@ -458,7 +458,7 @@
     <!-- Transaction type labels (stored value stays the enum name) -->
     <string name="rules_type_income">आम्दानी</string>
     <string name="rules_type_expense">खर्च</string>
-    <string name="rules_type_credit">क्रेडिट</string>
+    <string name="rules_type_credit">कार्ड खर्च</string>
     <string name="rules_type_transfer">स्थानान्तरण</string>
     <string name="rules_type_investment">लगानी</string>
     <string name="rules_select_transaction_type">लेनदेन प्रकार छान्नुहोस्:</string>
@@ -505,7 +505,6 @@
     <string name="rules_category_name_placeholder">जस्तै, भाडा</string>
     <string name="rules_merchant_placeholder">जस्तै, Amazon</string>
     <string name="rules_description_value_placeholder">जस्तै, मासिक सदस्यता भुक्तानी</string>
-    <string name="rules_account_bank_label">खाता / बैंकको नाम</string>
     <string name="rules_tag_name_label">ट्यागको नाम</string>
     <!-- Rule preview sentence: "When <conditions>, <actions>" -->
     <string name="rules_preview_title">नियमको पूर्वावलोकन</string>

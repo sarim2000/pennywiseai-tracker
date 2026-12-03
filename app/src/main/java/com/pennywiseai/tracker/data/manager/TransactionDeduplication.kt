@@ -1,7 +1,14 @@
 package com.pennywiseai.tracker.data.manager
 
+import com.pennywiseai.parser.core.ParsedTransaction
+import com.pennywiseai.parser.core.TransactionType
+import com.pennywiseai.parser.core.bank.BankParserFactory
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
+import com.pennywiseai.tracker.data.ledger.ledgerType
+import com.pennywiseai.tracker.data.mapper.toEntity
 import java.time.Duration
+import java.time.ZoneId
 
 object TransactionDeduplication {
     /** A credit-limit figure in the SMS: "Avl Limit: INR 57888.3", "Available Limit: INR 3,30,022.99". */
@@ -46,7 +53,8 @@ object TransactionDeduplication {
     ): Boolean {
         if (!hasUpiReference(existing) || !hasUpiReference(incoming)) return false
         if (existing.reference != incoming.reference) return false
-        if (existing.transactionType != incoming.transactionType) return false
+        // A paired transfer leg is stored as TRANSFER but is still the debit or credit its SMS reported (#1536).
+        if (existing.ledgerType() != incoming.ledgerType()) return false
         if (existing.currency != incoming.currency) return false
         if (existing.amount.compareTo(incoming.amount) != 0) return false
         if (!accountsMatch(existing.accountNumber, incoming.accountNumber)) return false
@@ -86,13 +94,38 @@ object TransactionDeduplication {
     fun isBookedByOtherChannel(
         incoming: TransactionEntity,
         nearby: List<TransactionEntity>,
-        notificationAliases: Set<String>
+        notificationAliases: Set<String>,
+        resolveAccount: (ParsedTransaction) -> ParsedTransaction = { it },
     ): Boolean {
         val incomingIsNotification = incoming.smsSender in notificationAliases
-        return nearby.any {
-            (it.smsSender in notificationAliases) != incomingIsNotification &&
-                isSameCharge(it, incoming) &&
-                accountsMatch(it.accountNumber, incoming.accountNumber)
+        return nearby.any { saved ->
+            if ((saved.smsSender in notificationAliases) == incomingIsNotification) return@any false
+            isSameSourceCharge(saved, incoming, resolveAccount)
+        }
+    }
+
+    /**
+     * [saved] and [incoming] are one charge on one account, judged by the account the saved
+     * row's message came from. A Set account rule can send unrelated source accounts to the
+     * same destination, so its message is read again and given the same user-confirmed
+     * aliases as the incoming row.
+     */
+    fun isSameSourceCharge(
+        saved: TransactionEntity,
+        incoming: TransactionEntity,
+        resolveAccount: (ParsedTransaction) -> ParsedTransaction = { it }
+    ): Boolean {
+        val source = sourceTransaction(saved)?.let(resolveAccount)?.toEntity() ?: saved
+        return source.amount.compareTo(incoming.amount) == 0 && isSameCharge(source, incoming) &&
+            accountsMatch(source.accountNumber, incoming.accountNumber)
+    }
+
+    private fun sourceTransaction(saved: TransactionEntity): ParsedTransaction? {
+        val sender = saved.smsSender ?: return null
+        val body = saved.smsBody ?: return null
+        val timestamp = saved.dateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        return BankParserFactory.getParsers(sender).firstNotNullOfOrNull { parser ->
+            runCatching { parser.parse(body, sender, timestamp) }.getOrNull()?.takeUnless { it.type == TransactionType.BALANCE_UPDATE }
         }
     }
 
@@ -101,6 +134,8 @@ object TransactionDeduplication {
         incoming: TransactionEntity
     ): Boolean {
         if (!isSameUpiTransaction(existing, incoming)) return false
+        // The incoming SMS knows nothing of the pairing; replacing the leg would split the pair.
+        if (existing.isPairedTransferLeg) return false
 
         val existingIsPartnerBank = existing.bankName.equals("State Bank of India", ignoreCase = true)
         val incomingIsPartnerBank = incoming.bankName.equals("State Bank of India", ignoreCase = true)
@@ -166,8 +201,8 @@ object TransactionDeduplication {
 
     private fun accountsMatch(existingAccount: String?, incomingAccount: String?): Boolean {
         return existingAccount.isNullOrBlank() ||
-                incomingAccount.isNullOrBlank() ||
-                existingAccount == incomingAccount
+            incomingAccount.isNullOrBlank() ||
+            existingAccount == incomingAccount
     }
 
     private data class DuplicateKey(

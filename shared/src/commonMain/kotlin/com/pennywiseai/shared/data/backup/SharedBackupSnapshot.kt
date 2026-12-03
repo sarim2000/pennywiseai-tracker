@@ -1,0 +1,426 @@
+package com.pennywiseai.shared.data.backup
+
+import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
+import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
+import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
+import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
+import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
+import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
+import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
+import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
+import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
+import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
+import com.pennywiseai.shared.data.local.entity.SharedTripEntity
+import com.pennywiseai.shared.data.model.SharedTransactionSplit
+import com.pennywiseai.shared.data.model.SharedTransactionType
+import com.pennywiseai.shared.domain.reimbursements.Reimbursements
+import com.pennywiseai.shared.domain.tags.Tags
+
+/**
+ * The collections an iOS backup holds, in today's minor units, each transaction with its
+ * split parts. Restore writes them as they are (no manual-add path, so no balance or rule side
+ * effects) and replaces what the database holds for each, all in one Room transaction. Subscriptions, rules and cards are not part
+ * of a backup and are left alone. [goals] is null for a backup made before goals were kept: the
+ * goals on this device then stay as they are. [loans] is null the same way for a backup made
+ * before loans were kept, and [trips] for one made before trips (whose rows come back in no trip).
+ */
+data class SharedBackupSnapshot(
+    val categories: List<SharedBackupCategory>,
+    val accounts: List<SharedBackupAccount>,
+    val budgets: List<SharedBackupBudget>,
+    val transactions: List<SharedBackupTransaction>,
+    val goals: List<SharedBackupGoal>? = null,
+    val loans: List<SharedBackupLoan>? = null,
+    val trips: List<SharedBackupTrip>? = null
+)
+
+/**
+ * A trip, without its rows: each transaction names the trip it is in ([SharedBackupTransaction.tripUid]).
+ * Its first and last days are midnight UTC of each date, or both null. Uids are kept through a restore.
+ */
+data class SharedBackupTrip(
+    val uid: String,
+    val name: String,
+    val note: String?,
+    val startEpochMillis: Long?,
+    val endEpochMillis: Long?,
+    val createdAtEpochMillis: Long
+)
+
+/**
+ * Money lent ([direction] `LENT`) or borrowed (`BORROWED`) with what was paid back, in its
+ * [currency]. Uids are kept through a restore.
+ */
+data class SharedBackupLoan(
+    val uid: String,
+    val personName: String,
+    val direction: String,
+    val amountMinor: Long,
+    val currency: String,
+    val note: String?,
+    val occurredAtEpochMillis: Long,
+    val createdAtEpochMillis: Long,
+    val payments: List<SharedBackupLoanPayment>
+)
+
+/** Money paid back on a loan, above zero and in the loan's currency. */
+data class SharedBackupLoanPayment(
+    val uid: String,
+    val amountMinor: Long,
+    val occurredAtEpochMillis: Long,
+    val note: String?
+)
+
+/** A savings goal with what was put toward it, in its [currency]. Uids are kept through a restore. */
+data class SharedBackupGoal(
+    val uid: String,
+    val name: String,
+    val targetMinor: Long,
+    val currency: String,
+    val alreadySavedMinor: Long,
+    val dueEpochMillis: Long?,
+    val isArchived: Boolean,
+    val createdAtEpochMillis: Long,
+    val contributions: List<SharedBackupGoalContribution>
+)
+
+/** Money put toward a goal (positive) or taken out (negative), in the goal's currency. */
+data class SharedBackupGoalContribution(
+    val uid: String,
+    val amountMinor: Long,
+    val occurredAtEpochMillis: Long,
+    val note: String?
+)
+
+data class SharedBackupCategory(
+    val name: String,
+    val colorHex: String,
+    val isIncome: Boolean,
+    val isSystem: Boolean,
+    val displayOrder: Int
+)
+
+/** The account's latest balance, restored as one balance snapshot taken at [updatedAtEpochMillis]. */
+data class SharedBackupAccount(
+    val bankName: String,
+    val accountLast4: String,
+    val balanceMinor: Long,
+    val currency: String,
+    val accountType: String?,
+    val isCreditCard: Boolean,
+    val updatedAtEpochMillis: Long,
+    /** Set on an account opened in the app, which keeps following its transactions after a restore. */
+    val openingBalanceMinor: Long? = null
+)
+
+/** [startEpochMillis] inclusive, [endEpochMillis] exclusive, as the budget editor writes them. */
+data class SharedBackupBudget(
+    val name: String,
+    val limitMinor: Long,
+    val periodType: String,
+    val groupType: String,
+    val currency: String,
+    val isActive: Boolean,
+    val startEpochMillis: Long,
+    val endEpochMillis: Long,
+    val categoryLimits: List<SharedBackupBudgetCategory>
+)
+
+data class SharedBackupBudgetCategory(
+    val categoryName: String,
+    val limitMinor: Long
+)
+
+/**
+ * [transactionHash] and [reference] keep a restored SMS row from being imported again.
+ * [balanceAfterMinor] is the account balance the SMS reported, in this row's [currency].
+ * [isRefund] and [excludedFromAnalytics] are how the row counts in the figures; a backup
+ * written before they existed has neither. [splits] are its parts by category, in its currency
+ * and adding up to its amount; empty when it isn't split, and in any backup made before splits.
+ * [transferPairId] links the two legs of a transfer between the user's accounts ([isTransferIn]
+ * on the side the money arrives); null on any other row, and in any backup made before transfers.
+ * [tags] are the names of the tags it carries; empty in any backup made before tags.
+ * [tripUid] is the trip it is in; null when it is in none, and in any backup made before trips.
+ * [reimbursementStatus] is PENDING or REIMBURSED on money out someone pays back; null when it
+ * isn't one, and in any backup made before reimbursements.
+ */
+data class SharedBackupTransaction(
+    val merchantName: String,
+    val category: String,
+    val amountMinor: Long,
+    val currency: String,
+    val transactionType: String,
+    val occurredAtEpochMillis: Long,
+    val note: String?,
+    val bankName: String?,
+    val accountLast4: String?,
+    val transactionHash: String?,
+    val reference: String?,
+    val balanceAfterMinor: Long?,
+    val isRefund: Boolean = false,
+    val excludedFromAnalytics: Boolean = false,
+    val splits: List<SharedTransactionSplit> = emptyList(),
+    val transferPairId: String? = null,
+    val isTransferIn: Boolean = false,
+    val tags: List<String> = emptyList(),
+    val tripUid: String? = null,
+    val reimbursementStatus: String? = null
+)
+
+/** What a restore wrote, or why it wrote nothing. */
+data class SharedBackupRestoreResult(
+    val transactions: Int,
+    val categories: Int,
+    val budgets: Int,
+    val accounts: Int,
+    val error: String?,
+    val goals: Int = 0,
+    val loans: Int = 0,
+    val trips: Int = 0
+)
+
+/**
+ * Rows for one restore. Budget ids are assigned on insert, so each budget carries its own limits.
+ * [transactionSplits] runs alongside [transactions]: entry i holds row i's parts (empty when it
+ * isn't split), whose transaction id is filled in once the row exists.
+ */
+internal data class SharedBackupTables(
+    val categories: List<SharedCategoryEntity>,
+    val accounts: List<SharedAccountBalanceEntity>,
+    val budgets: List<Pair<SharedBudgetEntity, List<SharedBudgetCategoryEntity>>>,
+    val transactions: List<SharedTransactionEntity>,
+    val transactionSplits: List<List<SharedTransactionSplitEntity>> = emptyList(),
+    /** Alongside [transactions] the same way: entry i holds the tag names row i carries. */
+    val transactionTags: List<List<String>> = emptyList(),
+    /** Null leaves the stored goals alone. Goal ids are assigned on insert, so each goal carries its contributions. */
+    val goals: List<Pair<SharedGoalEntity, List<SharedGoalContributionEntity>>>? = null,
+    /** Null leaves the stored loans alone. Loan ids are assigned on insert, so each loan carries its payments. */
+    val loans: List<Pair<SharedLoanEntity, List<SharedLoanPaymentEntity>>>? = null,
+    /** Null leaves the stored trips alone (their rows are replaced, so they are left with none). */
+    val trips: List<SharedTripEntity>? = null,
+    /** Alongside [transactions] the same way: entry i is the uid of the trip row i is in, or null. */
+    val transactionTrips: List<String?> = emptyList()
+)
+
+/** [value] in any case. A type this build doesn't know refuses the file rather than restoring the row as an expense. */
+private fun backupType(value: String): SharedTransactionType =
+    SharedTransactionType.entries.firstOrNull { it.name == value.uppercase() }
+        ?: throw IllegalArgumentException("A transaction in this backup has a type this app doesn't know")
+
+internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTables = SharedBackupTables(
+    categories = categories.map {
+        SharedCategoryEntity(
+            name = it.name,
+            colorHex = it.colorHex,
+            isSystem = it.isSystem,
+            isIncome = it.isIncome,
+            displayOrder = it.displayOrder,
+            createdAtEpochMillis = nowEpochMillis,
+            updatedAtEpochMillis = nowEpochMillis
+        )
+    },
+    accounts = accounts.map {
+        SharedAccountBalanceEntity(
+            bankName = it.bankName,
+            accountLast4 = it.accountLast4,
+            timestampEpochMillis = it.updatedAtEpochMillis,
+            balanceMinor = it.balanceMinor,
+            isCreditCard = it.isCreditCard,
+            accountType = it.accountType,
+            currency = it.currency,
+            createdAtEpochMillis = nowEpochMillis,
+            openingBalanceMinor = it.openingBalanceMinor
+        )
+    },
+    budgets = budgets.mapIndexed { index, budget ->
+        SharedBudgetEntity(
+            name = budget.name,
+            limitMinor = budget.limitMinor,
+            periodType = budget.periodType,
+            startEpochMillis = budget.startEpochMillis,
+            endEpochMillis = budget.endEpochMillis,
+            isActive = budget.isActive,
+            groupType = budget.groupType,
+            currency = budget.currency,
+            createdAtEpochMillis = nowEpochMillis,
+            // The list sorts newest first; one millisecond apart keeps the backup's order.
+            updatedAtEpochMillis = nowEpochMillis - index
+        ) to budget.categoryLimits.map {
+            // budgetId is filled in once the budget row exists.
+            SharedBudgetCategoryEntity(budgetId = 0, categoryName = it.categoryName, budgetAmountMinor = it.limitMinor)
+        }
+    },
+    transactions = transactions.map {
+        val type = backupType(it.transactionType)
+        // Only a TRANSFER can be a leg.
+        val pairId = if (type == SharedTransactionType.TRANSFER) it.transferPairId else null
+        SharedTransactionEntity(
+            amountMinor = it.amountMinor,
+            merchantName = it.merchantName,
+            category = it.category,
+            transactionType = type.name,
+            occurredAtEpochMillis = it.occurredAtEpochMillis,
+            note = it.note,
+            currency = it.currency,
+            transactionHash = it.transactionHash,
+            reference = it.reference,
+            bankName = it.bankName,
+            accountLast4 = it.accountLast4,
+            balanceAfterMinor = it.balanceAfterMinor,
+            // Only INCOME can be a refund, whatever the file says.
+            isRefund = it.isRefund && type == SharedTransactionType.INCOME,
+            excludedFromAnalytics = it.excludedFromAnalytics,
+            transferPairId = pairId,
+            isTransferIn = it.isTransferIn && pairId != null,
+            // Only money out can be paid back, whatever the file says; a status this build
+            // doesn't know is dropped rather than stored.
+            reimbursementStatus = Reimbursements.parse(it.reimbursementStatus)?.takeIf { Reimbursements.canCarry(type.name) }
+        )
+    },
+    // Trimmed as replaceSplits stores them, so a part still matches its budget line by name.
+    transactionSplits = transactions.map { tx ->
+        tx.splits.map { SharedTransactionSplitEntity(transactionId = 0, category = it.category.trim(), amountMinor = it.amountMinor, createdAtEpochMillis = nowEpochMillis) }
+    },
+    // Normalized as a tag edit stores them, each tag once per row.
+    transactionTags = transactions.map { Tags.distinct(it.tags) },
+    transactionTrips = transactions.map { it.tripUid },
+    trips = trips?.map {
+        SharedTripEntity(
+            uid = it.uid,
+            name = it.name.trim(),
+            note = it.note?.trim()?.takeIf { note -> note.isNotEmpty() },
+            startEpochMillis = it.startEpochMillis,
+            endEpochMillis = it.endEpochMillis,
+            createdAtEpochMillis = it.createdAtEpochMillis,
+            updatedAtEpochMillis = nowEpochMillis
+        )
+    },
+    goals = goals?.map { goal ->
+        SharedGoalEntity(
+            uid = goal.uid,
+            name = goal.name.trim(),
+            targetMinor = goal.targetMinor,
+            currency = goal.currency.trim().uppercase(),
+            alreadySavedMinor = goal.alreadySavedMinor,
+            dueEpochMillis = goal.dueEpochMillis,
+            isArchived = goal.isArchived,
+            createdAtEpochMillis = goal.createdAtEpochMillis,
+            updatedAtEpochMillis = nowEpochMillis
+        ) to goal.contributions.map {
+            // goalId is filled in once the goal row exists.
+            SharedGoalContributionEntity(
+                uid = it.uid,
+                goalId = 0,
+                amountMinor = it.amountMinor,
+                occurredAtEpochMillis = it.occurredAtEpochMillis,
+                note = it.note,
+                createdAtEpochMillis = nowEpochMillis
+            )
+        }
+    },
+    loans = loans?.map { loan ->
+        SharedLoanEntity(
+            uid = loan.uid,
+            personName = loan.personName.trim(),
+            direction = loan.direction,
+            amountMinor = loan.amountMinor,
+            currency = loan.currency.trim().uppercase(),
+            note = loan.note,
+            occurredAtEpochMillis = loan.occurredAtEpochMillis,
+            createdAtEpochMillis = loan.createdAtEpochMillis,
+            updatedAtEpochMillis = nowEpochMillis
+        ) to loan.payments.map {
+            // loanId is filled in once the loan row exists.
+            SharedLoanPaymentEntity(
+                uid = it.uid,
+                loanId = 0,
+                amountMinor = it.amountMinor,
+                occurredAtEpochMillis = it.occurredAtEpochMillis,
+                note = it.note,
+                createdAtEpochMillis = nowEpochMillis
+            )
+        }
+    }
+)
+
+internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBackupSnapshot(
+    categories = categories.map {
+        SharedBackupCategory(it.name, it.colorHex, it.isIncome, it.isSystem, it.displayOrder)
+    },
+    accounts = accounts.map {
+        SharedBackupAccount(
+            bankName = it.bankName,
+            accountLast4 = it.accountLast4,
+            balanceMinor = it.balanceMinor,
+            currency = it.currency,
+            accountType = it.accountType,
+            isCreditCard = it.isCreditCard,
+            updatedAtEpochMillis = it.timestampEpochMillis,
+            openingBalanceMinor = it.openingBalanceMinor
+        )
+    },
+    budgets = budgets.map { (budget, limits) ->
+        SharedBackupBudget(
+            name = budget.name,
+            limitMinor = budget.limitMinor,
+            periodType = budget.periodType,
+            groupType = budget.groupType,
+            currency = budget.currency,
+            isActive = budget.isActive,
+            startEpochMillis = budget.startEpochMillis,
+            endEpochMillis = budget.endEpochMillis,
+            categoryLimits = limits.map { SharedBackupBudgetCategory(it.categoryName, it.budgetAmountMinor) }
+        )
+    },
+    transactions = transactions.mapIndexed { index, it ->
+        SharedBackupTransaction(
+            merchantName = it.merchantName,
+            category = it.category,
+            amountMinor = it.amountMinor,
+            currency = it.currency,
+            transactionType = it.transactionType,
+            occurredAtEpochMillis = it.occurredAtEpochMillis,
+            note = it.note,
+            bankName = it.bankName,
+            accountLast4 = it.accountLast4,
+            transactionHash = it.transactionHash,
+            reference = it.reference,
+            balanceAfterMinor = it.balanceAfterMinor,
+            isRefund = it.isRefund,
+            excludedFromAnalytics = it.excludedFromAnalytics,
+            transferPairId = it.transferPairId,
+            isTransferIn = it.isTransferIn,
+            splits = transactionSplits.getOrNull(index).orEmpty().map { part -> SharedTransactionSplit(part.category, part.amountMinor) },
+            tags = transactionTags.getOrNull(index).orEmpty(),
+            tripUid = transactionTrips.getOrNull(index),
+            reimbursementStatus = it.reimbursementStatus
+        )
+    },
+    goals = goals?.map { (goal, contributions) ->
+        SharedBackupGoal(
+            uid = goal.uid,
+            name = goal.name,
+            targetMinor = goal.targetMinor,
+            currency = goal.currency,
+            alreadySavedMinor = goal.alreadySavedMinor,
+            dueEpochMillis = goal.dueEpochMillis,
+            isArchived = goal.isArchived,
+            createdAtEpochMillis = goal.createdAtEpochMillis,
+            contributions = contributions.map { SharedBackupGoalContribution(it.uid, it.amountMinor, it.occurredAtEpochMillis, it.note) }
+        )
+    },
+    loans = loans?.map { (loan, payments) ->
+        SharedBackupLoan(
+            uid = loan.uid,
+            personName = loan.personName,
+            direction = loan.direction,
+            amountMinor = loan.amountMinor,
+            currency = loan.currency,
+            note = loan.note,
+            occurredAtEpochMillis = loan.occurredAtEpochMillis,
+            createdAtEpochMillis = loan.createdAtEpochMillis,
+            payments = payments.map { SharedBackupLoanPayment(it.uid, it.amountMinor, it.occurredAtEpochMillis, it.note) }
+        )
+    },
+    trips = trips?.map { SharedBackupTrip(it.uid, it.name, it.note, it.startEpochMillis, it.endEpochMillis, it.createdAtEpochMillis) }
+)

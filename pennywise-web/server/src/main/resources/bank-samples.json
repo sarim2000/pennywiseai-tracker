@@ -68,11 +68,11 @@
     },
     "Arab Bank": {
       "sender": "ArabBank",
-      "message": "A Trx using Card XXXX2020 from PORKBUN COM for USD 9.84 ",
-      "currency": "USD",
-      "amount": "9.84",
+      "message": "A Trx using Card XXXX2020 from EXAMPLE SHOP for JOD 2.750 ",
+      "currency": "JOD",
+      "amount": "2.750",
       "type": "EXPENSE",
-      "merchant": "PORKBUN COM",
+      "merchant": "EXAMPLE SHOP",
       "accountLast4": "2020",
       "reference": null,
       "balance": null
@@ -231,6 +231,17 @@
       "reference": null,
       "balance": "15000.50"
     },
+    "Banque Misr": {
+      "sender": "Banque Misr",
+      "message": "Thank you for using BM card ****1234 now Debited by EGP 499.99 at ONLINE SHOP on 15/07 ,available now EGP 14500.26  For more account info join https://bnkmsr.com/online",
+      "currency": "EGP",
+      "amount": "499.99",
+      "type": "EXPENSE",
+      "merchant": "ONLINE SHOP",
+      "accountLast4": "1234",
+      "reference": null,
+      "balance": "14500.26"
+    },
     "Belarusbank": {
       "sender": "ASB.BY",
       "message": "NALICHNYE 100.00 USD  KARTA #3333 DATA 26.10.2023 17:42:31 DANA MALL' RB.795 ATM>MINSK>BY MCC:6011 OSTATOK 1505.15 BYN",
@@ -244,14 +255,14 @@
     },
     "CIB Egypt": {
       "sender": "CIB",
-      "message": "The transaction on your credit card#8016  from ORACLE IRELAND  with EUR .93 on 15/11/25  at 05:14 has been refunded. Please try again. Thank you",
-      "currency": "EUR",
-      "amount": "0.93",
-      "type": "INCOME",
-      "merchant": "ORACLE IRELAND",
-      "accountLast4": "8016",
-      "reference": null,
-      "balance": null
+      "message": "يرجى العلم انه تم تنفيذ عملية شراء لحظي من حسابك المنتهي بـ ********1234 بمبلغ 50.00 جم من Mobile Recharge برقم مرجعي c3d4e5f6 بتاريخ 07-01-2026 19:11 الرصيد المتاح 12500.75 جم للمزيد، برجاء الاتصال بـ 19666.",
+      "currency": "EGP",
+      "amount": "50.00",
+      "type": "EXPENSE",
+      "merchant": "Mobile Recharge",
+      "accountLast4": "1234",
+      "reference": "c3d4e5f6",
+      "balance": "12500.75"
     },
     "CIMB Thai": {
       "sender": "CIMB",
@@ -287,15 +298,15 @@
       "balance": null
     },
     "Canara Bank": {
-      "sender": "VK-CANBNK-S",
-      "message": "Dear Customer, Acct XXX123 Dr. INR 260.00 on 06/07/26 to SAMPLE MART; UPI: 123456789012; Bal INR 12,345.67.Not you? SMS BLOCKUPI to XXXXXXXXXX-CanaraBank",
+      "sender": "JD-CANBNK-S",
+      "message": "A/c XX123 Cr INR 1,00,000.00 on 30/11/26 from TEST PAYER; IMPS: 123456789012; Bal INR 1,05,000.00-CanaraBank",
       "currency": "INR",
-      "amount": "260.00",
-      "type": "EXPENSE",
-      "merchant": "SAMPLE MART",
+      "amount": "100000.00",
+      "type": "INCOME",
+      "merchant": "TEST PAYER",
       "accountLast4": "123",
       "reference": "123456789012",
-      "balance": "12345.67"
+      "balance": "105000.00"
     },
     "Central Bank of India": {
       "sender": "JD-CENTBK-S",
@@ -451,6 +462,17 @@
       "reference": "February 21, 2025",
       "balance": null
     },
+    "Doha Bank": {
+      "sender": "DohaBank",
+      "message": "QA Visa Infinite card *1234 debited QAR 22 at SUNLIFE PHARMACY AL NOOR QA on 11/27 08:31. Available limit QAR 31554.62 For enquiries call 00000000",
+      "currency": "QAR",
+      "amount": "22",
+      "type": "CREDIT",
+      "merchant": "SUNLIFE PHARMACY AL NOOR",
+      "accountLast4": "1234",
+      "reference": null,
+      "balance": null
+    },
     "Emirates Islamic": {
       "sender": "EI SMS",
       "message": "Online Banking Transfer From Account: 123XXX12XXX12 Amount: AED 12,123.00 Date: 21/12/2024 20:12 Available Balance: AED 123,123.12",
@@ -551,14 +573,14 @@
       "balance": "1127.55"
     },
     "HDFC Bank": {
-      "sender": "HDFCBK",
-      "message": "Sent Rs.15000.00 From HDFC Bank A/C *1234 To TEST MERCHANT PVT LTD On 01/01/26 Ref 567890567890 Not You? Call 18005556789/SMS BLOCK UPI to 7305556789",
+      "sender": "JM-HDFC-BK",
+      "message": "A transaction of Rs. 2,222 was made using your HDFC Bank Pixel Play Credit Card at credpay.redbus@axis via UPI 000000000000 on 16/11/26 at 21:37. Not you? Block your Card: https://example.invalid/b or SMS BLOCKPCC 0000 to 1800000000",
       "currency": "INR",
-      "amount": "15000.00",
-      "type": "EXPENSE",
-      "merchant": "TEST MERCHANT",
-      "accountLast4": "1234",
-      "reference": "567890567890",
+      "amount": "2222",
+      "type": "CREDIT",
+      "merchant": "credpay.redbus",
+      "accountLast4": "0000",
+      "reference": "000000000000",
       "balance": null
     },
     "HSBC Bank": {
@@ -1033,6 +1055,17 @@
       "accountLast4": "0000",
       "reference": "000000000004",
       "balance": "9000.00"
+    },
+    "QNB Qatar": {
+      "sender": "QNB",
+      "message": "Your EUR Wallet has been used for a purchase for EUR 9.5 approx. at TEST MERCHANT and the available balance is EUR 4714.41.",
+      "currency": "EUR",
+      "amount": "9.5",
+      "type": "EXPENSE",
+      "merchant": "TEST MERCHANT",
+      "accountLast4": null,
+      "reference": null,
+      "balance": "4714.41"
     },
     "SVC Co-operative Bank": {
       "sender": "SVC",

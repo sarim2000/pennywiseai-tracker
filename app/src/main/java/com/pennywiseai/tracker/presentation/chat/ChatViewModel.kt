@@ -17,6 +17,7 @@ import com.pennywiseai.tracker.data.repository.ModelRepository
 import com.pennywiseai.tracker.data.repository.ModelState
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.ui.components.SETTLED_HOLD_MILLIS
+import com.pennywiseai.tracker.utils.Money
 import com.pennywiseai.tracker.utils.TokenUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -135,7 +136,6 @@ class ChatViewModel @Inject constructor(
     val chatStats = combine(llmRepository.getAllMessages(), llmRepository.contextTokens) { visible, tokens ->
         ChatStats(
             messageCount = visible.size,
-            totalCharacters = visible.sumOf { it.message.length },
             estimatedTokens = tokens,
             contextUsagePercent = TokenUtils.calculateContextUsagePercent(tokens, TokenUtils.MODEL_CONTEXT_TOKENS)
         )
@@ -304,7 +304,8 @@ class ChatViewModel @Inject constructor(
                             transactionEvents.onSaved(
                                 type = drafts.map { it.type }.distinct().singleOrNull() ?: TransactionType.EXPENSE,
                                 origin = TransactionOrigin.CHAT,
-                                count = drafts.size
+                                count = drafts.size,
+                                money = drafts.singleOrNull()?.let { Money(it.amount, it.currency) }
                             )
                             com.pennywiseai.tracker.worker.MoneyAlertWorker.enqueue(context)
                             // Saved: the card stays drawn with its check for a beat. Its line is
@@ -484,7 +485,6 @@ data class ChatUiState(
 
 data class ChatStats(
     val messageCount: Int = 0,
-    val totalCharacters: Int = 0,
     val estimatedTokens: Int = 0,
     val maxTokens: Int = TokenUtils.MODEL_CONTEXT_TOKENS,
     val contextUsagePercent: Int = 0

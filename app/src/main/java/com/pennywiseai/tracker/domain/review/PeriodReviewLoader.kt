@@ -12,7 +12,7 @@ import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.LoanRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
-import com.pennywiseai.tracker.domain.model.filterTransactionsByProfile
+import com.pennywiseai.tracker.domain.model.isTracked
 import com.pennywiseai.tracker.utils.dateQueryWindow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -110,17 +110,43 @@ class PeriodReviewLoader @Inject constructor(
         transactionRepository.observeActiveTransactionCount(),
     ) { _, _, _, _ -> }
 
+    /**
+     * The [count] weeks ending with the last full one, oldest first, as the Week review
+     * counts them (forgiven loans aside: they belong to no category): the weekly guess's
+     * question and its slider.
+     */
+    suspend fun lastWeeks(count: Int, today: LocalDate = LocalDate.now()): PeriodDetail {
+        val firstDay = localFirstDayOfWeek()
+        val weeks = (count downTo 1).map { back ->
+            reviewRange(ReviewKind.WEEK, -back, today, cycleStartDay = 1, firstDay).let { it.start to it.end }
+        }
+        val keep = currentScope()
+        return buildPeriodDetail(
+            cycles = weeks,
+            rows = rowsIn(weeks.first().first, weeks.last().second).first().filter { keep(it.transaction) },
+            creditAsExpense = userPreferencesRepository.countCreditCardAsExpense.first(),
+            parentOf = categoryRepository.getAllCategories().first().parentNameOf(),
+        )
+    }
+
     /** How many transactions a period holds, by the same scope the review itself uses. */
     suspend fun rowCount(start: LocalDate, end: LocalDate): Int {
         val keep = currentScope()
         return rowsIn(start, end).first().count { keep(it.transaction) }
     }
 
-    /** Rows dated [start]..[end] in the review's scope: the selected profile, no ignored accounts. */
-    fun scopedRows(start: LocalDate, end: LocalDate): Flow<List<TransactionWithSplits>> = combine(
+    /**
+     * Rows dated [start]..[end] in the review's scope: [profileId] (the selected profile
+     * by default; null for all), no ignored accounts.
+     */
+    fun scopedRows(
+        start: LocalDate,
+        end: LocalDate,
+        profileId: Flow<Long?> = userPreferencesRepository.selectedProfileId,
+    ): Flow<List<TransactionWithSplits>> = combine(
         rowsIn(start, end),
         ignoredKeys(),
-        userPreferencesRepository.selectedProfileId,
+        profileId,
         accountBalanceRepository.getAllLatestBalances(),
     ) { rows, ignored, profileId, balances ->
         val keep = scopeOf(ignored, profileId, balances)
@@ -169,10 +195,7 @@ class PeriodReviewLoader @Inject constructor(
         balances: List<AccountBalanceEntity>,
     ): (TransactionEntity) -> Boolean {
         val profileKeys = buildProfileAccountKeys(balances)
-        return { tx ->
-            !IgnoredAccountsStore.isIgnored(ignored, tx.bankName, tx.accountNumber) &&
-                filterTransactionsByProfile(listOf(tx), profileId, profileKeys).isNotEmpty()
-        }
+        return { it.isTracked(profileId, ignored, profileKeys) }
     }
 
     private suspend fun settlementLoss(

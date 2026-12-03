@@ -2,6 +2,20 @@
 <resources>
     <!-- ══ Settings screen ══ -->
     <string name="settings_title">الإعدادات</string>
+    <string name="settings_search">ابحث في الإعدادات</string>
+    <string name="settings_search_empty">لا توجد إعدادات تطابق “%1$s”</string>
+    <plurals name="settings_search_results">
+        <item quantity="zero">%1$d إعداد</item>
+        <item quantity="one">%1$d إعداد</item>
+        <item quantity="two">%1$d إعداد</item>
+        <item quantity="few">%1$d إعدادات</item>
+        <item quantity="many">%1$d إعدادًا</item>
+        <item quantity="other">%1$d إعداد</item>
+    </plurals>
+    <!-- Other words people type for these settings; search only, never shown. -->
+    <string name="settings_search_keywords_dark">الوضع الداكن، المظهر الداكن، الوضع الليلي، السمة، المظهر</string>
+    <string name="settings_search_keywords_light">الوضع الفاتح، المظهر الفاتح، الوضع النهاري، السمة، المظهر</string>
+    <string name="settings_search_keywords_app_lock">كلمة المرور، رمز PIN، بصمة الإصبع، بصمة الوجه، المصادقة الحيوية</string>
     <string name="settings_back">الرجوع</string>
     <!-- Shared dialog actions -->
     <string name="settings_action_cancel">إلغاء</string>
@@ -12,7 +26,6 @@
     <string name="settings_pro_subtitle_active">مفعّل · كل الميزات المتقدمة متاحة</string>
     <string name="settings_pro_subtitle_upgrade">قواعد وكشوف حساب وتصدير بلا حدود، والمزيد</string>
     <!-- Personalization -->
-    <string name="settings_personalization_section">التخصيص</string>
     <string name="settings_appearance_title">المظهر</string>
     <string name="settings_appearance_subtitle">السمة والألوان والخطوط والتنقل</string>
     <string name="settings_language_title">اللغة</string>
@@ -39,7 +52,6 @@
     <string name="settings_main_account_subtitle">يحدد عملتك الافتراضية</string>
     <string name="settings_main_account_not_set">غير محدد</string>
     <string name="settings_number_format_title">تنسيق الأرقام</string>
-    <string name="settings_number_format_subtitle">طريقة تجميع خانات المبالغ الكبيرة</string>
     <string name="settings_number_format_auto">تلقائي</string>
     <string name="settings_number_format_indian">هندي</string>
     <string name="settings_number_format_international">دولي</string>
@@ -47,7 +59,6 @@
     <string name="settings_number_format_indian_example">1,50,000 (لاك / كرور)</string>
     <string name="settings_number_format_international_example">150,000 (ألف/مليون)</string>
     <string name="settings_date_format_title">تنسيق التاريخ</string>
-    <string name="settings_date_format_subtitle">طريقة عرض التواريخ</string>
     <!-- Budget -->
     <string name="settings_budget_cycle_title">يوم بداية دورة الميزانية</string>
     <string name="settings_budget_cycle_dialog_body">اختر اليوم الذي تبدأ فيه كل دورة ميزانية شهرية. على سبيل المثال، 25 يعني أن الدورة تمتد من 25 إلى 24 من الشهر التالي.</string>
@@ -87,12 +98,6 @@
     </plurals>
     <!-- Data Management -->
     <string name="settings_data_section">إدارة البيانات</string>
-    <string name="settings_manage_accounts_title">إدارة الحسابات</string>
-    <string name="settings_manage_accounts_subtitle">عرض وإدارة حساباتك المصرفية</string>
-    <string name="settings_categories_title">الفئات</string>
-    <string name="settings_categories_subtitle">إدارة فئات المصروفات والدخل</string>
-    <string name="settings_smart_rules_title">القواعد الذكية</string>
-    <string name="settings_smart_rules_subtitle">تصنيف المعاملات تلقائيًا</string>
     <string name="settings_budgets_title">الميزانيات</string>
     <string name="settings_budgets_subtitle">تتبع حدود الإنفاق حسب الفئة</string>
     <string name="settings_loans_title">القروض</string>
@@ -103,11 +108,20 @@
     <string name="settings_transaction_groups_subtitle">تنظيم المعاملات تحت موضوع</string>
     <string name="settings_export_data_title">تصدير البيانات</string>
     <string name="settings_export_data_subtitle">حفظ نسخة احتياطية من كل البيانات في ملف</string>
+    <!-- Settings > Data: a backup file locked with a passphrase the user picks -->
+    <!-- Subtitle of both export rows while a backup export runs; they can't be tapped then -->
+    <!-- Below the passphrase field when creating an encrypted backup; Export stays off until it's met -->
+    <!-- Shown when the backup picked for Import Data is encrypted -->
+    <!-- Restore failed after the passphrase was entered; follows "Import failed: " -->
+    <!-- Settings > Data: exports every transaction as a CSV file -->
     <string name="settings_folder_backup_title">النسخ الاحتياطي التلقائي إلى مجلد</string>
     <string name="settings_folder_backup_subtitle_enabled">نسخة احتياطية يومية الساعة 2:00 صباحًا في المجلد الذي اخترته</string>
     <string name="settings_folder_backup_subtitle_pro">Pro · حفظ نسخة احتياطية في مجلد كل يوم في الثانية صباحا</string>
     <string name="settings_folder_backup_subtitle_disabled">حفظ نسخة احتياطية إلى مجلد كل يوم في الثانية صباحا</string>
     <string name="settings_folder_backup_include_receipts_subtitle">يزيد حجم كل نسخة احتياطية يومية</string>
+    <!-- Settings > Data > Automatic Folder Backup: lock each daily backup with a passphrase -->
+    <!-- Asked before turning off encryption for automatic folder backups -->
+    <!-- Shown when the saved passphrase for automatic backups couldn't be unlocked; backups retry later -->
     <string name="settings_backup_now_title">النسخ الاحتياطي الآن</string>
     <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">النسخة الاحتياطية الأخيرة: %1$s</string>
@@ -117,10 +131,9 @@
     <string name="settings_change_backup_folder_subtitle">اختيار مجلد مختلف للنسخ الاحتياطية التلقائية</string>
     <string name="settings_import_data_title">استيراد البيانات</string>
     <string name="settings_import_data_subtitle">استعادة البيانات من النسخة الاحتياطية</string>
+    <!-- Subtitle of Import Data while a restore runs; it can't be tapped then -->
     <string name="settings_import_csv_title">استيراد المعاملات (CSV)</string>
     <string name="settings_import_csv_subtitle">استيراد من ملف CSV صدّرته من PennyWise</string>
-    <string name="settings_import_statement_title">استيراد كشف حساب</string>
-    <string name="settings_import_statement_subtitle">كشوف حساب بنكية (Excel وCSV) أو ملفات PDF من تطبيقات UPI</string>
     <string name="settings_unrecognized_sms_title">رسائل لم يُتعرّف عليها</string>
     <string name="settings_unrecognized_sms_subtitle">عرض الرسائل المصرفية غير المدعومة والإبلاغ عنها</string>
     <string name="settings_delete_all_title">حذف جميع المعاملات</string>
@@ -228,9 +241,11 @@
     <string name="settings_folder_select_first">حدد مجلد النسخ الاحتياطي أولاً</string>
     <string name="settings_folder_not_writable">لا يمكن الكتابة إلى مجلد النسخ الاحتياطي المحدد</string>
     <string name="settings_folder_backup_saved">تم حفظ النسخة الاحتياطية في المجلد</string>
+    <!-- The backup reached the folder, but the provider didn't confirm its file name -->
     <string name="settings_folder_backup_enabled">تم تفعيل النسخ الاحتياطي التلقائي إلى المجلد. يتم النسخ يوميًا الساعة 2:00 صباحًا.</string>
     <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">حفظ النسخة الاحتياطية</string>
+    <!-- Title of the Save/Share dialog when the backup was exported with a passphrase -->
     <string name="settings_save_backup_created">تم إنشاء النسخة الاحتياطية بنجاح!</string>
     <string name="settings_save_backup_choose">اختر طريقة حفظها:</string>
     <string name="settings_save_backup_to_files">حفظ في الملفات</string>
@@ -244,6 +259,7 @@
     <string name="settings_notification_access_disabled">انقر لتفعيل إشعارات التطبيقات المصرفية</string>
     <string name="settings_notification_access_on">مفعّل</string>
     <string name="settings_notification_access_off">متوقف</string>
+    <!-- Dismiss the SMS app's alert for a bank SMS PennyWise already alerted on -->
     <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
     <string name="settings_tracked_apps_title">تتبّع تطبيقات أخرى</string>
     <string name="settings_tracked_apps_subtitle_none">اقتراح معاملات من إشعارات أي تطبيق</string>
@@ -268,7 +284,6 @@
     <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_status_not_downloaded">تنزيل نموذج الذكاء الاصطناعي (%1$d MB)</string>
     <string name="settings_ai_status_downloading">جارٍ تنزيل نموذج الذكاء الاصطناعي...</string>
-    <string name="settings_ai_status_paused">توقف التنزيل</string>
     <string name="settings_ai_status_completed">نموذج الذكاء الاصطناعي جاهز للدردشة</string>
     <string name="settings_ai_status_failed">فشل التنزيل</string>
     <string name="settings_ai_status_insufficient_space">لا توجد مساحة تخزين كافية</string>
@@ -281,8 +296,6 @@
     <string name="settings_ai_download_progress">%1$d MB / %2$d MB</string>
     <string name="settings_ai_cancel_download">إلغاء التنزيل</string>
     <string name="settings_ai_info">تحدّث مع الذكاء الاصطناعي عن مصروفاتك واحصل على رؤى مالية. تبقى كل المحادثات خاصة على جهازك.</string>
-    <string name="settings_ai_download_notification_title">نموذج دردشة الذكاء الاصطناعي</string>
-    <string name="settings_ai_download_notification_description">جارٍ تنزيل مساعد الدردشة بالذكاء الاصطناعي لـ PennyWise</string>
     <!-- Developer -->
     <string name="settings_developer_section">المطور</string>
     <string name="settings_developer_mode_title">وضع المطور</string>
@@ -291,7 +304,6 @@
     <string name="settings_webhooks_subtitle">إرسال البيانات المختارة إلى نقطة النهاية الخاصة بك</string>
     <string name="settings_webhooks_subtitle_pro">Pro · إرسال البيانات المختارة إلى نقطة النهاية الخاصة بك</string>
     <!-- Support & Community -->
-    <string name="settings_support_section">الدعم والمجتمع</string>
     <string name="settings_help_faq_title">المساعدة والأسئلة الشائعة</string>
     <string name="settings_help_faq_subtitle">الأسئلة الشائعة والمساعدة</string>
     <string name="settings_user_guide_title">دليل المستخدم</string>
@@ -369,10 +381,6 @@
     <string name="appearance_nav_floating_subtitle">عصري وأنيق</string>
     <string name="appearance_nav_normal">عادي</string>
     <string name="appearance_nav_normal_subtitle">M3 القياسي</string>
-    <!-- Cover style -->
-    <string name="appearance_cover_section">نمط الغلاف</string>
-    <string name="appearance_cover_none">لا يوجد</string>
-    <string name="appearance_cover_selected">المحدد</string>
     <!-- Fonts -->
     <string name="appearance_fonts_section">الخطوط</string>
     <!-- Google Sans Flex has Latin letters only; other scripts show in the system font. -->
@@ -499,10 +507,10 @@
     <string name="faq_expand">توسيع</string>
     <!-- Transaction Types -->
     <string name="faq_transaction_types_section">أنواع المعاملات</string>
-    <string name="faq_wallet_credit_question">لماذا تُصنَّف معاملات المحفظة كائتمان؟</string>
-    <string name="faq_wallet_credit_answer">تُصنَّف معاملات المحفظة (Amazon Pay وPaytm وغيرها) كائتمان لأنها تُخصم أولًا من حسابك البنكي أو بطاقتك الائتمانية، وليست خصمًا مباشرًا من البنك. يساعد ذلك على تتبّع طريقة الدفع الفعلية.</string>
+    <string name="faq_wallet_credit_question">لماذا تُصنَّف معاملات المحفظة كإنفاق بالبطاقة؟</string>
+    <string name="faq_wallet_credit_answer">تُصنَّف معاملات المحفظة (Amazon Pay وPaytm وغيرها) كإنفاق بالبطاقة لأنها تُخصم أولًا من حسابك البنكي أو بطاقتك الائتمانية، وليست خصمًا مباشرًا من البنك. يساعد ذلك على تتبّع طريقة الدفع الفعلية.</string>
     <string name="faq_transaction_types_question">ما هو الفرق بين أنواع المعاملات الخمسة؟</string>
-    <string name="faq_transaction_types_answer">• مصروف: أموال تخرج من حسابك (خصومات، مشتريات، دفع فواتير)\n• دخل: أموال تدخل إلى حسابك (راتب، مبالغ مستردة، استرداد نقدي)\n• استثمار: صناديق استثمار مشتركة، أسهم، استثمارات دورية (SIP)، حسابات تداول\n• ائتمان: معاملات بطاقات الائتمان ومدفوعات المحافظ (أموال ستدفعها لاحقًا)\n• تحويل: أموال تنتقل بين حساباتك الخاصة (تحويلات ذاتية)</string>
+    <string name="faq_transaction_types_answer">• مصروف: أموال تخرج من حسابك (خصومات، مشتريات، دفع فواتير)\n• دخل: أموال تدخل إلى حسابك (راتب، مبالغ مستردة، استرداد نقدي)\n• استثمار: صناديق استثمار مشتركة، أسهم، استثمارات دورية (SIP)، حسابات تداول\n• إنفاق البطاقة: معاملات بطاقات الائتمان ومدفوعات المحافظ (أموال ستدفعها لاحقًا)\n• تحويل: أموال تنتقل بين حساباتك الخاصة (تحويلات ذاتية)</string>
     <string name="faq_transfer_vs_expense_question">متى أستخدم التحويل ومتى أستخدم المصروف؟</string>
     <string name="faq_transfer_vs_expense_answer">استخدم التحويل عند نقل المال بين حساباتك (مثلًا من حساب التوفير إلى الحساب الجاري). لا يؤثر ذلك على صافي ثروتك. واستخدم المصروف للإنفاق الفعلي.</string>
     <!-- SMS Parsing -->

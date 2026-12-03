@@ -16,6 +16,7 @@
     <string name="home_section_loans">उधार</string>
     <string name="home_section_groups">ग्रुप</string>
     <string name="home_section_accounts">बैंक खाते</string>
+    <!-- Last row of Home's accounts: the credit cards' unused limit, totalled per currency -->
     <string name="home_section_activity">गतिविधि</string>
     <!-- Empty state -->
     <string name="home_empty_headline">अभी तक कोई लेनदेन नहीं</string>
@@ -32,7 +33,7 @@
     <string name="home_resync_scan_again">सभी संदेश फिर से स्कैन करें</string>
     <string name="home_resync_scan_again_desc">जो छूट गया था, वह जुड़ जाएगा। आपके बदलाव और सभी मौजूदा लेन-देन जैसे हैं वैसे ही रहेंगे।</string>
     <string name="home_resync_rebuild">शुरू से दोबारा बनाएं</string>
-    <string name="home_resync_rebuild_desc">पार्सर के सुधार लागू करने के लिए SMS लेन-देन दोबारा पढ़ता है। SMS लेन-देन में किए बदलाव रीसेट हो जाएंगे। मैनुअल, आयात किए गए, उधार और ग्रुप वाले लेन-देन बने रहेंगे।</string>
+    <!-- Second step before "Rebuild from scratch" runs (#1555) -->
     <!-- More options sheet -->
     <string name="home_menu_title">अधिक विकल्प</string>
     <string name="home_menu_edit_home">होम स्क्रीन बदलें</string>
@@ -84,7 +85,7 @@
     <string name="type_filter_all">सभी</string>
     <string name="type_filter_income">आय</string>
     <string name="type_filter_expense">व्यय</string>
-    <string name="type_filter_credit">क्रेडिट</string>
+    <string name="type_filter_credit">कार्ड खर्च</string>
     <string name="type_filter_spending">खर्च</string>
     <string name="type_filter_transfer">स्थानांतरण</string>
     <string name="type_filter_investment">निवेश</string>
@@ -111,7 +112,6 @@
     <string name="sms_scan_failed">स्कैन विफल। कृपया पुनः प्रयास करें।</string>
     <string name="sms_scan_cancelled">स्कैन रद्द कर दिया गया</string>
     <string name="sms_scan_starting">स्कैन शुरू हो रहा है...</string>
-    <string name="sms_scan_indicator">एसएमएस स्कैनिंग: %1$d/%2$d</string>
     <!-- Short elapsed/remaining durations -->
     <string name="duration_minutes_seconds">%1$dm %2$ds</string>
     <string name="duration_seconds">%1$ds</string>
@@ -201,11 +201,11 @@
     <!-- Cash flow card -->
     <string name="cash_flow_title">घूमता पैसा</string>
     <string name="cash_flow_subtitle">इस महीने आपके नेट कैश फ़्लो से बाहर के लेन-देन</string>
-    <string name="cash_flow_credit">क्रेडिट</string>
+    <string name="cash_flow_credit">कार्ड खर्च</string>
     <string name="cash_flow_invested">निवेश किया</string>
     <string name="cash_flow_transferred">ट्रांसफ़र किया</string>
     <!-- Transaction row -->
-    <string name="txn_item_tag_credit">क्रेडिट</string>
+    <string name="txn_item_tag_credit">कार्ड</string>
     <string name="txn_item_tag_transfer">स्थानांतरण</string>
     <string name="txn_item_tag_investment">निवेश</string>
     <string name="txn_item_tag_recurring">दोहराव</string>
@@ -307,6 +307,8 @@
     </plurals>
     <!-- Balance chart legend -->
     <string name="balance_chart_label">बैलेंस प्रवृत्ति</string>
+    <!-- A selected chart point that averages several days: their first and last date -->
+    <!-- Under the date range above: the averaged amount (%1$s). Keep it short. -->
     <!-- One-time Home card for engaged free users (#945). No price, link or website. -->
     <string name="pro_home_card_title">PennyWise पसंद आ रहा है?</string>
     <string name="pro_home_card_body">Pro में मिलते हैं अनलिमिटेड नियम, लक्ष्य, निर्यात और स्टेटमेंट आयात।</string>
@@ -348,4 +350,9 @@
     <string name="safe_to_spend_choose_accounts">खाते चुनें</string>
     <string name="safe_to_spend_done">समाप्त</string>
     <string name="safe_to_spend_footnote">बिल आपकी एक्टिव सदस्यताओं से लिए जाते हैं। क्रेडिट कार्ड और लोन को खर्च करने लायक पैसा नहीं माना जाता।</string>
+    <!-- Weekly guess: a Home card and its sheet. %1$s is a category name, %2$s a currency code. -->
+    <!-- %1$s is the setting's name, "Count card spend as expense". -->
+    <!-- %1$s is the guessed amount. -->
+    <!-- %1$d is a whole percent. -->
+    <!-- %1$s is an amount, %2$d a whole percent. -->
 </resources>

@@ -2,6 +2,7 @@
 <resources>
     <!-- ══ Settings screen ══ -->
     <string name="settings_title">Настройки</string>
+    <!-- Other words people type for these settings; search only, never shown. -->
     <string name="settings_back">Назад</string>
     <!-- Shared dialog actions -->
     <string name="settings_action_cancel">Отмена</string>
@@ -12,7 +13,6 @@
     <string name="settings_pro_subtitle_active">Активные · все функции разблокированы</string>
     <string name="settings_pro_subtitle_upgrade">Неограниченные правила, заявления, экспорт и многое другое</string>
     <!-- Personalization -->
-    <string name="settings_personalization_section">Персонализация</string>
     <string name="settings_appearance_title">Внешний вид</string>
     <string name="settings_appearance_subtitle">Тема, цвета, шрифты &amp; навигация</string>
     <string name="settings_language_title">Язык</string>
@@ -37,7 +37,6 @@
     <string name="settings_main_account_subtitle">Устанавливает валюту по умолчанию</string>
     <string name="settings_main_account_not_set">Не задано</string>
     <string name="settings_number_format_title">Числовой формат</string>
-    <string name="settings_number_format_subtitle">Как группируются разряды больших сумм</string>
     <string name="settings_number_format_auto">Авто</string>
     <string name="settings_number_format_indian">Индийский</string>
     <string name="settings_number_format_international">Международные</string>
@@ -45,7 +44,6 @@
     <string name="settings_number_format_indian_example">1,50,000 (озеро / урожай)</string>
     <string name="settings_number_format_international_example">150,000 (тысяча / миллион)</string>
     <string name="settings_date_format_title">Формат даты</string>
-    <string name="settings_date_format_subtitle">Как отображаются даты</string>
     <!-- Budget -->
     <string name="settings_budget_cycle_title">День начала цикла бюджета</string>
     <string name="settings_budget_cycle_dialog_body">Выберите день каждого месячного бюджетного цикла, например 25 означает, что цикл проходит с 25 по 24 следующего месяца.</string>
@@ -79,12 +77,6 @@
     </plurals>
     <!-- Data Management -->
     <string name="settings_data_section">Управление данными</string>
-    <string name="settings_manage_accounts_title">Управление аккаунтами</string>
-    <string name="settings_manage_accounts_subtitle">Просмотр и управление банковскими счетами</string>
-    <string name="settings_categories_title">Категории</string>
-    <string name="settings_categories_subtitle">Управлять категориями расходов и доходов</string>
-    <string name="settings_smart_rules_title">Умные правила</string>
-    <string name="settings_smart_rules_subtitle">Автоматическая категоризация транзакций</string>
     <string name="settings_budgets_title">Бюджеты</string>
     <string name="settings_budgets_subtitle">Отслеживать лимиты расходов по категориям</string>
     <string name="settings_loans_title">Долги</string>
@@ -95,11 +87,20 @@
     <string name="settings_transaction_groups_subtitle">Организовать транзакции по теме</string>
     <string name="settings_export_data_title">Экспорт данных</string>
     <string name="settings_export_data_subtitle">Резервировать все данные в файл</string>
+    <!-- Settings > Data: a backup file locked with a passphrase the user picks -->
+    <!-- Subtitle of both export rows while a backup export runs; they can't be tapped then -->
+    <!-- Below the passphrase field when creating an encrypted backup; Export stays off until it's met -->
+    <!-- Shown when the backup picked for Import Data is encrypted -->
+    <!-- Restore failed after the passphrase was entered; follows "Import failed: " -->
+    <!-- Settings > Data: exports every transaction as a CSV file -->
     <string name="settings_folder_backup_title">Автоматическое резервное копирование папок</string>
     <string name="settings_folder_backup_subtitle_enabled">Ежедневное резервное копирование в 2:00 в выбранную папку</string>
     <string name="settings_folder_backup_subtitle_pro">Pro · Сохранять резервную копию каждый день в 2:00 утра</string>
     <string name="settings_folder_backup_subtitle_disabled">Сохранять резервную копию в папку каждый день в 2:00 утра</string>
     <string name="settings_folder_backup_include_receipts_subtitle">Каждая ежедневная копия станет больше</string>
+    <!-- Settings > Data > Automatic Folder Backup: lock each daily backup with a passphrase -->
+    <!-- Asked before turning off encryption for automatic folder backups -->
+    <!-- Shown when the saved passphrase for automatic backups couldn't be unlocked; backups retry later -->
     <string name="settings_backup_now_title">Резервное копирование сейчас</string>
     <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">Последняя резервная копия: %1$s</string>
@@ -109,10 +110,9 @@
     <string name="settings_change_backup_folder_subtitle">Выберите другую папку для автоматического резервного копирования</string>
     <string name="settings_import_data_title">Импорт данных</string>
     <string name="settings_import_data_subtitle">Восстановить данные из резервной копии</string>
+    <!-- Subtitle of Import Data while a restore runs; it can't be tapped then -->
     <string name="settings_import_csv_title">Импорт транзакций (CSV)</string>
     <string name="settings_import_csv_subtitle">Импортировать из CSV PennyWise</string>
-    <string name="settings_import_statement_title">Импортировать отчёт</string>
-    <string name="settings_import_statement_subtitle">Банковские выписки (Excel, CSV) или PDF из UPI-приложений</string>
     <string name="settings_unrecognized_sms_title">Нераспознанные СМС</string>
     <string name="settings_unrecognized_sms_subtitle">Просмотр и отчет о неподдерживаемых банковских сообщениях</string>
     <string name="settings_delete_all_title">Удалить все транзакции</string>
@@ -206,9 +206,11 @@
     <string name="settings_folder_select_first">Сначала выберите папку с резервной копией</string>
     <string name="settings_folder_not_writable">Запись в выбранную папку резервной копии невозможна</string>
     <string name="settings_folder_backup_saved">Резервное копирование сохранено в папку</string>
+    <!-- The backup reached the folder, but the provider didn't confirm its file name -->
     <string name="settings_folder_backup_enabled">Автоматическое резервное копирование папок включено. Резервные копии выполняются ежедневно в 2:00 утра.</string>
     <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">Сохранить резервную копию</string>
+    <!-- Title of the Save/Share dialog when the backup was exported with a passphrase -->
     <string name="settings_save_backup_created">Резервная копия успешно создана!</string>
     <string name="settings_save_backup_choose">Выберите, как вы хотите сохранить его:</string>
     <string name="settings_save_backup_to_files">Сохранить в файлы</string>
@@ -222,6 +224,7 @@
     <string name="settings_notification_access_disabled">Нажмите, чтобы включить уведомления от банковских приложений</string>
     <string name="settings_notification_access_on">На</string>
     <string name="settings_notification_access_off">Выкл</string>
+    <!-- Dismiss the SMS app's alert for a bank SMS PennyWise already alerted on -->
     <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
     <string name="settings_daily_summary_title">Итоги дня</string>
     <string name="settings_daily_summary_subtitle">Сводка расходов за день в 21:00</string>
@@ -232,7 +235,6 @@
     <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_status_not_downloaded">Скачать модель AI (%1$d MB)</string>
     <string name="settings_ai_status_downloading">Загрузка модели ИИ...</string>
-    <string name="settings_ai_status_paused">Загрузка прервана</string>
     <string name="settings_ai_status_completed">Модель AI готова к чату</string>
     <string name="settings_ai_status_failed">Ошибка загрузки</string>
     <string name="settings_ai_status_insufficient_space">Недостаточно места</string>
@@ -245,8 +247,6 @@
     <string name="settings_ai_download_progress">%1$d MB / %2$d MB</string>
     <string name="settings_ai_cancel_download">Отменить загрузку</string>
     <string name="settings_ai_info">Общайтесь с ИИ о ваших расходах и получайте финансовые знания. Все разговоры остаются приватными на вашем устройстве.</string>
-    <string name="settings_ai_download_notification_title">Модель чата ИИ</string>
-    <string name="settings_ai_download_notification_description">Загрузка помощника AI для PennyWise</string>
     <!-- Developer -->
     <string name="settings_developer_section">Разработчик</string>
     <string name="settings_developer_mode_title">Режим разработчика</string>
@@ -255,7 +255,6 @@
     <string name="settings_webhooks_subtitle">Отправка выбранных данных на ваш адрес</string>
     <string name="settings_webhooks_subtitle_pro">Pro · Отправка выбранных данных на ваш адрес</string>
     <!-- Support & Community -->
-    <string name="settings_support_section">Поддержка &amp; Сообщество</string>
     <string name="settings_help_faq_title">Помощь &amp; FAQ</string>
     <string name="settings_help_faq_subtitle">Часто задаваемые вопросы и помощь</string>
     <string name="settings_user_guide_title">Руководство пользователя</string>
@@ -295,10 +294,6 @@
     <string name="appearance_nav_floating_subtitle">Современное &amp; сын</string>
     <string name="appearance_nav_normal">Обычный</string>
     <string name="appearance_nav_normal_subtitle">Стандарт M3</string>
-    <!-- Cover style -->
-    <string name="appearance_cover_section">Стиль обложки</string>
-    <string name="appearance_cover_none">Нет</string>
-    <string name="appearance_cover_selected">Выбрано</string>
     <!-- Fonts -->
     <string name="appearance_fonts_section">Шрифты</string>
     <!-- Google Sans Flex has Latin letters only; other scripts show in the system font. -->
@@ -421,10 +416,10 @@
     <string name="faq_expand">Развернуть</string>
     <!-- Transaction Types -->
     <string name="faq_transaction_types_section">Типы транзакций</string>
-    <string name="faq_wallet_credit_question">Почему транзакции кошелька помечены как Кредиты?</string>
-    <string name="faq_wallet_credit_answer">Транзакции кошелька (Amazon Pay, Paytm и т. д.) помечены как кредиты, потому что они списаны на ваш банковский счет или кредитную карту, а не прямые банковские дебиты. Это помогает отслеживать фактический метод оплаты.</string>
+    <string name="faq_wallet_credit_question">Почему транзакции кошельков помечены как «Расходы по карте»?</string>
+    <string name="faq_wallet_credit_answer">Транзакции кошельков (Amazon Pay, Paytm и т. д.) помечаются как «Расходы по карте», потому что сначала они списываются с вашего банковского счёта или кредитной карты, а не напрямую из банка. Это помогает отслеживать фактический способ оплаты.</string>
     <string name="faq_transaction_types_question">В чем разница между 5 типами транзакций?</string>
-    <string name="faq_transaction_types_answer">• Расход: Деньги, выходящие с вашего счета (задолженности, покупки, Счета)\n• Вход: денежные средства, поступающие на ваш счет (заработная плата, возврат средств, кэшбэк)\n• Инвестиции: взаимные средства, акции, SIP, Торговые счета\n• Кредит: операции по кредитным картам и платежи по кошелькам (деньги вы платите позже)\n• Перевод: Деньги, перемещенные между вашими счетами (самопереводы)</string>
+    <string name="faq_transaction_types_answer">• Расход: деньги, уходящие с вашего счёта (списания, покупки, оплата счетов)\n• Доход: деньги, поступающие на ваш счёт (зарплата, возвраты, кэшбэк)\n• Инвестиции: паевые фонды, акции, SIP, торговые счета\n• Расходы по карте: операции по кредитной карте и платежи через кошельки (деньги, которые вы заплатите позже)\n• Перевод: деньги, перемещённые между вашими собственными счетами</string>
     <string name="faq_transfer_vs_expense_question">Когда следует использовать услугу «Перевод и Расходы»?</string>
     <string name="faq_transfer_vs_expense_answer">Используйте перевод для перемещения денег между собственными счетами (например, для проверки сбережений). Это не влияет на вашу чистую стоимость. Используйте расход для фактических расходов.</string>
     <!-- SMS Parsing -->

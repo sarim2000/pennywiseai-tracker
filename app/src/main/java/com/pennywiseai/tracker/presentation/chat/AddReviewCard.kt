@@ -70,6 +70,7 @@ import com.pennywiseai.tracker.ui.components.AmountBarHost
 import com.pennywiseai.tracker.ui.components.CategoryMenuItems
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.RoundedField
+import com.pennywiseai.tracker.ui.components.SelectedCategoryIcon
 import com.pennywiseai.tracker.ui.components.SettledCheck
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.forPicker
@@ -325,6 +326,7 @@ private fun ReviewRowEditSheet(
                         readOnly = true,
                         lineLimits = TextFieldLineLimits.SingleLine,
                         label = { Text(stringResource(R.string.add_field_category)) },
+                        leadingIcon = { SelectedCategoryIcon(categories.find { it.name == category }) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = showCategories) },
                         modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                     )

@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.data.repository
 
+import com.pennywiseai.tracker.core.ApplicationScope
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.AccountBalanceDao
 import com.pennywiseai.tracker.data.database.dao.TransactionDao
@@ -11,12 +12,19 @@ import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
 import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
 import com.pennywiseai.tracker.data.ledger.ledgerType
+import com.pennywiseai.tracker.data.ledger.signedAccountSum
 import com.pennywiseai.tracker.data.preferences.NotificationPreferences
+import com.pennywiseai.tracker.data.trip.withTripGroup
 import com.pennywiseai.tracker.domain.model.AccountType
 import com.pennywiseai.tracker.domain.model.toDatabaseString
 import com.pennywiseai.tracker.utils.CurrencyFormatter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.time.LocalDateTime
 import javax.inject.Inject
@@ -27,12 +35,19 @@ open class AccountBalanceRepository @Inject constructor(
     private val accountBalanceDao: AccountBalanceDao,
     private val transactionDao: TransactionDao,
     private val database: PennyWiseDatabase,
-    private val userPreferencesRepository: NotificationPreferences
+    private val userPreferencesRepository: NotificationPreferences,
+    @ApplicationScope private val scope: CoroutineScope
 ) {
     companion object {
         const val SOURCE_OPENING = "OPENING"
         const val SOURCE_MANUAL = "MANUAL"
     }
+
+    private val rearmJobs = java.util.concurrent.ConcurrentHashMap.newKeySet<Job>()
+    private val pendingRearm = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Job>()
+
+    /** Runs [block] as one database transaction; the repositories it calls join it, and a throw rolls it all back. */
+    suspend fun <T> inTransaction(block: suspend () -> T): T = database.withTransaction { block() }
 
     suspend fun insertBalance(balance: AccountBalanceEntity): Long {
         return accountBalanceDao.insertBalance(balance)
@@ -51,9 +66,11 @@ open class AccountBalanceRepository @Inject constructor(
      * handled in any order end with the history that time order gives. A row
      * whose SMS stated a balance keeps that figure and rebases the derived
      * rows after it. Pass [rebuildStartedAt] while a resync puts the SMS history
-     * back (see [AccountBalanceDao.getBalanceRowsAfter]). Card and loan accounts
-     * aren't shifted: their rows carry a limit the bank reported (#486) that a
-     * shift can't keep right, so they keep the latest-row behaviour.
+     * back (see [AccountBalanceDao.getBalanceRowsAfter]). Card and loan rows shift
+     * too (#1621): a later row whose SMS stated its available limit (#486) keeps
+     * that available, so its limit moves with its balance; a later row whose
+     * limit is the one before it (copied, or set by the user) follows that row's
+     * limit instead; see [shiftDerivedRowsAfter].
      */
     suspend fun insertSmsTransactionBalance(
         bankName: String,
@@ -65,9 +82,10 @@ open class AccountBalanceRepository @Inject constructor(
         val before = accountBalanceDao.getBalanceAtOrBefore(bankName, accountLast4, at)
         val row = build(before?.balance)
         accountBalanceDao.insertBalance(row)
-        if (!row.isLiability) {
-            shiftDerivedRowsAfter(bankName, accountLast4, at, row.balance - (before?.balance ?: BigDecimal.ZERO), rebuildStartedAt)
-        }
+        shiftDerivedRowsAfter(
+            bankName, accountLast4, at, row.balance - (before?.balance ?: BigDecimal.ZERO), rebuildStartedAt,
+            limits = if (row.isLiability) before?.creditLimit to row.creditLimit else null
+        )
         row
     }
 
@@ -81,37 +99,49 @@ open class AccountBalanceRepository @Inject constructor(
         // would leave their figures in this list stale.
         for (row in accountBalanceDao.getBalancesForTransaction(transactionId).sortedByDescending { it.timestamp }) {
             accountBalanceDao.deleteBalanceById(row.id)
-            if (row.isLiability) continue
             val before = accountBalanceDao.getBalanceAtOrBefore(row.bankName, row.accountLast4, row.timestamp)
+            val delta = (before?.balance ?: BigDecimal.ZERO) - row.balance
             shiftDerivedRowsAfter(
-                row.bankName, row.accountLast4, row.timestamp, (before?.balance ?: BigDecimal.ZERO) - row.balance, rebuildStartedAt
+                row.bankName, row.accountLast4, row.timestamp, delta, rebuildStartedAt,
+                // With no limit before it, the limit moves with the balance, as inserting the row moved it:
+                // handing on "no limit" would wipe the limit of every row after.
+                limits = if (row.isLiability) row.creditLimit to (before?.creditLimit ?: row.creditLimit?.plus(delta)) else null
             )
         }
     }
 
-    /** Adds [delta] to the derived rows after [at], up to the next anchor. */
+    /**
+     * Adds [delta] to the derived rows after [at], up to the next anchor.
+     * [limits] (card and loan rows only) is the limit of the row before [at]'s
+     * change and after it. A later row whose limit equals the limit before it
+     * copied that limit (or the user set it), so it takes the new one; any other
+     * limit was worked out as stated available + balance, so it moves by [delta]
+     * and its available stays what the bank said.
+     */
     private suspend fun shiftDerivedRowsAfter(
         bankName: String,
         accountLast4: String,
         at: LocalDateTime,
         delta: BigDecimal,
-        rebuildStartedAt: LocalDateTime?
+        rebuildStartedAt: LocalDateTime?,
+        limits: Pair<BigDecimal?, BigDecimal?>? = null
     ) {
-        if (delta.signum() == 0) return
+        if (delta.signum() == 0 && (limits == null || limits.first.sameAs(limits.second))) return
+        var (oldLimit, newLimit) = limits ?: (null to null)
         for (later in accountBalanceDao.getBalanceRowsAfter(bankName, accountLast4, at, rebuildStartedAt)) {
             if (!later.derived) break
-            accountBalanceDao.updateBalanceById(later.id, later.balance + delta)
+            if (limits == null) {
+                accountBalanceDao.updateBalanceById(later.id, later.balance + delta)
+                continue
+            }
+            val limit = if (later.creditLimit.sameAs(oldLimit)) newLimit else later.creditLimit?.plus(delta)
+            accountBalanceDao.updateBalanceAndLimitById(later.id, later.balance + delta, limit)
+            oldLimit = later.creditLimit
+            newLimit = limit
         }
     }
 
-    /**
-     * Resolves an account when only the last-4 digits are known — used by the
-     * TRANSFER balance-update path where `from_account` / `to_account` only
-     * persist the last4. See AccountBalanceDao.getLatestBalanceByLast4.
-     */
-    suspend fun getLatestBalanceByLast4(accountLast4: String): AccountBalanceEntity? {
-        return accountBalanceDao.getLatestBalanceByLast4(accountLast4)
-    }
+    private fun BigDecimal?.sameAs(other: BigDecimal?) = if (this == null || other == null) this == other else compareTo(other) == 0
 
     fun getLatestBalanceFlow(bankName: String, accountLast4: String): Flow<AccountBalanceEntity?> {
         return accountBalanceDao.getLatestBalanceFlow(bankName, accountLast4)
@@ -125,10 +155,6 @@ open class AccountBalanceRepository @Inject constructor(
     fun getUnanchoredAccounts(): Flow<Set<Pair<String, String>>> =
         accountBalanceDao.getBalanceSourceRows().map(BalanceCalculator::unanchoredAccounts)
 
-    fun getTotalBalance(): Flow<BigDecimal?> {
-        return accountBalanceDao.getTotalBalance()
-    }
-
     fun getBalanceHistory(
         bankName: String,
         accountLast4: String,
@@ -136,22 +162,6 @@ open class AccountBalanceRepository @Inject constructor(
         endDate: LocalDateTime
     ): Flow<List<AccountBalanceEntity>> {
         return accountBalanceDao.getBalanceHistory(bankName, accountLast4, startDate, endDate)
-    }
-
-    fun getAccountCount(): Flow<Int> {
-        return accountBalanceDao.getAccountCount()
-    }
-
-    suspend fun deleteOldBalances(beforeDate: LocalDateTime): Int {
-        return accountBalanceDao.deleteOldBalances(beforeDate)
-    }
-
-    suspend fun updateBalance(balance: AccountBalanceEntity) {
-        accountBalanceDao.updateBalance(balance)
-    }
-
-    suspend fun deleteBalance(balance: AccountBalanceEntity) {
-        accountBalanceDao.deleteBalance(balance)
     }
 
     /**
@@ -271,10 +281,6 @@ open class AccountBalanceRepository @Inject constructor(
             }
         }
 
-    fun getBalancesFromDate(startDate: LocalDateTime): Flow<List<AccountBalanceEntity>> {
-        return accountBalanceDao.getBalancesFromDate(startDate)
-    }
-
     suspend fun deleteAccount(bankName: String, accountLast4: String): Int {
         return accountBalanceDao.deleteAccount(bankName, accountLast4)
     }
@@ -296,10 +302,6 @@ open class AccountBalanceRepository @Inject constructor(
 
     suspend fun updateStatementDay(bankName: String, accountLast4: String, statementDay: Int?): Int {
         return accountBalanceDao.updateStatementDay(bankName, accountLast4, statementDay)
-    }
-
-    suspend fun deleteAllBalances() {
-        accountBalanceDao.deleteAllBalances()
     }
 
     /** See [AccountBalanceDao.deleteRebuildableBalances]. */
@@ -521,19 +523,42 @@ open class AccountBalanceRepository @Inject constructor(
      * Above the threshold, or with none: the next dip is news again. Done at the
      * write, not in MoneyAlertWorker, which only sees the newest figure and doesn't
      * run after an edit. Never fails the write around it; worst case is one missed alert.
+     * Fire-and-forget so a caller inside a database transaction is never held up by it.
+     * The job waits for the caller's write to end, then clears the flag; a recovery clears it
+     * even if the balance has dipped again by then, so the new dip alerts. A recovery that
+     * rolled back can cost one repeated alert. At most one job per account is queued.
      */
-    private suspend fun rearmLowBalanceAlert(
+    private fun rearmLowBalanceAlert(
         bankName: String,
         accountLast4: String,
         balance: BigDecimal,
         threshold: BigDecimal?
     ) {
         if (threshold != null && balance <= threshold) return
-        runCatching { userPreferencesRepository.claimLowBalanceAlert(bankName, accountLast4, isLow = false) }
+        val key = bankName to accountLast4
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                runCatching {
+                    // Barrier only: queues behind the caller's open write, so the claim runs after it ends.
+                    database.withTransaction { pendingRearm.remove(key, coroutineContext[Job]) }
+                    userPreferencesRepository.claimLowBalanceAlert(bankName, accountLast4, isLow = false)
+                }
+            } finally {
+                pendingRearm.remove(key, coroutineContext[Job])
+                rearmJobs.remove(coroutineContext[Job])
+            }
+        }
+        if (pendingRearm.putIfAbsent(key, job) != null) {
+            job.cancel()
+            return
+        }
+        rearmJobs.add(job)
+        job.start()
     }
 
-    suspend fun updateAccountCurrency(bankName: String, accountLast4: String, currency: String): Int {
-        return accountBalanceDao.updateAccountCurrency(bankName, accountLast4, currency)
+    /** Lets a check that reads the alert flag run after the resets queued before it. */
+    suspend fun awaitLowBalanceRearms() {
+        rearmJobs.toList().joinAll()
     }
 
     /**
@@ -671,12 +696,16 @@ open class AccountBalanceRepository @Inject constructor(
     suspend fun insertTransactionWithBalance(
         transaction: TransactionEntity,
         bankName: String?,
-        accountLast4: String?
+        accountLast4: String?,
+        joinTrip: Boolean = true
     ): Long = database.withTransaction {
         if (bankName != null && accountLast4 != null) {
             ensureManualOpening(bankName, accountLast4)
         }
-        val rowId = transactionDao.insertTransaction(transaction)
+        // A running trip (#1463) claims manual adds here; scheduled templates opt out.
+        val row = if (joinTrip) transactionDao.withTripGroup(listOf(transaction)).single() else transaction
+        val rowId = transactionDao.insertTransaction(row)
+        if (joinTrip && rowId != -1L && row.groupId != null) transactionDao.clearDanglingGroup(rowId)
         if (rowId != -1L && bankName != null && accountLast4 != null) {
             applyTransactionToBalance(
                 bankName = bankName,
@@ -750,6 +779,76 @@ open class AccountBalanceRepository @Inject constructor(
             }
         }
         rowId
+    }
+
+    /**
+     * Runs [write] (the soft/hard delete of [transaction]) between pinning the
+     * manual openings and shifting balances, in one transaction. Pinned after the
+     * write, an opening absorbs the delete and the balance never moves (#1530).
+     */
+    open suspend fun deleteWithBalanceShift(transaction: TransactionEntity, write: suspend () -> Unit) {
+        database.withTransaction {
+            pinManualOpenings(transaction)
+            write()
+            applyDeleteBalanceShift(transaction)
+        }
+    }
+
+    /**
+     * What to refund when [dup], an automatically found duplicate, is removed (#1538):
+     * [dup] itself, a copy naming only the transfer legs to revert, or null for nothing.
+     * A standalone transfer read from an SMS never moved an SMS account's balance, so only
+     * its manual legs (recomputed from rows) are reverted.
+     * ponytail: a duplicate the user hand-edited as a transfer (type or amount) keeps that
+     * edit's effect on SMS accounts, exactly as before #1538, until the next bank-stated
+     * balance re-anchors them. Undoing it needs the net of its correction rows, not its amount.
+     */
+    suspend fun duplicateToRefund(dup: TransactionEntity): TransactionEntity? {
+        if (dup.transactionType != TransactionType.TRANSFER || dup.isPairedTransferLeg ||
+            (dup.fromAccount == null && dup.toAccount == null)
+        ) {
+            return dup.takeIf { duplicateStillInBalance(dup) }
+        }
+        val from = dup.fromAccount?.takeIf { isManualLeg(dup.fromBankName, it) }
+        val to = dup.toAccount?.takeIf { isManualLeg(dup.toBankName, it) }
+        return if (from == null && to == null) null else dup.copy(fromAccount = from, toAccount = to)
+    }
+
+    /** A transfer leg often names no bank; the shift finds it by last four, so judge that account. */
+    private suspend fun isManualLeg(bankName: String?, acct: String): Boolean {
+        val bank = bankName ?: accountBalanceDao.getLatestBalanceByLast4(acct)?.bankName ?: return false
+        return isManualAccount(bank, acct)
+    }
+
+    /**
+     * Whether [dup] still sits in its account's latest balance. Manual accounts are
+     * recomputed, so always. An SMS account's row for it counts only if derived (its SMS
+     * stated no balance) and every row after it is derived too, by
+     * [AccountBalanceDao.getBalanceRowsAfter]'s rule: a bank-stated balance re-anchored
+     * the account. Read before the duplicate's rows are dropped.
+     */
+    private suspend fun duplicateStillInBalance(dup: TransactionEntity): Boolean {
+        val bank = dup.bankName
+        val acct = dup.accountNumber
+        if (bank == null || acct == null || isManualAccount(bank, acct)) return true
+        if (dup.balanceAfter != null) return false
+        val history = accountBalanceDao.getBalanceHistoryForAccount(bank, acct)
+        val own = history.filter { it.transactionId == dup.id }.maxByOrNull { it.timestamp } ?: return false
+        // A later row can share the duplicate's timestamp.
+        val later = history.filter {
+            it.timestamp > own.timestamp || (it.timestamp == own.timestamp && it.id > own.id)
+        }.mapTo(HashSet()) { it.id }
+        return accountBalanceDao.getBalanceRowsAfter(bank, acct, own.timestamp.minusSeconds(1), null)
+            .filter { it.id in later }.all { it.derived }
+    }
+
+    /** Restore twin of [deleteWithBalanceShift]: pin before the row reappears in the sums. */
+    open suspend fun restoreWithBalanceShift(transaction: TransactionEntity, write: suspend () -> Unit) {
+        database.withTransaction {
+            pinManualOpenings(transaction)
+            write()
+            applyRestoreBalanceShift(transaction)
+        }
     }
 
     /**
@@ -923,34 +1022,20 @@ open class AccountBalanceRepository @Inject constructor(
      * separately by their `from_account`/`to_account` (money in when this account is the
      * destination, out when it's the source) and excluded from the direct sum so they're
      * never double-counted — a transfer *into* a manual account would otherwise be dropped.
+     * Only rows in the account's [currency] count: the sum doesn't convert, so a $10 row
+     * would otherwise come off a ₹ balance as ₹10.
      */
     private suspend fun signedTransactionSum(
         bankName: String,
         accountLast4: String,
+        currency: String,
         after: LocalDateTime? = null
-    ): BigDecimal {
-        fun inWindow(tx: TransactionEntity) = after == null || tx.dateTime > after
-        var sum = transactionDao.getTransactionsForAccountStrict(bankName, accountLast4)
-            .filter { it.transactionType != TransactionType.TRANSFER && inWindow(it) }
-            .fold(BigDecimal.ZERO) { acc, tx ->
-                if (tx.transactionType == TransactionType.INCOME) acc + tx.amount else acc - tx.amount
-            }
-        for (tx in transactionDao.getTransfersForAccount(accountLast4).filter(::inWindow)) {
-            if (tx.isPairedTransferLeg) {
-                if (tx.bankName == bankName && tx.accountNumber == accountLast4) {
-                    when (tx.ledgerType()) {
-                        TransactionType.INCOME -> sum += tx.amount
-                        TransactionType.EXPENSE -> sum -= tx.amount
-                        else -> Unit
-                    }
-                }
-                continue
-            }
-            if (tx.toAccount == accountLast4 && (tx.toBankName == null || tx.toBankName == bankName)) sum += tx.amount
-            if (tx.fromAccount == accountLast4 && (tx.fromBankName == null || tx.fromBankName == bankName)) sum -= tx.amount
-        }
-        return sum
-    }
+    ): BigDecimal = signedAccountSum(
+        bankName,
+        accountLast4,
+        direct = transactionDao.getTransactionsForAccountStrict(bankName, accountLast4),
+        transfers = transactionDao.getTransfersForAccount(accountLast4)
+    ) { it.currency == currency && (after == null || it.dateTime > after) }
 
     /**
      * The account's balance at [end], as well as the ledger knows it (#13). A
@@ -961,7 +1046,7 @@ open class AccountBalanceRepository @Inject constructor(
     suspend fun balanceAsOf(bankName: String, accountLast4: String, end: LocalDateTime): BigDecimal? {
         val latest = accountBalanceDao.getLatestBalance(bankName, accountLast4) ?: return null
         if (isManualAccount(bankName, accountLast4)) {
-            return latest.balance - signedTransactionSum(bankName, accountLast4, after = end)
+            return latest.balance - signedTransactionSum(bankName, accountLast4, latest.currency, after = end)
         }
         return accountBalanceDao.getBalanceHistoryForAccount(bankName, accountLast4) // newest first
             .firstOrNull { it.timestamp <= end && it.sourceType != SOURCE_OPENING }
@@ -1040,21 +1125,42 @@ open class AccountBalanceRepository @Inject constructor(
 
     /**
      * Before an edit is written: pin the OPENING anchor of every manual account
-     * (own account and both transfer legs) of each version, from the PRE-update
+     * each version moves (see [accountsOf]), from the PRE-update
      * snapshot. Pinned after the update, an opening would absorb the edit and the
      * balance would never move (#913). No-op for SMS accounts.
      */
     suspend fun pinManualOpenings(vararg transactions: TransactionEntity?) {
-        for (t in transactions.filterNotNull()) {
-            for ((bank, acct) in listOf(
-                t.bankName to t.accountNumber,
-                t.fromBankName to t.fromAccount,
-                t.toBankName to t.toAccount
-            )) {
-                if (bank != null && acct != null) ensureManualOpening(bank, acct)
+        transactions.filterNotNull().flatMap { accountsOf(it) }.distinct()
+            .forEach { (bank, acct) -> ensureManualOpening(bank, acct) }
+    }
+
+    /**
+     * After [transactions] are inserted (pin with [pinManualOpenings] before):
+     * re-derives every manual account they move (see [accountsOf]), once each.
+     */
+    suspend fun recomputeManualBalances(transactions: Collection<TransactionEntity>) {
+        transactions.flatMap { accountsOf(it) }.distinct()
+            .forEach { (bank, acct) -> recomputeManualBalance(bank, acct) }
+    }
+
+    /**
+     * The accounts [t] moves, as [signedTransactionSum] counts it: a transfer
+     * its named legs (a marked pair's leg, its own account), anything else its
+     * own account. A legacy leg with no bank is found by its last 4, as
+     * [shiftTransferLeg] finds it.
+     */
+    private suspend fun accountsOf(t: TransactionEntity): List<Pair<String, String>> =
+        if (t.transactionType == TransactionType.TRANSFER && !t.isPairedTransferLeg) {
+            listOf(t.fromBankName to t.fromAccount, t.toBankName to t.toAccount)
+        } else {
+            listOf(t.bankName to t.accountNumber)
+        }.mapNotNull { (bank, acct) ->
+            when {
+                acct == null -> null
+                bank != null -> bank to acct
+                else -> accountBalanceDao.getLatestBalanceByLast4(acct)?.let { it.bankName to it.accountLast4 }
             }
         }
-    }
 
     /**
      * After an edit replacing [original] with [updated] is written (call
@@ -1063,34 +1169,20 @@ open class AccountBalanceRepository @Inject constructor(
      * manual account(s), whose balance [applyTransactionBalanceShift] skips.
      */
     suspend fun reflectTransactionEdit(original: TransactionEntity?, updated: TransactionEntity) {
+        if (!editMovesBalances(original, updated)) return
         val oldBank = original?.bankName
         val oldAccount = original?.accountNumber
         val newBank = updated.bankName
         val newAccount = updated.accountNumber
         val accountChanged = oldBank != newBank || oldAccount != newAccount
-        val balanceRelevantChange = original != null && (
-            accountChanged ||
-                original.transactionType != updated.transactionType ||
-                original.amount.compareTo(updated.amount) != 0 ||
-                original.fromBankName != updated.fromBankName ||
-                original.toBankName != updated.toBankName ||
-                original.fromAccount != updated.fromAccount ||
-                original.toAccount != updated.toAccount
-            )
-        // A merchant/category-only edit moves no balance; skipping the recompute keeps a
-        // batch rule run from re-summing an account once per row.
-        if (original != null && !balanceRelevantChange &&
-            original.currency == updated.currency &&
-            original.isDeleted == updated.isDeleted &&
-            original.dateTime == updated.dateTime &&
-            original.transferPairId == updated.transferPairId
-        ) {
-            return
-        }
+        val balanceRelevantChange = original != null && balanceRelevantChange(original, updated)
         if (balanceRelevantChange) applyTransactionBalanceShift(original, updated)
         // Also covers amount/date edits on an unchanged manual account.
         if (newBank != null && newAccount != null) recomputeManualBalance(newBank, newAccount)
         if (accountChanged && oldBank != null && oldAccount != null) recomputeManualBalance(oldBank, oldAccount)
+        // A manual account counts only rows in its currency, so a currency change moves a
+        // transfer's legs too, which the shift above only reaches when something else changed.
+        if (original != null && original.currency != updated.currency) recomputeManualBalances(listOf(original, updated))
     }
 
     /**
@@ -1105,7 +1197,7 @@ open class AccountBalanceRepository @Inject constructor(
             // Re-check inside the transaction in case a concurrent call just created it.
             if (accountBalanceDao.getOpeningRow(bankName, accountLast4) != null) return@withTransaction
             val latest = accountBalanceDao.getLatestBalance(bankName, accountLast4) ?: return@withTransaction
-            val sum = signedTransactionSum(bankName, accountLast4)
+            val sum = signedTransactionSum(bankName, accountLast4, latest.currency)
             val earliest = accountBalanceDao.getEarliestBalanceTimestamp(bankName, accountLast4)
                 ?: latest.timestamp
             accountBalanceDao.insertBalance(
@@ -1132,7 +1224,7 @@ open class AccountBalanceRepository @Inject constructor(
         database.withTransaction {
             ensureManualOpening(bankName, accountLast4)
             val opening = accountBalanceDao.getOpeningRow(bankName, accountLast4) ?: return@withTransaction
-            val current = opening.balance + signedTransactionSum(bankName, accountLast4)
+            val current = opening.balance + signedTransactionSum(bankName, accountLast4, opening.currency)
             writeManualCurrentRow(bankName, accountLast4, opening, current)
         }
     }
@@ -1147,7 +1239,7 @@ open class AccountBalanceRepository @Inject constructor(
         database.withTransaction {
             ensureManualOpening(bankName, accountLast4)
             val opening = accountBalanceDao.getOpeningRow(bankName, accountLast4) ?: return@withTransaction
-            val sum = signedTransactionSum(bankName, accountLast4)
+            val sum = signedTransactionSum(bankName, accountLast4, opening.currency)
             accountBalanceDao.updateBalanceById(opening.id, target - sum)
             // current = (target − sum) + sum = target — write it directly instead of
             // re-summing via recomputeManualBalance.
@@ -1222,3 +1314,28 @@ open class AccountBalanceRepository @Inject constructor(
         }
     }
 }
+
+private fun balanceRelevantChange(original: TransactionEntity, updated: TransactionEntity) =
+    original.bankName != updated.bankName ||
+        original.accountNumber != updated.accountNumber ||
+        original.transactionType != updated.transactionType ||
+        original.amount.compareTo(updated.amount) != 0 ||
+        original.fromBankName != updated.fromBankName ||
+        original.toBankName != updated.toBankName ||
+        original.fromAccount != updated.fromAccount ||
+        original.toAccount != updated.toAccount
+
+/**
+ * True when [AccountBalanceRepository.reflectTransactionEdit] would shift or re-derive a
+ * balance for this edit (it also reaches DataStore through the low-balance alert, so a
+ * caller batching writes in one transaction must keep such an edit out of it). A
+ * merchant/category-only edit moves no balance. Conservative: a new row ([original] null)
+ * counts.
+ */
+fun editMovesBalances(original: TransactionEntity?, updated: TransactionEntity): Boolean =
+    original == null ||
+        balanceRelevantChange(original, updated) ||
+        original.currency != updated.currency ||
+        original.isDeleted != updated.isDeleted ||
+        original.dateTime != updated.dateTime ||
+        original.transferPairId != updated.transferPairId

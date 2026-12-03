@@ -64,7 +64,6 @@
     <string name="analytics_summary_per_day">" /den"</string>
     <string name="analytics_summary_percent_of_total">%1$d%% z celkového počtu</string>
     <!-- Pie charts -->
-    <string name="analytics_pie_unknown">Neznámý</string>
     <string name="analytics_pie_percent">(%1$d%%)</string>
     <!-- Breakdown cards -->
     <string name="analytics_spending_by_category">Výdaje podle kategorie</string>
@@ -73,6 +72,7 @@
     <string name="budgets_title">Rozpočty</string>
     <string name="budgets_back">Zpět</string>
     <string name="budgets_add">Přidat rozpočet</string>
+    <!-- Budgets card the week after a budget cycle ends: %1$s is the month's name ("October ended under budget"), or the cycle's dates when it starts on another day than the 1st ("Sep 25 - Oct 24 ended under budget") -->
     <string name="budgets_action_cancel">Zrušit</string>
     <string name="budgets_action_delete">Vymazat</string>
     <string name="budgets_action_ok">OK</string>
@@ -233,7 +233,6 @@
     <string name="category_edit_type_income">Výnosy</string>
     <string name="category_edit_parent_label">Nadřazená kategorie (volitelné)</string>
     <string name="category_edit_parent_none">Nic</string>
-    <string name="category_edit_icon_label">Ikona (emoji, volitelné)</string>
     <string name="category_edit_icon_placeholder">Klepnutím vyberte smajlíky</string>
     <string name="category_edit_clear_icon">Vymazat ikonu</string>
     <string name="category_edit_color">Barva</string>

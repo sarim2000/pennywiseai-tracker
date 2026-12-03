@@ -13,24 +13,27 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
-import com.pennywiseai.tracker.ui.components.CategoryChip
+import com.pennywiseai.tracker.ui.components.CategoryAvatar
+import com.pennywiseai.tracker.ui.components.CategoryEditDialog
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.ui.effects.rememberOverscrollFlingBehavior
+import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
+import com.pennywiseai.tracker.ui.theme.readableOn
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
@@ -45,6 +48,7 @@ fun CategoriesScreen(
     val showAddEditDialog by viewModel.showAddEditDialog.collectAsStateWithLifecycle()
     val editingCategory by viewModel.editingCategory.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
+    val saveError by viewModel.saveError.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -179,7 +183,8 @@ fun CategoriesScreen(
                     viewModel.deleteCategory(cat)
                     viewModel.hideDialog()
                 }
-            }
+            },
+            saveError = saveError?.asString()
         )
     }
 }
@@ -256,17 +261,26 @@ private fun CategoryItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(Dimensions.Padding.content)
-                // Dim a hidden category so it reads as "tucked away" in the manager.
-                .alpha(if (category.isHidden) 0.5f else 1f),
+                .padding(Dimensions.Padding.content),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Category with colored dot
-            CategoryChip(
-                category = category,
-                showText = true,
-                modifier = Modifier.weight(1f)
-            )
+            // Category icon and name. A hidden one's name is dimmed so it reads as tucked
+            // away, but only as far as it still reads; the controls stay at full strength.
+            val ink = LocalContentColor.current
+            val card = MaterialTheme.colorScheme.surfaceContainerLow
+            val hiddenInk = remember(ink, card) { hiddenCategoryInk(ink, card) }
+            CategoryAvatar(category = category)
+            CompositionLocalProvider(LocalContentColor provides if (category.isHidden) hiddenInk else ink) {
+                Text(
+                    text = categoryLabel(category.name),
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = Spacing.md)
+                )
+            }
 
             // Hide / unhide toggle — available for every category, including
             // system defaults (the whole point of #736).
@@ -312,3 +326,11 @@ private fun CategoryItem(
         }
     }
 }
+
+/**
+ * A hidden category's name: [ink] faded toward the [card], but never under 4.5:1 there.
+ * A flat 55% fade fell to 2.5:1 in Rosé Pine light; this keeps the dimming wherever the
+ * ink has contrast to spare and stops at the text floor.
+ */
+internal fun hiddenCategoryInk(ink: Color, card: Color): Color =
+    ink.copy(alpha = Dimensions.Alpha.medium).compositeOver(card).readableOn(listOf(card))

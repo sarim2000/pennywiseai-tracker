@@ -492,7 +492,7 @@
     <!-- Transaction type labels (stored value stays the enum name) -->
     <string name="rules_type_income">Доход</string>
     <string name="rules_type_expense">Расход</string>
-    <string name="rules_type_credit">Кредит</string>
+    <string name="rules_type_credit">Расходы по карте</string>
     <string name="rules_type_transfer">Перевод</string>
     <string name="rules_type_investment">Инвестиция</string>
     <string name="rules_select_transaction_type">Выберите тип платежа:</string>
@@ -539,7 +539,6 @@
     <string name="rules_category_name_placeholder">например, аренда</string>
     <string name="rules_merchant_placeholder">например, Amazon</string>
     <string name="rules_description_value_placeholder">например, ежемесячная оплата подписки</string>
-    <string name="rules_account_bank_label">Счет / Название банка</string>
     <string name="rules_tag_name_label">Имя тега</string>
     <!-- Rule preview sentence: "When <conditions>, <actions>" -->
     <string name="rules_preview_title">Предпросмотр правил</string>

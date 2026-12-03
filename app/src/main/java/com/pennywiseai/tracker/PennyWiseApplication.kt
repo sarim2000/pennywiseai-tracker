@@ -27,9 +27,11 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import android.content.res.Configuration as ResConfiguration
@@ -61,9 +63,11 @@ class PennyWiseApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var goalRepository: com.pennywiseai.tracker.data.repository.GoalRepository
 
+    @Inject
+    lateinit var nextBillsWidgetChanges: com.pennywiseai.tracker.widget.NextBillsWidgetChanges
+
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var activityReferences = 0
-    private var isInForeground = false
 
     /**
      * Publicly accessible flag to check if the app is in the foreground.
@@ -152,6 +156,24 @@ class PennyWiseApplication : Application(), Configuration.Provider {
             }
         }
 
+        // Next bills widget: whatever changes the bills it lists (transactions also reach it
+        // through WidgetRefresher).
+        applicationScope.launch { nextBillsWidgetChanges.watch() }
+
+        // Challenge widget: a challenge started, given up, finished or moved on from in Plan,
+        // or a scan's cursor moving past its days, which settles them (a scan that finds
+        // nothing new refreshes no other widget).
+        applicationScope.launch {
+            combine(
+                userPreferencesRepository.challenges,
+                userPreferencesRepository.getLastScanTimestamp(),
+                userPreferencesRepository.lastScanRecord.map { it?.owesFullWindow == true },
+                ::Triple,
+            ).distinctUntilChanged().drop(1).collect {
+                com.pennywiseai.tracker.widget.ChallengeWidgetUpdateWorker.enqueueOneShot(this@PennyWiseApplication)
+            }
+        }
+
         // Keep CurrencyFormatter's number-format style in sync with the user's
         // preference. CurrencyFormatter is a stateless object used from non-Compose
         // contexts (widgets, workers) too, so we push the value into its @Volatile
@@ -176,17 +198,32 @@ class PennyWiseApplication : Application(), Configuration.Provider {
             }
         }
 
-        // Mirror user category styles (color + emoji, #760) into CategoryMapping so
+        // Built-ins added after this install was seeded (Charity, Rent, …).
+        applicationScope.launch {
+            runCatching { categoryRepository.addMissingBuiltins() }
+                .onFailure { android.util.Log.w("PennyWiseApp", "Adding new built-in categories failed", it) }
+        }
+
+        // Mirror user category styles (color + emoji/icon, #760) into CategoryMapping so
         // icon call sites outside ViewModels can render custom categories.
         applicationScope.launch {
+            var shownOnWidgets: Map<String, Pair<String, String?>>? = null
             categoryRepository.getAllCategories().collectLatest { categories ->
+                // The widgets keep each category's colour and icon in their snapshots:
+                // redraw them when one changes, rather than at their next refresh.
+                val visuals = categories.associate { it.name to (it.color to it.icon) }
+                if (shownOnWidgets != null && shownOnWidgets != visuals) {
+                    com.pennywiseai.tracker.widget.RecentTransactionsWidgetUpdateWorker.enqueueOneShot(this@PennyWiseApplication)
+                    com.pennywiseai.tracker.widget.CategoryPieWidgetUpdateWorker.enqueueOneShot(this@PennyWiseApplication)
+                }
+                shownOnWidgets = visuals
                 com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames.update(categories)
                 val seedColors = com.pennywiseai.shared.data.bootstrap.DefaultCategoryData.ALL.associate { it.name to it.colorHex }
                 val styles = categories.associate {
                     val key = it.builtinKey
                     it.name to CategoryMapping.UserStyle(
                         colorHex = it.color,
-                        emoji = it.icon,
+                        icon = it.icon,
                         builtinKey = key?.takeIf { k -> k != it.name },
                         // A built-in still on its seeded colour uses the palette; one the
                         // user recoloured (now possible, #823) uses theirs.
@@ -248,13 +285,10 @@ class PennyWiseApplication : Application(), Configuration.Provider {
 
         override fun onActivityStarted(activity: Activity) {
             activityReferences++
-            if (!isInForeground) {
+            if (!isAppInForeground) {
                 // App came to foreground
-                isInForeground = true
                 isAppInForeground = true
                 refreshBillingOnce()
-                // Check if app should be locked when returning from background
-                checkAndLockApp()
             }
         }
 
@@ -266,7 +300,6 @@ class PennyWiseApplication : Application(), Configuration.Provider {
             activityReferences--
             if (activityReferences == 0) {
                 // App went to background
-                isInForeground = false
                 isAppInForeground = false
                 // Ends the unlock and starts the lock timeout. A rotation stops
                 // the only activity too, but the user never left.
@@ -282,13 +315,5 @@ class PennyWiseApplication : Application(), Configuration.Provider {
         override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
 
         override fun onActivityDestroyed(activity: Activity) {}
-
-        private fun checkAndLockApp() {
-            applicationScope.launch {
-                // The AppLockRepository will determine if app should be locked
-                // based on timeout settings
-                // The lock state will be observed by the AppLockViewModel
-            }
-        }
     }
 }

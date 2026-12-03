@@ -13,35 +13,42 @@ import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.backup.folder.FolderBackupWriter
 import com.pennywiseai.tracker.billing.EntitlementGate
+import com.pennywiseai.tracker.core.ApplicationScope
 import com.pennywiseai.tracker.core.Constants
-import com.pennywiseai.tracker.core.Constants.Links
 import com.pennywiseai.tracker.core.DateFormatStyle
 import com.pennywiseai.tracker.core.NumberFormatStyle
 import com.pennywiseai.tracker.data.backup.BackupExporter
 import com.pennywiseai.tracker.data.backup.BackupImporter
 import com.pennywiseai.tracker.data.backup.ExportResult
+import com.pennywiseai.tracker.data.backup.FolderBackupPassphrase
 import com.pennywiseai.tracker.data.backup.ImportResult
 import com.pennywiseai.tracker.data.backup.ImportStrategy
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.events.MascotMoment
+import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.manager.SmsScanParamsCalculator
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.ModelRepository
 import com.pennywiseai.tracker.data.repository.ModelState
 import com.pennywiseai.tracker.data.repository.TransactionRepository
-import com.pennywiseai.tracker.data.repository.UnrecognizedSmsRepository
 import com.pennywiseai.tracker.domain.usecase.DeleteAllTransactionsUseCase
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.CurrencyUtils
-import com.pennywiseai.tracker.utils.SmsReportUrlBuilder
+import com.pennywiseai.tracker.worker.FolderBackupRunner
 import com.pennywiseai.tracker.worker.ScheduledFolderBackupScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -52,12 +59,11 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import java.net.URLEncoder
 import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -66,7 +72,6 @@ class SettingsViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val modelRepository: ModelRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
-    private val unrecognizedSmsRepository: UnrecognizedSmsRepository,
     private val transactionRepository: TransactionRepository,
     private val deleteAllTransactionsUseCase: DeleteAllTransactionsUseCase,
     private val accountBalanceRepository: AccountBalanceRepository,
@@ -74,13 +79,17 @@ class SettingsViewModel @Inject constructor(
     private val backupImporter: BackupImporter,
     private val importCsvUseCase: com.pennywiseai.tracker.data.csv.ImportCsvUseCase,
     private val folderBackupWriter: FolderBackupWriter,
+    private val folderBackupRunner: FolderBackupRunner,
+    private val folderBackupPassphrase: FolderBackupPassphrase,
     private val scheduledFolderBackupScheduler: ScheduledFolderBackupScheduler,
     private val contactsResolver: com.pennywiseai.tracker.data.contacts.ContactsResolver,
     private val modelDownloader: com.pennywiseai.tracker.data.manager.ModelDownloader,
     private val moneyAlertChecker: com.pennywiseai.tracker.worker.MoneyAlertChecker,
     private val budgetGroupRepository: com.pennywiseai.tracker.data.repository.BudgetGroupRepository,
     private val currencyConversionService: com.pennywiseai.tracker.data.currency.CurrencyConversionService,
+    private val mascotMoments: MascotMoments,
     entitlementGate: EntitlementGate,
+    @param:ApplicationScope private val applicationScope: CoroutineScope,
 ) : ViewModel() {
 
     /** Set while Settings asks whether to convert the budgets to a new base currency. */
@@ -116,9 +125,34 @@ class SettingsViewModel @Inject constructor(
     private val _exportedBackupFile = MutableStateFlow<File?>(null)
     val exportedBackupFile: StateFlow<File?> = _exportedBackupFile.asStateFlow()
 
+    // Whether [exportedBackupFile] is passphrase-encrypted; the Save/Share dialog says so.
+    private val _exportedBackupEncrypted = MutableStateFlow(false)
+    val exportedBackupEncrypted: StateFlow<Boolean> = _exportedBackupEncrypted.asStateFlow()
+    private var exportJob: Job? = null
+
+    // True from a finished export until its Save/Share dialog is acted on or dismissed. Kept
+    // apart from [importExportMessage], which another backup action could replace meanwhile.
+    private val _exportChoicePending = MutableStateFlow(false)
+    val exportChoicePending: StateFlow<Boolean> = _exportChoicePending.asStateFlow()
+
+    // True while an export runs; both export rows are disabled until it's done.
+    private val _isExportingBackup = MutableStateFlow(false)
+    val isExportingBackup: StateFlow<Boolean> = _isExportingBackup.asStateFlow()
+
     // Receipts too large for the backup just created; the Save/Share dialog says so.
     private val _exportSkippedReceipts = MutableStateFlow(0)
     val exportSkippedReceipts: StateFlow<Int> = _exportSkippedReceipts.asStateFlow()
+
+    // True while a restore runs. Its progress follows the restore itself, not the shared
+    // message, which another backup action finishing meanwhile could replace.
+    private val _isRestoringBackup = MutableStateFlow(false)
+    val isRestoringBackup: StateFlow<Boolean> = _isRestoringBackup.asStateFlow()
+    private var restoreJob: Job? = null
+
+    // An encrypted backup picked for restore, waiting for its passphrase.
+    private val _backupPassphrasePrompt = MutableStateFlow<BackupPassphrasePrompt?>(null)
+    val backupPassphrasePrompt: StateFlow<BackupPassphrasePrompt?> = _backupPassphrasePrompt.asStateFlow()
+    private var backupPassphraseAttempt = 0
 
     // "Delete all transactions": null while the confirmation isn't open, else the
     // number of rows the delete would remove — observed, not snapshotted, so the
@@ -159,6 +193,73 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { userPreferencesRepository.setFolderBackupIncludeReceipts(include) }
     }
 
+    /** Null until the stored setting has been read. */
+    val folderBackupEncryption: StateFlow<FolderBackupPassphrase.Status?> = folderBackupPassphrase.status
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    // True while a new passphrase is being stored; Settings shows it and holds the backup switches.
+    private val _savingFolderBackupPassphrase = MutableStateFlow(false)
+    val savingFolderBackupPassphrase: StateFlow<Boolean> = _savingFolderBackupPassphrase.asStateFlow()
+
+    // The passphrase save in flight, true once stored: folder backups wait for it.
+    private var folderBackupPassphraseSave: Deferred<Boolean>? = null
+
+    /**
+     * Encrypts automatic backups with [passphrase] (cleared once it's saved). When they're on,
+     * backs up straight away so the folder doesn't keep a plain copy until the next night;
+     * before that, the first backup they write is already encrypted. Both run in the app's
+     * scope, on the main thread as before: leaving Settings mustn't cancel them halfway.
+     */
+    fun setFolderBackupPassphrase(passphrase: CharArray) {
+        val save = applicationScope.async(Dispatchers.Main.immediate) {
+            try {
+                folderBackupRunner.saveEncryption(passphrase)
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("SettingsViewModel", "Failed to save the folder backup passphrase", e)
+                _importExportMessage.value = UiText.Res(R.string.settings_folder_backup_passphrase_save_failed)
+                false
+            } finally {
+                passphrase.fill('\u0000')
+            }
+        }
+        folderBackupPassphraseSave = save
+        _savingFolderBackupPassphrase.value = true
+        applicationScope.launch(Dispatchers.Main.immediate) {
+            val saved = save.await()
+            if (folderBackupPassphraseSave === save) {
+                folderBackupPassphraseSave = null
+                _savingFolderBackupPassphrase.value = false
+            }
+            if (saved && userPreferencesRepository.isScheduledFolderBackupEnabled()) {
+                performFolderBackup(showSuccessMessage = true)
+            }
+        }
+    }
+
+    /**
+     * Waits for a passphrase save in flight; false when it failed, which it has already said.
+     * The user chose encryption, so nothing goes out plain in its place.
+     */
+    private suspend fun folderBackupPassphraseSaved(): Boolean = folderBackupPassphraseSave?.await() ?: true
+
+    // The app's scope, like saving one: it waits for a backup in progress, and leaving
+    // Settings meanwhile mustn't drop a change the user confirmed.
+    fun turnOffFolderBackupEncryption() {
+        applicationScope.launch(Dispatchers.Main.immediate) {
+            try {
+                folderBackupRunner.clearEncryption()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("SettingsViewModel", "Failed to turn off folder backup encryption", e)
+                _importExportMessage.value = UiText.Res(R.string.settings_folder_backup_encryption_off_failed)
+            }
+        }
+    }
+
     private val _requestFolderPicker = MutableStateFlow(false)
     val requestFolderPicker: StateFlow<Boolean> = _requestFolderPicker.asStateFlow()
 
@@ -172,6 +273,11 @@ class SettingsViewModel @Inject constructor(
     val smsScanAllTime = userPreferencesRepository.smsScanAllTime
     val smsScanUseCustomDate = userPreferencesRepository.smsScanUseCustomDate
     val smsScanCustomDate = userPreferencesRepository.smsScanCustomDate
+
+    val hideBankSmsAlerts = userPreferencesRepository.hideBankSmsAlerts
+    fun setHideBankSmsAlerts(enabled: Boolean) {
+        viewModelScope.launch { userPreferencesRepository.setHideBankSmsAlerts(enabled) }
+    }
 
     // Unified Currency Mode
     val unifiedCurrencyMode = userPreferencesRepository.unifiedCurrencyMode
@@ -249,14 +355,6 @@ class SettingsViewModel @Inject constructor(
             initialValue = null
         )
 
-    // Unrecognized SMS state
-    val unreportedSmsCount = unrecognizedSmsRepository.getUnreportedCount()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = 0
-        )
-
     private var watchingModelStatus = false
 
     /**
@@ -295,12 +393,7 @@ class SettingsViewModel @Inject constructor(
                         _downloadedMB.value = _totalMB.value
                     }
                     // Cancelled elsewhere (e.g. from Chat) while this screen was alive.
-                    m == ModelState.NOT_DOWNLOADED && _downloadState.value == DownloadState.DOWNLOADING -> {
-                        _downloadState.value = DownloadState.NOT_DOWNLOADED
-                        _downloadProgress.value = 0
-                        _downloadedMB.value = 0
-                        _totalMB.value = 0
-                    }
+                    m == ModelState.NOT_DOWNLOADED && _downloadState.value == DownloadState.DOWNLOADING -> resetDownload()
                 }
             }
         }
@@ -327,7 +420,7 @@ class SettingsViewModel @Inject constructor(
         // a deleted (hash-invalid) model shows NOT_DOWNLOADED rather than a stale COMPLETED.
         if (modelRepository.isModelDownloaded()) {
             _downloadState.value = DownloadState.COMPLETED
-            _totalMB.value = modelFile.length() / (1024 * 1024)
+            _totalMB.value = modelFile.length() / BYTES_PER_MB
             _downloadedMB.value = _totalMB.value
             _downloadProgress.value = 100
         } else {
@@ -340,6 +433,10 @@ class SettingsViewModel @Inject constructor(
 
     fun cancelDownload() {
         modelDownloader.cancel()
+        resetDownload()
+    }
+
+    private fun resetDownload() {
         _downloadState.value = DownloadState.NOT_DOWNLOADED
         _downloadProgress.value = 0
         _downloadedMB.value = 0
@@ -351,10 +448,7 @@ class SettingsViewModel @Inject constructor(
             val modelFile = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), Constants.ModelDownload.MODEL_FILE_NAME)
             if (modelFile.exists()) {
                 modelFile.delete()
-                _downloadState.value = DownloadState.NOT_DOWNLOADED
-                _downloadProgress.value = 0
-                _downloadedMB.value = 0
-                _totalMB.value = 0
+                resetDownload()
                 // Clear any saved download ID
                 userPreferencesRepository.clearActiveDownloadId()
                 // Update model repository state
@@ -544,45 +638,42 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun openUnrecognizedSmsReport(context: Context) {
-        viewModelScope.launch {
-            try {
-                val firstUnreported = unrecognizedSmsRepository.getFirstUnreported()
-
-                if (firstUnreported != null) {
-                    val url = SmsReportUrlBuilder.buildUrl(context, firstUnreported.smsBody, firstUnreported.sender)
-                    Log.d("SettingsViewModel", "Full URL length: ${url.length}")
-
-                    // Open in browser
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                    context.startActivity(intent)
-
-                    // Mark as reported
-                    unrecognizedSmsRepository.markAsReported(listOf(firstUnreported.id))
-
-                    Log.d("SettingsViewModel", "Opened report for unrecognized SMS from: ${firstUnreported.sender}")
-                } else {
-                    Log.d("SettingsViewModel", "No unreported SMS messages found")
-                }
-            } catch (e: Exception) {
-                Log.e("SettingsViewModel", "Error opening unrecognized SMS report", e)
-            }
-        }
+    /** Every transaction, for the CSV export row; null (with a message shown) if the read fails. */
+    suspend fun loadAllTransactionsForCsv(): List<TransactionEntity>? = try {
+        transactionRepository.getAllTransactions().first()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        _importExportMessage.value = UiText.Res(R.string.settings_export_error, listOf("${e.message}"))
+        null
     }
 
-    fun exportBackup() {
-        viewModelScope.launch {
+    /**
+     * With a [passphrase] the backup is encrypted; the array is cleared once it's used.
+     * Refused while another export runs, so one can't replace the file the other offers.
+     */
+    fun exportBackup(passphrase: CharArray? = null) {
+        if (exportJob?.isActive == true) {
+            passphrase?.fill('\u0000')
+            // The export rows are disabled meanwhile; one that slips through is told, not dropped.
+            _importExportMessage.value = UiText.Res(R.string.settings_export_already_running)
+            return
+        }
+        _isExportingBackup.value = true
+        val job = viewModelScope.launch {
             try {
                 val result = backupExporter.exportBackup(
-                    includeReceipts = userPreferencesRepository.exportIncludeReceipts.first()
+                    includeReceipts = userPreferencesRepository.exportIncludeReceipts.first(),
+                    passphrase = passphrase
                 )
                 when (result) {
                     is ExportResult.Success -> {
                         // Store the file for later saving
                         _exportedBackupFile.value = result.file
+                        _exportedBackupEncrypted.value = passphrase != null
                         _exportSkippedReceipts.value = result.skippedReceipts
-                        // Always this message: it opens the Save/Share dialog, which names skipped receipts.
-                        _importExportMessage.value = UiText.Res(R.string.settings_backup_created_choose)
+                        // Opens the Save/Share dialog, which names skipped receipts.
+                        _exportChoicePending.value = true
                     }
                     is ExportResult.Error -> {
                         _importExportMessage.value = UiText.Res(R.string.settings_export_failed, listOf("${result.message}"))
@@ -594,15 +685,30 @@ class SettingsViewModel @Inject constructor(
                 Log.e("SettingsViewModel", "Export error", e)
             }
         }
+        exportJob = job
+        // On completion, not in a finally: a job cancelled before it starts never runs its body.
+        job.invokeOnCompletion {
+            passphrase?.fill('\u0000')
+            if (exportJob === job) _isExportingBackup.value = false
+        }
     }
 
-    fun saveBackupToFile(uri: android.net.Uri) {
+    /** The Save/Share dialog was acted on or dismissed. */
+    fun dismissExportChoice() {
+        _exportChoicePending.value = false
+    }
+
+    /** Saves the export the user chose to save, [exportedPath]; not one made since. */
+    fun saveBackupToFile(uri: android.net.Uri, exportedPath: String?) {
+        // The status as Save starts. A slow save reports only over that, never over a newer
+        // export's or restore's status, and clears only the export it saved.
+        val shownMessage = _importExportMessage.value
         // Copying a backup with receipts can take a while; keep it off the main thread.
         viewModelScope.launch(Dispatchers.IO) {
             var opened = false
             try {
-                // Gone when the app was killed while the picker was open.
-                val file = _exportedBackupFile.value
+                // Gone when the app was killed while the picker was open, or replaced by a newer export.
+                val file = _exportedBackupFile.value?.takeIf { it.path == exportedPath }
                     ?: throw IOException("The backup is no longer available. Export it again")
                 // A provider can hand back no stream at all: nothing was written then.
                 val outputStream = context.contentResolver.openOutputStream(uri)
@@ -613,8 +719,10 @@ class SettingsViewModel @Inject constructor(
                         inputStream.copyTo(out)
                     }
                 }
-                _importExportMessage.value = UiText.Res(R.string.settings_backup_saved)
-                _exportedBackupFile.value = null
+                // Announced before the message, so whoever sees "Backup saved" has the moment too.
+                mascotMoments.announce(MascotMoment.BackupSaved)
+                _importExportMessage.compareAndSet(shownMessage, UiText.Res(R.string.settings_backup_saved))
+                _exportedBackupFile.compareAndSet(file, null)
             } catch (e: Exception) {
                 // Drop the empty or half-written file so it isn't mistaken for a backup
                 // later. A file the user chose to replace keeps its old content if we never
@@ -622,7 +730,7 @@ class SettingsViewModel @Inject constructor(
                 if (opened || isEmptyDocument(uri)) {
                     runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
                 }
-                _importExportMessage.value = UiText.Res(R.string.settings_backup_save_failed, listOf("${e.message}"))
+                _importExportMessage.compareAndSet(shownMessage, UiText.Res(R.string.settings_backup_save_failed, listOf("${e.message}")))
                 Log.e("SettingsViewModel", "Error saving backup", e)
             }
         }
@@ -634,8 +742,9 @@ class SettingsViewModel @Inject constructor(
         } ?: false
     }.getOrDefault(false)
 
-    fun shareBackup() {
-        _exportedBackupFile.value?.let { file ->
+    /** Shares the export the user is looking at, [exportedPath]; not one made since. */
+    fun shareBackup(exportedPath: String?) {
+        _exportedBackupFile.value?.takeIf { it.path == exportedPath }?.let { file ->
             shareBackupFile(file)
         }
     }
@@ -664,13 +773,33 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun importBackup(uri: android.net.Uri) {
-        viewModelScope.launch {
+    /**
+     * An encrypted backup asks for its [passphrase] first; the array is cleared once it's used.
+     * Refused while another restore runs, so an older one can't replace a newer pick's prompt.
+     */
+    fun importBackup(uri: android.net.Uri, passphrase: CharArray? = null) {
+        if (restoreJob?.isActive == true) {
+            passphrase?.fill('\u0000')
+            // Import Data is disabled meanwhile; a pick that slips through is told, not dropped.
+            _importExportMessage.value = UiText.Res(R.string.settings_import_already_running)
+            return
+        }
+        _backupPassphrasePrompt.value = null
+        _isRestoringBackup.value = true
+        val job = viewModelScope.launch {
             try {
-                _importExportMessage.value = UiText.Res(R.string.settings_importing_backup)
                 val baseBefore = userPreferencesRepository.baseCurrency.first()
-                val result = backupImporter.importBackup(uri, ImportStrategy.MERGE)
+                val result = backupImporter.importBackup(uri, ImportStrategy.MERGE, passphrase)
                 when (result) {
+                    ImportResult.PassphraseRequired, ImportResult.WrongPassphrase -> {
+                        // Nothing was imported: ask (again), with the error on a retry.
+                        _importExportMessage.value = null
+                        _backupPassphrasePrompt.value = BackupPassphrasePrompt(
+                            uri,
+                            wrongPassphrase = result == ImportResult.WrongPassphrase,
+                            attempt = ++backupPassphraseAttempt
+                        )
+                    }
                     is ImportResult.Success -> {
                         // A restored base currency moves this device's budgets with it, as picking it in Settings does.
                         val baseAfter = userPreferencesRepository.baseCurrency.first()
@@ -695,9 +824,15 @@ class SettingsViewModel @Inject constructor(
                         } else {
                             UiText.Res(R.string.settings_import_backup_success, counts)
                         }
+                        // Rows that failed to insert, or receipts that didn't land, make it a partial
+                        // restore, which the message says: no shield. Duplicates are already here.
+                        if (result.skippedRows == 0 && result.skippedReceipts == 0) {
+                            mascotMoments.announce(MascotMoment.BackupRestored)
+                        }
                     }
                     is ImportResult.Error -> {
-                        _importExportMessage.value = UiText.Res(R.string.settings_import_failed, listOf("${result.message}"))
+                        _importExportMessage.value = result.userMessageRes?.let { UiText.Res(it) }
+                            ?: UiText.Res(R.string.settings_import_failed, listOf("${result.message}"))
                         Log.e("SettingsViewModel", "Import failed: ${result.message}")
                     }
                 }
@@ -706,6 +841,16 @@ class SettingsViewModel @Inject constructor(
                 Log.e("SettingsViewModel", "Import error", e)
             }
         }
+        restoreJob = job
+        // On completion, not in a finally: a job cancelled before it starts never runs its body.
+        job.invokeOnCompletion {
+            passphrase?.fill('\u0000')
+            if (restoreJob === job) _isRestoringBackup.value = false
+        }
+    }
+
+    fun cancelBackupPassphrase() {
+        _backupPassphrasePrompt.value = null
     }
 
     /**
@@ -718,7 +863,17 @@ class SettingsViewModel @Inject constructor(
                 _importExportMessage.value = UiText.Res(R.string.settings_importing_transactions)
                 when (val result = importCsvUseCase.execute(uri)) {
                     is com.pennywiseai.tracker.data.csv.ImportCsvUseCase.Result.Success -> {
-                        _importExportMessage.value = if (result.failed > 0) {
+                        _importExportMessage.value = if (result.blockedByRules > 0 && result.failed > 0) {
+                            UiText.Res(
+                                R.string.settings_import_csv_success_with_blocked_and_failed_rows,
+                                listOf(result.imported, result.skippedDuplicate, result.blockedByRules, result.failed)
+                            )
+                        } else if (result.blockedByRules > 0) {
+                            UiText.Res(
+                                R.string.settings_import_csv_success_with_blocked,
+                                listOf(result.imported, result.skippedDuplicate, result.blockedByRules)
+                            )
+                        } else if (result.failed > 0) {
                             UiText.Res(
                                 R.string.settings_import_csv_success_with_failed_rows,
                                 listOf(result.imported, result.skippedDuplicate, result.failed)
@@ -802,57 +957,62 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /** Writes a backup to the folder; returns how many receipts it left out, or null when it failed. */
+    /**
+     * Writes a backup to the folder; returns how many receipts it left out, or null when it
+     * already said why: it failed, or its file name couldn't be confirmed.
+     */
     private suspend fun performFolderBackup(showSuccessMessage: Boolean): Int? {
+        if (!folderBackupPassphraseSaved()) return null
         val treeUri = userPreferencesRepository.getScheduledFolderBackupTreeUri()
         if (treeUri.isNullOrBlank()) {
             _importExportMessage.value = UiText.Res(R.string.settings_folder_select_first)
             return null
         }
 
-        if (!folderBackupWriter.canWriteToFolder(treeUri)) {
+        // SAF and the Keystore block: off the main thread (the runner writes on IO too).
+        if (!withContext(Dispatchers.IO) { folderBackupWriter.canWriteToFolder(treeUri) }) {
             _importExportMessage.value = UiText.Res(R.string.settings_folder_not_writable)
             return null
         }
 
-        val includeReceipts = userPreferencesRepository.folderBackupIncludeReceipts.first()
-        return when (val exportResult = backupExporter.exportBackup(includeReceipts = includeReceipts)) {
-            is ExportResult.Success -> {
-                val writeResult = try {
-                    folderBackupWriter.writeBackup(treeUri, exportResult.file)
-                } finally {
-                    exportResult.file.delete()
+        return when (val result = folderBackupRunner.run(treeUri)) {
+            is FolderBackupRunner.Result.Success -> {
+                // Only the user reaches here (back up now, a new folder, turning it on);
+                // the scheduled worker writes its backups on its own.
+                mascotMoments.announce(MascotMoment.BackupSaved)
+                if (result.nameUnconfirmed) {
+                    // Saved, so not a failure; but the user should check the folder.
+                    _importExportMessage.value = UiText.Res(R.string.settings_folder_backup_name_unconfirmed)
+                    return null
                 }
-                when (writeResult) {
-                    is FolderBackupWriter.Result.Success -> {
-                        userPreferencesRepository.recordScheduledFolderBackup(
-                            System.currentTimeMillis(),
-                            exportResult.skippedReceipts
-                        )
-                        if (showSuccessMessage) {
-                            _importExportMessage.value = if (exportResult.skippedReceipts > 0) {
-                                UiText.Plural(R.plurals.settings_folder_backup_saved_skipped_receipts, exportResult.skippedReceipts)
-                            } else {
-                                UiText.Res(R.string.settings_folder_backup_saved)
-                            }
-                        }
-                        exportResult.skippedReceipts
-                    }
-                    is FolderBackupWriter.Result.Failure -> {
-                        _importExportMessage.value = UiText.Plain(writeResult.message)
-                        null
+                if (showSuccessMessage) {
+                    _importExportMessage.value = if (result.skippedReceipts > 0) {
+                        UiText.Plural(R.plurals.settings_folder_backup_saved_skipped_receipts, result.skippedReceipts)
+                    } else {
+                        UiText.Res(R.string.settings_folder_backup_saved)
                     }
                 }
+                result.skippedReceipts
             }
-            is ExportResult.Error -> {
-                _importExportMessage.value = UiText.Plain(exportResult.message)
+            FolderBackupRunner.Result.PassphraseLocked -> {
+                _importExportMessage.value = UiText.Res(R.string.settings_folder_backup_passphrase_locked_subtitle)
+                null
+            }
+            FolderBackupRunner.Result.SettingUnreadable -> {
+                _importExportMessage.value = UiText.Res(R.string.settings_folder_backup_encryption_unreadable)
+                null
+            }
+            is FolderBackupRunner.Result.Failure -> {
+                _importExportMessage.value = UiText.Plain(result.message)
                 null
             }
         }
     }
 
     private suspend fun enableScheduledFolderBackup(treeUri: String) {
-        if (!folderBackupWriter.canWriteToFolder(treeUri)) {
+        // Not before a passphrase chosen for them is stored: the first backup would go out plain.
+        if (!folderBackupPassphraseSaved()) return
+        if (!withContext(Dispatchers.IO) { folderBackupWriter.canWriteToFolder(treeUri) }) {
             _importExportMessage.value = UiText.Res(R.string.settings_folder_not_writable)
             return
         }
@@ -977,10 +1137,15 @@ private const val BYTES_PER_MB = 1024L * 1024L
 
 data class BudgetConversionPrompt(val from: String, val to: String, val rate: java.math.BigDecimal)
 
+/**
+ * An encrypted backup at [uri] waiting for its passphrase; [wrongPassphrase] after a failed try.
+ * [attempt] is new for every prompt, so two wrong tries in a row never look like the same one.
+ */
+data class BackupPassphrasePrompt(val uri: Uri, val wrongPassphrase: Boolean = false, val attempt: Int = 0)
+
 enum class DownloadState {
     NOT_DOWNLOADED,
     DOWNLOADING,
-    PAUSED,
     COMPLETED,
     FAILED,
     ERROR_INSUFFICIENT_SPACE

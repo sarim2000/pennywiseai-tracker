@@ -56,7 +56,6 @@
     <string name="analytics_summary_per_day">" /día"</string>
     <string name="analytics_summary_percent_of_total">%1$d%% del total</string>
     <!-- Pie charts -->
-    <string name="analytics_pie_unknown">Desconocido</string>
     <!-- Breakdown cards -->
     <string name="analytics_spending_by_category">Gastos por categoría</string>
     <string name="analytics_spending_by_tag">Gastos por etiqueta</string>
@@ -64,6 +63,7 @@
     <string name="budgets_title">Presupuestos</string>
     <string name="budgets_back">Atrás</string>
     <string name="budgets_add">Agregar presupuesto</string>
+    <!-- Budgets card the week after a budget cycle ends: %1$s is the month's name ("October ended under budget"), or the cycle's dates when it starts on another day than the 1st ("Sep 25 - Oct 24 ended under budget") -->
     <string name="budgets_action_cancel">Cancelar</string>
     <string name="budgets_action_delete">Eliminar</string>
     <string name="budgets_action_ok">Aceptar</string>
@@ -212,7 +212,6 @@
     <string name="category_edit_type_income">Ingreso</string>
     <string name="category_edit_parent_label">Categoría principal (opcional)</string>
     <string name="category_edit_parent_none">Ninguna</string>
-    <string name="category_edit_icon_label">Ícono (emoji, opcional)</string>
     <string name="category_edit_icon_placeholder">Toca para elegir un emoji</string>
     <string name="category_edit_clear_icon">Quitar ícono</string>
     <string name="category_edit_preview">Vista previa</string>

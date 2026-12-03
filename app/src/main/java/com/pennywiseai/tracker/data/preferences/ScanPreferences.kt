@@ -44,4 +44,11 @@ interface ScanPreferences {
     /** When the live SMS receiver last got a message, in epoch ms. Device-only. */
     val lastLiveSmsAt: Flow<Long?>
     suspend fun setLastLiveSmsAt(millis: Long)
+
+    /**
+     * Dismiss the SMS app's alert for a bank SMS PennyWise has alerted on itself.
+     * Needs notification access. Default off, and device-only: a restore can't turn it on.
+     */
+    val hideBankSmsAlerts: Flow<Boolean>
+    suspend fun setHideBankSmsAlerts(enabled: Boolean)
 }

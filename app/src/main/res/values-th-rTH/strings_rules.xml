@@ -443,7 +443,7 @@
     <!-- Transaction type labels (stored value stays the enum name) -->
     <string name="rules_type_income">รายได้</string>
     <string name="rules_type_expense">ค่าใช้จ่าย</string>
-    <string name="rules_type_credit">เครดิต</string>
+    <string name="rules_type_credit">ใช้จ่ายผ่านบัตร</string>
     <string name="rules_type_transfer">โอน</string>
     <string name="rules_type_investment">การลงทุน</string>
     <string name="rules_select_transaction_type">เลือกประเภทธุรกรรม:</string>
@@ -490,7 +490,6 @@
     <string name="rules_category_name_placeholder">เช่น ค่าเช่า</string>
     <string name="rules_merchant_placeholder">เช่น Amazon</string>
     <string name="rules_description_value_placeholder">เช่น ค่าสมัครสมาชิกรายเดือน</string>
-    <string name="rules_account_bank_label">ชื่อบัญชี / ธนาคาร</string>
     <string name="rules_tag_name_label">ชื่อแท็ก</string>
     <!-- Rule preview sentence: "When <conditions>, <actions>" -->
     <string name="rules_preview_title">ตัวอย่างกฎ</string>

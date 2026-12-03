@@ -14,7 +14,7 @@ class SharedDataInitializerTest {
         val repo = FakeCategoryRepository(startCount = 0)
         SharedDataInitializer(repo).seedDefaultCategoriesIfNeeded()
 
-        assertEquals(18, repo.insertedCategoryCount)
+        assertEquals(DefaultCategoryData.ALL.size, repo.insertedCategoryCount)
     }
 
     @Test
@@ -33,9 +33,6 @@ private class FakeCategoryRepository(
         private set
 
     override fun observeCategories(): Flow<List<SharedCategory>> = flowOf(emptyList())
-
-    override fun observeCategoriesByIncomeType(isIncome: Boolean): Flow<List<SharedCategory>> =
-        flowOf(emptyList())
 
     override suspend fun countCategories(): Int = startCount
 

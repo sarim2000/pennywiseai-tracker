@@ -3,49 +3,37 @@ package com.pennywiseai.tracker.ui.icons
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.AirplanemodeActive
-import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Commute
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Face
-import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Flight
-import androidx.compose.material.icons.filled.HealthAndSafety
-import androidx.compose.material.icons.filled.LocalGroceryStore
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.MoneyOff
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MovieFilter
-import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Receipt
-import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Smartphone
-import androidx.compose.material.icons.filled.Spa
-import androidx.compose.material.icons.filled.SportsMartialArts
-import androidx.compose.material.icons.filled.Store
+import androidx.compose.material.icons.filled.VolunteerActivism
+import androidx.compose.material.icons.filled.Work
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
@@ -60,14 +48,14 @@ object CategoryMapping {
     data class CategoryInfo(
         @StringRes val label: Int,
         val icon: ImageVector,
-        val color: Color,
-        val fallbackIcon: ImageVector = Icons.Default.Category
+        val color: Color
     )
 
-    /** What the user set on a CategoryEntity: its color and optional emoji (#760). */
+    /** What the user set on a CategoryEntity: its color and optional icon. */
     data class UserStyle(
         val colorHex: String,
-        val emoji: String?,
+        /** The stored `icon`: a keyboard emoji (#760) or a [CategoryIconLibrary] pick. */
+        val icon: String?,
         /** Original name of a renamed built-in (#823); null otherwise. */
         val builtinKey: String? = null,
         /** True when [colorHex] is the user's choice rather than a built-in's seed. */
@@ -96,10 +84,7 @@ object CategoryMapping {
     /** [isBuiltin] null = no category row by that name (e.g. the non-seeded "Tax"). */
     @StringRes
     private fun labelRes(name: String, isBuiltin: Boolean?): Int? =
-        if (isBuiltin == false) null else builtins[name]?.label ?: labelOnly[name]
-
-    /** Names the app assigns by default but that have no built-in icon or colour of their own. */
-    private val labelOnly = mapOf("Subscriptions" to R.string.category_subscriptions)
+        if (isBuiltin == false) null else builtins[name]?.label
 
     /** [labelRes] for non-Compose callers (widgets, workers, notifications). */
     fun label(context: Context, name: String): String =
@@ -117,7 +102,10 @@ object CategoryMapping {
     fun labelRes(name: String, categories: List<CategoryEntity>): Int? =
         labelRes(name, categories.firstOrNull { it.name == name }?.let { it.builtinKey == it.name })
 
-    fun emojiFor(name: String): String? = userStyles[name]?.emoji?.takeIf { it.isNotBlank() }
+    fun emojiFor(name: String): String? = CategoryIconLibrary.emojiFor(userStyles[name]?.icon)
+
+    /** The icon the user picked for [name] from the icon picker, if any. */
+    fun pickedIconFor(name: String): ImageVector? = CategoryIconLibrary.vectorFor(userStyles[name]?.icon)
 
     /**
      * Resolves the display color for a category. Prefers the user's assigned color
@@ -148,132 +136,139 @@ object CategoryMapping {
         }
     }
 
+    /** A built-in's own icon by its original name; null for any other name. */
+    fun builtinIcon(key: String): ImageVector? = builtins[key]?.icon
+
     private val builtins = mapOf(
         "Food & Dining" to CategoryInfo(
             label = R.string.category_food_dining,
             icon = Icons.Default.Restaurant,
-            color = Color(0xFFFC8019),
-            fallbackIcon = Icons.Default.Fastfood
+            color = Color(0xFFFC8019)
         ),
         "Groceries" to CategoryInfo(
             label = R.string.category_groceries,
             icon = Icons.Default.ShoppingCart,
-            color = Color(0xFF5AC85A),
-            fallbackIcon = Icons.Default.LocalGroceryStore
+            color = Color(0xFF5AC85A)
         ),
         "Transportation" to CategoryInfo(
             label = R.string.category_transportation,
             icon = Icons.Default.DirectionsCar,
-            color = Color(0xFF000000),
-            fallbackIcon = Icons.Default.Commute
+            color = Color(0xFF000000)
         ),
         "Shopping" to CategoryInfo(
             label = R.string.category_shopping,
             icon = Icons.Default.ShoppingBag,
-            color = Color(0xFFFF9900),
-            fallbackIcon = Icons.Default.Store
+            color = Color(0xFFFF9900)
         ),
         "Bills & Utilities" to CategoryInfo(
             label = R.string.category_bills_utilities,
             icon = Icons.Default.Receipt,
-            color = Color(0xFF4CAF50),
-            fallbackIcon = Icons.Default.Payment
+            color = Color(0xFF4CAF50)
         ),
         "Entertainment" to CategoryInfo(
             label = R.string.category_entertainment,
             icon = Icons.Default.MovieFilter,
-            color = Color(0xFFE50914),
-            fallbackIcon = Icons.Default.PlayCircle
+            color = Color(0xFFE50914)
         ),
         "Healthcare" to CategoryInfo(
             label = R.string.category_healthcare,
             icon = Icons.Default.LocalHospital,
-            color = Color(0xFF10847E),
-            fallbackIcon = Icons.Default.HealthAndSafety
+            color = Color(0xFF10847E)
         ),
         "Investments" to CategoryInfo(
             label = R.string.category_investments,
             icon = Icons.AutoMirrored.Filled.TrendingUp,
-            color = Color(0xFF00D09C),
-            fallbackIcon = Icons.AutoMirrored.Filled.ShowChart
+            color = Color(0xFF00D09C)
         ),
         "Banking" to CategoryInfo(
             label = R.string.category_banking,
             icon = Icons.Default.AccountBalance,
-            color = Color(0xFF004C8F),
-            fallbackIcon = Icons.Default.AccountBalanceWallet
+            color = Color(0xFF004C8F)
         ),
         "Personal Care" to CategoryInfo(
             label = R.string.category_personal_care,
             icon = Icons.Default.Face,
-            color = Color(0xFF6A4C93),
-            fallbackIcon = Icons.Default.Spa
+            color = Color(0xFF6A4C93)
         ),
         "Education" to CategoryInfo(
             label = R.string.category_education,
             icon = Icons.Default.School,
-            color = Color(0xFF673AB7),
-            fallbackIcon = Icons.Default.Book
+            color = Color(0xFF673AB7)
         ),
         "Mobile" to CategoryInfo(
             label = R.string.category_mobile,
             icon = Icons.Default.Smartphone,
-            color = Color(0xFF2A3890),
-            fallbackIcon = Icons.Default.PhoneAndroid
+            color = Color(0xFF2A3890)
         ),
         "Fitness" to CategoryInfo(
             label = R.string.category_fitness,
             icon = Icons.Default.FitnessCenter,
-            color = Color(0xFFFF3278),
-            fallbackIcon = Icons.Default.SportsMartialArts
+            color = Color(0xFFFF3278)
         ),
         "Insurance" to CategoryInfo(
             label = R.string.category_insurance,
             icon = Icons.Default.Shield,
-            color = Color(0xFF0066CC),
-            fallbackIcon = Icons.Default.Security
+            color = Color(0xFF0066CC)
         ),
         "Tax" to CategoryInfo(
             label = R.string.category_tax,
             icon = Icons.Default.AccountBalanceWallet,
-            color = Color(0xFF795548),
-            fallbackIcon = Icons.Default.Receipt
+            color = Color(0xFF795548)
         ),
         "Bank Charges" to CategoryInfo(
             label = R.string.category_bank_charges,
             icon = Icons.Default.MoneyOff,
-            color = Color(0xFF9E9E9E),
-            fallbackIcon = Icons.Default.RemoveCircle
+            color = Color(0xFF9E9E9E)
         ),
         "Credit Card Payment" to CategoryInfo(
             label = R.string.category_credit_card_payment,
             icon = Icons.Default.CreditCard,
-            color = Color(0xFF1976D2),
-            fallbackIcon = Icons.Default.Payment
+            color = Color(0xFF1976D2)
         ),
         "Salary" to CategoryInfo(
             label = R.string.category_salary,
             icon = Icons.Default.Payments,
-            color = Color(0xFF4CAF50),
-            fallbackIcon = Icons.Default.AttachMoney
+            color = Color(0xFF4CAF50)
         ),
         "Income" to CategoryInfo(
             label = R.string.category_income,
             icon = Icons.Default.AddCircle,
-            color = Color(0xFF4CAF50),
-            fallbackIcon = Icons.AutoMirrored.Filled.TrendingUp
+            color = Color(0xFF4CAF50)
+        ),
+        "Rent" to CategoryInfo(
+            label = R.string.category_rent,
+            icon = Icons.Default.Home,
+            color = Color(0xFF7E57C2)
+        ),
+        "Subscriptions" to CategoryInfo(
+            label = R.string.category_subscriptions,
+            icon = Icons.Default.Autorenew,
+            color = Color(0xFF5C6BC0)
+        ),
+        "Gifts" to CategoryInfo(
+            label = R.string.category_gifts,
+            icon = Icons.Default.CardGiftcard,
+            color = Color(0xFFF9A825)
+        ),
+        "Charity" to CategoryInfo(
+            label = R.string.category_charity,
+            icon = Icons.Default.VolunteerActivism,
+            color = Color(0xFFE57373)
+        ),
+        "Freelance" to CategoryInfo(
+            label = R.string.category_freelance,
+            icon = Icons.Default.Work,
+            color = Color(0xFF1E88E5)
         ),
         "Travel" to CategoryInfo(
             label = R.string.category_travel,
             icon = Icons.Default.Flight,
-            color = Color(0xFF00BCD4),
-            fallbackIcon = Icons.Default.AirplanemodeActive
+            color = Color(0xFF00BCD4)
         ),
         "Others" to CategoryInfo(
             label = R.string.category_others,
             icon = Icons.Default.Category,
-            color = Color(0xFF757575),
-            fallbackIcon = Icons.Default.MoreHoriz
+            color = Color(0xFF757575)
         )
     )
 
@@ -297,56 +292,22 @@ fun categoryLabel(name: String): String =
 object IconProvider {
 
     /**
-     * Get icon for a merchant with fallback logic
-     * 1. Try to get brand-specific icon
-     * 2. If not found, use category icon
-     * 3. If category not found, use default icon
+     * One icon for a transaction: the merchant's bundled logo when there is one,
+     * else [getCategoryIcon]. Where a logo wins, a transaction row shows the
+     * category as a small badge on it (TransactionAvatar).
      */
-    fun getIconForMerchant(merchantName: String): IconResource {
-        BrandIcons.getIconResource(merchantName)?.let { iconRes ->
-            return IconResource.DrawableResource(iconRes)
-        }
-
-        val category = CategoryMapping.getCategory(merchantName)
-        CategoryMapping.emojiFor(category)?.let { return IconResource.Emoji(it, CategoryMapping.colorFor(category)) }
-        val categoryInfo = CategoryMapping.categories[category]
-            ?: CategoryMapping.categories["Others"]!!
-
-        return IconResource.VectorIcon(
-            icon = categoryInfo.icon,
-            tint = categoryInfo.color
-        )
-    }
+    fun getTransactionIcon(merchantName: String, category: String?): IconResource =
+        BrandIcons.getIconResource(merchantName)?.let { IconResource.DrawableResource(it) }
+            ?: getCategoryIcon(merchantName, category)
 
     /**
-     * Get category info including icon and color
+     * The category's own glyph, never a logo: the user's emoji or picked icon, else the
+     * built-in's. A blank or "Uncategorized" [category] is derived from the merchant name;
+     * a name this build doesn't know falls back to Others' icon.
      */
-    fun getCategoryInfo(merchantName: String): CategoryMapping.CategoryInfo {
-        val category = CategoryMapping.getCategory(merchantName)
-        return CategoryMapping.categories[category]
-            ?: CategoryMapping.categories["Others"]!!
-    }
-
-    /**
-     * Get icon for a transaction, using an explicitly set category when available.
-     * 1. Try brand-specific icon
-     * 2. If not found, use provided category (if valid)
-     * 3. Otherwise, derive category from merchant name
-     * 4. If still not found, use default icon
-     */
-    fun getTransactionIcon(merchantName: String, category: String?): IconResource {
-        // A user's explicit category emoji outranks the auto-detected brand logo (#760).
-        if (category.isValidCategoryOverride()) {
-            CategoryMapping.emojiFor(category!!)?.let {
-                return IconResource.Emoji(it, CategoryMapping.colorFor(category))
-            }
-        }
-        BrandIcons.getIconResource(merchantName)?.let { iconRes ->
-            return IconResource.DrawableResource(iconRes)
-        }
-
+    fun getCategoryIcon(merchantName: String, category: String?): IconResource.Glyph {
         val effectiveCategory = if (category.isValidCategoryOverride()) category!!
-            else CategoryMapping.getCategory(merchantName)
+        else CategoryMapping.getCategory(merchantName)
 
         CategoryMapping.emojiFor(effectiveCategory)?.let {
             return IconResource.Emoji(it, CategoryMapping.colorFor(effectiveCategory))
@@ -355,10 +316,10 @@ object IconProvider {
             ?: CategoryMapping.categories["Others"]!!
 
         return IconResource.VectorIcon(
-            icon = categoryInfo.icon,
+            icon = CategoryMapping.pickedIconFor(effectiveCategory) ?: categoryInfo.icon,
             // A user category keeps its own color; unknown names fall back to Others'.
             tint = if (effectiveCategory in CategoryMapping.userStyles) CategoryMapping.colorFor(effectiveCategory)
-                else categoryInfo.color
+            else categoryInfo.color
         )
     }
 }
@@ -368,9 +329,14 @@ object IconProvider {
  */
 sealed class IconResource {
     data class DrawableResource(val resId: Int) : IconResource()
-    data class VectorIcon(val icon: ImageVector, val tint: Color) : IconResource()
-    /** A user-picked emoji for a custom category (#760); [tint] is the category color. */
-    data class Emoji(val emoji: String, val tint: Color) : IconResource()
+
+    /** A glyph drawn in [tint], a category's or a status's colour. */
+    sealed class Glyph : IconResource() {
+        abstract val tint: Color
+    }
+    data class VectorIcon(val icon: ImageVector, override val tint: Color) : Glyph()
+    /** A user-picked emoji for a category (#760); [tint] is the category color. */
+    data class Emoji(val emoji: String, override val tint: Color) : Glyph()
 }
 
 /**

@@ -1,15 +1,17 @@
 package com.pennywiseai.tracker.ui.components
 
-import com.pennywiseai.tracker.R
-import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -20,9 +22,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
+import com.pennywiseai.tracker.ui.theme.bestInk
 
 /** Preset palette shared by categories and budgets. */
 val PRESET_COLORS = listOf(
@@ -37,58 +43,70 @@ val PRESET_COLORS = listOf(
 fun String.toColorOr(fallback: Color): Color =
     runCatching { Color(android.graphics.Color.parseColor(this)) }.getOrDefault(fallback)
 
-private fun isLightColor(color: Color): Boolean =
-    (0.299 * color.red + 0.587 * color.green + 0.114 * color.blue) > 0.5
-
 /**
- * A wrapping row of [PRESET_COLORS] circles; the selected one carries a check.
- * A stored color outside the palette (e.g. smart-default budgets) is appended
- * so it still shows as selected.
+ * A grid of [PRESET_COLORS] circles that fills the width: as many columns as
+ * fit, spread evenly, so no ragged gap is left on one side. The selected one
+ * carries a check. A stored color outside the palette (e.g. smart-default
+ * budgets) is appended so it still shows as selected.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ColorSwatchRow(
     selected: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    FlowRow(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-    ) {
-        val colors = if (selected in PRESET_COLORS || selected.isBlank()) PRESET_COLORS else PRESET_COLORS + selected
-        colors.forEach { colorHex ->
-            val color = colorHex.toColorOr(MaterialTheme.colorScheme.primary)
-            val isSelected = selected == colorHex
-            // 48dp hit area around a 36dp visual circle.
-            Box(
-                modifier = Modifier
-                    .size(Dimensions.Component.minTouchTarget)
-                    .clip(CircleShape)
-                    .clickable { onSelect(colorHex) },
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(color)
-                        .then(
-                            if (isSelected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                            else Modifier
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isSelected) {
-                        Icon(
-                            Icons.Default.Check,
-                            contentDescription = stringResource(R.string.color_swatch_selected),
-                            tint = if (isLightColor(color)) Color.Black.copy(alpha = 0.87f) else Color.White,
-                            modifier = Modifier.size(Dimensions.Icon.small)
-                        )
+    val colors = if (selected in PRESET_COLORS || selected.isBlank()) PRESET_COLORS else PRESET_COLORS + selected
+    BoxWithConstraints(modifier) {
+        val cell = Dimensions.Component.minTouchTarget
+        val columns = ((maxWidth + Spacing.xs) / (cell + Spacing.xs)).toInt().coerceIn(1, colors.size)
+        Column(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            colors.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth()) {
+                    row.forEach { colorHex ->
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            Swatch(colorHex, selected == colorHex, onSelect)
+                        }
                     }
+                    // Keep the last row on the same columns as the rest.
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Swatch(colorHex: String, isSelected: Boolean, onSelect: (String) -> Unit) {
+    val color = colorHex.toColorOr(MaterialTheme.colorScheme.primary)
+    // 48dp hit area around a 36dp visual circle.
+    Box(
+        modifier = Modifier
+            .size(Dimensions.Component.minTouchTarget)
+            .clip(CircleShape)
+            .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(colorHex) }),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(color)
+                .then(
+                    if (isSelected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                    else Modifier
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isSelected) {
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = stringResource(R.string.color_swatch_selected),
+                    tint = color.bestInk(),
+                    modifier = Modifier.size(Dimensions.Icon.small)
+                )
             }
         }
     }

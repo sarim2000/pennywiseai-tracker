@@ -77,6 +77,7 @@
     <string name="import_statement_result_imported">Transactions imported</string>
     <string name="import_statement_result_enriched">Transactions enriched</string>
     <string name="import_statement_result_total_parsed">Rows in the statement</string>
+    <string name="import_statement_result_blocked">Blocked by your rules</string>
     <string name="import_statement_result_duplicates">Duplicates skipped: %1$d</string>
     <string name="import_statement_result_exact">Exact re-imports</string>
     <string name="import_statement_result_by_reference">By UPI reference</string>
@@ -237,6 +238,7 @@
     <string name="onboarding_no_accounts">No accounts were detected yet. You can set up your main account later in Settings.</string>
     <string name="onboarding_main_account_title">Select Your Main Account</string>
     <string name="onboarding_main_account_body">Choose the account you use most often. This will be shown on your home screen.</string>
+    <string name="onboarding_pick_account_hint">Pick your main account to finish, or skip for now.</string>
     <string name="onboarding_back">Back</string>
     <string name="onboarding_get_started">Get Started</string>
     <string name="onboarding_save_continue">Save &amp; Continue</string>
@@ -608,7 +610,7 @@
     <!-- Transaction type labels (stored value stays the enum name) -->
     <string name="rules_type_income">Income</string>
     <string name="rules_type_expense">Expense</string>
-    <string name="rules_type_credit">Credit</string>
+    <string name="rules_type_credit">Card spend</string>
     <string name="rules_type_transfer">Transfer</string>
     <string name="rules_type_investment">Investment</string>
     <string name="rules_select_transaction_type">Select transaction type:</string>
@@ -658,7 +660,7 @@
     <string name="rules_category_name_placeholder">e.g., Rent</string>
     <string name="rules_merchant_placeholder">e.g., Amazon</string>
     <string name="rules_description_value_placeholder">e.g., Monthly subscription payment</string>
-    <string name="rules_account_bank_label">Account / Bank Name</string>
+    <string name="rules_account_legacy_hint">Saved before accounts could be picked, so it sets the bank name only. Pick an account to set the bank and account number together.</string>
     <string name="rules_tag_name_label">Tag Name</string>
 
     <!-- Rule preview sentence: "When <conditions>, <actions>" -->

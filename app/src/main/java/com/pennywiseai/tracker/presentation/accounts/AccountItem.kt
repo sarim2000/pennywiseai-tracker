@@ -25,13 +25,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
-import com.pennywiseai.tracker.ui.components.AmountBarDialogHost
+import com.pennywiseai.tracker.ui.components.BrandLogo
+import com.pennywiseai.tracker.ui.components.FormSheetButtons
+import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.cards.GroupedColumn
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.toShape
 import com.pennywiseai.tracker.ui.components.orSupporting
 import com.pennywiseai.tracker.ui.components.rememberAmountEntry
+import com.pennywiseai.tracker.ui.icons.BrandIcons
 import com.pennywiseai.tracker.ui.text.withCommittedText
 import com.pennywiseai.tracker.ui.theme.*
 import com.pennywiseai.tracker.utils.AppDates
@@ -42,22 +45,31 @@ import java.math.BigDecimal
 internal enum class AccountBadgeKind { BANK, CARD, LOAN }
 
 /**
- * The account's first letter on a soft, Expressive-shaped badge, so a list of
- * accounts reads by name at a glance. Banks, cards and loans each get their own
- * shape and colour role.
+ * The bank's logo, or the account's first letter when we bundle no logo for it, on
+ * a soft, Expressive-shaped badge, so a list of accounts reads by name at a glance.
+ * Banks, cards and loans each get their own shape and colour role. The logo is
+ * looked up by [bankName], so an alias still shows its bank's logo.
  */
 @Composable
-internal fun AccountBadge(name: String, kind: AccountBadgeKind, modifier: Modifier = Modifier) {
+internal fun AccountBadge(
+    name: String,
+    kind: AccountBadgeKind,
+    modifier: Modifier = Modifier,
+    rowFill: Color? = null,
+    bankName: String = name,
+) {
     val colors = MaterialTheme.colorScheme
     val (shape, color) = when (kind) {
         AccountBadgeKind.BANK -> MaterialShapes.Cookie9Sided.toShape() to colors.primary
         AccountBadgeKind.CARD -> MaterialShapes.Clover4Leaf.toShape() to colors.secondary
         AccountBadgeKind.LOAN -> MaterialShapes.SoftBurst.toShape() to colors.tertiary
     }
-    val fill = color.copy(alpha = Dimensions.Alpha.categoryTint)
-    // Secondary and tertiary are fills, not ink: check the letter against the tint as it composites
-    // over each neutral surface (the row sits on one).
-    val ink = color.readableOn(colors.neutralSurfaces.map { fill.compositeOver(it) })
+    val tint = color.copy(alpha = Dimensions.Alpha.categoryTint)
+    val logo = BrandIcons.getIconResource(bankName)
+    // A logo sits on its brand colour, as on Home's account rows, so it reads as one badge.
+    val fill = logo?.let { BrandIcons.getBrandColor(bankName) }
+        ?.let { Color(android.graphics.Color.parseColor(it)) }
+        ?: tint
     Box(
         modifier = modifier
             .size(Dimensions.Icon.avatarLarge)
@@ -65,11 +77,24 @@ internal fun AccountBadge(name: String, kind: AccountBadgeKind, modifier: Modifi
             .background(fill),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = name.trim().firstOrNull()?.uppercase() ?: "?",
-            style = MaterialTheme.typography.titleMediumEmphasized,
-            color = ink,
-        )
+        if (logo != null) {
+            // Decorative: the account's name is the row title beside it.
+            BrandLogo(
+                resId = logo,
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(Spacing.sm),
+            )
+        } else {
+            // Secondary and tertiary are fills, not ink: check the letter against the tint as it
+            // composites over the row ([rowFill] when tinted, else each neutral surface it could sit on).
+            Text(
+                text = name.trim().firstOrNull()?.uppercase() ?: "?",
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                color = color.readableOn((rowFill?.let(::listOf) ?: colors.neutralSurfaces).map { tint.compositeOver(it) }),
+            )
+        }
     }
 }
 
@@ -87,11 +112,7 @@ internal fun AccountRowFrame(
     highlight: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val container = when {
-        highlight -> MaterialTheme.colorScheme.errorContainer.copy(alpha = if (isHidden) 0.4f else 0.7f)
-        isHidden -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.5f)
-        else -> MaterialTheme.colorScheme.surfaceContainerLow
-    }
+    val container = accountRowContainer(highlight, isHidden)
     val clickLabel = stringResource(R.string.manage_accounts_more_options)
     // Content colour set outright: a translucent container matches no theme colour, so the default went black.
     GroupedColumn(
@@ -99,11 +120,31 @@ internal fun AccountRowFrame(
         onClick = onClick,
         modifier = modifier.semantics { onClick(label = clickLabel) { onClick(); true } },
         containerColor = container,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = MaterialTheme.colorScheme.onSurface.onAccountRow(highlight, isHidden),
         contentPadding = PaddingValues(Dimensions.Padding.card),
         verticalArrangement = Arrangement.spacedBy(Spacing.smd),
         content = content,
     )
+}
+
+@Composable
+private fun accountRowContainer(highlight: Boolean, isHidden: Boolean): Color = when {
+    highlight -> MaterialTheme.colorScheme.errorContainer.copy(alpha = if (isHidden) 0.4f else 0.7f)
+    isHidden -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.5f)
+    else -> MaterialTheme.colorScheme.surfaceContainerLow
+}
+
+/**
+ * This ink on a row from [AccountRowFrame]. The low-balance tint matches no on* role
+ * (errorContainer is near-black in some light themes), so on it the ink is checked against
+ * the fill as composited on the list, and under the row's press and focus layer (the same
+ * onSurface layer other clickable text passes). Unchanged on a neutral row.
+ */
+@Composable
+internal fun Color.onAccountRow(highlight: Boolean, isHidden: Boolean): Color {
+    if (!highlight) return this
+    val fill = accountRowContainer(highlight, isHidden).compositeOver(MaterialTheme.colorScheme.background)
+    return readableOn(listOf(fill), layers = listOf(MaterialTheme.colorScheme.onSurface.stateLayer()))
 }
 
 /** Where a row's extra lines start: under its name, past the badge. */
@@ -160,6 +201,12 @@ internal fun AccountItem(
                 AccountBadge(
                     name = name,
                     kind = if (account.isLoan) AccountBadgeKind.LOAN else AccountBadgeKind.BANK,
+                    rowFill = if (isLowBalance) {
+                        accountRowContainer(highlight = true, isHidden).compositeOver(MaterialTheme.colorScheme.background)
+                    } else {
+                        null
+                    },
+                    bankName = account.bankName,
                 )
                 Column(
                     modifier = Modifier.weight(1f),
@@ -186,7 +233,7 @@ internal fun AccountItem(
                                 Icons.Default.VisibilityOff,
                                 contentDescription = stringResource(R.string.manage_accounts_hidden_badge),
                                 modifier = Modifier.size(Dimensions.Icon.small),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.onAccountRow(isLowBalance, isHidden)
                             )
                         }
                     }
@@ -200,7 +247,7 @@ internal fun AccountItem(
                             AccountBalanceEntity.accountLabel("", account.accountLast4).trim()
                         },
                         style = PennyWiseText.rowSubtitle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.onAccountRow(isLowBalance, isHidden),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -219,7 +266,7 @@ internal fun AccountItem(
                             text = stringResource(R.string.manage_accounts_low_balance),
                             style = PennyWiseText.metadata,
                             fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.error
+                            color = MaterialTheme.colorScheme.error.onAccountRow(isLowBalance, isHidden)
                         )
                         account.isLoan -> Text(
                             text = stringResource(R.string.manage_accounts_outstanding),
@@ -263,7 +310,11 @@ internal fun AccountItem(
             }
 
             if (linkedCards.isNotEmpty()) {
-                LinkedCards(cards = linkedCards, onUnlinkCard = onUnlinkCard)
+                LinkedCards(
+                    cards = linkedCards,
+                    onUnlinkCard = onUnlinkCard,
+                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant.onAccountRow(isLowBalance, isHidden)
+                )
             }
         }
 
@@ -404,6 +455,7 @@ private fun BusinessBadge() {
 private fun LinkedCards(
     cards: List<com.pennywiseai.tracker.data.database.entity.CardEntity>,
     onUnlinkCard: (cardId: Long) -> Unit,
+    labelColor: Color,
 ) {
     Column(
         modifier = Modifier.padding(start = AccountRowIndent),
@@ -412,7 +464,7 @@ private fun LinkedCards(
         Text(
             text = stringResource(R.string.manage_accounts_linked_cards),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = labelColor,
             modifier = Modifier.padding(bottom = Spacing.xxs)
         )
         cards.forEachIndexed { index, card ->
@@ -505,41 +557,15 @@ private fun LowBalanceThresholdDialog(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { text.trim().toBigDecimalOrNull()?.takeIf { it.signum() >= 0 }?.let(onConfirm) }
 
-    AlertDialog(
+    PennyWiseFormSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.manage_accounts_low_balance_alert)) },
-        text = {
-            AmountBarDialogHost {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    Text(
-                        text = accountLabel,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = stringResource(R.string.manage_accounts_low_balance_alert_description, CurrencyFormatter.formatCurrency(currentBalance, currency)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    val entry = rememberAmountEntry(text, { text = it }, currency)
-                    val sum = entry.sumHint
-                    OutlinedTextField(
-                        state = entry.state,
-                        inputTransformation = entry.inputTransformation,
-                        label = { Text(stringResource(R.string.manage_accounts_threshold_label, currency)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        isError = sum?.isError == true,
-                        supportingText = sum.orSupporting(),
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        modifier = Modifier.fillMaxWidth().then(entry.modifier),
-                        shape = RoundedField.shape
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = withCommittedText {
+        title = stringResource(R.string.manage_accounts_low_balance_alert),
+        subtitle = accountLabel,
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.accounts_action_cancel),
+                confirmText = stringResource(R.string.accounts_action_save),
+                onConfirm = withCommittedText {
                     val needsPermission = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
                         androidx.core.content.ContextCompat.checkSelfPermission(
                             context,
@@ -551,19 +577,38 @@ private fun LowBalanceThresholdDialog(
                         text.trim().toBigDecimalOrNull()?.takeIf { it.signum() >= 0 }?.let(onConfirm)
                     }
                 },
-                enabled = parsed != null && parsed >= BigDecimal.ZERO,
-                shapes = ButtonDefaults.shapes()
-            ) { Text(stringResource(R.string.accounts_action_save)) }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                if (currentThreshold != null) {
-                    TextButton(onClick = { onConfirm(null) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.manage_accounts_action_clear)) }
-                }
-                TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.accounts_action_cancel)) }
+                confirmEnabled = parsed != null && parsed >= BigDecimal.ZERO
+            )
+            if (currentThreshold != null) {
+                TextButton(
+                    onClick = { onConfirm(null) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes()
+                ) { Text(stringResource(R.string.manage_accounts_action_clear)) }
             }
         }
-    )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            Text(
+                text = stringResource(R.string.manage_accounts_low_balance_alert_description, CurrencyFormatter.formatCurrency(currentBalance, currency)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val entry = rememberAmountEntry(text, { text = it }, currency)
+            val sum = entry.sumHint
+            OutlinedTextField(
+                state = entry.state,
+                inputTransformation = entry.inputTransformation,
+                label = { Text(stringResource(R.string.manage_accounts_threshold_label, currency)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                isError = sum?.isError == true,
+                supportingText = sum.orSupporting(),
+                lineLimits = TextFieldLineLimits.SingleLine,
+                modifier = Modifier.fillMaxWidth().then(entry.modifier),
+                shape = RoundedField.shape
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -576,40 +621,30 @@ private fun AccountAliasDialog(
 ) {
     val aliasState = rememberTextFieldState(currentAlias.orEmpty())
 
-    AlertDialog(
+    PennyWiseFormSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.manage_accounts_rename_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text(
-                    text = accountLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    state = aliasState,
-                    label = { Text(stringResource(R.string.manage_accounts_alias_label)) },
-                    placeholder = { Text(stringResource(R.string.manage_accounts_alias_placeholder)) },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedField.shape
-                )
-                Text(
-                    text = stringResource(R.string.manage_accounts_alias_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(aliasState.text.toString().trim().ifBlank { null }) }, shapes = ButtonDefaults.shapes()) {
-                Text(stringResource(R.string.accounts_action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
-                Text(stringResource(R.string.accounts_action_cancel))
-            }
+        title = stringResource(R.string.manage_accounts_rename_title),
+        subtitle = accountLabel,
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.accounts_action_cancel),
+                confirmText = stringResource(R.string.accounts_action_save),
+                onConfirm = { onConfirm(aliasState.text.toString().trim().ifBlank { null }) }
+            )
         }
-    )
+    ) {
+        OutlinedTextField(
+            state = aliasState,
+            label = { Text(stringResource(R.string.manage_accounts_alias_label)) },
+            placeholder = { Text(stringResource(R.string.manage_accounts_alias_placeholder)) },
+            lineLimits = TextFieldLineLimits.SingleLine,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedField.shape
+        )
+        Text(
+            text = stringResource(R.string.manage_accounts_alias_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }

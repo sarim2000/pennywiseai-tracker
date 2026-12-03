@@ -8,16 +8,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
-import com.pennywiseai.tracker.ui.theme.Spacing
+import com.pennywiseai.tracker.ui.icons.CategoryIconLibrary
+import com.pennywiseai.tracker.ui.icons.CategoryMapping
 import com.pennywiseai.tracker.ui.icons.categoryLabel
+import com.pennywiseai.tracker.ui.theme.Dimensions
+import com.pennywiseai.tracker.ui.theme.Spacing
 
 /**
- * A composable that displays a category with a colored dot indicator.
- * Used in dropdowns, transaction lists, and anywhere categories are displayed.
+ * A category's icon and name, inline. Used in dropdowns, picker fields, and
+ * anywhere categories are listed in a line of text.
  */
 @Composable
 fun CategoryChip(
@@ -30,17 +34,20 @@ fun CategoryChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start
     ) {
-        // Emoji if the user picked one (#760), else the colored dot
-        val emoji = category.icon?.takeIf { it.isNotBlank() }
-        if (emoji != null) {
-            Box(modifier = Modifier.padding(end = if (showText) Spacing.xs else 0.dp)) {
-                EmojiGlyph(emoji, 16.dp)
+        // Emoji if the user picked one (#760), else the picked or built-in icon in its colour.
+        // Silent like the dot it replaced: every caller shows the name beside it.
+        val choice = CategoryIconLibrary.parse(category.icon)
+        Box(modifier = Modifier.padding(end = if (showText) Spacing.xs else 0.dp)) {
+            if (choice is CategoryIconLibrary.Choice.Emoji) {
+                EmojiGlyph(choice.emoji, Dimensions.Icon.small, decorative = true)
+            } else {
+                CategoryIcon(
+                    category = category.name,
+                    size = Dimensions.Icon.small,
+                    decorative = true,
+                    icon = (choice as? CategoryIconLibrary.Choice.Vector)?.icon?.vector
+                )
             }
-        } else {
-            CategoryDot(
-                color = category.color,
-                modifier = Modifier.padding(end = if (showText) Spacing.xs else 0.dp)
-            )
         }
 
         // Category name
@@ -56,67 +63,35 @@ fun CategoryChip(
 }
 
 /**
- * A simple colored dot indicator for a category.
+ * A category's icon (its emoji, #760, or picked icon) on a wash of its colour: the leading
+ * circle of a category row in the pickers and Settings → Categories. Decorative:
+ * the row's own label names the category.
  */
 @Composable
-fun CategoryDot(
-    color: String,
+fun CategoryAvatar(
+    category: CategoryEntity,
     modifier: Modifier = Modifier,
-    size: Int = 8
+    size: Dp = Dimensions.Icon.avatar
 ) {
-    val fallback = MaterialTheme.colorScheme.onSurfaceVariant
+    val alpha = Dimensions.Alpha.categoryTint
     Box(
         modifier = modifier
-            .size(size.dp)
-            .background(
-                color = parseColor(color, fallback),
-                shape = CircleShape
-            )
-    )
-}
-
-/**
- * Overload for displaying category by name and color without entity.
- */
-@Composable
-fun CategoryChip(
-    categoryName: String,
-    categoryColor: String,
-    modifier: Modifier = Modifier,
-    showText: Boolean = true
-) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Start
+            .size(size)
+            .clip(CircleShape)
+            .background(CategoryMapping.colorFor(category.name).copy(alpha = alpha)),
+        contentAlignment = Alignment.Center
     ) {
-        // Colored dot indicator
-        CategoryDot(
-            color = categoryColor,
-            modifier = Modifier.padding(end = if (showText) Spacing.xs else 0.dp)
-        )
-
-        // Category name
-        if (showText) {
-            Text(
-                text = categoryLabel(categoryName),
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+        val choice = CategoryIconLibrary.parse(category.icon)
+        if (choice is CategoryIconLibrary.Choice.Emoji) {
+            EmojiGlyph(choice.emoji, size * 0.5f, decorative = true)
+        } else {
+            CategoryIcon(
+                category = category.name,
+                size = size * 0.5f,
+                washAlpha = alpha,
+                decorative = true,
+                icon = (choice as? CategoryIconLibrary.Choice.Vector)?.icon?.vector
             )
         }
-    }
-}
-
-/**
- * Helper function to parse color string to Compose Color.
- * Handles hex colors like "#FF0000" or "FF0000".
- */
-private fun parseColor(colorString: String, fallback: Color): Color {
-    return try {
-        val cleanColor = if (colorString.startsWith("#")) colorString else "#$colorString"
-        Color(android.graphics.Color.parseColor(cleanColor))
-    } catch (e: Exception) {
-        fallback
     }
 }

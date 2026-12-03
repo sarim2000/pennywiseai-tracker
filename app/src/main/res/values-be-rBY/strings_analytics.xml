@@ -63,7 +63,6 @@
     <string name="analytics_summary_per_day">" /дзень"</string>
     <string name="analytics_summary_percent_of_total">%1$d%% ад агульнай сумы</string>
     <!-- Pie charts -->
-    <string name="analytics_pie_unknown">Невядома</string>
     <!-- Breakdown cards -->
     <string name="analytics_spending_by_category">Выдаткі па катэгорыях</string>
     <string name="analytics_spending_by_tag">Выдаткі па тэгах</string>
@@ -71,6 +70,7 @@
     <string name="budgets_title">Бюджэты</string>
     <string name="budgets_back">Назад</string>
     <string name="budgets_add">Дадаць бюджэт</string>
+    <!-- Budgets card the week after a budget cycle ends: %1$s is the month's name ("October ended under budget"), or the cycle's dates when it starts on another day than the 1st ("Sep 25 - Oct 24 ended under budget") -->
     <string name="budgets_action_cancel">Скасаваць</string>
     <string name="budgets_action_delete">Выдаліць</string>
     <string name="budgets_setup_title">Наладзьце бюджэт</string>
@@ -227,7 +227,6 @@
     <string name="category_edit_type_income">Даход</string>
     <string name="category_edit_parent_label">Бацькоўская катэгорыя (неабавязкова)</string>
     <string name="category_edit_parent_none">Няма</string>
-    <string name="category_edit_icon_label">Значок (эмодзі, неабавязкова)</string>
     <string name="category_edit_icon_placeholder">Націсніце, каб абраць эмодзі</string>
     <string name="category_edit_clear_icon">Прыбраць значок</string>
     <string name="category_edit_color">Колер</string>

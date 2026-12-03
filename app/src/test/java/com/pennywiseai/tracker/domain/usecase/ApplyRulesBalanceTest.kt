@@ -81,8 +81,11 @@ class ApplyRulesBalanceTest {
                 FieldModification(TransactionField.TRANSFER_TO_ACCOUNT, "Wallet A||", "Wallet B||", ActionType.SET)
             )
         )
-        coEvery { transactions.getAllTransactionsList() } returns listOf(original)
-        every { tags.observeTransactionTagNames() } returns flowOf(emptyMap())
+        coEvery { transactions.countLiveTransactions() } returns 1
+        coEvery { transactions.maxLiveTransactionId() } returns 1L
+        coEvery { transactions.getTransactionsPageAfter(any(), any(), any()) } answers {
+            if (firstArg<Long>() < 1) listOf(original) else emptyList()
+        }
         every { engine.shouldBlockTransaction(any(), any(), any()) } returns null
         every { engine.evaluateRules(any(), any(), any()) } returns (updated to listOf(application))
 
@@ -94,6 +97,48 @@ class ApplyRulesBalanceTest {
             balances.pinManualOpenings(original, updated)
             transactions.updateTransaction(updated)
             balances.reflectTransactionEdit(original, updated)
+        }
+    }
+
+    @Test
+    fun ruleMovingRowToAnotherAccountDropsItsSmsBalance() = runBlocking {
+        val original = TransactionEntity(
+            id = 1,
+            amount = BigDecimal("255.55"),
+            merchantName = "Juicebar Test",
+            category = "Food & Dining",
+            transactionType = TransactionType.EXPENSE,
+            dateTime = LocalDateTime.of(2026, 10, 1, 10, 0),
+            transactionHash = "h",
+            bankName = "Bank A",
+            accountNumber = "1234",
+            balanceAfter = BigDecimal("50332.05")
+        )
+        val ruleResult = original.copy(bankName = "Bank B", accountNumber = "9034")
+        val application = RuleApplication(
+            ruleId = "r",
+            ruleName = "To B",
+            transactionId = "1",
+            fieldsModified = listOf(
+                FieldModification(TransactionField.ACCOUNT, "Bank A||1234", "Bank B||9034", ActionType.SET)
+            )
+        )
+        coEvery { transactions.countLiveTransactions() } returns 1
+        coEvery { transactions.maxLiveTransactionId() } returns 1L
+        coEvery { transactions.getTransactionsPageAfter(any(), any(), any()) } answers {
+            if (firstArg<Long>() < 1) listOf(original) else emptyList()
+        }
+        every { engine.shouldBlockTransaction(any(), any(), any()) } returns null
+        every { engine.evaluateRules(any(), any(), any()) } returns (ruleResult to listOf(application))
+
+        val result = useCase.applyAllActiveRulesToTransactions()
+
+        assertEquals(1, result.totalUpdated)
+        // The 50332.05 was Bank A's balance; on Bank B it would read as that account's.
+        val moved = ruleResult.copy(balanceAfter = null)
+        coVerifyOrder {
+            transactions.updateTransaction(moved)
+            balances.reflectTransactionEdit(original, moved)
         }
     }
 }

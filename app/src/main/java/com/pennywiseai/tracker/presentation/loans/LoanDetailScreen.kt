@@ -32,10 +32,12 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.domain.loan.LoanMath
 import com.pennywiseai.tracker.domain.loan.LoanOverflow
-import com.pennywiseai.tracker.ui.components.AmountBarDialogHost
 import com.pennywiseai.tracker.ui.components.AmountBarHost
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
+import com.pennywiseai.tracker.ui.components.FormSheetButtons
+import com.pennywiseai.tracker.ui.components.HideableMeter
 import com.pennywiseai.tracker.ui.components.LoanOverflowDialog
+import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.WavyMeter
@@ -201,7 +203,7 @@ fun LoanDetailScreen(
                                     loan.personName.take(1).uppercase(),
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = directionColor
+                                    color = MaterialTheme.colorScheme.inkOnWash(directionColor, 0.15f)
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
@@ -245,7 +247,7 @@ fun LoanDetailScreen(
                             )
                         }
 
-                        if (loan.status == LoanStatus.ACTIVE && !AmountPrivacy.hidden) {
+                        if (loan.status == LoanStatus.ACTIVE) HideableMeter(hidden = AmountPrivacy.hidden) {
                             WavyMeter(
                                 fraction = progress,
                                 modifier = Modifier.heightIn(min = Dimensions.Component.progressBarHeight),
@@ -304,53 +306,46 @@ fun LoanDetailScreen(
     // Edit amount dialog
     if (uiState.showEditAmountDialog && loan != null) {
         var editAmount by remember { mutableStateOf(loan.originalAmount.toPlainString()) }
-        AlertDialog(
+        PennyWiseFormSheet(
             onDismissRequest = { viewModel.hideEditAmountDialog() },
-            title = { Text(stringResource(R.string.loan_detail_expected_return_title)) },
-            text = {
-                AmountBarDialogHost {
-                    val entry = rememberAmountEntry(
-                        editAmount,
-                        { value ->
-                            if (value.isEmpty() || value.matches(Regex("^\\d*\\.?\\d*$"))) {
-                                editAmount = value
-                            }
-                        },
-                        loan.currency
-                    )
-                    val sum = entry.sumHint
-                    TextField(
-                        state = entry.state,
-                        inputTransformation = entry.inputTransformation,
-                        label = { Text(stringResource(R.string.loan_detail_expected_return_label)) },
-                        prefix = { Text(CurrencyFormatter.getCurrencySymbol(loan.currency)) },
-                        isError = sum?.isError == true,
-                        supportingText = sum.orSupporting(),
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = entry.modifier,
-                        shape = RoundedField.shape,
-                        colors = RoundedField.colors()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = withCommittedText {
+            title = stringResource(R.string.loan_detail_expected_return_title),
+            actions = {
+                FormSheetButtons(
+                    dismissText = stringResource(R.string.accounts_action_cancel),
+                    confirmText = stringResource(R.string.accounts_action_save),
+                    onConfirm = withCommittedText {
                         editAmount.toBigDecimalOrNull()?.let { viewModel.updateLoanAmount(it) }
                     },
-                    enabled = editAmount.toBigDecimalOrNull()?.let { it > java.math.BigDecimal.ZERO } == true,
-                    shapes = ButtonDefaults.shapes()
-                ) {
-                    Text(stringResource(R.string.accounts_action_save))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.hideEditAmountDialog() }, shapes = ButtonDefaults.shapes()) {
-                    Text(stringResource(R.string.accounts_action_cancel))
-                }
+                    confirmEnabled = editAmount.toBigDecimalOrNull()?.let { it > java.math.BigDecimal.ZERO } == true
+                )
             }
-        )
+        ) {
+            // The sheet already pads for the keyboard, so the dialog host (no IME padding) fits here.
+            val entry = rememberAmountEntry(
+                editAmount,
+                { value ->
+                    if (value.isEmpty() || value.matches(Regex("^\\d*\\.?\\d*$"))) {
+                        editAmount = value
+                    }
+                },
+                loan.currency
+            )
+            val sum = entry.sumHint
+            TextField(
+                state = entry.state,
+                inputTransformation = entry.inputTransformation,
+                label = { Text(stringResource(R.string.loan_detail_expected_return_label)) },
+                prefix = { Text(CurrencyFormatter.getCurrencySymbol(loan.currency)) },
+                isError = sum?.isError == true,
+                supportingText = sum.orSupporting(),
+                lineLimits = TextFieldLineLimits.SingleLine,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth().then(entry.modifier),
+                shape = RoundedField.shape,
+                // The sheet itself is surfaceContainerLow; a higher fill keeps the field visible.
+                colors = RoundedField.colors(MaterialTheme.colorScheme.surfaceContainerHighest)
+            )
+        }
     }
 
     // Delete dialog
@@ -560,7 +555,7 @@ private fun RecordPaymentBottomSheet(
                         },
                         enabled = manualAmount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true,
                         shape = MaterialTheme.shapes.large,
-                        colors = ButtonDefaults.buttonColors(containerColor = loanColor)
+                        colors = ButtonDefaults.buttonColors(containerColor = loanColor, contentColor = loanColor.bestInk())
                     ) {
                         Text(stringResource(R.string.loan_detail_add))
                     }

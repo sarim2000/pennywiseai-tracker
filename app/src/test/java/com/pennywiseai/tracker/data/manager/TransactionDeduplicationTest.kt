@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.data.manager
 
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.mapper.toEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -81,6 +82,18 @@ class TransactionDeduplicationTest {
         val second = transaction(id = 2, reference = "ABC123")
 
         assertFalse(TransactionDeduplication.isSameUpiTransaction(first, second))
+    }
+
+    @Test
+    fun `a second SMS for a paired transfer leg is the same payment, and never replaces the leg`() {
+        val leg = transaction(id = 1, balanceAfter = null)
+            .copy(transactionType = TransactionType.TRANSFER, transferPairId = "pair", toAccount = "2468", fromAccount = "1357")
+        val incoming = transaction(id = 2, dateTime = baseTime.plusMinutes(5))
+
+        assertTrue(TransactionDeduplication.isSameUpiTransaction(leg, incoming))
+        assertFalse(TransactionDeduplication.shouldReplaceWithIncoming(leg, incoming))
+        // The other direction of the same reference is the partner's own SMS, not a duplicate.
+        assertFalse(TransactionDeduplication.isSameUpiTransaction(leg, incoming.copy(transactionType = TransactionType.EXPENSE)))
     }
 
     @Test
@@ -336,5 +349,27 @@ class TransactionDeduplicationTest {
             transaction(id = 2, dateTime = baseTime.plusMinutes(1)),
         )
         assertEquals(mapOf(2L to 1L, 3L to 1L), TransactionDeduplication.duplicatesToKeepers(transactions))
+    }
+
+    @Test
+    fun `a re-posted notification with changed text is the same charge`() {
+        val saved = transaction(id = 1, smsSender = "Huntington", smsBody = "Spent 50 at Sample Merchant")
+        val reposted = transaction(id = 2, smsSender = "Huntington", smsBody = "Spent 50.00 at Sample Merchant (updated)")
+
+        assertTrue(TransactionDeduplication.isSameSourceCharge(saved, reposted))
+    }
+
+    @Test
+    fun `charges from different source accounts a rule moved to one account stay separate`() {
+        fun charge(account: String) = com.pennywiseai.parser.core.bank.HuntingtonBankParser().parse(
+            "Huntington Heads Up. We processed an ACH withdrawal: \$50.00 at Juice Shop. Acct CK$account has a \$100.00 bal.",
+            "HUNTINGTON BANK",
+            1764151200000L,
+        )!!.toEntity()
+        // The first was moved to another account by a rule; its message still says 4321.
+        val saved = charge("4321").copy(id = 7, accountNumber = "9876")
+
+        assertTrue(TransactionDeduplication.isSameSourceCharge(saved, charge("4321")))
+        assertFalse(TransactionDeduplication.isSameSourceCharge(saved, charge("8765")))
     }
 }

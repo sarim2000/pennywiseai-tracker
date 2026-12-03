@@ -16,6 +16,7 @@
     <string name="home_section_loans">Пазыкі</string>
     <string name="home_section_groups">Групы</string>
     <string name="home_section_accounts">Банкаўскія рахункі</string>
+    <!-- Last row of Home's accounts: the credit cards' unused limit, totalled per currency -->
     <string name="home_section_activity">Актыўнасць</string>
     <!-- Empty state -->
     <string name="home_empty_headline">Транзакцый пакуль няма</string>
@@ -32,7 +33,7 @@
     <string name="home_resync_scan_again">Прасканаваць усе паведамленні зноў</string>
     <string name="home_resync_scan_again_desc">Дадае ўсё, што было прапушчана. Вашы праўкі і ўсе існуючыя транзакцыі застануцца як ёсць.</string>
     <string name="home_resync_rebuild">Перабудаваць з нуля</string>
-    <string name="home_resync_rebuild_desc">Наноў чытае SMS-транзакцыі, каб улічыць выпраўленні ў распазнаванні. Праўкі SMS-транзакцый будуць скінуты. Ручныя, імпартаваныя, пазыковыя і згрупаваныя транзакцыі захоўваюцца.</string>
+    <!-- Second step before "Rebuild from scratch" runs (#1555) -->
     <!-- More options sheet -->
     <string name="home_menu_title">Іншыя параметры</string>
     <string name="home_menu_edit_home">Змяніць галоўны экран</string>
@@ -88,7 +89,7 @@
     <string name="type_filter_all">Усе</string>
     <string name="type_filter_income">Даход</string>
     <string name="type_filter_expense">Выдатак</string>
-    <string name="type_filter_credit">Крэдыт</string>
+    <string name="type_filter_credit">Выдаткі па картцы</string>
     <string name="type_filter_spending">Траты</string>
     <string name="type_filter_transfer">Перавод</string>
     <string name="type_filter_investment">Інвест.</string>
@@ -119,7 +120,6 @@
     <string name="sms_scan_failed">Не ўдалося прасканаваць. Паспрабуйце зноў.</string>
     <string name="sms_scan_cancelled">Сканаванне скасавана</string>
     <string name="sms_scan_starting">Пачынаем сканаванне...</string>
-    <string name="sms_scan_indicator">Сканаванне SMS: %1$d/%2$d</string>
     <!-- Short elapsed/remaining durations -->
     <string name="duration_hours_minutes">%1$d гадз %2$d хв</string>
     <string name="duration_minutes_seconds">%1$d хв %2$d с</string>
@@ -224,11 +224,11 @@
     <!-- Cash flow card -->
     <string name="cash_flow_title">Рух грошай</string>
     <string name="cash_flow_subtitle">Плыні па-за вашым чыстым грашовым патокам у гэтым месяцы</string>
-    <string name="cash_flow_credit">Крэдыт</string>
+    <string name="cash_flow_credit">Выдаткі па картцы</string>
     <string name="cash_flow_invested">Укладзена</string>
     <string name="cash_flow_transferred">Пераведзена</string>
     <!-- Transaction row -->
-    <string name="txn_item_tag_credit">Крэдыт</string>
+    <string name="txn_item_tag_credit">Картка</string>
     <string name="txn_item_tag_transfer">Перавод</string>
     <string name="txn_item_tag_investment">Інвестыцыя</string>
     <string name="txn_item_tag_recurring">Рэгулярная</string>
@@ -340,6 +340,8 @@
     </plurals>
     <!-- Balance chart legend -->
     <string name="balance_chart_label">Дынаміка балансу</string>
+    <!-- A selected chart point that averages several days: their first and last date -->
+    <!-- Under the date range above: the averaged amount (%1$s). Keep it short. -->
     <!-- One-time Home card for engaged free users (#945). No price, link or website. -->
     <string name="pro_home_card_title">Падабаецца PennyWise?</string>
     <string name="pro_home_card_body">Pro дае неабмежаваныя правілы, мэты, экспарт і імпарт выпісак.</string>
@@ -381,4 +383,9 @@
     <string name="safe_to_spend_choose_accounts">Абраць рахункі</string>
     <string name="safe_to_spend_done">Гатова</string>
     <string name="safe_to_spend_footnote">Плацяжы бяруцца з вашых актыўных падпісак. Крэдытныя карткі і пазыкі не лічацца грашыма, якія можна выдаткаваць.</string>
+    <!-- Weekly guess: a Home card and its sheet. %1$s is a category name, %2$s a currency code. -->
+    <!-- %1$s is the setting's name, "Count card spend as expense". -->
+    <!-- %1$s is the guessed amount. -->
+    <!-- %1$d is a whole percent. -->
+    <!-- %1$s is an amount, %2$d a whole percent. -->
 </resources>

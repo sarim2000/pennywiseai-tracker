@@ -7,11 +7,13 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.parser.core.GenericTransactionExtractor
+import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
-import com.pennywiseai.tracker.data.database.entity.SubscriptionState
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.events.MascotMoments
+import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.model.MerchantSuggestion
 import com.pennywiseai.tracker.data.model.MerchantSuggestions
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
@@ -19,6 +21,7 @@ import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.receipt.ReceiptManager
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
+import com.pennywiseai.tracker.data.repository.AddForPick
 import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.MerchantMappingRepository
@@ -27,7 +30,7 @@ import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.data.repository.UnrecognizedSmsRepository
 import com.pennywiseai.tracker.domain.usecase.AddSubscriptionUseCase
 import com.pennywiseai.tracker.domain.usecase.AddTransactionUseCase
-import com.pennywiseai.tracker.domain.usecase.GetCategoriesUseCase
+import com.pennywiseai.tracker.presentation.subscriptions.billTrackedMoment
 import com.pennywiseai.tracker.presentation.transactions.normalizeReference
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.ui.components.pickerDefault
@@ -52,7 +55,6 @@ class AddViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val addTransactionUseCase: AddTransactionUseCase,
     private val addSubscriptionUseCase: AddSubscriptionUseCase,
-    private val getCategoriesUseCase: GetCategoriesUseCase,
     private val categoryRepository: CategoryRepository,
     private val accountBalanceRepository: AccountBalanceRepository,
     private val budgetGroupRepository: BudgetGroupRepository,
@@ -64,6 +66,7 @@ class AddViewModel @Inject constructor(
     private val unrecognizedSmsRepository: UnrecognizedSmsRepository,
     private val learnedSendersStore: LearnedSendersStore,
     private val profilePreferences: UserPreferencesRepository,
+    private val mascotMoments: MascotMoments,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -93,10 +96,7 @@ class AddViewModel @Inject constructor(
     private val draftDateTime: LocalDateTime? = savedStateHandle.get<String>("dateTime")
         ?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
     private val unrecognizedSmsId: Long? = savedStateHandle.get<Long>("unrecognizedSmsId")
-
-    // General UI State
-    private val _uiState = MutableStateFlow(AddUiState())
-    val uiState: StateFlow<AddUiState> = _uiState.asStateFlow()
+    private val draftNote: String? = savedStateHandle.get<String>("note")
 
     // Transaction Tab State
     private val _transactionUiState = MutableStateFlow(TransactionUiState())
@@ -209,7 +209,7 @@ class AddViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Categories for dropdowns
-    val categories = getCategoriesUseCase.execute()
+    val categories = categoryRepository.getAllCategories()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -292,11 +292,12 @@ class AddViewModel @Inject constructor(
             draftType?.let { updateTransactionType(it) }
             _transactionUiState.update {
                 it.copy(
-                    amount = draftAmount ?: it.amount,
+                    amount = draftAmountIn(draftCurrency ?: it.currency) ?: it.amount,
                     merchant = draftMerchant ?: it.merchant,
                     category = draftCategory ?: it.category,
                     currency = draftCurrency ?: it.currency,
-                    date = draftDateTime ?: it.date
+                    date = draftDateTime ?: it.date,
+                    notes = draftNote ?: it.notes
                 )
             }
             // The same draft starts the Subscription form, so switching forms keeps what was
@@ -306,14 +307,14 @@ class AddViewModel @Inject constructor(
             }
             _subscriptionUiState.update {
                 it.copy(
-                    amount = draftAmount ?: it.amount,
+                    amount = draftAmountIn(draftCurrency ?: it.currency) ?: it.amount,
                     serviceName = draftMerchant ?: it.serviceName,
                     category = draftCategory ?: it.category,
-                    currency = draftCurrency ?: it.currency
+                    currency = draftCurrency ?: it.currency,
+                    notes = draftNote ?: it.notes
                 )
             }
             selectAccount(draftBankName, draftAccountLast4)
-            _transactionUiState.update { it.copy(draftLoaded = true) }
         }
     }
 
@@ -426,50 +427,35 @@ class AddViewModel @Inject constructor(
 
     /**
      * "Add category" from the picker (#835): creates a category of the current
-     * type and selects it. A same-name category of the other type is reported
-     * on the field rather than selected, since the picker would filter it out.
+     * type and selects it. [onDone] gets null once it's selected, or why it
+     * wasn't (a same-name category of the other type, or under another parent),
+     * for the still-open dialog to show while the user corrects it.
      */
-    fun createAndSelectCategory(name: String, color: String, icon: String?, parentId: Long? = null, onDone: () -> Unit = {}) {
+    fun createAndSelectCategory(name: String, color: String, icon: String?, parentId: Long? = null, onDone: (UiText?) -> Unit = {}) {
         val trimmed = name.trim()
-        if (trimmed.isEmpty()) { onDone(); return }
+        if (trimmed.isEmpty()) { onDone(null); return }
         val isIncome = _transactionUiState.value.transactionType == TransactionType.INCOME
         viewModelScope.launch {
-            try {
-                val existing = categoryRepository.getCategoryByName(trimmed)
-                if (existing != null && existing.isIncome != isIncome) {
-                    _transactionUiState.update {
-                        it.copy(
-                            categoryError = UiText.Res(
-                                if (existing.isIncome) R.string.txn_detail_error_category_exists_income
-                                else R.string.txn_detail_error_category_exists_expense,
-                                listOf(trimmed)
-                            )
-                        )
+            val error = try {
+                when (val added = categoryRepository.addForPick(trimmed, color, isIncome, icon, parentId)) {
+                    // Selecting one of the other type would filter it out of the picker.
+                    is AddForPick.OtherType -> UiText.Res(
+                        if (added.isIncome) R.string.txn_detail_error_category_exists_income
+                        else R.string.txn_detail_error_category_exists_expense,
+                        listOf(trimmed)
+                    )
+                    AddForPick.OtherParent -> UiText.Res(R.string.txn_detail_error_category_exists_other_parent, listOf(trimmed))
+                    AddForPick.Ready -> {
+                        updateTransactionCategory(trimmed)
+                        null
                     }
-                    return@launch
                 }
-                if (existing != null && parentId != null && existing.parentId != parentId) {
-                    // Reusing it would silently drop the parent the user picked.
-                    _transactionUiState.update {
-                        it.copy(categoryError = UiText.Res(R.string.txn_detail_error_category_exists_other_parent, listOf(trimmed)))
-                    }
-                    return@launch
-                }
-                when {
-                    existing == null -> categoryRepository.createCategory(trimmed, color, isIncome, icon, parentId)
-                    // Re-adding a hidden category brings it back, so the selection
-                    // is one the picker actually offers. The cascading toggle also
-                    // restores its sub-categories / parent, like Settings does (#374).
-                    existing.isHidden -> categoryRepository.toggleCategoryHidden(existing.id)
-                }
-                updateTransactionCategory(trimmed)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _transactionUiState.update {
-                    it.copy(categoryError = UiText.Res(R.string.txn_detail_error_create_category, listOf(e.message.toString())))
-                }
-            } finally {
-                onDone()
+                UiText.Res(R.string.txn_detail_error_create_category, listOf(e.message.toString()))
             }
+            onDone(error)
         }
     }
 
@@ -515,12 +501,6 @@ class AddViewModel @Inject constructor(
     fun removeTransactionTag(tag: String) {
         _transactionUiState.update { currentState ->
             currentState.copy(tags = currentState.tags.filterNot { it.equals(tag, ignoreCase = true) })
-        }
-    }
-
-    fun updateTransactionRecurring(isRecurring: Boolean) {
-        _transactionUiState.update { currentState ->
-            currentState.copy(isRecurring = isRecurring)
         }
     }
 
@@ -761,10 +741,7 @@ class AddViewModel @Inject constructor(
 
     fun updateSubscriptionBillingCycle(cycle: String) {
         _subscriptionUiState.update { currentState ->
-            currentState.copy(
-                billingCycle = cycle,
-                billingCycleError = null
-            )
+            currentState.copy(billingCycle = cycle)
         }
     }
 
@@ -866,8 +843,6 @@ class AddViewModel @Inject constructor(
                     nextPaymentDate = state.nextPaymentDate,
                     billingCycle = state.billingCycle,
                     category = state.category,
-                    autoRenewal = false, // Not implemented yet
-                    paymentReminder = false, // Not implemented yet
                     notes = state.notes.takeIf { it.isNotBlank() },
                     currency = state.currency,
                     direction = state.direction,
@@ -879,7 +854,10 @@ class AddViewModel @Inject constructor(
                 )
             }
             when (outcome) {
-                SaveOutcome.Saved -> onSuccess()
+                SaveOutcome.Saved -> {
+                    billTrackedMoment(state.direction)?.let(mascotMoments::announce)
+                    onSuccess()
+                }
                 SaveOutcome.Busy -> Unit
                 else -> {
                     (outcome as? SaveOutcome.Failed)?.let { Log.e("AddViewModel", "Error saving subscription", it.error) }
@@ -889,6 +867,14 @@ class AddViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    /**
+     * The draft's amount, unless it's finer than [currency]'s minor units (0.004 USD, from
+     * an automation app): neither the form nor a saved row could hold it exactly.
+     */
+    private fun draftAmountIn(currency: String): String? = draftAmount?.takeIf { amount ->
+        amount.toBigDecimalOrNull()?.let { it.stripTrailingZeros().scale() <= MinorUnits.digits(currency) } ?: true
     }
 
     // Validation helpers
@@ -926,10 +912,6 @@ private fun SaveOutcome.message(failed: Int): UiText = when (this) {
 }
 
 // UI State Classes
-data class AddUiState(
-    val currentTab: Int = 0
-)
-
 data class TransactionUiState(
     val amount: String = "",
     val amountError: UiText? = null,
@@ -955,10 +937,7 @@ data class TransactionUiState(
     // A picked receipt is still being checked; Save waits for it.
     val checkingReceipt: Boolean = false,
     val budgetImpactType: BudgetImpactType? = null,
-    val budgetCategory: String? = null,
-    // False until a Duplicate/shared/voice draft has been copied in, so the
-    // calculator doesn't open on an amount that's about to be replaced.
-    val draftLoaded: Boolean = false
+    val budgetCategory: String? = null
 ) {
     // The currency the amount is saved in: a transfer moves the FROM account's money.
     val entryCurrency: String
@@ -993,9 +972,9 @@ data class SubscriptionUiState(
     val amount: String = "",
     val amountError: UiText? = null,
     val billingCycle: String = "Monthly",
-    val billingCycleError: UiText? = null,
     val nextPaymentDate: LocalDate = LocalDate.now().plusMonths(1),
-    val category: String = "Subscriptions",
+    // The built-in by its current name, should the user have renamed it (#823).
+    val category: String = BuiltinCategoryNames.current("Subscriptions"),
     val categoryError: UiText? = null,
     val notes: String = "",
     val isLoading: Boolean = false,

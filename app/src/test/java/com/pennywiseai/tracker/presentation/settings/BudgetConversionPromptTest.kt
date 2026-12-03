@@ -52,7 +52,6 @@ class BudgetConversionPromptTest {
             context = mockk(relaxed = true),
             modelRepository = mockk(relaxed = true),
             userPreferencesRepository = preferences,
-            unrecognizedSmsRepository = mockk(relaxed = true),
             transactionRepository = mockk(relaxed = true),
             deleteAllTransactionsUseCase = mockk(relaxed = true),
             accountBalanceRepository = mockk(relaxed = true),
@@ -60,13 +59,17 @@ class BudgetConversionPromptTest {
             backupImporter = mockk(relaxed = true),
             importCsvUseCase = mockk(relaxed = true),
             folderBackupWriter = mockk(relaxed = true),
+            folderBackupRunner = mockk(relaxed = true),
+            folderBackupPassphrase = mockk(relaxed = true),
             scheduledFolderBackupScheduler = mockk(relaxed = true),
             contactsResolver = mockk(relaxed = true),
             modelDownloader = mockk(relaxed = true),
             moneyAlertChecker = mockk(relaxed = true),
             budgetGroupRepository = budgets,
             currencyConversionService = conversion,
+            mascotMoments = mockk(relaxed = true),
             entitlementGate = mockk(relaxed = true),
+            applicationScope = mockk(relaxed = true),
         )
     }
 

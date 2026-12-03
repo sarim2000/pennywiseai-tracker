@@ -39,8 +39,10 @@ import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.toShape
 import com.pennywiseai.tracker.ui.icons.CategoryMapping
 import com.pennywiseai.tracker.ui.theme.Dimensions
+import com.pennywiseai.tracker.ui.theme.GRAPHIC_CONTRAST
 import com.pennywiseai.tracker.ui.theme.PennyWiseText
 import com.pennywiseai.tracker.ui.theme.Spacing
+import com.pennywiseai.tracker.ui.theme.inkOnWash
 import com.pennywiseai.tracker.utils.AmountPrivacy
 
 /**
@@ -53,6 +55,7 @@ internal fun <T> ExpandableGroupedList(
     items: List<T>,
     modifier: Modifier = Modifier,
     visibleCount: Int = 6,
+    enabled: Boolean = true,
     row: @Composable (item: T, position: ListItemPosition) -> Unit
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -64,6 +67,7 @@ internal fun <T> ExpandableGroupedList(
         if (items.size > visibleCount) {
             TextButton(
                 onClick = { expanded = !expanded },
+                enabled = enabled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = Spacing.xs),
@@ -151,7 +155,7 @@ internal fun CategoryBadge(name: String, colorHex: String?) {
         CategoryIcon(
             category = name,
             size = Dimensions.Icon.inline,
-            tint = color,
+            tint = MaterialTheme.colorScheme.inkOnWash(color, Dimensions.Alpha.ghost, GRAPHIC_CONTRAST),
             modifier = Modifier.clearAndSetSemantics {}
         )
     }
@@ -163,7 +167,7 @@ internal fun TintBadge(icon: ImageVector, color: Color) {
     IconTile(
         icon = icon,
         containerColor = color.copy(alpha = Dimensions.Alpha.ghost),
-        contentColor = color,
+        contentColor = MaterialTheme.colorScheme.inkOnWash(color, Dimensions.Alpha.ghost, GRAPHIC_CONTRAST),
         size = Dimensions.Icon.avatar,
         glyphSize = Dimensions.Icon.inline
     )

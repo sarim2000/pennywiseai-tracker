@@ -76,6 +76,20 @@ class CurrencyFormatterTest {
         )
     }
 
+    @Test
+    fun `an account in a currency of one of its bank's markets keeps it`() {
+        // Arab Bank's parser serves Egypt and Jordan and defaults to EGP: a Jordan account is JOD.
+        assertEquals("JOD", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "JOD", "Arab Bank"))
+        assertEquals("EGP", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "EGP", "Arab Bank"))
+        assertEquals("EGP", CurrencyFormatter.resolveAccountCurrency("SMS_BALANCE", "INR", "Arab Bank"))
+    }
+
+    @Test
+    fun `an account stored in a foreign spend's currency is in its bank's`() {
+        // A card whose first SMS was a EUR purchase stored EUR; the card is INR.
+        assertEquals("INR", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "EUR", "IDFC First Bank"))
+    }
+
     // numberFormatStyle is a process-wide @Volatile field; reset after each test.
     @After
     fun resetNumberFormatStyle() {
@@ -307,6 +321,19 @@ class CurrencyFormatterTest {
         assertTrue("expected CL$ in: $clp", clp.contains("CL$"))
         val uyu = CurrencyFormatter.formatCurrency(BigDecimal("1234.56"), "UYU")
         assertTrue("expected \$U in: $uyu", uyu.contains("\$U"))
+    }
+
+    @Test
+    fun `IDR is selectable and formats whole rupiah with dot grouping`() {
+        CurrencyFormatter.numberFormatStyle = NumberFormatStyle.AUTO
+        assertTrue("IDR" in CurrencyFormatter.getSupportedCurrencies())
+        assertTrue("IDR" in CurrencyUtils.getAllSupportedCurrencies())
+        assertEquals("Rp", CurrencyFormatter.getCurrencySymbol("IDR"))
+        listOf("50000" to "50.000", "1500000" to "1.500.000").forEach { (amount, grouped) ->
+            val out = CurrencyFormatter.formatCurrency(BigDecimal(amount), "IDR")
+            assertTrue("expected Rp and $grouped in: $out", out.contains("Rp") && out.contains(grouped))
+            assertTrue("no decimals expected in: $out", !out.contains(","))
+        }
     }
 
     // \u2500\u2500\u2500 RTL (Arabic): amounts are LTR isolates (LRI\u2026PDI), never a bare LRM \u2500\u2500\u2500

@@ -6,10 +6,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
@@ -85,8 +88,13 @@ fun QuickCategoryPickerSheet(
     // Notification picker only: which transaction this is ("Merchant · JD21"),
     // in place of the generic title — from the recap there's no alert beside it.
     subject: String? = null,
+    // Notification picker only: opens the transaction's detail (date, account, the SMS) from the subject.
+    onOpenSubject: (() -> Unit)? = null,
     excludeLabel: String? = null,
     onExclude: (() -> Unit)? = null,
+    // In-app picker: a "Not a category?" row for a loan, transfer or split, which no
+    // category fits. Shown while searching too, so typing "loan" still finds it.
+    onWhatWasThis: (() -> Unit)? = null,
     // Category names by recent use, most first: a "Most used" section above "All" (#1058).
     mostUsed: List<String> = emptyList(),
     // When set, an "Add category" row leads the list and, while searching, a
@@ -98,7 +106,11 @@ fun QuickCategoryPickerSheet(
     val shown = categories.matching(query) { labels[it.id] ?: it.name }
     val top = if (query.isBlank()) categories.mostUsed(mostUsed) else emptyList()
     val addCategoryLabel = stringResource(R.string.txn_detail_add_category)
+    val notACategoryLabel = stringResource(R.string.category_picker_not_a_category)
     val actions = buildList {
+        if (onWhatWasThis != null) {
+            add(Triple(Icons.AutoMirrored.Filled.HelpOutline, notACategoryLabel, onWhatWasThis))
+        }
         if (onExclude != null && excludeLabel != null) {
             add(Triple(Icons.Outlined.VisibilityOff, excludeLabel, onExclude))
         }
@@ -143,13 +155,29 @@ fun QuickCategoryPickerSheet(
                 ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = subject ?: stringResource(R.string.quick_category_title),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            val openLabel = stringResource(R.string.quick_category_open_transaction)
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .then(if (onOpenSubject != null) Modifier.clickable(onClickLabel = openLabel, onClick = onOpenSubject) else Modifier),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = subject ?: stringResource(R.string.quick_category_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (onOpenSubject != null) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = Spacing.sm).size(Dimensions.Icon.inline)
+                    )
+                }
+            }
             if (progress != null) {
                 Text(
                     text = progress,
@@ -275,7 +303,7 @@ private fun CategoryRow(
             .padding(start = if (indent && category.parentId != null) Spacing.lg else Spacing.none)
             .semantics { this.selected = selected }
     ) {
-        CategoryChip(category = category, showText = false)
+        CategoryAvatar(category = category)
         Text(
             text = categoryLabel(category.name),
             modifier = Modifier.weight(1f),
@@ -304,11 +332,13 @@ fun QuickCategoryPickerSheet(
     categories: List<CategoryEntity>,
     onCategorySelected: (String) -> Unit,
     onDismiss: () -> Unit,
-    mostUsed: List<String> = emptyList()
+    mostUsed: List<String> = emptyList(),
+    onWhatWasThis: (() -> Unit)? = null
 ) = QuickCategoryPickerSheet(
     currentCategory = transaction.category,
     categories = categories,
     onCategorySelected = onCategorySelected,
     onDismiss = onDismiss,
-    mostUsed = mostUsed
+    mostUsed = mostUsed,
+    onWhatWasThis = onWhatWasThis
 )

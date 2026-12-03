@@ -24,6 +24,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,7 @@ import com.pennywiseai.tracker.presentation.chat.ChatTabViewModel
 import com.pennywiseai.tracker.presentation.common.TimePeriod
 import com.pennywiseai.tracker.presentation.home.HomeFigureRows
 import com.pennywiseai.tracker.presentation.home.HomeScreen
+import com.pennywiseai.tracker.presentation.plan.PlanChallengesScreen
 import com.pennywiseai.tracker.presentation.plan.PlanGoalsScreen
 import com.pennywiseai.tracker.presentation.plan.PlanTabHost
 import com.pennywiseai.tracker.presentation.settings.AppearanceScreen
@@ -195,6 +197,7 @@ fun MainScreen(
     mainViewModel: MainViewModel? = null,
     widgetPlan: Plan? = null,
     onWidgetPlanHandled: () -> Unit = {},
+    onHomeOnTopChange: (Boolean) -> Unit = {},
 ) {
     val themeViewModel = themeViewModel ?: hiltViewModel()
     val spotlightViewModel = spotlightViewModel ?: hiltViewModel()
@@ -266,7 +269,7 @@ fun MainScreen(
 
     // What a Settings row opens lives either in this tab's graph or above the tabs.
     fun openFromSettings(tab: BottomNavItem, key: NavKey) = when (key) {
-        Rules, Loans, RecurringTransactions, ExchangeRates, TransactionGroups, Webhooks, AiAccess, BackgroundAccess, SmsCheckup, LearnedCategories,
+        Rules, Loans, Reimbursements, RecurringTransactions, ExchangeRates, TransactionGroups, Webhooks, AiAccess, BackgroundAccess, SmsCheckup, LearnedCategories,
         is BudgetGroups -> openRoot(key)
         else -> open(tab, key)
     }
@@ -278,9 +281,11 @@ fun MainScreen(
 
     // Budgets, bills and goals live in the Plan tab; opened from elsewhere it shows
     // fresh on that section. A hidden Plan tab falls back to the standalone screens.
+    // Challenges have no standalone screen, so they open the hidden tab itself, as
+    // Home's "See all" opens a hidden Transactions tab.
     // [focusId] is the one budget or bill a Home row was tapped on.
     fun openPlan(from: BottomNavItem, section: PlanSection, focusId: Long? = null) {
-        if (BottomNavItem.Plan.route in themeState.hiddenNavTabs) {
+        if (BottomNavItem.Plan.route in themeState.hiddenNavTabs && section != PlanSection.CHALLENGES) {
             when (section) {
                 PlanSection.BILLS -> open(from, Subscriptions(focusBillId = focusId))
                 else -> openRoot(BudgetGroups(focusBudgetId = focusId))
@@ -382,6 +387,15 @@ fun MainScreen(
     val quickAddViewModel: QuickAddViewModel = hiltViewModel()
     val openQuickAdd = { quickAdd = true }
 
+    // Home's own first screen with nothing over it: no other tab, editor, sheet or dialog
+    // that a restart for an app update would lose.
+    var homeOverlay by remember { mutableStateOf(false) }
+    val homeOnTop = currentTab == BottomNavItem.Home && stack.size == 1 && !quickAdd && !homeOverlay
+    DisposableEffect(homeOnTop) {
+        onHomeOnTopChange(homeOnTop)
+        onDispose { onHomeOnTopChange(false) }
+    }
+
     // Home's scan, for the Spotlight tutorial drawn over the bar (set by Home's entry).
     var scanSms by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -407,6 +421,7 @@ fun MainScreen(
             }
             HomeScreen(
                 viewModel = homeViewModel,
+                onOverlayChange = { homeOverlay = it },
                 onAccountClick = { bankName, accountLast4 ->
                     openRoot(AccountDetail(bankName = bankName, accountLast4 = accountLast4))
                 },
@@ -419,6 +434,9 @@ fun MainScreen(
                 },
                 onNavigateToReview = { kind ->
                     openRoot(com.pennywiseai.tracker.navigation.Review(kind.name))
+                },
+                onNavigateToWeekReview = { weekStart ->
+                    openRoot(com.pennywiseai.tracker.navigation.Review(com.pennywiseai.tracker.domain.review.ReviewKind.WEEK.name, weekStart.toString()))
                 },
                 onNavigateToInsights = {
                     openRoot(Insights)
@@ -506,9 +524,13 @@ fun MainScreen(
                     initialCustomEndEpochDay = key.endDate,
                     initialAccount = key.account,
                     initialTag = key.tag,
+                    initialAlsoTag = key.alsoTag,
                     currencyOnly = key.currencyOnly,
+                    unifiedCurrencyPinned = key.unifiedCurrencyPinned,
                     profilePinned = key.profilePinned,
                     initialProfileId = key.profileId,
+                    categoryPinned = key.categoryPinned,
+                    excludedCategories = key.excludedCategories,
                     focusSearch = key.focusSearch,
                     initialTransactionType = key.type,
                     // No back arrow for a plain tab tap; show it for a filtered
@@ -552,6 +574,8 @@ fun MainScreen(
             // fire once another section is picked (even one with no docked action).
             val dock = LocalNavDock.current
             val offstageDock = remember { NavDockState() }
+            // Each section keeps its saveable state (scroll, filled meters) while another shows.
+            val sectionState = rememberSaveableStateHolder()
             TabRoot(tab) {
                 AnimatedContent(
                     targetState = section,
@@ -565,27 +589,34 @@ fun MainScreen(
                     val focus = focusId.takeIf { shown == key.section }
                     val shownDock = if (dock != null && shown != section) offstageDock else dock
                     CompositionLocalProvider(LocalNavDock provides shownDock) {
-                        when (shown) {
-                            PlanSection.BUDGETS -> com.pennywiseai.tracker.presentation.budgetgroups.BudgetGroupsScreen(
-                                planTab = host,
-                                focusBudgetId = focus,
-                                onNavigateToGroupEdit = { openRoot(BudgetGroupEdit(it)) },
-                                onNavigateToHistory = { groupId, year, month -> openRoot(BudgetHistory(groupId, year, month)) },
-                                onNavigateToExchangeRates = { openRoot(ExchangeRates) },
-                                onNavigateToCategory = { rows -> openRoot(transactionsFor(rows)) },
-                                onNavigateToGoal = { openRoot(GoalDetail(it)) },
-                                onNavigateToGoalEdit = { openRoot(GoalEdit(it)) },
-                            )
-                            PlanSection.BILLS -> SubscriptionsScreen(
-                                planTab = host,
-                                focusBillId = focus,
-                                onAddSubscriptionClick = { openRoot(AddTransaction(form = AddForm.SUBSCRIPTION)) },
-                            )
-                            PlanSection.GOALS -> PlanGoalsScreen(
-                                host = host,
-                                onOpenGoal = { openRoot(GoalDetail(it)) },
-                                onCreateGoal = { openRoot(GoalEdit(-1L)) },
-                            )
+                        sectionState.SaveableStateProvider(shown.name) {
+                            when (shown) {
+                                PlanSection.BUDGETS -> com.pennywiseai.tracker.presentation.budgetgroups.BudgetGroupsScreen(
+                                    planTab = host,
+                                    focusBudgetId = focus,
+                                    onNavigateToGroupEdit = { openRoot(BudgetGroupEdit(it)) },
+                                    onNavigateToHistory = { groupId, year, month -> openRoot(BudgetHistory(groupId, year, month)) },
+                                    onNavigateToExchangeRates = { openRoot(ExchangeRates) },
+                                    onNavigateToCategory = { rows -> openRoot(transactionsFor(rows)) },
+                                    onNavigateToGoal = { openRoot(GoalDetail(it)) },
+                                    onNavigateToGoalEdit = { openRoot(GoalEdit(it)) },
+                                )
+                                PlanSection.BILLS -> SubscriptionsScreen(
+                                    planTab = host,
+                                    focusBillId = focus,
+                                    onAddSubscriptionClick = { openRoot(AddTransaction(form = AddForm.SUBSCRIPTION)) },
+                                )
+                                PlanSection.GOALS -> PlanGoalsScreen(
+                                    host = host,
+                                    onOpenGoal = { openRoot(GoalDetail(it)) },
+                                    onCreateGoal = { openRoot(GoalEdit(-1L)) },
+                                )
+                                PlanSection.CHALLENGES -> PlanChallengesScreen(
+                                    host = host,
+                                    onOpenTransaction = { openRoot(TransactionDetail(it)) },
+                                    onOpenBackgroundAccess = { openRoot(BackgroundAccess) },
+                                )
+                            }
                         }
                     }
                 }
@@ -608,7 +639,16 @@ fun MainScreen(
                                 endDate = drill.endDateEpochDay,
                                 account = drill.account,
                                 tag = drill.tag,
-                                type = drill.type
+                                alsoTag = drill.alsoTag,
+                                type = drill.type,
+                                // Exactly the figure tapped: its currency, profile and category,
+                                // even on a day or in a currency with no rows in them.
+                                currencyOnly = drill.currencyOnly,
+                                unifiedCurrencyPinned = drill.unifiedCurrencyPinned,
+                                profilePinned = true,
+                                profileId = drill.profileId,
+                                categoryPinned = true,
+                                excludedCategories = drill.excludedCategories
                             )
                         )
                     },
@@ -806,22 +846,25 @@ fun MainScreen(
             val lastTabRoute = remember { arrayOf(baseRoute) }
             if (onTabScreen) lastTabRoute[0] = baseRoute
             if (!themeState.isLoading) {
-                // The ViewModel hears saves even while a pushed screen (Add) covers the
-                // tabs, so one made there is still showing when the bar comes back. A
-                // hidden Chat tab shows nothing and doesn't follow the scan.
+                // Step aside while typing (Transactions search, Chat) rather
+                // than sit under the keyboard with the docked action.
+                // The mascot playground keeps it up too: its reactions play on the real tab.
+                val barVisible = (onTabScreen || topKey == MascotPlayground) && !WindowInsets.isImeVisible && !hideNavBar.value
+                // The ViewModel hears saves and moments even while a pushed screen covers
+                // the tabs, and holds one made there until the bar is back and past its
+                // entrance. A hidden Chat tab shows nothing and doesn't follow the scan.
+                var barSettled by remember { mutableStateOf(false) }
                 val chatReaction = if (BottomNavItem.Chat.route !in hiddenTabs) {
-                    rememberChatTabReaction(chatTabViewModel.reactions, chatTabViewModel.scan)
+                    rememberChatTabReaction(chatTabViewModel.reactions, chatTabViewModel.scan, barSettled, barVisible)
                 } else null
                 PennyWiseBottomNavigation(
                     selectedRoute = lastTabRoute[0],
                     onTabSelected = ::onTabClick,
                     navBarStyle = themeState.navBarStyle,
-                    // Step aside while typing (Transactions search, Chat) rather
-                    // than sit under the keyboard with the docked action.
-                    // The mascot playground keeps it up too: its reactions play on the real tab.
-                    visible = (onTabScreen || topKey == MascotPlayground) && !WindowInsets.isImeVisible && !hideNavBar.value,
+                    visible = barVisible,
                     hiddenTabs = hiddenTabs,
                     chatReaction = chatReaction,
+                    onSettledChange = { barSettled = it },
                     blurEffects = themeState.blurEffectsEnabled,
                     hazeState = hazeState,
                     dock = dockForTabs,

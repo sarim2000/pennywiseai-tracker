@@ -28,12 +28,27 @@
 		AA0011002D39B001007A8A11 /* HomeViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0011002D39B001007A8A11 /* HomeViewModel.swift */; };
 		AA0012002D39B001007A8A11 /* DateFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0012002D39B001007A8A11 /* DateFormatting.swift */; };
 		AA0013002D39B001007A8A11 /* AmountFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0013002D39B001007A8A11 /* AmountFormatting.swift */; };
+		AA00F1002D39B001007A8A11 /* AmountPrivacy.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00F1002D39B001007A8A11 /* AmountPrivacy.swift */; };
 		AA0020002D39B001007A8A11 /* SpendingSummaryCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0020002D39B001007A8A11 /* SpendingSummaryCard.swift */; };
 		DD0014002D39B001007A8A11 /* TransactionListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0001002D39B001007A8A11 /* TransactionListView.swift */; };
 		DD0015002D39B001007A8A11 /* TransactionDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0002002D39B001007A8A11 /* TransactionDetailView.swift */; };
+		5E5B00902E9A0001007A8A11 /* SplitTransactionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00912E9A0001007A8A11 /* SplitTransactionSheet.swift */; };
+		7A1700012F00000000000001 /* TagPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1700022F00000000000001 /* TagPickerSheet.swift */; };
+		7A1900012F00000000000001 /* ReimbursementState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1900022F00000000000001 /* ReimbursementState.swift */; };
+		7A1900032F00000000000001 /* ReimbursementsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1900042F00000000000001 /* ReimbursementsScreen.swift */; };
+		7A1900052F00000000000001 /* ReimbursementsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1900062F00000000000001 /* ReimbursementsViewModel.swift */; };
+		7A1900072F00000000000001 /* ReimbursementStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1900082F00000000000001 /* ReimbursementStateTests.swift */; };
+		7A18000D2F00000000000001 /* TripDraftTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A18000E2F00000000000001 /* TripDraftTests.swift */; };
+		7A18000B2F00000000000001 /* TripPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A18000C2F00000000000001 /* TripPickerSheet.swift */; };
+		7A1800092F00000000000001 /* TripsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A18000A2F00000000000001 /* TripsViewModel.swift */; };
+		7A1800072F00000000000001 /* TripDetailScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1800082F00000000000001 /* TripDetailScreen.swift */; };
+		7A1800052F00000000000001 /* AddEditTripScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1800062F00000000000001 /* AddEditTripScreen.swift */; };
+		7A1800032F00000000000001 /* TripsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1800042F00000000000001 /* TripsScreen.swift */; };
+		7A1800012F00000000000001 /* TripDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1800022F00000000000001 /* TripDraft.swift */; };
 		DD0016002D39B001007A8A11 /* AddEditTransactionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0003002D39B001007A8A11 /* AddEditTransactionView.swift */; };
 		DD0017002D39B001007A8A11 /* CsvExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0004002D39B001007A8A11 /* CsvExporter.swift */; };
 		VV0001002D39B001007A8A11 /* TransactionTotalsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = VV0002002D39B001007A8A11 /* TransactionTotalsCard.swift */; };
+		5E5B00A02E9A0001007A8A11 /* UpcomingBillsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00A12E9A0001007A8A11 /* UpcomingBillsCard.swift */; };
 		SK0001002D39B001007A8A11 /* TransactionRowSkeleton.swift in Sources */ = {isa = PBXBuildFile; fileRef = SK0002002D39B001007A8A11 /* TransactionRowSkeleton.swift */; };
 		EE0004002D39B001007A8A11 /* AppColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE0001002D39B001007A8A11 /* AppColors.swift */; };
 		EE0005002D39B001007A8A11 /* AppTypography.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE0002002D39B001007A8A11 /* AppTypography.swift */; };
@@ -48,6 +63,7 @@
 		GG0008002D39B001007A8A11 /* BudgetViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = GG0004002D39B001007A8A11 /* BudgetViewModel.swift */; };
 		HH0005002D39B001007A8A11 /* AccountListScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = HH0001002D39B001007A8A11 /* AccountListScreen.swift */; };
 		HH0006002D39B001007A8A11 /* AccountDetailScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = HH0002002D39B001007A8A11 /* AccountDetailScreen.swift */; };
+		7A16000B2E9A0001007A8A11 /* NetWorthScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A16000A2E9A0001007A8A11 /* NetWorthScreen.swift */; };
 		HH0007002D39B001007A8A11 /* AddEditAccountScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = HH0003002D39B001007A8A11 /* AddEditAccountScreen.swift */; };
 		HH0008002D39B001007A8A11 /* AccountsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = HH0004002D39B001007A8A11 /* AccountsViewModel.swift */; };
 		JJ0004002D39B001007A8A11 /* CurrencyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = JJ0001002D39B001007A8A11 /* CurrencyManager.swift */; };
@@ -79,11 +95,39 @@
 		SS0006002D39B001007A8A11 /* RulesViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = SS0003002D39B001007A8A11 /* RulesViewModel.swift */; };
 		5E5A00012E9A0001007A8A11 /* PennyWiseIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5A00022E9A0001007A8A11 /* PennyWiseIntents.swift */; };
 		5E5A00032E9A0001007A8A11 /* BankSmsSetupScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5A00042E9A0001007A8A11 /* BankSmsSetupScreen.swift */; };
+		5E5B00802E9A0001007A8A11 /* UnrecognizedSmsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00812E9A0001007A8A11 /* UnrecognizedSmsScreen.swift */; };
 		5E5B00012E9A0001007A8A11 /* OnDeviceAI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00022E9A0001007A8A11 /* OnDeviceAI.swift */; };
 		5E5B00032E9A0001007A8A11 /* ChatScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00042E9A0001007A8A11 /* ChatScreen.swift */; };
 		5E5B00052E9A0001007A8A11 /* ChatViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00062E9A0001007A8A11 /* ChatViewModel.swift */; };
 		5E5B00072E9A0001007A8A11 /* AiSmsReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00082E9A0001007A8A11 /* AiSmsReaderTests.swift */; };
 		5E5B00702E9A0001007A8A11 /* MoneyEntryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00712E9A0001007A8A11 /* MoneyEntryTests.swift */; };
+		5E5B00922E9A0001007A8A11 /* SplitDraftTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00932E9A0001007A8A11 /* SplitDraftTests.swift */; };
+		7A1700032F00000000000001 /* TagDraftTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1700042F00000000000001 /* TagDraftTests.swift */; };
+		5E5B00A22E9A0001007A8A11 /* UpcomingBillsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00A32E9A0001007A8A11 /* UpcomingBillsTests.swift */; };
+		5E5B00B22E9A0001007A8A11 /* TransferDraftTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00B32E9A0001007A8A11 /* TransferDraftTests.swift */; };
+		5E5B00822E9A0001007A8A11 /* UnrecognizedSmsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00832E9A0001007A8A11 /* UnrecognizedSmsTests.swift */; };
+		5E5B01102E9A0001007A8A11 /* PeriodSpendingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B01112E9A0001007A8A11 /* PeriodSpendingTests.swift */; };
+		5E5B00F12E9A0001007A8A11 /* AmountPrivacyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00F22E9A0001007A8A11 /* AmountPrivacyTests.swift */; };
+		5E5B01012E9A0001007A8A11 /* BackupReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B01022E9A0001007A8A11 /* BackupReaderTests.swift */; };
+		5E5B00C02E9A0001007A8A11 /* GoalDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00C12E9A0001007A8A11 /* GoalDraft.swift */; };
+		5E5B00C22E9A0001007A8A11 /* GoalsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00C32E9A0001007A8A11 /* GoalsScreen.swift */; };
+		5E5B00C42E9A0001007A8A11 /* AddEditGoalScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00C52E9A0001007A8A11 /* AddEditGoalScreen.swift */; };
+		5E5B00C62E9A0001007A8A11 /* AddGoalMoneySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00C72E9A0001007A8A11 /* AddGoalMoneySheet.swift */; };
+		5E5B00C82E9A0001007A8A11 /* GoalDetailScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00C92E9A0001007A8A11 /* GoalDetailScreen.swift */; };
+		5E5B00CA2E9A0001007A8A11 /* GoalsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00CB2E9A0001007A8A11 /* GoalsViewModel.swift */; };
+		5E5B00CC2E9A0001007A8A11 /* GoalsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00CD2E9A0001007A8A11 /* GoalsCard.swift */; };
+		5E5B00CE2E9A0001007A8A11 /* GoalDraftTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00CF2E9A0001007A8A11 /* GoalDraftTests.swift */; };
+		5E5B00D22E9A0001007A8A11 /* LoanDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00D32E9A0001007A8A11 /* LoanDraft.swift */; };
+		5E5B00D42E9A0001007A8A11 /* LoansScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00D52E9A0001007A8A11 /* LoansScreen.swift */; };
+		5E5B00D62E9A0001007A8A11 /* AddEditLoanScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00D72E9A0001007A8A11 /* AddEditLoanScreen.swift */; };
+		5E5B00D82E9A0001007A8A11 /* RecordLoanPaymentSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00D92E9A0001007A8A11 /* RecordLoanPaymentSheet.swift */; };
+		5E5B00DA2E9A0001007A8A11 /* LoanDetailScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00DB2E9A0001007A8A11 /* LoanDetailScreen.swift */; };
+		5E5B00DC2E9A0001007A8A11 /* LoansViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00DD2E9A0001007A8A11 /* LoansViewModel.swift */; };
+		5E5B00DE2E9A0001007A8A11 /* LoanDraftTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5B00DF2E9A0001007A8A11 /* LoanDraftTests.swift */; };
+		7A2000012F00000000000001 /* SpendingCalendarViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2000022F00000000000001 /* SpendingCalendarViewModel.swift */; };
+		7A2000032F00000000000001 /* SpendingCalendarScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2000042F00000000000001 /* SpendingCalendarScreen.swift */; };
+		7A2000052F00000000000001 /* SpendingCalendarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2000062F00000000000001 /* SpendingCalendarTests.swift */; };
+		7A2100012F00000000000001 /* StatementTextCleanupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2100022F00000000000001 /* StatementTextCleanupTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -110,9 +154,23 @@
 		BB0011002D39B001007A8A11 /* HomeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeViewModel.swift; sourceTree = "<group>"; };
 		BB0012002D39B001007A8A11 /* DateFormatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DateFormatting.swift; sourceTree = "<group>"; };
 		BB0013002D39B001007A8A11 /* AmountFormatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmountFormatting.swift; sourceTree = "<group>"; };
+		BB00F1002D39B001007A8A11 /* AmountPrivacy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmountPrivacy.swift; sourceTree = "<group>"; };
 		BB0020002D39B001007A8A11 /* SpendingSummaryCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingSummaryCard.swift; sourceTree = "<group>"; };
 		CC0001002D39B001007A8A11 /* TransactionListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionListView.swift; sourceTree = "<group>"; };
 		CC0002002D39B001007A8A11 /* TransactionDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionDetailView.swift; sourceTree = "<group>"; };
+		5E5B00912E9A0001007A8A11 /* SplitTransactionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitTransactionSheet.swift; sourceTree = "<group>"; };
+		7A1700022F00000000000001 /* TagPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagPickerSheet.swift; sourceTree = "<group>"; };
+		7A1900022F00000000000001 /* ReimbursementState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReimbursementState.swift; sourceTree = "<group>"; };
+		7A1900042F00000000000001 /* ReimbursementsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReimbursementsScreen.swift; sourceTree = "<group>"; };
+		7A1900062F00000000000001 /* ReimbursementsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReimbursementsViewModel.swift; sourceTree = "<group>"; };
+		7A1900082F00000000000001 /* ReimbursementStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReimbursementStateTests.swift; sourceTree = "<group>"; };
+		7A18000E2F00000000000001 /* TripDraftTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripDraftTests.swift; sourceTree = "<group>"; };
+		7A18000C2F00000000000001 /* TripPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripPickerSheet.swift; sourceTree = "<group>"; };
+		7A18000A2F00000000000001 /* TripsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripsViewModel.swift; sourceTree = "<group>"; };
+		7A1800082F00000000000001 /* TripDetailScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripDetailScreen.swift; sourceTree = "<group>"; };
+		7A1800062F00000000000001 /* AddEditTripScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddEditTripScreen.swift; sourceTree = "<group>"; };
+		7A1800042F00000000000001 /* TripsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripsScreen.swift; sourceTree = "<group>"; };
+		7A1800022F00000000000001 /* TripDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripDraft.swift; sourceTree = "<group>"; };
 		CC0003002D39B001007A8A11 /* AddEditTransactionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddEditTransactionView.swift; sourceTree = "<group>"; };
 		CC0004002D39B001007A8A11 /* CsvExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CsvExporter.swift; sourceTree = "<group>"; };
 		EE0001002D39B001007A8A11 /* AppColors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppColors.swift; sourceTree = "<group>"; };
@@ -128,6 +186,7 @@
 		GG0004002D39B001007A8A11 /* BudgetViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BudgetViewModel.swift; sourceTree = "<group>"; };
 		HH0001002D39B001007A8A11 /* AccountListScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountListScreen.swift; sourceTree = "<group>"; };
 		HH0002002D39B001007A8A11 /* AccountDetailScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDetailScreen.swift; sourceTree = "<group>"; };
+		7A16000A2E9A0001007A8A11 /* NetWorthScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetWorthScreen.swift; sourceTree = "<group>"; };
 		HH0003002D39B001007A8A11 /* AddEditAccountScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddEditAccountScreen.swift; sourceTree = "<group>"; };
 		HH0004002D39B001007A8A11 /* AccountsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountsViewModel.swift; sourceTree = "<group>"; };
 		JJ0001002D39B001007A8A11 /* CurrencyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurrencyManager.swift; sourceTree = "<group>"; };
@@ -154,6 +213,7 @@
 		TT0001002D39B001007A8A11 /* BudgetCarousel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BudgetCarousel.swift; sourceTree = "<group>"; };
 		TT0003002D39B001007A8A11 /* AccountCarousel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountCarousel.swift; sourceTree = "<group>"; };
 		VV0002002D39B001007A8A11 /* TransactionTotalsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionTotalsCard.swift; sourceTree = "<group>"; };
+		5E5B00A12E9A0001007A8A11 /* UpcomingBillsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpcomingBillsCard.swift; sourceTree = "<group>"; };
 		SK0002002D39B001007A8A11 /* TransactionRowSkeleton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionRowSkeleton.swift; sourceTree = "<group>"; };
 		UU0002002D39B001007A8A11 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		SS0001002D39B001007A8A11 /* RulesScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RulesScreen.swift; sourceTree = "<group>"; };
@@ -161,12 +221,40 @@
 		SS0003002D39B001007A8A11 /* RulesViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RulesViewModel.swift; sourceTree = "<group>"; };
 		5E5A00022E9A0001007A8A11 /* PennyWiseIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PennyWiseIntents.swift; sourceTree = "<group>"; };
 		5E5A00042E9A0001007A8A11 /* BankSmsSetupScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BankSmsSetupScreen.swift; sourceTree = "<group>"; };
+		5E5B00812E9A0001007A8A11 /* UnrecognizedSmsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnrecognizedSmsScreen.swift; sourceTree = "<group>"; };
 		5E5B00022E9A0001007A8A11 /* OnDeviceAI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnDeviceAI.swift; sourceTree = "<group>"; };
 		5E5B00042E9A0001007A8A11 /* ChatScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatScreen.swift; sourceTree = "<group>"; };
 		5E5B00062E9A0001007A8A11 /* ChatViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatViewModel.swift; sourceTree = "<group>"; };
 		5E5B00082E9A0001007A8A11 /* AiSmsReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AiSmsReaderTests.swift; sourceTree = "<group>"; };
 		5E5B00712E9A0001007A8A11 /* MoneyEntryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyEntryTests.swift; sourceTree = "<group>"; };
+		5E5B00932E9A0001007A8A11 /* SplitDraftTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitDraftTests.swift; sourceTree = "<group>"; };
+		7A1700042F00000000000001 /* TagDraftTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagDraftTests.swift; sourceTree = "<group>"; };
+		5E5B00A32E9A0001007A8A11 /* UpcomingBillsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpcomingBillsTests.swift; sourceTree = "<group>"; };
+		5E5B00B32E9A0001007A8A11 /* TransferDraftTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferDraftTests.swift; sourceTree = "<group>"; };
+		5E5B00832E9A0001007A8A11 /* UnrecognizedSmsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnrecognizedSmsTests.swift; sourceTree = "<group>"; };
+		5E5B01112E9A0001007A8A11 /* PeriodSpendingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeriodSpendingTests.swift; sourceTree = "<group>"; };
+		5E5B00F22E9A0001007A8A11 /* AmountPrivacyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmountPrivacyTests.swift; sourceTree = "<group>"; };
+		5E5B01022E9A0001007A8A11 /* BackupReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupReaderTests.swift; sourceTree = "<group>"; };
 		5E5B00102E9A0001007A8A11 /* iosAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = iosAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5E5B00C12E9A0001007A8A11 /* GoalDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalDraft.swift; sourceTree = "<group>"; };
+		5E5B00C32E9A0001007A8A11 /* GoalsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalsScreen.swift; sourceTree = "<group>"; };
+		5E5B00C52E9A0001007A8A11 /* AddEditGoalScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddEditGoalScreen.swift; sourceTree = "<group>"; };
+		5E5B00C72E9A0001007A8A11 /* AddGoalMoneySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddGoalMoneySheet.swift; sourceTree = "<group>"; };
+		5E5B00C92E9A0001007A8A11 /* GoalDetailScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalDetailScreen.swift; sourceTree = "<group>"; };
+		5E5B00CB2E9A0001007A8A11 /* GoalsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalsViewModel.swift; sourceTree = "<group>"; };
+		5E5B00CD2E9A0001007A8A11 /* GoalsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalsCard.swift; sourceTree = "<group>"; };
+		5E5B00CF2E9A0001007A8A11 /* GoalDraftTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalDraftTests.swift; sourceTree = "<group>"; };
+		5E5B00D32E9A0001007A8A11 /* LoanDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoanDraft.swift; sourceTree = "<group>"; };
+		5E5B00D52E9A0001007A8A11 /* LoansScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoansScreen.swift; sourceTree = "<group>"; };
+		5E5B00D72E9A0001007A8A11 /* AddEditLoanScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddEditLoanScreen.swift; sourceTree = "<group>"; };
+		5E5B00D92E9A0001007A8A11 /* RecordLoanPaymentSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordLoanPaymentSheet.swift; sourceTree = "<group>"; };
+		5E5B00DB2E9A0001007A8A11 /* LoanDetailScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoanDetailScreen.swift; sourceTree = "<group>"; };
+		5E5B00DD2E9A0001007A8A11 /* LoansViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoansViewModel.swift; sourceTree = "<group>"; };
+		5E5B00DF2E9A0001007A8A11 /* LoanDraftTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoanDraftTests.swift; sourceTree = "<group>"; };
+		7A2000022F00000000000001 /* SpendingCalendarViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingCalendarViewModel.swift; sourceTree = "<group>"; };
+		7A2000042F00000000000001 /* SpendingCalendarScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingCalendarScreen.swift; sourceTree = "<group>"; };
+		7A2000062F00000000000001 /* SpendingCalendarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingCalendarTests.swift; sourceTree = "<group>"; };
+		7A2100022F00000000000001 /* StatementTextCleanupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatementTextCleanupTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -244,6 +332,10 @@
 				DD0005002D39B001007A8A11 /* Analytics */,
 				DD0006002D39B001007A8A11 /* Settings */,
 				RR0007002D39B001007A8A11 /* Subscriptions */,
+				5E5B00D02E9A0001007A8A11 /* Goals */,
+				5E5B00E02E9A0001007A8A11 /* Loans */,
+				7A18000F2F00000000000001 /* Trips */,
+				7A1900092F00000000000001 /* Reimbursements */,
 				QQ0011002D39B001007A8A11 /* Onboarding */,
 				5E5B00092E9A0001007A8A11 /* Chat */,
 			);
@@ -263,6 +355,9 @@
 			children = (
 				CC0001002D39B001007A8A11 /* TransactionListView.swift */,
 				CC0002002D39B001007A8A11 /* TransactionDetailView.swift */,
+				5E5B00912E9A0001007A8A11 /* SplitTransactionSheet.swift */,
+				7A1700022F00000000000001 /* TagPickerSheet.swift */,
+				7A18000C2F00000000000001 /* TripPickerSheet.swift */,
 				CC0003002D39B001007A8A11 /* AddEditTransactionView.swift */,
 				CC0004002D39B001007A8A11 /* CsvExporter.swift */,
 			);
@@ -274,6 +369,7 @@
 			children = (
 				HH0001002D39B001007A8A11 /* AccountListScreen.swift */,
 				HH0002002D39B001007A8A11 /* AccountDetailScreen.swift */,
+				7A16000A2E9A0001007A8A11 /* NetWorthScreen.swift */,
 				HH0003002D39B001007A8A11 /* AddEditAccountScreen.swift */,
 			);
 			path = Accounts;
@@ -293,6 +389,7 @@
 			isa = PBXGroup;
 			children = (
 				KK0001002D39B001007A8A11 /* AnalyticsScreen.swift */,
+				7A2000042F00000000000001 /* SpendingCalendarScreen.swift */,
 				KK0002002D39B001007A8A11 /* AnalyticsSummaryCard.swift */,
 				KK0003002D39B001007A8A11 /* SpendingTrendsChart.swift */,
 				KK0004002D39B001007A8A11 /* CategoryPieChart.swift */,
@@ -308,6 +405,7 @@
 				BB0005002D39B001007A8A11 /* SettingsPlaceholderScreen.swift */,
 				FF0001002D39B001007A8A11 /* SettingsScreen.swift */,
 				5E5A00042E9A0001007A8A11 /* BankSmsSetupScreen.swift */,
+				5E5B00812E9A0001007A8A11 /* UnrecognizedSmsScreen.swift */,
 				FF0002002D39B001007A8A11 /* CategoriesScreen.swift */,
 				FF0003002D39B001007A8A11 /* AddEditCategoryScreen.swift */,
 				JJ0003002D39B001007A8A11 /* CurrencyPickerScreen.swift */,
@@ -338,6 +436,8 @@
 				TT0001002D39B001007A8A11 /* BudgetCarousel.swift */,
 				TT0003002D39B001007A8A11 /* AccountCarousel.swift */,
 				VV0002002D39B001007A8A11 /* TransactionTotalsCard.swift */,
+				5E5B00A12E9A0001007A8A11 /* UpcomingBillsCard.swift */,
+				5E5B00CD2E9A0001007A8A11 /* GoalsCard.swift */,
 				SK0002002D39B001007A8A11 /* TransactionRowSkeleton.swift */,
 			);
 			path = Components;
@@ -352,6 +452,11 @@
 				FF0007002D39B001007A8A11 /* CategoriesViewModel.swift */,
 				KK0007002D39B001007A8A11 /* AnalyticsViewModel.swift */,
 				RR0003002D39B001007A8A11 /* SubscriptionsViewModel.swift */,
+				5E5B00CB2E9A0001007A8A11 /* GoalsViewModel.swift */,
+				7A18000A2F00000000000001 /* TripsViewModel.swift */,
+				7A1900062F00000000000001 /* ReimbursementsViewModel.swift */,
+				7A2000022F00000000000001 /* SpendingCalendarViewModel.swift */,
+				5E5B00DD2E9A0001007A8A11 /* LoansViewModel.swift */,
 				QQ0005002D39B001007A8A11 /* OnboardingViewModel.swift */,
 				SS0003002D39B001007A8A11 /* RulesViewModel.swift */,
 			);
@@ -363,6 +468,7 @@
 			children = (
 				BB0012002D39B001007A8A11 /* DateFormatting.swift */,
 				BB0013002D39B001007A8A11 /* AmountFormatting.swift */,
+				BB00F1002D39B001007A8A11 /* AmountPrivacy.swift */,
 				JJ0001002D39B001007A8A11 /* CurrencyManager.swift */,
 				JJ0002002D39B001007A8A11 /* CurrencyFormatter.swift */,
 				JJ0008002D39B001007A8A11 /* StatementImportService.swift */,
@@ -392,6 +498,50 @@
 			path = Onboarding;
 			sourceTree = "<group>";
 		};
+		7A1900092F00000000000001 /* Reimbursements */ = {
+			isa = PBXGroup;
+			children = (
+				7A1900022F00000000000001 /* ReimbursementState.swift */,
+				7A1900042F00000000000001 /* ReimbursementsScreen.swift */,
+			);
+			path = Reimbursements;
+			sourceTree = "<group>";
+		};
+		7A18000F2F00000000000001 /* Trips */ = {
+			isa = PBXGroup;
+			children = (
+				7A1800022F00000000000001 /* TripDraft.swift */,
+				7A1800042F00000000000001 /* TripsScreen.swift */,
+				7A1800062F00000000000001 /* AddEditTripScreen.swift */,
+				7A1800082F00000000000001 /* TripDetailScreen.swift */,
+			);
+			path = Trips;
+			sourceTree = "<group>";
+		};
+		5E5B00E02E9A0001007A8A11 /* Loans */ = {
+			isa = PBXGroup;
+			children = (
+				5E5B00D32E9A0001007A8A11 /* LoanDraft.swift */,
+				5E5B00D52E9A0001007A8A11 /* LoansScreen.swift */,
+				5E5B00D72E9A0001007A8A11 /* AddEditLoanScreen.swift */,
+				5E5B00D92E9A0001007A8A11 /* RecordLoanPaymentSheet.swift */,
+				5E5B00DB2E9A0001007A8A11 /* LoanDetailScreen.swift */,
+			);
+			path = Loans;
+			sourceTree = "<group>";
+		};
+		5E5B00D02E9A0001007A8A11 /* Goals */ = {
+			isa = PBXGroup;
+			children = (
+				5E5B00C12E9A0001007A8A11 /* GoalDraft.swift */,
+				5E5B00C32E9A0001007A8A11 /* GoalsScreen.swift */,
+				5E5B00C52E9A0001007A8A11 /* AddEditGoalScreen.swift */,
+				5E5B00C72E9A0001007A8A11 /* AddGoalMoneySheet.swift */,
+				5E5B00C92E9A0001007A8A11 /* GoalDetailScreen.swift */,
+			);
+			path = Goals;
+			sourceTree = "<group>";
+		};
 		RR0007002D39B001007A8A11 /* Subscriptions */ = {
 			isa = PBXGroup;
 			children = (
@@ -415,6 +565,20 @@
 			children = (
 				5E5B00082E9A0001007A8A11 /* AiSmsReaderTests.swift */,
 				5E5B00712E9A0001007A8A11 /* MoneyEntryTests.swift */,
+				5E5B00932E9A0001007A8A11 /* SplitDraftTests.swift */,
+				7A1700042F00000000000001 /* TagDraftTests.swift */,
+				7A18000E2F00000000000001 /* TripDraftTests.swift */,
+				7A1900082F00000000000001 /* ReimbursementStateTests.swift */,
+				5E5B00A32E9A0001007A8A11 /* UpcomingBillsTests.swift */,
+				7A2000062F00000000000001 /* SpendingCalendarTests.swift */,
+				7A2100022F00000000000001 /* StatementTextCleanupTests.swift */,
+				5E5B00B32E9A0001007A8A11 /* TransferDraftTests.swift */,
+				5E5B00CF2E9A0001007A8A11 /* GoalDraftTests.swift */,
+				5E5B00DF2E9A0001007A8A11 /* LoanDraftTests.swift */,
+				5E5B00832E9A0001007A8A11 /* UnrecognizedSmsTests.swift */,
+				5E5B00F22E9A0001007A8A11 /* AmountPrivacyTests.swift */,
+				5E5B01022E9A0001007A8A11 /* BackupReaderTests.swift */,
+				5E5B01112E9A0001007A8A11 /* PeriodSpendingTests.swift */,
 			);
 			path = iosAppTests;
 			sourceTree = "<group>";
@@ -536,7 +700,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if [ -z \"$JAVA_HOME\" ]; then\n  if /usr/libexec/java_home -v 17 >/dev/null 2>&1; then\n    export JAVA_HOME=$(/usr/libexec/java_home -v 17)\n  elif [ -d \"/Applications/Android Studio.app/Contents/jbr/Contents/Home\" ]; then\n    export JAVA_HOME=\"/Applications/Android Studio.app/Contents/jbr/Contents/Home\"\n  fi\nfi\nexport PATH=\"$JAVA_HOME/bin:$PATH\"\ncd \"$SRCROOT/..\"\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
+			shellScript = "# Gradle runs its daemon on JDK 21 (gradle/gradle-daemon-jvm.properties), like\n# CI and ./init.sh. Xcode does not see a shell's JAVA_HOME, so look for a 21 in\n# the same places ./init.sh does, plus Homebrew. Failing that, launch Gradle\n# with another JDK (17 first); Gradle still provisions 21 for the daemon.\nif [ -z \"$JAVA_HOME\" ]; then\n  for candidate in \\\n    \"$(/usr/libexec/java_home -F -v 21 2>/dev/null)\" \\\n    \"$HOME\"/.gradle/jdks/*21*/Contents/Home \\\n    \"$HOME\"/.gradle/jdks/*21*/*/Contents/Home \\\n    \"$HOME\"/.gradle/jdks/*21* \\\n    \"$HOME\"/.gradle/jdks/*21*/* \\\n    \"${SDKMAN_DIR:-$HOME/.sdkman}/candidates/java/current\" \\\n    /opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \\\n    /usr/local/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \\\n    \"/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$candidate/bin/java\" ] && \"$candidate/bin/java\" -version 2>&1 | grep -q 'version \"21'; then\n      export JAVA_HOME=\"$candidate\"\n      break\n    fi\n  done\nfi\nif [ -z \"$JAVA_HOME\" ]; then\n  for candidate in \\\n    \"$(/usr/libexec/java_home -F -v 17 2>/dev/null)\" \\\n    \"/Applications/Android Studio.app/Contents/jbr/Contents/Home\" \\\n    \"$(/usr/libexec/java_home -F 2>/dev/null)\"; do\n    if [ -x \"$candidate/bin/java\" ]; then\n      export JAVA_HOME=\"$candidate\"\n      break\n    fi\n  done\nfi\necho \"Build KMP Framework: JAVA_HOME=$JAVA_HOME\"\nexport PATH=\"$JAVA_HOME/bin:$PATH\"\ncd \"$SRCROOT/..\"\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -565,9 +729,23 @@
 				AA0011002D39B001007A8A11 /* HomeViewModel.swift in Sources */,
 				AA0012002D39B001007A8A11 /* DateFormatting.swift in Sources */,
 				AA0013002D39B001007A8A11 /* AmountFormatting.swift in Sources */,
+				AA00F1002D39B001007A8A11 /* AmountPrivacy.swift in Sources */,
 				AA0020002D39B001007A8A11 /* SpendingSummaryCard.swift in Sources */,
 				DD0014002D39B001007A8A11 /* TransactionListView.swift in Sources */,
 				DD0015002D39B001007A8A11 /* TransactionDetailView.swift in Sources */,
+				5E5B00902E9A0001007A8A11 /* SplitTransactionSheet.swift in Sources */,
+				7A1700012F00000000000001 /* TagPickerSheet.swift in Sources */,
+				7A18000B2F00000000000001 /* TripPickerSheet.swift in Sources */,
+				7A1800092F00000000000001 /* TripsViewModel.swift in Sources */,
+				7A1800072F00000000000001 /* TripDetailScreen.swift in Sources */,
+				7A1800052F00000000000001 /* AddEditTripScreen.swift in Sources */,
+				7A1800032F00000000000001 /* TripsScreen.swift in Sources */,
+				7A1800012F00000000000001 /* TripDraft.swift in Sources */,
+				7A1900012F00000000000001 /* ReimbursementState.swift in Sources */,
+				7A1900032F00000000000001 /* ReimbursementsScreen.swift in Sources */,
+				7A1900052F00000000000001 /* ReimbursementsViewModel.swift in Sources */,
+				7A2000032F00000000000001 /* SpendingCalendarScreen.swift in Sources */,
+				7A2000012F00000000000001 /* SpendingCalendarViewModel.swift in Sources */,
 				DD0016002D39B001007A8A11 /* AddEditTransactionView.swift in Sources */,
 				DD0017002D39B001007A8A11 /* CsvExporter.swift in Sources */,
 				EE0004002D39B001007A8A11 /* AppColors.swift in Sources */,
@@ -575,6 +753,7 @@
 				EE0006002D39B001007A8A11 /* AppSpacing.swift in Sources */,
 				FF0004002D39B001007A8A11 /* SettingsScreen.swift in Sources */,
 				5E5A00032E9A0001007A8A11 /* BankSmsSetupScreen.swift in Sources */,
+				5E5B00802E9A0001007A8A11 /* UnrecognizedSmsScreen.swift in Sources */,
 				5E5A00012E9A0001007A8A11 /* PennyWiseIntents.swift in Sources */,
 				5E5B00012E9A0001007A8A11 /* OnDeviceAI.swift in Sources */,
 				5E5B00032E9A0001007A8A11 /* ChatScreen.swift in Sources */,
@@ -588,6 +767,7 @@
 				GG0008002D39B001007A8A11 /* BudgetViewModel.swift in Sources */,
 				HH0005002D39B001007A8A11 /* AccountListScreen.swift in Sources */,
 				HH0006002D39B001007A8A11 /* AccountDetailScreen.swift in Sources */,
+				7A16000B2E9A0001007A8A11 /* NetWorthScreen.swift in Sources */,
 				HH0007002D39B001007A8A11 /* AddEditAccountScreen.swift in Sources */,
 				HH0008002D39B001007A8A11 /* AccountsViewModel.swift in Sources */,
 				JJ0004002D39B001007A8A11 /* CurrencyManager.swift in Sources */,
@@ -617,6 +797,20 @@
 				SS0005002D39B001007A8A11 /* AddEditRuleScreen.swift in Sources */,
 				SS0006002D39B001007A8A11 /* RulesViewModel.swift in Sources */,
 				VV0001002D39B001007A8A11 /* TransactionTotalsCard.swift in Sources */,
+				5E5B00A02E9A0001007A8A11 /* UpcomingBillsCard.swift in Sources */,
+				5E5B00C02E9A0001007A8A11 /* GoalDraft.swift in Sources */,
+				5E5B00C22E9A0001007A8A11 /* GoalsScreen.swift in Sources */,
+				5E5B00C42E9A0001007A8A11 /* AddEditGoalScreen.swift in Sources */,
+				5E5B00C62E9A0001007A8A11 /* AddGoalMoneySheet.swift in Sources */,
+				5E5B00C82E9A0001007A8A11 /* GoalDetailScreen.swift in Sources */,
+				5E5B00CA2E9A0001007A8A11 /* GoalsViewModel.swift in Sources */,
+				5E5B00D22E9A0001007A8A11 /* LoanDraft.swift in Sources */,
+				5E5B00D42E9A0001007A8A11 /* LoansScreen.swift in Sources */,
+				5E5B00D62E9A0001007A8A11 /* AddEditLoanScreen.swift in Sources */,
+				5E5B00D82E9A0001007A8A11 /* RecordLoanPaymentSheet.swift in Sources */,
+				5E5B00DA2E9A0001007A8A11 /* LoanDetailScreen.swift in Sources */,
+				5E5B00DC2E9A0001007A8A11 /* LoansViewModel.swift in Sources */,
+				5E5B00CC2E9A0001007A8A11 /* GoalsCard.swift in Sources */,
 				SK0001002D39B001007A8A11 /* TransactionRowSkeleton.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -627,6 +821,20 @@
 			files = (
 				5E5B00072E9A0001007A8A11 /* AiSmsReaderTests.swift in Sources */,
 				5E5B00702E9A0001007A8A11 /* MoneyEntryTests.swift in Sources */,
+				5E5B00922E9A0001007A8A11 /* SplitDraftTests.swift in Sources */,
+				7A1700032F00000000000001 /* TagDraftTests.swift in Sources */,
+				7A18000D2F00000000000001 /* TripDraftTests.swift in Sources */,
+				7A1900072F00000000000001 /* ReimbursementStateTests.swift in Sources */,
+				5E5B00A22E9A0001007A8A11 /* UpcomingBillsTests.swift in Sources */,
+				7A2000052F00000000000001 /* SpendingCalendarTests.swift in Sources */,
+				7A2100012F00000000000001 /* StatementTextCleanupTests.swift in Sources */,
+				5E5B00CE2E9A0001007A8A11 /* GoalDraftTests.swift in Sources */,
+				5E5B00DE2E9A0001007A8A11 /* LoanDraftTests.swift in Sources */,
+				5E5B00B22E9A0001007A8A11 /* TransferDraftTests.swift in Sources */,
+				5E5B00822E9A0001007A8A11 /* UnrecognizedSmsTests.swift in Sources */,
+				5E5B01102E9A0001007A8A11 /* PeriodSpendingTests.swift in Sources */,
+				5E5B00F12E9A0001007A8A11 /* AmountPrivacyTests.swift in Sources */,
+				5E5B01012E9A0001007A8A11 /* BackupReaderTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

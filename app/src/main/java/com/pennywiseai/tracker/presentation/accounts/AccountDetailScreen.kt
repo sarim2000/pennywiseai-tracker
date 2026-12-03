@@ -1,8 +1,6 @@
 package com.pennywiseai.tracker.presentation.accounts
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,12 +17,14 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Receipt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,33 +35,60 @@ import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
+import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.domain.model.AccountType
 import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
 import com.pennywiseai.tracker.ui.components.*
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
+import com.pennywiseai.tracker.ui.components.cards.TransactionCornerBadge
+import com.pennywiseai.tracker.ui.components.cards.needsCategory
 import com.pennywiseai.tracker.ui.components.skeleton.TransactionItemSkeleton
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.ui.effects.rememberOverscrollFlingBehavior
 import com.pennywiseai.tracker.ui.theme.*
 import com.pennywiseai.tracker.ui.theme.spending
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import java.math.BigDecimal
-import java.time.format.DateTimeFormatter
+import java.time.LocalDate
+import java.time.LocalDateTime
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountDetailScreen(
     onNavigateBack: () -> Unit,
     onTransactionClick: (Long) -> Unit,
+    /** This account's transactions from the first day to the last, in the currency given. */
+    onOpenTransactions: (accountKey: String, start: LocalDate, end: LocalDate, currency: String) -> Unit = { _, _, _, _ -> },
     viewModel: AccountDetailViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val selectedDateRange by viewModel.selectedDateRange.collectAsStateWithLifecycle()
+    val splitCounts by viewModel.splitCounts.collectAsStateWithLifecycle()
+
+    // The balance chart's state lives here, not in its card, which leaves composition when
+    // scrolled away. A selected point is saved with the range and currency it was picked in,
+    // so another range drops it, and it goes with the chart (collapsed, or amounts hidden).
+    var chartExpanded by rememberSaveable { mutableStateOf(false) }
+    var balanceSelection by rememberSaveable { mutableStateOf<String?>(null) }
+    val chartReady = uiState.balanceChartRange == selectedDateRange
+    val balanceBuckets = rememberBalanceBuckets(uiState.balanceChartData)
+    val balanceScope = "${selectedDateRange.name}|${uiState.balanceChartData.firstOrNull()?.currency}"
+    val selectedBalance = balanceSelection
+        ?.takeIf { chartReady && chartExpanded && !AmountPrivacy.hidden }
+        ?.takeIf { it.substringBeforeLast('|') == balanceScope }
+        ?.let { runCatching { LocalDateTime.parse(it.substringAfterLast('|')) }.getOrNull() }
+        .let(balanceBuckets::indexOfKey)
+    val clearBalanceSelection = AmountPrivacy.hidden || !chartExpanded || (chartReady && selectedBalance == null)
+    LaunchedEffect(clearBalanceSelection) {
+        if (clearBalanceSelection) balanceSelection = null
+    }
+    ClearSelectionOnBack(selected = selectedBalance != null) { balanceSelection = null }
 
     // A new day can close a statement or make a bill overdue, with nothing else changing.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
@@ -132,17 +159,40 @@ fun AccountDetailScreen(
             item {
                 DateRangeFilter(
                     selectedRange = selectedDateRange,
-                    onRangeSelected = viewModel::selectDateRange
+                    onRangeSelected = { range ->
+                        if (range != selectedDateRange) balanceSelection = null
+                        viewModel.selectDateRange(range)
+                    }
                 )
             }
 
-            // Balance Chart (Expandable) - Updates based on selected timeframe
-            if (uiState.balanceChartData.isNotEmpty()) {
+            // Balance Chart (Expandable) - Updates based on selected timeframe.
+            // Its line and axis show the balance, so it goes while amounts are hidden.
+            if (chartReady && balanceBuckets.isNotEmpty() && !AmountPrivacy.hidden) {
                 item {
+                    val accountKey = TransferRows.accountKey(uiState.bankName, uiState.accountLast4)
                     ExpandableBalanceChart(
-                        primaryCurrency = uiState.primaryCurrency,
-                        balanceHistory = uiState.balanceChartData,
-                        selectedTimeframe = stringResource(selectedDateRange.labelRes)
+                        // The balances' own currency, which the display currency isn't in unified mode.
+                        primaryCurrency = uiState.balanceChartData.first().currency,
+                        buckets = balanceBuckets,
+                        selectedTimeframe = stringResource(selectedDateRange.labelRes),
+                        expanded = chartExpanded,
+                        onToggleExpanded = {
+                            chartExpanded = !chartExpanded
+                            if (!chartExpanded) balanceSelection = null
+                        },
+                        selectedIndex = selectedBalance,
+                        onSelect = { index ->
+                            balanceSelection = index?.let { "$balanceScope|${balanceBuckets[it].from}" }
+                        },
+                        onOpenTransactions = { bucket ->
+                            onOpenTransactions(
+                                accountKey,
+                                bucket.from.toLocalDate(),
+                                bucket.to.toLocalDate(),
+                                bucket.point.currency
+                            )
+                        }
                     )
                 }
             }
@@ -182,6 +232,8 @@ fun AccountDetailScreen(
                 ) { transaction ->
                     AccountTransactionItem(
                         transaction = transaction,
+                        splitCount = splitCounts[transaction.id] ?: 0,
+                        viewedAccountKey = TransferRows.accountKey(uiState.bankName, uiState.accountLast4),
                         primaryCurrency = uiState.primaryCurrency,
                         onClick = { onTransactionClick(transaction.id) },
                         modifier = Modifier.animateItem()
@@ -205,26 +257,34 @@ fun AccountDetailScreen(
     }
 }
 
+/**
+ * The balance chart in a card that opens from its header, so a tap or drag on the chart reads
+ * a point instead of closing the card. A selected point is read out under the chart.
+ */
 @Composable
 private fun ExpandableBalanceChart(
     primaryCurrency: String,
-    balanceHistory: List<BalancePoint>,
-    selectedTimeframe: String
+    buckets: List<BalanceBucket>,
+    selectedTimeframe: String,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    selectedIndex: Int?,
+    onSelect: (Int?) -> Unit,
+    onOpenTransactions: (BalanceBucket) -> Unit
 ) {
-    var isExpanded by remember { mutableStateOf(false) }
-
-    PennyWiseCardV2(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { isExpanded = !isExpanded }
-    ) {
+    val seeTransactions = stringResource(R.string.chart_selection_see_transactions)
+    val fullDate = AppDates.dateFormatter()
+    PennyWiseCardV2(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(Dimensions.Padding.content)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = Dimensions.Component.minTouchTarget)
+                    .clickable(role = Role.Button, onClick = onToggleExpanded),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -255,25 +315,40 @@ private fun ExpandableBalanceChart(
 
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = if (isExpanded) stringResource(R.string.accounts_collapse) else stringResource(R.string.accounts_expand),
+                    contentDescription = if (expanded) stringResource(R.string.accounts_collapse) else stringResource(R.string.accounts_expand),
                     modifier = Modifier
                         .size(Dimensions.Icon.medium)
-                        .rotate(if (isExpanded) 180f else 0f),
+                        .rotate(if (expanded) 180f else 0f),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             AnimatedVisibility(
-                visible = isExpanded,
+                visible = expanded,
                 enter = pwExpand(),
                 exit = pwCollapse()
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(Spacing.md))
                     BalanceChart(
+                        buckets = buckets,
                         primaryCurrency = primaryCurrency,
-                        balanceHistory = balanceHistory,
-                        height = 180
+                        selectedIndex = selectedIndex,
+                        // Closing: the chart is on its way out and takes no touches.
+                        onSelect = if (expanded) onSelect else null
+                    )
+                    ChartSelectionReadout(
+                        readout = selectedIndex?.takeIf { expanded }?.let { index ->
+                            val bucket = buckets[index]
+                            val (dates, amount) = bucket.readout(PointSpan.DAY) { it.format(fullDate) }
+                            ChartReadout(
+                                label = dates,
+                                amount = amount,
+                                primaryAction = ChartReadoutAction(seeTransactions) { onOpenTransactions(bucket) }
+                            )
+                        },
+                        onClear = { onSelect(null) },
+                        modifier = Modifier.padding(top = Spacing.md)
                     )
                 }
             }
@@ -542,6 +617,9 @@ private fun DateRangeFilter(
 @Composable
 private fun AccountTransactionItem(
     transaction: TransactionEntity,
+    splitCount: Int,
+    /** This screen's account, `"${bankName}_${accountLast4}"`: signs a transfer by its direction. */
+    viewedAccountKey: String,
     primaryCurrency: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -557,8 +635,11 @@ private fun AccountTransactionItem(
     val amountPrefix = when (transaction.transactionType) {
         TransactionType.INCOME -> "+"
         TransactionType.EXPENSE, TransactionType.CREDIT, TransactionType.INVESTMENT -> "-"
-        TransactionType.TRANSFER -> ""
+        TransactionType.TRANSFER -> TransferRows.transferSign(transaction, viewedAccountKey)
     }
+    // "Transfer ••5202 → ••0100" names both sides, so a transfer reads the same in either account's list.
+    val title = TransferRows.routeTitle(transaction, stringResource(R.string.txn_item_tag_transfer))
+        ?: transaction.merchantName
 
     Card(
         modifier = modifier
@@ -580,18 +661,31 @@ private fun AccountTransactionItem(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BrandIcon(
-                    merchantName = transaction.merchantName,
-                    category = transaction.category,
-                    size = 48.dp,
-                    showBackground = true
-                )
+                Box {
+                    BrandIcon(
+                        merchantName = transaction.merchantName,
+                        category = transaction.category,
+                        size = Dimensions.Icon.avatarLarge,
+                        showBackground = true
+                    )
+                    // The row names neither category nor status, so the badge says it.
+                    TransactionCornerBadge(
+                        merchantName = transaction.merchantName,
+                        category = transaction.category,
+                        backdrop = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                        unsorted = transaction.needsCategory(splitCount),
+                        splitCount = splitCount,
+                        transfer = transaction.transactionType == TransactionType.TRANSFER,
+                        describe = true
+                    )
+                }
 
                 Column(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = transaction.merchantName,
+                        text = title,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -609,8 +703,9 @@ private fun AccountTransactionItem(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        // Show balance after if available
-                        transaction.balanceAfter?.let { balance ->
+                        // Show balance after if available, and only when it's this account's:
+                        // a transfer listed here by its other side carries that side's balance.
+                        transaction.balanceAfter?.takeIf { TransferRows.balanceAfterBelongsTo(transaction, viewedAccountKey) }?.let { balance ->
                             Text(
                                 text = stringResource(R.string.account_detail_balance_after, CurrencyFormatter.formatCurrency(balance, primaryCurrency)),
                                 style = MaterialTheme.typography.bodySmall,

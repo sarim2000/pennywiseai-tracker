@@ -24,6 +24,28 @@ class AmountInputTest {
     }
 
     @Test
+    fun `a separator is dropped only from a fully grouped number, else refused`() {
+        val en = listOf(
+            "12,75" to null, "1,2" to null, "12," to null, "12,34" to null, "1,234,56" to null,
+            "1,234" to "1234", "1,234.56" to "1234.56", "1,23,456.78" to "123456.78",
+            "12.75" to "12.75", "12.5+1" to "12.5+1", "1,234+5" to "1234+5", "12,5+1" to null,
+        )
+        for ((i, o) in en) assertEquals("en $i", o, AmountInput.normalize(i, decimalComma = false))
+        val de = listOf(
+            "12,5" to "12.5", "12.5" to "12.5", "1.234,56" to "1234.56",
+            "1.234.567,8" to "1234567.8", "1,234.56" to null, "1.234" to "1.234", "1.234.567" to "1234567", "1.2.3" to null,
+            "1.234,56+1,5" to "1234.56+1.5",
+        )
+        for ((i, o) in de) assertEquals("de $i", o, AmountInput.normalize(i, decimalComma = true))
+        assertEquals("1234.5", AmountInput.normalize("١٬٢٣٤٫٥", decimalComma = false))
+        // '٬' groups in every locale: never the point, and never mixed with the locale's own mark.
+        assertEquals("1234", AmountInput.normalize("١٬٢٣٤", decimalComma = true))
+        assertEquals("1234.5", AmountInput.normalize("١٬٢٣٤٫٥", decimalComma = true))
+        assertNull(AmountInput.normalize("١٬٢", decimalComma = true))
+        assertNull(AmountInput.normalize("1٬234.567,8", decimalComma = true))
+    }
+
+    @Test
     fun `a second decimal point or a letter is refused`() {
         assertNull(AmountInput.normalize("1.2.3", decimalComma = false))
         assertNull(AmountInput.normalize("1٫2.", decimalComma = false))

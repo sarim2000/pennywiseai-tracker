@@ -80,6 +80,8 @@ import com.pennywiseai.tracker.domain.loan.UpiRequest
 import com.pennywiseai.tracker.domain.model.AmountInput
 import com.pennywiseai.tracker.ui.components.AmountBarHost
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
+import com.pennywiseai.tracker.ui.components.FormSheetButtons
+import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
@@ -217,33 +219,33 @@ private val trimInput = InputTransformation {
 fun UpiIdDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Boolean, allowClear: Boolean = false) {
     var value by rememberSaveable { mutableStateOf(initial) }
     var invalid by rememberSaveable { mutableStateOf(false) }
-    AlertDialog(
+    PennyWiseFormSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.split_upi_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                Text(stringResource(R.string.split_upi_message), style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(
-                    shape = RoundedField.shape,
-                    state = rememberSyncedTextFieldState(value) { value = it; invalid = false },
-                    inputTransformation = trimInput,
-                    placeholder = { Text(stringResource(R.string.split_upi_hint)) },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    isError = invalid,
-                    supportingText = if (invalid) { { Text(stringResource(R.string.split_upi_invalid)) } } else null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+        title = stringResource(R.string.split_upi_title),
+        subtitle = stringResource(R.string.split_upi_message),
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.txn_detail_action_cancel),
+                confirmText = stringResource(R.string.split_upi_save),
+                onConfirm = withCommittedText {
+                    if (allowClear && value.isBlank()) { onSave(""); return@withCommittedText }
+                    invalid = !onSave(value)
+                },
+            )
         },
-        confirmButton = {
-            TextButton(onClick = withCommittedText {
-                if (allowClear && value.isBlank()) { onSave(""); return@withCommittedText }
-                invalid = !onSave(value)
-            }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.split_upi_save)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.txn_detail_action_cancel)) } },
-    )
+    ) {
+        OutlinedTextField(
+            shape = RoundedField.shape,
+            state = rememberSyncedTextFieldState(value) { value = it; invalid = false },
+            inputTransformation = trimInput,
+            placeholder = { Text(stringResource(R.string.split_upi_hint)) },
+            lineLimits = TextFieldLineLimits.SingleLine,
+            isError = invalid,
+            supportingText = if (invalid) { { Text(stringResource(R.string.split_upi_invalid)) } } else null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 /** The split sheet, when open. Contacts permission is asked only when "Pick from contacts" is tapped. */

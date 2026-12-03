@@ -7,7 +7,6 @@ import com.pennywiseai.shared.SharedRecentTransactionItem
 import com.pennywiseai.shared.SharedSubscriptionItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class MoneyTotalsTest {
@@ -78,21 +77,12 @@ class MoneyTotalsTest {
         assertEquals(12, budget.categoryBreakdowns.single().percentUsed) // 12.74%
     }
 
-    @Test
-    fun spendingTypes_excludeIncomeTransfersAndInvestments() {
-        assertTrue(MoneyTotals.isSpendingType("EXPENSE"))
-        assertTrue(MoneyTotals.isSpendingType("CREDIT"))
-        assertFalse(MoneyTotals.isSpendingType("INCOME"))
-        assertFalse(MoneyTotals.isSpendingType("TRANSFER"))
-        assertFalse(MoneyTotals.isSpendingType("INVESTMENT"))
-    }
-
     private val usdToInr = CurrencyConverter.fromRates("INR", listOf(Triple("USD", "INR", 83_500_000L)))
 
     private fun txn(amountMinor: Long, currency: String) = SharedRecentTransactionItem(
         transactionId = 0L, merchantName = "Shop", category = "Others", amountMinor = amountMinor,
         currency = currency, transactionType = "EXPENSE", occurredAtEpochMillis = 0L, note = null,
-        bankName = null, accountLast4 = null, summary = ""
+        bankName = null, accountLast4 = null
     )
 
     @Test

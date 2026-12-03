@@ -5,17 +5,16 @@ import com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import kotlinx.coroutines.flow.Flow
 
+/** Reads that can outgrow one CursorWindow are @Transaction: see [TransactionDao] (#1500). */
 @Dao
 interface TransactionSplitDao {
 
     @Query("SELECT * FROM transaction_splits WHERE transaction_id = :transactionId ORDER BY id ASC")
     fun getSplitsForTransaction(transactionId: Long): Flow<List<TransactionSplitEntity>>
 
+    @Transaction
     @Query("SELECT * FROM transaction_splits ORDER BY id ASC")
     fun getAllSplits(): Flow<List<TransactionSplitEntity>>
-
-    @Query("SELECT * FROM transaction_splits WHERE transaction_id = :transactionId ORDER BY id ASC")
-    suspend fun getSplitsForTransactionSync(transactionId: Long): List<TransactionSplitEntity>
 
     /**
      * Splits of every non-deleted transaction, observed so a filter built on split
@@ -23,33 +22,13 @@ interface TransactionSplitDao {
      * `IN (:ids)` binds one variable per id, and SQLite before 3.32 (Android 11 and
      * older) throws "too many SQL variables" past 999.
      */
+    @Transaction
     @Query("""
         SELECT s.* FROM transaction_splits s
         INNER JOIN transactions t ON t.id = s.transaction_id
         WHERE t.is_deleted = 0
     """)
     fun observeSplitsForActiveTransactions(): Flow<List<TransactionSplitEntity>>
-
-    @Transaction
-    @Query("SELECT * FROM transactions WHERE id = :transactionId AND is_deleted = 0")
-    fun getTransactionWithSplits(transactionId: Long): Flow<TransactionWithSplits?>
-
-    @Transaction
-    @Query("SELECT * FROM transactions WHERE id = :transactionId AND is_deleted = 0")
-    suspend fun getTransactionWithSplitsSync(transactionId: Long): TransactionWithSplits?
-
-    @Transaction
-    @Query("""
-        SELECT * FROM transactions
-        WHERE is_deleted = 0
-        AND date_time >= :startDate
-        AND date_time <= :endDate
-        ORDER BY date_time DESC
-    """)
-    fun getTransactionsWithSplitsInRange(
-        startDate: String,
-        endDate: String
-    ): Flow<List<TransactionWithSplits>>
 
     @Transaction
     @Query("""
@@ -85,20 +64,8 @@ interface TransactionSplitDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSplits(splits: List<TransactionSplitEntity>)
 
-    @Update
-    suspend fun updateSplit(split: TransactionSplitEntity)
-
-    @Delete
-    suspend fun deleteSplit(split: TransactionSplitEntity)
-
     @Query("DELETE FROM transaction_splits WHERE transaction_id = :transactionId")
     suspend fun deleteSplitsForTransaction(transactionId: Long)
-
-    @Query("DELETE FROM transaction_splits WHERE id = :splitId")
-    suspend fun deleteSplitById(splitId: Long)
-
-    @Query("SELECT COUNT(*) FROM transaction_splits WHERE transaction_id = :transactionId")
-    suspend fun getSplitCountForTransaction(transactionId: Long): Int
 
     @Query("SELECT EXISTS(SELECT 1 FROM transaction_splits WHERE transaction_id = :transactionId LIMIT 1)")
     suspend fun hasSplits(transactionId: Long): Boolean

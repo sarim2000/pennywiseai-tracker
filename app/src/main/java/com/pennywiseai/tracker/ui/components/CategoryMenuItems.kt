@@ -85,3 +85,14 @@ fun SelectedCategoryIcon(category: CategoryEntity?) {
         Icon(Icons.Default.Category, contentDescription = null, modifier = Modifier.size(Dimensions.Icon.medium))
     }
 }
+
+/** [SelectedCategoryIcon] for a field that holds only the category's name. */
+@Composable
+fun SelectedCategoryIcon(categoryName: String) {
+    CategoryIcon(
+        category = categoryName,
+        size = Dimensions.Icon.small,
+        decorative = true,
+        modifier = Modifier.padding(start = Spacing.smd)
+    )
+}

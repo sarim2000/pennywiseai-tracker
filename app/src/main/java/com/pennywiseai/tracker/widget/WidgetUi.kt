@@ -2,8 +2,11 @@ package com.pennywiseai.tracker.widget
 
 import android.app.LocaleManager
 import android.content.Context
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.os.Build
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.View
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
@@ -12,6 +15,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
@@ -46,6 +51,7 @@ import com.pennywiseai.tracker.data.preferences.ScanPreferences
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.theme.Typography
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.inAppLanguage
 import dagger.hilt.EntryPoint
@@ -55,6 +61,9 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import java.math.BigDecimal
@@ -102,30 +111,69 @@ interface WidgetEntryPoint {
 }
 
 /**
- * The in-app eye (Home's hide-amounts toggle), read before composing so the
- * first frame is already right, then followed live. Hidden totals stay hidden
- * on the home screen, where anyone near the phone can read them; what the
- * app shows with the eye closed (single transactions, goals) shows here too.
+ * What the widgets mask. [totals] follow Home's eye, hidden until the user
+ * reveals it; [amounts] (a transaction row, a goal's line) follow the saved
+ * choice that masks every other screen, as the app's own lists do. Either
+ * way it's the home screen, where anyone near the phone can read them.
+ * While App Lock is on, both are masked (unless the user turned that off),
+ * so the widgets don't show what the lock keeps out.
  */
-class WidgetPrivacy(val hidden: Flow<Boolean>, val initial: Boolean) {
+data class WidgetMask(val totals: Boolean, val amounts: Boolean) {
+    companion object {
+        val ALL = WidgetMask(totals = true, amounts = true)
+    }
+}
+
+/** [WidgetMask]'s rule, as a function so a test can pin it. */
+internal fun widgetMask(
+    homeHidden: Boolean,
+    hiddenEverywhere: Boolean,
+    appLockOn: Boolean,
+    hideWhileLocked: Boolean
+): WidgetMask {
+    val locked = appLockOn && hideWhileLocked
+    return WidgetMask(totals = homeHidden || locked, amounts = hiddenEverywhere || locked)
+}
+
+/**
+ * [widgetMask] followed live; [WidgetMask.ALL] once reading the preferences fails,
+ * then or later, so a broken read hides the amounts rather than ending the widget.
+ */
+internal fun widgetMaskFlow(prefs: PrivacyPreferences): Flow<WidgetMask> = combine(
+    prefs.isBalanceHidden,
+    prefs.isAmountHiddenEverywhere,
+    prefs.isAppLockEnabled,
+    prefs.hideWidgetAmountsWhileLocked
+) { home, everywhere, lockOn, hideWhileLocked ->
+    widgetMask(home, everywhere, lockOn, hideWhileLocked)
+}.catch { emit(WidgetMask.ALL) }.distinctUntilChanged()
+
+/** The [WidgetMask], read before composing so the first frame is already right, then followed live. */
+class WidgetPrivacy(val hidden: Flow<WidgetMask>, val initial: WidgetMask) {
     companion object {
         suspend fun load(context: Context): WidgetPrivacy = try {
-            val flow = EntryPointAccessors.fromApplication(context.applicationContext, WidgetEntryPoint::class.java)
-                .userPreferences().isBalanceHidden
+            val prefs = EntryPointAccessors.fromApplication(context.applicationContext, WidgetEntryPoint::class.java)
+                .userPreferences()
+            val flow = widgetMaskFlow(prefs)
             WidgetPrivacy(flow, flow.first())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            WidgetPrivacy(flowOf(true), true) // can't tell: keep them hidden
+            WidgetPrivacy(flowOf(WidgetMask.ALL), WidgetMask.ALL) // can't tell: keep them hidden
         }
     }
 }
 
 private val LocalAmountsHidden = staticCompositionLocalOf { false }
+private val LocalEveryAmountHidden = staticCompositionLocalOf { false }
 
 /** Whether totals are hidden right now; for a widget that swaps more than the figure. */
 @Composable
 fun amountsHidden(): Boolean = LocalAmountsHidden.current
+
+/** Whether single amounts (transaction rows, goal lines) are hidden too. */
+@Composable
+fun everyAmountHidden(): Boolean = LocalEveryAmountHidden.current
 
 private val LocalMirrored = staticCompositionLocalOf { false }
 
@@ -137,7 +185,7 @@ private val LocalMirrored = staticCompositionLocalOf { false }
 val WidgetLanguageChanges = MutableStateFlow(0)
 
 /**
- * Every widget's root: theme, the app's language, and the eye.
+ * Every widget's root: theme, the app's language, and the [WidgetMask].
  *
  * Glance's views take their direction from the launcher's language, not the
  * app's, so an Arabic app on an English phone got Arabic text laid out left
@@ -156,7 +204,8 @@ fun WidgetRoot(privacy: WidgetPrivacy, content: @Composable () -> Unit) {
     val hidden by privacy.hidden.collectAsState(privacy.initial)
     CompositionLocalProvider(
         LocalContext provides context,
-        LocalAmountsHidden provides hidden,
+        LocalAmountsHidden provides hidden.totals,
+        LocalEveryAmountHidden provides hidden.amounts,
         LocalMirrored provides context.readsAgainstDevice()
     ) {
         GlanceTheme(
@@ -231,17 +280,15 @@ fun WidgetRow(
     }
 }
 
-const val HIDDEN_AMOUNT = "••••"
-
 /**
  * A total at a glance: whole units ("JD 241", not "JD241.198"), or
- * [HIDDEN_AMOUNT] while the eye is closed.
+ * [AmountPrivacy.MASK] while the eye is closed.
  */
 @Composable
 fun totalText(amount: BigDecimal, currency: String): String = when {
     // No snapshot yet: a dash, not a made-up "₹0".
     currency.isEmpty() -> "—"
-    amountsHidden() -> HIDDEN_AMOUNT
+    amountsHidden() -> AmountPrivacy.MASK
     else -> widgetMoney(LocalContext.current, wholeUnits(amount), currency)
 }
 
@@ -250,11 +297,12 @@ fun wholeUnits(amount: BigDecimal): BigDecimal = amount.setScale(0, RoundingMode
 
 /**
  * One transaction's exact amount ("JD 3.2"). Like the app's transaction list,
- * single rows stay visible while the eye hides the totals.
+ * it stays visible while only Home's eye hides the totals, and is
+ * [AmountPrivacy.MASK] once amounts are hidden everywhere.
  */
 @Composable
 fun exactText(amount: BigDecimal, currency: String): String =
-    widgetMoney(LocalContext.current, amount, currency)
+    if (everyAmountHidden()) AmountPrivacy.MASK else widgetMoney(LocalContext.current, amount, currency)
 
 /**
  * [CurrencyFormatter.formatCurrency] for a widget: a space after a lettered
@@ -276,9 +324,44 @@ fun widgetMoney(context: Context, amount: BigDecimal, currency: String): String 
 object WidgetDefaults {
     /** Inside the widget's frame, all sides. */
     val padding = Spacing.md
-    /** The + circle; it sits in a [Dimensions.Component.minTouchTarget] target. */
+    /** The + squircle; it sits in a [Dimensions.Component.minTouchTarget] target. */
     val addButton = Dimensions.Icon.list
-    val barHeight = Spacing.xs + Spacing.xxs
+    /** A data meter: thick, with round ends, as the app's Expressive meters read. */
+    val barHeight = Spacing.sm
+    /** The hero meter, under a widget's one big figure. */
+    val barHeightLarge = Spacing.smd
+}
+
+/** The system font scale, at least 1: sp text grows with it, dp reservations don't. */
+@Composable
+fun textGrowth(): Float = maxOf(1f, LocalContext.current.resources.configuration.fontScale)
+
+/**
+ * The in-app `TextAutoSize.StepBased` for a widget figure: the largest size up
+ * to [max], in 1sp steps, at which [text] fits [width] on one line. Glance
+ * can't auto-size, and a one-line figure that overflows is cut off, so a long
+ * amount ("Rp 12.345.678") shrinks instead. The text is measured as the
+ * launcher draws it: bold, at the user's font scale (non-linear from Android
+ * 14, as TypedValue applies it). It stops at `labelLarge`, the smallest size
+ * that still reads at a glance on a home screen; the in-app 8sp floor doesn't.
+ */
+@Composable
+fun fitFontSize(text: String, width: Dp, max: TextUnit): TextUnit =
+    fitFontSizeOrNull(text, width, max) ?: Typography.labelLarge.fontSize
+
+/** [fitFontSize], or null when [text] doesn't fit [width] even at the `labelLarge` floor. */
+@Composable
+fun fitFontSizeOrNull(text: String, width: Dp, max: TextUnit): TextUnit? {
+    val metrics = LocalContext.current.resources.displayMetrics
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
+    val floor = minOf(max.value, Typography.labelLarge.fontSize.value)
+    var size = max.value
+    while (size >= floor) {
+        paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, metrics)
+        if (paint.measureText(text) / metrics.density <= width.value) return size.sp
+        size -= 1f
+    }
+    return null
 }
 
 /** Section title: the widget's name, as in its header. */
@@ -290,8 +373,8 @@ fun WidgetTitle(text: String, modifier: GlanceModifier = GlanceModifier, maxLine
         modifier = modifier,
         style = TextStyle(
             color = GlanceTheme.colors.onSurface,
-            fontSize = Typography.titleSmall.fontSize,
-            fontWeight = FontWeight.Medium,
+            fontSize = Typography.titleMedium.fontSize,
+            fontWeight = FontWeight.Bold,
             textAlign = startTextAlign()
         )
     )
@@ -329,7 +412,10 @@ fun WidgetHeader(title: String, add: Action? = null, addDescription: String = ""
     }
 }
 
-/** The family's +: a filled circle in a 48dp touch target. */
+/**
+ * The family's +: a filled squircle in a 48dp touch target, the shape of the
+ * app's own docked + (a third of its side, as `dockedActionCornerRadius` is).
+ */
 @Composable
 fun AddButton(action: Action, contentDescription: String, size: Dp = WidgetDefaults.addButton) {
     Box(
@@ -341,7 +427,7 @@ fun AddButton(action: Action, contentDescription: String, size: Dp = WidgetDefau
         Box(
             modifier = GlanceModifier
                 .size(size)
-                .cornerRadius(size / 2)
+                .cornerRadius(size / 3)
                 .background(GlanceTheme.colors.primary),
             contentAlignment = Alignment.Center
         ) {
@@ -355,12 +441,20 @@ fun AddButton(action: Action, contentDescription: String, size: Dp = WidgetDefau
     }
 }
 
-/** The family's thin progress bar, on the surface-variant track. */
+/** How much of a bar or ring a widget fills: none while [hidden], since its length gives the figure away. */
+internal fun shownFraction(fraction: Float, hidden: Boolean): Float = if (hidden) 0f else fraction
+
+/** The family's progress bar, round-ended on the surface-variant track; an empty track while totals are hidden. */
 @Composable
-fun WidgetProgressBar(fraction: Float, color: ColorProvider, modifier: GlanceModifier = GlanceModifier) {
+fun WidgetProgressBar(
+    fraction: Float,
+    color: ColorProvider,
+    modifier: GlanceModifier = GlanceModifier,
+    height: Dp = WidgetDefaults.barHeight
+) {
     LinearProgressIndicator(
-        progress = fraction.coerceIn(0f, 1f),
-        modifier = modifier.fillMaxWidth().height(WidgetDefaults.barHeight).cornerRadius(WidgetDefaults.barHeight / 2),
+        progress = shownFraction(fraction, amountsHidden()).coerceIn(0f, 1f),
+        modifier = modifier.fillMaxWidth().height(height).cornerRadius(height / 2),
         color = color,
         backgroundColor = GlanceTheme.colors.surfaceVariant
     )

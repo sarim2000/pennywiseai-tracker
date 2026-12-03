@@ -19,9 +19,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
+import com.pennywiseai.tracker.presentation.common.filterIcon
 import com.pennywiseai.tracker.presentation.common.label
 import com.pennywiseai.tracker.presentation.common.shortLabel
+import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.ExpressiveFilterChip
+import com.pennywiseai.tracker.ui.components.RemovableFilterChip
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
@@ -36,10 +39,17 @@ private enum class FilterField(val title: Int) {
     TYPE(R.string.insights_filter_type),
     ACCOUNT(R.string.analytics_filter_account),
     CATEGORY(R.string.analytics_filter_category),
+    TAG(R.string.analytics_filter_tag),
     PROFILE(R.string.txn_list_filter_profile)
 }
 
-private data class FilterChoice(val label: String, val selected: Boolean, val choose: () -> Unit)
+/** [category]: the stored name a category row stands for, drawn as its icon. */
+private data class FilterChoice(
+    val label: String,
+    val selected: Boolean,
+    val category: String? = null,
+    val choose: () -> Unit
+)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -49,6 +59,8 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
     val account by viewModel.accountFilter.collectAsStateWithLifecycle()
     val accounts by viewModel.accountOptions.collectAsStateWithLifecycle()
     val category by viewModel.categoryFilter.collectAsStateWithLifecycle()
+    val tag by viewModel.tagFilter.collectAsStateWithLifecycle()
+    val tags by viewModel.tagOptions.collectAsStateWithLifecycle()
     val profileId by viewModel.selectedProfileId.collectAsStateWithLifecycle()
     val profiles by viewModel.profiles.collectAsStateWithLifecycle()
     val currencyScope by viewModel.currencyScope.collectAsStateWithLifecycle()
@@ -60,53 +72,97 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
     val accountLabel = accounts.firstOrNull { it.key == account }?.label
     val activeCategoryLabel = category?.let { categoryLabel(it) }
     val profileLabel = profiles.firstOrNull { it.id == profileId }?.displayName()
-    val summary = listOfNotNull(type.shortLabel(), accountLabel, activeCategoryLabel, profileLabel).joinToString(" · ")
-    val count = listOf(type != defaultType, account != null, category != null, profileId != null).count { it }
+    val hasActiveFilters = type != defaultType || account != null || category != null || tag != null || profileId != null
 
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        FilterChip(
-            selected = count > 0,
-            onClick = { showFilters = true },
-            modifier = Modifier.heightIn(min = Dimensions.Component.minTouchTarget),
-            shapes = FilterChipDefaults.shapes(
-                shape = MaterialTheme.shapes.extraLarge,
-                selectedShape = MaterialTheme.shapes.medium
-            ),
-            label = {
-                Text(
-                    if (count == 0) stringResource(R.string.insights_filters_default, summary)
-                    else stringResource(R.string.insights_filters_active, count, summary)
-                )
-            },
-            leadingIcon = { Icon(Icons.Default.FilterList, contentDescription = null, Modifier.size(Dimensions.Icon.small)) }
-        )
-        if (!currencyScope.unified && currencies.size > 1) {
-            Box {
-                ExpressiveFilterChip(
-                    selected = currency != currencies.first(),
-                    text = currency,
-                    icon = Icons.Default.CurrencyExchange,
-                    modifier = Modifier.heightIn(min = Dimensions.Component.minTouchTarget),
-                    onClick = { showCurrencies = true }
-                )
-                DropdownMenu(
-                    expanded = showCurrencies,
-                    onDismissRequest = { showCurrencies = false },
-                    shape = MaterialTheme.shapes.large
-                ) {
-                    currencies.forEachIndexed { index, option ->
-                        SelectableDropdownMenuItem(
-                            selected = option == currency,
-                            text = { Text(option) },
-                            shapes = MenuDefaults.itemShape(index, currencies.size),
-                            colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
-                            selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
-                            onClick = {
-                                viewModel.selectCurrency(option)
-                                showCurrencies = false
-                            }
-                        )
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            FilterChip(
+                selected = hasActiveFilters,
+                onClick = { showFilters = true },
+                modifier = Modifier.heightIn(min = Dimensions.Component.minTouchTarget),
+                shapes = FilterChipDefaults.shapes(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    selectedShape = MaterialTheme.shapes.medium
+                ),
+                label = { Text(stringResource(R.string.txn_list_filters)) },
+                leadingIcon = { Icon(Icons.Default.FilterList, contentDescription = null, Modifier.size(Dimensions.Icon.small)) }
+            )
+            if (!currencyScope.unified && currencies.size > 1) {
+                Box {
+                    ExpressiveFilterChip(
+                        selected = currency != currencies.first(),
+                        text = currency,
+                        icon = Icons.Default.CurrencyExchange,
+                        modifier = Modifier.heightIn(min = Dimensions.Component.minTouchTarget),
+                        onClick = { showCurrencies = true }
+                    )
+                    DropdownMenu(
+                        expanded = showCurrencies,
+                        onDismissRequest = { showCurrencies = false },
+                        shape = MaterialTheme.shapes.large
+                    ) {
+                        currencies.forEachIndexed { index, option ->
+                            SelectableDropdownMenuItem(
+                                selected = option == currency,
+                                text = { Text(option) },
+                                shapes = MenuDefaults.itemShape(index, currencies.size),
+                                colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
+                                selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
+                                onClick = {
+                                    viewModel.selectCurrency(option)
+                                    showCurrencies = false
+                                }
+                            )
+                        }
                     }
+                }
+            }
+        }
+        if (hasActiveFilters) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+            ) {
+                if (type != defaultType) {
+                    RemovableFilterChip(
+                        label = type.shortLabel(),
+                        icon = type.filterIcon(),
+                        onRemove = viewModel::resetTransactionTypeFilter,
+                        filterKind = stringResource(FilterField.TYPE.title)
+                    )
+                }
+                if (account != null) {
+                    RemovableFilterChip(
+                        label = accountLabel ?: stringResource(FilterField.ACCOUNT.title),
+                        icon = Icons.Default.AccountBalanceWallet,
+                        onRemove = { viewModel.setAccountFilter(null) },
+                        filterKind = stringResource(FilterField.ACCOUNT.title)
+                    )
+                }
+                activeCategoryLabel?.let { label ->
+                    RemovableFilterChip(
+                        label = label,
+                        icon = Icons.Default.Category,
+                        onRemove = viewModel::clearCategoryFilter,
+                        filterKind = stringResource(FilterField.CATEGORY.title),
+                        category = category
+                    )
+                }
+                tag?.let { label ->
+                    RemovableFilterChip(
+                        label = label,
+                        icon = Icons.Default.Sell,
+                        onRemove = { viewModel.setTagFilter(null) },
+                        filterKind = stringResource(FilterField.TAG.title)
+                    )
+                }
+                if (profileId != null) {
+                    RemovableFilterChip(
+                        label = profileLabel ?: stringResource(FilterField.PROFILE.title),
+                        icon = Icons.Default.Person,
+                        onRemove = { viewModel.selectProfile(null) },
+                        filterKind = stringResource(FilterField.PROFILE.title)
+                    )
                 }
             }
         }
@@ -116,11 +172,15 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
     var expanded by rememberSaveable { mutableStateOf<FilterField?>(null) }
     val allAccounts = stringResource(R.string.analytics_filter_all_accounts)
     val allCategories = stringResource(R.string.analytics_filter_all_categories)
+    val allTags = stringResource(R.string.analytics_filter_all_tags)
     val allProfiles = stringResource(R.string.insights_filter_all_profiles)
+    // The Tag row is hidden when the user has no tags.
+    val fields = FilterField.entries.filter { it != FilterField.TAG || tags.isNotEmpty() }
     val currentLabels = mapOf(
         FilterField.TYPE to type.label,
         FilterField.ACCOUNT to (accountLabel ?: allAccounts),
         FilterField.CATEGORY to (activeCategoryLabel ?: allCategories),
+        FilterField.TAG to (tag ?: allTags),
         FilterField.PROFILE to (profileLabel ?: allProfiles)
     )
     val activeField = expanded
@@ -132,10 +192,12 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
             accounts.map { option ->
                 FilterChoice(option.label, option.key == account) { viewModel.setAccountFilter(option.key) }
             }
-        FilterField.CATEGORY -> listOf(FilterChoice(allCategories, category == null, viewModel::clearCategoryFilter)) +
+        FilterField.CATEGORY -> listOf(FilterChoice(allCategories, category == null, choose = viewModel::clearCategoryFilter)) +
             (availableCategories + listOfNotNull(category)).distinct().map { option ->
-                FilterChoice(categoryLabel(option), option == category) { viewModel.setCategoryFilter(option) }
+                FilterChoice(categoryLabel(option), option == category, category = option) { viewModel.setCategoryFilter(option) }
             }
+        FilterField.TAG -> listOf(FilterChoice(allTags, tag == null) { viewModel.setTagFilter(null) }) +
+            tags.map { option -> FilterChoice(option, option == tag) { viewModel.setTagFilter(option) } }
         FilterField.PROFILE -> listOf(FilterChoice(allProfiles, profileId == null) { viewModel.selectProfile(null) }) +
             profiles.map { option ->
                 FilterChoice(option.displayName(), option.id == profileId) { viewModel.selectProfile(option.id) }
@@ -169,13 +231,14 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
                             }
                         }
                     } else null,
-                    action = if (activeField == null && count > 0) {
+                    action = if (activeField == null && hasActiveFilters) {
                         {
                             TextButton(
                                 onClick = {
                                     viewModel.resetTransactionTypeFilter()
                                     viewModel.clearCategoryFilter()
                                     viewModel.setAccountFilter(null)
+                                    viewModel.setTagFilter(null)
                                     if (profileId != null) viewModel.selectProfile(null)
                                     expanded = null
                                 },
@@ -190,9 +253,9 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
             if (activeField == null) {
                 item {
                     GroupedList {
-                        FilterField.entries.forEachIndexed { index, field ->
+                        fields.forEachIndexed { index, field ->
                             GroupedRow(
-                                position = ListItemPosition.from(index, FilterField.entries.size),
+                                position = ListItemPosition.from(index, fields.size),
                                 onClick = { expanded = field }
                             ) {
                                 RowLabels(
@@ -220,6 +283,7 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
                             expanded = null
                         }
                     ) {
+                        choice.category?.let { CategoryIcon(it, size = Dimensions.Icon.inline, decorative = true) }
                         RowLabels(title = choice.label, titleMaxLines = Int.MAX_VALUE)
                         if (choice.selected) Icon(Icons.Default.Check, contentDescription = null)
                     }

@@ -2,15 +2,15 @@ package com.pennywiseai.tracker.domain.service
 
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
 import com.pennywiseai.tracker.domain.model.rule.*
 import com.pennywiseai.tracker.utils.toLatinDigits
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.math.BigDecimal
-import java.time.LocalDateTime
 import java.util.Locale
-import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -21,6 +21,13 @@ class RuleEngine @Inject constructor() {
         ignoreUnknownKeys = true
         isLenient = true
     }
+
+    /**
+     * Compiled REGEX_MATCHES patterns, one per distinct rule pattern: batch apply and
+     * SMS ingestion evaluate the same conditions for every transaction. A pattern that
+     * fails to compile throws from the factory and isn't cached.
+     */
+    private val regexCache = ConcurrentHashMap<String, Regex>()
 
     fun evaluateRules(
         transaction: TransactionEntity,
@@ -54,26 +61,6 @@ class RuleEngine @Inject constructor() {
         }
 
         return modifiedTransaction to applications
-    }
-
-    /**
-     * Evaluates rules for a specific transaction type.
-     * This is a convenience method that pre-filters rules based on transaction type.
-     */
-    fun evaluateRulesForType(
-        transaction: TransactionEntity,
-        smsText: String?,
-        rules: List<TransactionRule>,
-        type: TransactionType
-    ): Pair<TransactionEntity, List<RuleApplication>> {
-        // Pre-filter rules that apply to this transaction type. This is an optimization
-        // for the common AND-only case; the shared helper conservatively passes through
-        // rules with OR logic or non-pre-filterable TYPE operators for full evaluation.
-        val applicableRules = rules.filter { rule ->
-            isRuleApplicableToTransactionType(rule, type)
-        }
-
-        return evaluateRules(transaction, smsText, applicableRules)
     }
 
     /**
@@ -131,6 +118,9 @@ class RuleEngine @Inject constructor() {
         smsText: String?,
         savedCondition: RuleCondition
     ): Boolean {
+        // No SMS (a file import, a manual entry): an SMS-text condition can't hold,
+        // not even a negative one, or "SMS text doesn't contain X" would block every row.
+        if (savedCondition.field == TransactionField.SMS_TEXT && smsText == null) return false
         // Time fields read in Latin digits (see getFieldValue). A value typed on an
         // Arabic keyboard, or saved while the engine still printed ٠٩, reads ٠-٩;
         // fold it to 0-9 so both match. Text fields are left alone.
@@ -168,7 +158,8 @@ class RuleEngine @Inject constructor() {
                 .any { fieldValue.equals(it, ignoreCase = true) }
             ConditionOperator.NOT_IN -> !condition.value.split(",").map { it.trim() }
                 .any { fieldValue.equals(it, ignoreCase = true) }
-            ConditionOperator.REGEX_MATCHES -> fieldValue.matches(Regex(condition.value))
+            ConditionOperator.REGEX_MATCHES ->
+                fieldValue.matches(regexCache.getOrPut(condition.value) { Regex(condition.value) })
             ConditionOperator.IS_EMPTY -> fieldValue.isBlank()
             ConditionOperator.IS_NOT_EMPTY -> fieldValue.isNotBlank()
         }
@@ -203,7 +194,8 @@ class RuleEngine @Inject constructor() {
                 transaction.dateTime.toLocalDate().toString()
             TransactionField.ACCOUNT -> {
                 val bank = transaction.bankName
-                val last4 = transaction.accountNumber?.takeLast(4)
+                // The picker keys a Cash account by its whole name ("Trip 2026").
+                val last4 = transaction.accountNumber?.shortAccountNumber()
                 if (bank != null && last4 != null) "$bank||$last4" else ""
             }
             // Tags aren't on the entity; the engine can't see them.
@@ -257,10 +249,22 @@ class RuleEngine @Inject constructor() {
                 continue
             }
 
-            val oldValue = getFieldValue(modifiedTransaction, null, action.field)
+            val oldValue = if (setsTrackedAccount(action)) {
+                trackedAccountValue(modifiedTransaction)
+            } else {
+                getFieldValue(modifiedTransaction, null, action.field)
+            }
             val (newTransaction, newValue) = applyAction(modifiedTransaction, action)
+            // A picked account's short "Bank||Last4" can read the same before and
+            // after a real move (two Cash accounts ending alike, a null number
+            // becoming ""), so its row decides.
+            val changed = if (setsTrackedAccount(action)) {
+                newTransaction != modifiedTransaction
+            } else {
+                oldValue != newValue
+            }
 
-            if (oldValue != newValue) {
+            if (changed) {
                 modifiedTransaction = newTransaction
                 modifications.add(
                     FieldModification(
@@ -318,7 +322,29 @@ class RuleEngine @Inject constructor() {
                 transaction.copy(transactionType = newType) to newType.name
             }
             TransactionField.BANK_NAME -> {
-                // The account a transaction belongs to is identified by its bank name.
+                // A picked account ("Bank||Last4") moves the row to that account,
+                // bank and number together, as picking it in the editor does.
+                val account = parseRuleAccountKey(action.value)
+                if (action.actionType == ActionType.SET && account != null) {
+                    val (bank, last4) = account
+                    // A stored full number already ending in the picked last four stays
+                    // as is. A Cash account's name can be any length ("Home 2026" vs
+                    // "Cash||2026"), so anything but a digits-only number must match
+                    // whole, and "" must replace a null number.
+                    val sameNumber = transaction.accountNumber == last4 ||
+                        (last4.length == 4 && transaction.accountNumber?.shortAccountNumber() == last4)
+                    // One leg of a linked transfer moves only its own account, found by
+                    // matching it against the pair's shared from/to. Moved alone it would
+                    // match neither and drop out of both balances, so it stays put.
+                    val updated = if ((transaction.bankName == bank && sameNumber) || transaction.isPairedTransferLeg) {
+                        transaction
+                    } else {
+                        transaction.copy(bankName = bank, accountNumber = last4)
+                    }
+                    return updated to action.value
+                }
+                // A rule saved before the picker holds a free-text bank name, which
+                // sets the bank name alone.
                 val newValue = when (action.actionType) {
                     ActionType.SET -> action.value
                     ActionType.CLEAR -> ""
@@ -346,6 +372,18 @@ class RuleEngine @Inject constructor() {
         }
     }
 
+    /** A SET on the account field whose value is a picked "Bank||Last4" account. */
+    private fun setsTrackedAccount(action: RuleAction): Boolean =
+        action.field == TransactionField.BANK_NAME &&
+            action.actionType == ActionType.SET &&
+            parseRuleAccountKey(action.value) != null
+
+    private fun trackedAccountValue(transaction: TransactionEntity): String =
+        "${transaction.bankName.orEmpty()}||${transaction.accountNumber?.shortAccountNumber().orEmpty()}"
+
+    /** A digits-only bank number shortens to its last four; a Cash account's name stays whole. */
+    private fun String.shortAccountNumber(): String = if (all(Char::isDigit)) takeLast(4) else this
+
     fun serializeConditions(conditions: List<RuleCondition>): String {
         return json.encodeToString(conditions)
     }
@@ -372,14 +410,6 @@ class RuleEngine @Inject constructor() {
 
     fun serializeFieldModifications(modifications: List<FieldModification>): String {
         return json.encodeToString(modifications)
-    }
-
-    fun deserializeFieldModifications(modificationsJson: String): List<FieldModification> {
-        return try {
-            json.decodeFromString(modificationsJson)
-        } catch (e: Exception) {
-            emptyList()
-        }
     }
 
     private companion object {

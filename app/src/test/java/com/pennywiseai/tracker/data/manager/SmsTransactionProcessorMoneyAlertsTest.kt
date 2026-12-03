@@ -4,13 +4,17 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
+import com.pennywiseai.parser.core.bank.HuntingtonBankParser
 import com.pennywiseai.tracker.core.AppForegroundState
 import com.pennywiseai.tracker.core.TransactionWidgets
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.events.TransactionEvent
 import com.pennywiseai.tracker.data.events.TransactionEvents
 import com.pennywiseai.tracker.data.events.TransactionOrigin
+import com.pennywiseai.tracker.data.mapper.toEntity
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.CardRepository
@@ -18,18 +22,30 @@ import com.pennywiseai.tracker.data.repository.MerchantMappingRepository
 import com.pennywiseai.tracker.data.repository.SubscriptionRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
+import com.pennywiseai.tracker.domain.model.rule.ActionType
+import com.pennywiseai.tracker.domain.model.rule.ConditionOperator
+import com.pennywiseai.tracker.domain.model.rule.RuleAction
+import com.pennywiseai.tracker.domain.model.rule.RuleCondition
+import com.pennywiseai.tracker.domain.model.rule.TransactionField
+import com.pennywiseai.tracker.domain.model.rule.TransactionRule
 import com.pennywiseai.tracker.domain.repository.RuleRepository
 import com.pennywiseai.tracker.domain.service.RuleEngine
+import com.pennywiseai.tracker.utils.Money
 import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.justRun
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import io.mockk.slot
+import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -61,6 +77,7 @@ class SmsTransactionProcessorMoneyAlertsTest {
     private val mappings = mockk<MerchantMappingRepository>()
     private val subscriptions = mockk<SubscriptionRepository>()
     private val rules = mockk<RuleRepository>()
+    private val database = mockk<PennyWiseDatabase>()
     private val ignored = mockk<IgnoredAccountsStore>()
     private val alerts = mockk<MoneyAlerts>()
     private val widgets = mockk<TransactionWidgets>()
@@ -77,7 +94,7 @@ class SmsTransactionProcessorMoneyAlertsTest {
         ruleEngine = RuleEngine(),
         tagRepository = mockk<TagRepository>(),
         ignoredAccountsStore = ignored,
-        database = mockk<PennyWiseDatabase>(),
+        database = database,
         moneyAlerts = alerts,
         transactionWidgets = widgets,
         scanPreferences = mockk { every { atmCashToWallet } returns kotlinx.coroutines.flow.flowOf(false) },
@@ -98,6 +115,9 @@ class SmsTransactionProcessorMoneyAlertsTest {
         coEvery { rules.getActiveRulesByType(any()) } returns emptyList()
         coEvery { subscriptions.matchTransactionToSubscription(any()) } returns null
         coEvery { subscriptions.priceChangedSubscriptionFor(any()) } returns null
+        coEvery { balances.isManualAccount(any(), any()) } returns false
+        // No account is tracked unless a test says so: a rule's move onto one is dropped.
+        coEvery { balances.getBalanceCountForAccount(any(), any()) } returns 0
     }
 
     @Test
@@ -175,14 +195,275 @@ class SmsTransactionProcessorMoneyAlertsTest {
     }
 
     @Test
-    fun `a saved transaction announces one event`() = runBlocking {
+    fun `a rule's account move takes the amount, not the source's reported balance`() = runBlocking {
+        val moved = "9876"
+        coEvery { rules.getActiveRulesByType(any()) } returns listOf(
+            TransactionRule(
+                name = "Move juice",
+                conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Juice")),
+                actions = listOf(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "$bank||$moved"))
+            )
+        )
+        coEvery { rules.saveRuleApplications(any()) } returns Unit
+        coEvery { balances.getBalanceCountForAccount(bank, moved) } returns 1
+        coEvery { balances.getLatestBalance(bank, moved) } returns null
+        val saved = slot<AccountBalanceEntity>()
+        coEvery { balances.insertSmsTransactionBalance(bank, moved, any(), any(), any()) } answers {
+            @Suppress("UNCHECKED_CAST")
+            val build = args[4] as (BigDecimal?) -> AccountBalanceEntity
+            build(BigDecimal("900")).also { saved.captured = it }
+        }
+
+        val stored = slot<TransactionEntity>()
+        coEvery { transactions.insertTransaction(capture(stored)) } returns 42L
+
+        val result = processor.saveParsedTransaction(parsed(balance = BigDecimal("400")), BODY)
+
+        assertTrue(result.reason, result.success)
+        assertEquals(BigDecimal("850"), saved.captured.balance)
+        coVerify(exactly = 0) { balances.insertSmsTransactionBalance(bank, account, any(), any(), any()) }
+        verify(exactly = 0) { alerts.showLowBalance(any()) }
+        // The 400 is the source account's: kept on the moved row, it would show as
+        // ••9876's balance and make that balance row an anchor.
+        assertEquals(moved, stored.captured.accountNumber)
+        assertNull(stored.captured.balanceAfter)
+    }
+
+    @Test
+    fun `a rule's type change doesn't turn a new credit card into a debit card`() = runBlocking {
+        coEvery { rules.getActiveRulesByType(any()) } returns listOf(
+            TransactionRule(
+                name = "Card spend is an expense",
+                conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Juice")),
+                actions = listOf(RuleAction(TransactionField.TYPE, ActionType.SET, "EXPENSE"))
+            )
+        )
+        coEvery { rules.saveRuleApplications(any()) } returns Unit
+        coEvery { cards.findOrCreateCard(any(), any(), any()) } returns mockk(relaxed = true)
+        coEvery { cards.updateCardBalance(any(), any(), any(), any()) } returns Unit
+        coEvery { balances.getLatestBalance(any(), any()) } returns null
+        coEvery { balances.insertSmsTransactionBalance(any(), any(), any(), any(), any()) } answers {
+            @Suppress("UNCHECKED_CAST")
+            (args[4] as (BigDecimal?) -> AccountBalanceEntity)(null)
+        }
+        val card = parsed(balance = null).copy(type = TransactionType.CREDIT, isFromCard = true)
+
+        val result = processor.saveParsedTransaction(card, BODY)
+
+        assertTrue(result.reason, result.success)
+        coVerify { cards.findOrCreateCard(account, bank, isCredit = true) }
+    }
+
+    @Test
+    fun `a deposit a parser sends as CREDIT and a rule saves as income adds to an account`() = runBlocking {
+        coEvery { rules.getActiveRulesByType(any()) } returns listOf(
+            TransactionRule(
+                name = "Deposits are income",
+                conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Juice")),
+                actions = listOf(RuleAction(TransactionField.TYPE, ActionType.SET, "INCOME"))
+            )
+        )
+        coEvery { rules.saveRuleApplications(any()) } returns Unit
+        val saved = stubBalanceWrite(before = BigDecimal("1000"))
+
+        val result = processor.saveParsedTransaction(parsed(balance = null).copy(type = TransactionType.CREDIT), BODY)
+
+        assertTrue(result.reason, result.success)
+        assertEquals(BigDecimal("1050"), saved.captured.balance)
+    }
+
+    @Test
+    fun `a charge whose other channel copy a rule moved is booked once`() = runBlocking {
+        val sms = huntingtonCharge("4321", sender = "HUNTINGTON BANK")
+        val notification = huntingtonCharge("4321", sender = "Huntington")
+        val moved = "9876"
+        stubHuntingtonRule(sms.bankName, moved)
+        coEvery { transactions.getTransactionByAmountAndDateIncludingDeleted(any(), any(), any()) } returns
+            listOf(notification.toEntity().copy(id = 7, accountNumber = moved))
+
+        val result = processor.saveParsedTransaction(sms, sms.smsBody)
+
+        assertFalse(result.success)
+        assertTrue(result.intentionallySkipped)
+        assertEquals("Duplicate transaction", result.reason)
+        coVerify(exactly = 0) { transactions.insertTransaction(any()) }
+    }
+
+    @Test
+    fun `a real charge from a different source account survives a rule move`() = runBlocking {
+        val sms = huntingtonCharge("4321", sender = "HUNTINGTON BANK")
+        val notification = huntingtonCharge("8765", sender = "Huntington")
+        val moved = "9876"
+        stubHuntingtonRule(sms.bankName, moved)
+        coEvery { transactions.getTransactionByAmountAndDateIncludingDeleted(any(), any(), any()) } returns
+            listOf(notification.toEntity().copy(id = 7, accountNumber = moved))
+        coEvery { balances.getBalanceCountForAccount(sms.bankName, moved) } returns 1
+        coEvery { balances.getLatestBalance(sms.bankName, moved) } returns null
+        coEvery { balances.insertSmsTransactionBalance(any(), any(), any(), any(), any()) } returns mockk()
+
+        val result = processor.saveParsedTransaction(sms, sms.smsBody)
+
+        assertTrue(result.reason, result.success)
+        coVerify(exactly = 1) { transactions.insertTransaction(match { it.accountNumber == moved }) }
+    }
+
+    private fun huntingtonCharge(account: String, sender: String): ParsedTransaction =
+        HuntingtonBankParser().parse(
+            "Huntington Heads Up. We processed an ACH withdrawal: \$50.00 at Juice Shop. Acct CK$account has a \$100.00 bal.",
+            sender,
+            1764151200000L,
+        )!!
+
+    private fun stubHuntingtonRule(bank: String, moved: String) {
+        coEvery { rules.getActiveRulesByType(any()) } returns listOf(
+            TransactionRule(
+                name = "Move juice",
+                conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Juice")),
+                actions = listOf(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "$bank||$moved"))
+            )
+        )
+        coEvery { rules.saveRuleApplications(any()) } returns Unit
+    }
+
+    @Test
+    fun `a rule's move onto a manual account recomputes it and writes no SMS balance`() = runBlocking {
+        val wallet = "Home 2026"
+        coEvery { rules.getActiveRulesByType(any()) } returns listOf(
+            TransactionRule(
+                name = "Juice in cash",
+                conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Juice")),
+                actions = listOf(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "Cash||$wallet"))
+            )
+        )
+        coEvery { rules.saveRuleApplications(any()) } returns Unit
+        coEvery { balances.isManualAccount("Cash", wallet) } returns true
+        coEvery { balances.getBalanceCountForAccount("Cash", wallet) } returns 1
+        coEvery { balances.ensureManualOpening(any(), any()) } returns Unit
+        coEvery { balances.recomputeManualBalance(any(), any()) } returns Unit
+
+        val transactionExtension = "com.pennywiseai.tracker.data.database.RoomCompatKt"
+        mockkStatic(transactionExtension)
+        try {
+            coEvery { database.withTransaction(any<suspend () -> Long>()) } coAnswers {
+                secondArg<suspend () -> Long>().invoke()
+            }
+            val result = processor.saveParsedTransaction(parsed(balance = BigDecimal("400")), BODY)
+            assertTrue(result.reason, result.success)
+            coVerify(exactly = 1) { database.withTransaction(any<suspend () -> Long>()) }
+        } finally {
+            unmockkStatic(transactionExtension)
+        }
+        // Pinned before the insert, or the recompute would absorb this row; an SMS
+        // balance written behind the wallet's MANUAL row would never show (#1394).
+        coVerifyOrder {
+            balances.ensureManualOpening("Cash", wallet)
+            transactions.insertTransaction(any())
+            balances.recomputeManualBalance("Cash", wallet)
+        }
+        coVerify(exactly = 0) { balances.insertSmsTransactionBalance(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `an old typed-name account rule with no such account leaves the row on the SMS account`() = runBlocking {
+        val typed = "Household"
+        val legacy = RuleEngine().deserializeActions(
+            """[{"field":"BANK_NAME","actionType":"SET","value":"$typed"}]"""
+        )
+        coEvery { rules.getActiveRulesByType(any()) } returns listOf(
+            TransactionRule(
+                name = "Old account rule",
+                conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Juice")),
+                actions = legacy
+            )
+        )
+        coEvery { rules.saveRuleApplications(any()) } returns Unit
+        stubBalanceWrite(BigDecimal("1000"))
+        val stored = slot<TransactionEntity>()
+        coEvery { transactions.insertTransaction(capture(stored)) } returns 42L
+
+        val result = processor.saveParsedTransaction(parsed(balance = BigDecimal("400")), BODY)
+
+        assertTrue(result.reason, result.success)
+        assertEquals(bank to account, stored.captured.bankName to stored.captured.accountNumber)
+        assertEquals(BigDecimal("400"), stored.captured.balanceAfter)
+        coVerify(exactly = 0) { balances.insertSmsTransactionBalance(typed, any(), any(), any(), any()) }
+        coVerify(exactly = 1) { balances.insertSmsTransactionBalance(bank, account, any(), any(), any()) }
+    }
+
+    @Test
+    fun `a rule's move onto an account that no longer exists leaves the row and its balance on the SMS account`() = runBlocking {
+        val gone = "1111"
+        coEvery { rules.getActiveRulesByType(any()) } returns listOf(
+            TransactionRule(
+                name = "Move juice",
+                conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Juice")),
+                actions = listOf(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "$bank||$gone"))
+            )
+        )
+        coEvery { rules.saveRuleApplications(any()) } returns Unit
+        stubBalanceWrite(BigDecimal("1000"))
+        val stored = slot<TransactionEntity>()
+        coEvery { transactions.insertTransaction(capture(stored)) } returns 42L
+
+        val result = processor.saveParsedTransaction(parsed(balance = BigDecimal("400")), BODY)
+
+        assertTrue(result.reason, result.success)
+        assertEquals(account, stored.captured.accountNumber)
+        assertEquals(BigDecimal("400"), stored.captured.balanceAfter)
+        coVerify(exactly = 0) { balances.insertSmsTransactionBalance(bank, gone, any(), any(), any()) }
+        coVerify(exactly = 1) { balances.insertSmsTransactionBalance(bank, account, any(), any(), any()) }
+    }
+
+    @Test
+    fun `a row no rule moves keeps its SMS's reported balance`() = runBlocking {
+        stubBalanceWrite(BigDecimal("1000"))
+        val stored = slot<TransactionEntity>()
+        coEvery { transactions.insertTransaction(capture(stored)) } returns 42L
+
+        processor.saveParsedTransaction(parsed(balance = BigDecimal("950")), BODY)
+
+        assertEquals(BigDecimal("950"), stored.captured.balanceAfter)
+    }
+
+    @Test
+    fun `a rule's account move with a type change moves the account the saved way`() = runBlocking {
+        val moved = "9876"
+        coEvery { rules.getActiveRulesByType(any()) } returns listOf(
+            TransactionRule(
+                name = "Juice refund",
+                conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Juice")),
+                actions = listOf(
+                    RuleAction(TransactionField.BANK_NAME, ActionType.SET, "$bank||$moved"),
+                    RuleAction(TransactionField.TYPE, ActionType.SET, "INCOME")
+                )
+            )
+        )
+        coEvery { rules.saveRuleApplications(any()) } returns Unit
+        coEvery { balances.getBalanceCountForAccount(bank, moved) } returns 1
+        coEvery { balances.getLatestBalance(bank, moved) } returns null
+        val saved = slot<AccountBalanceEntity>()
+        coEvery { balances.insertSmsTransactionBalance(bank, moved, any(), any(), any()) } answers {
+            @Suppress("UNCHECKED_CAST")
+            val build = args[4] as (BigDecimal?) -> AccountBalanceEntity
+            build(BigDecimal("900")).also { saved.captured = it }
+        }
+
+        val result = processor.saveParsedTransaction(parsed(balance = BigDecimal("400")), BODY)
+
+        assertTrue(result.reason, result.success)
+        // The rule made it income: 900 + 50, not the SMS's expense 900 - 50.
+        assertEquals(BigDecimal("950"), saved.captured.balance)
+    }
+
+    @Test
+    fun `a saved transaction announces one event, with its amount`() = runBlocking {
         val heard = listen()
 
         processor.saveParsedTransaction(parsed(balance = null, accountLast4 = null), BODY)
         heard.stop()
 
         assertEquals(
-            listOf(TransactionEvent(SavedType.EXPENSE, 1, TransactionOrigin.BANK_MESSAGE)),
+            listOf(TransactionEvent(SavedType.EXPENSE, 1, TransactionOrigin.BANK_MESSAGE, Money(BigDecimal("50"), "INR"))),
             heard.events,
         )
     }

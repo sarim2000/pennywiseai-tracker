@@ -62,12 +62,18 @@ fun NavBackStack<NavKey>.pop(key: NavKey) {
 
 /**
  * Opens [key] from the screen [from]: back to it when it's the entry right under [from], so a
- * link from a row a list showed doesn't stack that list again; otherwise [navigate]. Only the
+ * link from a row a list showed doesn't stack that list again; otherwise on top of [from]. Only the
  * direct parent counts, so no other screen deeper in the stack is ever dropped.
  */
 fun NavBackStack<NavKey>.openFrom(from: NavKey, key: NavKey) {
     val under = getOrNull(lastIndex - 1)
-    if (lastOrNull() == from && under != null && sameScreen(under, key)) removeAt(lastIndex) else navigate(key)
+    when {
+        lastOrNull() != from -> navigate(key)
+        under != null && sameScreen(under, key) -> removeAt(lastIndex)
+        // Stacks even when [key] is the same kind of screen (a payment's detail over its
+        // expense's), where [navigate] would replace [from] and back would skip it.
+        else -> add(key)
+    }
 }
 
 /**
@@ -149,6 +155,7 @@ fun PennyWiseNavHost(
     onEditComplete: () -> Unit = {},
     widgetPlan: Plan? = null,
     onWidgetPlanHandled: () -> Unit = {},
+    onHomeOnTopChange: (Boolean) -> Unit = {},
 ) {
     val motion = MaterialTheme.motionScheme
     val fadeOnly = remember(motion) { fadeOnly(motion) }
@@ -190,6 +197,7 @@ fun PennyWiseNavHost(
                                 rootBackStack = backStack,
                                 widgetPlan = widgetPlan,
                                 onWidgetPlanHandled = onWidgetPlanHandled,
+                                onHomeOnTopChange = onHomeOnTopChange,
                             )
                         }
                     }
@@ -253,6 +261,13 @@ fun PennyWiseNavHost(
                                 },
                                 onCreateGoal = {
                                     backStack.navigate(GoalEdit())
+                                },
+                                // A linked payment or expense stacks on top, so back returns here.
+                                onNavigateToTransaction = { id ->
+                                    backStack.openFrom(key, TransactionDetail(id))
+                                },
+                                onNavigateToReimbursements = {
+                                    backStack.navigate(Reimbursements)
                                 },
                                 onOpenRelated = { merchant, category, currency, profileId ->
                                     backStack.openFrom(key, relatedTransactions(merchant, category, currency, profileId))
@@ -338,6 +353,19 @@ fun PennyWiseNavHost(
                             onNavigateBack = { backStack.pop(key) },
                             onTransactionClick = { id ->
                                 backStack.navigate(TransactionDetail(id))
+                            },
+                            onOpenTransactions = { account, start, end, currency ->
+                                backStack.navigate(
+                                    TransactionsWithFilter(
+                                        period = com.pennywiseai.tracker.presentation.common.TimePeriod.CUSTOM.name,
+                                        currency = currency,
+                                        startDate = start.toEpochDay(),
+                                        endDate = end.toEpochDay(),
+                                        currencyOnly = true,
+                                        allProfiles = true,
+                                        account = account,
+                                    )
+                                )
                             }
                         )
                     }
@@ -410,6 +438,13 @@ fun PennyWiseNavHost(
                             onNavigateToLoanDetail = { loanId ->
                                 backStack.navigate(LoanDetail(loanId))
                             }
+                        )
+                    }
+
+                    entry<Reimbursements> { key ->
+                        com.pennywiseai.tracker.presentation.reimbursements.ReimbursementsScreen(
+                            onNavigateBack = { backStack.pop(key) },
+                            onOpenTransaction = { id -> backStack.navigate(TransactionDetail(id)) }
                         )
                     }
 
@@ -489,6 +524,7 @@ fun PennyWiseNavHost(
                         com.pennywiseai.tracker.presentation.insights.InsightsScreen(
                             onNavigateBack = { backStack.pop(key) },
                             onAction = { action -> backStack.navigate(insightDestination(action)) },
+                            onOpenTransactions = { drill -> backStack.navigate(cycleTransactions(drill)) },
                         )
                     }
 
@@ -576,9 +612,12 @@ fun PennyWiseNavHost(
                             initialCustomStartEpochDay = args.startDate,
                             initialCustomEndEpochDay = args.endDate,
                             currencyOnly = args.currencyOnly,
-                            profilePinned = args.allProfiles,
+                            profilePinned = args.allProfiles || args.profilePinned,
+                            initialProfileId = args.profileId.takeUnless { args.allProfiles },
+                            initialTransactionType = args.type,
                             rowProfileId = args.rowProfileId,
                             excludedCategories = args.withoutCategories,
+                            initialAccount = args.account,
                             onNavigateBack = { backStack.pop(args) },
                             onTransactionClick = { transactionId ->
                                 backStack.navigate(TransactionDetail(transactionId))
@@ -606,6 +645,21 @@ internal fun relatedTransactions(merchant: String?, category: String?, currency:
     currency = currency,
     currencyOnly = true,
     rowProfileId = profileId,
+)
+
+/**
+ * The list behind an Insights cycle bar: the cycle's days in its own currency only (never
+ * converted), the type view its spend was counted as, kept to the profile it was worked out in.
+ */
+internal fun cycleTransactions(drill: com.pennywiseai.tracker.presentation.insights.CycleDrillDown) = TransactionsWithFilter(
+    period = com.pennywiseai.tracker.presentation.common.TimePeriod.CUSTOM.name,
+    currency = drill.currency,
+    startDate = drill.start.toEpochDay(),
+    endDate = drill.end.toEpochDay(),
+    currencyOnly = true,
+    type = drill.type.name,
+    profilePinned = true,
+    profileId = drill.profileId,
 )
 
 /** Where an insight's button leads; the domain names the target, the app picks the screen. */

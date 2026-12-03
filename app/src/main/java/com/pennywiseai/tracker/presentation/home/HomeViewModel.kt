@@ -12,17 +12,20 @@ import androidx.work.workDataOf
 import com.pennywiseai.tracker.data.currency.CurrencyConversionService
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetGroupType
+import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.LoanEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.nameForBuiltin
+import com.pennywiseai.tracker.data.database.entity.parentNameOf
+import com.pennywiseai.tracker.data.events.MascotMoment
+import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.ledger.breakdownByCurrency
 import com.pennywiseai.tracker.data.ledger.convertedSpent
 import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.data.manager.InAppReviewManager
-import com.pennywiseai.tracker.data.manager.InAppUpdateManager
 import com.pennywiseai.tracker.data.preferences.HomeSection
 import com.pennywiseai.tracker.data.preferences.HomeSectionLayout
 import com.pennywiseai.tracker.data.preferences.HomeShortcut
@@ -34,7 +37,6 @@ import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
 import com.pennywiseai.tracker.data.repository.BudgetOverallSummary
 import com.pennywiseai.tracker.data.repository.CardRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
-import com.pennywiseai.tracker.data.repository.LlmRepository
 import com.pennywiseai.tracker.data.repository.LoanRepository
 import com.pennywiseai.tracker.data.repository.ProfileRepository
 import com.pennywiseai.tracker.data.repository.SubscriptionRepository
@@ -44,26 +46,35 @@ import com.pennywiseai.tracker.data.repository.homeBudgetSummary
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.filterTransactionsByProfile
+import com.pennywiseai.tracker.domain.review.GUESS_HISTORY_WEEKS
+import com.pennywiseai.tracker.domain.review.GUESS_SETTLE_MS
 import com.pennywiseai.tracker.domain.review.PeriodReviewLoader
 import com.pennywiseai.tracker.domain.review.ReviewKind
 import com.pennywiseai.tracker.domain.review.ReviewPrompt
+import com.pennywiseai.tracker.domain.review.WeeklyGuessQuestion
+import com.pennywiseai.tracker.domain.review.asksWeeklyGuess
+import com.pennywiseai.tracker.domain.review.isCloseGuess
+import com.pennywiseai.tracker.domain.review.leavesOutCardSpend
+import com.pennywiseai.tracker.domain.review.localFirstDayOfWeek
 import com.pennywiseai.tracker.domain.review.reviewPromptFor
+import com.pennywiseai.tracker.domain.review.reviewRange
+import com.pennywiseai.tracker.domain.review.weeklyGuessQuestion
 import com.pennywiseai.tracker.domain.spending.Bill
 import com.pennywiseai.tracker.domain.spending.BillSource
 import com.pennywiseai.tracker.domain.spending.CardBillsLoader
 import com.pennywiseai.tracker.domain.spending.SafeToSpend
-import com.pennywiseai.tracker.domain.spending.SubscriptionCost
 import com.pennywiseai.tracker.domain.usecase.DeleteTransactionUseCase
 import com.pennywiseai.tracker.domain.usecase.RestoreTransactionUseCase
 import com.pennywiseai.tracker.presentation.common.filterAccountsByProfile
+import com.pennywiseai.tracker.ui.components.celebration.CelebrationKeys
 import com.pennywiseai.tracker.utils.Money
 import com.pennywiseai.tracker.utils.canReadSms
-import com.pennywiseai.tracker.utils.sumByCurrency
 import com.pennywiseai.tracker.worker.OptimizedSmsReaderWorker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -72,9 +83,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
@@ -83,7 +96,9 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -109,11 +124,9 @@ class HomeViewModel @Inject constructor(
     private val loanRepository: LoanRepository,
     private val periodReviewLoader: PeriodReviewLoader,
     goalRepository: com.pennywiseai.tracker.data.repository.GoalRepository,
-    private val llmRepository: LlmRepository,
     private val currencyConversionService: CurrencyConversionService,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val profileRepository: ProfileRepository,
-    private val inAppUpdateManager: InAppUpdateManager,
     private val inAppReviewManager: InAppReviewManager,
     private val deleteTransactionUseCase: DeleteTransactionUseCase,
     private val restoreTransactionUseCase: RestoreTransactionUseCase,
@@ -121,6 +134,7 @@ class HomeViewModel @Inject constructor(
     entitlementGate: com.pennywiseai.tracker.billing.EntitlementGate,
     private val categoryRepository: CategoryRepository,
     private val recurringSuggestionsUseCase: com.pennywiseai.tracker.domain.usecase.RecurringSuggestionsUseCase,
+    private val mascotMoments: MascotMoments,
     private val ignoredAccountsStore: IgnoredAccountsStore,
     private val cardRepository: CardRepository,
     private val cardBillsLoader: CardBillsLoader,
@@ -141,7 +155,6 @@ class HomeViewModel @Inject constructor(
      */
     val isProEntitled: StateFlow<Boolean> = entitlementGate.isProEntitled
 
-    private val sharedPrefs = context.getSharedPreferences("account_prefs", Context.MODE_PRIVATE)
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
@@ -164,6 +177,11 @@ class HomeViewModel @Inject constructor(
     val groupSummaries: StateFlow<List<com.pennywiseai.tracker.data.repository.GroupSummary>> =
         transactionGroupRepository.observeGroupSummaries()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** "Stop" on the running-trip chip: the same conditional write the trip's own screen uses. */
+    fun stopTrip(groupId: Long) {
+        viewModelScope.launch { transactionGroupRepository.stopTrip(groupId) }
+    }
 
     /** Active goals for the Home "Goals" card (#914): soonest due first, Reached last; empty hides the card. */
     val goals: StateFlow<List<com.pennywiseai.tracker.data.repository.GoalProgress>> =
@@ -270,6 +288,11 @@ class HomeViewModel @Inject constructor(
     // Today's date as a flow, so day-based figures move on when Home is resumed on a new day.
     private val today = MutableStateFlow(LocalDate.now())
 
+    /** Split counts by transaction id, so a split row in Others isn't labelled "Needs a category". */
+    val splitCounts: StateFlow<Map<Long, Int>> = flow { emitAll(transactionRepository.observeSplitCounts()) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     /** This cycle's rows still to sort, oldest first ([unsortedIds]): the "Needs a category" card, hidden when empty. */
     val unsorted: StateFlow<List<Long>> = combine(
         combine(_currentCycleWindow, today) { (start, _), day -> start to day }
@@ -293,6 +316,21 @@ class HomeViewModel @Inject constructor(
     private val _reviewPrompt = MutableStateFlow<ReviewPrompt?>(null)
     val reviewPrompt: StateFlow<ReviewPrompt?> = _reviewPrompt.asStateFlow()
 
+    // Fixed for the process: read once rather than over binder on every transaction-count change.
+    private val installedAtMillis by lazy {
+        context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime
+    }
+    /**
+     * The weekly guess on offer (null hides it) and the open guess sheet. The sheet keeps
+     * its own copy of the question, so answering (which retires the card) leaves it open,
+     * and a rotation keeps the guess. The guess lives only here, never on disk. Declared
+     * above init{} for the same reason as [_reviewPrompt].
+     */
+    private val _weeklyGuess = MutableStateFlow<WeeklyGuessQuestion?>(null)
+    val weeklyGuess: StateFlow<WeeklyGuessQuestion?> = _weeklyGuess.asStateFlow()
+    private val _guessSheet = MutableStateFlow<WeeklyGuessSheet?>(null)
+    val guessSheet: StateFlow<WeeklyGuessSheet?> = _guessSheet.asStateFlow()
+
     /** The one-time Home card pointing engaged free users to Pro (#945). */
     val showProHomeCard: StateFlow<Boolean> = combine(
         entitlementGate.resolvedProEntitlement,
@@ -303,8 +341,7 @@ class HomeViewModel @Inject constructor(
         shouldShowProHomeCard(
             isPro = isPro,
             handled = handled,
-            installedAtMillis = context.packageManager
-                .getPackageInfo(context.packageName, 0).firstInstallTime,
+            installedAtMillis = installedAtMillis,
             nowMillis = System.currentTimeMillis(),
             transactionCount = count,
             reviewPromptShowing = reviewPrompt != null,
@@ -443,6 +480,7 @@ class HomeViewModel @Inject constructor(
         loadUnifiedModePreferences()
         loadUserName()
         observeReviewPrompt()
+        observeWeeklyGuess()
         // Mirror the "count card spend as expense" pref into UI state so the
         // "Money in motion" card can hide its Credit chip when it's on (#705).
         viewModelScope.launch {
@@ -490,9 +528,12 @@ class HomeViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
-    /** Hides or shows amounts app-wide; remembered across launches. */
+    /** Hides or shows amounts app-wide; remembered across launches. The Chat tab's owl covers or uncovers its eyes. */
     fun toggleBalanceVisibility() {
-        viewModelScope.launch { userPreferencesRepository.toggleBalanceHidden() }
+        viewModelScope.launch {
+            val hidden = userPreferencesRepository.toggleBalanceHidden()
+            mascotMoments.announce(if (hidden) MascotMoment.AmountsHidden else MascotMoment.AmountsShown)
+        }
     }
 
     private fun loadUserName() {
@@ -628,7 +669,7 @@ class HomeViewModel @Inject constructor(
             // Load account balances — combined with unified mode preferences so that
             // individual account entities are pre-converted when unified mode is on.
             combine(
-                accountBalanceRepository.getAllLatestBalances(),
+                accountBalanceRepository.getAllLatestBalances().map(::withResolvedCurrency),
                 userPreferencesRepository.unifiedCurrencyMode,
                 userPreferencesRepository.displayCurrency,
                 // Re-run conversion whenever exchange rates change, so a balance that
@@ -642,7 +683,7 @@ class HomeViewModel @Inject constructor(
                 _cachedAccountBalances.value = allBalances
 
                 // Get hidden accounts from SharedPreferences
-                val hiddenAccounts = sharedPrefs.getStringSet("hidden_accounts", emptySet()) ?: emptySet()
+                val hiddenAccounts = ignoredAccountsStore.keys()
 
                 // Filter out hidden accounts and apply business filter
                 val balances = filterVisibleBalances(allBalances, hiddenAccounts)
@@ -672,19 +713,12 @@ class HomeViewModel @Inject constructor(
                 // mode, or no rate yet) is left out and flagged, never added raw (₹ + $ ≠ anything).
                 val totals = balanceTotals(regularAccounts, creditCards, selectedCurrency)
                 val totalBalanceInSelectedCurrency = totals.balance
-                val totalAvailableCreditInSelectedCurrency = totals.availableCredit
                 val hasApproximateBalance = totals.hasOtherCurrencies
 
                 // Update available currencies to include account currencies
                 val currentAvailableCurrencies = _uiState.value.availableCurrencies.toSet()
                 val updatedAvailableCurrencies = (currentAvailableCurrencies + allAccountCurrencies)
-                    .sortedWith { a, b ->
-                        when {
-                            a == baseCurrency -> -1
-                            b == baseCurrency -> 1
-                            else -> a.compareTo(b)
-                        }
-                    }
+                    .sortedWith(compareBy<String> { it != baseCurrency }.thenBy { it })
 
                 // Balance is ready as soon as we have account data.
                 // Conversion failures are non-blocking — convertAmount returns the
@@ -694,7 +728,6 @@ class HomeViewModel @Inject constructor(
                     accountBalances = regularAccounts,  // Pre-converted in unified mode
                     creditCards = creditCards,           // Pre-converted in unified mode
                     totalBalance = totalBalanceInSelectedCurrency,
-                    totalAvailableCredit = totalAvailableCreditInSelectedCurrency,
                     availableCurrencies = updatedAvailableCurrencies,
                     isBalanceReady = true,
                     isApproximateBalance = hasApproximateBalance
@@ -846,7 +879,6 @@ class HomeViewModel @Inject constructor(
                     )
                     _uiState.value = _uiState.value.copy(
                         spendingHistory = trend.thisCycle,
-                        balanceHistory = trend.thisCycle,
                         lastMonthSpendingHistory = trend.lastCycleSamePoint
                     )
                 }
@@ -994,45 +1026,11 @@ class HomeViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            // Load all active subscriptions with conversion for unified mode
-            combine(
-                subscriptionRepository.getActiveSubscriptions(),
-                userPreferencesRepository.unifiedCurrencyMode,
-                userPreferencesRepository.displayCurrency
-            ) { subscriptions, isUnified, displayCurrency ->
-                Triple(subscriptions, isUnified, displayCurrency)
-            }.collect { (allActive, isUnified, displayCurrency) ->
+            subscriptionRepository.getActiveSubscriptions().collect { allActive ->
                 // Money going out only: an income "subscription" (salary, rent received)
-                // isn't a bill, and a weekly or annual charge is folded to its monthly
-                // share so the card's "Monthly total" is one.
-                val subscriptions = allActive.filter { it.direction == SubscriptionDirection.EXPENSE }
-                // Unified mode collapses to one converted figure. Native mode keeps
-                // currencies apart — summing ₹ + $ into one figure mislabels it — so
-                // we expose a per-currency map the card renders as "₹499 · $10".
-                val monthlyCosts = subscriptions.map { it to SubscriptionCost.monthlyEquivalent(it.amount, it.billingCycle) }
-                val totalAmount = if (isUnified) {
-                    var total = java.math.BigDecimal.ZERO
-                    for ((sub, monthly) in monthlyCosts) {
-                        total += currencyConversionService.convertAmountOrNull(
-                            monthly, sub.currency, displayCurrency
-                        ) ?: continue // never-rated pair — skip, don't face-value (#670)
-                    }
-                    total
-                } else {
-                    java.math.BigDecimal.ZERO
-                }
-                val totalByCurrency: Map<String, Money> = if (isUnified) {
-                    emptyMap()
-                } else {
-                    monthlyCosts.sumByCurrency({ it.first.currency }, { it.second })
-                }
+                // isn't a bill.
                 _uiState.value = _uiState.value.copy(
-                    upcomingSubscriptions = subscriptions,
-                    upcomingSubscriptionsTotal = totalAmount,
-                    upcomingSubscriptionsByCurrency = totalByCurrency,
-                    nextDueSubscription = subscriptions
-                        .filter { it.nextPaymentDate != null }
-                        .minByOrNull { it.nextPaymentDate!! }
+                    upcomingSubscriptions = allActive.filter { it.direction == SubscriptionDirection.EXPENSE }
                 )
             }
         }
@@ -1100,7 +1098,7 @@ class HomeViewModel @Inject constructor(
             val allBalances = cachedAccountBalances
             if (allBalances.isEmpty()) return@launch
 
-            val hiddenAccounts = sharedPrefs.getStringSet("hidden_accounts", emptySet()) ?: emptySet()
+            val hiddenAccounts = ignoredAccountsStore.keys()
 
             val visibleBalances = filterVisibleBalances(allBalances, hiddenAccounts)
 
@@ -1120,14 +1118,12 @@ class HomeViewModel @Inject constructor(
             // mode, or no rate yet) is left out and flagged, never added raw (₹ + $ ≠ anything).
             val totals = balanceTotals(regularAccounts, creditCards, selectedCurrency)
             val totalBalance = totals.balance
-            val totalAvailableCredit = totals.availableCredit
             val hasApproximateBalance = totals.hasOtherCurrencies
 
             _uiState.value = _uiState.value.copy(
                 accountBalances = regularAccounts,
                 creditCards = creditCards,
                 totalBalance = totalBalance,
-                totalAvailableCredit = totalAvailableCredit,
                 isBalanceReady = true,
                 isApproximateBalance = hasApproximateBalance
             )
@@ -1274,7 +1270,7 @@ class HomeViewModel @Inject constructor(
             val allBalances = cachedAccountBalances
             if (allBalances.isEmpty()) return@launch
 
-            val hiddenAccounts = sharedPrefs.getStringSet("hidden_accounts", emptySet()) ?: emptySet()
+            val hiddenAccounts = ignoredAccountsStore.keys()
 
             val balances = filterVisibleBalances(allBalances, hiddenAccounts)
             val rawRegularAccounts = spendableAccounts(balances)
@@ -1301,43 +1297,16 @@ class HomeViewModel @Inject constructor(
             // mode, or no rate yet) is left out and flagged, never added raw (₹ + $ ≠ anything).
             val totals = balanceTotals(regularAccounts, creditCards, selectedCurrency)
             val totalBalanceInSelectedCurrency = totals.balance
-            val totalAvailableCreditInSelectedCurrency = totals.availableCredit
             val hasApproximateBalance = totals.hasOtherCurrencies
 
             _uiState.value = _uiState.value.copy(
                 accountBalances = regularAccounts,
                 creditCards = creditCards,
                 totalBalance = totalBalanceInSelectedCurrency,
-                totalAvailableCredit = totalAvailableCreditInSelectedCurrency,
                 isBalanceReady = true,
                 isApproximateBalance = hasApproximateBalance
             )
         }
-    }
-
-    fun updateSystemPrompt() {
-        viewModelScope.launch {
-            try {
-                llmRepository.updateSystemPrompt()
-            } catch (e: Exception) {
-                // Handle error silently or add error state if needed
-            }
-        }
-    }
-
-    /**
-     * Checks for app updates using Google Play In-App Updates.
-     * Should be called with the current activity context.
-     * @param activity The activity context
-     * @param snackbarHostState Optional SnackbarHostState for showing restart prompt
-     * @param scope Optional CoroutineScope for launching the snackbar
-     */
-    fun checkForAppUpdate(
-        activity: ComponentActivity,
-        snackbarHostState: androidx.compose.material3.SnackbarHostState? = null,
-        scope: kotlinx.coroutines.CoroutineScope? = null
-    ) {
-        inAppUpdateManager.checkForUpdate(activity, snackbarHostState, scope)
     }
 
     fun deleteTransaction(transaction: TransactionEntity) {
@@ -1345,16 +1314,6 @@ class HomeViewModel @Inject constructor(
             _deletedTransaction.value = transaction
             deleteTransactionUseCase(transaction)
             com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
-        }
-    }
-
-    fun undoDelete() {
-        _deletedTransaction.value?.let { transaction ->
-            viewModelScope.launch {
-                restoreTransactionUseCase(transaction)
-                _deletedTransaction.value = null
-                com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
-            }
         }
     }
 
@@ -1415,6 +1374,133 @@ class HomeViewModel @Inject constructor(
                 userPreferencesRepository.markSharePromptHandled(prompt.key)
             }
         }
+    }
+
+    /**
+     * Last week's guess, until it's answered or dismissed. Follows the date, the rows in
+     * scope, Home's currency, the categories and the splits: a split save changes the
+     * recorded total without changing the transaction count. Reads nothing for a week
+     * already handled, or while a scan runs: every imported row would rerun five weeks.
+     * Other bursts of writes settle for [GUESS_SETTLE_MS] before the read.
+     */
+    private fun observeWeeklyGuess() {
+        viewModelScope.launch {
+            combine(
+                // The card-spend setting changes Review's figures without changing any rows.
+                combine(today, userPreferencesRepository.countCreditCardAsExpense.distinctUntilChanged(), ::Pair),
+                // Splits land in their own table, sometimes after the transaction row, so the
+                // question has to recompute on that write too or it keeps the old total.
+                combine(
+                    periodReviewLoader.rowCountChanges(),
+                    transactionRepository.observeSplitsForActiveTransactions(),
+                ) { _, _ -> },
+                _uiState.map { it.selectedCurrency }.distinctUntilChanged(),
+                combine(
+                    userPreferencesRepository.weeklyGuessHandledWeek.distinctUntilChanged(),
+                    userPreferencesRepository.weeklyGuessOff.distinctUntilChanged(),
+                    // A scan started elsewhere (onboarding, the challenges' catch-up) counts too:
+                    // isScanning only follows it once Home starts its own.
+                    combine(
+                        _uiState.map { it.isScanning },
+                        WorkManager.getInstance(context).getWorkInfosByTagFlow(OptimizedSmsReaderWorker.WORK_NAME)
+                            .map { infos -> infos.any { !it.state.isFinished } },
+                    ) { own, any -> own || any }.distinctUntilChanged(),
+                    ::Triple,
+                ),
+                categoryRepository.getAllCategories(),
+            ) { (day, creditAsExpense), _, currency, (handled, off, scanning), categories ->
+                GuessInputs(day, creditAsExpense, currency, handled, off, scanning, categories)
+            }
+                .collectLatest { (day, creditAsExpense, currency, handled, off, scanning, categories) ->
+                    val weekStart = reviewRange(ReviewKind.WEEK, -1, day, 1, localFirstDayOfWeek()).start
+                    // A scan can move the figure: an open guess not yet locked in closes, and
+                    // the card comes back with the fresh question once the scan is done.
+                    if (scanning) _guessSheet.update { it?.takeIf { sheet -> sheet.guess != null } }
+                    if (!asksWeeklyGuess(weekStart, handled, off, scanning)) {
+                        _weeklyGuess.value = null
+                        return@collectLatest
+                    }
+                    delay(GUESS_SETTLE_MS)
+                    val question = withContext(Dispatchers.Default) {
+                        val detail = periodReviewLoader.lastWeeks(GUESS_HISTORY_WEEKS + 1, day)
+                        weeklyGuessQuestion(
+                            weeks = detail.cycles,
+                            rowsByCurrency = detail.spendRows
+                                .filter { !it.transaction.dateTime.toLocalDate().isBefore(weekStart) }
+                                .groupingBy { it.transaction.currency }.eachCount(),
+                            food = categories.nameForBuiltin("Food & Dining"),
+                            others = setOf("Others", categories.nameForBuiltin("Others")),
+                            preferred = currency,
+                        )?.let { question ->
+                            question.copy(
+                                cardSpendLeftOut = leavesOutCardSpend(question, detail.cardRows, creditAsExpense, categories.parentNameOf()),
+                            )
+                        }
+                    }
+                    _weeklyGuess.value = question
+                    // An open sheet with no guess yet asks the fresh question (a late row moved
+                    // the figure); one already graded keeps the figure it was graded on.
+                    _guessSheet.update { sheet ->
+                        when {
+                            sheet == null || sheet.guess != null -> sheet
+                            question == null -> null
+                            else -> sheet.copy(question = question)
+                        }
+                    }
+                }
+        }
+    }
+
+    private data class GuessInputs(
+        val day: LocalDate,
+        val creditAsExpense: Boolean,
+        val currency: String,
+        val handled: String?,
+        val off: Boolean,
+        val scanning: Boolean,
+        val categories: List<CategoryEntity>,
+    )
+
+    fun openWeeklyGuess() {
+        _guessSheet.value = _weeklyGuess.value?.let(::WeeklyGuessSheet)
+    }
+
+    /** Locks in [guess]: the week is handled either way, and a close guess is cheered once. */
+    fun lockInWeeklyGuess(guess: BigDecimal) {
+        val sheet = _guessSheet.value ?: return
+        val question = sheet.question
+        _guessSheet.value = sheet.copy(guess = guess)
+        handleWeeklyGuess(question.weekStart)
+        if (!isCloseGuess(guess, question.actual)) return
+        viewModelScope.launch {
+            if (userPreferencesRepository.celebrateOnce(CelebrationKeys.weeklyGuess(question.weekStart))) {
+                _guessSheet.update { it?.copy(celebrate = true) }
+            }
+        }
+    }
+
+    /** "Not now": the card is gone until next week. */
+    fun dismissWeeklyGuess() {
+        _weeklyGuess.value?.let { handleWeeklyGuess(it.weekStart) }
+    }
+
+    /** "Don't ask again": the card never comes back. */
+    fun stopWeeklyGuess() {
+        _weeklyGuess.value = null
+        viewModelScope.launch { userPreferencesRepository.stopWeeklyGuess() }
+    }
+
+    fun closeWeeklyGuess() {
+        _guessSheet.value = null
+    }
+
+    fun onWeeklyGuessCelebrated() {
+        _guessSheet.update { it?.copy(celebrate = false) }
+    }
+
+    private fun handleWeeklyGuess(weekStart: LocalDate) {
+        _weeklyGuess.value = null
+        viewModelScope.launch { userPreferencesRepository.markWeeklyGuessHandled(weekStart.toString()) }
     }
 
     /** "Start on day N" on the payday card: the budget cycle moves to payday, and the card never comes back. */
@@ -1524,13 +1610,8 @@ class HomeViewModel @Inject constructor(
         // Update available currencies — merge transaction currencies with existing account currencies
         val transactionCurrencies = (currentMonthBreakdownMap.keys + lastMonthBreakdownMap.keys)
         val existingCurrencies = _uiState.value.availableCurrencies
-        val availableCurrencies = (existingCurrencies + transactionCurrencies).distinct().sortedWith { a, b ->
-            when {
-                a == baseCurrency -> -1
-                b == baseCurrency -> 1
-                else -> a.compareTo(b)
-            }
-        }
+        val availableCurrencies = (existingCurrencies + transactionCurrencies).distinct()
+            .sortedWith(compareBy<String> { it != baseCurrency }.thenBy { it })
 
         // Auto-select currency: prefer baseCurrency from preferences, then INR, then first available
         val currentSelectedCurrency = _uiState.value.selectedCurrency
@@ -1622,11 +1703,6 @@ class HomeViewModel @Inject constructor(
         currencyConversionService.getExchangeRate(from, to)
     }
 
-    override fun onCleared() {
-        super.onCleared()
-        inAppUpdateManager.cleanup()
-    }
-
     private companion object {
         const val RECURRING_CARD_QUIET_MILLIS = 30L * 24 * 60 * 60 * 1000
         /** How long a finished scan's "+N" holds on the Sync button; load-bearing, so not a motion spec. */
@@ -1679,23 +1755,14 @@ data class HomeUiState(
     val monthlyChangePercent: Int? = null,
     val recentItems: List<HomeRecentItem> = emptyList(),
     val upcomingSubscriptions: List<SubscriptionEntity> = emptyList(),
-    /** Unified-mode total, converted to the display currency. */
-    val upcomingSubscriptionsTotal: BigDecimal = BigDecimal.ZERO,
-    /** Native-mode totals, kept per-currency so a ₹ + $ mix isn't summed. */
-    val upcomingSubscriptionsByCurrency: Map<String, Money> = emptyMap(),
-    /** The soonest-due active EXPENSE subscription, for the card's "Next:" line. */
-    val nextDueSubscription: SubscriptionEntity? = null,
     /** Null until the budgets load; with no budget it's a summary with no groups. */
     val budgetSummary: BudgetOverallSummary? = null,
     val accountBalances: List<AccountBalanceEntity> = emptyList(),
     val creditCards: List<AccountBalanceEntity> = emptyList(),
     val totalBalance: BigDecimal = BigDecimal.ZERO,
-    val totalAvailableCredit: BigDecimal = BigDecimal.ZERO,
     val selectedCurrency: String = "INR",
     val availableCurrencies: List<String> = emptyList(),
-    val recentTransactionConvertedAmounts: Map<Long, BigDecimal> = emptyMap(),
     val spendingHistory: List<BigDecimal> = emptyList(),
-    val balanceHistory: List<BigDecimal> = emptyList(),
     val isLoading: Boolean = true,
     val isScanning: Boolean = false,
     /** New transactions the user's just-finished scan saved, shown briefly on the Sync button. */
@@ -1760,8 +1827,7 @@ internal fun BudgetOverallSummary.safeToSpendCap(today: LocalDate): Money? =
 
 internal data class BalanceTotals(
     val balance: BigDecimal,
-    val availableCredit: BigDecimal,
-    /** Some account or card is in another currency and was left out of both totals. */
+    /** Some account or card is in another currency and was left out of the total. */
     val hasOtherCurrencies: Boolean,
 )
 
@@ -1771,11 +1837,10 @@ internal fun balanceTotals(
     currency: String,
 ): BalanceTotals {
     val (sameAccounts, otherAccounts) = accounts.partition { it.currency == currency }
-    val (sameCards, otherCards) = creditCards.partition { it.currency == currency }
+    val hasOtherCards = creditCards.any { it.currency != currency }
     return BalanceTotals(
         balance = sameAccounts.fold(BigDecimal.ZERO) { a, acc -> a + acc.balance },
-        availableCredit = sameCards.fold(BigDecimal.ZERO) { a, c -> a + (c.creditLimit ?: BigDecimal.ZERO) - c.balance },
-        hasOtherCurrencies = otherAccounts.isNotEmpty() || otherCards.isNotEmpty(),
+        hasOtherCurrencies = otherAccounts.isNotEmpty() || hasOtherCards,
     )
 }
 

@@ -16,6 +16,7 @@
     <string name="home_section_loans">Empréstimos</string>
     <string name="home_section_groups">grupos</string>
     <string name="home_section_accounts">Contas Bancárias</string>
+    <!-- Last row of Home's accounts: the credit cards' unused limit, totalled per currency -->
     <string name="home_section_activity">Atividade</string>
     <!-- Empty state -->
     <string name="home_empty_headline">Nenhuma transação ainda</string>
@@ -32,7 +33,7 @@
     <string name="home_resync_scan_again">Analisar novamente todas as mensagens</string>
     <string name="home_resync_scan_again_desc">Acrescenta o que tiver ficado de fora. As suas edições e todas as transações existentes ficam como estão.</string>
     <string name="home_resync_rebuild">Reconstruir de raiz</string>
-    <string name="home_resync_rebuild_desc">Volta a ler as transações das SMS para aplicar correções de leitura. As edições a transações de SMS são repostas. As transações manuais, importadas, de empréstimo e agrupadas são mantidas.</string>
+    <!-- Second step before "Rebuild from scratch" runs (#1555) -->
     <!-- More options sheet -->
     <string name="home_menu_title">Mais opções</string>
     <string name="home_menu_edit_home">Editar tela inicial</string>
@@ -84,7 +85,7 @@
     <string name="type_filter_all">Todos</string>
     <string name="type_filter_income">Rendimento</string>
     <string name="type_filter_expense">Despesa</string>
-    <string name="type_filter_credit">Crédito</string>
+    <string name="type_filter_credit">Gasto com cartão</string>
     <string name="type_filter_spending">Gastos</string>
     <string name="type_filter_transfer">Transferência</string>
     <string name="type_filter_investment">Investir</string>
@@ -111,7 +112,6 @@
     <string name="sms_scan_failed">Falha na varredura. Por favor, tente novamente.</string>
     <string name="sms_scan_cancelled">Verificação cancelada</string>
     <string name="sms_scan_starting">Iniciando verificação...</string>
-    <string name="sms_scan_indicator">Verificação de SMS: %1$d/%2$d</string>
     <!-- Short elapsed/remaining durations -->
     <string name="duration_hours_minutes">%1$dh %2$dm</string>
     <string name="duration_minutes_seconds">%1$d min %2$d s</string>
@@ -204,11 +204,11 @@
     <!-- Cash flow card -->
     <string name="cash_flow_title">Dinheiro em movimento</string>
     <string name="cash_flow_subtitle">Canais fora do seu fluxo de caixa líquido este mês</string>
-    <string name="cash_flow_credit">Crédito</string>
+    <string name="cash_flow_credit">Gasto com cartão</string>
     <string name="cash_flow_invested">Investidos</string>
     <string name="cash_flow_transferred">Transferido</string>
     <!-- Transaction row -->
-    <string name="txn_item_tag_credit">Crédito</string>
+    <string name="txn_item_tag_credit">Cartão</string>
     <string name="txn_item_tag_transfer">Transferência</string>
     <string name="txn_item_tag_investment">Investimento</string>
     <string name="txn_item_tag_recurring">Recorrentes</string>
@@ -311,6 +311,8 @@
     </plurals>
     <!-- Balance chart legend -->
     <string name="balance_chart_label">Tendência de saldo</string>
+    <!-- A selected chart point that averages several days: their first and last date -->
+    <!-- Under the date range above: the averaged amount (%1$s). Keep it short. -->
     <!-- One-time Home card for engaged free users (#945). No price, link or website. -->
     <string name="pro_home_card_title">Está a gostar do PennyWise?</string>
     <string name="pro_home_card_body">O Pro acrescenta regras, objetivos, exportações e importações de extratos ilimitados.</string>
@@ -352,4 +354,9 @@
     <string name="safe_to_spend_choose_accounts">Escolher contas</string>
     <string name="safe_to_spend_done">Concluído</string>
     <string name="safe_to_spend_footnote">As faturas vêm das suas assinaturas ativas. Os cartões de crédito e os empréstimos não contam como dinheiro disponível.</string>
+    <!-- Weekly guess: a Home card and its sheet. %1$s is a category name, %2$s a currency code. -->
+    <!-- %1$s is the setting's name, "Count card spend as expense". -->
+    <!-- %1$s is the guessed amount. -->
+    <!-- %1$d is a whole percent. -->
+    <!-- %1$s is an amount, %2$d a whole percent. -->
 </resources>

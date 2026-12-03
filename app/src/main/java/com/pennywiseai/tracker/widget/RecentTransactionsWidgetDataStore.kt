@@ -32,6 +32,11 @@ object RecentTransactionsWidgetDataStore {
     private fun needsCategoryKey(index: Int) = booleanPreferencesKey("tx_needs_category_$index")
     private fun badgeKey(index: Int) = stringPreferencesKey("tx_badge_$index")
     private fun colorKey(index: Int) = longPreferencesKey("tx_color_$index")
+    private fun brandKey(index: Int) = stringPreferencesKey("tx_brand_$index")
+    private fun categoryIconKey(index: Int) = stringPreferencesKey("tx_category_icon_$index")
+    private fun builtinKey(index: Int) = stringPreferencesKey("tx_builtin_$index")
+    private fun splitKey(index: Int) = booleanPreferencesKey("tx_split_$index")
+    private fun cornerKey(index: Int) = stringPreferencesKey("tx_corner_$index")
 
     fun getData(context: Context): Flow<RecentTransactionsWidgetData> {
         return context.recentTransactionsWidgetDataStore.data.map { prefs ->
@@ -53,7 +58,12 @@ object RecentTransactionsWidgetDataStore {
                     transactionId = prefs[idKey(index)],
                     needsCategory = prefs[needsCategoryKey(index)] ?: false,
                     badge = prefs[badgeKey(index)] ?: "",
-                    colorArgb = prefs[colorKey(index)] ?: 0
+                    colorArgb = prefs[colorKey(index)] ?: 0,
+                    brand = prefs[brandKey(index)].orEmpty(),
+                    categoryIcon = prefs[categoryIconKey(index)].orEmpty(),
+                    builtinKey = prefs[builtinKey(index)].orEmpty(),
+                    split = prefs[splitKey(index)] ?: false,
+                    corner = prefs[cornerKey(index)].orEmpty()
                 )
             }
 
@@ -86,6 +96,11 @@ object RecentTransactionsWidgetDataStore {
                 prefs.remove(needsCategoryKey(index))
                 prefs.remove(badgeKey(index))
                 prefs.remove(colorKey(index))
+                prefs.remove(brandKey(index))
+                prefs.remove(categoryIconKey(index))
+                prefs.remove(builtinKey(index))
+                prefs.remove(splitKey(index))
+                prefs.remove(cornerKey(index))
             }
 
             val limitedItems = data.transactions.take(MAX_ITEMS)
@@ -101,6 +116,11 @@ object RecentTransactionsWidgetDataStore {
                 prefs[needsCategoryKey(index)] = item.needsCategory
                 prefs[badgeKey(index)] = item.badge
                 prefs[colorKey(index)] = item.colorArgb
+                prefs[brandKey(index)] = item.brand
+                prefs[categoryIconKey(index)] = item.categoryIcon
+                prefs[builtinKey(index)] = item.builtinKey
+                prefs[splitKey(index)] = item.split
+                prefs[cornerKey(index)] = item.corner
             }
         }
     }

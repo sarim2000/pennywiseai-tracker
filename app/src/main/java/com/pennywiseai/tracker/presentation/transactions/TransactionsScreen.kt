@@ -46,6 +46,7 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
+import com.pennywiseai.tracker.presentation.common.ExportTransactionsDialog
 import com.pennywiseai.tracker.presentation.common.TimePeriod
 import com.pennywiseai.tracker.presentation.common.chipLabel
 import com.pennywiseai.tracker.presentation.common.filterIcon
@@ -87,9 +88,12 @@ fun TransactionsScreen(
     initialCustomStartEpochDay: Long? = null,
     initialCustomEndEpochDay: Long? = null,
     currencyOnly: Boolean = false,
+    unifiedCurrencyPinned: Boolean = false,
     // Only initialProfileId's rows (null for all), leaving the selected profile as it is
     profilePinned: Boolean = false,
     initialProfileId: Long? = null,
+    // Keeps initialCategory on even where it has no rows
+    categoryPinned: Boolean = false,
     // The profile of the row a "More from"/"More in" link came from (see keepRowProfile)
     rowProfileId: Long? = null,
     // A budget's other lines, left out of initialCategory's list where they're its sub-categories (#1425)
@@ -97,6 +101,7 @@ fun TransactionsScreen(
     // Account key / tag carried by an analytics group drill-down (#422)
     initialAccount: String? = null,
     initialTag: String? = null,
+    initialAlsoTag: String? = null,
     focusSearch: Boolean = false,
     // New parameters for budget navigation
     initialStartDateEpochDay: Long? = null,
@@ -116,6 +121,7 @@ fun TransactionsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val splitCounts by viewModel.splitCounts.collectAsStateWithLifecycle()
     val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
     val categoryFilter by viewModel.categoryFilter.collectAsStateWithLifecycle()
     val categoriesFilter by viewModel.categoriesFilter.collectAsStateWithLifecycle()
@@ -139,6 +145,7 @@ fun TransactionsScreen(
     val accountFilter by viewModel.accountFilter.collectAsStateWithLifecycle()
     val accountOptions by viewModel.accountOptions.collectAsStateWithLifecycle()
     val tagFilter by viewModel.tagFilter.collectAsStateWithLifecycle()
+    val alsoTagFilter by viewModel.alsoTagFilter.collectAsStateWithLifecycle()
     val availableTags by viewModel.availableTags.collectAsStateWithLifecycle()
 
     // Bulk-edit selection (#369)
@@ -223,7 +230,7 @@ fun TransactionsScreen(
         }
         categoryFilterLabel(categoryFilter, categoriesFilter, availableCategories)?.let { label ->
             add(
-                ActiveFilter("category", label, Icons.Default.Category) {
+                ActiveFilter("category", label, Icons.Default.Category, categoryFilter ?: categoriesFilter?.singleOrNull()) {
                     viewModel.clearCategoryFilter()
                     viewModel.clearCategoriesFilter()
                 }
@@ -232,7 +239,7 @@ fun TransactionsScreen(
         if (selectedProfileId != null) {
             val name = profiles.firstOrNull { it.id == selectedProfileId }?.displayName()
                 ?: stringResource(R.string.txn_list_filter_profile)
-            add(ActiveFilter("profile", name, Icons.Default.Person, viewModel::clearProfileFilter))
+            add(ActiveFilter("profile", name, Icons.Default.Person, onRemove = viewModel::clearProfileFilter))
         }
         if (accountFilter != null) {
             val label = accountOptions.firstOrNull { it.key == accountFilter }?.label
@@ -240,7 +247,10 @@ fun TransactionsScreen(
             add(ActiveFilter("account", label, Icons.Default.AccountBalanceWallet) { viewModel.setAccountFilter(null) })
         }
         tagFilter?.let { tag ->
-            add(ActiveFilter("tag", tag, Icons.Default.Sell) { viewModel.setTagFilter(null) })
+            add(ActiveFilter("tag", tag, Icons.Default.Sell) { viewModel.removeTagFilter() })
+        }
+        alsoTagFilter?.let { tag ->
+            add(ActiveFilter("alsoTag", tag, Icons.Default.Sell) { viewModel.removeAlsoTagFilter() })
         }
         if (hasCurrencyFilter) {
             add(
@@ -275,6 +285,8 @@ fun TransactionsScreen(
 
     // Apply initial filters only once when screen is first created
     LaunchedEffect(Unit) {
+        // Before the filters: each one re-filters the list, and the pin isn't a flow that would.
+        if (categoryPinned) initialCategory?.let(viewModel::pinCategory)
         viewModel.applyInitialFilters(
             initialCategory,
             initialMerchant,
@@ -284,9 +296,12 @@ fun TransactionsScreen(
             initialCustomEndEpochDay,
             initialAccount,
             initialTag,
-            initialTransactionType
+            initialTransactionType,
+            initialAlsoTag
         )
-        if (currencyOnly) initialCurrency?.let(viewModel::pinCurrency)
+        if (currencyOnly || unifiedCurrencyPinned) {
+            initialCurrency?.let { viewModel.pinCurrency(it, unified = unifiedCurrencyPinned) }
+        }
         if (profilePinned) viewModel.pinProfile(initialProfileId)
         rowProfileId?.let(viewModel::keepRowProfile)
         initialCategory?.let { viewModel.leaveOutOf(it, excludedCategories) }
@@ -296,7 +311,7 @@ fun TransactionsScreen(
     var processedNavParams by rememberSaveable { mutableStateOf(false) }
 
     // Apply navigation filters only ONCE when actually navigating (not when returning from detail)
-    LaunchedEffect(initialCategory, initialMerchant, initialPeriod, initialCurrency, initialCustomStartEpochDay, initialCustomEndEpochDay, initialAccount, initialTag, initialTransactionType) {
+    LaunchedEffect(initialCategory, initialMerchant, initialPeriod, initialCurrency, initialCustomStartEpochDay, initialCustomEndEpochDay, initialAccount, initialTag, initialAlsoTag, initialTransactionType) {
         if (!processedNavParams && (initialCategory != null || initialMerchant != null || initialPeriod != null || initialCurrency != null || initialAccount != null || initialTag != null)) {
             viewModel.applyNavigationFilters(
                 initialCategory,
@@ -307,7 +322,8 @@ fun TransactionsScreen(
                 initialCustomEndEpochDay,
                 initialAccount,
                 initialTag,
-                initialTransactionType
+                initialTransactionType,
+                initialAlsoTag
             )
             // Setting the category above dropped it.
             initialCategory?.let { viewModel.leaveOutOf(it, excludedCategories) }
@@ -528,6 +544,15 @@ fun TransactionsScreen(
     ) { paddingValues ->
         val sections = remember(uiState.transactions, sortOption) { daySections(uiState.transactions, sortOption) }
         val displayCurrency = if (isUnifiedMode) selectedCurrency else null
+        val splitShares = uiState.splitShares
+        val subtotalsByDay = remember(sections, splitShares, convertedAmounts, displayCurrency) {
+            sections.mapNotNull { section ->
+                // A lone row already says its amount; the subtotals only help on busier days.
+                val day = section.date ?: return@mapNotNull null
+                if (section.rows.size < 2) return@mapNotNull null
+                day to daySubtotals(section.rows, splitShares, convertedAmounts, displayCurrency)
+            }.toMap()
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -689,17 +714,26 @@ fun TransactionsScreen(
                     else -> sections.forEach { section ->
                         val day = section.date
                         if (day != null) {
+                            val subtotals = subtotalsByDay[day]
                             stickyHeader(key = "day_$day", contentType = "dayHeader") {
                                 ActivityDayHeader(
                                     title = dayTitle(day, today),
-                                    // A lone row already says its amount; the subtotal only helps on busier days.
-                                    net = if (section.rows.size > 1) {
-                                        dayNet(section.rows, uiState.splitShares, convertedAmounts, displayCurrency)
-                                    } else {
-                                        null
-                                    },
+                                    net = subtotals?.net,
                                     modifier = Modifier.padding(horizontal = Dimensions.Padding.content)
                                 )
+                            }
+                            // A plain item, not part of the sticky header, so a tall breakdown
+                            // scrolls away instead of covering the day's rows.
+                            val inOut = subtotals?.inOut.orEmpty()
+                            if (inOut.isNotEmpty()) {
+                                item(key = "dayInOut_$day", contentType = "dayInOut") {
+                                    ActivityDayInOut(
+                                        inOut = inOut,
+                                        modifier = Modifier
+                                            .animateItem()
+                                            .padding(horizontal = Dimensions.Padding.content)
+                                    )
+                                }
                             }
                         } else {
                             item(key = "sortedGap") { Spacer(Modifier.height(Spacing.md)) }
@@ -717,8 +751,10 @@ fun TransactionsScreen(
                                 isSelected = transaction.id in selectedIds,
                                 convertedAmount = convertedAmounts[transaction.id],
                                 splitShare = uiState.splitShares?.shareOf(transaction),
+                                splitCount = splitCounts[transaction.id] ?: 0,
                                 displayCurrency = displayCurrency,
                                 profileAccountKeys = profileAccountKeys,
+                                viewedAccountKey = accountFilter,
                                 transferPartnerId = transferPartnerOf[transaction.id],
                                 onOpen = { onTransactionClick(transaction.id) },
                                 onToggleSelection = { viewModel.toggleSelection(transaction.id) },
@@ -886,8 +922,10 @@ private fun ActivityRow(
     isSelected: Boolean,
     convertedAmount: java.math.BigDecimal?,
     splitShare: java.math.BigDecimal?,
+    splitCount: Int,
     displayCurrency: String?,
     profileAccountKeys: Map<Long, Set<String>>,
+    viewedAccountKey: String?,
     transferPartnerId: Long?,
     onOpen: () -> Unit,
     onToggleSelection: () -> Unit,
@@ -903,8 +941,10 @@ private fun ActivityRow(
             listItemPosition = position,
             convertedAmount = convertedAmount,
             splitShare = splitShare,
+            splitCount = splitCount,
             displayCurrency = displayCurrency,
             profileAccountKeys = profileAccountKeys,
+            viewedAccountKey = viewedAccountKey,
             onClick = if (selectionMode) onToggleSelection else onOpen,
             // Long-press lives on the row's own gesture surface, which cooperates
             // with the swipe box around it (bulk-edit didn't fire when nested).

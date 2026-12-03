@@ -44,19 +44,21 @@ class SmsScanManager @Inject constructor(
     }
 
     /**
-     * Cancels any ongoing SMS scanning work.
+     * An incremental scan (from the last finished one, so it reads whatever arrived while
+     * messages weren't being read), unless a scan is already queued or running: that one,
+     * maybe a rebuild, is never replaced.
      */
-    fun cancelSmsScanning() {
-        workManager.cancelUniqueWork(OptimizedSmsReaderWorker.WORK_NAME)
+    fun startScanUnlessRunning() {
+        val smsReaderWork = OneTimeWorkRequestBuilder<OptimizedSmsReaderWorker>()
+            .addTag("sms_logging")
+            .addTag("optimized_sms_processing")
+            .addTag(OptimizedSmsReaderWorker.WORK_NAME)
+            .build()
+        workManager.enqueueUniqueWork(OptimizedSmsReaderWorker.WORK_NAME, ExistingWorkPolicy.KEEP, smsReaderWork)
     }
 
     /** Whether a scan is queued or running, whoever started it. */
     override fun isScanRunning(): Flow<Boolean> =
         workManager.getWorkInfosForUniqueWorkFlow(OptimizedSmsReaderWorker.WORK_NAME)
             .map { infos -> infos.any { !it.state.isFinished } }
-
-    /**
-     * Gets the work info for monitoring progress of the SMS scan.
-     */
-    fun getSmsScanWorkInfo() = workManager.getWorkInfosByTagLiveData("optimized_sms_processing")
 }

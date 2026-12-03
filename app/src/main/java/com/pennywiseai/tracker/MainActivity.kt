@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,9 +17,11 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.pennywiseai.tracker.data.repository.AppLockRepository
 import com.pennywiseai.tracker.navigation.PlanSection
+import com.pennywiseai.tracker.presentation.add.AddAutomation
 import com.pennywiseai.tracker.receiver.SmsBroadcastReceiver
 import com.pennywiseai.tracker.utils.withLatinDigits
 import dagger.hilt.android.AndroidEntryPoint
@@ -48,6 +51,8 @@ class MainActivity : FragmentActivity() {
 
         /** Goal widgets (#914): open a goal, the Budgets screen, or "New goal" there. */
         const val EXTRA_OPEN_GOAL_ID = "com.pennywiseai.tracker.OPEN_GOAL_ID"
+        // A trip's reminder opens that group.
+        const val EXTRA_OPEN_GROUP_ID = "com.pennywiseai.tracker.OPEN_GROUP_ID"
         const val EXTRA_OPEN_REVIEW = "com.pennywiseai.tracker.OPEN_REVIEW"
         const val EXTRA_REVIEW_WEEK_START = "com.pennywiseai.tracker.REVIEW_WEEK_START"
         // Set by the evening recap when Insights has an alert.
@@ -55,7 +60,16 @@ class MainActivity : FragmentActivity() {
         private const val KEY_LAUNCH_PENDING = "launch_request_pending"
         const val EXTRA_OPEN_GOALS = "com.pennywiseai.tracker.OPEN_GOALS"
         const val EXTRA_OPEN_BUDGETS = "com.pennywiseai.tracker.OPEN_BUDGETS"
+        const val EXTRA_OPEN_BILLS = "com.pennywiseai.tracker.OPEN_BILLS"
         const val EXTRA_CREATE_GOAL = "com.pennywiseai.tracker.CREATE_GOAL"
+
+        /** The pie widget: this cycle's spending in the pie's currency, under the pie's type filter. */
+        const val EXTRA_OPEN_SPENDING_CURRENCY = "com.pennywiseai.tracker.OPEN_SPENDING_CURRENCY"
+        const val EXTRA_OPEN_SPENDING_TYPE = "com.pennywiseai.tracker.OPEN_SPENDING_TYPE"
+        const val EXTRA_OPEN_SPENDING_CURRENCY_ONLY = "com.pennywiseai.tracker.OPEN_SPENDING_CURRENCY_ONLY"
+        const val EXTRA_OPEN_SPENDING_START = "com.pennywiseai.tracker.OPEN_SPENDING_START"
+        /** The Challenge widget: Plan's Challenges, with the running one or a way to start one. */
+        const val EXTRA_OPEN_CHALLENGES = "com.pennywiseai.tracker.OPEN_CHALLENGES"
 
         /** The tracking check-up widget: open the SMS check-up. */
         const val EXTRA_OPEN_SMS_CHECKUP = "com.pennywiseai.tracker.OPEN_SMS_CHECKUP"
@@ -67,7 +81,8 @@ class MainActivity : FragmentActivity() {
          * Deep link that jumps straight to Add Transaction: `pennywise://add`.
          * The single entry point every quick-add surface routes through — the
          * QS tile, the launcher shortcut, and anything the user wires up
-         * themselves (Tasker, an OEM gesture, a Pixel Quick Tap macro).
+         * themselves (Tasker, an OEM gesture, a Pixel Quick Tap macro). It takes
+         * the [AddAutomation] keys as query parameters (docs/automation.md).
          */
         const val DEEP_LINK_SCHEME = "pennywise"
         const val DEEP_LINK_HOST_ADD = "add"
@@ -99,6 +114,12 @@ class MainActivity : FragmentActivity() {
 
     @Inject lateinit var appLockRepository: AppLockRepository
     @Inject lateinit var chatDrafts: com.pennywiseai.tracker.data.manager.ChatDraftInbox
+    @Inject lateinit var inAppUpdateManager: com.pennywiseai.tracker.data.manager.InAppUpdateManager
+
+    // Play's update sheet reports "No thanks" here, so only a real decline is remembered.
+    private val updateFlow = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        inAppUpdateManager.onUpdateFlowResult(it.resultCode)
+    }
 
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(newBase.withLatinDigits())
@@ -126,8 +147,7 @@ class MainActivity : FragmentActivity() {
         // A request still waiting (e.g. behind the lock screen) is read again, since it
         // lived only in this activity's fields.
         if (savedInstanceState == null || savedInstanceState.getBoolean(KEY_LAUNCH_PENDING)) {
-            handleEditIntent(intent)
-            handleWidgetIntent(intent)
+            handleLaunchIntent(intent)
         }
 
         val editCompleteCallback = { editTransactionId = null }
@@ -138,6 +158,7 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) { registerQuickAddShortcut() }
 
         setContent {
+            val updateReady by inAppUpdateManager.restartPrompt.collectAsStateWithLifecycle()
             PennyWiseApp(
                 editTransactionId = editTransactionId,
                 openAddTransaction = openAddTransaction,
@@ -151,7 +172,11 @@ class MainActivity : FragmentActivity() {
                 onOpenChatHandled = {
                     openChat = null
                     chatDrafts.requestOpen()
-                }
+                },
+                updateReady = updateReady,
+                onUpdateCheck = { stillSafe -> inAppUpdateManager.checkForUpdate(this, updateFlow, stillSafe) },
+                onUpdateRestart = inAppUpdateManager::completeUpdate,
+                onUpdateLater = inAppUpdateManager::dismissRestart
             )
         }
     }
@@ -194,6 +219,21 @@ class MainActivity : FragmentActivity() {
         // The intent a recreation reads again if its request is still pending.
         setIntent(intent)
         // Handle intent when activity is already running
+        handleLaunchIntent(intent)
+    }
+
+    /**
+     * An automation's Add (the action or `pennywise://add`) opens only the checked form.
+     * Before Android 13 another app can name this class directly, skipping
+     * [com.pennywiseai.tracker.presentation.add.AddAutomationActivity], so its chat or
+     * widget extras must not be read, and a malformed bundle must not crash the read.
+     */
+    private fun handleLaunchIntent(intent: Intent?) {
+        intent ?: return
+        if (intent.action == AddAutomation.ACTION_ADD_TRANSACTION || intent.isAddDeepLink()) {
+            openAddTransaction = AddAutomation.prefill { key -> intent.automationValue(key) }
+            return
+        }
         handleEditIntent(intent)
         handleWidgetIntent(intent)
     }
@@ -201,8 +241,31 @@ class MainActivity : FragmentActivity() {
     private fun handleWidgetIntent(intent: Intent?) {
         intent ?: return
         val goalId = intent.getLongExtra(EXTRA_OPEN_GOAL_ID, -1L)
+        val spendingCurrency = intent.getStringExtra(EXTRA_OPEN_SPENDING_CURRENCY)
+        val spendingStart = intent.getStringExtra(EXTRA_OPEN_SPENDING_START)
+            ?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+        val groupId = intent.getLongExtra(EXTRA_OPEN_GROUP_ID, -1L)
         widgetDestination = when {
             goalId > 0 -> com.pennywiseai.tracker.navigation.GoalDetail(goalId)
+            groupId > 0 -> com.pennywiseai.tracker.navigation.TransactionGroupDetail(groupId)
+            !spendingCurrency.isNullOrBlank() ->
+                com.pennywiseai.tracker.navigation.TransactionsWithFilter(
+                    // The pie's own days, cycle start through today, like Home's figure links: a
+                    // future-dated row this cycle isn't in the pie, so it isn't in the list either.
+                    // A snapshot from before the start was saved falls back to the whole cycle.
+                    period = if (spendingStart != null) {
+                        com.pennywiseai.tracker.presentation.common.TimePeriod.CUSTOM.name
+                    } else {
+                        com.pennywiseai.tracker.presentation.common.TimePeriod.THIS_MONTH.name
+                    },
+                    startDate = spendingStart?.toEpochDay(),
+                    endDate = spendingStart?.let { maxOf(it, java.time.LocalDate.now()).toEpochDay() },
+                    currency = spendingCurrency,
+                    type = intent.getStringExtra(EXTRA_OPEN_SPENDING_TYPE),
+                    // Pinned outside unified mode, so the list stays on the pie's currency
+                    // even when that isn't the base currency the list would open on.
+                    currencyOnly = intent.getBooleanExtra(EXTRA_OPEN_SPENDING_CURRENCY_ONLY, false),
+                )
             intent.getBooleanExtra(EXTRA_OPEN_UNRECOGNIZED, false) ->
                 com.pennywiseai.tracker.navigation.UnrecognizedSms
             intent.hasExtra(EXTRA_OPEN_REVIEW) ->
@@ -220,6 +283,10 @@ class MainActivity : FragmentActivity() {
                 )
             intent.getBooleanExtra(EXTRA_OPEN_GOALS, false) ->
                 com.pennywiseai.tracker.navigation.Plan(PlanSection.GOALS)
+            intent.getBooleanExtra(EXTRA_OPEN_BILLS, false) ->
+                com.pennywiseai.tracker.navigation.Plan(PlanSection.BILLS)
+            intent.getBooleanExtra(EXTRA_OPEN_CHALLENGES, false) ->
+                com.pennywiseai.tracker.navigation.Plan(PlanSection.CHALLENGES)
             intent.getBooleanExtra(EXTRA_OPEN_BUDGETS, false) ->
                 com.pennywiseai.tracker.navigation.Plan()
             else -> return
@@ -243,7 +310,7 @@ class MainActivity : FragmentActivity() {
             chatDrafts.put(it)
             openChat = android.os.SystemClock.elapsedRealtime()
         }
-        if (intent?.getBooleanExtra(EXTRA_OPEN_ADD_TRANSACTION, false) == true || intent.isAddDeepLink()) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_ADD_TRANSACTION, false) == true) {
             openAddTransaction = com.pennywiseai.tracker.navigation.AddTransaction(
                 amount = intent?.getStringExtra(EXTRA_ADD_AMOUNT),
                 merchant = intent?.getStringExtra(EXTRA_ADD_MERCHANT),
@@ -275,6 +342,17 @@ class MainActivity : FragmentActivity() {
             .setIntent(Intent(Intent.ACTION_VIEW, addDeepLink(), this, MainActivity::class.java))
             .build()
         ShortcutManagerCompat.setDynamicShortcuts(this, listOf(shortcut))
+    }
+
+    /**
+     * An extra (Tasker may send a number) or a `pennywise://add?key=…` parameter; null if
+     * unreadable. Each read is caught on its own, as in AddAutomationActivity: on Android 12
+     * one malformed extra (BadParcelableException) makes every read of the bundle throw.
+     */
+    private fun Intent.automationValue(key: String): Any? {
+        @Suppress("DEPRECATION")
+        return runCatching { extras?.get(key) }.getOrNull()
+            ?: runCatching { data?.takeIf { it.isHierarchical }?.getQueryParameter(key) }.getOrNull()
     }
 
     private fun Intent?.isAddDeepLink(): Boolean {

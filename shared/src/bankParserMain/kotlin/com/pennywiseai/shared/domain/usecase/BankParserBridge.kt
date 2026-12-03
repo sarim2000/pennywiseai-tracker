@@ -1,5 +1,6 @@
 package com.pennywiseai.shared.domain.usecase
 
+import com.pennywiseai.parser.core.GenericTransactionExtractor
 import com.pennywiseai.parser.core.bank.BankParser
 import com.pennywiseai.parser.core.bank.BankParserFactory
 import com.pennywiseai.shared.domain.money.MinorUnits
@@ -42,11 +43,8 @@ private fun guessSenders(body: String): Pair<List<Pair<BankParser, String>>, Lis
         SIGN_OFF.findAll(body.takeLast(40)).map { it.groupValues[1] }.toList().asReversed())
         .map { it.uppercase() }
         .flatMap { word -> BankParserFactory.getParsers(word).map { it to word } }
-    val named = BankParserFactory.getAllParsers()
-        .mapNotNull { parser ->
-            Regex("""\b${Regex.escape(parser.getBankName())}\b""", RegexOption.IGNORE_CASE).find(body)
-                ?.let { parser to it.range }
-        }
+    val named = BANK_NAME_PATTERNS
+        .mapNotNull { (parser, pattern) -> pattern.find(body)?.let { parser to it.range } }
         // Named first first; a name inside a longer one ("Indian Bank" in "South Indian Bank") yields to it.
         .sortedWith(compareBy<Pair<BankParser, IntRange>> { it.second.first }.thenByDescending { it.second.last })
         .map { (parser, _) -> parser to parser.getBankName() }
@@ -57,6 +55,14 @@ private fun guessSenders(body: String): Pair<List<Pair<BankParser, String>>, Lis
 
 private val HEADER = Regex("""^\s*([A-Za-z][A-Za-z0-9]{1,14})\s*(?::|-\s)""")
 private val SIGN_OFF = Regex("""-\s*([A-Za-z][A-Za-z0-9]{1,14})\b""")
+
+// One word-bounded pattern per registered bank, built once: bank names are constants and
+// getAllParsers() returns the same parser instances every time.
+private val BANK_NAME_PATTERNS: List<Pair<BankParser, Regex>> by lazy {
+    BankParserFactory.getAllParsers().map { parser ->
+        parser to Regex("""\b${Regex.escape(parser.getBankName())}\b""", RegexOption.IGNORE_CASE)
+    }
+}
 
 /** The first parser that reads the body wins; one that throws is skipped, never aborting the rest. */
 private fun attempt(candidates: List<Pair<BankParser, String>>, body: String, receivedAt: Long): BankParseAttempt {
@@ -108,3 +114,61 @@ private fun toParsedBankSms(
         isMobileWallet = parsed.isMobileWallet
     )
 }
+
+internal actual fun looksLikeTransaction(sender: String?, bankName: String, body: String): Boolean =
+    genericRead(sender, bankName, body) != null
+
+internal actual fun readUnrecognizedSms(sender: String?, body: String, receivedAt: Long): UnrecognizedSmsReading =
+    when (val attempt = parseBankSms(sender, body, receivedAt)) {
+        // A parser added since the text arrived may read it now.
+        is BankParseAttempt.Parsed -> attempt.sms.takeIf { it.type != "BALANCE_UPDATE" }?.let { sms ->
+            UnrecognizedSmsReading(
+                bankName = sms.bankName,
+                amountMinor = MinorUnits.fromPlain(sms.amount, sms.currency),
+                currency = sms.currency,
+                transactionType = sms.type,
+                merchantName = sms.merchant?.let(ImportBankSmsUseCase::normalizeMerchantName),
+                accountLast4 = sms.accountLast4
+            )
+        } ?: UnrecognizedSmsReading(bankName = attempt.sms.bankName)
+        is BankParseAttempt.NoTransaction -> genericReading(sender, attempt.bankName, body)
+        BankParseAttempt.NoParser -> genericReading(sender, null, body)
+    }
+
+private fun genericReading(sender: String?, bankName: String?, body: String): UnrecognizedSmsReading {
+    val read = genericRead(sender, bankName, body) ?: return UnrecognizedSmsReading(bankName = bankName)
+    val currency = sameSignCurrency(read.currency, bankName, body)
+    return UnrecognizedSmsReading(
+        bankName = bankName,
+        amountMinor = MinorUnits.fromPlain(
+            read.amount.setScale(MinorUnits.digits(currency), RoundingMode.HALF_UP).toPlainString(),
+            currency
+        ),
+        currency = currency,
+        transactionType = read.type.name,
+        merchantName = read.merchant?.let(ImportBankSmsUseCase::normalizeMerchantName),
+        accountLast4 = read.accountLast4
+    )
+}
+
+/**
+ * The extractor reads a bare "Rs" as INR and "$" as USD. A bank that keeps its accounts in
+ * another rupee or dollar (a Nepali bank's "Rs 500") means its own, unless the text spells
+ * the code out ("INR500", "usd") or uses a sign only one currency has ("₹").
+ */
+private fun sameSignCurrency(read: String, bankName: String?, body: String): String {
+    val own = bankName?.let { BankParserFactory.getParserByName(it) }?.getCurrency() ?: return read
+    val shareSign = SAME_SIGN[read]?.contains(own) == true
+    val spelledOut = Regex("""(?<![A-Za-z])$read(?![A-Za-z])""", RegexOption.IGNORE_CASE).containsMatchIn(body)
+    return if (shareSign && !spelledOut && !(read == "INR" && '₹' in body)) own else read
+}
+
+private val SAME_SIGN = mapOf(
+    "INR" to setOf("NPR", "PKR", "LKR", "MUR", "SCR"),
+    "USD" to setOf("CAD", "AUD", "NZD", "SGD", "HKD", "MXN", "COP", "CLP", "ARS")
+)
+
+/** The extractor's sender only rules out a person's number; a Shortcut may give none, so the bank stands in. */
+private fun genericRead(sender: String?, bankName: String?, body: String) = runCatching {
+    GenericTransactionExtractor.extract(sender?.trim()?.takeIf { it.isNotEmpty() } ?: bankName.orEmpty(), body)
+}.getOrNull()?.transaction

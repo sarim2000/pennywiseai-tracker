@@ -1,21 +1,45 @@
 package com.pennywiseai.shared
 
 import com.pennywiseai.shared.data.SharedDataGraph
+import com.pennywiseai.shared.data.backup.SharedBackupRestoreResult
+import com.pennywiseai.shared.data.backup.SharedBackupSnapshot
+import com.pennywiseai.shared.data.backup.toSnapshot
+import com.pennywiseai.shared.data.backup.toTables
+import com.pennywiseai.shared.data.local.dao.TransactionGoneException
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
+import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
+import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
+import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
+import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
+import com.pennywiseai.shared.data.local.entity.SharedTripEntity
+import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
-import com.pennywiseai.shared.data.model.SharedTransactionType
+import com.pennywiseai.shared.data.model.SharedTransactionSplit
+import com.pennywiseai.shared.data.repository.mapper.toDomain
 import com.pennywiseai.shared.data.statement.SharedStatementImportResult
 import com.pennywiseai.shared.data.util.currentTimeMillis
-import com.pennywiseai.shared.data.util.monthStartEpochMillis
-import com.pennywiseai.shared.data.util.monthStartEpochMillisIST
-import com.pennywiseai.shared.domain.money.CurrencyConverter
-import com.pennywiseai.shared.domain.money.MinorUnits
-import com.pennywiseai.shared.domain.money.MoneyTotals
 import com.pennywiseai.shared.domain.chat.ChatAssistant
 import com.pennywiseai.shared.domain.chat.ChatToolResult
 import com.pennywiseai.shared.domain.chat.PendingChatAction
+import com.pennywiseai.shared.domain.goals.InvalidGoalException
+import com.pennywiseai.shared.domain.goals.SavingsGoals
+import com.pennywiseai.shared.domain.loans.InvalidLoanException
+import com.pennywiseai.shared.domain.loans.Loans
+import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
+import com.pennywiseai.shared.domain.money.CurrencyConverter
+import com.pennywiseai.shared.domain.money.CurrencyTotal
+import com.pennywiseai.shared.domain.money.InvalidSplitException
+import com.pennywiseai.shared.domain.money.MoneyTotals
+import com.pennywiseai.shared.domain.money.PeriodSpending
+import com.pennywiseai.shared.domain.money.PeriodTotals
+import com.pennywiseai.shared.domain.money.SpendingPeriod
+import com.pennywiseai.shared.domain.money.TransactionSplits
+import com.pennywiseai.shared.domain.money.toItem
+import com.pennywiseai.shared.domain.reimbursements.Reimbursements
+import com.pennywiseai.shared.domain.trips.InvalidTripException
+import com.pennywiseai.shared.domain.trips.Trips
 import com.pennywiseai.shared.domain.usecase.AiSmsReading
 import com.pennywiseai.shared.domain.usecase.BankSmsImportResult
 import com.pennywiseai.shared.domain.usecase.CreateManualTransactionUseCase
@@ -23,7 +47,11 @@ import com.pennywiseai.shared.domain.usecase.ImportBankSmsUseCase
 import com.pennywiseai.shared.domain.usecase.ImportStatementUseCase
 import com.pennywiseai.shared.domain.usecase.ManualTransactionInput
 import com.pennywiseai.shared.domain.usecase.TransactionMutationResult
+import com.pennywiseai.shared.domain.usecase.TransferAccount
+import com.pennywiseai.shared.domain.usecase.TransferInput
+import com.pennywiseai.shared.domain.usecase.TransferUseCase
 import com.pennywiseai.shared.domain.usecase.UpdateManualTransactionUseCase
+import com.pennywiseai.shared.domain.usecase.readUnrecognizedSms
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
@@ -105,17 +133,10 @@ data class SharedSubscriptionItem(
 data class SharedHomeSnapshot(
     val categories: List<String>,
     val recentTransactions: List<SharedRecentTransactionItem>,
-    val recentTransactionSummaries: List<String>,
     val transactionCount: Int,
     val subscriptionCount: Int,
     val budgetCount: Int,
     val accountCount: Int,
-    /**
-     * This month's INCOME and EXPENSE rows, in their own currencies. Total them
-     * with [PennyWiseSharedFacade.currencyConverter] — never sum them directly.
-     */
-    val monthlyIncome: List<SharedRecentTransactionItem> = emptyList(),
-    val monthlyExpense: List<SharedRecentTransactionItem> = emptyList(),
     val lastImportImported: Int = 0,
     val lastImportParsed: Int = 0,
     val lastImportSkipped: Int = 0,
@@ -133,7 +154,143 @@ data class SharedRecentTransactionItem(
     val note: String?,
     val bankName: String?,
     val accountLast4: String?,
-    val summary: String
+    /** INCOME that gives back an earlier expense ([com.pennywiseai.shared.domain.money.PeriodSpending]). */
+    val isRefund: Boolean = false,
+    /** Left out of every spending and income figure; still in the history and the balance. */
+    val excludedFromAnalytics: Boolean = false,
+    /**
+     * The categories [amountMinor] is split across, in [currency]; empty when it isn't split.
+     * Category figures count these parts ([com.pennywiseai.shared.domain.money.PeriodSpending.categoryRows]);
+     * totals count the row once.
+     */
+    val splits: List<SharedTransactionSplit> = emptyList(),
+    /** Shared by the two legs of a transfer between the user's accounts; null on any other row. */
+    val transferPairId: String? = null,
+    /** On a transfer leg: the side the money arrives on. */
+    val isTransferIn: Boolean = false,
+    /**
+     * PENDING while someone still owes this back, REIMBURSED once they paid; null when it isn't a
+     * reimbursable expense ([com.pennywiseai.shared.domain.reimbursements.Reimbursements]).
+     */
+    val reimbursementStatus: String? = null
+)
+
+/** A tag and how many live transactions carry it. */
+data class SharedTagItem(
+    val id: Long,
+    val name: String,
+    val transactionCount: Int
+)
+
+/**
+ * A trip and what it cost: [spent] has one line per currency, never added across them ([Trips]).
+ * [startEpochMillis] and [endEpochMillis] are its first and last days (both included) as
+ * midnight UTC of each date, so they name the same days in any time zone; both null when it has
+ * no dates.
+ */
+data class SharedTripItem(
+    val id: Long,
+    val uid: String,
+    val name: String,
+    val note: String?,
+    val startEpochMillis: Long?,
+    val endEpochMillis: Long?,
+    val transactionCount: Int,
+    val spent: List<CurrencyTotal>
+)
+
+/** The trip a transaction is in, by name. */
+data class SharedTripRef(val id: Long, val name: String)
+
+/** A transfer between the user's own accounts, as its two legs record it. */
+data class SharedTransferItem(
+    val amountMinor: Long,
+    val currency: String,
+    val occurredAtEpochMillis: Long,
+    val note: String?,
+    val fromBankName: String,
+    val fromAccountLast4: String,
+    val toBankName: String,
+    val toAccountLast4: String
+)
+
+/**
+ * A bank text no parser could read, waiting for the user to add or dismiss it. The fields after
+ * [receivedAtEpochMillis] are what reading it again found, to start the Add with; any can be null.
+ */
+data class SharedUnrecognizedSmsItem(
+    val id: Long,
+    /** As the Shortcut gave it; empty when it gave none. */
+    val sender: String,
+    val body: String,
+    val receivedAtEpochMillis: Long,
+    val bankName: String?,
+    val amountMinor: Long?,
+    val currency: String?,
+    val transactionType: String?,
+    val merchantName: String?,
+    val category: String?,
+    val accountLast4: String?
+)
+
+/**
+ * A savings goal, in its one [currency]. [savedMinor] is [alreadySavedMinor] plus every
+ * contribution; [progress] is how far that is toward [targetMinor], from 0 to 1.
+ */
+data class SharedGoalItem(
+    val id: Long,
+    val uid: String,
+    val name: String,
+    val targetMinor: Long,
+    val currency: String,
+    val alreadySavedMinor: Long,
+    val savedMinor: Long,
+    val progress: Double,
+    val dueEpochMillis: Long?,
+    val isArchived: Boolean,
+    val contributionCount: Int,
+    val createdAtEpochMillis: Long
+)
+
+/** Money put toward a goal (positive) or taken out (negative), in the goal's [currency]. */
+data class SharedGoalContributionItem(
+    val id: Long,
+    val goalId: Long,
+    val amountMinor: Long,
+    val currency: String,
+    val occurredAtEpochMillis: Long,
+    val note: String?
+)
+
+/**
+ * Money lent ([isLent]: owed to me) or borrowed (I owe), in its one [currency]. [remainingMinor]
+ * is [amountMinor] minus every payment; the loan [isSettled] when nothing is left.
+ */
+data class SharedLoanItem(
+    val id: Long,
+    val uid: String,
+    val personName: String,
+    val isLent: Boolean,
+    val amountMinor: Long,
+    val currency: String,
+    val paidMinor: Long,
+    val remainingMinor: Long,
+    val isSettled: Boolean,
+    val note: String?,
+    val occurredAtEpochMillis: Long,
+    val paymentCount: Int,
+    /** When the last payment was made, or null before any. */
+    val lastPaymentEpochMillis: Long?
+)
+
+/** Money paid back on a loan, above zero and in the loan's [currency]. */
+data class SharedLoanPaymentItem(
+    val id: Long,
+    val loanId: Long,
+    val amountMinor: Long,
+    val currency: String,
+    val occurredAtEpochMillis: Long,
+    val note: String?
 )
 
 class PennyWiseSharedFacade {
@@ -142,8 +299,9 @@ class PennyWiseSharedFacade {
     }
 
     private val graph by lazy { SharedDataGraph.getInstance() }
-    private val createUseCase by lazy { CreateManualTransactionUseCase(graph.transactionRepository, graph.accountRepository) }
-    private val updateUseCase by lazy { UpdateManualTransactionUseCase(graph.transactionRepository, graph.accountRepository) }
+    private val createUseCase by lazy { CreateManualTransactionUseCase(graph.transactionRepository) }
+    private val updateUseCase by lazy { UpdateManualTransactionUseCase(graph.transactionRepository) }
+    private val transferUseCase by lazy { TransferUseCase(graph.transactionRepository) }
     private val importStatementUseCase by lazy {
         ImportStatementUseCase(graph.transactionRepository, graph.accountRepository, graph.ruleRepository)
     }
@@ -174,20 +332,124 @@ class PennyWiseSharedFacade {
             importBankSmsUseCase.executeAiReading(body, receivedAtEpochMillis, reading, knownBank)
         }
 
+    // ── Bank texts no parser could read ──────────────────────
+
+    /**
+     * Holds a bank text the Shortcut couldn't save for the user to review. False when the same
+     * text is already waiting. Throws when it couldn't be stored, so a caller holding it
+     * elsewhere keeps it. The sender is optional in Shortcuts; none is stored as "".
+     */
+    @Throws(Exception::class)
+    fun holdUnrecognizedSms(sender: String?, body: String, receivedAtEpochMillis: Long): Boolean = runBlocking {
+        graph.database.unrecognizedSmsDao().insertIfNew(
+            SharedUnrecognizedSmsEntity(
+                sender = sender?.trim().orEmpty(),
+                smsBody = body,
+                receivedAtEpochMillis = receivedAtEpochMillis,
+                createdAtEpochMillis = currentTimeMillis()
+            )
+        )
+    }
+
+    /** Newest first, each read again to start its Add. Empty if the read failed. */
+    fun getUnrecognizedSms(): List<SharedUnrecognizedSmsItem> = try {
+        runBlocking { graph.database.unrecognizedSmsDao().getVisible() }.map { row ->
+            val reading = readUnrecognizedSms(row.sender.takeIf { it.isNotEmpty() }, row.smsBody, row.receivedAtEpochMillis)
+            SharedUnrecognizedSmsItem(
+                id = row.id,
+                sender = row.sender,
+                body = row.smsBody,
+                receivedAtEpochMillis = row.receivedAtEpochMillis,
+                bankName = reading.bankName?.takeIf { it.isNotBlank() },
+                amountMinor = reading.amountMinor,
+                currency = reading.currency,
+                transactionType = reading.transactionType,
+                merchantName = reading.merchantName,
+                category = reading.merchantName?.let { merchant ->
+                    SharedCategoryMapping.determineCategory(merchant, reading.transactionType ?: "EXPENSE")
+                },
+                accountLast4 = reading.accountLast4
+            )
+        }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    fun countUnrecognizedSms(): Int = try {
+        runBlocking { graph.database.unrecognizedSmsDao().countVisible() }
+    } catch (_: Throwable) {
+        0
+    }
+
+    /** Dismisses one waiting text for good. Dismissing it twice is harmless. */
+    fun deleteUnrecognizedSms(id: Long): Boolean = try {
+        runBlocking { graph.database.unrecognizedSmsDao().delete(id) }
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
+    fun deleteAllUnrecognizedSms(): Boolean = try {
+        runBlocking { graph.database.unrecognizedSmsDao().deleteAll() }
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
+    /**
+     * The manual add, from waiting text [unrecognizedSmsId]: the row is saved and the text
+     * removed in one write. If the text was already added or dismissed, nothing is saved and
+     * lastError says so, so a second tap can't add it twice.
+     */
+    fun addTransactionFromUnrecognizedSms(
+        unrecognizedSmsId: Long,
+        merchantName: String,
+        category: String,
+        amountMinor: Long,
+        note: String? = null,
+        currency: String,
+        transactionType: String,
+        occurredAtEpochMillis: Long,
+        bankName: String? = null,
+        accountLast4: String? = null
+    ): SharedHomeSnapshot = safeSnapshot {
+        runBlocking {
+            val input = ManualTransactionInput(
+                amountMinor = amountMinor,
+                merchantName = merchantName,
+                category = category,
+                note = note,
+                currency = currency,
+                transactionType = parseType(transactionType),
+                occurredAtEpochMillis = occurredAtEpochMillis,
+                bankName = bankName,
+                accountLast4 = accountLast4
+            )
+            val body = graph.database.unrecognizedSmsDao().bodyOf(unrecognizedSmsId)
+            when (val result = createUseCase.execute(input, resolvesUnrecognizedSmsId = unrecognizedSmsId, smsBody = body)) {
+                is TransactionMutationResult.Success -> loadHomeSnapshot()
+                is TransactionMutationResult.ValidationError -> loadHomeSnapshot(result.message)
+                is TransactionMutationResult.NotFound -> loadHomeSnapshot(result.message)
+            }
+        }
+    }
+
     // The iOS chat (Foundation Models). Lookups answer directly; adds, updates and deletes
     // only return a PendingChatAction, and nothing is written until chatConfirm.
     private val chatAssistant by lazy {
         ChatAssistant(graph.transactionRepository, graph.accountRepository, graph.categoryRepository)
     }
 
+    // [month] is the caller's "this month" (iOS: the device calendar), the same one Home shows.
     @Throws(Exception::class)
-    fun chatSystemPrompt(): String = runBlocking { graph.initialize(); chatAssistant.systemPrompt() }
+    fun chatSystemPrompt(month: SpendingPeriod): String = runBlocking { graph.initialize(); chatAssistant.systemPrompt(month) }
 
     @Throws(Exception::class)
-    fun chatMonthSummary(): String = runBlocking { chatAssistant.monthSummary() }
+    fun chatMonthSummary(month: SpendingPeriod): String = runBlocking { chatAssistant.monthSummary(month) }
 
     @Throws(Exception::class)
-    fun chatSpendingByCategory(category: String): String = runBlocking { chatAssistant.spendingByCategory(category) }
+    fun chatSpendingByCategory(category: String, month: SpendingPeriod): String =
+        runBlocking { chatAssistant.spendingByCategory(category, month) }
 
     @Throws(Exception::class)
     fun chatProposeAdd(
@@ -275,28 +537,6 @@ class PennyWiseSharedFacade {
         }
     }
 
-    fun updateExpenseAndLoadHome(
-        transactionId: Long,
-        merchantName: String,
-        category: String,
-        amountMinor: Long,
-        note: String? = null,
-        currency: String = "INR"
-    ): SharedHomeSnapshot = safeSnapshot {
-        updateTransactionAndLoadHome(
-            transactionId = transactionId,
-            merchantName = merchantName,
-            category = category,
-            amountMinor = amountMinor,
-            note = note,
-            currency = currency,
-            transactionType = "EXPENSE",
-            occurredAtEpochMillis = com.pennywiseai.shared.data.util.currentTimeMillis(),
-            bankName = null,
-            accountLast4 = null
-        )
-    }
-
     fun updateTransactionAndLoadHome(
         transactionId: Long,
         merchantName: String,
@@ -335,15 +575,6 @@ class PennyWiseSharedFacade {
 
     fun importStatementTextAndLoadHome(statementText: String): SharedHomeSnapshot = safeSnapshot {
         runBlocking {
-            // Debug: parse and print first 3 transactions with timestamps
-            val debugParser = com.pennywiseai.shared.data.statement.SharedStatementParserFactory.getParser(statementText)
-            if (debugParser != null) {
-                val debugParsed = debugParser.parse(statementText)
-                debugParsed.take(3).forEachIndexed { i, tx ->
-                    println("[PennyWise DEBUG] Tx #${i + 1}: merchant=${tx.merchant}, amount=${tx.amountMinor}, timestamp=${tx.timestampEpochMillis}, type=${tx.transactionType}, bank=${tx.bankName}")
-                }
-            }
-
             when (val result = importStatementUseCase.importFromText(statementText)) {
                 is SharedStatementImportResult.Success -> {
                     loadHomeSnapshot(
@@ -371,13 +602,173 @@ class PennyWiseSharedFacade {
     fun getTransactionById(transactionId: Long): SharedRecentTransactionItem? {
         return try {
             runBlocking {
-                graph.transactionRepository.getById(transactionId)?.toItem()
+                graph.transactionRepository.getById(transactionId)?.takeUnless { it.isDeleted }?.toItem()
             }
         } catch (_: Throwable) {
             null
         }
     }
 
+    /**
+     * How the row counts: [isRefund] (kept only on an INCOME row) lowers spending instead of
+     * counting as income; [excludedFromAnalytics] leaves it out of every figure. Neither
+     * moves a balance. False when the row is gone or the write failed.
+     */
+    fun setTransactionCounting(transactionId: Long, isRefund: Boolean, excludedFromAnalytics: Boolean): Boolean {
+        return try {
+            runBlocking {
+                graph.transactionRepository.setCounting(transactionId, isRefund, excludedFromAnalytics, currentTimeMillis())
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Splits the row's amount across categories, replacing any split it had; an empty list
+     * removes the split. The parts are in the row's currency and must add up to its amount
+     * exactly ([TransactionSplits]). Null when saved, else why nothing was saved.
+     */
+    fun replaceTransactionSplits(transactionId: Long, splits: List<SharedTransactionSplit>): String? {
+        return try {
+            runBlocking { graph.transactionRepository.replaceSplits(transactionId, splits) }
+            null
+        } catch (e: InvalidSplitException) {
+            e.message
+        } catch (e: TransactionGoneException) {
+            e.message
+        } catch (t: Throwable) {
+            "Couldn't save the split: ${t.message ?: "Unknown error"}"
+        }
+    }
+
+    // ── Tags ─────────────────────────────────────────────────
+    // Labels across categories. They don't change how a row counts or any balance.
+
+    /** Every tag a live transaction carries, by name. A tag nothing carries any more is gone. */
+    fun getTags(): List<SharedTagItem> = try {
+        runBlocking { graph.database.tagDao().tagsInUse().map { SharedTagItem(it.id, it.name, it.transactionCount) } }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    /**
+     * The names of the tags the row carries, by name. Null when they couldn't be read, so an
+     * editor doesn't take a failed read for "no tags" and save over the real ones.
+     */
+    fun getTransactionTags(transactionId: Long): List<String>? = try {
+        runBlocking { graph.database.tagDao().tagsOf(transactionId).map { it.name } }
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** The live rows carrying the tag [tagId]. */
+    fun getTransactionIdsWithTag(tagId: Long): List<Long> = try {
+        runBlocking { graph.database.tagDao().transactionIdsWith(tagId) }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    /**
+     * Makes [names] the row's tags, in one write: a new name makes a tag, one differing only in
+     * case or spacing reuses it, and a tag left out is removed from the row. Saving the same set
+     * again changes nothing. Null when saved, else why nothing was saved.
+     */
+    fun setTransactionTags(transactionId: Long, names: List<String>): String? {
+        return try {
+            runBlocking { graph.database.tagDao().setTags(transactionId, names, currentTimeMillis()) }
+            null
+        } catch (e: TransactionGoneException) {
+            e.message
+        } catch (t: Throwable) {
+            "Couldn't save the tags: ${t.message ?: "Unknown error"}"
+        }
+    }
+
+    /** The transfer [transactionId] is one leg of; null for any other row, or when its pair isn't whole. */
+    fun getTransfer(transactionId: Long): SharedTransferItem? {
+        return try {
+            runBlocking {
+                val pairId = graph.transactionRepository.getById(transactionId)?.takeUnless { it.isDeleted }?.transferPairId
+                    ?: return@runBlocking null
+                val legs = graph.transactionRepository.getTransferLegs(pairId)
+                // A restore between the two reads brings back the pair id on rows with new ids.
+                if (legs.none { it.id == transactionId }) return@runBlocking null
+                val from = legs.singleOrNull { !it.isTransferIn } ?: return@runBlocking null
+                val to = legs.singleOrNull { it.isTransferIn } ?: return@runBlocking null
+                SharedTransferItem(
+                    amountMinor = from.amountMinor,
+                    currency = from.currency,
+                    occurredAtEpochMillis = from.occurredAtEpochMillis,
+                    note = from.note,
+                    fromBankName = from.bankName.orEmpty(),
+                    fromAccountLast4 = from.accountLast4.orEmpty(),
+                    toBankName = to.bankName.orEmpty(),
+                    toAccountLast4 = to.accountLast4.orEmpty()
+                )
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * Moves [amountMinor] from one of the user's accounts to another: two linked rows, each moving
+     * only its own account, saved together or not at all. Both accounts must be in [currency].
+     * [pairId] is made once per form, so a repeated save adds nothing. Null when saved, else why not.
+     */
+    fun addTransfer(
+        pairId: String,
+        amountMinor: Long,
+        currency: String,
+        occurredAtEpochMillis: Long,
+        note: String?,
+        fromBankName: String,
+        fromAccountLast4: String,
+        toBankName: String,
+        toAccountLast4: String
+    ): String? = transferResult {
+        transferUseCase.add(
+            pairId,
+            TransferInput(
+                amountMinor, currency, occurredAtEpochMillis, note,
+                TransferAccount(fromBankName, fromAccountLast4), TransferAccount(toBankName, toAccountLast4)
+            )
+        )
+    }
+
+    /** Rewrites both rows of the transfer [transactionId] is one side of. Null when saved, else why not. */
+    fun updateTransfer(
+        transactionId: Long,
+        amountMinor: Long,
+        currency: String,
+        occurredAtEpochMillis: Long,
+        note: String?,
+        fromBankName: String,
+        fromAccountLast4: String,
+        toBankName: String,
+        toAccountLast4: String
+    ): String? = transferResult {
+        transferUseCase.update(
+            transactionId,
+            TransferInput(
+                amountMinor, currency, occurredAtEpochMillis, note,
+                TransferAccount(fromBankName, fromAccountLast4), TransferAccount(toBankName, toAccountLast4)
+            )
+        )
+    }
+
+    private fun transferResult(write: suspend () -> TransactionMutationResult): String? = try {
+        when (val result = runBlocking { write() }) {
+            is TransactionMutationResult.Success -> null
+            is TransactionMutationResult.ValidationError -> result.message
+            is TransactionMutationResult.NotFound -> result.message
+        }
+    } catch (t: Throwable) {
+        "Couldn't save the transfer: ${t.message ?: "Unknown error"}"
+    }
+
+    /** Deleting either side of a transfer deletes both. */
     fun deleteTransaction(transactionId: Long): Boolean {
         return try {
             runBlocking {
@@ -389,23 +780,6 @@ class PennyWiseSharedFacade {
             }
         } catch (_: Throwable) {
             false
-        }
-    }
-
-    fun searchTransactions(query: String): List<SharedRecentTransactionItem> {
-        return try {
-            runBlocking {
-                val lowerQuery = query.lowercase()
-                graph.transactionRepository.observeTransactions().first()
-                    .filter {
-                        it.merchantName.lowercase().contains(lowerQuery) ||
-                            (it.note?.lowercase()?.contains(lowerQuery) == true) ||
-                            it.category.lowercase().contains(lowerQuery)
-                    }
-                    .map { it.toItem() }
-            }
-        } catch (_: Throwable) {
-            emptyList()
         }
     }
 
@@ -477,23 +851,32 @@ class PennyWiseSharedFacade {
         return try {
             runBlocking {
                 val budgets = graph.budgetRepository.observeBudgets().first()
-                val transactions = graph.transactionRepository.observeTransactions().first()
+                val transactions = graph.transactionRepository.observeTransactions().first().map { it.toItem() }
                 budgets.map { budget ->
                     val categories = graph.budgetRepository.observeBudgetCategories(budget.id).first()
                     val categoryNames = categories.map { it.categoryName }.toSet()
-                    val periodTxns = transactions.filter { txn ->
-                        txn.occurredAtEpochMillis in budget.startEpochMillis..budget.endEpochMillis &&
-                            // EXPENSE only (mirrors the home totals): a TRANSFER
-                            // between own accounts must not eat budget.
-                            txn.transactionType == SharedTransactionType.EXPENSE &&
-                            // Only the budget's own currency counts toward its limit.
-                            txn.currency == budget.currency &&
+                    // The budget's window as one period: spend is what Home and Analytics count.
+                    val period = SpendingPeriod(budget.startEpochMillis, budget.endEpochMillis)
+                    // A split row counts in each budget category through its own part.
+                    val periodTxns = PeriodSpending.categoryRows(PeriodSpending.totals(transactions, period).spendRows).filter { txn ->
+                        // Only the budget's own currency counts toward its limit.
+                        txn.currency == budget.currency &&
                             (categoryNames.isEmpty() || txn.category in categoryNames)
                     }
-                    val totalSpent = periodTxns.fold(0L) { acc, txn -> acc + txn.amountMinor }
+                    // A refund gives back what its own category used. A gauge never reads below
+                    // empty, so a category whose refunds beat its spending used 0.
+                    fun used(rows: List<SharedRecentTransactionItem>) =
+                        rows.sumOf { PeriodSpending.spendMinor(it) ?: 0L }.coerceAtLeast(0L)
                     val breakdowns = categories.map { cat ->
-                        val catSpent = periodTxns.filter { it.category == cat.categoryName }.fold(0L) { acc, txn -> acc + txn.amountMinor }
+                        val catSpent = used(periodTxns.filter { it.category == cat.categoryName })
                         SharedBudgetCategoryBreakdown(cat.categoryName, cat.budgetAmountMinor, catSpent)
+                    }
+                    // The total is its category lines added up (every category's, when it has
+                    // none), so a refund larger than one category's spend can't hide another's.
+                    val totalSpent = if (categories.isEmpty()) {
+                        periodTxns.groupBy { it.category }.values.sumOf { used(it) }
+                    } else {
+                        breakdowns.sumOf { it.spentMinor }
                     }
                     SharedBudgetItem(
                         id = budget.id,
@@ -632,6 +1015,10 @@ class PennyWiseSharedFacade {
         }
     }
 
+    /**
+     * Add or edit an account; [balanceMinor] is what it holds now. An account opened here (not a
+     * credit card, no SMS balance) then follows the transactions added to it.
+     */
     fun createAccount(
         bankName: String,
         accountLast4: String,
@@ -642,7 +1029,7 @@ class PennyWiseSharedFacade {
         return try {
             runBlocking {
                 val now = currentTimeMillis()
-                graph.accountRepository.insertBalance(
+                graph.database.ledgerDao().saveAccount(
                     com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity(
                         bankName = bankName.trim(),
                         accountLast4 = accountLast4.trim(),
@@ -687,7 +1074,8 @@ class PennyWiseSharedFacade {
         return try {
             runBlocking {
                 graph.transactionRepository.observeTransactions().first()
-                    .filter { it.bankName == bankName && it.accountLast4 == accountLast4 }
+                    // A row added with no last four belongs to the account stored with "".
+                    .filter { it.bankName == bankName && it.accountLast4.orEmpty() == accountLast4 }
                     .map { it.toItem() }
             }
         } catch (_: Throwable) {
@@ -744,6 +1132,432 @@ class PennyWiseSharedFacade {
         }
     }
 
+    // ── Savings goals ────────────────────────────────────────
+    // Goal tracking only: nothing here writes a transaction or moves an account balance.
+
+    /** Every goal, open ones first, newest first. */
+    fun getGoals(): List<SharedGoalItem> = try {
+        runBlocking { graph.database.goalDao().goalsWithContributions().map { (goal, contributions) -> goal.toGoalItem(contributions) } }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    fun getGoal(id: Long): SharedGoalItem? = try {
+        runBlocking { graph.database.goalDao().goalWithContributions(id)?.let { (goal, contributions) -> goal.toGoalItem(contributions) } }
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** The goal's contributions, newest first, each labelled with the goal's currency as read with them. */
+    fun getGoalContributions(goalId: Long): List<SharedGoalContributionItem> = try {
+        runBlocking {
+            val (goal, contributions) = graph.database.goalDao().goalWithContributions(goalId) ?: return@runBlocking emptyList()
+            contributions.map {
+                SharedGoalContributionItem(it.id, it.goalId, it.amountMinor, goal.currency, it.occurredAtEpochMillis, it.note)
+            }
+        }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    /**
+     * Saves a new goal. [uid] is made once per form, so a repeated save adds nothing.
+     * Null when saved, else why not.
+     */
+    fun createGoal(
+        uid: String,
+        name: String,
+        targetMinor: Long,
+        currency: String,
+        alreadySavedMinor: Long,
+        dueEpochMillis: Long?
+    ): String? = goalResult {
+        val now = currentTimeMillis()
+        graph.database.goalDao().create(
+            SharedGoalEntity(
+                uid = uid, name = name, targetMinor = targetMinor, currency = currency,
+                alreadySavedMinor = alreadySavedMinor, dueEpochMillis = dueEpochMillis,
+                createdAtEpochMillis = now, updatedAtEpochMillis = now
+            )
+        )
+    }
+
+    /** Rewrites the goal's own fields. Its currency can't change once money was put toward it. */
+    fun updateGoal(
+        id: Long,
+        name: String,
+        targetMinor: Long,
+        currency: String,
+        alreadySavedMinor: Long,
+        dueEpochMillis: Long?
+    ): String? = goalResult {
+        graph.database.goalDao().update(id, name, targetMinor, currency, alreadySavedMinor, dueEpochMillis, currentTimeMillis())
+    }
+
+    /** An archived goal is kept, with its money, but takes no more. False when the goal is gone. */
+    fun setGoalArchived(id: Long, archived: Boolean): Boolean = try {
+        runBlocking { graph.database.goalDao().setArchived(id, archived, currentTimeMillis()) } > 0
+    } catch (_: Throwable) {
+        false
+    }
+
+    /** Deletes the goal and its contributions. Deleting it again changes nothing. */
+    fun deleteGoal(id: Long): Boolean = try {
+        runBlocking { graph.database.goalDao().delete(id) }
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
+    /**
+     * Puts [amountMinor] in [currency] toward the goal (negative takes it back out). Refused in
+     * any currency but the goal's. [uid] is made once per form. Null when saved, else why not.
+     */
+    fun addGoalContribution(
+        uid: String,
+        goalId: Long,
+        amountMinor: Long,
+        currency: String,
+        occurredAtEpochMillis: Long,
+        note: String?
+    ): String? = goalResult {
+        graph.database.goalDao().addContribution(
+            SharedGoalContributionEntity(
+                uid = uid, goalId = goalId, amountMinor = amountMinor, occurredAtEpochMillis = occurredAtEpochMillis,
+                note = note?.trim()?.takeIf { it.isNotEmpty() }, createdAtEpochMillis = currentTimeMillis()
+            ),
+            currency
+        )
+    }
+
+    /** Null when removed (or already gone), else why not. */
+    fun deleteGoalContribution(id: Long): String? = goalResult { graph.database.goalDao().deleteContribution(id) }
+
+    private fun goalResult(write: suspend () -> Unit): String? = try {
+        runBlocking { write() }
+        null
+    } catch (e: InvalidGoalException) {
+        e.message
+    } catch (t: Throwable) {
+        "Couldn't save the goal: ${t.message ?: "Unknown error"}"
+    }
+
+    private fun SharedGoalEntity.toGoalItem(contributions: List<SharedGoalContributionEntity>): SharedGoalItem {
+        // Every write checks the sum, so it can't overflow here; 0 only guards a damaged row.
+        val saved = SavingsGoals.savedMinor(alreadySavedMinor, contributions.map { it.amountMinor }) ?: 0L
+        return SharedGoalItem(
+            id = id, uid = uid, name = name, targetMinor = targetMinor, currency = currency,
+            alreadySavedMinor = alreadySavedMinor, savedMinor = saved, progress = SavingsGoals.fraction(saved, targetMinor),
+            dueEpochMillis = dueEpochMillis, isArchived = isArchived, contributionCount = contributions.size,
+            createdAtEpochMillis = createdAtEpochMillis
+        )
+    }
+
+    // ── Loans ────────────────────────────────────────────────
+    // Loan tracking only: nothing here writes a transaction or moves an account balance.
+
+    /** Every loan, newest first. */
+    fun getLoans(): List<SharedLoanItem> = try {
+        runBlocking { graph.database.loanDao().loansWithPayments().map { (loan, payments) -> loan.toLoanItem(payments) } }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    fun getLoan(id: Long): SharedLoanItem? = try {
+        runBlocking { graph.database.loanDao().loanWithPayments(id)?.let { (loan, payments) -> loan.toLoanItem(payments) } }
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** The loan's payments, newest first, each labelled with the loan's currency as read with them. */
+    fun getLoanPayments(loanId: Long): List<SharedLoanPaymentItem> = try {
+        runBlocking {
+            val (loan, payments) = graph.database.loanDao().loanWithPayments(loanId) ?: return@runBlocking emptyList()
+            payments.map { SharedLoanPaymentItem(it.id, it.loanId, it.amountMinor, loan.currency, it.occurredAtEpochMillis, it.note) }
+        }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    /**
+     * Saves a new loan: [isLent] when the money is owed to the user, else they owe it. [uid] is
+     * made once per form, so a repeated save adds nothing. Null when saved, else why not.
+     */
+    fun createLoan(
+        uid: String,
+        personName: String,
+        isLent: Boolean,
+        amountMinor: Long,
+        currency: String,
+        note: String?,
+        occurredAtEpochMillis: Long
+    ): String? = loanResult {
+        val now = currentTimeMillis()
+        graph.database.loanDao().create(
+            SharedLoanEntity(
+                uid = uid, personName = personName, direction = if (isLent) Loans.LENT else Loans.BORROWED,
+                amountMinor = amountMinor, currency = currency, note = note?.trim()?.takeIf { it.isNotEmpty() },
+                occurredAtEpochMillis = occurredAtEpochMillis, createdAtEpochMillis = now, updatedAtEpochMillis = now
+            )
+        )
+    }
+
+    /** Rewrites the loan's own fields. Its currency can't change once there are payments, nor its amount drop below them. */
+    fun updateLoan(
+        id: Long,
+        personName: String,
+        isLent: Boolean,
+        amountMinor: Long,
+        currency: String,
+        note: String?,
+        occurredAtEpochMillis: Long
+    ): String? = loanResult {
+        graph.database.loanDao().update(
+            id, personName, if (isLent) Loans.LENT else Loans.BORROWED, amountMinor, currency,
+            note?.trim()?.takeIf { it.isNotEmpty() }, occurredAtEpochMillis, currentTimeMillis()
+        )
+    }
+
+    /** Deletes the loan and its payments. Deleting it again changes nothing. */
+    fun deleteLoan(id: Long): Boolean = try {
+        runBlocking { graph.database.loanDao().delete(id) }
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
+    /**
+     * Records [amountMinor] in [currency] as paid back on the loan. Refused in any currency but
+     * the loan's, or past what is left. [uid] is made once per form. Null when saved, else why not.
+     */
+    fun addLoanPayment(
+        uid: String,
+        loanId: Long,
+        amountMinor: Long,
+        currency: String,
+        occurredAtEpochMillis: Long,
+        note: String?
+    ): String? = loanResult {
+        graph.database.loanDao().addPayment(
+            SharedLoanPaymentEntity(
+                uid = uid, loanId = loanId, amountMinor = amountMinor, occurredAtEpochMillis = occurredAtEpochMillis,
+                note = note?.trim()?.takeIf { it.isNotEmpty() }, createdAtEpochMillis = currentTimeMillis()
+            ),
+            currency
+        )
+    }
+
+    /** Null when removed (or already gone), else why not. */
+    fun deleteLoanPayment(id: Long): String? = loanResult { graph.database.loanDao().deletePayment(id) }
+
+    private fun loanResult(write: suspend () -> Unit): String? = try {
+        runBlocking { write() }
+        null
+    } catch (e: InvalidLoanException) {
+        e.message
+    } catch (t: Throwable) {
+        "Couldn't save the loan: ${t.message ?: "Unknown error"}"
+    }
+
+    private fun SharedLoanEntity.toLoanItem(payments: List<SharedLoanPaymentEntity>): SharedLoanItem {
+        // Every write checks the sum, so it can't overflow here; the full amount only guards a damaged row.
+        val left = Loans.remainingMinor(amountMinor, payments.map { it.amountMinor }) ?: amountMinor
+        return SharedLoanItem(
+            id = id, uid = uid, personName = personName, isLent = direction == Loans.LENT, amountMinor = amountMinor,
+            currency = currency, paidMinor = amountMinor - left, remainingMinor = left, isSettled = left <= 0L, note = note,
+            occurredAtEpochMillis = occurredAtEpochMillis, paymentCount = payments.size,
+            lastPaymentEpochMillis = payments.maxOfOrNull { it.occurredAtEpochMillis }
+        )
+    }
+
+    // ── Trips ────────────────────────────────────────────────
+    // A trip groups the rows the user put in it ([Trips]). Nothing here changes a transaction,
+    // how it counts, or a balance.
+
+    /** Every trip with what it cost, newest first. */
+    fun getTrips(): List<SharedTripItem> = try {
+        runBlocking {
+            val (trips, members) = tripsWithMembers()
+            trips.map { it.toTripItem(members[it.id].orEmpty()) }
+        }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    fun getTrip(id: Long): SharedTripItem? = try {
+        runBlocking {
+            val trip = graph.database.tripDao().trip(id) ?: return@runBlocking null
+            trip.toTripItem(tripsWithMembers().second[id].orEmpty())
+        }
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** The rows in the trip, newest first. */
+    fun getTripTransactions(tripId: Long): List<SharedRecentTransactionItem> = try {
+        runBlocking { tripsWithMembers().second[tripId].orEmpty().sortedByDescending { it.occurredAtEpochMillis } }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    /**
+     * The rows in [period] (the trip's days, from the device calendar) that could be added: not
+     * transfers and not in any trip yet, newest first. [Trips.suggested] says which to tick.
+     */
+    fun getTripCandidates(period: SpendingPeriod): List<SharedRecentTransactionItem> = try {
+        runBlocking {
+            val rows = graph.transactionRepository.observeTransactions().first().map { it.toItem() }
+            val inATrip = graph.database.tripDao().members().map { it.transactionId }.toSet()
+            Trips.candidates(rows, period, inATrip)
+        }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    /** The trip the row is in, or null when it is in none (or couldn't be read). */
+    fun getTransactionTrip(transactionId: Long): SharedTripRef? = try {
+        runBlocking { graph.database.tripDao().tripOf(transactionId)?.let { SharedTripRef(it.id, it.name) } }
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** Saves a new trip. [uid] is made once per form, so a repeated save adds nothing. Null when saved, else why not. */
+    fun createTrip(uid: String, name: String, note: String?, startEpochMillis: Long?, endEpochMillis: Long?): String? = tripResult {
+        val now = currentTimeMillis()
+        graph.database.tripDao().create(
+            SharedTripEntity(
+                uid = uid, name = name, note = note, startEpochMillis = startEpochMillis, endEpochMillis = endEpochMillis,
+                createdAtEpochMillis = now, updatedAtEpochMillis = now
+            )
+        )
+    }
+
+    /** Rewrites the trip's name, note and dates. Which rows are in it doesn't change. */
+    fun updateTrip(id: Long, name: String, note: String?, startEpochMillis: Long?, endEpochMillis: Long?): String? = tripResult {
+        graph.database.tripDao().update(id, name, note, startEpochMillis, endEpochMillis, currentTimeMillis())
+    }
+
+    /** Deletes the trip; its transactions stay, in no trip. Deleting it again changes nothing. */
+    fun deleteTrip(id: Long): Boolean = try {
+        runBlocking { graph.database.tripDao().delete(id) }
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
+    /** Puts the row in trip [tripId] (moving it from any other), or in none when null. Null when saved, else why not. */
+    fun setTransactionTrip(transactionId: Long, tripId: Long?): String? = tripResult {
+        graph.database.tripDao().setTrip(transactionId, tripId)
+    }
+
+    /**
+     * Adds [transactionIds] to the trip in one write. Transfers, deleted rows and rows already in
+     * a trip are left as they are. Null when saved, else why not.
+     */
+    fun addTransactionsToTrip(tripId: Long, transactionIds: List<Long>): String? = tripResult {
+        graph.database.tripDao().addAll(tripId, transactionIds)
+    }
+
+    private suspend fun tripsWithMembers(): Pair<List<SharedTripEntity>, Map<Long, List<SharedRecentTransactionItem>>> {
+        val dao = graph.database.tripDao()
+        val trips = dao.trips()
+        val tripOf = dao.members().associate { it.transactionId to it.groupId }
+        // No row is in a trip: no need to read the whole ledger.
+        if (tripOf.isEmpty()) return trips to emptyMap()
+        val rows = graph.transactionRepository.observeTransactions().first().map { it.toItem() }
+        return trips to rows.mapNotNull { row -> tripOf[row.transactionId]?.let { it to row } }.groupBy({ it.first }, { it.second })
+    }
+
+    private fun tripResult(write: suspend () -> Unit): String? = try {
+        runBlocking { write() }
+        null
+    } catch (e: InvalidTripException) {
+        e.message
+    } catch (e: TransactionGoneException) {
+        e.message
+    } catch (t: Throwable) {
+        "Couldn't save the trip: ${t.message ?: "Unknown error"}"
+    }
+
+    private fun SharedTripEntity.toTripItem(members: List<SharedRecentTransactionItem>) = SharedTripItem(
+        id = id, uid = uid, name = name, note = note, startEpochMillis = startEpochMillis, endEpochMillis = endEpochMillis,
+        transactionCount = members.size, spent = Trips.spent(members)
+    )
+
+    // ── Reimbursable expenses ([Reimbursements]) ─────────────
+    // A label on money out. Nothing here adds income, changes how a row counts, or moves a balance.
+
+    /**
+     * Every live reimbursable expense, waiting or paid back, newest first. Reads only those rows,
+     * not the whole ledger. Null when the read failed, so a failure never reads as "none".
+     */
+    fun getReimbursements(): List<SharedRecentTransactionItem>? = try {
+        runBlocking { graph.database.transactionDao().getReimbursable().map { it.toDomain().toItem() } }
+    } catch (_: Throwable) {
+        null
+    }
+
+    /**
+     * Marks the row [Reimbursements.PENDING] or [Reimbursements.REIMBURSED], or not a reimbursable
+     * expense when [status] is null. Only money out takes a status. False when the row is gone, can't
+     * take it, or [status] isn't one of those.
+     */
+    fun setReimbursementStatus(transactionId: Long, status: String?): Boolean = try {
+        val parsed = Reimbursements.parse(status)
+        if (status != null && parsed == null) {
+            false
+        } else {
+            runBlocking { graph.database.transactionDao().setReimbursement(transactionId, parsed, currentTimeMillis()) > 0 }
+        }
+    } catch (_: Throwable) {
+        false
+    }
+
+    /**
+     * Marks every row of the trip that can be one ([Reimbursements.canMark]) as waiting to be paid
+     * back, in one write. Null when saved (even if there was nothing to mark), else why not.
+     */
+    fun markTripReimbursable(tripId: Long): String? = try {
+        runBlocking { graph.database.tripDao().markReimbursable(tripId, currentTimeMillis()) }
+        null
+    } catch (t: Throwable) {
+        "Couldn't mark the trip's expenses: ${t.message ?: "Unknown error"}"
+    }
+
+    // ── Backup methods ───────────────────────────────────────
+
+    /** The backed-up collections, read in one transaction. Null if the read failed. */
+    fun exportBackupSnapshot(): SharedBackupSnapshot? {
+        return try {
+            runBlocking { graph.database.backupDao().read().toSnapshot() }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * Replaces categories, accounts, budgets, transactions and (when [snapshot] has them) goals,
+     * loans and trips with [snapshot] in one transaction.
+     * Rows are written as they are, not replayed through manual add. On any failure nothing changes.
+     */
+    fun restoreBackup(snapshot: SharedBackupSnapshot): SharedBackupRestoreResult {
+        return try {
+            runBlocking { graph.database.backupDao().replace(snapshot.toTables(currentTimeMillis())) }
+            SharedBackupRestoreResult(
+                transactions = snapshot.transactions.size,
+                categories = snapshot.categories.size,
+                budgets = snapshot.budgets.size,
+                accounts = snapshot.accounts.size,
+                error = null,
+                goals = snapshot.goals?.size ?: 0,
+                loans = snapshot.loans?.size ?: 0,
+                trips = snapshot.trips?.size ?: 0
+            )
+        } catch (t: Throwable) {
+            SharedBackupRestoreResult(0, 0, 0, 0, error = t.message ?: "Unknown error")
+        }
+    }
+
     // ── Analytics methods ────────────────────────────────────
 
     /**
@@ -760,23 +1574,17 @@ class PennyWiseSharedFacade {
         return CurrencyConverter.fromRates(baseCurrency, rates.map { Triple(it.fromCurrency, it.toCurrency, it.rateMicros) })
     }
 
-    fun getTransactionsForPeriod(
-        startDateMs: Long,
-        endDateMs: Long,
-        type: String? = null
-    ): List<SharedRecentTransactionItem> {
-        return try {
-            runBlocking {
-                graph.transactionRepository.observeTransactions().first()
-                    .filter { txn ->
-                        txn.occurredAtEpochMillis in startDateMs..endDateMs &&
-                            (type == null || txn.transactionType.name.equals(type, ignoreCase = true))
-                    }
-                    .map { it.toItem() }
-            }
+    /**
+     * Spend, income and net of [period], per currency: the one figure Home, Analytics
+     * and the chat show for a period ([PeriodSpending]).
+     */
+    fun getPeriodTotals(period: SpendingPeriod): PeriodTotals {
+        val rows = try {
+            runBlocking { graph.transactionRepository.observeTransactions().first().map { it.toItem() } }
         } catch (_: Throwable) {
             emptyList()
         }
+        return PeriodSpending.totals(rows, period)
     }
 
     fun addSubscriptionAndLoadHome(
@@ -817,7 +1625,8 @@ class PennyWiseSharedFacade {
         merchantName: String,
         amountMinor: Long,
         category: String? = null,
-        currency: String = "INR"
+        currency: String = "INR",
+        nextPaymentEpochMillis: Long? = null
     ): Boolean {
         return try {
             runBlocking {
@@ -828,6 +1637,7 @@ class PennyWiseSharedFacade {
                         amountMinor = amountMinor,
                         category = category,
                         currency = currency,
+                        nextPaymentEpochMillis = nextPaymentEpochMillis,
                         createdAtEpochMillis = now,
                         updatedAtEpochMillis = now
                     )
@@ -844,12 +1654,14 @@ class PennyWiseSharedFacade {
         merchantName: String,
         amountMinor: Long,
         category: String? = null,
-        currency: String = "INR"
+        currency: String = "INR",
+        nextPaymentEpochMillis: Long? = null
     ): Boolean {
         return try {
             runBlocking {
                 // Copy the stored row so an edit keeps what the form doesn't
-                // show (state, next payment, bank, created date).
+                // show (state, bank, created date). The next payment date is on
+                // the form, so null here clears it.
                 val existing = graph.subscriptionRepository.observeAll().first()
                     .firstOrNull { it.id == id } ?: return@runBlocking false
                 graph.subscriptionRepository.upsert(
@@ -858,6 +1670,7 @@ class PennyWiseSharedFacade {
                         amountMinor = amountMinor,
                         category = category,
                         currency = currency,
+                        nextPaymentEpochMillis = nextPaymentEpochMillis,
                         updatedAtEpochMillis = currentTimeMillis()
                     )
                 )
@@ -1016,25 +1829,13 @@ class PennyWiseSharedFacade {
         val accounts = graph.accountRepository.observeBalances().first()
         val recentTransactions = transactions.take(10).map { it.toItem() }
 
-        val monthStart = monthStartEpochMillisIST()
-        val thisMonthTxns = transactions.filter { it.occurredAtEpochMillis >= monthStart }
-        println("[HomeSnapshot] monthStart=$monthStart, thisMonthTxnCount=${thisMonthTxns.size}, totalTxns=${transactions.size}")
-        // EXPENSE only, matching Android's home breakdown: TRANSFER moves money
-        // between the user's own accounts, and INVESTMENT/CREDIT are tracked as
-        // their own types.
-        val monthlyIncome = thisMonthTxns.filter { it.transactionType == SharedTransactionType.INCOME }.map { it.toItem() }
-        val monthlyExpense = thisMonthTxns.filter { it.transactionType == SharedTransactionType.EXPENSE }.map { it.toItem() }
-
         return SharedHomeSnapshot(
             categories = categories,
             recentTransactions = recentTransactions,
-            recentTransactionSummaries = recentTransactions.map { it.summary },
             transactionCount = transactions.size,
             subscriptionCount = subscriptions.size,
             budgetCount = budgets.size,
             accountCount = accounts.size,
-            monthlyIncome = monthlyIncome,
-            monthlyExpense = monthlyExpense,
             lastImportImported = imported,
             lastImportParsed = parsed,
             lastImportSkipped = skipped,
@@ -1055,7 +1856,6 @@ class PennyWiseSharedFacade {
             SharedHomeSnapshot(
                 categories = listOf("Others"),
                 recentTransactions = emptyList(),
-                recentTransactionSummaries = emptyList(),
                 transactionCount = 0,
                 subscriptionCount = 0,
                 budgetCount = 0,
@@ -1067,21 +1867,6 @@ class PennyWiseSharedFacade {
             )
         }
     }
-
-    private fun com.pennywiseai.shared.data.model.SharedTransaction.toItem() =
-        SharedRecentTransactionItem(
-            transactionId = id,
-            merchantName = merchantName,
-            category = category,
-            amountMinor = amountMinor,
-            currency = currency,
-            transactionType = transactionType.name,
-            occurredAtEpochMillis = occurredAtEpochMillis,
-            note = note,
-            bankName = bankName,
-            accountLast4 = accountLast4,
-            summary = "$merchantName - $category - $currency ${MinorUnits.toPlain(amountMinor, currency)}"
-        )
 
     private fun com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity.toAccountItem() =
         SharedAccountItem(

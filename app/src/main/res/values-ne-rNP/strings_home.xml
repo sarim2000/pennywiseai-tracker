@@ -16,6 +16,7 @@
     <string name="home_section_loans">ऋणहरू</string>
     <string name="home_section_groups">समूहहरू</string>
     <string name="home_section_accounts">बैंक खाता</string>
+    <!-- Last row of Home's accounts: the credit cards' unused limit, totalled per currency -->
     <string name="home_section_activity">गतिविधि</string>
     <!-- Empty state -->
     <string name="home_empty_headline">अझै कुनै लेनदेन छैन</string>
@@ -32,7 +33,7 @@
     <string name="home_resync_scan_again">सबै सन्देश फेरि स्क्यान गर्नुहोस्</string>
     <string name="home_resync_scan_again_desc">छुटेका जति थपिन्छन्। तपाईंका सम्पादन र भइरहेका सबै लेनदेन जस्ताको तस्तै रहन्छन्।</string>
     <string name="home_resync_rebuild">सुरुदेखि फेरि बनाउनुहोस्</string>
-    <string name="home_resync_rebuild_desc">पार्सर सुधारहरू लागू गर्न SMS लेनदेन फेरि पढिन्छ। SMS लेनदेनमा गरिएका सम्पादन रिसेट हुन्छन्। म्यानुअल, आयात गरिएका, ऋण र समूहमा राखिएका लेनदेन जोगाइन्छन्।</string>
+    <!-- Second step before "Rebuild from scratch" runs (#1555) -->
     <!-- More options sheet -->
     <string name="home_menu_title">थप विकल्पहरू</string>
     <string name="home_menu_edit_home">होम स्क्रिन सम्पादन गर्नुहोस्</string>
@@ -84,7 +85,7 @@
     <string name="type_filter_all">सबै</string>
     <string name="type_filter_income">आम्दानी</string>
     <string name="type_filter_expense">खर्च</string>
-    <string name="type_filter_credit">क्रेडिट</string>
+    <string name="type_filter_credit">कार्ड खर्च</string>
     <string name="type_filter_spending">खर्च</string>
     <string name="type_filter_transfer">स्थानान्तरण</string>
     <string name="type_filter_investment">लगानी</string>
@@ -111,7 +112,6 @@
     <string name="sms_scan_failed">स्क्यान असफल भयो। कृपया फेरि प्रयास गर्नुहोस्।</string>
     <string name="sms_scan_cancelled">स्क्यान रद्द भयो</string>
     <string name="sms_scan_starting">स्क्यान सुरु हुँदैछ...</string>
-    <string name="sms_scan_indicator">SMS स्क्यान गर्दै: %1$d/%2$d</string>
     <!-- Short elapsed/remaining durations -->
     <string name="duration_hours_minutes">%1$dघ %2$dमि</string>
     <string name="duration_minutes_seconds">%1$dमि %2$dसे</string>
@@ -202,11 +202,11 @@
     <!-- Cash flow card -->
     <string name="cash_flow_title">चलायमान पैसा</string>
     <string name="cash_flow_subtitle">यो महिनाको शुद्ध नगद प्रवाहबाहिरका माध्यमहरू</string>
-    <string name="cash_flow_credit">क्रेडिट</string>
+    <string name="cash_flow_credit">कार्ड खर्च</string>
     <string name="cash_flow_invested">लगानी गरिएको</string>
     <string name="cash_flow_transferred">स्थानान्तरण गरिएको</string>
     <!-- Transaction row -->
-    <string name="txn_item_tag_credit">क्रेडिट</string>
+    <string name="txn_item_tag_credit">कार्ड</string>
     <string name="txn_item_tag_transfer">स्थानान्तरण</string>
     <string name="txn_item_tag_investment">लगानी</string>
     <string name="txn_item_tag_recurring">पुनरावृत्ती हुने</string>
@@ -308,6 +308,8 @@
     </plurals>
     <!-- Balance chart legend -->
     <string name="balance_chart_label">सन्तुलन प्रवृत्ति</string>
+    <!-- A selected chart point that averages several days: their first and last date -->
+    <!-- Under the date range above: the averaged amount (%1$s). Keep it short. -->
     <!-- One-time Home card for engaged free users (#945). No price, link or website. -->
     <string name="pro_home_card_title">PennyWise मन पर्यो?</string>
     <string name="pro_home_card_body">Pro ले असीमित नियम, लक्ष्य, निर्यात र स्टेटमेन्ट आयात थप्छ।</string>
@@ -349,4 +351,9 @@
     <string name="safe_to_spend_choose_accounts">खाता छान्नुहोस्</string>
     <string name="safe_to_spend_done">समाप्त</string>
     <string name="safe_to_spend_footnote">बिलहरू तपाईंका सक्रिय सदस्यताबाट लिइन्छन्। क्रेडिट कार्ड र ऋणलाई खर्च गर्न मिल्ने पैसामा गनिँदैन।</string>
+    <!-- Weekly guess: a Home card and its sheet. %1$s is a category name, %2$s a currency code. -->
+    <!-- %1$s is the setting's name, "Count card spend as expense". -->
+    <!-- %1$s is the guessed amount. -->
+    <!-- %1$d is a whole percent. -->
+    <!-- %1$s is an amount, %2$d a whole percent. -->
 </resources>

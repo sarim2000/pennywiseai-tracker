@@ -76,7 +76,7 @@ struct BankSmsSetupScreen: View {
             Section {
                 Button("Test with a sample message") { Task { await runSample() } }
                 if let testResult {
-                    Text(testResult)
+                    MaskedText(testResult)
                         .font(AppTypography.body)
                 }
             } header: {
@@ -128,14 +128,15 @@ struct BankSmsSetupScreen: View {
         let ref = (0..<12).map { _ in String(Int.random(in: 0...9)) }.joined()
         let date = Date().formatted(.dateTime.day(.twoDigits).month(.twoDigits).year(.twoDigits))
         let sample = "Sent Rs.450.00 From HDFC Bank A/C *0000 To GroceryMart On \(date) Ref \(ref) Not You? Call 18000000000/SMS BLOCK UPI to 7000000000"
-        let outcome = await BankSmsImport.run(sender: "AX-HDFCBK-S", body: sample)
+        // The sample is never queued for the AI or held for review: it's removed right after, and isn't the user's.
+        let outcome = await BankSmsImport.run(sender: "AX-HDFCBK-S", body: sample, allowQueue: false, holdUnread: false)
         if let id = outcome.savedTransactionId {
             let removed = PennyWiseSharedFacade.companion.shared.deleteTransaction(transactionId: id)
             testResult = removed
-                ? "\(outcome.message). It works. The sample has been removed."
-                : "\(outcome.message). It works, but the sample couldn't be removed. Delete it from Transactions."
+                ? "\(outcome.dialog). It works. The sample has been removed."
+                : "\(outcome.dialog). It works, but the sample couldn't be removed. Delete it from Transactions."
         } else {
-            testResult = outcome.message
+            testResult = outcome.dialog
         }
     }
 

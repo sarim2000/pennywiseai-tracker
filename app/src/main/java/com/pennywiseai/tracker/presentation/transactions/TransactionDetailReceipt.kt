@@ -8,6 +8,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.CallSplit
+import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.automirrored.filled.Input
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.*
@@ -28,11 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,6 +56,7 @@ import com.pennywiseai.tracker.ui.LocalNavAnimatedVisibilityScope
 import com.pennywiseai.tracker.ui.LocalSharedTransitionScope
 import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
+import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.SettledCheck
 import com.pennywiseai.tracker.ui.components.SplitBreakdownCard
 import com.pennywiseai.tracker.ui.components.SplitItem
@@ -62,7 +66,7 @@ import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.TransactionAvatar
-import com.pennywiseai.tracker.ui.components.cards.isUnsortedCategory
+import com.pennywiseai.tracker.ui.components.cards.needsCategory
 import com.pennywiseai.tracker.ui.components.cards.unsorted
 import com.pennywiseai.tracker.ui.components.mascot.Mascot
 import com.pennywiseai.tracker.ui.components.mascot.MascotMood
@@ -104,6 +108,7 @@ internal fun TransactionReceipt(
     accountProfileId: Long? = null,
     towardGoals: @Composable () -> Unit = {},
     splitWith: @Composable () -> Unit = {},
+    reimbursement: @Composable () -> Unit = {},
     whatWasThis: @Composable () -> Unit = {},
     onCategoryClick: () -> Unit = {},
     onEditClick: () -> Unit = {},
@@ -116,7 +121,7 @@ internal fun TransactionReceipt(
     val currentAlias by viewModel.currentMerchantAlias.collectAsStateWithLifecycle()
     val merchantName = currentAlias ?: merchantDisplay(transaction.merchantName) ?: transaction.merchantName
     val ruleSuggestion by viewModel.ruleSuggestion.collectAsStateWithLifecycle()
-    val unsorted = isUnsortedCategory(transaction.category) && !(hasSplits && splits.isNotEmpty())
+    val unsorted = transaction.needsCategory() && !(hasSplits && splits.isNotEmpty())
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -128,6 +133,7 @@ internal fun TransactionReceipt(
             settled = settled,
             primaryCurrency = primaryCurrency,
             convertedAmount = convertedAmount,
+            splitCount = if (hasSplits) splits.size else 0,
             loan = loan,
             onNavigateToLoanDetail = onNavigateToLoanDetail,
             onUnmarkLoanClick = onUnmarkLoanClick
@@ -166,6 +172,8 @@ internal fun TransactionReceipt(
         towardGoals()
 
         splitWith()
+
+        reimbursement()
 
         // ── Split Breakdown ──
         if (hasSplits && splits.isNotEmpty()) {
@@ -322,6 +330,7 @@ private fun DetailHero(
     settled: Boolean,
     primaryCurrency: String,
     convertedAmount: BigDecimal?,
+    splitCount: Int,
     loan: LoanEntity?,
     onNavigateToLoanDetail: (Long) -> Unit,
     onUnmarkLoanClick: () -> Unit
@@ -365,7 +374,14 @@ private fun DetailHero(
                 category = transaction.category,
                 size = Dimensions.Icon.detailBadge,
                 glyphSize = Dimensions.Icon.detailBadgeGlyph,
-                shape = MaterialShapes.Cookie9Sided.toShape()
+                shape = MaterialShapes.Cookie9Sided.toShape(),
+                unsorted = transaction.needsCategory(splitCount),
+                splitCount = splitCount,
+                transfer = transaction.transactionType == TransactionType.TRANSFER,
+                backdrop = MaterialTheme.colorScheme.background,
+                cornerSize = Dimensions.Icon.detailCornerBadge,
+                cornerGlyphSize = Dimensions.Icon.detailCornerBadgeGlyph,
+                logoShape = MaterialTheme.shapes.small,
             )
         }
 
@@ -419,6 +435,7 @@ private fun DetailHero(
         // Loan chip
         if (loan != null) {
             val loanColor = MaterialTheme.colorScheme.loan
+            val loanInk = MaterialTheme.colorScheme.inkOnWash(loanColor, Dimensions.Alpha.categoryTint)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -447,13 +464,13 @@ private fun DetailHero(
                             Icons.Default.SwapHoriz,
                             contentDescription = null,
                             modifier = Modifier.size(Dimensions.Icon.small),
-                            tint = loanColor
+                            tint = loanInk
                         )
                     },
                     colors = SuggestionChipDefaults.suggestionChipColors(
                         containerColor = loanColor.copy(alpha = Dimensions.Alpha.categoryTint),
-                        labelColor = loanColor,
-                        iconContentColor = loanColor
+                        labelColor = loanInk,
+                        iconContentColor = loanInk
                     ),
                     shape = CircleShape,
                     border = null
@@ -486,14 +503,20 @@ private fun primaryRows(
     val isSplit = hasSplits && splits.isNotEmpty()
     val categoryText = when {
         isSplit -> pluralStringResource(R.plurals.txn_detail_split_categories, splits.size, splits.size)
-        isUnsortedCategory(transaction.category) -> stringResource(R.string.home_section_unsorted)
+        transaction.needsCategory() -> stringResource(R.string.home_section_unsorted)
         else -> categoryLabel(transaction.category)
     }
     val categoryColor = when {
         isSplit -> MaterialTheme.colorScheme.primary
-        isUnsortedCategory(transaction.category) -> MaterialTheme.colorScheme.unsorted
+        transaction.needsCategory() -> MaterialTheme.colorScheme.unsorted
         else -> CategoryMapping.colorFor(transaction.category)
     }
+    val statusIcon = when {
+        isSplit -> Icons.AutoMirrored.Filled.CallSplit
+        transaction.needsCategory() -> Icons.AutoMirrored.Filled.Help
+        else -> null
+    }
+    val changeCategory = stringResource(R.string.txn_list_change_category)
     // Account, or both legs of a paired transfer. An account without a number
     // (a Cash account is ("Cash", "")) shows its name instead of a blank (#913).
     val accountText = transaction.accountNumber?.takeIf { it.isNotBlank() }?.let { number ->
@@ -506,14 +529,28 @@ private fun primaryRows(
 
     return buildList {
         add { position ->
-            GroupedRow(position = position, onClick = onCategoryClick) {
+            GroupedRow(
+                position = position,
+                onClick = onCategoryClick,
+                modifier = Modifier.semantics {
+                    onClick(label = changeCategory) {
+                        onCategoryClick()
+                        true
+                    }
+                }
+            ) {
                 DetailIcon(Icons.Outlined.Category)
                 Text(
                     stringResource(R.string.txn_detail_label_category),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.weight(1f)
                 )
-                CategoryDropdownChip(text = categoryText, color = categoryColor)
+                CategoryDropdownChip(
+                    text = categoryText,
+                    color = categoryColor,
+                    category = transaction.category.takeIf { statusIcon == null },
+                    statusIcon = statusIcon
+                )
             }
         }
         if (showTransferLegs) {
@@ -718,15 +755,18 @@ private fun DetailValueRow(
     }
 }
 
-/** The category's name on a wash of its colour, with a dropdown chevron. */
+/**
+ * The category's icon and name on a wash of its colour, with a dropdown chevron. A split
+ * or an unsorted row shows its [statusIcon] instead of a [category]'s. Silent but for the
+ * name: the row says the action.
+ */
 @Composable
-private fun CategoryDropdownChip(text: String, color: Color) {
+private fun CategoryDropdownChip(text: String, color: Color, category: String?, statusIcon: ImageVector?) {
     val fill = color.copy(alpha = Dimensions.Alpha.categoryTint)
     Surface(
         shape = CircleShape,
         color = fill,
-        // The wash lowers the colour's contrast with itself: check it over the row (GroupedRow's fill).
-        contentColor = color.readableOn(listOf(fill.compositeOver(MaterialTheme.colorScheme.surfaceContainerLow))),
+        contentColor = MaterialTheme.colorScheme.inkOnWash(color, Dimensions.Alpha.categoryTint),
         modifier = Modifier.heightIn(min = Dimensions.Component.chipHeight)
     ) {
         Row(
@@ -734,15 +774,26 @@ private fun CategoryDropdownChip(text: String, color: Color) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
+            if (statusIcon != null) {
+                Icon(statusIcon, contentDescription = null, modifier = Modifier.size(Dimensions.Icon.small))
+            } else if (category != null) {
+                CategoryIcon(
+                    category = category,
+                    size = Dimensions.Icon.small,
+                    washAlpha = Dimensions.Alpha.categoryTint,
+                    decorative = true
+                )
+            }
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
             Icon(
                 Icons.Default.ExpandMore,
-                contentDescription = stringResource(R.string.txn_list_change_category),
+                contentDescription = null,
                 modifier = Modifier.size(Dimensions.Icon.inline)
             )
         }

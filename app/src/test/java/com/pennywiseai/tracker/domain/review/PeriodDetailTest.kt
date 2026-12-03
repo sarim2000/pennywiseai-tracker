@@ -4,6 +4,7 @@ import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
+import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,6 +59,7 @@ class PeriodDetailTest {
         assertEquals(3, jod.size)
         assertFalse(jod[0].hasActivity)
         assertEquals(BigDecimal("40"), jod[2].spent)
+        assertEquals(TransactionTypeFilter.EXPENSE, detail.spendFilter)
         // Dollars stay in their own series, never added to dinars.
         assertEquals(BigDecimal("5"), detail.cycles.getValue("USD")[0].spent)
         assertEquals(BigDecimal.ZERO, detail.cycles.getValue("USD")[2].spent)
@@ -81,6 +83,8 @@ class PeriodDetailTest {
         assertEquals(BigDecimal("150"), now.spent)
         assertEquals(BigDecimal("500"), now.income)
         assertEquals(BigDecimal("140"), now.byCategory.getValue("Food"))
+        // Card spend counts, so a cycle's list opens on Spending.
+        assertEquals(TransactionTypeFilter.SPENDING, detail.spendFilter)
         // Only rows that count as spending: no refunds, income or transfers.
         assertEquals(listOf("100", "70"), detail.spendRows.map { it.transaction.amount.toPlainString() })
 

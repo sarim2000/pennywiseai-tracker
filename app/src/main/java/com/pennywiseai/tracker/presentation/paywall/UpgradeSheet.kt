@@ -93,7 +93,6 @@ fun UpgradeSheet(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
-    val scope = rememberCoroutineScope()
 
     // One-shot dismiss event from the ViewModel. Modeled as a Channel/Flow
     // rather than persistent state so a stale ViewModel (Hilt scopes it to
@@ -432,6 +431,7 @@ private val PRO_FEATURES = listOf(
     R.string.upgrade_feature_pdf_reports,
     R.string.upgrade_feature_merge_accounts,
     R.string.upgrade_feature_goals,
+    R.string.upgrade_feature_trips,
 )
 
 @Composable

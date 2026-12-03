@@ -2,10 +2,11 @@ package com.pennywiseai.tracker.presentation.transactions
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.then
 import androidx.compose.material.icons.Icons
@@ -29,11 +30,12 @@ import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.tracker.domain.model.AmountInput
 import com.pennywiseai.tracker.presentation.add.ReceiptPickerSection
 import com.pennywiseai.tracker.ui.components.BrandIcon
+import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.RoundedField
+import com.pennywiseai.tracker.ui.components.SelectedCategoryIcon
 import com.pennywiseai.tracker.ui.components.SplitEditor
 import com.pennywiseai.tracker.ui.components.SplitItem
 import com.pennywiseai.tracker.ui.components.TagInputField
@@ -55,7 +57,7 @@ internal fun editFilledColors() = TextFieldDefaults.colors(
     focusedIndicatorColor = Color.Transparent,
     unfocusedIndicatorColor = Color.Transparent,
     focusedLabelColor = MaterialTheme.colorScheme.primary,
-    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.7f),
+    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
     disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     disabledIndicatorColor = Color.Transparent,
     disabledLabelColor = MaterialTheme.colorScheme.primary,
@@ -68,13 +70,6 @@ private val editTopShape: Shape @Composable get() = ListItemPosition.Top.toShape
 private val editMiddleShape: Shape @Composable get() = ListItemPosition.Middle.toShape()
 private val editBottomShape: Shape @Composable get() = ListItemPosition.Bottom.toShape()
 internal val editFullShape: Shape @Composable get() = RoundedField.shape
-
-// The editor keeps its last amount rather than take an empty or zero one, so the field
-// doesn't show one either; a sum that doesn't come to an amount yet is still fine.
-private val PositivePlainAmount = InputTransformation {
-    val text = asCharSequence().toString()
-    if (!AmountInput.hasOperator(text) && (text.toBigDecimalOrNull()?.signum() ?: 0) <= 0) revertAllChanges()
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,16 +100,34 @@ internal fun EditableTransactionHeader(
                 transaction.currency.ifEmpty { primaryCurrency }
             )
             val amountSum = amount.sumHint
+            val accounts by viewModel.availableAccounts.collectAsStateWithLifecycle()
+            // A refused Save: the error sits under the field (a snackbar hides behind the
+            // keyboard), and the field is scrolled into view each time.
+            val refusals by viewModel.amountRefusals.collectAsStateWithLifecycle()
+            val amountInView = remember { BringIntoViewRequester() }
+            LaunchedEffect(refusals) { if (refusals > 0) amountInView.bringIntoView() }
             TextField(
                 state = amount.state,
-                inputTransformation = amount.inputTransformation.then(PositivePlainAmount),
+                inputTransformation = amount.inputTransformation,
                 label = { Text(stringResource(R.string.txn_detail_field_amount), fontWeight = FontWeight.SemiBold) },
                 textStyle = MaterialTheme.typography.headlineSmall.money(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                isError = amountSum?.isError == true,
-                supportingText = amountSum.orSupporting(),
+                isError = amountSum?.isError == true || refusals > 0,
+                supportingText = amountSum.orSupporting(
+                    if (refusals > 0) {
+                        { Text(stringResource(R.string.txn_detail_error_amount_positive_number)) }
+                    } else {
+                        // #1541: a manual account's balance counts only rows in its own currency.
+                        val rowCurrency = transaction.currency.ifEmpty { primaryCurrency }
+                        accounts.matchFor(transaction.accountNumber, transaction.bankName)
+                            ?.manualCurrency?.takeIf { it != rowCurrency }
+                            ?.let { accountCurrency ->
+                                { Text(stringResource(R.string.txn_detail_currency_not_in_balance, rowCurrency, accountCurrency)) }
+                            }
+                    }
+                ),
                 lineLimits = TextFieldLineLimits.SingleLine,
-                modifier = Modifier.weight(1f).then(amount.modifier),
+                modifier = Modifier.weight(1f).bringIntoViewRequester(amountInView).then(amount.modifier),
                 shape = editFullShape,
                 colors = editFilledColors()
             )
@@ -255,6 +268,7 @@ internal fun EditableTransactionHeader(
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(0.7f),
                         labelColor = MaterialTheme.colorScheme.onSurface
                     ),
@@ -548,10 +562,11 @@ private fun BudgetImpactSection(viewModel: TransactionDetailViewModel) {
                 OutlinedTextField(
                     shape = RoundedField.shape,
                     state = rememberSyncedTextFieldState(
-                        budgetCategory ?: stringResource(R.string.txn_detail_budget_select_category)
+                        budgetCategory?.let { categoryLabel(it) } ?: stringResource(R.string.txn_detail_budget_select_category)
                     ) {},
                     readOnly = true,
                     label = { Text(stringResource(R.string.txn_detail_budget_category)) },
+                    leadingIcon = budgetCategory?.let { { SelectedCategoryIcon(it) } },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -573,6 +588,7 @@ private fun BudgetImpactSection(viewModel: TransactionDetailViewModel) {
                         pickable.forEach { category ->
                             DropdownMenuItem(
                                 text = { Text(categoryLabel(category)) },
+                                leadingIcon = { CategoryIcon(category, size = Dimensions.Icon.inline, decorative = true) },
                                 onClick = {
                                     viewModel.updateBudgetCategory(category)
                                     expanded = false

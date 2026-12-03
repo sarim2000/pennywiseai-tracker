@@ -3,6 +3,7 @@ package com.pennywiseai.parser.core.bank
 import com.pennywiseai.parser.core.test.ExpectedTransaction
 import com.pennywiseai.parser.core.test.ParserTestCase
 import com.pennywiseai.parser.core.test.ParserTestUtils
+import com.pennywiseai.parser.core.test.SimpleTestCase
 import org.junit.jupiter.api.*
 import java.math.BigDecimal
 
@@ -19,6 +20,12 @@ class HDFCBankParserTest {
 
         val testCases = listOf(
             // Bill Alert - should NOT parse as transaction
+            ParserTestCase(
+                name = "SmartEMI offer naming a past spend - Should Not Parse",
+                message = "More spends, smaller payments. Convert Rs.3619 spent on your HDFC Bank Credit Card ending xx0000 to SmartEMI: https://example.com/a T&C",
+                sender = "AX-HDFCBN-P",
+                shouldParse = false
+            ),
             ParserTestCase(
                 name = "Bill Alert Notification - Should Not Parse",
                 message = """New Bill Alert:
@@ -165,6 +172,51 @@ T&C. Ignore if paid""",
                     accountLast4 = "4321",
                     merchant = "ACMEPAYMENTS"
                 )
+            ),
+
+            ParserTestCase(
+                name = "Pixel Play Credit Card UPI - decimal amount",
+                message = "A transaction of Rs. 2,379.11 was made using your HDFC Bank Pixel Play Credit Card at credpay.redbus@axis via UPI 000000000000 on 16/11/26 at 21:37. Not you? Block your Card: https://example.invalid/b or SMS BLOCKPCC 0000 to 1800000000",
+                sender = "JM-HDFC-BK",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("2379.11"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.CREDIT,
+                    merchant = "credpay.redbus",
+                    accountLast4 = "0000"
+                )
+            ),
+
+            ParserTestCase(
+                name = "Pixel Play Credit Card UPI - whole amount",
+                message = "A transaction of Rs. 2,222 was made using your HDFC Bank Pixel Play Credit Card at credpay.redbus@axis via UPI 000000000000 on 16/11/26 at 21:37. Not you? Block your Card: https://example.invalid/b or SMS BLOCKPCC 0000 to 1800000000",
+                sender = "JM-HDFC-BK",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("2222"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.CREDIT,
+                    merchant = "credpay.redbus",
+                    accountLast4 = "0000"
+                )
+            ),
+            ParserTestCase(
+                name = "Pixel Play Credit Card UPI - numeric VPA keeps merchant",
+                message = "A transaction of Rs. 2,222 was made using your HDFC Bank Pixel Play Credit Card at 0000000000@axis via UPI 000000000000 on 16/11/26 at 21:37. Not you? Block your Card: https://example.invalid/b or SMS BLOCKPCC 0000 to 1800000000",
+                sender = "JM-HDFC-BK",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("2222"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.CREDIT,
+                    merchant = "0000000000",
+                    accountLast4 = "0000"
+                )
+            ),
+
+            ParserTestCase(
+                name = "Pixel Play non-transaction card-block message - Should Not Parse",
+                message = "Block your HDFC Bank Pixel Play Credit Card for transactions above Rs. 5,000.00? SMS BLOCKPCC 0000 to 1800000000",
+                sender = "JM-HDFC-BK",
+                shouldParse = false
             )
         )
 
@@ -172,6 +224,7 @@ T&C. Ignore if paid""",
             "CP-HDFCBK-S" to true,
             "AX-HDFCBK-S" to true,
             "JM-HDFCBK-S" to true,
+            "JM-HDFC-BK" to true,
             "HDFCBANK" to true,
             "SBI" to false,
             "" to false
@@ -179,4 +232,24 @@ T&C. Ignore if paid""",
 
         return ParserTestUtils.runTestSuite(parser, testCases, handleCases, "HDFC Bank Parser Tests")
     }
+
+    @TestFactory
+    fun `factory routes Pixel Play UPI alerts to HDFC`(): List<DynamicTest> =
+        ParserTestUtils.runFactoryTestSuite(
+            listOf(
+                SimpleTestCase(
+                    bankName = "HDFC Bank",
+                    sender = "JM-HDFC-BK",
+                    currency = "INR",
+                    message = "A transaction of Rs. 2,222 was made using your HDFC Bank Pixel Play Credit Card at credpay.redbus@axis via UPI 000000000000 on 16/11/26 at 21:37. Not you? Block your Card: https://example.invalid/b or SMS BLOCKPCC 0000 to 1800000000",
+                    expected = ExpectedTransaction(
+                        amount = BigDecimal("2222"),
+                        currency = "INR",
+                        type = com.pennywiseai.parser.core.TransactionType.CREDIT,
+                        merchant = "credpay.redbus"
+                    )
+                )
+            ),
+            "HDFC Pixel Play Factory Tests"
+        )
 }

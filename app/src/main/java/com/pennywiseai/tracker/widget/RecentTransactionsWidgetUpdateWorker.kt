@@ -17,6 +17,7 @@ import com.pennywiseai.tracker.data.currency.CurrencyConversionService
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.nameForBuiltin
+import com.pennywiseai.tracker.data.ledger.countedAmount
 import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
@@ -27,6 +28,9 @@ import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.filterTransactionsByProfile
+import com.pennywiseai.tracker.ui.components.cards.avatarCorner
+import com.pennywiseai.tracker.ui.icons.BrandIcons
+import com.pennywiseai.tracker.ui.icons.CategoryIconLibrary
 import com.pennywiseai.tracker.ui.icons.CategoryMapping
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.inAppLanguage
@@ -189,17 +193,14 @@ class RecentTransactionsWidgetUpdateWorker @AssistedInject constructor(
             val categories = categoryRepository.getAllCategories().first()
             val categoryByName = categories.associateBy { it.name }
             val unsorted = categories.nameForBuiltin("Others")
+            val splitCounts = transactionRepository.observeSplitCounts().first()
 
             val recentItems = allTransactions
                 .take(MAX_ITEMS)
                 .map { tx ->
                     // If a foreign txn has no rate, show it in its native currency
                     // rather than mislabeling a face value as targetCurrency (#670).
-                    val converted = if (!tx.currency.equals(targetCurrency, ignoreCase = true)) {
-                        currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, targetCurrency)
-                    } else {
-                        tx.amount
-                    }
+                    val converted = inTarget(tx)
                     val amount = converted ?: tx.amount
                     val itemCurrency = if (converted != null) targetCurrency else tx.currency
                     val title = tx.merchantName.takeIf { it.isNotBlank() }
@@ -209,10 +210,17 @@ class RecentTransactionsWidgetUpdateWorker @AssistedInject constructor(
                     val categoryText = CategoryMapping.label(ctx, tx.category, categories)
                     val meta = listOf(categoryText, whenText).filter { it.isNotBlank() }.joinToString(" · ")
                     val category = categoryByName[tx.category]
-                    val badge = category?.icon?.takeIf { it.isNotBlank() }
+                    // A text badge: an emoji shows as is; a picked vector icon can't, so it gets the initial.
+                    val badge = CategoryIconLibrary.emojiFor(category?.icon)
                         ?: categoryText.trim().takeIf { it.isNotEmpty() }
                             ?.let { String(Character.toChars(it.codePointAt(0))).uppercase(locale) }
                         ?: ""
+
+                    val split = (splitCounts[tx.id] ?: 0) > 0
+                    // Not for a row that counts for nothing (excluded, or a loan in full), nor a split one, as on Home.
+                    val needsCategory = tx.category == unsorted && !split && tx.countedAmount().signum() > 0
+                    val brand = BrandIcons.brandKey(tx.merchantName)
+                    val glyph = categoryGlyphRef(tx.category, tx.merchantName, categoryByName)
 
                     RecentTransactionItem(
                         title = title,
@@ -222,9 +230,20 @@ class RecentTransactionsWidgetUpdateWorker @AssistedInject constructor(
                         currency = itemCurrency,
                         transactionType = tx.transactionType,
                         transactionId = tx.id,
-                        needsCategory = tx.category == unsorted,
+                        needsCategory = needsCategory,
                         badge = badge,
-                        colorArgb = CategoryMapping.colorFor(tx.category, category?.color).toArgb().toLong() and 0xFFFFFFFFL
+                        colorArgb = CategoryMapping.colorFor(tx.category, category?.color).toArgb().toLong() and 0xFFFFFFFFL,
+                        brand = brand.orEmpty(),
+                        categoryIcon = glyph.icon,
+                        builtinKey = glyph.builtinKey,
+                        split = split,
+                        corner = avatarCorner(
+                            hasLogo = brand != null,
+                            category = tx.category,
+                            unsorted = needsCategory,
+                            split = split,
+                            transfer = tx.transactionType == TransactionType.TRANSFER
+                        )?.name.orEmpty()
                     )
                 }
 

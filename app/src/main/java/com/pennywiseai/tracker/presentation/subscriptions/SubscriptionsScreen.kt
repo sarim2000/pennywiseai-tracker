@@ -10,11 +10,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -58,7 +56,6 @@ import com.pennywiseai.tracker.ui.animations.rememberAnimationsEnabled
 import com.pennywiseai.tracker.ui.animations.rememberEntranceDone
 import com.pennywiseai.tracker.ui.animations.staggerDelayMs
 import com.pennywiseai.tracker.ui.components.*
-import com.pennywiseai.tracker.ui.components.AmountBarDialogHost
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.DockNavAction
 import com.pennywiseai.tracker.ui.components.LocalNavDock
@@ -487,7 +484,7 @@ fun SubscriptionsScreen(
             // Loading State
             if (uiState.isLoading) {
                 items(5) {
-                    SubscriptionItemSkeleton()
+                    TransactionItemSkeleton()
                 }
             }
         }
@@ -1049,155 +1046,25 @@ private fun EditSubscriptionDialog(
     val isValid = merchantName.isNotBlank() && parsedAmount != null && parsedAmount > BigDecimal.ZERO &&
         !totalPaymentsError && !paymentsMadeError
 
-    AlertDialog(
+    // Rows sit one tonal step above the sheet, or they vanish into it.
+    val rowColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val edited = merchantName != subscription.merchantName ||
+        amountText != subscription.amount.toPlainString() ||
+        category != subscription.category.orEmpty() ||
+        nextDate != subscription.nextPaymentDate ||
+        accountChanged ||
+        totalPaymentsText != subscription.totalPayments?.toString().orEmpty() ||
+        paymentsMadeText != subscription.paymentsMade.takeIf { subscription.totalPayments != null }?.toString().orEmpty()
+    PennyWiseFormSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.subscriptions_edit_title)) },
-        text = {
-            // Scrolls so the last field stays reachable on a short screen with the keyboard up.
-            AmountBarDialogHost {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    OutlinedTextField(
-                        shape = RoundedField.shape,
-                        state = merchantNameState,
-                        label = { Text(stringResource(R.string.subscriptions_edit_name)) },
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    val amount = rememberAmountEntry(amountText, { amountText = it.filter { c -> c.isDigit() || c == '.' } }, subscription.currency)
-                    val amountSum = amount.sumHint
-                    OutlinedTextField(
-                        shape = RoundedField.shape,
-                        state = amount.state,
-                        inputTransformation = amount.inputTransformation,
-                        label = { Text(stringResource(R.string.subscriptions_edit_amount, subscription.currency)) },
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal
-                        ),
-                        supportingText = amountSum.orSupporting(),
-                        modifier = Modifier.fillMaxWidth().then(amount.modifier),
-                        isError = amountSum?.isError ?: (parsedAmount == null || (parsedAmount != null && parsedAmount <= BigDecimal.ZERO))
-                    )
-                    GroupedRow(position = ListItemPosition.Single, onClick = { showDatePicker = true }) {
-                        Icon(Icons.Default.CalendarToday, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        RowLabels(
-                            title = stringResource(R.string.subscriptions_edit_next_date),
-                            subtitle = nextDate?.format(AppDates.dateFormatter()) ?: stringResource(R.string.subscriptions_edit_tap_to_set),
-                            titleMaxLines = Int.MAX_VALUE
-                        )
-                    }
-                    OutlinedTextField(
-                        shape = RoundedField.shape,
-                        state = categoryState,
-                        label = { Text(stringResource(R.string.subscriptions_edit_category)) },
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    // Ends after N payments (#1061). Scheduled income is booked without counting, so expenses only.
-                    if (subscription.direction == SubscriptionDirection.EXPENSE) {
-                        OutlinedTextField(
-                            shape = RoundedField.shape,
-                            state = totalPaymentsState,
-                            inputTransformation = EDIT_PAYMENT_COUNT_INPUT,
-                            label = { Text(stringResource(R.string.subscriptions_edit_ends_after)) },
-                            isError = totalPaymentsError,
-                            lineLimits = TextFieldLineLimits.SingleLine,
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (totalPaymentsText.isNotEmpty()) {
-                            OutlinedTextField(
-                                shape = RoundedField.shape,
-                                state = paymentsMadeState,
-                                inputTransformation = EDIT_PAYMENT_COUNT_INPUT,
-                                label = { Text(stringResource(R.string.add_sub_already_paid)) },
-                                supportingText = if (paymentsMadeError) {
-                                    { Text(stringResource(R.string.add_sub_already_paid_error)) }
-                                } else null,
-                                isError = paymentsMadeError,
-                                lineLimits = TextFieldLineLimits.SingleLine,
-                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-
-                    // Funding account (#570). Marking this subscription paid moves
-                    // the chosen account's balance; "No account" keeps it unlinked.
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        GroupedRow(position = ListItemPosition.Single, onClick = { showAccountMenu = true }) {
-                            Icon(Icons.Default.AccountBalance, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            RowLabels(
-                                title = stringResource(R.string.subscriptions_edit_paid_from),
-                                subtitle = selectedAccount?.displayLabel ?: stringResource(R.string.subscriptions_edit_no_account),
-                                titleMaxLines = Int.MAX_VALUE,
-                                subtitleMaxLines = Int.MAX_VALUE
-                            )
-                        }
-                        DropdownMenu(
-                            shape = MaterialTheme.shapes.large,
-                            expanded = showAccountMenu,
-                            onDismissRequest = { showAccountMenu = false }
-                        ) {
-                            SelectableDropdownMenuItem(
-                                selected = selectedAccount == null,
-                                shapes = MenuDefaults.itemShape(0, 1),
-                                colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
-                                text = { Text(stringResource(R.string.subscriptions_edit_no_account)) },
-                                onClick = {
-                                    selectedAccount = null
-                                    accountChanged = true
-                                    showAccountMenu = false
-                                },
-                                leadingIcon = { Icon(Icons.Default.Block, contentDescription = null) },
-                                selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) }
-                            )
-                            HorizontalDivider()
-                            accounts.forEachIndexed { index, account ->
-                                SelectableDropdownMenuItem(
-                                    selected = selectedAccount?.id == account.id,
-                                    shapes = MenuDefaults.itemShape(index, accounts.size),
-                                    colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
-                                    text = {
-                                        Column {
-                                            Text(account.displayLabel)
-                                            Text(
-                                                CurrencyFormatter.formatCurrency(account.balance, account.currency),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    },
-                                    onClick = {
-                                        selectedAccount = account
-                                        accountChanged = true
-                                        showAccountMenu = false
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            account.getAccountType().icon,
-                                            contentDescription = null
-                                        )
-                                    },
-                                    selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = isValid,
-                onClick = withCommittedText {
+        // A stray swipe shouldn't throw away an edited form; Cancel, back and the scrim still close it.
+        swipeToDismiss = !edited,
+        title = stringResource(R.string.subscriptions_edit_title),
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.subscriptions_action_cancel),
+                confirmText = stringResource(R.string.subscriptions_edit_save),
+                onConfirm = withCommittedText {
                     val amount = amountText.trim().toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
                     val totalText = totalPaymentsState.text.toString()
                     val total = totalText.toIntOrNull()?.takeIf { it > 0 }
@@ -1208,13 +1075,149 @@ private fun EditSubscriptionDialog(
                         onSave(merchantName, amount, nextDate, category, selectedAccount, accountChanged, total, paid)
                     }
                 },
-                shapes = ButtonDefaults.shapes()
-            ) { Text(stringResource(R.string.subscriptions_edit_save)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.subscriptions_action_cancel)) }
+                confirmEnabled = isValid
+            )
         }
-    )
+    ) {
+        // The sheet already pads for the keyboard, so the dialog host (no IME padding) fits here.
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md)
+        ) {
+            OutlinedTextField(
+                shape = RoundedField.shape,
+                state = merchantNameState,
+                label = { Text(stringResource(R.string.subscriptions_edit_name)) },
+                lineLimits = TextFieldLineLimits.SingleLine,
+                modifier = Modifier.fillMaxWidth()
+            )
+            val amount = rememberAmountEntry(amountText, { amountText = it.filter { c -> c.isDigit() || c == '.' } }, subscription.currency)
+            val amountSum = amount.sumHint
+            OutlinedTextField(
+                shape = RoundedField.shape,
+                state = amount.state,
+                inputTransformation = amount.inputTransformation,
+                label = { Text(stringResource(R.string.subscriptions_edit_amount, subscription.currency)) },
+                lineLimits = TextFieldLineLimits.SingleLine,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal
+                ),
+                supportingText = amountSum.orSupporting(),
+                modifier = Modifier.fillMaxWidth().then(amount.modifier),
+                isError = amountSum?.isError ?: (parsedAmount == null || (parsedAmount != null && parsedAmount <= BigDecimal.ZERO))
+            )
+            GroupedRow(position = ListItemPosition.Single, onClick = { showDatePicker = true }, containerColor = rowColor) {
+                Icon(Icons.Default.CalendarToday, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                RowLabels(
+                    title = stringResource(R.string.subscriptions_edit_next_date),
+                    subtitle = nextDate?.format(AppDates.dateFormatter()) ?: stringResource(R.string.subscriptions_edit_tap_to_set),
+                    titleMaxLines = Int.MAX_VALUE
+                )
+            }
+            OutlinedTextField(
+                shape = RoundedField.shape,
+                state = categoryState,
+                label = { Text(stringResource(R.string.subscriptions_edit_category)) },
+                lineLimits = TextFieldLineLimits.SingleLine,
+                modifier = Modifier.fillMaxWidth()
+            )
+            // Ends after N payments (#1061). Scheduled income is booked without counting, so expenses only.
+            if (subscription.direction == SubscriptionDirection.EXPENSE) {
+                OutlinedTextField(
+                    shape = RoundedField.shape,
+                    state = totalPaymentsState,
+                    inputTransformation = EDIT_PAYMENT_COUNT_INPUT,
+                    label = { Text(stringResource(R.string.subscriptions_edit_ends_after)) },
+                    isError = totalPaymentsError,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (totalPaymentsText.isNotEmpty()) {
+                    OutlinedTextField(
+                        shape = RoundedField.shape,
+                        state = paymentsMadeState,
+                        inputTransformation = EDIT_PAYMENT_COUNT_INPUT,
+                        label = { Text(stringResource(R.string.add_sub_already_paid)) },
+                        supportingText = if (paymentsMadeError) {
+                            { Text(stringResource(R.string.add_sub_already_paid_error)) }
+                        } else null,
+                        isError = paymentsMadeError,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            // Funding account (#570). Marking this subscription paid moves
+            // the chosen account's balance; "No account" keeps it unlinked.
+            Box(modifier = Modifier.fillMaxWidth()) {
+                GroupedRow(position = ListItemPosition.Single, onClick = { showAccountMenu = true }, containerColor = rowColor) {
+                    Icon(Icons.Default.AccountBalance, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    RowLabels(
+                        title = stringResource(R.string.subscriptions_edit_paid_from),
+                        subtitle = selectedAccount?.displayLabel ?: stringResource(R.string.subscriptions_edit_no_account),
+                        titleMaxLines = Int.MAX_VALUE,
+                        subtitleMaxLines = Int.MAX_VALUE
+                    )
+                }
+                DropdownMenu(
+                    shape = MaterialTheme.shapes.large,
+                    expanded = showAccountMenu,
+                    onDismissRequest = { showAccountMenu = false }
+                ) {
+                    SelectableDropdownMenuItem(
+                        selected = selectedAccount == null,
+                        shapes = MenuDefaults.itemShape(0, 1),
+                        colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
+                        text = { Text(stringResource(R.string.subscriptions_edit_no_account)) },
+                        onClick = {
+                            selectedAccount = null
+                            accountChanged = true
+                            showAccountMenu = false
+                        },
+                        leadingIcon = { Icon(Icons.Default.Block, contentDescription = null) },
+                        selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) }
+                    )
+                    HorizontalDivider()
+                    accounts.forEachIndexed { index, account ->
+                        SelectableDropdownMenuItem(
+                            selected = selectedAccount?.id == account.id,
+                            shapes = MenuDefaults.itemShape(index, accounts.size),
+                            colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
+                            text = {
+                                Column {
+                                    Text(account.displayLabel)
+                                    Text(
+                                        CurrencyFormatter.formatCurrency(account.balance, account.currency),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            onClick = {
+                                selectedAccount = account
+                                accountChanged = true
+                                showAccountMenu = false
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    account.getAccountType().icon,
+                                    contentDescription = null
+                                )
+                            },
+                            selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) }
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     if (showDatePicker) {
         val datePickerState = rememberDatePickerState(
@@ -1237,11 +1240,4 @@ private fun EditSubscriptionDialog(
             DatePicker(state = datePickerState)
         }
     }
-}
-
-@Composable
-private fun SubscriptionItemSkeleton(
-    modifier: Modifier = Modifier
-) {
-    TransactionItemSkeleton(modifier = modifier)
 }

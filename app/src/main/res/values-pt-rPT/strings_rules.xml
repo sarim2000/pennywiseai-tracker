@@ -462,7 +462,7 @@
     <!-- Transaction type labels (stored value stays the enum name) -->
     <string name="rules_type_income">Rendimento</string>
     <string name="rules_type_expense">Despesa</string>
-    <string name="rules_type_credit">Crédito</string>
+    <string name="rules_type_credit">Gasto com cartão</string>
     <string name="rules_type_transfer">Transferência</string>
     <string name="rules_type_investment">Investimento</string>
     <string name="rules_select_transaction_type">Selecionar tipo de transação:</string>
@@ -509,7 +509,6 @@
     <string name="rules_category_name_placeholder">ex: Aluguel</string>
     <string name="rules_merchant_placeholder">p.ex. Amazon</string>
     <string name="rules_description_value_placeholder">por exemplo, pagamento de assinatura mensal</string>
-    <string name="rules_account_bank_label">Conta / Nome do banco</string>
     <string name="rules_tag_name_label">Nome do Marcador</string>
     <!-- Rule preview sentence: "When <conditions>, <actions>" -->
     <string name="rules_preview_title">Pré-visualização da regra</string>

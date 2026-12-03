@@ -2,6 +2,7 @@
 
 package com.pennywiseai.shared.domain.chat
 
+import com.pennywiseai.shared.data.local.dao.TransactionGoneException
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.model.SharedCategory
 import com.pennywiseai.shared.data.model.SharedTransaction
@@ -11,7 +12,13 @@ import com.pennywiseai.shared.data.repository.SharedCategoryRepository
 import com.pennywiseai.shared.data.repository.SharedTransactionRepository
 import com.pennywiseai.shared.data.util.currentTimeMillis
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
+import com.pennywiseai.shared.domain.money.CurrencyTotal
 import com.pennywiseai.shared.domain.money.MinorUnits
+import com.pennywiseai.shared.domain.money.MoneyTotals
+import com.pennywiseai.shared.domain.money.PeriodSpending
+import com.pennywiseai.shared.domain.money.PeriodTotals
+import com.pennywiseai.shared.domain.money.SpendingPeriod
+import com.pennywiseai.shared.domain.money.toItem
 import com.pennywiseai.shared.domain.usecase.CreateManualTransactionUseCase
 import com.pennywiseai.shared.domain.usecase.ManualTransactionInput
 import com.pennywiseai.shared.domain.usecase.TransactionMutationResult
@@ -57,26 +64,24 @@ class ChatAssistant(
     private val timeZone: TimeZone = TimeZone.currentSystemDefault(),
     private val now: () -> Long = ::currentTimeMillis
 ) {
-    private val createUseCase = CreateManualTransactionUseCase(transactionRepository, accountRepository)
+    private val createUseCase = CreateManualTransactionUseCase(transactionRepository)
 
     private fun today(): LocalDate = Instant.fromEpochMilliseconds(now()).toLocalDateTime(timeZone).date
     private fun SharedTransaction.day(): LocalDate = Instant.fromEpochMilliseconds(occurredAtEpochMillis).toLocalDateTime(timeZone).date
 
-    private suspend fun thisMonth(): List<SharedTransaction> {
-        val today = today()
-        return transactionRepository.observeTransactions().first()
-            .filter { !it.isDeleted && it.day().let { d -> d.year == today.year && d.month == today.month } }
-    }
+    /** [month]'s figures, counted the way Home and Analytics count them ([PeriodSpending]). */
+    private suspend fun totalsOf(month: SpendingPeriod): PeriodTotals =
+        PeriodSpending.totals(transactionRepository.observeTransactions().first().filter { !it.isDeleted }.map { it.toItem() }, month)
 
     /** Built for every new chat, so the date, figures and lists are never stale (#959). */
-    suspend fun systemPrompt(): String {
+    suspend fun systemPrompt(month: SpendingPeriod): String {
         val categories = categoryRepository.observeCategories().first()
         val accounts = accountRepository.getDistinctAccounts().map { "${it.bankName} ${it.accountLast4}" }.distinct()
-        val month = thisMonth()
+        val totals = totalsOf(month)
         return ChatPrompt.compose(
             currentDate = today().toString(),
-            monthLine = "${perCurrency(month, SharedTransactionType.EXPENSE)} spent, " +
-                "${perCurrency(month, SharedTransactionType.INCOME)} income, ${month.size} transactions",
+            monthLine = "${perCurrency(totals.spent)} spent, " +
+                "${perCurrency(totals.income)} income, ${totals.rows.size} transactions",
             expenseCategories = categories.filter { !it.isIncome }.map { it.name },
             incomeCategories = categories.filter { it.isIncome }.map { it.name },
             accounts = accounts
@@ -84,18 +89,20 @@ class ChatAssistant(
     }
 
     /** Read-only: runs without a card. */
-    suspend fun monthSummary(): String {
-        val month = thisMonth()
-        return "This month: ${perCurrency(month, SharedTransactionType.EXPENSE)} spent, " +
-            "${perCurrency(month, SharedTransactionType.INCOME)} received, ${month.size} transactions."
+    suspend fun monthSummary(month: SpendingPeriod): String {
+        val totals = totalsOf(month)
+        return "This month: ${perCurrency(totals.spent)} spent, " +
+            "${perCurrency(totals.income)} received, ${totals.rows.size} transactions."
     }
 
     /** Read-only: runs without a card. */
-    suspend fun spendingByCategory(category: String): String {
+    suspend fun spendingByCategory(category: String, month: SpendingPeriod): String {
         val name = matchCategory(category, categoryRepository.observeCategories().first()) ?: category.trim()
-        val spent = thisMonth().filter { it.transactionType == SharedTransactionType.EXPENSE && it.category.equals(name, ignoreCase = true) }
+        // Refunds in the category come off it, as on Home and in Analytics.
+        // A split row counts here through its part in this category.
+        val spent = PeriodSpending.categoryRows(totalsOf(month).spendRows).filter { it.category.equals(name, ignoreCase = true) }
         if (spent.isEmpty()) return "Nothing spent on $name this month."
-        return "${perCurrency(spent, SharedTransactionType.EXPENSE)} on $name this month across ${spent.size} transactions."
+        return "${perCurrency(MoneyTotals.spendTotals(spent))} on $name this month across ${spent.size} transactions."
     }
 
     /** add_transaction: a draft for the user to confirm, in [currency] (the user's default). */
@@ -151,6 +158,10 @@ class ChatAssistant(
         if (category == null && merchant == null) {
             return ChatToolResult("Ask what to change it to: a category from their list or a new merchant name.")
         }
+        // Its parts' categories are the ones every figure counts, so a new one here would change nothing.
+        if (category != null && target.splits.isNotEmpty()) {
+            return ChatToolResult("${describe(target)} is $SPLIT_CATEGORY")
+        }
         val change = listOfNotNull(merchant?.let { "merchant $it" }, category?.let { "category $it" }).joinToString(", ")
         return ChatToolResult(
             "${closest}Shown to the user as a card to confirm: ${describe(target)} → $change. Nothing changes until they tap Update.",
@@ -189,26 +200,30 @@ class ChatAssistant(
             val current = transactionRepository.getById(action.transaction.id)
             if (current == null || current.isDeleted) {
                 "That transaction is gone"
+            } else if (action.newCategory != null && current.splits.isNotEmpty()) {
+                "It is $SPLIT_CATEGORY"
             } else {
-                transactionRepository.update(
-                    current.copy(
-                        merchantName = action.newMerchant ?: current.merchantName,
-                        category = action.newCategory ?: current.category,
-                        updatedAtEpochMillis = now()
+                try {
+                    transactionRepository.update(
+                        current.copy(
+                            merchantName = action.newMerchant ?: current.merchantName,
+                            category = action.newCategory ?: current.category,
+                            updatedAtEpochMillis = now()
+                        )
                     )
-                )
-                null
+                    null
+                } catch (_: TransactionGoneException) {
+                    // Deleted (with the rest of its transfer) since it was read.
+                    "That transaction is gone"
+                }
             }
         }
     }
 
     /** "INR 1200.00, USD 10.00": one figure per currency, never summed across them. */
-    private fun perCurrency(rows: List<SharedTransaction>, type: SharedTransactionType): String {
-        val totals = rows.filter { it.transactionType == type }
-            .groupBy { it.currency }
-            .mapValues { (_, list) -> list.sumOf { it.amountMinor } }
+    private fun perCurrency(totals: List<CurrencyTotal>): String {
         if (totals.isEmpty()) return "nothing"
-        return totals.entries.sortedByDescending { it.value }.joinToString(", ") { money(it.value, it.key) }
+        return totals.sortedByDescending { it.amountMinor }.joinToString(", ") { money(it.amountMinor, it.currency) }
     }
 
     /** An existing row in ITS currency, never relabelled with the default one. */
@@ -222,9 +237,13 @@ class ChatAssistant(
             return "$currency ${MinorUnits.toPlain(minor, currency)}"
         }
 
+        private const val SPLIT_CATEGORY = "split across categories, so its category can't be changed from the chat."
+
+        private val NON_ALPHANUMERIC = Regex("[^a-z0-9]+")
+
         /** Category the user named, tolerant of "Food", "food and dining", "FOOD & DINING". */
         internal fun matchCategory(wanted: String, categories: List<SharedCategory>): String? {
-            val norm = { x: String -> x.lowercase().replace("&", "and").replace(Regex("[^a-z0-9]+"), " ").trim() }
+            val norm = { x: String -> x.lowercase().replace("&", "and").replace(NON_ALPHANUMERIC, " ").trim() }
             val w = norm(wanted)
             if (w.isEmpty()) return null
             return categories.firstOrNull { norm(it.name) == w }?.name
@@ -408,7 +427,7 @@ object ChatPrompt {
         Accounts: ${promptList(accounts, MAX_ACCOUNT_CHARS).ifEmpty { "none yet" }}
 
         Plain text only: no markdown, asterisks or backticks.
-        """.trimIndent()
+    """.trimIndent()
 
     /** Names joined in order until [maxChars]; the rest are counted, not listed. */
     fun promptList(names: List<String>, maxChars: Int): String {

@@ -24,10 +24,6 @@ class CategoriesViewModel @Inject constructor(
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : ViewModel() {
 
-    // UI State
-    private val _uiState = MutableStateFlow(CategoriesUiState())
-    val uiState: StateFlow<CategoriesUiState> = _uiState.asStateFlow()
-
     // Categories list
     val categories: StateFlow<List<CategoryEntity>> = categoryRepository.getAllCategories()
         .stateIn(
@@ -47,7 +43,13 @@ class CategoriesViewModel @Inject constructor(
     private val _snackbarMessage = MutableStateFlow<UiText?>(null)
     val snackbarMessage: StateFlow<UiText?> = _snackbarMessage.asStateFlow()
 
+    // Why the last Save didn't land. Shown on the editor's name field: a snackbar
+    // would sit behind the full-height sheet.
+    private val _saveError = MutableStateFlow<UiText?>(null)
+    val saveError: StateFlow<UiText?> = _saveError.asStateFlow()
+
     fun showAddDialog() {
+        _saveError.value = null
         _editingCategory.value = null
         _showAddEditDialog.value = true
     }
@@ -55,6 +57,7 @@ class CategoriesViewModel @Inject constructor(
     fun showEditDialog(category: CategoryEntity) {
         // Built-ins can be renamed and restyled too (#823); the dialog locks their
         // type and parent, and they still can't be deleted.
+        _saveError.value = null
         _editingCategory.value = category
         _showAddEditDialog.value = true
     }
@@ -72,6 +75,7 @@ class CategoriesViewModel @Inject constructor(
         parentId: Long? = null
     ) {
         viewModelScope.launch {
+            _saveError.value = null
             try {
                 val editingCat = _editingCategory.value
 
@@ -80,7 +84,7 @@ class CategoriesViewModel @Inject constructor(
                     // categories' transactions silently; refuse it.
                     val clash = categoryRepository.getCategoryByName(name)
                     if (clash != null && clash.id != editingCat.id) {
-                        _snackbarMessage.value = UiText.Res(R.string.categories_msg_already_exists, listOf(name))
+                        _saveError.value = UiText.Res(R.string.categories_msg_already_exists, listOf(name))
                         return@launch
                     }
                     categoryRepository.updateCategory(
@@ -99,7 +103,7 @@ class CategoriesViewModel @Inject constructor(
                 } else {
                     // Check if category already exists
                     if (categoryRepository.categoryExists(name)) {
-                        _snackbarMessage.value = UiText.Res(R.string.categories_msg_already_exists, listOf(name))
+                        _saveError.value = UiText.Res(R.string.categories_msg_already_exists, listOf(name))
                         return@launch
                     }
 
@@ -116,7 +120,7 @@ class CategoriesViewModel @Inject constructor(
 
                 hideDialog()
             } catch (e: Exception) {
-                _snackbarMessage.value = UiText.Res(R.string.categories_msg_save_error, listOf("${e.message}"))
+                _saveError.value = UiText.Res(R.string.categories_msg_save_error, listOf("${e.message}"))
             }
         }
     }
@@ -192,8 +196,3 @@ class CategoriesViewModel @Inject constructor(
         _snackbarMessage.value = null
     }
 }
-
-data class CategoriesUiState(
-    val isLoading: Boolean = false,
-    val errorMessage: String? = null
-)

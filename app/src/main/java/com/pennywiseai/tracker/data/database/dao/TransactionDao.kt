@@ -51,11 +51,91 @@ internal const val MERCHANT_SUGGESTIONS_SQL = """
         LIMIT :limit
     """
 
+/**
+ * An account's rows for its details screen: those filed under it (or under its bank
+ * with no account), plus standalone transfers that name it on either side. A transfer
+ * is one row filed under one account (the source for a manual one, the account whose
+ * SMS created it otherwise), so the other side only finds it by `to_bank_name` /
+ * `to_account` or `from_bank_name` / `from_account`, matched exactly. A bank name is
+ * only set when the user, a rule or ATM routing chose that account, so plain parsed
+ * SMS transfers (no bank) never match. Marked pairs, whose legs are already filed one
+ * per account, are left to their own rows. One SELECT, so a row that matches more
+ * than one way is listed once. Mirrors `TransferRows.isStandaloneTransferFor`.
+ *
+ * The NOT EXISTS leaves out a transfer the account already has its own row for (its
+ * bank's own SMS, or the other half of two transfers edited one by one): same amount and
+ * currency within TransferPairs' MATCH_WINDOW (60 min = 3600 s), money in for a target,
+ * money out for a source. Mirrors `TransferRows.hasOwnRowFor`; change both together.
+ */
+internal const val TRANSACTIONS_BY_ACCOUNT_SQL = """
+        SELECT * FROM transactions t
+        WHERE t.is_deleted = 0
+        AND (
+            (t.bank_name = :bankName AND (t.account_number = :accountLast4 OR t.account_number IS NULL))
+            OR (
+                t.transaction_type = 'TRANSFER'
+                AND t.transfer_pair_id IS NULL
+                AND (
+                    (t.to_bank_name = :bankName AND t.to_account = :accountLast4)
+                    OR (t.from_bank_name = :bankName AND t.from_account = :accountLast4)
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM transactions o
+                    WHERE o.is_deleted = 0
+                    AND o.bank_name = :bankName AND o.account_number = :accountLast4
+                    AND o.currency = t.currency
+                    AND CAST(o.amount AS REAL) = CAST(t.amount AS REAL)
+                    AND ABS(strftime('%s', o.date_time) - strftime('%s', t.date_time)) <= 3600
+                    AND (
+                        (t.to_bank_name = :bankName AND t.to_account = :accountLast4
+                            AND o.transaction_type IN ('INCOME', 'TRANSFER'))
+                        OR (t.from_bank_name = :bankName AND t.from_account = :accountLast4
+                            AND o.transaction_type IN ('EXPENSE', 'TRANSFER'))
+                    )
+                )
+            )
+        )
+        ORDER BY t.date_time DESC
+    """
+
+/** A row a rebuild may delete: its id and the SMS sender and body it was parsed from. */
+data class RebuildCandidate(val id: Long, val smsSender: String?, val smsBody: String?)
+
+/**
+ * The "rebuild from scratch" delete (#1497): of [TransactionDao.getRebuildableSmsTransactions],
+ * only rows whose (sender, body) pair the inbox still holds go, and only when the inbox holds it at least as many times as there are such rows ([inboxMessages] counts messages per pair); the rest could not be re-read, so they stay.
+ */
+suspend fun TransactionDao.deleteRebuildableSmsTransactions(
+    notificationAliases: List<String>,
+    from: LocalDateTime,
+    inboxMessages: Map<Pair<String, String>, Int>
+): Set<Pair<String, String>> {
+    val deleted = getRebuildableSmsTransactions(notificationAliases, from)
+        .filter { it.smsBody?.isNotBlank() == true && it.smsSender != null }
+        .groupBy { it.smsSender!! to it.smsBody!! }
+        // More rows than messages: we can't tell which row lost its message, so keep them all.
+        .filter { (key, rows) -> rows.size <= (inboxMessages[key] ?: 0) }
+    deleted.values.flatten()
+        .map { it.id }
+        .chunked(500)
+        .forEach { deleteTransactionsByIds(it) }
+    // The (sender, body) pairs of the deleted rows, for the scan to keep them out of a trip.
+    return deleted.keys
+}
+
+/**
+ * Every list read here is @Transaction (#1500). The system SQLite reads a result in
+ * CursorWindows of about 3,500 transaction rows and re-runs the query for each later
+ * window; outside a transaction a write in between shifts the rows, or crashes the read
+ * with "Couldn't read row N from CursorWindow" when the result has shrunk. A transaction
+ * keeps every window on one snapshot.
+ */
 @Dao
 interface TransactionDao {
 
     // ── Split-bill shares (#346): transactions.lent_shares_total mirrors loan_shares ──
 
+    @Transaction
     @Query("SELECT amount FROM loan_shares WHERE transaction_id = :transactionId")
     suspend fun getShareAmounts(transactionId: Long): List<BigDecimal>
 
@@ -100,6 +180,7 @@ interface TransactionDao {
         syncLentSharesTotal(toId)
         return true
     }
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE (currency = :currency AND updated_at >= :start AND updated_at <= :end)
@@ -110,6 +191,7 @@ interface TransactionDao {
     """)
     suspend fun getWebhookChanges(start: LocalDateTime, end: LocalDateTime, currency: String, profileId: String = ""): List<TransactionEntity>
 
+    @Transaction
     @Query("""
         SELECT * FROM transactions WHERE currency != :currency AND id IN (
             SELECT transaction_id FROM webhook_delivered_transactions WHERE profile_id = :profileId
@@ -117,12 +199,18 @@ interface TransactionDao {
     """)
     suspend fun getWebhookCurrencyRemovals(currency: String, profileId: String): List<TransactionEntity>
 
+    @Transaction
     @Query("SELECT * FROM transactions WHERE is_deleted = 0 ORDER BY date_time DESC")
     fun getAllTransactions(): Flow<List<TransactionEntity>>
+
+    /** Receipt photo paths of non-deleted transactions, for the backup restore (#839). */
+    @Query("SELECT receipt_path FROM transactions WHERE is_deleted = 0 AND receipt_path IS NOT NULL")
+    suspend fun getReceiptPaths(): List<String>
 
     @Query("SELECT * FROM transactions WHERE id = :transactionId")
     suspend fun getTransactionById(transactionId: Long): TransactionEntity?
 
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
@@ -144,6 +232,7 @@ interface TransactionDao {
      * @param transactionType Optional transaction type filter (null means all types)
      * @return Flow of filtered transactions ordered by date descending
      */
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
@@ -159,36 +248,16 @@ interface TransactionDao {
         transactionType: TransactionType?
     ): Flow<List<TransactionEntity>>
 
+    @Transaction
     @Query("""
-        SELECT * FROM transactions 
-        WHERE is_deleted = 0 
-        AND transaction_type = :type 
+        SELECT * FROM transactions
+        WHERE is_deleted = 0
+        AND transaction_type = :type
         ORDER BY date_time DESC
     """)
     fun getTransactionsByType(type: TransactionType): Flow<List<TransactionEntity>>
 
-    @Query("""
-        SELECT * FROM transactions 
-        WHERE is_deleted = 0 
-        AND category = :category 
-        ORDER BY date_time DESC
-    """)
-    fun getTransactionsByCategory(category: String): Flow<List<TransactionEntity>>
-
-    @Query("""
-        SELECT * FROM transactions 
-        WHERE is_deleted = 0 
-        AND (merchant_name LIKE '%' || :searchQuery || '%' 
-        OR description LIKE '%' || :searchQuery || '%'
-        OR reference LIKE '%' || :searchQuery || '%'
-        OR sms_body LIKE '%' || :searchQuery || '%') 
-        ORDER BY date_time DESC
-    """)
-    fun searchTransactions(searchQuery: String): Flow<List<TransactionEntity>>
-
-    @Query("SELECT DISTINCT category FROM transactions WHERE is_deleted = 0 ORDER BY category ASC")
-    fun getAllCategories(): Flow<List<String>>
-
+    @Transaction
     @Query("""
         SELECT category FROM transactions
         WHERE is_deleted = 0
@@ -198,6 +267,7 @@ interface TransactionDao {
     suspend fun getCategoriesByUsage(): List<String>
 
     /** Categories by how many transactions used them since [since], most first (#1058). */
+    @Transaction
     @Query("""
         SELECT category FROM transactions
         WHERE is_deleted = 0 AND date_time >= :since
@@ -206,30 +276,58 @@ interface TransactionDao {
     """)
     fun observeCategoriesByUsageSince(since: LocalDateTime): Flow<List<String>>
 
-    @Query("SELECT DISTINCT merchant_name FROM transactions WHERE is_deleted = 0 ORDER BY merchant_name ASC")
-    fun getAllMerchants(): Flow<List<String>>
-
     /** Past merchants matching [term] (#1392), best first; see [MERCHANT_SUGGESTIONS_SQL]. */
+    @Transaction
     @Query(MERCHANT_SUGGESTIONS_SQL)
     suspend fun suggestMerchants(term: String, profileId: Long?, limit: Int): List<MerchantSuggestion>
 
+    /** The trip running at [now] (#1463); at most one, since saving a trip refuses overlaps. */
     @Query("""
-        SELECT SUM(amount) FROM transactions 
-        WHERE is_deleted = 0 
-        AND transaction_type = :type 
-        AND date_time BETWEEN :startDate AND :endDate
+        SELECT * FROM transaction_groups
+        WHERE trip_start IS NOT NULL AND trip_start <= :now AND (trip_end IS NULL OR trip_end >= :now)
+        ORDER BY trip_start DESC LIMIT 1
     """)
-    suspend fun getTotalAmountByTypeAndPeriod(
-        type: TransactionType,
-        startDate: LocalDateTime,
-        endDate: LocalDateTime
-    ): Double?
+    suspend fun getRunningTrip(now: LocalDateTime): com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity?
+
+    /**
+     * Repair for a trip deleted between the lookup and the insert (transactions.group_id has no
+     * foreign key): a row stored with a group that no longer exists goes back to no group. Plain
+     * statements, no transaction scope of their own, so they are safe inside the callers' ones.
+     */
+    @Query("UPDATE transactions SET group_id = NULL WHERE id = :id AND group_id IS NOT NULL AND group_id NOT IN (SELECT id FROM transaction_groups)")
+    suspend fun clearDanglingGroup(id: Long)
+
+    @Query("UPDATE transactions SET group_id = NULL WHERE transaction_hash IN (:hashes) AND group_id IS NOT NULL AND group_id NOT IN (SELECT id FROM transaction_groups)")
+    suspend fun clearDanglingGroups(hashes: List<String>)
+
+    /**
+     * Saves a row that may have just joined a trip and clears a group deleted since the lookup,
+     * as one commit. Neither statement throws (the insert ignores a duplicate), so nesting this
+     * inside a caller's transaction cannot fail it.
+     */
+    @Transaction
+    suspend fun insertClearingDanglingGroup(transaction: TransactionEntity): Long {
+        val id = insertTransaction(transaction)
+        if (id != -1L && transaction.groupId != null) clearDanglingGroup(id)
+        return id
+    }
+
+    /** [insertClearingDanglingGroup] for a batch: one read-free repair per 500 grouped rows. Returns each row's id, -1 if ignored. */
+    @Transaction
+    suspend fun insertAllClearingDanglingGroups(transactions: List<TransactionEntity>): List<Long> {
+        val ids = insertTransactions(transactions)
+        transactions.filter { it.groupId != null }.map { it.transactionHash }.chunked(500).forEach { clearDanglingGroups(it) }
+        return ids
+    }
+
+    @Query("SELECT transaction_hash FROM trip_exclusions WHERE group_id = :groupId")
+    suspend fun getTripExclusions(groupId: Long): List<String>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTransaction(transaction: TransactionEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertTransactions(transactions: List<TransactionEntity>)
+    suspend fun insertTransactions(transactions: List<TransactionEntity>): List<Long>
 
     @Update
     suspend fun updateTransaction(transaction: TransactionEntity)
@@ -267,31 +365,46 @@ interface TransactionDao {
     suspend fun countAllTransactions(): Int
 
     /**
-     * The "rebuild from scratch" resync: deletes only rows the SMS inbox can
+     * The "rebuild from scratch" resync's candidates: the rows the SMS inbox can
      * rebuild — active, parsed from an SMS, and not loan-linked, grouped
-     * (#401), split with people (#346) or put toward a goal (#914: the hard delete would cascade the
-     * contribution away). Everything else is kept, since nothing would bring it back:
+     * (#401), split with people (#346), put toward a goal (#914: the hard delete would cascade the
+     * contribution away), marked reimbursable or the payment that paid one back (#1389: a
+     * re-parsed row has no mark, and the link has no foreign key). Everything else is kept,
+     * since nothing would bring it back:
      * manual / chat / CSV / recurring rows (no sender), PDF imports ("… PDF"
      * sender), bank-app notification rows ([notificationAliases]), and rows
      * the user deleted (kept so the rescan doesn't resurrect them, #703).
      * Only rows dated at/after [from] go: the rebuild re-reads the inbox from
      * there, so an older SMS row would never come back.
      *
-     * Re-parse uses `transaction_hash` UNIQUE + `OnConflictStrategy.IGNORE`,
-     * so the surviving rows are not duplicated when SMS is re-read.
+     * These are only candidates: the caller deletes (via [deleteTransactionsByIds]) just
+     * those whose message is still in the inbox (#1497), since a row whose SMS is gone
+     * would never come back. Re-parse uses `transaction_hash` UNIQUE +
+     * `OnConflictStrategy.IGNORE`, so the surviving rows are not duplicated when SMS is
+     * re-read.
      */
+    @Transaction
     @Query("""
-        DELETE FROM transactions
+        SELECT id, sms_sender AS smsSender, sms_body AS smsBody FROM transactions
         WHERE loan_id IS NULL AND group_id IS NULL AND is_deleted = 0
           AND id NOT IN (SELECT transaction_id FROM goal_contributions WHERE transaction_id IS NOT NULL)
           AND id NOT IN (SELECT transaction_id FROM loan_shares)
+          AND reimbursement_status IS NULL
+          AND id NOT IN (SELECT reimbursed_by_id FROM transactions WHERE reimbursed_by_id IS NOT NULL)
           AND sms_sender IS NOT NULL
           AND sms_sender NOT LIKE '% PDF'
           AND sms_sender NOT IN (:notificationAliases)
           AND transaction_hash NOT LIKE 'taught_%'
           AND date_time >= :from
     """)
-    suspend fun deleteRebuildableSmsTransactions(notificationAliases: List<String>, from: LocalDateTime)
+    suspend fun getRebuildableSmsTransactions(
+        notificationAliases: List<String>,
+        from: LocalDateTime
+    ): List<RebuildCandidate>
+
+    /** Removes the rows [ids]; callers keep each call under SQLite's 999 bind limit. */
+    @Query("DELETE FROM transactions WHERE id IN (:ids)")
+    suspend fun deleteTransactionsByIds(ids: List<Long>)
 
     /**
      * Moves [merchantName]'s other live rows of [types] to [newCategory] (the
@@ -310,6 +423,7 @@ interface TransactionDao {
      * [merchantName]'s live rows of [types] still in [category], minus loan-linked,
      * split-bill and category-split rows: what learning a category may move.
      */
+    @Transaction
     @Query("""
         SELECT id FROM transactions
         WHERE merchant_name = :merchantName COLLATE NOCASE
@@ -333,6 +447,76 @@ interface TransactionDao {
     @Query("UPDATE transactions SET excluded_from_analytics = :excluded, updated_at = :updatedAt WHERE id = :transactionId AND excluded_from_analytics != :excluded")
     suspend fun setExcludedFromAnalytics(transactionId: Long, excluded: Boolean, updatedAt: LocalDateTime): Int
 
+    /**
+     * Sets only the reimbursement state (#1389): [status] is a [ReimbursementStatus] name or
+     * null, [reimbursedById] the incoming payment that paid it back.
+     */
+    @Query("UPDATE transactions SET reimbursement_status = :status, reimbursed_by_id = :reimbursedById, updated_at = :updatedAt WHERE id = :transactionId")
+    suspend fun setReimbursement(transactionId: Long, status: String?, reimbursedById: Long?, updatedAt: LocalDateTime): Int
+
+    /**
+     * Soft-deletes a duplicate (#1389): the keeper takes its reimbursement when it has none, and
+     * expenses it paid back point at the keeper instead. One transaction, so a cancel can't leave
+     * both rows active with the same claim.
+     */
+    @androidx.room3.Transaction
+    suspend fun softDeleteDuplicate(fromId: Long, toId: Long) {
+        if (fromId == toId) return
+        copyReimbursementIfUnset(fromId, toId)
+        repointReimbursedBy(fromId, toId)
+        softDeleteTransaction(fromId)
+    }
+
+    @Query(
+        """
+        UPDATE transactions SET
+            reimbursement_status = (SELECT reimbursement_status FROM transactions WHERE id = :fromId),
+            reimbursed_by_id = (SELECT reimbursed_by_id FROM transactions WHERE id = :fromId)
+        WHERE id = :toId AND reimbursement_status IS NULL
+            AND transaction_type IN ('EXPENSE', 'CREDIT')
+            AND (SELECT reimbursement_status FROM transactions WHERE id = :fromId) IS NOT NULL
+            AND (SELECT reimbursed_by_id FROM transactions WHERE id = :fromId) IS NOT :toId
+        """
+    )
+    suspend fun copyReimbursementIfUnset(fromId: Long, toId: Long)
+
+    @Query("UPDATE transactions SET reimbursed_by_id = :toId WHERE reimbursed_by_id = :fromId AND id != :toId")
+    suspend fun repointReimbursedBy(fromId: Long, toId: Long)
+
+    /** Points a restored row at its restored payment; see BackupImporter. */
+    @Query("UPDATE transactions SET reimbursed_by_id = :reimbursedById WHERE id = :transactionId")
+    suspend fun setReimbursedById(transactionId: Long, reimbursedById: Long?)
+
+    /** Every reimbursable expense, pending or reimbursed, newest first. */
+    @Transaction
+    @Query("SELECT * FROM transactions WHERE reimbursement_status IS NOT NULL AND is_deleted = 0 ORDER BY date_time DESC")
+    fun observeReimbursables(): Flow<List<TransactionEntity>>
+
+    /** One live transaction as it changes; emits null once it's gone or deleted. */
+    @Query("SELECT * FROM transactions WHERE id = :id AND is_deleted = 0")
+    fun observeTransaction(id: Long): Flow<TransactionEntity?>
+
+    /** The live payment row an expense links to (#1389); null once it's gone or deleted. */
+    @Query("SELECT * FROM transactions WHERE id = :paymentId AND is_deleted = 0")
+    fun observeReimbursementPayment(paymentId: Long): Flow<TransactionEntity?>
+
+    /** The expenses that [paymentId] paid back. */
+    @Transaction
+    @Query("SELECT * FROM transactions WHERE reimbursed_by_id = :paymentId AND is_deleted = 0 ORDER BY date_time DESC")
+    fun observeReimbursedBy(paymentId: Long): Flow<List<TransactionEntity>>
+
+    /**
+     * Incoming payments in [currency] from [since] on, newest first: what could have paid an
+     * expense back. Uncapped, so an old claim's payment stays reachable however many came after.
+     */
+    @Transaction
+    @Query("""
+        SELECT * FROM transactions
+        WHERE transaction_type = 'INCOME' AND is_deleted = 0 AND currency = :currency AND date_time >= :since
+        ORDER BY date_time DESC
+    """)
+    suspend fun getReimbursementCandidates(currency: String, since: LocalDateTime): List<TransactionEntity>
+
     @Query("SELECT COUNT(*) FROM transactions WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0 AND profile_id IS NOT NULL AND profile_id != :profileId")
     suspend fun countExplicitProfileMismatchForAccount(bankName: String, accountLast4: String, profileId: Long): Int
 
@@ -345,9 +529,11 @@ interface TransactionDao {
     @Query("UPDATE transactions SET profile_id = :profileId, updated_at = :updatedAt WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0 AND profile_id IS NOT NULL AND profile_id != :profileId")
     suspend fun setProfileForAccountTransactions(bankName: String, accountLast4: String, profileId: Long, updatedAt: LocalDateTime): Int
 
+    @Transaction
     @Query("SELECT DISTINCT currency FROM transactions WHERE is_deleted = 0 ORDER BY currency")
     fun getAllCurrencies(): Flow<List<String>>
 
+    @Transaction
     @Query("SELECT DISTINCT currency FROM transactions WHERE is_deleted = 0 AND date_time BETWEEN :startDate AND :endDate ORDER BY currency")
     fun getCurrenciesForPeriod(startDate: LocalDateTime, endDate: LocalDateTime): Flow<List<String>>
 
@@ -355,33 +541,13 @@ interface TransactionDao {
     @Query("UPDATE transactions SET updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime'), is_deleted = 1, transaction_hash = 'DELETED_' || id || '_' || transaction_hash WHERE id = :transactionId")
     suspend fun softDeleteTransaction(transactionId: Long)
 
-    @Query("UPDATE transactions SET updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime'), is_deleted = 1, transaction_hash = 'DELETED_' || id || '_' || transaction_hash WHERE transaction_hash = :transactionHash")
-    suspend fun softDeleteByHash(transactionHash: String)
-
     // Method to check if transaction exists by hash (including deleted)
     @Query("SELECT * FROM transactions WHERE transaction_hash = :transactionHash LIMIT 1")
     suspend fun getTransactionByHash(transactionHash: String): TransactionEntity?
 
+    @Transaction
     @Query("SELECT * FROM transactions WHERE transaction_hash IN (:transactionHashes)")
     suspend fun getTransactionsByHashes(transactionHashes: List<String>): List<TransactionEntity>
-
-    /**
-     * A SOFT-DELETED transaction from the exact same SMS (raw sender + body).
-     * Used to keep deletion durable across app updates: the transaction_hash
-     * includes the parsed amount, so a parser change can shift it and let a
-     * re-scan re-insert a previously-deleted row. The raw SMS never changes, so
-     * matching on it lets the scanner skip resurrecting a deleted txn even when
-     * its hash no longer matches. (#703)
-     */
-    @Query(
-        """
-        SELECT * FROM transactions
-        WHERE is_deleted = 1 AND sms_body = :smsBody
-          AND (sms_sender = :smsSender OR (:smsSender IS NULL AND sms_sender IS NULL))
-        LIMIT 1
-        """
-    )
-    suspend fun getDeletedBySms(smsBody: String, smsSender: String?): TransactionEntity?
 
     /**
      * Any stored row for this exact SMS — an active one first, else a
@@ -422,6 +588,7 @@ interface TransactionDao {
      * left by earlier rescans (#886). Grouped and resolved by the caller. Rows booked
      * from a taught template (#279) are exempt: for them, repeated text is repeated payments.
      */
+    @Transaction
     @Query(
         """
         SELECT t.* FROM transactions t
@@ -475,6 +642,7 @@ interface TransactionDao {
      * One query for the whole batch — used by CSV import to dedup a whole file
      * without issuing a per-row lookup.
      */
+    @Transaction
     @Query("SELECT transaction_hash FROM transactions WHERE transaction_hash IN (:hashes)")
     suspend fun getExistingHashes(hashes: List<String>): List<String>
 
@@ -494,6 +662,7 @@ interface TransactionDao {
      * (±₹0.01) absorbs any float-conversion rounding without matching
      * meaningfully different amounts.
      */
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE LOWER(merchant_name) = LOWER(:merchant)
@@ -513,6 +682,7 @@ interface TransactionDao {
         limit: Int = 5,
     ): List<TransactionEntity>
 
+    @Transaction
     @Query("""
         SELECT * FROM transactions 
         WHERE is_deleted = 0 
@@ -524,16 +694,23 @@ interface TransactionDao {
         endDate: LocalDateTime
     ): List<TransactionEntity>
 
+    /** One page of live rows with ids in ([after], [upTo]]: keeps a batch walk to a page in memory, and to the rows there when it began. */
+    @Transaction
+    @Query("SELECT * FROM transactions WHERE is_deleted = 0 AND id > :after AND id <= :upTo ORDER BY id LIMIT :limit")
+    suspend fun getTransactionsPageAfter(after: Long, upTo: Long, limit: Int): List<TransactionEntity>
+
+    @Query("SELECT MAX(id) FROM transactions WHERE is_deleted = 0")
+    suspend fun maxLiveTransactionId(): Long?
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE is_deleted = 0")
+    suspend fun countLiveTransactions(): Int
+
     @Query("SELECT MIN(date_time) FROM transactions WHERE is_deleted = 0")
     suspend fun getOldestTransactionDateTime(): LocalDateTime?
 
-    @Query("""
-        SELECT * FROM transactions
-        WHERE is_deleted = 0
-        AND bank_name = :bankName
-        AND (account_number = :accountLast4 OR account_number IS NULL)
-        ORDER BY date_time DESC
-    """)
+    /** An account's rows, newest first; see [TRANSACTIONS_BY_ACCOUNT_SQL]. */
+    @Transaction
+    @Query(TRANSACTIONS_BY_ACCOUNT_SQL)
     fun getTransactionsByAccount(
         bankName: String,
         accountLast4: String
@@ -545,6 +722,7 @@ interface TransactionDao {
      * "any account at this bank" rows. Used to recompute a manual/cash account's
      * balance as opening + Σ(transactions).
      */
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
@@ -563,6 +741,7 @@ interface TransactionDao {
      * pull them by those columns — it doesn't carry the account in `account_number`.
      * A marked pair is two rows with the same from/to; see `utils/TransferPairs.kt`.
      */
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
@@ -571,6 +750,7 @@ interface TransactionDao {
     """)
     suspend fun getTransfersForAccount(accountLast4: String): List<TransactionEntity>
 
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE transaction_type = 'TRANSFER' AND transfer_pair_id IS NULL
@@ -578,23 +758,11 @@ interface TransactionDao {
     """)
     suspend fun getUnlinkedTransfers(): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE transfer_pair_id = :pairId AND id != :id AND is_deleted = 0 LIMIT 1")
+    suspend fun getLivePairPartner(pairId: String, id: Long): TransactionEntity?
+
     @Query("UPDATE transactions SET transfer_pair_id = :pairId WHERE id IN (:ids)")
     suspend fun linkTransferPair(pairId: String, ids: List<Long>)
-
-    @Query("""
-        SELECT * FROM transactions
-        WHERE is_deleted = 0
-        AND bank_name = :bankName
-        AND account_number = :accountLast4
-        AND date_time BETWEEN :startDate AND :endDate
-        ORDER BY date_time DESC
-    """)
-    fun getTransactionsByAccountAndDateRange(
-        bankName: String,
-        accountLast4: String,
-        startDate: LocalDateTime,
-        endDate: LocalDateTime
-    ): Flow<List<TransactionEntity>>
 
     /**
      * Total transactions on an account, including soft-deleted ones. Used by
@@ -637,6 +805,7 @@ interface TransactionDao {
     ): Int
 
     /** Select bank-owned legs, including manual destinations and paired legacy SMS rows. */
+    @Transaction
     @Query("""
         WITH owned AS (
             SELECT * FROM transactions
@@ -680,9 +849,7 @@ interface TransactionDao {
         updatedAt: LocalDateTime
     ): Int
 
-    @Query("SELECT * FROM transactions WHERE reference = :reference AND is_deleted = 0 LIMIT 1")
-    suspend fun getTransactionByReference(reference: String): TransactionEntity?
-
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE reference = :reference
@@ -691,12 +858,13 @@ interface TransactionDao {
     """)
     suspend fun getTransactionsByReference(reference: String): List<TransactionEntity>
 
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
         AND reference = :reference
         AND amount = :amount
-        AND transaction_type = :transactionType
+        AND (transaction_type = :transactionType OR transfer_pair_id IS NOT NULL)
         AND currency = :currency
         AND date_time BETWEEN :startDate AND :endDate
         AND (:accountNumber IS NULL OR account_number = :accountNumber OR account_number IS NULL)
@@ -712,6 +880,7 @@ interface TransactionDao {
         endDate: LocalDateTime
     ): List<TransactionEntity>
 
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
@@ -725,6 +894,7 @@ interface TransactionDao {
      * deleted after a notification booked it must still block the matching SMS
      * on a rescan, or it comes back.
      */
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE amount = :amount
@@ -736,6 +906,7 @@ interface TransactionDao {
         dateEnd: LocalDateTime
     ): List<TransactionEntity>
 
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
@@ -754,6 +925,7 @@ interface TransactionDao {
      * check scans. Merchant and amount compare loosely, so that's done by the
      * caller.
      */
+    @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
@@ -777,6 +949,7 @@ interface TransactionDao {
      * live rows matched as recurring that came from an SMS or bank alert. Manual
      * entries and in-app "mark paid" rows carry no `sms_body`.
      */
+    @Transaction
     @Query("SELECT DISTINCT merchant_name FROM transactions WHERE is_deleted = 0 AND is_recurring = 1 AND sms_body IS NOT NULL AND currency = :currency")
     suspend fun getBankChargedRecurringMerchants(currency: String): List<String>
 }

@@ -423,7 +423,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         │  Saved     : ${stats.saved.get()}
         │  Duplicates: ${stats.duplicates.get()}
         │  Elapsed   : ${elapsedMs}ms
-        │  Speed     : ${"%.1f".format(stats.msgPerSec())} msg/s
+        │  Speed     : ${"%.1f".format(if (elapsedMs > 0) stats.processed.get() * 1000f / elapsedMs else 0f)} msg/s
         └──────────────────────────────────────────────
     """.trimIndent()
 }

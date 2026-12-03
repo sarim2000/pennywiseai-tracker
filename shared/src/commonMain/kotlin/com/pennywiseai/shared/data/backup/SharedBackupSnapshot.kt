@@ -73,7 +73,8 @@ data class SharedBackupExtras(
     /** Legacy replacement archives clear routes along with the balances they replace. */
     val accountCaptureAliases: List<SharedAccountCaptureAliasEntity>? = null,
     val cardStatementPayments: List<SharedBackupCardStatementPayment>? = null,
-    val merchantMappings: List<SharedMerchantMappingEntity>? = null
+    val merchantMappings: List<SharedMerchantMappingEntity>? = null,
+    val manualExchangeRates: List<SharedBackupManualExchangeRate>? = null
 )
 
 internal fun List<SharedAccountCaptureAliasEntity>.eligibleForAccounts(
@@ -315,7 +316,8 @@ data class SharedBackupMergeResult(
     val receiptTransactions: List<SharedBackupReceiptTarget> = emptyList(),
     val billShares: Int = 0,
     val merchantMappings: Int = 0,
-    val rules: Int = 0
+    val rules: Int = 0,
+    val manualExchangeRates: Int = 0
 )
 
 data class SharedBackupReceiptTarget(val transactionIndex: Int, val transactionId: Long)
@@ -522,6 +524,9 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             cardStatementPayments = it.cardStatementPayments,
             merchantMappings = it.merchantMappings?.also {
                 require(hasValidMerchantMappings()) { "This backup has invalid saved merchant categories." }
+            },
+            manualExchangeRates = it.manualExchangeRates?.also { rates ->
+                require(rates.validManualRates()) { "This backup has invalid manual exchange rates." }
             }
         )
     },

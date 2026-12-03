@@ -1,5 +1,10 @@
 package com.pennywiseai.tracker.data.backup
 
+import com.pennywiseai.shared.data.backup.SharedAndroidBackupWriter
+import com.pennywiseai.shared.data.backup.SharedBackupExport
+import com.pennywiseai.shared.data.backup.SharedBackupExtras
+import com.pennywiseai.shared.data.backup.SharedBackupManualExchangeRate
+import com.pennywiseai.shared.data.backup.SharedBackupSnapshot
 import com.pennywiseai.tracker.data.database.SCHEMA_VERSION
 import com.pennywiseai.tracker.data.database.entity.*
 import com.pennywiseai.tracker.data.database.entity.builtinKey
@@ -16,6 +21,28 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 
 class BackupModelsTest {
+
+    @Test
+    fun androidDecodesPortableIPhoneManualRateWithItsCustomFlagAndExactPrecision() {
+        val snapshot = SharedBackupSnapshot(
+            categories = emptyList(), accounts = emptyList(), budgets = emptyList(), transactions = emptyList(),
+            extras = SharedBackupExtras(manualExchangeRates = listOf(
+                SharedBackupManualExchangeRate("USD", "JOD", 709_125, 1_781_481_600_125)
+            ))
+        )
+        val wire = SharedAndroidBackupWriter.encode(
+            SharedBackupExport(snapshot, emptyList()), "ad27a740-267f-4d80-b440-8481e354037d", "UTC", 1_781_481_600_000
+        )
+        val rate = backupJson.decodeFromString<PennyWiseBackup>(checkNotNull(wire.json)).database.exchangeRates.single()
+        assertEquals(0L, rate.id)
+        assertEquals("USD", rate.fromCurrency)
+        assertEquals("JOD", rate.toCurrency)
+        assertEquals(BigDecimal("0.709125"), rate.rate)
+        assertEquals("Custom", rate.provider)
+        assertTrue(rate.isCustomRate)
+        assertEquals(LocalDateTime.parse("2026-06-15T00:00:00.125"), rate.updatedAt)
+        assertEquals(LocalDateTime.parse("9999-12-31T00:00:00"), rate.expiresAt)
+    }
 
     @Test
     fun transferBanksSurviveBackupRoundtrip() {

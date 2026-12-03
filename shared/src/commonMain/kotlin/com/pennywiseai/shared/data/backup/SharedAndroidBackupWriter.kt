@@ -116,7 +116,7 @@ private class PortableLedger(
                 }
             }
         }
-        val planning = SharedAndroidPlanningExport(snapshot, zone, madeAt, exported.mapTo(mutableSetOf()) { it.id }, ::omit)
+        val planning = SharedAndroidPlanningExport(snapshot, zone, madeAt, exported.associate { it.id to it.hash }, ::omit)
         val planningSections = planning.sections()
         val templates = Json.parseToJsonElement(TaughtBankSms.validatedCatalog(taughtTemplates)) as JsonArray
         val linkedReceipts = linkReceipts(exported, receipts)

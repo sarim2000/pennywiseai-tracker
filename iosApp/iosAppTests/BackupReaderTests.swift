@@ -970,6 +970,33 @@ final class BackupReaderTests: XCTestCase {
         XCTAssertTrue(account.isCreditCard)
     }
 
+    func testManualExchangeRateArchiveKeepsExactV22ValuesAndLeavesLegacyRatesUnset() throws {
+        let legacy = Data(#"""
+        {"version":21,"exportDate":"2026-06-15T00:00:00Z","transactions":[],"categories":[],"budgets":[],"accounts":[],"extras":{}}
+        """#.utf8)
+        XCTAssertNil(try BackupReader.read(legacy).get().snapshot().get().extras?.manualExchangeRates)
+        let current = Data(#"""
+        {"version":22,"exportDate":"2026-06-15T00:00:00Z","transactions":[],"categories":[],"budgets":[],"accounts":[],
+         "extras":{"manualExchangeRates":[
+            {"fromCurrency":"USD","toCurrency":"JOD","rateMicros":709125,"updatedAtEpochMillis":1781481600125,"expiresAtEpochMillis":9223372036854775807}
+         ]}}
+        """#.utf8)
+        let original = try BackupReader.read(current).get().snapshot().get()
+        let row = try XCTUnwrap(original.extras?.manualExchangeRates?.first)
+        XCTAssertEqual(row.fromCurrency, "USD")
+        XCTAssertEqual(row.toCurrency, "JOD")
+        XCTAssertEqual(row.rateMicros, 709_125)
+        XCTAssertEqual(row.updatedAtEpochMillis, 1_781_481_600_125)
+        XCTAssertEqual(row.expiresAtEpochMillis, Int64.max)
+
+        let encoded = try JSONEncoder().encode(BackupPayload(exporting: original, exportDate: midJune))
+        let restored = try BackupReader.read(encoded).get()
+        XCTAssertEqual(restored.version, 22)
+        XCTAssertEqual(try restored.snapshot().get().extras?.manualExchangeRates, [row])
+        let invalid = Data(String(decoding: current, as: UTF8.self).replacingOccurrences(of: "709125", with: "0").utf8)
+        XCTAssertEqual(refusal(invalid), .unreadable)
+    }
+
     @MainActor
     func testAndroidRulePreviewCountsEligibleRulesAndExplainsWhatIsSkipped() throws {
         let archive = #"""

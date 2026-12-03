@@ -2,6 +2,7 @@ package com.pennywiseai.shared.domain.usecase
 
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
+import com.pennywiseai.shared.data.repository.SharedCategoryRepository
 import com.pennywiseai.shared.data.repository.SharedMerchantMappingRepository
 import com.pennywiseai.shared.data.repository.SharedRuleRepository
 import com.pennywiseai.shared.data.repository.SharedTransactionRepository
@@ -14,6 +15,7 @@ import com.pennywiseai.shared.data.statement.SharedStatementPreview
 import com.pennywiseai.shared.data.statement.SharedStatementPreviewRow
 import com.pennywiseai.shared.data.util.currentTimeMillis
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
+import com.pennywiseai.shared.domain.merchants.MerchantClassifier
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import kotlinx.coroutines.flow.first
 
@@ -21,6 +23,7 @@ internal class ImportStatementUseCase(
     private val transactionRepository: SharedTransactionRepository,
     private val ruleRepository: SharedRuleRepository?,
     private val merchantMappingRepository: SharedMerchantMappingRepository?,
+    private val categoryRepository: SharedCategoryRepository?,
     private val references: suspend (String) -> List<SharedTransaction>,
     private val write: suspend (List<SharedStatementCandidate>, Long) -> Int
 ) {
@@ -38,6 +41,7 @@ internal class ImportStatementUseCase(
         invalidRows: Int
     ): SharedStatementPreview {
         val rules = ruleRepository?.observeRules()?.first().orEmpty()
+        val categoryKinds = categoryRepository?.observeCategories()?.first().orEmpty().associate { it.name to it.isIncome }
         val prepared = mutableListOf<SharedStatementPreviewRow>()
         val occurrences = mutableMapOf<String, Int>()
         val documentReferences = mutableMapOf<String, MutableList<SharedTransaction>>()
@@ -57,6 +61,7 @@ internal class ImportStatementUseCase(
             // An exported category is the user's existing choice. For a statement,
             // use the learned mapping first and then the user's active rules.
             val originalCategory = parsed.category ?: merchantMappingRepository?.getByMerchant(merchant)?.category
+                ?.takeIf { MerchantClassifier.canApply(merchant, categoryKinds[it], parsed.transactionType.name) }
                 ?: SharedCategoryMapping.determineCategory(merchant, parsed.transactionType.name)
             val subject = SharedRuleEvaluator.Subject(merchant, parsed.bankName, originalCategory, parsed.transactionType.name)
             val adjustment = if (parsed.preserveClassification) null else SharedRuleEvaluator.firstMatch(rules, subject)

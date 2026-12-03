@@ -35,6 +35,7 @@ class ImportStatementUseCaseTest {
         transactions,
         ruleRepository = null,
         merchantMappingRepository = null,
+        categoryRepository = null,
         references = { reference -> transactions.rows.filter { it.reference == reference } },
         write = { candidates, _ ->
             var inserted = 0
@@ -72,6 +73,26 @@ class ImportStatementUseCaseTest {
         assertEquals(1, result.imported)
         assertEquals(0, result.skippedDuplicates)
         assertEquals("INR", transactions.rows.last().currency)
+    }
+
+    @Test
+    fun uncategorizedStatementRowsApplyLearningOnlyToTheSameKind() = runTest {
+        val mappings = FakeMappings()
+        val row = SliceSharedStatementParser().parse(STATEMENT).single()
+        mappings.rows[checkNotNull(row.merchant)] = "Salary"
+        val classified = ImportStatementUseCase(
+            transactions, ruleRepository = null, merchantMappingRepository = mappings,
+            categoryRepository = FakeCategories(), references = { emptyList() }, write = { _, _ -> 0 }
+        )
+        val rows = listOf(
+            row.copy(category = null),
+            row.copy(transactionType = SharedTransactionType.INCOME, category = null, reference = null),
+            row.copy(transactionType = SharedTransactionType.INCOME, category = "Others", preserveClassification = true, reference = null)
+        )
+        val result = classified.previewRows(rows, invalidRows = 0)
+        assertTrue(result.rows[0].category != "Salary")
+        assertEquals("Salary", result.rows[1].category)
+        assertEquals("Others", result.rows[2].category)
     }
 
     @Test

@@ -173,7 +173,7 @@ struct GoalDetailScreen: View {
                     .foregroundStyle(.secondary)
                 MoneyText(minorUnits: goal.savedMinor, currency: goal.currency)
                     .font(AppTypography.amountLarge)
-                MoneyText(minorUnits: goal.targetMinor, currency: goal.currency, prefix: "of ")
+                MoneyText(minorUnits: goal.targetMinor, currency: goal.currency, wording: .ofTotal)
                     .font(AppTypography.body)
                     .foregroundStyle(.secondary)
             }
@@ -192,7 +192,7 @@ struct GoalDetailScreen: View {
                         .foregroundStyle(AppColors.income)
                 } else {
                     Text("\(Int(goal.progress * 100))% saved")
-                    MoneyText(minorUnits: goal.targetMinor - goal.savedMinor, currency: goal.currency, suffix: " to go")
+                    MoneyText(minorUnits: goal.targetMinor - goal.savedMinor, currency: goal.currency, wording: .remainingGoal)
                         .foregroundStyle(.secondary)
                 }
                 if let due = goal.dueEpochMillis {

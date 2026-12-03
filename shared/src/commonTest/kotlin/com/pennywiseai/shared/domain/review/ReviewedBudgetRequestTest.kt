@@ -85,6 +85,48 @@ class ReviewedBudgetRequestTest {
     }
 
     @Test
+    fun versionSevenDistinguishesTheLiteralCategoryFromTheSameNameInvestmentBucket() {
+        val options = listOf(category("Investments"))
+        val fields = """
+            {"categories":[{"name":"Investments","match_type":"INVESTMENT","limit":"12.345"},
+                           {"name":"investments","limit":"1.125"}]}
+        """.trimIndent()
+        val expected = listOf(
+            SharedReviewedBudgetCategory("Investments", 1125),
+            SharedReviewedBudgetCategory("Investments", 12_345, "INVESTMENT")
+        )
+        assertEquals(expected, request("create_budget", fields, typed = true).limits(options, "JOD"))
+        assertFailsWith<IllegalArgumentException> { request("create_budget", fields).limits(options, "JOD") }
+        assertFailsWith<IllegalArgumentException> { request("create_budget", fields, typed = true).limits(options, "USD") }
+        val typedOnly = """{"categories":[{"name":"وسيط استثماري","match_type":"INVESTMENT"}]}"""
+        assertEquals(
+            listOf(SharedReviewedBudgetCategory("وسيط استثماري", 0, "INVESTMENT")),
+            request("create_budget", typedOnly, typed = true).limits(emptyList(), "JOD")
+        )
+    }
+
+    @Test
+    fun refusesAdditionalTypesAmbiguousDuplicatesAndInvisibleTypedLabels() {
+        for (items in listOf(
+            """[{"name":"Broker","match_type":"INVESTMENT"},{"name":"Second broker","match_type":"INVESTMENT"}]""",
+            """[{"name":"Broker","match_type":"INCOME"}]""",
+            """[{"name":"Broker","match_type":"investment"}]""",
+            """[{"name":"Broker","match_type":" INVESTMENT "}]""",
+            """[{"name":"Broker","match_type":null}]""",
+            """[{"name":"Broker","match_type":1}]""",
+            """[{"name":"\u200D","match_type":"INVESTMENT"}]""",
+            """[{"name":"Broker\u202Etext","match_type":"INVESTMENT"}]"""
+        )) {
+            assertFailsWith<IllegalArgumentException> {
+                request("create_budget", """{"categories":$items}""", typed = true).limits(emptyList(), "JOD")
+            }
+        }
+        assertFailsWith<IllegalArgumentException> {
+            request("create_budget", """{"match_type":"INVESTMENT","categories":[]}""", typed = true)
+        }
+    }
+
+    @Test
     fun refusesUnsupportedFieldsAndInvalidSchedules() {
         val before = request("create_budget", """{"name":"Fixture","limit":"100"}""")
             .updatedBudget(null, "USD", now, zone).copy(id = 1)
@@ -106,7 +148,8 @@ class ReviewedBudgetRequestTest {
         assertTrue(request("update_budget", """{"id":"1","rollover":true}""").rolloverEnabled(null, before))
     }
 
-    private fun request(operation: String, json: String) = ReviewedBudgetRequest.parse(operation, json)
+    private fun request(operation: String, json: String, typed: Boolean = false) =
+        ReviewedBudgetRequest.parse(operation, json, allowsInvestmentBuckets = typed)
 
     private fun category(name: String, income: Boolean = false) =
         SharedCategoryEntity(name = name, colorHex = "#000000", isIncome = income, createdAtEpochMillis = 1, updatedAtEpochMillis = 1)

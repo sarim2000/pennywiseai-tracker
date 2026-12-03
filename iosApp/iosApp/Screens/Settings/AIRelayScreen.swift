@@ -114,6 +114,8 @@ struct AIRelayScreen: View {
         } message: { selection in
             if selection.version == .categories {
                 Text("A connected AI app can suggest a category. You review each request on this iPhone.")
+            } else if selection.version == .includingInvestmentBudgets {
+                Text("A connected AI app can suggest budgets with investment transactions, alongside other supported edits. You review each request on this iPhone.")
             } else if selection.version == .includingRules {
                 Text("A connected AI app can suggest rule and merchant category changes alongside other supported edits. You review each request on this iPhone.")
             } else if selection.version == .includingPlanning {
@@ -177,6 +179,9 @@ struct AIRelayScreen: View {
                 .disabled(client.busy)
                 if AIRelayAccess.reviewedWritesAvailable {
                     Menu {
+                        Menu("Investment Budgets and Other Edits") {
+                            reviewedDurations(version: .includingInvestmentBudgets)
+                        }
                         Menu("Rules, Merchant Categories and Other Edits") {
                             reviewedDurations(version: .includingRules)
                         }
@@ -249,7 +254,9 @@ struct AIRelayScreen: View {
         } else {
             Section("Reviewed Changes") {
                 if client.reviewReady {
-                    if client.reviewVersion == .includingRules {
+                    if client.reviewVersion == .includingInvestmentBudgets {
+                        Text("Ready for reviewed changes, including investment budgets.")
+                    } else if client.reviewVersion == .includingRules {
                         Text("Ready for reviewed changes, including rules and merchant categories.")
                     } else if client.reviewVersion == .includingPlanning {
                         Text("Ready for budget, goal, transaction, category and merchant display name proposals.")
@@ -393,7 +400,11 @@ struct AIRelayScreen: View {
                     if item.limitMinor > 0 { MoneyText(minorUnits: item.limitMinor, currency: state.currency) }
                     else { Text("No separate allowance").foregroundStyle(.secondary) }
                 } label: {
-                    MaskedText(item.name)
+                    if item.isInvestment {
+                        Label("Investment transactions", systemImage: "chart.line.uptrend.xyaxis")
+                    } else {
+                        MaskedText(item.name)
+                    }
                 }
             }
         }

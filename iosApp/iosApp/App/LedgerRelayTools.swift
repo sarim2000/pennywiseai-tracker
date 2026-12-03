@@ -390,8 +390,7 @@ enum LedgerRelayTools {
             "remaining": money(Decimal(row.limitMinor) - Decimal(row.spentMinor), row.currency),
             "rollover": row.rolloverEnabled, "includes_all_spending": row.categoryBreakdowns.isEmpty,
             "categories": row.categoryBreakdowns.map {
-                ["name": $0.categoryName, "limit": money(Decimal($0.limitMinor), row.currency),
-                 "spent": money(Decimal($0.spentMinor), row.currency)] as [String: Any]
+                budgetCategory($0, currency: row.currency)
             }
         ]
         if row.startEpochMillis > 0 && row.endEpochMillis > row.startEpochMillis && row.endEpochMillis < Int64.max {
@@ -401,6 +400,17 @@ enum LedgerRelayTools {
         if row.rolloverMinor != 0 { record["carried_in"] = money(Decimal(row.rolloverMinor), row.currency) }
         if period == "weekly" { record["week_start_day"] = row.repeatAnchor?.int32Value }
         if period == "monthly" { record["month_start_day"] = row.repeatAnchor?.int32Value }
+        return record
+    }
+
+    static func budgetCategory(_ item: SharedBudgetCategoryBreakdown, currency: String) -> [String: Any] {
+        var record: [String: Any] = [
+            "name": item.categoryName, "limit": money(Decimal(item.limitMinor), currency),
+            "spent": money(Decimal(item.spentMinor), currency)
+        ]
+        if item.matchType == "INVESTMENT" {
+            record["match_type"] = "INVESTMENT"
+        }
         return record
     }
 

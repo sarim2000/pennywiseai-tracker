@@ -95,6 +95,23 @@ final class LedgerRelayToolsTests: XCTestCase {
         XCTAssertNil(try decode(resultText(write))["transactions"])
     }
 
+    func testBudgetReadDistinguishesAnInvestmentBucketFromTheSameNameCategory() {
+        let ordinary = LedgerRelayTools.budgetCategory(
+            SharedBudgetCategoryBreakdown(categoryName: "Investments", limitMinor: 7_125, spentMinor: 2_050, matchType: nil),
+            currency: "JOD"
+        )
+        let typed = LedgerRelayTools.budgetCategory(
+            SharedBudgetCategoryBreakdown(categoryName: "Investments", limitMinor: 9_005, spentMinor: 3_150, matchType: "INVESTMENT"),
+            currency: "JOD"
+        )
+        XCTAssertEqual(ordinary["name"] as? String, typed["name"] as? String)
+        XCTAssertNil(ordinary["match_type"])
+        XCTAssertEqual(typed["match_type"] as? String, "INVESTMENT")
+        XCTAssertEqual(ordinary["limit"] as? [String: String], ["amount": "7.125", "currency": "JOD"])
+        XCTAssertEqual(typed["limit"] as? [String: String], ["amount": "9.005", "currency": "JOD"])
+        XCTAssertEqual(typed["spent"] as? [String: String], ["amount": "3.150", "currency": "JOD"])
+    }
+
     func testSubscriptionReadPreservesIncomeDirectionAndExactCurrency() throws {
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX")

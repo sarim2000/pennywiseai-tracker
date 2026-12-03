@@ -1,0 +1,8 @@
+Bank, card issuer and mobile-money names and logos are the marks of their
+respective owners. PennyWise displays them to identify an institution. Their
+appearance does not indicate sponsorship, affiliation or endorsement.
+
+The PNGs in this folder are unchanged copies of PennyWise’s existing Android
+artwork in app/src/main/res/drawable-nodpi. The Android BrandIcons mapping is
+the basis of the iPhone aliases. See the repository’s TRADEMARKS.md and LICENSE
+for the notices and license for the project’s own marks and source code.

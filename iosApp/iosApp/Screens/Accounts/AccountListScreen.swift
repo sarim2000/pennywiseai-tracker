@@ -351,7 +351,7 @@ private struct AccountRow: View {
 
     var body: some View {
         HStack(spacing: AppSpacing.md) {
-            Image(systemName: account.isCreditCard ? "creditcard.fill" : "building.columns.fill")
+            BankLogo(bankName: account.bankName, fallback: account.isCreditCard ? "creditcard.fill" : "building.columns.fill")
                 .font(.title3)
                 .foregroundStyle(.blue)
                 .frame(width: 28)
@@ -398,7 +398,7 @@ private struct CardRow: View {
 
     var body: some View {
         HStack(spacing: AppSpacing.md) {
-            Image(systemName: "creditcard.fill")
+            BankLogo(bankName: card.bankName, fallback: "creditcard.fill")
                 .font(.title3)
                 .foregroundStyle(card.cardType == "CREDIT" ? .orange : .blue)
                 .frame(width: 28)

@@ -164,8 +164,11 @@ struct AccountDetailScreen: View {
     private var balanceCard: some View {
         VStack(spacing: AppSpacing.md) {
             HStack(spacing: AppSpacing.md) {
-                Image(systemName: currentAccount?.isCreditCard == true
-                      ? "creditcard.fill" : "building.columns.fill")
+                BankLogo(
+                    bankName: bankName,
+                    fallback: currentAccount?.isCreditCard == true ? "creditcard.fill" : "building.columns.fill",
+                    size: 28
+                )
                     .font(.title2)
                     .foregroundStyle(.blue)
 

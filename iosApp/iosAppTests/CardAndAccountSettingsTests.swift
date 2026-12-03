@@ -9,6 +9,17 @@ final class CardAndAccountSettingsTests: XCTestCase {
         XCTAssertEqual(AccountSuffixInput.canonical("①²¼"), "")
     }
 
+    func testBundledBankLogosUseExactInstitutionAliasesAndLeaveUnknownBanksUnmapped() {
+        XCTAssertEqual(BankLogoCatalog.assetName(for: "  STATE-bank of India  "), "ic_brand_sbi")
+        XCTAssertEqual(BankLogoCatalog.assetName(for: "Nepal SBI Bank"), "ic_brand_nepal_sbi_bank")
+        XCTAssertEqual(BankLogoCatalog.assetName(for: "Kotak Bank"), "ic_brand_kotak_mahindra_bank")
+        XCTAssertEqual(BankLogoCatalog.assetName(for: "Banque Misr"), "ic_brand_banque_misr")
+        XCTAssertNotNil(BankLogoCatalog.image(for: "HDFC Bank"))
+        XCTAssertNil(BankLogoCatalog.assetName(for: "Fixture Bank"))
+        XCTAssertNil(BankLogoCatalog.assetName(for: "Fixture SBI Loan"))
+        XCTAssertNil(BankLogoCatalog.image(for: "Nabil Bank"))
+    }
+
     func testHomeVisibilityAndMainAccountAreScopedToTheSelectedProfile() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

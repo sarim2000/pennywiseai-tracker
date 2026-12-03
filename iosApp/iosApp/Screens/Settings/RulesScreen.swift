@@ -274,7 +274,7 @@ private struct RuleFile: FileDocument {
                   }),
                   RuleEditorAction.supported(rule.actions),
                   rule.actions.allSatisfy({ action in
-                      action.isCaptureBlock || action.actionType == "SET" && (
+                      action.isCaptureBlock || action.isTagAction || action.actionType == "SET" && (
                           (action.field == "CATEGORY" && !action.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) ||
                           (action.field == "TYPE" && types.contains(action.value))
                       )
@@ -472,6 +472,9 @@ private struct RuleHistoryScreen: View {
     }
 
     private func changeLabel(_ row: SharedRuleHistoryItem) -> Text {
+        if row.tagsChanged {
+            return row.categoryChanged || row.typeChanged ? Text("Changed tags and classification") : Text("Changed tags")
+        }
         if row.categoryChanged && row.typeChanged { return Text("Changed category and type") }
         if row.categoryChanged { return Text("Changed category") }
         return Text("Changed transaction type")
@@ -487,6 +490,7 @@ private struct RuleRow: View {
     @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
 
     var body: some View {
+        let actions = RuleEditorAction.read(rule.actionsJson)
         HStack(spacing: AppSpacing.md) {
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
                 Text(rule.name)
@@ -510,11 +514,11 @@ private struct RuleRow: View {
 
                     // Primary text with a colour dot: category-coloured text on
                     // its own pale tint was ~2.5:1.
-                    if RuleEditorAction.read(rule.actionsJson)?.first?.isCaptureBlock == true {
+                    if actions?.first?.isCaptureBlock == true {
                         Label("Skips transaction messages", systemImage: "slash.circle")
                             .font(AppTypography.caption2)
                             .foregroundStyle(.secondary)
-                    } else if let category = extractCategory(from: rule.actionsJson) {
+                    } else if let category = actions?.last(where: { $0.field == "CATEGORY" })?.value {
                         HStack(spacing: 4) {
                             Circle()
                                 .fill(AppColors.categoryColor(for: category))
@@ -527,6 +531,11 @@ private struct RuleRow: View {
                         .padding(.horizontal, AppSpacing.sm)
                         .padding(.vertical, 2)
                         .background(Color(.tertiarySystemFill), in: Capsule())
+                    }
+                    if actions?.contains(where: \.isTagAction) == true {
+                        Label("Changes tags", systemImage: "tag")
+                            .font(AppTypography.caption2)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -546,7 +555,4 @@ private struct RuleRow: View {
         RuleEditorCondition.read(json)?.map { $0.displayValue(hidingAmounts: amountsHidden) }.joined(separator: " · ")
     }
 
-    private func extractCategory(from json: String) -> String? {
-        RuleEditorAction.read(json)?.last { $0.field == "CATEGORY" }?.value
-    }
 }

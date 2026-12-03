@@ -377,6 +377,15 @@ struct StatementImportFlow: View {
                     MaskedText(row.category)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    if !row.isDuplicate && !row.addedTags.isEmpty {
+                        Label {
+                            MaskedText(row.addedTags.joined(separator: " · "))
+                        } icon: {
+                            Image(systemName: "tag")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
                     if row.isBlocked {
                         Text("Skipped by a smart rule")
                             .font(.caption)

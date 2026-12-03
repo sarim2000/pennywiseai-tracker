@@ -1,5 +1,6 @@
 package com.pennywiseai.shared.domain.rules
 
+import com.pennywiseai.shared.SharedRuleItem
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
@@ -123,6 +124,38 @@ class SharedRuleEvaluatorTest {
     }
 
     @Test
+    fun tag_actions_fold_in_order_and_audit_only_new_membership() {
+        val subject = SharedRuleEvaluator.Subject("Swiggy", category = "Others", type = "EXPENSE")
+        val captured = SharedTransaction(
+            amountMinor = 500L, merchantName = subject.merchant, category = "Others",
+            transactionType = SharedTransactionType.EXPENSE, occurredAtEpochMillis = 1L
+        )
+        val add = """{"field":"TAGS","actionType":"ADD_TAG","value":"  Fixture   Travel  "}"""
+        val remove = """{"field":"TAGS","actionType":"REMOVE_TAG","value":"fIXTURE travel"}"""
+        val reAdd = add.replace("  Fixture   Travel  ", "Fixture TRAVEL")
+        val category = """{"field":"CATEGORY","actionType":"SET","value":"Groceries"}"""
+        val lower = rule("other", priority = 1)
+        val actions = rule().copy(actionsJson = listOf(add, remove, reAdd, add).joinToString(",", "[", "]"))
+        val ordered = assertNotNull(SharedRuleEvaluator.firstMatch(listOf(lower, actions), subject))
+        val application = assertNotNull(ordered.application(subject, captured))
+        assertEquals(listOf("Fixture TRAVEL"), application.newTags)
+        assertEquals(listOf("TAGS"), application.fields)
+        assertFalse(application.toString().contains("Fixture TRAVEL"))
+
+        for (noOp in listOf("[$remove]", "[$add,$remove]")) {
+            val hit = assertNotNull(SharedRuleEvaluator.firstMatch(listOf(lower, rule().copy(actionsJson = noOp)), subject))
+            assertNull(hit.application(subject, captured))
+            assertEquals(actions.id, hit.ruleId)
+        }
+
+        val mixed = actions.copy(actionsJson = "[$category,$remove]")
+        val item = SharedRuleItem(mixed.id, mixed.name, mixed.conditionsJson, mixed.actionsJson, true, mixed.priority)
+        assertNull(SharedRuleEvaluator.historicalCategory(item, subject))
+        val invalid = mixed.copy(actionsJson = "[$category,${add.replace("ADD_TAG", "SET")}]")
+        assertNull(SharedRuleEvaluator.firstMatch(listOf(invalid), subject))
+    }
+
+    @Test
     fun empty_action_is_a_non_match() {
         assertNull(
             SharedRuleEvaluator.firstMatch(
@@ -228,7 +261,7 @@ class SharedRuleEvaluatorTest {
         """.trimIndent())
         assertNull(SharedRuleEvaluator.firstMatch(listOf(compound), "Sample Market"))
         val unknownAction = rule(keyword = "market").copy(
-            actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Groceries"},{"field":"TAGS","actionType":"ADD_TAG","value":"sample"}]"""
+            actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Groceries"},{"field":"MERCHANT","actionType":"APPEND","value":"sample"}]"""
         )
         assertNull(SharedRuleEvaluator.firstMatch(listOf(unknownAction), "Sample Market"))
     }

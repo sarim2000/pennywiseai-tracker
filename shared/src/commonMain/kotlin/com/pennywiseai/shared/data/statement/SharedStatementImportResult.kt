@@ -33,6 +33,7 @@ class SharedStatementPreviewRow internal constructor(
     val occurredAtEpochMillis: Long get() = candidate.transaction.occurredAtEpochMillis
     val bankName: String? get() = candidate.transaction.bankName
     val balanceAfterMinor: Long? get() = candidate.transaction.balanceAfterMinor
+    val addedTags: List<String> get() = candidate.application?.newTags.orEmpty()
 
     internal fun markBlocked(): SharedStatementPreviewRow {
         val unadjusted = candidate.transaction.copy(

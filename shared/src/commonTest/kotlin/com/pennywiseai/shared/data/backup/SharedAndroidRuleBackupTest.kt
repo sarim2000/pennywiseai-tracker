@@ -35,7 +35,7 @@ class SharedAndroidRuleBackupTest {
             rule("fixture-time-condition", conditions = """[{"field":"TRANSACTION_DATE","operator":"EQUALS","value":"2026-02-29"}]"""),
             rule("fixture-comparison", conditions = """[{"field":"MERCHANT","operator":"NOT_EQUALS","value":"Fixture Store"}]"""),
             rule("fixture-unknown-join", conditions = """[{"field":"MERCHANT","operator":"CONTAINS","value":"Fixture","logicalOperator":"XOR"}]"""),
-            rule("fixture-tag-action", actions = """[$categoryAction,{"field":"TAGS","actionType":"ADD_TAG","value":"Fixture Tag"}]"""),
+            rule("fixture-tag-action", actions = """[$categoryAction,{"field":"TAGS","actionType":"ADD_TAG","value":" "}]"""),
             rule("fixture-mixed-block", actions = """[$block,$categoryAction]"""),
             rule("fixture-duplicate-action", actions = """[$categoryAction,$categoryAction]"""),
             rule("fixture-unknown-field", actions = """[{"field":"CATEGORY","actionType":"SET","value":"Fixture","futureScope":true}]"""),
@@ -65,6 +65,19 @@ class SharedAndroidRuleBackupTest {
         assertNull(SharedRuleEvaluator.firstMatch(listOf(row), subject))
         assertTrue(SharedRuleEvaluator.blocksBankCapture(rules, subject.copy(merchant = "Fixture Store Shop")))
         assertFalse(SharedRuleEvaluator.blocksBankCapture(rules, subject))
+    }
+
+    @Test
+    fun portableTagActionsKeepAndroidNamesAndOrder() {
+        val actions = """[$categoryAction,{"field":"TAGS","actionType":"ADD_TAG","value":"Fixture Tag"},{"field":"TAGS","actionType":"REMOVE_TAG","value":"fixture tag"}]"""
+        val restored = assertNotNull(SharedAndroidBackupReader.parse(archive(listOf(rule("fixture-tags", actions = actions))), "UTC")
+            .snapshot?.extras?.rules).single()
+        assertEquals(Json.parseToJsonElement(actions), Json.parseToJsonElement(restored.actionsJson))
+        val exported = exportRules(listOf(restored, restored.copy(id = "invalid", actionsJson = actions.replace("REMOVE_TAG", "CLEAR"))))
+        assertEquals(1, exported.omittedSections["rules without Android-compatible conditions and actions"])
+        val again = SharedAndroidBackupReader.parse(assertNotNull(exported.json), "Asia/Amman")
+        assertTrue(again.unsupportedSections.isEmpty())
+        assertEquals(listOf(restored), again.snapshot?.extras?.rules)
     }
 
     @Test

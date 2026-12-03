@@ -101,7 +101,8 @@ abstract class SharedLedgerDao {
         resolvesUnrecognizedSmsId: Long?,
         sourceSmsBody: String?,
         application: SharedRuleApplicationDraft? = null,
-        reportedCredit: ReportedCardCredit? = null
+        reportedCredit: ReportedCardCredit? = null,
+        tagDao: SharedTagDao? = null
     ): Long {
         if (sourceSmsBody != null && hasTransactionHash(AiSmsValidator.aiTransactionHash(sourceSmsBody))) {
             throw DuplicateSmsTransactionException()
@@ -115,6 +116,7 @@ abstract class SharedLedgerDao {
         // Roll back a pending review deletion or account creation on a hash collision.
         if (id == -1L) throw DuplicateSmsTransactionException()
         if (reportedCredit != null) recordReportedCardCredit(reportedCredit, now)
+        tagCapturedRow(application, id, now, tagDao)
         if (application != null && ruleById(application.ruleId) != null) {
             recordRuleApplication(application, id, now)
             trimRuleApplications()
@@ -137,7 +139,7 @@ abstract class SharedLedgerDao {
 
     /** Recheck authoritative duplicates and save selected rows and affected balances in one write. */
     @Transaction
-    internal open suspend fun commitStatement(candidates: List<SharedStatementCandidate>, now: Long): Int {
+    internal open suspend fun commitStatement(candidates: List<SharedStatementCandidate>, now: Long, tagDao: SharedTagDao? = null): Int {
         val rules = activeStatementRules()
         val blocked = candidates.filterTo(mutableSetOf()) { it.isBlockedBy(rules) }
         if (blocked.isNotEmpty()) throw StatementRulesChanged(blocked)
@@ -158,6 +160,7 @@ abstract class SharedLedgerDao {
             if (id == -1L) continue
             inserted++
             val application = candidate.application
+            tagCapturedRow(application, id, now, tagDao)
             if (application != null && application.ruleId in existingRules) {
                 recordRuleApplication(application, id, now)
                 recordedApplication = true
@@ -348,6 +351,12 @@ abstract class SharedLedgerDao {
 
     @Query("SELECT * FROM shared_transaction_rules WHERE id = :id")
     protected abstract suspend fun ruleById(id: String): SharedRuleEntity?
+
+    // Use the tag DAO from this ledger's database while the insert's write transaction is active.
+    private suspend fun tagCapturedRow(application: SharedRuleApplicationDraft?, id: Long, now: Long, tagDao: SharedTagDao?) {
+        val names = application?.newTags.orEmpty()
+        if (names.isNotEmpty()) checkNotNull(tagDao).setTags(id, names, now)
+    }
 
     @OptIn(ExperimentalUuidApi::class)
     private suspend fun recordRuleApplication(application: SharedRuleApplicationDraft, transactionId: Long, now: Long) {

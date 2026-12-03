@@ -20,6 +20,7 @@ import com.pennywiseai.shared.data.statement.SharedStatementCandidate
 import com.pennywiseai.shared.domain.chat.ChatAssistant
 import com.pennywiseai.shared.domain.chat.ChatDraft
 import com.pennywiseai.shared.domain.chat.PendingChatAction
+import com.pennywiseai.shared.domain.rules.SharedRuleApplicationDraft
 import com.pennywiseai.shared.domain.usecase.CreateManualTransactionUseCase
 import com.pennywiseai.shared.domain.usecase.ManualTransactionInput
 import com.pennywiseai.shared.domain.usecase.TransactionMutationResult
@@ -117,17 +118,27 @@ class ManualAccountBalanceTest {
     @Test
     fun statementRollsBackAllSelectedRowsIfOneBalanceCannotBeStored() = runTest {
         openAccount("Test Wallet", "0001", Long.MAX_VALUE - 100)
+        val rule = SharedRuleItem(
+            id = "test-statement-tag", name = "Test Statement Tag Rule",
+            conditionsJson = """[{"field":"MERCHANT","operator":"EQUALS","value":"Test Merchant"}]""",
+            actionsJson = """[{"field":"TAGS","actionType":"ADD_TAG","value":"Test Statement Tag"}]""",
+            isEnabled = true, priority = 0
+        )
+        assertEquals(1, ledger.mergeImportedRules(listOf(rule), 1))
+        val application = SharedRuleApplicationDraft(rule.id, rule.name, listOf("TAGS"), listOf("Test Statement Tag"))
         val income = SharedTransaction(
             merchantName = "Test Merchant", category = "Others", amountMinor = 200,
             transactionType = SharedTransactionType.INCOME, occurredAtEpochMillis = 1_000,
             currency = "JOD", bankName = "Test Wallet", accountLast4 = "0001", transactionHash = "test-statement-linked"
         )
         val unlinked = income.copy(bankName = null, accountLast4 = null, transactionHash = "test-statement-unlinked")
-        val candidates = listOf(unlinked, income).map { SharedStatementCandidate(it, null, "INCOME", null) }
+        val candidates = listOf(unlinked, income).map { SharedStatementCandidate(it, null, "INCOME", null, application) }
 
-        assertFailsWith<ArithmeticException> { ledger.commitStatement(candidates, 1_000) }
+        assertFailsWith<ArithmeticException> { ledger.commitStatement(candidates, 1_000, db.tagDao()) }
 
         assertTrue(transactions.observeTransactions().first().isEmpty())
+        assertTrue(db.tagDao().tagsInUse().isEmpty())
+        assertTrue(db.ruleApplicationDao().recent(rule.id).isEmpty())
         assertEquals(Long.MAX_VALUE - 100, balance())
     }
 

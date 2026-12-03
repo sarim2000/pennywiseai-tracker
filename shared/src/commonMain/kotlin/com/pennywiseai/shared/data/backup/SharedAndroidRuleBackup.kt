@@ -44,7 +44,12 @@ internal fun SharedRuleEntity.forPortableAndroidExport(): SharedRuleEntity? {
     val conditions = ruleElement(conditionsJson)
     val actions = ruleElement(actionsJson)
     if (conditions is JsonArray && actions is JsonArray) {
-        return takeIf { conditions.isNotEmpty() && actions.isNotEmpty() }
+        return takeIf {
+            conditions.isNotEmpty() && actions.isNotEmpty() && actions.all { raw ->
+                val action = raw as? JsonObject
+                action?.ruleString("field") != "TAGS" || action.isSupportedTagAction()
+            }
+        }
     }
     val portableConditions = when (conditions) {
         is JsonArray -> conditions
@@ -76,8 +81,12 @@ internal fun SharedRuleEntity.supportedAndroidBackupRule(): SharedRuleEntity? {
         val fields = mutableSetOf<String>()
         rawActions.map { value ->
             val action = value as? JsonObject ?: return null
-            if (action.keys != actionKeys || action.ruleString("actionType") != "SET") return null
             val field = action.ruleString("field") ?: return null
+            if (field == "TAGS") {
+                if (!action.isSupportedTagAction()) return null
+                return@map action
+            }
+            if (action.keys != actionKeys || action.ruleString("actionType") != "SET") return null
             if (!fields.add(field)) return null
             val text = action.ruleString("value")?.takeIf { it.isNotBlank() } ?: return null
             when (field) {
@@ -145,6 +154,9 @@ private val typeOperators = setOf("EQUALS", "NOT_EQUALS")
 private val nativeCaptureBlock = JsonObject(
     mapOf("field" to JsonPrimitive("CATEGORY"), "actionType" to JsonPrimitive("BLOCK"), "value" to JsonPrimitive(""))
 )
+
+private fun JsonObject.isSupportedTagAction(): Boolean = keys == actionKeys &&
+    SharedRuleEvaluator.isValidTagAction(ruleString("actionType").orEmpty(), ruleString("value").orEmpty())
 
 private fun JsonObject.normalizedType(value: String): JsonObject? {
     val type = SharedTransactionType.entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: return null

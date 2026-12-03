@@ -10,7 +10,6 @@ import com.pennywiseai.parser.core.TemplatePart
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.bank.BankParser
 import com.pennywiseai.parser.core.bank.BankParserFactory
-import com.pennywiseai.parser.core.bank.DubaiFirstParser
 import com.pennywiseai.shared.domain.money.MinorUnits
 import java.math.RoundingMode
 
@@ -192,9 +191,9 @@ private fun toParsedBankSms(
         currency = parsed.currency,
         accountCurrency = parsed.accountCurrency,
         isMobileWallet = parsed.isMobileWallet,
-        // This parser sets creditLimit exclusively from its labelled card "Available Balance".
-        // The generic parser's bare "Limit" fallback is too ambiguous for an observation.
-        reportedAvailableCredit = if (parser is DubaiFirstParser) parsed.creditLimit?.toPlainString() else null
+        reportedAvailableCredit = parsed.reportedAvailableCredit?.let {
+            ParsedBankAvailableCredit(it.amount.toPlainString(), it.currency)
+        }
     )
 }
 

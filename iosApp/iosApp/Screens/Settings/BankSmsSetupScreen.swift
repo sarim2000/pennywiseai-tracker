@@ -9,7 +9,8 @@ struct BankSmsSetupScreen: View {
     @State private var testResult: String?
     @State private var notificationStatus: UNAuthorizationStatus = .authorized
     @State private var copied: String?
-    @State private var lastRun: (Date, BankSmsAutomationStatus)?
+    @State private var lastAttempt: BankSmsAutomationStatus.Record?
+    @State private var lastSuccess: BankSmsAutomationStatus.Record?
     private let facade = PennyWiseSharedFacade.companion.shared
 
     // Most-used Indian banks first. `phrase` appears in the bank's transaction texts (checked
@@ -40,12 +41,21 @@ struct BankSmsSetupScreen: View {
             }
 
             Section {
-                if let (date, status) = lastRun {
-                    LabeledContent("Last shortcut run") {
-                        Text(date, format: .dateTime.month().day().hour().minute())
+                if let lastSuccess {
+                    LabeledContent("Last successful bank capture") {
+                        Text(lastSuccess.date, format: .dateTime.month().day().hour().minute())
                     }
-                    LabeledContent("Result") { Text(status.title) }
-                } else {
+                    LabeledContent("Successful result") { Text(lastSuccess.status.title) }
+                } else if lastAttempt != nil {
+                    Text("No successful bank capture yet")
+                        .foregroundStyle(.secondary)
+                }
+                if let lastAttempt {
+                    LabeledContent("Last shortcut run") {
+                        Text(lastAttempt.date, format: .dateTime.month().day().hour().minute())
+                    }
+                    LabeledContent("Result") { Text(lastAttempt.status.title) }
+                } else if lastSuccess == nil {
                     Text("Waiting for your first shortcut run")
                         .foregroundStyle(.secondary)
                 }
@@ -117,6 +127,9 @@ struct BankSmsSetupScreen: View {
         .navigationTitle("Auto-add bank SMS")
         .navigationBarTitleDisplayMode(.inline)
         .task { await refreshStatus() }
+        .onReceive(NotificationCenter.default.publisher(for: BankSmsAutomationStatus.didChange)) { _ in
+            refreshTrackingStatus()
+        }
         // Back from the Settings app, where a denied permission gets switched on.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             Task { await refreshStatus() }
@@ -166,8 +179,13 @@ struct BankSmsSetupScreen: View {
 
     @MainActor
     private func refreshStatus() async {
-        lastRun = BankSmsAutomationStatus.latest(profileID: facade.profileId)
+        refreshTrackingStatus()
         notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+
+    @MainActor private func refreshTrackingStatus() {
+        lastAttempt = BankSmsAutomationStatus.latestAttempt(profileID: facade.profileId)
+        lastSuccess = BankSmsAutomationStatus.latestSuccess(profileID: facade.profileId)
     }
 }
 
@@ -277,7 +295,7 @@ struct PasteBankSmsScreen: View {
         if outcome.automationStatus != .retry { preview = nil }
         feedback = outcome.dialog
         switch outcome.automationStatus {
-        case .saved, .duplicate, .balance: onResolved?()
+        case .saved, .duplicate, .balance, .balanceUnchanged: onResolved?()
         default: break
         }
     }

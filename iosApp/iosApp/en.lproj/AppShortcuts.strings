@@ -1,2 +1,3 @@
 "Add bank SMS to ${applicationName}" = "Add bank SMS to ${applicationName}";
 "Log an expense in ${applicationName}" = "Log an expense in ${applicationName}";
+"Check bank SMS tracking in ${applicationName}" = "Check bank SMS tracking in ${applicationName}";

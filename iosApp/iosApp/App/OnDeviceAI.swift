@@ -179,7 +179,14 @@ enum PendingAiSms {
                 sender: entry.sender, body: entry.body, receivedAt: entry.receivedAt, allowQueue: false, facade: facade
             )
             if outcome.keepForRetry || !facade.isCurrentProfileScope { continue }
-            let removed = lock.withLock { save(load(at: url).filter { $0.id != entry.id }, at: url) }
+            let removed = lock.withLock {
+                guard facade.isCurrentProfileScope, !LocalProfilePreferences.isErasePending(profileID) else { return false }
+                return save(load(at: url).filter { $0.id != entry.id }, at: url)
+            }
+            await MainActor.run {
+                guard facade.isCurrentProfileScope, !LocalProfilePreferences.isErasePending(profileID) else { return }
+                BankSmsAutomationStatus.recordDeferredSuccess(outcome.automationStatus, profileID: profileID)
+            }
             await BankSmsImport.notify(outcome, facade: facade)
             // If the entry can't be removed (disk full), stop: retrying it in a loop helps nobody.
             guard removed else { return }

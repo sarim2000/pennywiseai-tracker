@@ -169,8 +169,9 @@ final class LocalProfilesStore: ObservableObject {
             MerchantAliasStore.eraseCachedProfile(profileID)
 
             let defaults = UserDefaults.standard
+            BankSmsAutomationStatus.erase(profileID: profileID, defaults: defaults)
             for setting in [
-                BankMessagePreferences.storageKey, "bankSmsAutomationStatus", TaughtBankSmsPreferences.storageKey,
+                BankMessagePreferences.storageKey, TaughtBankSmsPreferences.storageKey,
                 CategoryIconPreferences.storageKey, HomeAccountPreferences.storageKey, SpendingChallengeArchive.storageKey,
                 SubscriptionReminders.storageKey, "saveLocalChatHistory", "androidBackupExportSourceId",
             ] {

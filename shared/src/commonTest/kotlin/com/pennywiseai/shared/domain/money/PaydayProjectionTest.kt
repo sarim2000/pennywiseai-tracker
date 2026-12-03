@@ -118,6 +118,30 @@ class PaydayProjectionTest {
     }
 
     @Test
+    fun trackedIncomeUsesTheNextAnchoredDateWithoutBecomingCashOrACharge() {
+        val today = date("2028-02-27")
+        val subscriptions = listOf(
+            SharedSubscriptionEntity(
+                merchantName = "Salary", amountMinor = 100_000, nextPaymentEpochMillis = date("2028-01-31").civilMillis(),
+                currency = "USD", createdAtEpochMillis = 0, updatedAtEpochMillis = 0,
+                billingCadence = "MONTHLY", billingAnchorDay = 31, direction = "INCOME"
+            )
+        )
+        val templates = listOf(
+            template("later", "Side income", "2028-03-01", "INCOME", 600),
+            template("before", "Test Bill", "2028-02-28", "EXPENSE", 800),
+            template("on", "Payday Bill", "2028-02-29", "EXPENSE", 2_000)
+        )
+        val output = PaydayLedger.read(today, TimeZone.UTC, listOf(account("Test cash", "1001", 500)),
+            subscriptions, templates, emptyList(), emptyList()).single()
+        assertEquals("Salary", output.incomeName)
+        assertEquals(date("2028-02-29").civilMillis(), output.incomeOn)
+        assertEquals(500L, output.balanceMinor)
+        assertEquals(-300L, output.lowestMinor)
+        assertEquals(1, output.billsCount)
+    }
+
+    @Test
     fun identicalAmountsFromDifferentOrUnknownFundingSourcesStaySeparate() {
         val today = date("2028-02-05")
         val due = "2028-02-08"

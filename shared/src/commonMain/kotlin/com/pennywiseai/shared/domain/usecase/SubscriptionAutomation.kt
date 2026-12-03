@@ -7,6 +7,7 @@ import com.pennywiseai.shared.SharedSubscriptionItem
 import com.pennywiseai.shared.data.local.SharedDatabase
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.util.currentTimeMillis
+import com.pennywiseai.shared.domain.money.MoneyTotals
 import com.pennywiseai.shared.domain.money.SubscriptionCharge
 import com.pennywiseai.shared.domain.money.SubscriptionRecognition
 import com.pennywiseai.shared.domain.money.SubscriptionSuggestion
@@ -43,13 +44,24 @@ object SubscriptionAutomation {
         TimeZone.currentSystemDefault()
     )
 
-    fun canMarkPaidNow(subscription: SharedSubscriptionItem): Boolean = SubscriptionRecognition.canMarkManuallyPaid(
+    fun canMarkPaidNow(subscription: SharedSubscriptionItem): Boolean = subscription.direction == "EXPENSE" && SubscriptionRecognition.canMarkManuallyPaid(
         subscription.nextPaymentEpochMillis,
         subscription.lastPaidAtEpochMillis,
         subscription.billingCadence,
         currentTimeMillis(),
         TimeZone.currentSystemDefault()
     )
+
+    fun nextExpectedIncome(subscription: SharedSubscriptionItem): Long? {
+        if (subscription.direction != "INCOME" || subscription.amountMinor <= 0 ||
+            !MoneyTotals.isActiveSubscription(subscription.state)
+        ) return null
+        val zone = TimeZone.currentSystemDefault()
+        val today = SubscriptionRecognition.day(currentTimeMillis(), zone)
+        return SubscriptionRecognition.expectedIncomeDate(
+            subscription.nextPaymentEpochMillis, subscription.billingCadence, subscription.billingAnchorDay, today, zone
+        )?.atStartOfDayIn(zone)?.toEpochMilliseconds()
+    }
 }
 
 class ScopedSubscriptionAutomation internal constructor(
@@ -60,7 +72,7 @@ class ScopedSubscriptionAutomation internal constructor(
     suspend fun reconcile(): Int {
         val db = database()
         val dao = db.subscriptionDao()
-        if (dao.list().none { it.automaticallyMatch && it.state.equals("ACTIVE", ignoreCase = true) }) return 0
+        if (dao.list().none { it.isExpense && it.automaticallyMatch && it.state.equals("ACTIVE", ignoreCase = true) }) return 0
         return db.withWriteTransaction {
             val now = clock()
             val zone = TimeZone.currentSystemDefault()

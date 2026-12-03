@@ -9,6 +9,7 @@ class SubscriptionsViewModel: ObservableObject {
     init(facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared) { self.facade = facade }
 
     @Published var subscriptions: [SharedSubscriptionItem] = []
+    @Published var incomeSchedules: [SharedSubscriptionItem] = []
     @Published var categories: [String] = []
     @Published private(set) var reviews: [SubscriptionPaymentReview] = []
     @Published private(set) var suggestions: [SubscriptionSuggestion] = []
@@ -29,7 +30,9 @@ class SubscriptionsViewModel: ObservableObject {
     }
 
     private func syncSubscriptions() {
-        subscriptions = facade.getAllSubscriptions()
+        let schedules = facade.getSubscriptionSchedules()
+        subscriptions = schedules.filter { $0.direction == "EXPENSE" }
+        incomeSchedules = schedules.filter { $0.direction == "INCOME" }
         SubscriptionReminders.refresh(facade: facade)
     }
 
@@ -79,7 +82,8 @@ class SubscriptionsViewModel: ObservableObject {
         currency: String,
         nextPayment: Date?,
         billingCadence: String?,
-        automaticallyMatch: Bool
+        automaticallyMatch: Bool,
+        direction: String
     ) -> Bool {
         let success = facade.createSubscription(
             merchantName: merchantName,
@@ -88,10 +92,12 @@ class SubscriptionsViewModel: ObservableObject {
             currency: currency,
             nextPaymentEpochMillis: nextPayment.map { KotlinLong(value: $0.epochMillis) },
             billingCadence: billingCadence,
-            automaticallyMatch: automaticallyMatch
+            automaticallyMatch: automaticallyMatch,
+            direction: direction
         )
         if success {
             loadSubscriptions()
+            announceScheduleChange()
         }
         return success
     }
@@ -105,7 +111,8 @@ class SubscriptionsViewModel: ObservableObject {
         nextPayment: Date?,
         billingCadence: String?,
         automaticallyMatch: Bool,
-        expectedUpdatedAt: Int64
+        expectedUpdatedAt: Int64,
+        direction: String
     ) -> Bool {
         let success = facade.updateSubscription(
             id: id,
@@ -116,10 +123,12 @@ class SubscriptionsViewModel: ObservableObject {
             nextPaymentEpochMillis: nextPayment.map { KotlinLong(value: $0.epochMillis) },
             billingCadence: billingCadence,
             automaticallyMatch: automaticallyMatch,
-            expectedUpdatedAtEpochMillis: KotlinLong(value: expectedUpdatedAt)
+            expectedUpdatedAtEpochMillis: KotlinLong(value: expectedUpdatedAt),
+            direction: direction
         )
         if success {
             loadSubscriptions()
+            announceScheduleChange()
         }
         return success
     }
@@ -128,8 +137,13 @@ class SubscriptionsViewModel: ObservableObject {
         let success = facade.deleteSubscription(id: id)
         if success {
             loadSubscriptions()
+            announceScheduleChange()
         }
         return success
+    }
+
+    private func announceScheduleChange() {
+        NotificationCenter.default.post(name: .subscriptionScheduleDidChange, object: facade.profileId)
     }
 }
 
@@ -246,7 +260,7 @@ enum SubscriptionReminders {
         calendar: Calendar
     ) -> [(id: Int64, date: Date)] {
         let dates = subscriptions.compactMap { subscription -> (id: Int64, date: Date)? in
-            guard MoneyTotals.shared.isActiveSubscription(state: subscription.state),
+            guard subscription.direction == "EXPENSE", MoneyTotals.shared.isActiveSubscription(state: subscription.state),
                   let due = subscription.nextPaymentEpochMillis,
                   let date = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: Date(epochMillis: due.int64Value)),
                   date > now else { return nil }

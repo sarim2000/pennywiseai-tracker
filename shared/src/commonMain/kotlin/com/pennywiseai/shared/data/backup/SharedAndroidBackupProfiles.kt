@@ -163,28 +163,26 @@ internal class AndroidBackupProfileIndex(private val root: JsonObject, private v
             }
         }
 
-        val shares = rows("loan_shares")
-        val profilesByTransaction = unambiguous.associate { it.row.number("id") to it.profile }
-        val profilesByLoan = mutableMapOf<Long, MutableSet<Long?>>()
-        for (row in unambiguous) {
-            row.row.number("loanId")?.let { profilesByLoan.getOrPut(it) { mutableSetOf() }.add(row.profile) }
-        }
-        for (share in shares) {
-            share.number("loanId")?.let {
-                profilesByLoan.getOrPut(it) { mutableSetOf() }.add(profilesByTransaction[share.number("transactionId")])
+        if (isolationNeeded || !includeShared) {
+            val shares = rows("loan_shares")
+            val profilesByTransaction = unambiguous.associate { it.row.number("id") to it.profile }
+            val profilesByLoan = mutableMapOf<Long, MutableSet<Long?>>()
+            for (row in unambiguous) {
+                row.row.number("loanId")?.let { profilesByLoan.getOrPut(it) { mutableSetOf() }.add(row.profile) }
             }
-        }
-        selectRows("loans") {
-            val owners = profilesByLoan[it.number("id")]
-            when {
-                owners == null -> includeShared
-                owners == setOf(id) -> true
-                else -> false
+            for (share in shares) {
+                share.number("loanId")?.let {
+                    profilesByLoan.getOrPut(it) { mutableSetOf() }.add(profilesByTransaction[share.number("transactionId")])
+                }
             }
+            selectRows("loans") {
+                val owners = profilesByLoan[it.number("id")]
+                if (owners == null) includeShared else owners == setOf(id)
+            }
+            val selectedLoans = (scoped["loans"] as? JsonArray).orEmpty()
+                .mapNotNullTo(mutableSetOf()) { (it as? JsonObject)?.number("id") }
+            selectRows("loan_shares") { it.number("transactionId") in acceptedIDs && it.number("loanId") in selectedLoans }
         }
-        // The current Android merge reports person-level shares as unsupported. Keep
-        // only accepted-source rows in that count and never leak another bill's IDs.
-        selectRows("loan_shares") { it.number("transactionId") in acceptedIDs }
 
         if (!includeShared) {
             selectRows("budgets") { false }

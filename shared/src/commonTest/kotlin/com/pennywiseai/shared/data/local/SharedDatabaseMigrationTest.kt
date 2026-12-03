@@ -459,6 +459,23 @@ class SharedDatabaseMigrationTest {
         assertEquals(listOf(null), column("shared_cards", "reported_available_credit_at_epoch_millis"))
     }
 
+    @Test
+    fun versionEighteenKeepsExistingSubscriptionsAsExpenses() = runTest {
+        V2_TABLES.forEach { connection.execSQL(it) }
+        SharedDatabase.MIGRATION_15_16.migrate(connection)
+        connection.execSQL(
+            "INSERT INTO shared_subscriptions (id, merchant_name, amount_minor, currency, state, " +
+                "created_at_epoch_millis, updated_at_epoch_millis, next_payment_epoch_millis, billing_cadence, automatically_match) " +
+                "VALUES (1, 'Test Service', 1250, 'JOD', 'ACTIVE', 10, 20, 400, 'WEEKLY', 1)"
+        )
+        SharedDatabase.MIGRATION_17_18.migrate(connection)
+        assertEquals(listOf("EXPENSE"), textColumn("shared_subscriptions", "direction"))
+        assertEquals(listOf("WEEKLY"), textColumn("shared_subscriptions", "billing_cadence"))
+        assertEquals(listOf(1250L), column("shared_subscriptions", "amount_minor"))
+        assertEquals(listOf(400L), column("shared_subscriptions", "next_payment_epoch_millis"))
+        assertEquals(listOf(1L), column("shared_subscriptions", "automatically_match"))
+    }
+
     private fun textColumn(table: String, column: String): List<String?> {
         val statement = connection.prepare("SELECT $column FROM $table ORDER BY id")
         try {

@@ -8,6 +8,26 @@ import kotlin.test.assertTrue
 
 class SharedAndroidBackupReaderTest {
     @Test
+    fun takesIncomeDirectionAndDefaultsOlderSubscriptionsToExpenses() {
+        val preview = SharedAndroidBackupReader.parse(
+            """
+            {"_format":"PennyWise Backup v1.3","database":{"subscriptions":[
+              {"merchantName":"Test Pay","amount":"120.005","currency":"JOD","direction":"INCOME","billingCycle":"Weekly","nextPaymentDate":"2028-02-29"},
+              {"merchantName":"Test Service","amount":"9.00","currency":"USD"},
+              {"merchantName":"Bad Direction","amount":"9.00","currency":"USD","direction":"TRANSFER"}
+            ]}}
+            """.trimIndent(), "UTC"
+        )
+        val rows = assertNotNull(preview.snapshot?.extras?.subscriptions)
+        assertEquals(1, preview.skippedRows)
+        assertEquals(listOf("INCOME", "EXPENSE"), rows.map { it.direction })
+        assertEquals("WEEKLY", rows.first().billingCadence)
+        assertEquals(120_005L, rows.first().amountMinor)
+        assertTrue(rows.none { it.automaticallyMatch })
+        assertTrue(assertNotNull(preview.snapshot).transactions.isEmpty())
+    }
+
+    @Test
     fun readsDisplayAliasesSeparatelyAndCountsBlankNames() {
         val preview = SharedAndroidBackupReader.parse(
             """

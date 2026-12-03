@@ -162,8 +162,9 @@ final class LocalProfilesStore: ObservableObject {
             try await folderBackup.eraseProfileState()
             try WebhookDelivery.eraseProfile(facade)
             try AIRelayClient.eraseProfile(profileID)
+            await BankSmsImport.eraseProfileNotifications(profileID)
             await SubscriptionReminders.eraseProfileNotifications(profileID)
-            BudgetAlerts.eraseProfileHistory(profileID)
+            await BudgetAlerts.eraseProfileHistory(profileID)
             MerchantAliasStore.eraseCachedProfile(profileID)
 
             let defaults = UserDefaults.standard

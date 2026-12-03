@@ -279,7 +279,8 @@ data class SharedBackupMergeResult(
     val merchantAliases: Int = 0,
     val unlinkedMovements: Int = 0,
     /** Requested archive positions mapped to committed live rows. Tombstones never receive attachments. */
-    val receiptTransactions: List<SharedBackupReceiptTarget> = emptyList()
+    val receiptTransactions: List<SharedBackupReceiptTarget> = emptyList(),
+    val billShares: Int = 0
 )
 
 data class SharedBackupReceiptTarget(val transactionIndex: Int, val transactionId: Long)
@@ -443,10 +444,11 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
         SharedBackupExtras(
             subscriptions = it.subscriptions?.map { row ->
                 require(row.merchantName.isNotBlank() && row.amountMinor >= 0)
+                require(SharedSubscriptionEntity.validDirection(row.direction))
                 val cadence = SubscriptionCadence.parse(row.billingCadence)
                 require(row.billingCadence == null || cadence != null)
                 require(row.billingAnchorDay == null || row.billingAnchorDay in 1..31)
-                require(!row.automaticallyMatch || (cadence != null && row.nextPaymentEpochMillis != null))
+                require(!row.automaticallyMatch || (row.isExpense && cadence != null && row.nextPaymentEpochMillis != null))
                 row.copy(id = 0)
             },
             rules = it.rules?.onEach { row -> require(row.id.isNotBlank() && row.name.isNotBlank()) },

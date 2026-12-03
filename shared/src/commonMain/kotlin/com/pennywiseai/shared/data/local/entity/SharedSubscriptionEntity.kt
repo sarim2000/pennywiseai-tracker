@@ -37,5 +37,13 @@ data class SharedSubscriptionEntity(
     @ColumnInfo(name = "last_paid_at_epoch_millis", defaultValue = "NULL")
     val lastPaidAtEpochMillis: Long? = null,
     @ColumnInfo(name = "account_last4", defaultValue = "NULL")
-    val accountLast4: String? = null
-)
+    val accountLast4: String? = null,
+    @ColumnInfo(name = "direction", defaultValue = "'EXPENSE'")
+    val direction: String = "EXPENSE"
+) {
+    internal val isExpense: Boolean get() = direction == "EXPENSE"
+
+    internal companion object {
+        fun validDirection(value: String): Boolean = value == "EXPENSE" || value == "INCOME"
+    }
+}

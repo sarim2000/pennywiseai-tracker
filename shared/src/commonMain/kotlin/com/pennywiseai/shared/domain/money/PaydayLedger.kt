@@ -38,10 +38,19 @@ internal object PaydayLedger {
 
         for (sub in subscriptions) {
             if (sub.state != "ACTIVE" || sub.amountMinor <= 0) continue
+            if (sub.direction == "INCOME") {
+                val on = SubscriptionRecognition.expectedIncomeDate(
+                    sub.nextPaymentEpochMillis, sub.billingCadence, sub.billingAnchorDay, today, zone
+                ) ?: continue
+                income += PaydayIncome(sub.merchantName, sub.currency, on)
+                continue
+            }
+            if (!sub.isExpense) continue
             val start = sub.nextPaymentEpochMillis?.dateIn(zone)?.takeIf { it.year in 1..9999 }
                 ?: continue
             val source = fundingKey(sub.bankName, sub.accountLast4)?.takeIf { it in funding }
-            val dates = subscriptionDates(start, SubscriptionCadence.parse(sub.billingCadence), sub.billingAnchorDay, today, through)
+            val dates = SubscriptionRecognition.scheduledDates(start, SubscriptionCadence.parse(sub.billingCadence), sub.billingAnchorDay, today)
+                .takeWhile { it <= through }
             for (on in dates) {
                 val bill = PaydayBill(sub.merchantName, sub.currency, sub.amountMinor, on)
                     .withCard(sub.bankName, sub.accountLast4, managedCards, accounts) ?: continue
@@ -114,20 +123,6 @@ internal object PaydayLedger {
         .minOrNull()?.plus(1, DateTimeUnit.DAY)?.atStartOfDayIn(zone)?.toEpochMilliseconds()
 
     fun today(now: Long, zone: TimeZone): LocalDate = now.dateIn(zone)
-
-    private fun subscriptionDates(
-        start: LocalDate, cadence: SubscriptionCadence?, anchor: Int?, today: LocalDate, through: LocalDate
-    ): Sequence<LocalDate> {
-        if (cadence == null) return sequenceOf(start).filter { it in today..through }
-        val elapsed = if (cadence == SubscriptionCadence.WEEKLY) {
-            ((today.toEpochDays() - start.toEpochDays()) / 7).toInt()
-        } else {
-            ((today.year - start.year) * 12 + today.month.ordinal - start.month.ordinal) / cadence.months
-        }
-        return generateSequence(elapsed.coerceAtLeast(0)) { it + 1 }
-            .map { if (it == 0) start else cadence.advance(start, anchor ?: start.day, it) }
-            .dropWhile { it < today }.takeWhile { it <= through }
-    }
 
     private fun PaydayBill.withCard(
         bank: String?, last4: String?, cards: List<SharedCardEntity>, accounts: List<SharedAccountBalanceEntity>

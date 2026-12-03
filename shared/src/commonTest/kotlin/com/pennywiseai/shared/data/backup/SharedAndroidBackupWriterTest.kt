@@ -1,5 +1,6 @@
 package com.pennywiseai.shared.data.backup
 
+import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -15,6 +16,25 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SharedAndroidBackupWriterTest {
+    @Test
+    fun incomeSchedulesExportHiddenSoAndroidDoesNotPostMissedDeposits() {
+        val income = SharedSubscriptionEntity(
+            merchantName = "Test Income", amountMinor = 12_005, currency = "JOD", direction = "INCOME",
+            nextPaymentEpochMillis = midnight - 86_400_000, billingCadence = "SEMI_ANNUAL",
+            bankName = "Test Bank", accountLast4 = "1001", createdAtEpochMillis = 0, updatedAtEpochMillis = 0
+        )
+        val payload = snapshot(emptyList()).copy(extras = SharedBackupExtras(subscriptions = listOf(income)))
+        val result = SharedAndroidBackupWriter.encode(SharedBackupExport(payload, emptyList()), source, "UTC", midnight)
+        assertEquals(1, result.omittedSections["active state for scheduled income on Android"])
+        val row = database(result).rows("subscriptions").single()
+        assertEquals("HIDDEN", row.string("state"))
+        assertEquals("INCOME", row.string("direction"))
+        assertEquals("Semi-Annual", row.string("billingCycle"))
+        val imported = SharedAndroidBackupReader.parse(assertNotNull(result.json), "UTC")
+        val schedule = assertNotNull(imported.snapshot?.extras?.subscriptions).single()
+        assertEquals(income.copy(state = "HIDDEN", billingAnchorDay = schedule.billingAnchorDay), schedule)
+    }
+
     @Test
     fun pairsReceiptsWithExportedTransactionsAndRejectsAmbiguousOrUnsafeArchivePaths() {
         val transactions = listOf(row(), row().copy(transactionHash = null, amountMinor = -1))

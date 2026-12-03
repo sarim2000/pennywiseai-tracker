@@ -80,6 +80,26 @@ internal object SubscriptionRecognition {
     fun day(atMillis: Long, zone: TimeZone): LocalDate =
         Instant.fromEpochMilliseconds(atMillis).toLocalDateTime(zone).date
 
+    /** Keep the stored first date, then roll forward from its calendar anchor. */
+    fun scheduledDates(
+        start: LocalDate, cadence: SubscriptionCadence?, anchor: Int?, today: LocalDate
+    ): Sequence<LocalDate> {
+        if (cadence == null) return sequenceOf(start).filter { it >= today }
+        val elapsed = if (cadence == SubscriptionCadence.WEEKLY) {
+            ((today.toEpochDays() - start.toEpochDays()) / 7).toInt()
+        } else {
+            ((today.year - start.year) * 12 + today.month.ordinal - start.month.ordinal) / cadence.months
+        }
+        return generateSequence(elapsed.coerceAtLeast(0)) { it + 1 }
+            .map { if (it == 0) start else cadence.advance(start, anchor ?: start.day, it) }
+            .dropWhile { it < today }
+    }
+
+    fun expectedIncomeDate(due: Long?, billingCadence: String?, anchor: Int?, today: LocalDate, zone: TimeZone): LocalDate? {
+        val start = due?.let { day(it, zone) }?.takeIf { it.year in 1..9999 } ?: return null
+        return scheduledDates(start, SubscriptionCadence.parse(billingCadence), anchor, today).firstOrNull()
+    }
+
     private fun date(charge: SubscriptionCharge, zone: TimeZone): LocalDate = day(charge.occurredAtEpochMillis, zone)
     private fun key(merchant: String, currency: String): String =
         "${currency.uppercase()}|${merchant.lowercase().filter { it.isLetterOrDigit() }}"
@@ -87,7 +107,8 @@ internal object SubscriptionRecognition {
     fun matchesSource(subscription: SharedSubscriptionEntity, charge: SubscriptionCharge): Boolean {
         fun meets(required: String?, actual: String?) =
             required.isNullOrBlank() || required.trim().equals(actual?.trim(), ignoreCase = true)
-        return charge.amountMinor > 0 && key(charge.merchantName, charge.currency) == key(subscription.merchantName, subscription.currency) &&
+        return subscription.isExpense && charge.amountMinor > 0 &&
+            key(charge.merchantName, charge.currency) == key(subscription.merchantName, subscription.currency) &&
             charge.merchantName.any { it.isLetterOrDigit() } &&
             meets(subscription.bankName, charge.bankName) && meets(subscription.accountLast4, charge.accountLast4)
     }
@@ -138,7 +159,7 @@ internal object SubscriptionRecognition {
         zone: TimeZone,
         today: LocalDate
     ): List<SubscriptionSuggestion> {
-        val covered = subscriptions.mapTo(mutableSetOf()) { key(it.merchantName, it.currency) }
+        val covered = subscriptions.filter { it.isExpense }.mapTo(mutableSetOf()) { key(it.merchantName, it.currency) }
         return charges.filter { it.amountMinor > 0 && it.merchantName.any(Char::isLetterOrDigit) && date(it, zone) <= today }
             .groupBy { key(it.merchantName, it.currency) }.asSequence()
             .filter { (id, _) -> id !in covered }

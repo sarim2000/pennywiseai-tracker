@@ -23,8 +23,19 @@ struct AddEditSubscriptionScreen: View {
     @State private var saveError = false
     @State private var billingCycle = BillingCycleOption.manual
     @State private var automaticallyMatch = false
+    @State private var direction = "EXPENSE"
 
     private var isEditing: Bool { editingSubscription != nil }
+    private var isIncome: Bool { direction == "INCOME" }
+    private var directionSelection: Binding<String> {
+        Binding(get: { direction }, set: { newValue in
+            direction = newValue
+            if newValue == "INCOME" {
+                automaticallyMatch = false
+                if billingCycle == .manual { billingCycle = .monthly }
+            }
+        })
+    }
 
     var body: some View {
         Form {
@@ -52,6 +63,7 @@ struct AddEditSubscriptionScreen: View {
                 amountText = amount.text
                 selectedCategory = subscription.category
                 selectedCurrency = subscription.currency
+                direction = subscription.direction
                 billingCycle = BillingCycleOption(rawValue: subscription.billingCadence ?? "") ?? .manual
                 automaticallyMatch = subscription.automaticallyMatch
                 if let millis = subscription.nextPaymentEpochMillis {
@@ -70,7 +82,11 @@ struct AddEditSubscriptionScreen: View {
 
     private var subscriptionInfoSection: some View {
         Section("Subscription Info") {
-            TextField("Service Name", text: $merchantName)
+            Picker("Direction", selection: directionSelection) {
+                Text("Expense").tag("EXPENSE")
+                Text("Income").tag("INCOME")
+            }
+            TextField(isIncome ? "Income Source" : "Service Name", text: $merchantName)
             HStack {
                 Picker("Currency", selection: $selectedCurrency) {
                     ForEach(CurrencyPickerScreen.currencies.map(\.code), id: \.self) { Text($0).tag($0) }
@@ -91,20 +107,22 @@ struct AddEditSubscriptionScreen: View {
 
     private var nextPaymentSection: some View {
         Section {
-            Toggle("Next Payment", isOn: $hasNextPayment.animation())
-            if hasNextPayment {
-                DatePicker("Due", selection: $nextPayment, displayedComponents: .date)
+            if !isIncome { Toggle("Next Payment", isOn: $hasNextPayment.animation()) }
+            if isIncome || hasNextPayment {
+                DatePicker(isIncome ? "Expected Date" : "Due", selection: $nextPayment, displayedComponents: .date)
                 Picker("Billing Cycle", selection: $billingCycle) {
                     ForEach(BillingCycleOption.allCases) { cycle in
-                        Text(cycle.label).tag(cycle)
+                        Text(isIncome && cycle == .manual ? "One Time" : cycle.label).tag(cycle)
                     }
                 }
-                if billingCycle != .manual {
+                if !isIncome && billingCycle != .manual {
                     Toggle("Match Exact Charges Automatically", isOn: $automaticallyMatch)
                 }
             }
         } footer: {
-            if hasNextPayment && billingCycle != .manual {
+            if isIncome {
+                Text("Payday Projection uses the expected date. Record the deposit when you receive it.")
+            } else if hasNextPayment && billingCycle != .manual {
                 Text("An exact posted charge near its due date can advance this bill. Different prices are reviewed in Subscriptions.")
             } else {
                 Text("A payment due in the next 30 days shows on Home.")
@@ -162,7 +180,7 @@ struct AddEditSubscriptionScreen: View {
     /// An untouched date keeps its stored instant: re-deriving it in another time zone would move it
     /// a day.
     private var nextPaymentDay: Date? {
-        guard hasNextPayment else { return nil }
+        guard isIncome || hasNextPayment else { return nil }
         if let storedNextPayment, storedNextPayment == nextPayment { return storedNextPayment }
         return Calendar.current.startOfDay(for: nextPayment)
     }
@@ -170,7 +188,7 @@ struct AddEditSubscriptionScreen: View {
     private func save() {
         let currency = selectedCurrency
         guard isValid, let amountMinor else { return }
-        let cadence = hasNextPayment && billingCycle != .manual ? billingCycle.rawValue : nil
+        let cadence = (isIncome || hasNextPayment) && billingCycle != .manual ? billingCycle.rawValue : nil
 
         let saved: Bool
         if let existing = editingSubscription {
@@ -182,8 +200,9 @@ struct AddEditSubscriptionScreen: View {
                 currency: currency,
                 nextPayment: nextPaymentDay,
                 billingCadence: cadence,
-                automaticallyMatch: cadence != nil && automaticallyMatch,
-                expectedUpdatedAt: existing.updatedAtEpochMillis
+                automaticallyMatch: !isIncome && cadence != nil && automaticallyMatch,
+                expectedUpdatedAt: existing.updatedAtEpochMillis,
+                direction: direction
             )
         } else {
             saved = viewModel.createSubscription(
@@ -193,7 +212,8 @@ struct AddEditSubscriptionScreen: View {
                 currency: currency,
                 nextPayment: nextPaymentDay,
                 billingCadence: cadence,
-                automaticallyMatch: cadence != nil && automaticallyMatch
+                automaticallyMatch: !isIncome && cadence != nil && automaticallyMatch,
+                direction: direction
             )
         }
         guard saved else {

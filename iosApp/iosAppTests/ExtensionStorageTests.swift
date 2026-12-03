@@ -106,10 +106,17 @@ final class ExtensionStorageTests: XCTestCase {
     func testParserReportRequiresAnExplicitSampleAndMasksIdentifiers() {
         let original = "Your card ٢٠٤٧ spent JOD 1.235 at TestName. Ref 938273. example@test.invalid"
         let example = ParserReportDraft.redact(original)
-        XCTAssertTrue(example.contains("spent JOD 1.111 at EXAMPLE"))
+        XCTAssertEqual(ParserReportDraft.redact("1.235"), "1.111")
+        XCTAssertEqual(ParserReportDraft.redact("JOD"), "JOD")
+        XCTAssertEqual(ParserReportDraft.redact("TestName"), "EXAMPLE")
+        XCTAssertTrue(example.contains("spent") && example.contains("JOD") && example.contains(" at "), example)
         for privateValue in ["٢٠٤٧", "1.235", "TestName", "938273", "example@test.invalid"] {
-            XCTAssertFalse(example.contains(privateValue))
+            XCTAssertFalse(example.contains(privateValue), example)
         }
+        let markedDigits = ParserReportDraft.redact("Your card 2️⃣0️⃣")
+        XCTAssertFalse(markedDigits.contains("2"), markedDigits)
+        XCTAssertFalse(markedDigits.contains("0"), markedDigits)
+        XCTAssertEqual(ParserReportDraft.redact("you@bank.to paid@upi"), "EXAMPLE EXAMPLE")
         let defaultReport = ParserReportDraft.make(bank: "Sample Bank", region: "JOD", problem: "Wrong amount", approvedSample: nil)
         XCTAssertFalse(defaultReport.contains("Reviewed example message"))
         let approved = ParserReportDraft.make(bank: "Sample Bank", region: "JOD", problem: "Wrong amount", approvedSample: example)

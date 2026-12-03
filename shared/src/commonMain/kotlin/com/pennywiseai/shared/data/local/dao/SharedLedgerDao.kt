@@ -972,7 +972,7 @@ abstract class SharedLedgerDao {
         now: Long
     ): Boolean {
         val bill = subscriptionById(id) ?: return false
-        if (!MoneyTotals.isActiveSubscription(bill.state) || bill.nextPaymentEpochMillis != expectedDue ||
+        if (!bill.isExpense || !MoneyTotals.isActiveSubscription(bill.state) || bill.nextPaymentEpochMillis != expectedDue ||
             bill.amountMinor != confirmedAmount || bill.currency != confirmedCurrency) return false
         if (!SubscriptionRecognition.canMarkManuallyPaid(
                 bill.nextPaymentEpochMillis, bill.lastPaidAtEpochMillis, bill.billingCadence, now, TimeZone.currentSystemDefault()

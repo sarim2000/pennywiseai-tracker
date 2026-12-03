@@ -136,6 +136,32 @@ Android export embeds supported receipts with stable source-specific paths.
 Android Merge can import these files for new transactions. A conflicting Android
 transaction with the same hash keeps its existing record and receipt path.
 
+### Importing Android profiles on iPhone
+
+Open the destination ledger in PennyWise on iPhone, then choose **Import
+Backup**. If the file contains multiple populated Android profiles, the
+iPhone asks you to choose one before previewing or writing any records. The
+preview identifies the source and the destination. To migrate another
+profile, open its destination ledger and import the same backup again.
+
+The reader uses the Android `database.profiles` catalog (`id`, `name`,
+`sortOrder`) and the entity field `profileId`. A legacy transaction without
+an owner uses the latest matching bank and account checkpoint, then falls
+back to Personal when no checkpoint identifies a profile. Subscriptions
+use the same account match. Legacy checkpoints and recurring templates
+default to Personal. Conflicting ownership and masked accounts that cannot
+be matched are reported and skipped.
+
+The merge keeps links and receipts for the selected rows. Cross-profile
+transfer legs stay in their respective profiles, and account balance
+details from other profiles are omitted. Each profile includes categories,
+tags, splits, trips and goal links needed by its records. **Include shared
+items** also lets the backup contribute global budgets, categories, merchant
+display names, unlinked planning records and supported preferences such as
+taught bank templates. The preview lists skipped and unsupported records.
+Re-importing the same source profile preserves matching transactions and
+can fill a missing attachment.
+
 ### Merchant display names on iPhone
 
 Native iPhone v13 backups include an optional `extras.merchantAliases`
@@ -185,6 +211,13 @@ and the latest entered statement’s date and amount in the card’s currency.
 They also keep the active profile’s main account and Home visibility
 selections. Android stores card settings on its balance checkpoints. Portable
 export writes settings only where it has a matching credit-card checkpoint.
+
+Native iPhone v16 archives keep account capture routes in
+`extras.accountCaptureAliases`. A route belongs to the profile that created
+it and names a source bank, numeric account suffix and currency, with its
+live destination account. PennyWise validates both ends before restoring.
+Replacing the ledger with an older archive clears its prior routes. Android
+portable backups do not transfer these iPhone routes.
 
 ## Savings goals (#914)
 

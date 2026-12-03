@@ -1,5 +1,6 @@
 package com.pennywiseai.shared
 
+import androidx.room3.withReadTransaction
 import androidx.room3.withWriteTransaction
 import com.pennywiseai.shared.data.SharedDataGraph
 import com.pennywiseai.shared.data.SharedLedgerScope
@@ -12,6 +13,7 @@ import com.pennywiseai.shared.data.backup.toTables
 import com.pennywiseai.shared.data.local.dao.SharedBulkTransactionAction
 import com.pennywiseai.shared.data.local.dao.SharedBulkTransactionResult
 import com.pennywiseai.shared.data.local.dao.TransactionGoneException
+import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedExchangeRateEntity
@@ -51,10 +53,13 @@ import com.pennywiseai.shared.domain.money.MoneyTotals
 import com.pennywiseai.shared.domain.money.PeriodSpending
 import com.pennywiseai.shared.domain.money.PeriodTotals
 import com.pennywiseai.shared.domain.money.SpendingPeriod
+import com.pennywiseai.shared.domain.money.SubscriptionCadence
+import com.pennywiseai.shared.domain.money.SubscriptionRecognition
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.money.toItem
 import com.pennywiseai.shared.domain.reimbursements.Reimbursements
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
+import com.pennywiseai.shared.domain.tags.Tags
 import com.pennywiseai.shared.domain.trips.InvalidTripException
 import com.pennywiseai.shared.domain.trips.Trips
 import com.pennywiseai.shared.domain.usecase.AiSmsReading
@@ -174,7 +179,12 @@ data class SharedSubscriptionItem(
     val currency: String,
     val state: String,
     val nextPaymentEpochMillis: Long?,
-    val createdAtEpochMillis: Long
+    val createdAtEpochMillis: Long,
+    val billingCadence: String? = null,
+    val billingAnchorDay: Int? = null,
+    val automaticallyMatch: Boolean = false,
+    val lastPaidAtEpochMillis: Long? = null,
+    val updatedAtEpochMillis: Long = createdAtEpochMillis
 )
 
 data class SharedHomeSnapshot(
@@ -222,6 +232,16 @@ data class SharedRecentTransactionItem(
     val reimbursementStatus: String? = null,
     val billShareMinor: Long = 0,
     val billRepaymentMinor: Long = 0
+)
+
+data class SharedWebhookTransaction(val item: SharedRecentTransactionItem, val updatedAtEpochMillis: Long)
+
+data class SharedWebhookLedger(
+    val transactions: List<SharedWebhookTransaction>,
+    val budgets: List<SharedBudgetItem>,
+    val accounts: List<SharedAccountItem>,
+    val subscriptions: List<SharedSubscriptionItem>,
+    val liveTransactionIds: List<Long>
 )
 
 /** A tag and how many live transactions carry it. */
@@ -404,7 +424,8 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
             graph.accountRepository,
             graph.merchantMappingRepository,
             graph.ruleRepository,
-            graph.categoryRepository
+            graph.categoryRepository,
+            captureAlias = graph.database.ledgerDao()::routeBankAccountCapture
         )
     }
 
@@ -1056,6 +1077,72 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         emptyList()
     }
 
+    /** Read one bounded range with the labels used to filter it, from one pinned profile. */
+    @Throws(Exception::class)
+    suspend fun captureRelayLedger(
+        from: Long,
+        through: Long,
+        requestedTags: List<String>
+    ): SharedRelayLedger = withContext(Dispatchers.Default) {
+        check(isCurrentProfileScope && profileId == SharedDataGraph.activeProfileId())
+        val database = graph.database
+        val snapshot = database.withReadTransaction {
+            val tags = database.tagDao()
+            val tagKeys = requestedTags.mapNotNullTo(mutableSetOf(), Tags::key)
+            val matches = if (tagKeys.isEmpty()) emptyList() else tags.tagsInUse()
+                .filter { Tags.key(it.name) in tagKeys }
+                .map { tag -> SharedRelayTagMatches(tag.name, tags.transactionIdsWith(tag.id)) }
+            SharedRelayLedger(
+                transactions = database.transactionDao().liveTransactionsInRange(from, through)
+                    .map { it.toDomain().toItem().copy(note = null) },
+                categories = database.categoryDao().listCategories().map { it.toDomain().toCategoryItem() },
+                aliases = database.merchantAliasDao().list(),
+                tags = matches
+            )
+        }
+        check(isCurrentProfileScope && profileId == SharedDataGraph.activeProfileId())
+        snapshot
+    }
+
+    /** Read the requested sections from this pinned ledger. A failed read must not clear a receiver's snapshots. */
+    @Throws(Exception::class)
+    suspend fun captureWebhookLedger(
+        currency: String, from: Long, through: Long, capturedAt: Long,
+        needsTransactions: Boolean, needsBudgets: Boolean, needsAccounts: Boolean, needsSubscriptions: Boolean
+    ): SharedWebhookLedger = withContext(Dispatchers.Default) {
+        check(isCurrentProfileScope)
+        val ledgerRows = if (needsTransactions || needsBudgets) {
+            graph.transactionRepository.observeTransactions().first().filter { it.currency == currency }
+        } else emptyList()
+        val budgets = if (needsBudgets) {
+            val zone = TimeZone.currentSystemDefault()
+            val transactions = ledgerRows.map { it.toItem() }
+            val parents = CategoryHierarchy.parents(graph.categoryRepository.observeCategories().first().map { it.toCategoryItem() })
+            graph.budgetRepository.observeBudgets().first().filter { it.currency == currency && it.isActive }.map { budget ->
+                val categories = graph.budgetRepository.observeBudgetCategories(budget.id).first()
+                budgetItem(budget, categories, transactions, parents, BudgetCycles.resolve(budget, capturedAt, zone), zone)
+            }
+        } else emptyList()
+        val accounts = if (needsAccounts) {
+            graph.accountRepository.getDistinctAccounts().filter { it.currency == currency }.map { it.toAccountItem() }
+        } else emptyList()
+        val subscriptions = if (needsSubscriptions) {
+            graph.subscriptionRepository.observeAll().first().filter { it.currency == currency }.map { it.toSubscriptionItem() }
+        } else emptyList()
+        check(isCurrentProfileScope)
+        SharedWebhookLedger(
+            transactions = if (needsTransactions) {
+                ledgerRows.filter { it.occurredAtEpochMillis in from..through }.map {
+                    SharedWebhookTransaction(it.toItem(), it.updatedAtEpochMillis)
+                }
+            } else emptyList(),
+            budgets = budgets,
+            accounts = accounts,
+            subscriptions = subscriptions,
+            liveTransactionIds = if (needsTransactions) ledgerRows.map { it.id } else emptyList()
+        )
+    }
+
     fun getBudgetDetail(budgetId: Long): SharedBudgetItem? = getAllBudgets().firstOrNull { it.id == budgetId }
 
     /** Earlier windows are calculated from the ledger and the budget's current settings. */
@@ -1285,19 +1372,21 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
     ): Boolean {
         return try {
             runBlocking {
-                val now = currentTimeMillis()
-                graph.database.ledgerDao().saveAccount(
-                    com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity(
-                        bankName = bankName.trim(),
-                        accountLast4 = accountLast4.trim(),
-                        timestampEpochMillis = now,
-                        balanceMinor = balanceMinor,
-                        accountType = accountType,
-                        isCreditCard = accountType.equals("CREDIT", ignoreCase = true),
-                        currency = currency,
-                        createdAtEpochMillis = now
+                ImportBankSmsUseCase.withCaptureLock {
+                    val now = currentTimeMillis()
+                    graph.database.ledgerDao().saveAccount(
+                        com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity(
+                            bankName = bankName.trim(),
+                            accountLast4 = accountLast4.trim(),
+                            timestampEpochMillis = now,
+                            balanceMinor = balanceMinor,
+                            accountType = accountType,
+                            isCreditCard = accountType.equals("CREDIT", ignoreCase = true),
+                            currency = currency,
+                            createdAtEpochMillis = now
+                        )
                     )
-                )
+                }
                 true
             }
         } catch (_: Throwable) {
@@ -1308,7 +1397,9 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
     fun renameAccount(oldBankName: String, newBankName: String, accountLast4: String): Boolean {
         return try {
             runBlocking {
-                graph.accountRepository.renameAccount(oldBankName, newBankName, accountLast4)
+                ImportBankSmsUseCase.withCaptureLock {
+                    graph.database.ledgerDao().renameAccountKeepingCaptureAliases(oldBankName, newBankName, accountLast4)
+                }
             }
             true
         } catch (_: Throwable) {
@@ -1325,31 +1416,49 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         balanceMinor: Long,
         currency: String
     ) = withContext(Dispatchers.Default) {
-        val now = currentTimeMillis()
-        graph.database.ledgerDao().editAccount(
-            oldBankName,
-            com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity(
-                bankName = newBankName.trim(),
-                accountLast4 = accountLast4,
-                timestampEpochMillis = now,
-                balanceMinor = balanceMinor,
-                accountType = accountType,
-                isCreditCard = accountType == "CREDIT",
-                currency = currency,
-                createdAtEpochMillis = now
+        ImportBankSmsUseCase.withCaptureLock {
+            val now = currentTimeMillis()
+            graph.database.ledgerDao().editAccount(
+                oldBankName,
+                com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity(
+                    bankName = newBankName.trim(),
+                    accountLast4 = accountLast4,
+                    timestampEpochMillis = now,
+                    balanceMinor = balanceMinor,
+                    accountType = accountType,
+                    isCreditCard = accountType == "CREDIT",
+                    currency = currency,
+                    createdAtEpochMillis = now
+                )
             )
-        )
+        }
     }
 
     @Throws(Exception::class)
-    suspend fun mergeAccounts(source: SharedAccountItem, target: SharedAccountItem) = withContext(Dispatchers.Default) {
-        graph.database.ledgerDao().mergeAccounts(source.bankName, source.accountLast4, target.bankName, target.accountLast4)
-    }
+    suspend fun mergeAccounts(source: SharedAccountItem, target: SharedAccountItem) =
+        mergeAccountsWithCaptureRouting(source, target, routeFutureMessages = false)
+
+    fun canRouteCaptureAfterMerge(source: SharedAccountItem, target: SharedAccountItem): Boolean =
+        !source.isCreditCard && !target.isCreditCard && source.currency.equals(target.currency, true) &&
+            SharedAccountCaptureAliasEntity(
+                SharedAccountCaptureAliasEntity.canonicalBank(source.bankName), source.accountLast4, source.currency.uppercase(),
+                target.bankName, target.accountLast4
+            ).isWellFormed()
+
+    @Throws(Exception::class)
+    suspend fun mergeAccountsWithCaptureRouting(source: SharedAccountItem, target: SharedAccountItem, routeFutureMessages: Boolean) =
+        withContext(Dispatchers.Default) {
+            ImportBankSmsUseCase.withCaptureLock {
+                graph.database.ledgerDao().mergeAccounts(
+                    source.bankName, source.accountLast4, target.bankName, target.accountLast4, routeFutureMessages
+                )
+            }
+        }
 
     fun deleteAccount(bankName: String, accountLast4: String): Boolean {
         return try {
             runBlocking {
-                graph.accountRepository.deleteByAccount(bankName, accountLast4)
+                ImportBankSmsUseCase.withCaptureLock { graph.database.ledgerDao().deleteManagedAccount(bankName, accountLast4) }
                 true
             }
         } catch (_: Throwable) {
@@ -1894,7 +2003,9 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
      */
     fun restoreBackup(snapshot: SharedBackupSnapshot): SharedBackupRestoreResult {
         return try {
-            val ids = runBlocking { graph.database.backupDao().replace(snapshot.toTables(currentTimeMillis())) }
+            val ids = runBlocking {
+                ImportBankSmsUseCase.withCaptureLock { graph.database.backupDao().replace(snapshot.toTables(currentTimeMillis())) }
+            }
             SharedBackupRestoreResult(
                 transactions = snapshot.transactions.size,
                 categories = snapshot.categories.size,
@@ -1915,7 +2026,11 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         mergeAndroidBackupWithReceipts(snapshot, emptyList())
 
     fun mergeAndroidBackupWithReceipts(snapshot: SharedBackupSnapshot, receiptPositions: List<Int>): SharedBackupMergeResult = try {
-        runBlocking { graph.database.backupDao().mergeAndroid(snapshot.toTables(currentTimeMillis()), receiptPositions) }
+        runBlocking {
+            ImportBankSmsUseCase.withCaptureLock {
+                graph.database.backupDao().mergeAndroid(snapshot.toTables(currentTimeMillis()), receiptPositions)
+            }
+        }
     } catch (_: Exception) {
         SharedBackupMergeResult(error = "The backup could not be merged. Nothing was imported.")
     }
@@ -2030,11 +2145,16 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         amountMinor: Long,
         category: String? = null,
         currency: String = "INR",
-        nextPaymentEpochMillis: Long? = null
+        nextPaymentEpochMillis: Long? = null,
+        billingCadence: String? = null,
+        automaticallyMatch: Boolean = false
     ): Boolean {
         return try {
             runBlocking {
                 val now = currentTimeMillis()
+                val cadence = SubscriptionCadence.parse(billingCadence)
+                require(billingCadence == null || cadence != null)
+                require(!automaticallyMatch || (cadence != null && nextPaymentEpochMillis != null))
                 graph.subscriptionRepository.upsert(
                     SharedSubscriptionEntity(
                         merchantName = merchantName.trim(),
@@ -2043,7 +2163,12 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
                         currency = currency,
                         nextPaymentEpochMillis = nextPaymentEpochMillis,
                         createdAtEpochMillis = now,
-                        updatedAtEpochMillis = now
+                        updatedAtEpochMillis = now,
+                        billingCadence = cadence?.name,
+                        billingAnchorDay = nextPaymentEpochMillis?.let {
+                            SubscriptionRecognition.day(it, TimeZone.currentSystemDefault()).day
+                        },
+                        automaticallyMatch = automaticallyMatch
                     )
                 )
                 true
@@ -2059,26 +2184,43 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         amountMinor: Long,
         category: String? = null,
         currency: String = "INR",
-        nextPaymentEpochMillis: Long? = null
+        nextPaymentEpochMillis: Long? = null,
+        billingCadence: String? = null,
+        automaticallyMatch: Boolean = false,
+        expectedUpdatedAtEpochMillis: Long? = null
     ): Boolean {
         return try {
             runBlocking {
-                // Copy the stored row so an edit keeps what the form doesn't
-                // show (state, bank, created date). The next payment date is on
-                // the form, so null here clears it.
-                val existing = graph.subscriptionRepository.observeAll().first()
-                    .firstOrNull { it.id == id } ?: return@runBlocking false
-                graph.subscriptionRepository.upsert(
-                    existing.copy(
-                        merchantName = merchantName.trim(),
-                        amountMinor = amountMinor,
-                        category = category,
-                        currency = currency,
-                        nextPaymentEpochMillis = nextPaymentEpochMillis,
-                        updatedAtEpochMillis = currentTimeMillis()
+                val cadence = SubscriptionCadence.parse(billingCadence)
+                require(billingCadence == null || cadence != null)
+                require(!automaticallyMatch || (cadence != null && nextPaymentEpochMillis != null))
+                val database = graph.database
+                database.withWriteTransaction {
+                    val dao = database.subscriptionDao()
+                    val existing = dao.getById(id) ?: return@withWriteTransaction false
+                    if (expectedUpdatedAtEpochMillis != null && existing.updatedAtEpochMillis != expectedUpdatedAtEpochMillis) {
+                        return@withWriteTransaction false
+                    }
+                    val anchor = existing.billingAnchorDay.takeIf { existing.nextPaymentEpochMillis == nextPaymentEpochMillis }
+                        ?: nextPaymentEpochMillis?.let { SubscriptionRecognition.day(it, TimeZone.currentSystemDefault()).day }
+                    val sameBill = merchantName.trim().equals(existing.merchantName, ignoreCase = true) &&
+                        currency.equals(existing.currency, ignoreCase = true)
+                    dao.update(
+                        existing.copy(
+                            merchantName = merchantName.trim(),
+                            amountMinor = amountMinor,
+                            category = category,
+                            currency = currency,
+                            nextPaymentEpochMillis = nextPaymentEpochMillis,
+                            updatedAtEpochMillis = maxOf(currentTimeMillis(), existing.updatedAtEpochMillis + 1),
+                            billingCadence = cadence?.name,
+                            billingAnchorDay = anchor,
+                            automaticallyMatch = automaticallyMatch,
+                            lastPaidAtEpochMillis = existing.lastPaidAtEpochMillis.takeIf { sameBill }
+                        )
                     )
-                )
-                true
+                    true
+                }
             }
         } catch (_: Throwable) {
             false
@@ -2238,7 +2380,12 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
             currency = currency,
             state = state,
             nextPaymentEpochMillis = nextPaymentEpochMillis,
-            createdAtEpochMillis = createdAtEpochMillis
+            createdAtEpochMillis = createdAtEpochMillis,
+            billingCadence = billingCadence,
+            billingAnchorDay = billingAnchorDay,
+            automaticallyMatch = automaticallyMatch,
+            lastPaidAtEpochMillis = lastPaidAtEpochMillis,
+            updatedAtEpochMillis = updatedAtEpochMillis
         )
 
     private suspend fun loadHomeSnapshot(

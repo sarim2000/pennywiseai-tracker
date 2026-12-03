@@ -14,6 +14,9 @@ interface SharedCategoryDao {
     @Query("SELECT * FROM shared_categories ORDER BY display_order ASC, name ASC")
     fun observeCategories(): Flow<List<SharedCategoryEntity>>
 
+    @Query("SELECT * FROM shared_categories ORDER BY display_order ASC, name ASC")
+    suspend fun listCategories(): List<SharedCategoryEntity>
+
     @Query("SELECT * FROM shared_categories WHERE is_income = :isIncome ORDER BY display_order ASC, name ASC")
     fun observeCategoriesByIncomeType(isIncome: Boolean): Flow<List<SharedCategoryEntity>>
 

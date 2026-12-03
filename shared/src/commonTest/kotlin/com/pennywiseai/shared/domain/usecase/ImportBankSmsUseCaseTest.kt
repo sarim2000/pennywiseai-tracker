@@ -2,6 +2,7 @@ package com.pennywiseai.shared.domain.usecase
 
 import com.pennywiseai.shared.data.local.dao.DuplicateSmsTransactionException
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
+import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
 import com.pennywiseai.shared.data.local.entity.SharedMerchantMappingEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
@@ -73,6 +74,62 @@ class ImportBankSmsUseCaseTest {
         assertEquals(emptyList(), transactions.rows)
         assertEquals(emptyList(), accounts.balances)
         assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_UPI, RECEIVED_AT, ignored))
+    }
+
+    @Test
+    fun anExplicitCaptureRouteRespectsBothExclusionsAndPreservesDeduplication() = runTest {
+        val routed = ImportBankSmsUseCase(transactions, accounts, mappings, rules, FakeCategories()) { bank, last4, currency ->
+            assertEquals("HDFC Bank", bank)
+            assertEquals("9999", last4)
+            assertEquals("INR", currency)
+            SharedAccountCaptureAliasEntity("hdfc bank", last4, currency, "Test Destination", "0001")
+        }
+        for (excluded in listOf(IgnoredSmsAccount("HDFC Bank", "9999"), IgnoredSmsAccount("Test Destination", "0001"))) {
+            assertEquals(
+                BankSmsImportResult.IgnoredAccount,
+                routed.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT, listOf(excluded))
+            )
+        }
+        assertEquals(emptyList(), transactions.rows)
+        assertEquals(emptyList(), accounts.balances)
+        val result = assertIs<BankSmsImportResult.Saved>(routed.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT))
+        assertEquals("Test Destination", result.transaction.bankName)
+        assertEquals("0001", result.transaction.accountLast4)
+        assertEquals("INR", result.transaction.currency)
+        assertEquals("Test Destination", accounts.balances.single().bankName)
+        assertEquals("0001", accounts.balances.single().accountLast4)
+        assertEquals(
+            BankSmsImportResult.Duplicate,
+            useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT)
+        )
+    }
+
+    @Test
+    fun aSupportedBlockingRuleSkipsTheTransactionAndBalanceBeforeOrdinaryActions() = runTest {
+        val condition = """[{"field":"BANK_NAME","operator":"CONTAINS","value":"HDFC","logicalOperator":"AND"}]"""
+        rules.rows += SharedRuleEntity(
+            id = "rewrite", name = "Test category rule", priority = 0, conditionsJson = condition,
+            actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Salary"}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+        )
+        rules.rows += SharedRuleEntity(
+            id = "block", name = "Test capture block", priority = 100, conditionsJson = condition,
+            actionsJson = """[{"field":"CATEGORY","actionType":"BLOCK","value":""}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+        )
+        assertEquals(
+            BankSmsImportResult.BlockedByRule,
+            useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT)
+        )
+        assertEquals(emptyList(), transactions.rows)
+        assertEquals(emptyList(), accounts.balances)
+
+        // The Android Amount condition isn't supported by this iPhone editor.
+        rules.rows[1] = rules.rows[1].copy(
+            conditionsJson = """[{"field":"AMOUNT","operator":"GREATER_THAN","value":"1","logicalOperator":"AND"}]"""
+        )
+        assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT))
+        assertEquals(1, accounts.balances.size)
     }
 
     @Test

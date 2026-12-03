@@ -6,15 +6,32 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.test.runTest
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSHomeDirectory
+import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Creates and removes only two disposable profile files with synthetic records. */
 class SharedProfileIsolationTest {
+    @Test
+    @OptIn(ExperimentalForeignApi::class)
+    fun ledgerPathCreatesMissingDocumentsAndKeepsItsLocation() {
+        val home = NSTemporaryDirectory() + NSUUID.UUID().UUIDString
+        val documents = "$home/Documents"
+        val files = NSFileManager.defaultManager
+        try {
+            assertEquals("$documents/pennywise_fixture.db", documentsDatabasePath("pennywise_fixture.db", home))
+            assertTrue(files.fileExistsAtPath(documents))
+            assertEquals("$documents/pennywise_fixture.db", documentsDatabasePath("pennywise_fixture.db", home))
+        } finally {
+            files.removeItemAtPath(home, error = null)
+        }
+    }
+
     @Test
     @OptIn(ExperimentalForeignApi::class)
     fun selectedFacadeChangesButAnAlreadyCapturedFacadeKeepsItsLedger() = runTest {

@@ -10,12 +10,64 @@ class SubscriptionsViewModel: ObservableObject {
 
     @Published var subscriptions: [SharedSubscriptionItem] = []
     @Published var categories: [String] = []
+    @Published private(set) var reviews: [SubscriptionPaymentReview] = []
+    @Published private(set) var suggestions: [SubscriptionSuggestion] = []
+    @Published private(set) var reminderStatus: SubscriptionReminderStatus = .off
+    @Published private(set) var insightsUnavailable = false
+    private var request: UUID?
+
+    var automation: ScopedSubscriptionAutomation { SubscriptionAutomation.shared.forLedger(facade: facade) }
 
     func loadSubscriptions() {
-        subscriptions = facade.getAllSubscriptions()
-        SubscriptionReminders.refresh(subscriptions: subscriptions, facade: facade)
+        syncSubscriptions()
+        Task { await reloadBilling() }
     }
 
+    func refresh() async {
+        syncSubscriptions()
+        await reloadBilling()
+    }
+
+    private func syncSubscriptions() {
+        subscriptions = facade.getAllSubscriptions()
+        SubscriptionReminders.refresh(facade: facade)
+    }
+
+    func reloadBilling() async {
+        let token = UUID()
+        request = token
+        do {
+            let paid = try await automation.reconcile()
+            let insights = try await automation.insights()
+            guard request == token, !Task.isCancelled, facade.isCurrentProfileScope else { return }
+            if paid.int32Value > 0 { syncSubscriptions() }
+            reviews = insights.payments
+            suggestions = insights.suggestions
+            insightsUnavailable = false
+        } catch {
+            if request == token, !Task.isCancelled, facade.isCurrentProfileScope { insightsUnavailable = true }
+        }
+        if request == token, !Task.isCancelled { await updateReminderStatus() }
+    }
+
+    func updateReminderStatus() async {
+        let status = await SubscriptionReminders.status(facade: facade)
+        if !Task.isCancelled, facade.isCurrentProfileScope { reminderStatus = status }
+    }
+
+    func confirm(_ review: SubscriptionPaymentReview, updatePrice: Bool) async throws -> String? {
+        let problem = try await automation.confirm(review: review, updatePrice: updatePrice)
+        if problem == nil { syncSubscriptions() }
+        await reloadBilling()
+        return problem
+    }
+
+    func track(_ suggestion: SubscriptionSuggestion) async throws -> String? {
+        let problem = try await automation.track(suggestion: suggestion)
+        if problem == nil { syncSubscriptions() }
+        await reloadBilling()
+        return problem
+    }
     func loadCategories() {
         categories = facade.getAllCategories().map { $0.name }
     }
@@ -25,14 +77,18 @@ class SubscriptionsViewModel: ObservableObject {
         amountMinor: Int64,
         category: String?,
         currency: String,
-        nextPayment: Date?
+        nextPayment: Date?,
+        billingCadence: String?,
+        automaticallyMatch: Bool
     ) -> Bool {
         let success = facade.createSubscription(
             merchantName: merchantName,
             amountMinor: amountMinor,
             category: category,
             currency: currency,
-            nextPaymentEpochMillis: nextPayment.map { KotlinLong(value: $0.epochMillis) }
+            nextPaymentEpochMillis: nextPayment.map { KotlinLong(value: $0.epochMillis) },
+            billingCadence: billingCadence,
+            automaticallyMatch: automaticallyMatch
         )
         if success {
             loadSubscriptions()
@@ -46,7 +102,10 @@ class SubscriptionsViewModel: ObservableObject {
         amountMinor: Int64,
         category: String?,
         currency: String,
-        nextPayment: Date?
+        nextPayment: Date?,
+        billingCadence: String?,
+        automaticallyMatch: Bool,
+        expectedUpdatedAt: Int64
     ) -> Bool {
         let success = facade.updateSubscription(
             id: id,
@@ -54,7 +113,10 @@ class SubscriptionsViewModel: ObservableObject {
             amountMinor: amountMinor,
             category: category,
             currency: currency,
-            nextPaymentEpochMillis: nextPayment.map { KotlinLong(value: $0.epochMillis) }
+            nextPaymentEpochMillis: nextPayment.map { KotlinLong(value: $0.epochMillis) },
+            billingCadence: billingCadence,
+            automaticallyMatch: automaticallyMatch,
+            expectedUpdatedAtEpochMillis: KotlinLong(value: expectedUpdatedAt)
         )
         if success {
             loadSubscriptions()
@@ -69,6 +131,12 @@ class SubscriptionsViewModel: ObservableObject {
         }
         return success
     }
+}
+
+enum SubscriptionReminderStatus {
+    case off
+    case permissionRequired
+    case queued(Int)
 }
 
 /// Scheduling uses the stored next due date. Content contains neither a merchant
@@ -87,9 +155,30 @@ enum SubscriptionReminders {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) == true
     }
 
-    static func refresh(
-        subscriptions: [SharedSubscriptionItem], facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared
-    ) {
+    static func reconcileLedger(facade: PennyWiseSharedFacade) async {
+        guard facade.isCurrentProfileScope, !Task.isCancelled else { return }
+        let paid = try? await SubscriptionAutomation.shared.forLedger(facade: facade).reconcile()
+        guard facade.isCurrentProfileScope, !Task.isCancelled else { return }
+        refresh(facade: facade)
+        if (paid?.int32Value ?? 0) > 0 {
+            NotificationCenter.default.post(name: .subscriptionScheduleDidChange, object: facade.profileId)
+        }
+    }
+
+    static func status(facade: PennyWiseSharedFacade) async -> SubscriptionReminderStatus {
+        let profileID = facade.profileId
+        await profileUpdates[profileID]?.value
+        guard facade.isCurrentProfileScope,
+              UserDefaults.standard.bool(forKey: LocalProfilePreferences.key(storageKey, profileId: profileID)) else { return .off }
+        let center = UNUserNotificationCenter.current()
+        let authorization = await center.notificationSettings().authorizationStatus
+        guard [.authorized, .provisional, .ephemeral].contains(authorization) else { return .permissionRequired }
+        let prefix = notificationPrefix(profileID: profileID)
+        let requests = await center.pendingNotificationRequests()
+        return .queued(requests.filter { $0.identifier.hasPrefix(prefix) }.count)
+    }
+
+    static func refresh(facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared) {
         let profileID = facade.profileId
         guard facade.isCurrentProfileScope else { return }
         let previous = updateTask
@@ -109,8 +198,12 @@ enum SubscriptionReminders {
             let now = Date()
             let pending = await center.pendingNotificationRequests()
             guard !Task.isCancelled, facade.isCurrentProfileScope else { return }
+            // Read after joining the scheduler queue so a stale view snapshot can't
+            // replace a reminder from a newer edit.
+            let current = canSchedule ? await Task.detached { facade.getAllSubscriptions() }.value : []
+            guard !Task.isCancelled, facade.isCurrentProfileScope else { return }
             let availableSlots = max(0, 56 - pending.filter { !$0.identifier.hasPrefix(prefix) }.count)
-            let upcoming = canSchedule ? dueDates(subscriptions: subscriptions, after: now, calendar: calendar).prefix(availableSlots) : []
+            let upcoming = dueDates(subscriptions: current, after: now, calendar: calendar).prefix(availableSlots)
             let desired = Set(upcoming.map { prefix + String($0.id) })
             let obsolete = pending.map(\.identifier).filter { $0.hasPrefix(prefix) && !desired.contains($0) }
             center.removePendingNotificationRequests(withIdentifiers: obsolete)
@@ -162,4 +255,8 @@ enum SubscriptionReminders {
         // Leave space in the system's pending queue for other app alerts.
         return Array(dates.sorted { ($0.date, $0.id) < ($1.date, $1.id) }.prefix(32))
     }
+}
+
+extension Notification.Name {
+    static let subscriptionScheduleDidChange = Notification.Name("pennywise.subscriptionScheduleDidChange")
 }

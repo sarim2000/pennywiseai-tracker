@@ -77,8 +77,18 @@ object SharedRuleEvaluator {
             .mapNotNull { rule -> adjustmentIfMatched(rule, subject) }
             .firstOrNull()
 
-    private fun adjustmentIfMatched(rule: SharedRuleEntity, subject: Subject): Adjustment? {
-        val matches = when (val conditions = parse(rule.conditionsJson)) {
+    /** Android checks blocking rules before ordinary mutations, irrespective of the mutation priority. */
+    fun blocksBankCapture(rules: List<SharedRuleEntity>, subject: Subject): Boolean = rules.any { rule ->
+        if (!rule.isActive) return@any false
+        val action = (parse(rule.actionsJson) as? JsonArray)?.singleOrNull() as? JsonObject ?: return@any false
+        action.stringOrNull("actionType") == "BLOCK" &&
+            action.stringOrNull("field") == "CATEGORY" &&
+            action.stringOrNull("value") == "" &&
+            matches(rule, subject)
+    }
+
+    private fun matches(rule: SharedRuleEntity, subject: Subject): Boolean =
+        when (val conditions = parse(rule.conditionsJson)) {
             is JsonObject -> {
                 val keyword = conditions.stringOrNull("value")?.trim().orEmpty()
                 conditions.stringOrNull("type") == "merchant_contains" && keyword.isNotEmpty() &&
@@ -87,7 +97,9 @@ object SharedRuleEvaluator {
             is JsonArray -> matchesCompound(conditions, subject)
             else -> false
         }
-        if (!matches) return null
+
+    private fun adjustmentIfMatched(rule: SharedRuleEntity, subject: Subject): Adjustment? {
+        if (!matches(rule, subject)) return null
 
         val action = parse(rule.actionsJson)
         val (category, transactionType) = when (action) {
@@ -124,7 +136,11 @@ object SharedRuleEvaluator {
                 else -> return false
             }
             val value = condition.stringOrNull("value")?.takeIf { it.isNotBlank() } ?: return false
-            val matched = when (condition.stringOrNull("operator")) {
+            val operator = condition.stringOrNull("operator")
+            if (field == "TYPE" &&
+                (SharedTransactionType.entries.none { it.name == value } || operator !in setOf("EQUALS", "NOT_EQUALS"))
+            ) return false
+            val matched = when (operator) {
                 "CONTAINS" -> text.contains(value, ignoreCase = true)
                 "EQUALS" -> text.equals(value, ignoreCase = true)
                 "NOT_EQUALS" -> !text.equals(value, ignoreCase = true)

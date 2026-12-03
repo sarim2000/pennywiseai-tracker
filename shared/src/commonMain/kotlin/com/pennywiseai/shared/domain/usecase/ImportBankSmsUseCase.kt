@@ -2,6 +2,7 @@ package com.pennywiseai.shared.domain.usecase
 
 import com.pennywiseai.shared.data.local.dao.DuplicateSmsTransactionException
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
+import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.repository.SharedAccountRepository
@@ -21,6 +22,7 @@ sealed class BankSmsImportResult {
     data class Saved(val transaction: SharedTransaction) : BankSmsImportResult()
     data object Duplicate : BankSmsImportResult()
     data object IgnoredAccount : BankSmsImportResult()
+    data object BlockedByRule : BankSmsImportResult()
     /** Not from a bank PennyWise knows. */
     data object NotATransaction : BankSmsImportResult()
     /** A balance-only alert: the account's balance was recorded, no transaction. */
@@ -55,7 +57,8 @@ class ImportBankSmsUseCase(
     private val accountRepository: SharedAccountRepository,
     private val merchantMappingRepository: SharedMerchantMappingRepository,
     private val ruleRepository: SharedRuleRepository,
-    private val categoryRepository: SharedCategoryRepository
+    private val categoryRepository: SharedCategoryRepository,
+    private val captureAlias: suspend (bank: String, last4: String, currency: String) -> SharedAccountCaptureAliasEntity? = { _, _, _ -> null }
 ) {
     suspend fun execute(
         sender: String?,
@@ -75,7 +78,7 @@ class ImportBankSmsUseCase(
             is BankParseAttempt.Parsed -> attempt.sms
         }
 
-        return saveLock.withLock { save(parsed, body, receivedAtEpochMillis, ignoredAccounts = ignoredAccounts) }
+        return withCaptureLock { save(parsed, body, receivedAtEpochMillis, ignoredAccounts = ignoredAccounts, allowAlias = true) }
     }
 
     /**
@@ -93,7 +96,7 @@ class ImportBankSmsUseCase(
     ): BankSmsImportResult {
         val parsed = AiSmsValidator.validate(body, reading, knownBank)
             ?: return BankSmsImportResult.Unparsed(knownBank ?: reading.bankName?.trim().orEmpty())
-        return saveLock.withLock { save(parsed, body, receivedAtEpochMillis, AiSmsValidator.AI_NOTE, ignoredAccounts) }
+        return withCaptureLock { save(parsed, body, receivedAtEpochMillis, AiSmsValidator.AI_NOTE, ignoredAccounts) }
     }
 
     /** Runs only after the user reviews a draft. It follows normal deduplication and account exclusions. */
@@ -106,7 +109,7 @@ class ImportBankSmsUseCase(
     ): BankSmsImportResult {
         val parsed = TaughtBankSms.match(catalog, sender, body, receivedAtEpochMillis)
             ?: return BankSmsImportResult.NotATransaction
-        return saveLock.withLock { save(parsed, body, receivedAtEpochMillis, ignoredAccounts = ignoredAccounts) }
+        return withCaptureLock { save(parsed, body, receivedAtEpochMillis, ignoredAccounts = ignoredAccounts) }
     }
 
     private suspend fun save(
@@ -114,17 +117,24 @@ class ImportBankSmsUseCase(
         body: String,
         receivedAt: Long,
         note: String? = null,
-        ignoredAccounts: List<IgnoredSmsAccount>
+        ignoredAccounts: List<IgnoredSmsAccount>,
+        allowAlias: Boolean = false
     ): BankSmsImportResult {
         val target = if (ignoredAccounts.isEmpty() || parsed.accountLast4 == null) null else linkedDebitAccount(parsed.bankName, parsed.accountLast4)
+        val alias = parsed.accountLast4
+            ?.takeIf { allowAlias && !parsed.isFromCard && !parsed.isMobileWallet && parsed.type != "CREDIT" }
+            ?.let { suffix -> captureAlias(parsed.bankName, suffix, parsed.accountCurrency ?: parsed.currency) }
         if (ignoredAccounts.any { account ->
-                account.bankName.equals(parsed.bankName, ignoreCase = true) &&
+                val ignoresRaw = account.bankName.equals(parsed.bankName, ignoreCase = true) &&
                     (account.accountLast4 == parsed.accountLast4 || account.accountLast4 == target)
+                val ignoresAlias = alias != null && account.bankName.equals(alias.targetBank, ignoreCase = true) &&
+                    account.accountLast4 == alias.targetLast4
+                ignoresRaw || ignoresAlias
             }) return BankSmsImportResult.IgnoredAccount
 
         // Federal Bank's balance-only alert has no spend in it (Android books it as a ₹0 expense).
         if (parsed.type == "BALANCE_UPDATE") {
-            recordBalance(parsed, receivedAt, transactionId = null)
+            recordBalance(parsed, receivedAt, transactionId = null, alias = alias)
             return BankSmsImportResult.BalanceOnly
         }
         // A soft-deleted row also matches: the user removed it, so don't bring it back (as Android).
@@ -135,10 +145,10 @@ class ImportBankSmsUseCase(
         val defaultCategory = parsed.merchant?.let { SharedCategoryMapping.determineCategory(it, type.name) } ?: "Others"
         val mappedCategory = merchantMappingRepository.getByMerchant(merchant)?.category
             ?.takeIf { mappingFits(it, type) }
-        val rule = SharedRuleEvaluator.firstMatch(
-            ruleRepository.observeRules().first(),
-            SharedRuleEvaluator.Subject(merchant, parsed.bankName, mappedCategory ?: defaultCategory, type.name)
-        )
+        val rules = ruleRepository.observeRules().first()
+        val subject = SharedRuleEvaluator.Subject(merchant, parsed.bankName, mappedCategory ?: defaultCategory, type.name)
+        if (SharedRuleEvaluator.blocksBankCapture(rules, subject)) return BankSmsImportResult.BlockedByRule
+        val rule = SharedRuleEvaluator.firstMatch(rules, subject)
         val finalType = rule?.transactionType?.let { raw -> SharedTransactionType.entries.firstOrNull { it.name == raw } } ?: type
 
         // The bridge and the AI validator already cap the digits; a figure that still can't be
@@ -155,8 +165,8 @@ class ImportBankSmsUseCase(
             currency = parsed.currency,
             transactionHash = parsed.transactionHash,
             reference = parsed.reference,
-            bankName = parsed.bankName,
-            accountLast4 = parsed.accountLast4,
+            bankName = alias?.targetBank ?: parsed.bankName,
+            accountLast4 = alias?.targetLast4 ?: parsed.accountLast4,
             // Only a balance in the row's own currency: a USD spend's JOD balance stays on the account.
             balanceAfterMinor = parsed.balance
                 ?.takeIf { (parsed.accountCurrency ?: parsed.currency).equals(parsed.currency, ignoreCase = true) }
@@ -169,21 +179,24 @@ class ImportBankSmsUseCase(
         } catch (_: DuplicateSmsTransactionException) {
             return BankSmsImportResult.Duplicate
         }
-        recordBalance(parsed, receivedAt, id)
+        recordBalance(parsed, receivedAt, id, alias)
         return BankSmsImportResult.Saved(transaction.copy(id = id))
     }
 
     /** Writes the balance the SMS reports onto its account; an SMS without one leaves accounts alone. */
-    private suspend fun recordBalance(parsed: ParsedBankSms, receivedAt: Long, transactionId: Long?) {
+    private suspend fun recordBalance(
+        parsed: ParsedBankSms, receivedAt: Long, transactionId: Long?, alias: SharedAccountCaptureAliasEntity?
+    ) {
         val balance = parsed.balance ?: return
-        val last4 = targetAccountLast4(parsed) ?: return
-        val existing = accountRepository.getLatestBalance(parsed.bankName, last4)
+        val last4 = alias?.targetLast4 ?: targetAccountLast4(parsed) ?: return
+        val bank = alias?.targetBank ?: parsed.bankName
+        val existing = accountRepository.getLatestBalance(bank, last4)
         // The account keeps its own currency (Android's processBalanceUpdate): a USD
         // spend on an INR card must not relabel the INR balance as USD.
         val currency = existing?.currency ?: parsed.accountCurrency ?: parsed.currency
         accountRepository.insertBalance(
             SharedAccountBalanceEntity(
-                bankName = parsed.bankName,
+                bankName = bank,
                 accountLast4 = last4,
                 timestampEpochMillis = receivedAt,
                 balanceMinor = toMinor(balance, currency) ?: return,
@@ -231,6 +244,9 @@ class ImportBankSmsUseCase(
         const val WALLET_ACCOUNT = "WALLET"
 
         private val saveLock = Mutex()
+
+        /** Protect routing/ignore checks and both ledger writes from concurrent account changes. */
+        internal suspend fun <T> withCaptureLock(block: suspend () -> T): T = saveLock.withLock { block() }
 
         /** "450.00" INR → 45000, "1.235" JOD → 1235: value × 10^digits of [currency] (MinorUnits). */
         internal fun toMinor(plainAmount: String, currency: String): Long? = MinorUnits.fromPlain(plainAmount, currency)

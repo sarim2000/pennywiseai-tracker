@@ -233,8 +233,9 @@ private struct RuleFile: FileDocument {
                       condition.field.operators.contains(condition.comparison) &&
                       (condition.field != .type || types.contains(condition.value))
                   }),
+                  RuleEditorAction.supported(rule.actions),
                   rule.actions.allSatisfy({ action in
-                      action.actionType == "SET" && (
+                      action.isCaptureBlock || action.actionType == "SET" && (
                           (action.field == "CATEGORY" && !action.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) ||
                           (action.field == "TYPE" && types.contains(action.value))
                       )
@@ -250,7 +251,7 @@ private struct RuleFile: FileDocument {
 private extension SharedRuleItem {
     var canApplyToPast: Bool {
         guard isEnabled, let actions = RuleEditorAction.read(actionsJson), !actions.isEmpty else { return false }
-        return actions.allSatisfy { $0.field == "CATEGORY" }
+        return actions.allSatisfy { $0.actionType == "SET" && $0.field == "CATEGORY" }
     }
 }
 
@@ -384,7 +385,11 @@ private struct RuleRow: View {
 
                     // Primary text with a colour dot: category-coloured text on
                     // its own pale tint was ~2.5:1.
-                    if let category = extractCategory(from: rule.actionsJson) {
+                    if RuleEditorAction.read(rule.actionsJson)?.first?.isCaptureBlock == true {
+                        Label("Skips transaction messages", systemImage: "slash.circle")
+                            .font(AppTypography.caption2)
+                            .foregroundStyle(.secondary)
+                    } else if let category = extractCategory(from: rule.actionsJson) {
                         HStack(spacing: 4) {
                             Circle()
                                 .fill(AppColors.categoryColor(for: category))

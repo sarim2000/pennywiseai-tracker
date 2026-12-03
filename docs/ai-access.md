@@ -35,3 +35,11 @@ Open `https://ai.pennywise.zynth.dev/dashboard/` on a computer, click **Connect 
 ## Use your own relay
 
 For full control, run the open-source relay on your own Cloudflare account ([relay/README.md](../relay/README.md#self-hosting)), then in the app open **Use your own relay** and enter its `https://` address. Switching relays disconnects every AI app; connect them again with the new address.
+
+## iPhone development builds
+
+Open **Settings → Integrations → AI Access** inside the ledger you want to share. Register with the standard relay or enter your own HTTPS relay origin. Use the displayed connector URL and a one-time pairing code. You can refresh the list of connections, disconnect an app, or revoke this profile's relay registration from the same screen.
+
+Start a 15-, 30- or 60-minute read-only session. iOS ends the connection when PennyWise leaves the foreground, the app locks, or you switch or erase the profile. A new session requires another explicit start. Each profile has a separate registration stored in this device's Keychain. Erasing a profile deletes the local registration and closes the connection. Use **Remove Relay Registration** to revoke the paired apps on the relay before erasing a profile.
+
+The iPhone replies to transaction searches, spending summaries and queries for accounts, categories, subscriptions, budgets and goals. Transaction responses exclude SMS text, references, notes and receipts. Unsupported tools, including changes, return an error. App Store builds require explicit enablement through `PENNYWISE_AI_RELAY_ENABLED=YES` after the production entitlement and consent policy is approved. [Apple WebSocket API](https://developer.apple.com/documentation/foundation/urlsessionwebsockettask)

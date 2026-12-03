@@ -160,6 +160,8 @@ final class LocalProfilesStore: ObservableObject {
             try LocalChatHistory.forProfile(profileID).clear()
             #endif
             try await folderBackup.eraseProfileState()
+            try WebhookDelivery.eraseProfile(facade)
+            try AIRelayClient.eraseProfile(profileID)
             await SubscriptionReminders.eraseProfileNotifications(profileID)
             BudgetAlerts.eraseProfileHistory(profileID)
             MerchantAliasStore.eraseCachedProfile(profileID)

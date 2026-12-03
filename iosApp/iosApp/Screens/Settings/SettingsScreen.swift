@@ -477,6 +477,25 @@ struct SettingsScreen: View {
                 }
             }
 
+            if WebhookAccess.isAvailable || AIRelayAccess.isAvailable {
+                Section("Integrations") {
+                    if WebhookAccess.isAvailable {
+                        NavigationLink {
+                            WebhooksScreen(facade: facade)
+                        } label: {
+                            Label("Webhooks", systemImage: "arrow.up.right.square")
+                        }
+                    }
+                    if AIRelayAccess.isAvailable {
+                        NavigationLink {
+                            AIRelayScreen(facade: facade)
+                        } label: {
+                            Label("AI Access", systemImage: "link.circle")
+                        }
+                    }
+                }
+            }
+
             // MARK: - Support
 
             Section("Support") {
@@ -660,31 +679,10 @@ struct SettingsScreen: View {
             }
         }
         .sheet(isPresented: Binding(
-            get: { exportImportManager.pendingRestore != nil },
-            set: { if !$0 { exportImportManager.pendingRestore = nil } }
+            get: { exportImportManager.pendingRestore != nil || exportImportManager.pendingAndroidSource != nil },
+            set: { if !$0 { exportImportManager.cancelRestoreReview() } }
         )) {
-            if let pending = exportImportManager.pendingRestore {
-                NavigationStack {
-                    Form {
-                        Section {
-                            Text(pending.message)
-                                .font(AppTypography.body)
-                        }
-                    }
-                    .navigationTitle(pending.isMerge ? "Android Backup Preview" : "Replace Your Data?")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancel") { exportImportManager.pendingRestore = nil }
-                        }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(pending.isMerge ? "Merge" : "Replace", role: pending.isMerge ? nil : .destructive) {
-                                exportImportManager.confirmRestore()
-                            }
-                        }
-                    }
-                }
-            }
+            BackupRestoreReview(manager: exportImportManager)
         }
         .overlay {
             if let message = exportImportManager.statusMessage {

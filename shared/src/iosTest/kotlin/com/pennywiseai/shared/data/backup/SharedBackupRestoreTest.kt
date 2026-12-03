@@ -95,6 +95,26 @@ class SharedBackupRestoreTest {
     }
 
     @Test
+    fun chosenAndroidProfileMergesIdempotentlyAndReceiptsKeepTheSameLocalTarget() = runTest {
+        val source = checkNotNull(SharedAndroidBackupReader.inspect(ANDROID_MULTI_PROFILE_BACKUP).source)
+        val chosen = source.preview(42, includeShared = false, timeZoneId = "UTC")
+        val snapshot = checkNotNull(chosen.snapshot)
+        val positions = chosen.receipts.map { it.transactionIndex }
+        val first = dao.mergeAndroid(snapshot.toTables(july1), positions)
+        val second = dao.mergeAndroid(snapshot.toTables(july1), positions)
+
+        assertEquals(4, first.transactions)
+        assertEquals(0, second.transactions)
+        assertEquals(0, second.goals)
+        assertEquals(first.receiptTransactions, second.receiptTransactions)
+        val target = first.receiptTransactions.single()
+        assertEquals("work-purchase", dao.read().transactions.single { it.id == target.transactionId }.transactionHash)
+        val read = dao.read().toSnapshot()
+        assertEquals(setOf("work-purchase", "work-transfer-from", "work-transfer-to", "work-cross-transfer"), read.transactions.map { it.transactionHash }.toSet())
+        assertEquals(listOf("work-deposit"), read.goals?.single()?.contributions?.map { it.uid })
+    }
+
+    @Test
     fun androidReceiptPositionsResolveExistingRowsAndSkipTombstones() = runTest {
         val tables = snapshot().toTables(july1)
         val positions = listOf(0, 1, 2)

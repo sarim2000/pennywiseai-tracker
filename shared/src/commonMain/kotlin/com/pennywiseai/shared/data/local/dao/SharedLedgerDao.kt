@@ -8,6 +8,9 @@ import androidx.room3.Transaction
 import androidx.room3.Update
 import com.pennywiseai.shared.SharedRuleItem
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
+import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity
+import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity.Companion.canonicalBank
+import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity.Companion.eligibleSuffix
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
 import com.pennywiseai.shared.data.local.entity.SharedRecurringTemplateEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
@@ -22,6 +25,7 @@ import com.pennywiseai.shared.data.repository.mapper.toDomain
 import com.pennywiseai.shared.data.repository.mapper.toEntity
 import com.pennywiseai.shared.data.statement.SharedStatementBalanceCheck
 import com.pennywiseai.shared.data.statement.SharedStatementCandidate
+import com.pennywiseai.shared.data.util.currentTimeMillis
 import com.pennywiseai.shared.domain.cards.CardStatementSettings
 import com.pennywiseai.shared.domain.money.InvalidSplitException
 import com.pennywiseai.shared.domain.money.LinkedMovements
@@ -30,6 +34,7 @@ import com.pennywiseai.shared.domain.money.MoneyTotals
 import com.pennywiseai.shared.domain.money.RecurringCadence
 import com.pennywiseai.shared.domain.money.RecurringSchedule
 import com.pennywiseai.shared.domain.money.SplitParentChangeException
+import com.pennywiseai.shared.domain.money.SubscriptionRecognition
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.reimbursements.Reimbursements
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
@@ -130,6 +135,7 @@ abstract class SharedLedgerDao {
                         createdAtEpochMillis = now
                     )
                 )
+                deleteCaptureAliasesFrom(canonicalBank(bank), last4)
             }
             affectedAccounts += bank to last4
         }
@@ -486,15 +492,35 @@ abstract class SharedLedgerDao {
             }
         }
         writeAccount(row)
+        if (oldBank != row.bankName && !existing.isCreditCard && !row.isCreditCard && existing.currency.equals(row.currency, true)) {
+            moveCaptureAliasTargets(existing, row)
+        } else if (!existing.currency.equals(row.currency, true) || row.isCreditCard) {
+            deleteCaptureAliasesTo(oldBank, row.accountLast4)
+        }
     }
 
     @Transaction
-    internal open suspend fun mergeAccounts(sourceBank: String, sourceLast4: String, targetBank: String, targetLast4: String) {
+    internal open suspend fun mergeAccounts(
+        sourceBank: String, sourceLast4: String, targetBank: String, targetLast4: String,
+        routeFutureMessages: Boolean = false
+    ) {
         require(sourceBank != targetBank || sourceLast4 != targetLast4) { "Choose two different accounts." }
         val source = requireNotNull(latestBalance(sourceBank, sourceLast4)) { "The source account no longer exists." }
         val target = requireNotNull(latestBalance(targetBank, targetLast4)) { "The destination account no longer exists." }
         require(!source.isCreditCard && !target.isCreditCard && source.currency.equals(target.currency, ignoreCase = true)) {
             "Choose two bank accounts in the same currency."
+        }
+        val alias = SharedAccountCaptureAliasEntity(
+            canonicalBank(source.bankName), source.accountLast4, source.currency.uppercase(), target.bankName, target.accountLast4
+        )
+        if (routeFutureMessages) {
+            require(alias.isWellFormed()) { "These accounts do not have distinct bank message identities." }
+            require(accountBanksWithSuffix(sourceLast4).none { it != sourceBank && canonicalBank(it) == alias.sourceBank }) {
+                "The source bank message identity is still in use."
+            }
+            require(cardBanksWithSuffix(sourceLast4).none { canonicalBank(it) == alias.sourceBank }) {
+                "A card shares the source account suffix."
+            }
         }
         require(!hasLinkedTransferBetween(sourceBank, sourceLast4, targetBank, targetLast4)) {
             "These accounts are linked by a transfer."
@@ -509,14 +535,19 @@ abstract class SharedLedgerDao {
         }
         moveAccountRows(sourceBank, sourceLast4, targetBank, targetLast4)
         moveRecurringAccount(sourceBank, sourceLast4, targetBank, targetLast4)
+        moveSubscriptionAccount(sourceBank, sourceLast4, targetBank, targetLast4, currentTimeMillis())
         if (sourceBank == targetBank) moveLinkedCards(sourceBank, sourceLast4, targetLast4)
         deleteBalanceRows(sourceBank, sourceLast4)
+        moveCaptureAliasTargets(source, target)
+        if (routeFutureMessages) insertCaptureAlias(alias)
         // Match Android's duplicate repair: preserve the destination balance and its history.
         if (target.openingBalanceMinor != null) writeAccount(target)
     }
 
     private suspend fun writeAccount(row: SharedAccountBalanceEntity) {
         val existing = latestBalance(row.bankName, row.accountLast4)
+        // Recreating an account gives its own identity priority permanently.
+        deleteCaptureAliasesFrom(canonicalBank(row.bankName), row.accountLast4)
         val newest = maxOf(row.timestampEpochMillis, existing?.timestampEpochMillis ?: row.timestampEpochMillis)
         if (existing != null && existing.openingBalanceMinor == null) {
             insertBalance(row.copy(timestampEpochMillis = newest, openingBalanceMinor = null))
@@ -537,6 +568,87 @@ abstract class SharedLedgerDao {
             )
         }
     }
+
+    @Transaction
+    internal open suspend fun deleteManagedAccount(bank: String, last4: String) {
+        deleteBalanceRows(bank, last4)
+        deleteCaptureAliasesTo(bank, last4)
+        deleteCaptureAliasesFrom(canonicalBank(bank), last4)
+    }
+
+    @Transaction
+    internal open suspend fun renameAccountKeepingCaptureAliases(oldBank: String, newBank: String, last4: String) {
+        if (oldBank == newBank) return
+        val source = latestBalance(oldBank, last4)
+        renameBalanceRows(oldBank, newBank, last4)
+        moveAccountRows(oldBank, last4, newBank, last4)
+        val target = latestBalance(newBank, last4)
+        if (source != null && target != null && source.isCreditCard == target.isCreditCard &&
+            source.currency.equals(target.currency, true)
+        ) {
+            moveSubscriptionAccount(oldBank, last4, newBank, last4, currentTimeMillis())
+        }
+        if (source != null && target != null && !source.isCreditCard && !target.isCreditCard &&
+            source.currency.equals(target.currency, true)
+        ) {
+            moveCaptureAliasTargets(source, target)
+        } else {
+            deleteCaptureAliasesTo(oldBank, last4)
+        }
+        deleteCaptureAliasesFrom(canonicalBank(newBank), last4)
+    }
+
+    @Query(
+        """
+        UPDATE shared_subscriptions SET bank_name = :newBank, account_last4 = :newLast4,
+            updated_at_epoch_millis = MAX(updated_at_epoch_millis + 1, :now)
+        WHERE bank_name = :oldBank AND account_last4 = :oldLast4
+        """
+    )
+    protected abstract suspend fun moveSubscriptionAccount(oldBank: String, oldLast4: String, newBank: String, newLast4: String, now: Long)
+
+    @Transaction
+    internal open suspend fun routeBankAccountCapture(bank: String, last4: String, currency: String): SharedAccountCaptureAliasEntity? {
+        if (!eligibleSuffix(last4)) return null
+        val canonical = canonicalBank(bank)
+        val route = captureAlias(canonical, last4, currency.uppercase()) ?: return null
+        val target = latestBalance(route.targetBank, route.targetLast4) ?: return null
+        if (target.isCreditCard || !target.currency.equals(route.currency, true) ||
+            accountBanksWithSuffix(last4).any { canonicalBank(it) == canonical } ||
+            cardBanksWithSuffix(last4).any { canonicalBank(it) == canonical }
+        ) return null
+        return route
+    }
+
+    private suspend fun moveCaptureAliasTargets(source: SharedAccountBalanceEntity, target: SharedAccountBalanceEntity) {
+        val previous = captureAliasesTo(source.bankName, source.accountLast4)
+        deleteCaptureAliasesTo(source.bankName, source.accountLast4)
+        for (alias in previous) {
+            val moved = alias.copy(targetBank = target.bankName, targetLast4 = target.accountLast4)
+            if (moved.isWellFormed() && moved.currency.equals(target.currency, true)) insertCaptureAlias(moved)
+        }
+    }
+
+    @Query("SELECT * FROM shared_account_capture_aliases WHERE source_bank = :bank AND source_last4 = :last4 AND currency = :currency")
+    protected abstract suspend fun captureAlias(bank: String, last4: String, currency: String): SharedAccountCaptureAliasEntity?
+
+    @Query("SELECT * FROM shared_account_capture_aliases WHERE target_bank = :bank AND target_last4 = :last4")
+    protected abstract suspend fun captureAliasesTo(bank: String, last4: String): List<SharedAccountCaptureAliasEntity>
+
+    @Query("DELETE FROM shared_account_capture_aliases WHERE target_bank = :bank AND target_last4 = :last4")
+    protected abstract suspend fun deleteCaptureAliasesTo(bank: String, last4: String)
+
+    @Query("DELETE FROM shared_account_capture_aliases WHERE source_bank = :bank AND source_last4 = :last4")
+    protected abstract suspend fun deleteCaptureAliasesFrom(bank: String, last4: String)
+
+    @Query("SELECT DISTINCT bank_name FROM shared_account_balances WHERE account_last4 = :last4")
+    protected abstract suspend fun accountBanksWithSuffix(last4: String): List<String>
+
+    @Query("SELECT DISTINCT bank_name FROM shared_cards WHERE card_last4 = :last4")
+    protected abstract suspend fun cardBanksWithSuffix(last4: String): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    protected abstract suspend fun insertCaptureAlias(alias: SharedAccountCaptureAliasEntity)
 
     @Query("""
         SELECT EXISTS(SELECT 1 FROM shared_transactions WHERE is_deleted = 0 AND bank_name = :bank
@@ -602,6 +714,7 @@ abstract class SharedLedgerDao {
             createdAtEpochMillis = current?.createdAtEpochMillis ?: now, updatedAtEpochMillis = now
         ).withStatementSettings(current?.statementSettings?.takeIf { cardType == "CREDIT" } ?: CardStatementSettings())
         if (current == null) insertManagedCard(updated) else updateManagedCard(updated)
+        deleteCaptureAliasesFrom(canonicalBank(bank), cardLast4)
     }
 
     @Transaction
@@ -707,6 +820,7 @@ abstract class SharedLedgerDao {
                 openingBalanceMinor = 0L.minusExact(signedSum(bank, last4, row.currency))
             )
         )
+        deleteCaptureAliasesFrom(canonicalBank(bank), last4)
     }
 
     /**
@@ -758,6 +872,10 @@ abstract class SharedLedgerDao {
         val bill = subscriptionById(id) ?: return false
         if (!MoneyTotals.isActiveSubscription(bill.state) || bill.nextPaymentEpochMillis != expectedDue ||
             bill.amountMinor != confirmedAmount || bill.currency != confirmedCurrency) return false
+        if (!SubscriptionRecognition.canMarkManuallyPaid(
+                bill.nextPaymentEpochMillis, bill.lastPaidAtEpochMillis, bill.billingCadence, now, TimeZone.currentSystemDefault()
+            )
+        ) return false
         if (nextDue != null && nextDue <= expectedDue) return false
         if (logExpense && bill.amountMinor <= 0) return false
         if (logExpense && bill.amountMinor > 0) {
@@ -780,7 +898,10 @@ abstract class SharedLedgerDao {
     @Query("SELECT * FROM shared_subscriptions WHERE id = :id LIMIT 1")
     protected abstract suspend fun subscriptionById(id: Long): SharedSubscriptionEntity?
 
-    @Query("UPDATE shared_subscriptions SET next_payment_epoch_millis = :nextDue, updated_at_epoch_millis = :now WHERE id = :id")
+    @Query(
+        "UPDATE shared_subscriptions SET next_payment_epoch_millis = :nextDue, " +
+            "last_paid_at_epoch_millis = :now, updated_at_epoch_millis = MAX(updated_at_epoch_millis + 1, :now) WHERE id = :id"
+    )
     protected abstract suspend fun advanceSubscription(id: Long, nextDue: Long?, now: Long)
 
     /**

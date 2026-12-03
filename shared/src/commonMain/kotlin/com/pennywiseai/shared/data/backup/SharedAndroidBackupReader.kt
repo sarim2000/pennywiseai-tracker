@@ -14,6 +14,7 @@ import com.pennywiseai.shared.domain.money.BudgetCycles
 import com.pennywiseai.shared.domain.money.LinkedMovementKind
 import com.pennywiseai.shared.domain.money.LinkedMovements
 import com.pennywiseai.shared.domain.money.MinorUnits
+import com.pennywiseai.shared.domain.money.SubscriptionCadence
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.tags.Tags
 import com.pennywiseai.shared.domain.trips.Trips
@@ -43,7 +44,10 @@ data class SharedAndroidBackupPreview(
     val unsupportedSections: Map<String, Int> = emptyMap(),
     val error: String? = null,
     val receipts: List<SharedAndroidBackupReceipt> = emptyList(),
-    val taughtTemplates: String? = null
+    val taughtTemplates: String? = null,
+    val sourceProfile: SharedAndroidSourceProfile? = null,
+    val excludedSections: Map<String, Int> = emptyMap(),
+    val includesShared: Boolean = false
 ) {
     fun droppingReceiptPayload(): SharedAndroidBackupPreview =
         if (receipts.isEmpty()) this else copy(receipts = emptyList())
@@ -55,34 +59,72 @@ data class SharedAndroidBackupReceipt(
     val dataBase64: String
 )
 
+data class SharedAndroidBackupInspection(val source: SharedAndroidBackupSource? = null, val error: String? = null)
+
+/** Keeps preflight and the user's profile selection tied to the same decoded file. */
+class SharedAndroidBackupSource internal constructor(root: JsonObject, database: JsonObject) {
+    private val index = AndroidBackupProfileIndex(root, database)
+    val profiles: List<SharedAndroidSourceProfile> get() = index.profiles
+    val requiresProfileSelection: Boolean get() = profiles.size > 1
+
+    fun preview(profileId: Long, includeShared: Boolean, timeZoneId: String): SharedAndroidBackupPreview = try {
+        val profile = profiles.singleOrNull { it.id == profileId }
+        if (profile == null) {
+            refusedAndroidBackup("Choose an Android profile from this file.")
+        } else {
+            val selection = index.select(profile, includeShared)
+            val zone = try {
+                TimeZone.of(timeZoneId)
+            } catch (_: IllegalArgumentException) {
+                TimeZone.currentSystemDefault()
+            }
+            val database = selection.root.getValue("database") as JsonObject
+            AndroidBackupConversion(database, zone).convert(selection.root).copy(
+                sourceProfile = selection.profile,
+                excludedSections = selection.excluded,
+                includesShared = selection.includesShared
+            )
+        }
+    } catch (_: IllegalArgumentException) {
+        refusedAndroidBackup("This Android backup is damaged or unreadable.")
+    } catch (_: IllegalStateException) {
+        refusedAndroidBackup("This Android backup is damaged or unreadable.")
+    }
+}
+
 /** Parses Android wire data independently of Room and of the native iPhone backup format. */
 object SharedAndroidBackupReader {
-    fun parse(text: String, timeZoneId: String): SharedAndroidBackupPreview = try {
+    fun parse(text: String, timeZoneId: String): SharedAndroidBackupPreview {
+        val inspection = inspect(text)
+        val source = inspection.source ?: return SharedAndroidBackupPreview(error = inspection.error)
+        return if (source.requiresProfileSelection) {
+            refusedAndroidBackup("Choose which Android profile to import.")
+        } else {
+            source.preview(source.profiles.single().id, includeShared = true, timeZoneId)
+        }
+    }
+
+    fun inspect(text: String): SharedAndroidBackupInspection = try {
         val root = Json.parseToJsonElement(text) as? JsonObject ?: error("Backup JSON must be an object")
         val format = root.string("_format")
         val database = root["database"] as? JsonObject
         when {
-            format == null || database == null -> refused("This file is missing the Android backup header or database.")
-            !FORMAT.matches(format) -> refused("This Android backup version is unsupported.")
-            else -> {
-                val zone = try {
-                    TimeZone.of(timeZoneId)
-                } catch (_: IllegalArgumentException) {
-                    TimeZone.currentSystemDefault()
-                }
-                AndroidBackupConversion(database, zone).convert(root)
-            }
+            format == null || database == null -> refuseInspection("This file is missing the Android backup header or database.")
+            !FORMAT.matches(format) -> refuseInspection("This Android backup version is unsupported.")
+            else -> SharedAndroidBackupInspection(source = SharedAndroidBackupSource(root, database))
         }
     } catch (_: IllegalArgumentException) {
-        refused("This Android backup is damaged or unreadable.")
+        refuseInspection("This Android backup is damaged or unreadable.")
     } catch (_: IllegalStateException) {
-        refused("This Android backup is damaged or unreadable.")
+        refuseInspection("This Android backup is damaged or unreadable.")
     }
 
-    private fun refused(message: String) = SharedAndroidBackupPreview(error = "$message Nothing was imported.")
+    private fun refuseInspection(message: String) = SharedAndroidBackupInspection(error = "$message Nothing was imported.")
 
     private val FORMAT = Regex("""PennyWise Backup v1(\.\d+)*""")
 }
+
+private fun refusedAndroidBackup(message: String) = SharedAndroidBackupPreview(error = "$message Nothing was imported.")
 
 private class AndroidBackupConversion(private val database: JsonObject, private val zone: TimeZone) {
     private var skipped = 0
@@ -244,7 +286,6 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
     }
 
     private fun account(row: JsonObject): SharedBackupAccount {
-        require(row.primitive("profileId")?.longOrNull.let { it == null || it == PERSONAL_PROFILE_ID })
         val currency = row.currency()
         // Android stores opening entries and later snapshots separately. A reported
         // snapshot can be shown exactly on iOS without replaying pre-import rows.
@@ -317,23 +358,30 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         val currency = row.currency()
         require((row.string("direction") ?: "EXPENSE") == "EXPENSE")
         val state = row.string("state") ?: "ACTIVE"
-        require(state in setOf("ACTIVE", "PAUSED", "CANCELLED"))
-        if (row.hasAny("accountLast4", "lastPaidAt", "totalPayments") ||
-            row.primitive("paymentsMade")?.intOrNull?.let { it > 0 } == true ||
-            row.string("billingCycle")?.let { !it.equals("Monthly", ignoreCase = true) } == true
+        require(state in setOf("ACTIVE", "PAUSED", "CANCELLED", "HIDDEN", "ENDED"))
+        val cadence = SubscriptionCadence.parse(row.string("billingCycle"))
+        if (row.hasAny("totalPayments") || row.primitive("paymentsMade")?.intOrNull?.let { it > 0 } == true ||
+            (row.hasAny("billingCycle") && cadence == null)
         ) omitted++
         val created = row.string("createdAt")?.let(::moment) ?: 0L
+        val due = row.string("nextPaymentDate")?.let(LocalDate::parse)
+        val lastPaid = row.string("lastPaidAt")?.let(LocalDate::parse)?.plus(1, DateTimeUnit.DAY)
+            ?.atStartOfDayIn(zone)?.toEpochMilliseconds()?.minus(1)
         return SharedSubscriptionEntity(
             merchantName = row.required("merchantName"),
             amountMinor = row.money("amount", currency).also { require(it >= 0) },
-            nextPaymentEpochMillis = row.string("nextPaymentDate")?.let { date(it, zone) },
+            nextPaymentEpochMillis = due?.atStartOfDayIn(zone)?.toEpochMilliseconds(),
             state = state,
             bankName = row.string("bankName"),
             umn = row.string("umn"),
             category = row.string("category"),
             currency = currency,
             createdAtEpochMillis = created,
-            updatedAtEpochMillis = row.string("updatedAt")?.let(::moment) ?: created
+            updatedAtEpochMillis = row.string("updatedAt")?.let(::moment) ?: created,
+            billingCadence = cadence?.name,
+            billingAnchorDay = due?.day,
+            lastPaidAtEpochMillis = lastPaid,
+            accountLast4 = row.string("accountLast4")?.accountSuffix()
         )
     }
 
@@ -410,7 +458,6 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         val due = SharedRecurringTemplateEntity.canonicalDate(row.required("nextDueDate"))
         require(due != null)
         val created = row.string("createdAt")
-        if (row.primitive("profileId")?.longOrNull?.let { it != PERSONAL_PROFILE_ID } == true) omitted++
         return SharedRecurringTemplateEntity(
             uid = row.string("uid") ?: row.androidId("recurring", created.orEmpty(), merchant),
             merchantName = merchant,
@@ -477,7 +524,6 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
             (row.string("budgetCategory")?.let { !androidRefund || it != row.string("category") } == true) ||
             (budgetImpact != null && !androidRefund) ||
             (groupId != null && tripUid == null) ||
-            row.primitive("profileId")?.longOrNull?.let { it != PERSONAL_PROFILE_ID } == true ||
             (type == "TRANSFER" && pair == null && row.hasAny("fromAccount", "toAccount"))
         ) omitted++
         return SharedBackupTransaction(
@@ -624,7 +670,6 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
     }
 }
 
-private const val PERSONAL_PROFILE_ID = 1L
 internal const val MAX_RECEIPT_BASE64 = ((5 * 1024 * 1024 + 2) / 3) * 4
 private const val MAX_RECEIPT_ARCHIVE_BASE64 = ((50L * 1024 * 1024 + 2) / 3) * 4
 

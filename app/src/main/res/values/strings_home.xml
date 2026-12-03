@@ -65,7 +65,7 @@
     <string name="home_resync_rebuild_desc">Re-reads SMS transactions to pick up parser fixes. Edits to SMS transactions are reset. Manual, imported, loan and grouped transactions are kept, and so are transactions whose message is no longer on the phone.</string>
     <!-- Second step before "Rebuild from scratch" runs (#1555) -->
     <string name="home_resync_rebuild_confirm_title">Reset your edits?</string>
-    <string name="home_resync_rebuild_confirm_body">Categories, merchant names and notes you changed on SMS transactions go back to what the message says. This can\'t be undone. To keep them, cancel and choose “Scan all messages again”, or make a backup first.</string>
+    <string name="home_resync_rebuild_confirm_body">Categories, merchant names and notes you changed on SMS transactions go back to what the message says, and their category splits are removed. This can\'t be undone. To keep them, cancel and choose “Scan all messages again”, or make a backup first.</string>
     <string name="home_resync_rebuild_confirm_action">Reset and rebuild</string>
 
     <!-- More options sheet -->

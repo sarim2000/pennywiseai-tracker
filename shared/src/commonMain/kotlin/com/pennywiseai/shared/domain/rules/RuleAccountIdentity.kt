@@ -1,7 +1,7 @@
 package com.pennywiseai.shared.domain.rules
 
 /** The account condition compares a whole named bank and a canonical four-digit account suffix. */
-internal data class RuleAccountIdentity private constructor(val bank: String, val suffix: String) {
+internal class RuleAccountIdentity private constructor(val bank: String, val suffix: String) {
     val key: String get() = "$bank||$suffix"
 
     fun matches(other: RuleAccountIdentity): Boolean =

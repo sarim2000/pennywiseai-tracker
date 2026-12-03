@@ -13690,6 +13690,346 @@
           }
         }
       }
+    },
+    "A connected AI app can suggest transaction edits, categories and merchant display names. You review each request on this iPhone.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمكن لتطبيق ذكاء اصطناعي متصل اقتراح تعديلات على المعاملات والفئات وأسماء التجار المعروضة. تراجع كل طلب على هذا الـ iPhone."
+          }
+        }
+      }
+    },
+    "Transactions, Categories and Merchant Names": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المعاملات والفئات وأسماء التجار"
+          }
+        }
+      }
+    },
+    "Ready for transaction, category and merchant display name proposals.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جاهز لاستقبال مقترحات المعاملات والفئات وأسماء التجار المعروضة."
+          }
+        }
+      }
+    },
+    "Review Transaction Edits": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مراجعة تعديلات المعاملات"
+          }
+        }
+      }
+    },
+    "Show amounts to identify the transactions before approving.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أظهر المبالغ للتعرّف على المعاملات قبل الموافقة."
+          }
+        }
+      }
+    },
+    "Approve Transaction Edits": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الموافقة على تعديلات المعاملات"
+          }
+        }
+      }
+    },
+    "Excluded from analytics": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مستبعدة من التحليلات"
+          }
+        }
+      }
+    },
+    "Included in analytics": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مُدرجة في التحليلات"
+          }
+        }
+      }
+    },
+    "Balance Trend": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تغيّر الرصيد"
+          }
+        }
+      }
+    },
+    "View Transactions on This Day": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عرض معاملات هذا اليوم"
+          }
+        }
+      }
+    },
+    "Choose a balance checkpoint.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختر رصيدًا مسجّلًا."
+          }
+        }
+      }
+    },
+    "No transactions for this account and currency on this day.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد معاملات لهذا الحساب وبهذه العملة في هذا اليوم."
+          }
+        }
+      }
+    },
+    "%@, %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@، %@"
+          }
+        }
+      }
+    },
+    "More Tags": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "وسوم إضافية"
+          }
+        }
+      }
+    },
+    "The chart excludes transactions that can’t be shown in the display currency.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يستبعد الرسم البياني المعاملات التي يتعذّر عرضها بعملة العرض."
+          }
+        }
+      }
+    },
+    "Transactions with multiple tags appear under each tag. The chart is hidden because these groups overlap.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تظهر المعاملة ذات الوسوم المتعددة تحت كل وسم. يُخفى الرسم البياني بسبب تداخل هذه المجموعات."
+          }
+        }
+      }
+    },
+    "Refunds leave one or more tag totals below zero, so the chart is hidden.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يُخفى الرسم البياني لأن المبالغ المستردة جعلت إجمالي وسم واحد على الأقل أقل من صفر."
+          }
+        }
+      }
+    },
+    "<1%": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أقل من ١٪"
+          }
+        }
+      }
+    },
+    "Review Bank Message": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مراجعة رسالة البنك"
+          }
+        }
+      }
+    },
+    "Review Card Credit": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مراجعة الائتمان المتاح للبطاقة"
+          }
+        }
+      }
+    },
+    "Bank Message Review": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مراجعة رسالة البنك"
+          }
+        }
+      }
+    },
+    "Original transaction": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المعاملة الأصلية"
+          }
+        }
+      }
+    },
+    "Available credit in message": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الائتمان المتاح في الرسالة"
+          }
+        }
+      }
+    },
+    "Changes": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التغييرات"
+          }
+        }
+      }
+    },
+    "Save the bank’s available credit at the original capture time.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حفظ الائتمان المتاح الذي أبلغ عنه البنك بوقت تسجيل الرسالة أول مرة."
+          }
+        }
+      }
+    },
+    "Remove the account balance that was saved from this message’s available credit.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إزالة سجلّ رصيد الحساب الذي حُفظ من رقم الائتمان المتاح في هذه الرسالة."
+          }
+        }
+      }
+    },
+    "Clear the balance recorded on this transaction from its available credit.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مسح الرصيد المسجّل في هذه المعاملة لأنه كان الائتمان المتاح في الرسالة."
+          }
+        }
+      }
+    },
+    "Original bank message": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رسالة البنك الأصلية"
+          }
+        }
+      }
+    },
+    "Original Bank Message": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رسالة البنك الأصلية"
+          }
+        }
+      }
+    },
+    "Paste the complete message as imported for this card. PennyWise matches it to a saved transaction to review its available credit.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الصق رسالة هذه البطاقة كاملة كما استوردتها. يطابق PennyWise الرسالة مع معاملة محفوظة لمراجعة الائتمان المتاح فيها."
+          }
+        }
+      }
+    },
+    "Apply Correction": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تطبيق التصحيح"
+          }
+        }
+      }
+    },
+    "Review": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مراجعة"
+          }
+        }
+      }
+    },
+    "No matching card transaction has a correctable balance or a newer reported amount. Check the original message and sender ID.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد معاملة مطابقة لهذه البطاقة فيها رصيد يمكن تصحيحه أو مبلغ أحدث أبلغ عنه البنك. تحقّق من الرسالة الأصلية ومعرّف المرسل."
+          }
+        }
+      }
+    },
+    "The card or balance changed. Paste the original message to review it again.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تغيّرت البطاقة أو الرصيد. الصق الرسالة الأصلية لمراجعتها من جديد."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

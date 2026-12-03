@@ -122,7 +122,7 @@ type ReviewedPacket = {
 	idempotencyKey?: string; arguments?: unknown; operationId?: string;
 };
 
-async function connectReviewedPhone(auth: Record<string, string>, version: 2 | 3 = 2) {
+async function connectReviewedPhone(auth: Record<string, string>, version: 2 | 3 | 4 = 2) {
 	const result = await reviewedEnabledCall("/device/connect", {
 		headers: { ...auth, Upgrade: "websocket", "X-PennyWise-Reviewed-Writes": String(version) },
 	});
@@ -450,6 +450,54 @@ describe("version 3 reviewed merchant aliases", () => {
 		v2.ws.send(JSON.stringify(staged(call, crypto.randomUUID(), "refused")));
 		expect(await category).toMatchObject({ result: { structuredContent: { status: "refused" } } });
 		v2.ws.close();
+	});
+});
+
+describe("version 4 reviewed transaction edits", () => {
+	it("stages only on a v4 phone and forwards all editable metadata with the original string IDs", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const v3 = await connectReviewedPhone(auth, 3);
+		const updates = [
+			{ id: "9223372036854775807", category: "Groceries", tags: ["Fixture Tag"], excluded_from_analytics: true },
+			{ id: "34", tags: [], excluded_from_analytics: false },
+		];
+		const args = { updates, idempotency_key: crypto.randomUUID() };
+		expect(await reviewedToolNames(token!)).not.toContain("propose_update_transactions");
+		expect((await reviewedMcp(token!, "propose_update_transactions", args)).result?.isError).toBe(true);
+		expect(v3.seen).toHaveLength(1);
+
+		const v4 = await connectReviewedPhone(auth, 4);
+		expect(await reviewedToolNames(token!)).toContain("propose_update_transactions");
+		const operation = reviewedMcp(token!, "propose_update_transactions", args);
+		const frame = await v4.next();
+		expect(frame).toMatchObject({ type: "reviewed_propose", version: 4, name: "update_transactions", arguments: { updates } });
+		const operationId = crypto.randomUUID();
+		v4.ws.send(JSON.stringify(staged(frame, operationId)));
+		expect(await v4.next()).toMatchObject({ type: "reviewed_ack", version: 4, operationId });
+		expect((await operation).result?.structuredContent).toEqual({ operation_id: operationId, status: "pending_confirmation" });
+		v4.ws.close();
+	});
+
+	it("rejects noncanonical IDs, duplicate rows, invalid tags and fields that the app cannot change", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const phone = await connectReviewedPhone(auth, 4);
+		const invalid = [
+			[{ id: "01", category: "Groceries" }],
+			[{ id: "9223372036854775808", tags: [] }],
+			[{ id: 1, tags: [] }],
+			[{ id: "1" }],
+			[{ id: "1", amount: 100 }],
+			[{ id: "1", tags: [" "] }],
+			[{ id: "1", excluded_from_analytics: "false" }],
+			[{ id: "1", tags: [] }, { id: "1", category: "Groceries" }],
+		];
+		for (const updates of invalid) {
+			expect((await reviewedMcp(token!, "propose_update_transactions", { updates, idempotency_key: crypto.randomUUID() })).error?.code).toEqual(-32602);
+		}
+		expect(phone.seen).toHaveLength(1);
+		phone.ws.close();
 	});
 });
 

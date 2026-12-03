@@ -81,6 +81,7 @@ import com.pennywiseai.shared.domain.money.SubscriptionRecognition
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.money.toItem
 import com.pennywiseai.shared.domain.reimbursements.Reimbursements
+import com.pennywiseai.shared.domain.review.ReviewedTransactionEdits
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import com.pennywiseai.shared.domain.tags.Tags
 import com.pennywiseai.shared.domain.trips.InvalidTripException
@@ -412,6 +413,8 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
     fun planningLinks(): PlanningLinks = PlanningLinks(scope)
 
     fun billSharing(): BillSharing = BillSharing(scope)
+    fun reviewedTransactionEdits(): ReviewedTransactionEdits = ReviewedTransactionEdits(scope)
+
     internal val ledgerScope: SharedLedgerScope get() = scope
 
     companion object {

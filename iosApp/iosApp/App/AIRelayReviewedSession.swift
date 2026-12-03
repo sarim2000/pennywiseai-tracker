@@ -58,18 +58,91 @@ struct AIRelayMerchantAliasReviewItem: Equatable {
 enum AIRelayReviewedVersion: Int {
     case categories = 2
     case categoriesAndAliases = 3
+    case includingTransactions = 4
+
+    var messageSizeLimit: Int { self == .includingTransactions ? 256 * 1024 : 64 * 1024 }
+}
+
+struct AIRelayTransactionChange: Equatable, Sendable {
+    let id: Int64
+    let category: String?
+    let tags: [String]?
+    let excludedFromAnalytics: Bool?
+
+    init?(wire: [String: Any]) {
+        guard Set(wire.keys).isSubset(of: ["id", "category", "tags", "excluded_from_analytics"]),
+              let rawID = wire["id"] as? String, let id = Int64(rawID), id > 0, String(id) == rawID else { return nil }
+        self.id = id
+        if let raw = wire["category"] {
+            guard let text = raw as? String, let label = Self.label(text, limit: 100, allowJoiners: false) else { return nil }
+            category = label
+        } else { category = nil }
+        if let raw = wire["tags"] {
+            guard let list = raw as? [String], list.count <= 10 else { return nil }
+            let labels = list.compactMap { Self.label($0, limit: 40, allowJoiners: true) }
+            guard labels.count == list.count else { return nil }
+            tags = labels
+        } else { tags = nil }
+        if let raw = wire["excluded_from_analytics"] {
+            guard let flag = raw as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else { return nil }
+            excludedFromAnalytics = flag.boolValue
+        } else { excludedFromAnalytics = nil }
+        guard category != nil || tags != nil || excludedFromAnalytics != nil else { return nil }
+    }
+
+    static func allowsLabelScalar(_ scalar: Unicode.Scalar) -> Bool {
+        AIRelayReviewText.allowed(scalar) || scalar.value == 0x200C || scalar.value == 0x200D
+    }
+
+    private static func label(_ raw: String, limit: Int, allowJoiners: Bool) -> String? {
+        guard raw.utf16.count <= limit, raw.unicodeScalars.allSatisfy({
+            allowJoiners ? allowsLabelScalar($0) : AIRelayReviewText.allowed($0)
+        }) else { return nil }
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.unicodeScalars.contains(where: { AIRelayReviewText.allowed($0) }) else { return nil }
+        return text
+    }
+}
+
+struct AIRelayTransactionReviewItem: Equatable, Identifiable {
+    let id: Int64
+    let merchant: String
+    let amountMinor: Int64
+    let currency: String
+    let date: Date
+    let beforeCategory: String?
+    let category: String?
+    let beforeTags: [String]?
+    let tags: [String]?
+    let beforeExcluded: Bool
+    let excludedFromAnalytics: Bool?
+
+    func matches(_ change: AIRelayTransactionChange) -> Bool {
+        id == change.id && excludedFromAnalytics == change.excludedFromAnalytics &&
+            category?.lowercased() == change.category?.lowercased() &&
+            tags.map(Self.tagKeys) == change.tags.map(Self.tagKeys) &&
+            ([merchant, currency] + [beforeCategory, category].compactMap { $0 } +
+                (beforeTags ?? []) + (tags ?? [])).allSatisfy { text in
+                    text.unicodeScalars.allSatisfy(AIRelayTransactionChange.allowsLabelScalar)
+                }
+    }
+
+    private static func tagKeys(_ labels: [String]) -> Set<String> {
+        Set(labels.map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased() })
+    }
 }
 
 enum AIRelayReviewedProposal: Equatable, Sendable {
     case category(AIRelayCategoryProposal)
     case merchantAliases([AIRelayMerchantAliasChange])
+    case transactions([AIRelayTransactionChange])
 
     init?(name: String, arguments: [String: Any], version: AIRelayReviewedVersion) {
         switch name {
         case "create_category":
             guard let proposal = AIRelayCategoryProposal(arguments: arguments) else { return nil }
             self = .category(proposal)
-        case "set_merchant_aliases" where version == .categoriesAndAliases:
+        case "set_merchant_aliases" where version.rawValue >= AIRelayReviewedVersion.categoriesAndAliases.rawValue:
             guard Set(arguments.keys) == ["aliases"], let rows = arguments["aliases"] as? [[String: Any]],
                   (1...20).contains(rows.count) else { return nil }
             var changes: [AIRelayMerchantAliasChange] = []
@@ -87,6 +160,12 @@ enum AIRelayReviewedProposal: Equatable, Sendable {
                 changes.append(AIRelayMerchantAliasChange(merchant: merchant, alias: alias))
             }
             self = .merchantAliases(changes)
+        case "update_transactions" where version == .includingTransactions:
+            guard Set(arguments.keys) == ["updates"], let rows = arguments["updates"] as? [[String: Any]],
+                  (1...100).contains(rows.count) else { return nil }
+            let changes = rows.compactMap(AIRelayTransactionChange.init(wire:))
+            guard changes.count == rows.count, Set(changes.map(\.id)).count == changes.count else { return nil }
+            self = .transactions(changes)
         default:
             return nil
         }
@@ -95,8 +174,14 @@ enum AIRelayReviewedProposal: Equatable, Sendable {
     func isSupported(in version: AIRelayReviewedVersion) -> Bool {
         switch self {
         case .category: true
-        case .merchantAliases: version == .categoriesAndAliases
+        case .merchantAliases: version != .categories
+        case .transactions: version == .includingTransactions
         }
+    }
+
+    var reviewInterval: TimeInterval {
+        if case .transactions = self { return 300 }
+        return 60
     }
 }
 
@@ -108,6 +193,7 @@ enum AIRelayReviewStatus: String, Equatable, Sendable {
 enum AIRelayReviewDetails: Equatable {
     case category(AIRelayCategoryProposal, alreadyExists: Bool)
     case merchantAliases([AIRelayMerchantAliasReviewItem])
+    case transactions([AIRelayTransactionReviewItem])
 }
 
 struct AIRelayPreparedReview {
@@ -121,6 +207,8 @@ struct AIRelayPreparedReview {
         case let (.category(requested), .category(prepared, _)):
             return requested == prepared
         case let (.merchantAliases(requested), .merchantAliases(prepared)):
+            return prepared.count == requested.count && zip(prepared, requested).allSatisfy { $0.matches($1) }
+        case let (.transactions(requested), .transactions(prepared)):
             return prepared.count == requested.count && zip(prepared, requested).allSatisfy { $0.matches($1) }
         default:
             return false
@@ -179,9 +267,10 @@ enum AIRelayReviewedFrame {
     case status(Route, grant: String, operation: String)
 
     init?(_ text: String) {
-        guard text.utf8.count <= 64 * 1_024,
+        guard text.utf8.count <= AIRelayReviewedVersion.includingTransactions.messageSizeLimit,
               let fields = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
               let rawVersion = fields["version"] as? Int, let version = AIRelayReviewedVersion(rawValue: rawVersion),
+              text.utf8.count <= version.messageSizeLimit,
               let type = fields["type"] as? String,
               let session = fields["sessionId"] as? String, Self.uuid(session) else { return nil }
         if type == "reviewed_ready" {
@@ -335,7 +424,7 @@ final class AIRelayReviewedSession {
 
         let id = UUID().uuidString.lowercased()
         let started = now()
-        let expires = min(deadline, started + 60)
+        let expires = min(deadline, started + proposal.reviewInterval)
         var record = Record(id: id, proposal: proposal, expires: expires, phase: .preparing)
         records[address] = record
         current = address

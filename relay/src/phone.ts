@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { NOT_CONNECTED, TOOLS, textResult, type ToolResult } from "./tools";
 import {
-	REVIEWED_HEADER, isReviewedVersion, record, requestedReviewedVersion, reviewedResult, reviewedUnavailable, reviewStatus, uuid,
+	REVIEWED_HEADER, isReviewedVersion, record, requestedReviewedVersion, reviewedResult, reviewedUnavailable, reviewStatus, supportsReviewedProposal, uuid,
 	type ReviewedProposal, type ReviewedVersion, type ReviewStatus,
 } from "./reviewed";
 
@@ -180,7 +180,7 @@ export class Phone extends DurableObject<Env> {
 
 	async proposeReviewed(grantId: string, proposal: ReviewedProposal): Promise<ToolResult> {
 		const session = this.reviewedSession();
-		if (!session || (proposal.name === "set_merchant_aliases" && session.version !== 3)) return reviewedUnavailable();
+		if (!session || !supportsReviewedProposal(session.version, proposal)) return reviewedUnavailable();
 		const key = grantId + ":" + proposal.idempotencyKey;
 		const operationId = this.operationsByKey.get(key);
 		if (operationId !== undefined && this.reviewedOperations.get(operationId)?.name !== proposal.name) {

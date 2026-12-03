@@ -249,6 +249,36 @@ final class AIRelayClient: ObservableObject {
                         return .refused
                     }
                 }
+            case let .transactions(changes):
+                let editor = facade.reviewedTransactionEdits()
+                let draft = try await editor.prepare(changes: changes.map {
+                    SharedReviewedTransactionChange(
+                        id: $0.id, category: $0.category, tags: $0.tags,
+                        excludedFromAnalytics: $0.excludedFromAnalytics.map { KotlinBoolean(value: $0) }
+                    )
+                })
+                let items = draft.items.map {
+                    AIRelayTransactionReviewItem(
+                        id: $0.id, merchant: $0.merchant, amountMinor: $0.amountMinor, currency: $0.currency,
+                        date: Date(epochMillis: $0.occurredAtEpochMillis), beforeCategory: $0.beforeCategory, category: $0.category,
+                        beforeTags: $0.beforeTags, tags: $0.tags, beforeExcluded: $0.beforeExcluded,
+                        excludedFromAnalytics: $0.excludedFromAnalytics?.boolValue
+                    )
+                }
+                return AIRelayPreparedReview(proposal: proposal, details: .transactions(items)) { permit in
+                    do {
+                        let result = try await editor.apply(draft: draft, isAuthorized: { KotlinBoolean(value: permit.isValid) })
+                        if result == .applied {
+                            NotificationCenter.default.post(name: .transactionsDidPost, object: nil)
+                            return .applied
+                        }
+                        if result == .unchanged { return .unchanged }
+                        if result == .stale { return .stale }
+                        return .refused
+                    } catch {
+                        return .refused
+                    }
+                }
             }
         }
         clients[facade.profileId] = client
@@ -388,7 +418,7 @@ final class AIRelayClient: ObservableObject {
             }
             let session = URLSession(configuration: Self.configuration(), delegate: delegate, delegateQueue: nil)
             let socket = session.webSocketTask(with: request)
-            socket.maximumMessageSize = 64 * 1024
+            socket.maximumMessageSize = version?.messageSizeLimit ?? 64 * 1024
             socketSession = session
             self.socket = socket
             let duration = TimeInterval(minutes * 60)
@@ -668,10 +698,15 @@ final class AIRelayClient: ObservableObject {
 
 extension AIRelayReviewDetails {
     func isFullyVisible(hidingAmounts: Bool) -> Bool {
-        guard hidingAmounts, case let .merchantAliases(items) = self else { return true }
-        return items.allSatisfy { item in
-            [item.merchant, item.previousAlias, item.alias].compactMap { $0 }.allSatisfy { name in
-                AmountPrivacy.maskAmounts(in: name, hidden: true) == name
+        guard hidingAmounts else { return true }
+        switch self {
+        case .category: return true
+        case .transactions: return false
+        case let .merchantAliases(items):
+            return items.allSatisfy { item in
+                [item.merchant, item.previousAlias, item.alias].compactMap { $0 }.allSatisfy { name in
+                    AmountPrivacy.maskAmounts(in: name, hidden: true) == name
+                }
             }
         }
     }

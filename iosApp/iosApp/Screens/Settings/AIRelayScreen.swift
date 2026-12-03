@@ -83,6 +83,8 @@ struct AIRelayScreen: View {
         } message: { selection in
             if selection.version == .categories {
                 Text("A connected AI app can suggest a category. You review each request on this iPhone.")
+            } else if selection.version == .includingTransactions {
+                Text("A connected AI app can suggest transaction edits, categories and merchant display names. You review each request on this iPhone.")
             } else {
                 Text("A connected AI app can suggest new categories or changes to merchant display names. You review each request on this iPhone.")
             }
@@ -140,6 +142,9 @@ struct AIRelayScreen: View {
                 .disabled(client.busy)
                 if AIRelayAccess.reviewedWritesAvailable {
                     Menu {
+                        Menu("Transactions, Categories and Merchant Names") {
+                            reviewedDurations(version: .includingTransactions)
+                        }
                         Menu("Categories and Merchant Names") {
                             reviewedDurations(version: .categoriesAndAliases)
                         }
@@ -187,13 +192,17 @@ struct AIRelayScreen: View {
                 }
             case let .merchantAliases(items):
                 merchantAliasesReview(review, items: items)
+            case let .transactions(items):
+                transactionsReview(review, items: items)
             }
         } else if client.reviewApplying {
             Section { ProgressView("Applying approved changes…") }
         } else {
             Section("Reviewed Changes") {
                 if client.reviewReady {
-                    if client.reviewVersion == .categoriesAndAliases {
+                    if client.reviewVersion == .includingTransactions {
+                        Text("Ready for transaction, category and merchant display name proposals.")
+                    } else if client.reviewVersion == .categoriesAndAliases {
                         Text("Ready for category and merchant display name proposals.")
                     } else {
                         Text("Ready for category proposals.")
@@ -232,6 +241,59 @@ struct AIRelayScreen: View {
         } footer: {
             Text("Display names apply to existing and future transactions with the same merchant name.")
         }
+    }
+
+    private func transactionsReview(_ review: AIRelayReviewPrompt, items: [AIRelayTransactionReviewItem]) -> some View {
+        Section("Review Transaction Edits") {
+            LabeledContent("Profile", value: profiles.activeProfile.name)
+            ForEach(items) { item in
+                VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                    MaskedText(item.merchant).font(AppTypography.headline)
+                    HStack {
+                        Text(item.date, style: .date)
+                            .font(AppTypography.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        MoneyText(minorUnits: item.amountMinor, currency: item.currency)
+                    }
+                    if let previous = item.beforeCategory, let category = item.category {
+                        changeSummary("Category") { MaskedText(previous) } after: { MaskedText(category) }
+                    }
+                    if let previous = item.beforeTags, let tags = item.tags {
+                        changeSummary("Tags") { tagLabels(previous) } after: { tagLabels(tags) }
+                    }
+                    if let excluded = item.excludedFromAnalytics {
+                        changeSummary("Analytics") { analyticsVisibility(item.beforeExcluded) } after: { analyticsVisibility(excluded) }
+                    }
+                }
+            }
+            if amountsHidden {
+                Text("Show amounts to identify the transactions before approving.").foregroundStyle(.secondary)
+                Button("Show Amounts") { amountsHidden = false }
+            }
+            Button("Approve Transaction Edits") { client.approveReview(review.id, owner: reviewOwner) }
+                .disabled(amountsHidden)
+            Button("Decline Request", role: .cancel) { client.rejectReview(review.id, owner: reviewOwner) }
+        }
+    }
+
+    private func changeSummary<Before: View, After: View>(
+        _ field: LocalizedStringKey, @ViewBuilder before: () -> Before, @ViewBuilder after: () -> After
+    ) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            Text(field).font(AppTypography.caption.weight(.semibold))
+            LabeledContent("Before", content: before)
+            LabeledContent("After", content: after)
+        }
+        .font(AppTypography.caption)
+    }
+
+    @ViewBuilder private func tagLabels(_ tags: [String]) -> some View {
+        if tags.isEmpty { Text("None") } else { MaskedText(tags.joined(separator: ", ")) }
+    }
+
+    private func analyticsVisibility(_ excluded: Bool) -> Text {
+        Text(excluded ? LocalizedStringKey("Excluded from analytics") : LocalizedStringKey("Included in analytics"))
     }
 
     private func pairingSection(_ server: AIRelayServer) -> some View {

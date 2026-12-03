@@ -9,7 +9,9 @@ import java.math.BigDecimal
  *
  * Only the shapes below are accepted (an allow-list of templates); anything else returns
  * null, so OTPs, BM Pay activation notices, declined payments, card issuance notices,
- * maintenance notices and card statement reminders are ignored.
+ * maintenance notices and card statement reminders are ignored. A credit card deposit
+ * ("تم ايداع ... فى BM-Online") is a bill payment, not income: the paying account's
+ * "الى كارت ائتمان" notice already records it, so it is ignored too (as in #1101).
  *
  * Account notices (Arabic):
  * - InstaPay received (INCOME):
@@ -28,8 +30,6 @@ import java.math.BigDecimal
  * Card notices:
  * - Credit card purchase, Arabic (CREDIT): "... بطاقة بنك مصر الائتمانية *****<last4>، تم خصم
  *   مبلغ EGP <amt> في <merchant> بتاريخ <date>، الرصيدالمتاحEGP <limit>"
- * - Credit card deposit, Arabic (INCOME): "... بطاقة بنك مصر الائتمانية ****<last4> تم ايداع
- *   <amt> EGP فى <channel> يوم <date> متاح الان EGP <limit>"
  * - Card spend, English (CREDIT for "BM credit card", EXPENSE for a "BM card"):
  *   "Thank you for using BM [credit] card ****<last4> now debited by <CUR> <amt> at|on
  *   <merchant> on <date>, available now EGP <available>"
@@ -145,9 +145,6 @@ class BanqueMisrParser : BankParser() {
         ARABIC_CREDIT_CARD_SPEND.find(body)?.let { m ->
             return cardTransaction(m, base, isCreditCard = true, type = TransactionType.CREDIT)
         }
-        ARABIC_CREDIT_CARD_DEPOSIT.find(body)?.let { m ->
-            return cardTransaction(m, base, isCreditCard = true, type = TransactionType.INCOME)
-        }
         ENGLISH_CARD_SPEND.find(body)?.let { m ->
             val isCreditCard = m.groups["credit"] != null
             val type = if (isCreditCard) TransactionType.CREDIT else TransactionType.EXPENSE
@@ -233,12 +230,6 @@ class BanqueMisrParser : BankParser() {
         val ARABIC_CREDIT_CARD_SPEND = Regex(
             """بطاقة\s+بنك\s+مصر\s+الائتمانية\s*(?<acct>$MASKED_ACCOUNT)[\s،,]*${WORD_START}تم\s+خصم\s+مبلغ\s+(?<cur>[A-Z]{3})\s*$AMT\s+$FI\s+(?<m>.+?)\s+بتاريخ\s+[\d/]+""" +
                 """(?:[\s،,]*الرصيد\s*المتاح\s*(?<acur>[A-Z]{3})\s*(?<avail>[\d,]*\.?\d+))?"""
-        )
-
-        // "بطاقة بنك مصر الائتمانية ****8107 تم ايداع 91723 EGP فى BM-Online يوم 21/03/2025 متاح الان EGP 65225"
-        val ARABIC_CREDIT_CARD_DEPOSIT = Regex(
-            """بطاقة\s+بنك\s+مصر\s+الائتمانية\s*(?<acct>$MASKED_ACCOUNT)[\s،,]*${WORD_START}تم\s+[إا]يداع\s+$AMT\s*(?<cur>[A-Z]{3})\s+$FI\s+(?<m>.+?)\s+يوم\s+[\d/]+""" +
-                """(?:\s+متاح\s+[اآ]لان\s+(?<acur>[A-Z]{3})\s*(?<avail>[\d,]*\.?\d+))?"""
         )
 
         // "Thank you for using BM [credit] card ****1071 now Debited by EGP 822.07 at <merchant> on 12/08 ,available now EGP 3313.93"

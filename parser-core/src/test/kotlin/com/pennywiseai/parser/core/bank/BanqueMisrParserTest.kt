@@ -4,8 +4,7 @@ import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.test.ExpectedTransaction
 import com.pennywiseai.parser.core.test.ParserTestCase
 import com.pennywiseai.parser.core.test.ParserTestUtils
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
+import com.pennywiseai.parser.core.test.SimpleTestCase
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 import java.math.BigDecimal
@@ -49,6 +48,8 @@ class BanqueMisrParserTest {
             "عميلنا العزيز : برجاء عدم الافصاح عن الكود 12345 الصالح لمره واحدة لاتمام معاملة الدفع بمبلغ EGP 24.44 من \"ONLINE SHOP\" بطاقة رقم xxxx-xxxx-xxxx-1234 و عدم مشاركته مع أى طرف بأى وسيلة كانت .",
         "Short OTP" to
             "BM OTP : 12345",
+        "Credit card deposit is a bill payment, not income" to
+            "شكرا لاستخدامكم بطاقة بنك مصر الائتمانية ****4321   تم ايداع 5000 EGP   فى BM-Online يوم  21/03/2025 متاح الان EGP  29150.50   للمزيد من المعلومات join https://bnkmsr.com/online",
         "Credit card statement issued" to
             "Dear customer, your card ****4321 statement is issued with total EGP 8500 , minimum due is EGP 425.00 , due before 26/09/2025 For more info, https://bnkmsr.com/online or call 12345",
         "Negated credit (was not added)" to
@@ -219,21 +220,6 @@ class BanqueMisrParserTest {
                 )
             ),
             ParserTestCase(
-                name = "Credit card deposit (Arabic)",
-                message = "شكرا لاستخدامكم بطاقة بنك مصر الائتمانية ****4321   تم ايداع 5000 EGP   فى BM-Online يوم  21/03/2025 متاح الان EGP  29150.50   للمزيد من المعلومات join https://bnkmsr.com/online",
-                sender = "Banque Misr",
-                expected = ExpectedTransaction(
-                    amount = BigDecimal("5000"),
-                    currency = "EGP",
-                    type = TransactionType.INCOME,
-                    merchant = "BM-Online",
-                    accountLast4 = "4321",
-                    creditLimit = BigDecimal("29150.50"),
-                    isFromCard = true,
-                    expectNullAccountCurrency = true
-                )
-            ),
-            ParserTestCase(
                 name = "Credit card purchase (English)",
                 message = "Thank you for using BM credit card *****4321 now debited by EGP 1200 at ONLINE STORE   on 18/03/2025, available now EGP 23950.50 For more info join https://bnkmsr.com/online",
                 sender = "Banque Misr",
@@ -338,16 +324,25 @@ class BanqueMisrParserTest {
             creditCardSpendArabic,
             debitCardSpend
         ).map { message ->
-            DynamicTest.dynamicTest("Routed to Banque Misr: ${message.take(40)}") {
-                val parsed = BankParserFactory.parse(message, sender, 0L)
-                assertEquals("Banque Misr", parsed?.bankName)
-            }
+            SimpleTestCase(
+                bankName = "Banque Misr",
+                sender = sender,
+                currency = "EGP",
+                message = message,
+                shouldHandle = true,
+                description = "Routed to Banque Misr: ${message.take(40)}"
+            )
         }
         val ignored = nonTransactions.map { (name, message) ->
-            DynamicTest.dynamicTest("Ignored by every parser: $name") {
-                assertNull(BankParserFactory.parse(message, sender, 0L))
-            }
+            SimpleTestCase(
+                bankName = "Banque Misr",
+                sender = sender,
+                currency = "EGP",
+                message = message,
+                shouldParse = false,
+                description = "Ignored: $name"
+            )
         }
-        return routed + ignored
+        return ParserTestUtils.runFactoryTestSuite(routed + ignored, "Banque Misr factory tests")
     }
 }

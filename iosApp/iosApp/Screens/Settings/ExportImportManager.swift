@@ -282,6 +282,9 @@ final class ExportImportManager: ObservableObject {
                         if portable.omittedSections["active state for scheduled income on Android"] != nil {
                             summary += "\n\n" + String(localized: "Active income schedules are hidden in this Android export to prevent automatic deposits after restore.")
                         }
+                        if portable.adjustedBudgetBucketLabels > 0 {
+                            summary += "\n\n" + String(localized: "When a category has the same name as a transaction-type budget bucket, Android receives a distinct display label for the typed bucket. Both amounts and match rules are preserved.")
+                        }
                         if portable.planningSections["loan_repayment_links"] != nil || portable.planningSections["loan_shares"] != nil {
                             summary += "\n\n" + String(localized: "Use an up-to-date Android app to merge loan links into a ledger with matching transactions. On older versions, use a fresh Android ledger to preserve repayment links.")
                         }
@@ -622,6 +625,7 @@ enum BackupReader {
         case newerVersion(Int)
         case amountTooLarge
         case invalidReceipts
+        case unsupportedBudgetBuckets
         case unreadable
 
         var message: String {
@@ -637,6 +641,8 @@ enum BackupReader {
                 return "An amount in this backup is too large to restore. Nothing was imported."
             case .invalidReceipts:
                 return "This backup has an invalid or oversized receipt attachment. Nothing was imported."
+            case .unsupportedBudgetBuckets:
+                return String(localized: "This backup contains a transaction-type budget bucket this app cannot restore. Nothing was imported.")
             case .unreadable:
                 return "This file isn't a PennyWise backup, or it's damaged. Nothing was imported."
             }
@@ -673,6 +679,7 @@ enum BackupReader {
         // A newer build may have added sections this one would silently skip.
         guard version <= BackupPayload.currentVersion else { return .failure(.newerVersion(version)) }
         guard let payload = try? decoder.decode(BackupPayload.self, from: data) else { return .failure(.unreadable) }
+        if let issue = payload.budgetBucketProblem { return .failure(issue) }
         if payload.version >= 14, !CategoryBackup.validParents(in: payload.categories) { return .failure(.unreadable) }
         if payload.version >= 16, payload.extras?.validAccountCaptureAliases(in: payload.accounts) == false {
             return .failure(.unreadable)
@@ -783,7 +790,8 @@ struct BackupPayload: Codable {
     /// v17: card available credit observations from bank messages.
     /// v18: income and expense subscription schedules.
     /// v20: card statement payment links and their ledger sources.
-    static let currentVersion = 20
+    /// v21: explicit transaction-type budget buckets.
+    static let currentVersion = 21
 
     let version: Int
     let exportDate: String
@@ -834,10 +842,24 @@ struct BackupPayload: Codable {
         self.preferences = preferences
     }
 
+    var budgetBucketProblem: BackupReader.Refusal? {
+        for budget in budgets {
+            let typed = budget.categoryBreakdowns.filter { $0.matchType != nil }
+            if !typed.isEmpty, version < 21 || typed.contains(where: { $0.matchType != "INVESTMENT" }) {
+                return .unsupportedBudgetBuckets
+            }
+            if version >= 21, !budget.validBuckets {
+                return .unreadable
+            }
+        }
+        return nil
+    }
+
     /// Every row in today's units, ready to restore, or a refusal if any row can't be converted:
     /// a restore writes the whole file or nothing. Files written before budgets and accounts
     /// carried dates get this month (device calendar) and `now`.
     func snapshot(now: Date = Date(), calendar: Calendar = .current) -> Result<SharedBackupSnapshot, BackupReader.Refusal> {
+        if let issue = budgetBucketProblem { return .failure(issue) }
         if version >= 13, extras?.validMerchantAliases == false { return .failure(.unreadable) }
         if version >= 15, extras?.validCardStatements == false { return .failure(.unreadable) }
         if version >= 17, extras?.validReportedCardCredit == false { return .failure(.unreadable) }
@@ -855,7 +877,7 @@ struct BackupPayload: Codable {
             var limits: [SharedBackupBudgetCategory] = []
             for cb in bud.categoryBreakdowns {
                 guard let catLimit = minor(cb.limitMinor, bud.currency) else { return .failure(.amountTooLarge) }
-                limits.append(SharedBackupBudgetCategory(categoryName: cb.categoryName, limitMinor: catLimit))
+                limits.append(SharedBackupBudgetCategory(categoryName: cb.categoryName, limitMinor: catLimit, matchType: cb.matchType))
             }
             let window: (Int64, Int64)
             if let start = bud.startEpochMillis, let end = bud.endEpochMillis, BudgetBackup.isPeriod(start: start, end: end) {
@@ -1561,6 +1583,13 @@ struct BudgetBackup: Codable {
         weekendRegion = item.weekendRegion.isEmpty ? nil : item.weekendRegion
     }
 
+    var validBuckets: Bool {
+        let typed = categoryBreakdowns.filter { $0.matchType != nil }
+        let regularNames = categoryBreakdowns.filter { $0.matchType == nil }.map { Data($0.categoryName.utf8) }
+        return typed.count <= 1 && Set(regularNames).count == regularNames.count &&
+            typed.allSatisfy { !$0.categoryName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.limitMinor >= 0 }
+    }
+
     /// Whether a stored or backed-up period is the budget's own, on export and restore alike.
     /// Older restores stored 0…Int64.max; keeping that would pin the budget to all time.
     static func isPeriod(start: Int64, end: Int64) -> Bool {
@@ -1571,10 +1600,12 @@ struct BudgetBackup: Codable {
 struct BudgetCategoryBackup: Codable {
     let categoryName: String
     let limitMinor: Int64
+    let matchType: String?
 
     init(_ item: SharedBackupBudgetCategory) {
         categoryName = item.categoryName
         limitMinor = item.limitMinor
+        matchType = item.matchType
     }
 }
 

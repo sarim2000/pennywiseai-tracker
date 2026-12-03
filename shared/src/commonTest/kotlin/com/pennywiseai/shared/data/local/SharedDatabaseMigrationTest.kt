@@ -519,6 +519,34 @@ class SharedDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun versionTwentyOnePreservesCategoryRowsAndAllowsOneAlongsideATypeWithTheSameName() = runTest {
+        connection.execSQL("PRAGMA foreign_keys = ON")
+        V2_TABLES.forEach { connection.execSQL(it) }
+        connection.execSQL(
+            "CREATE UNIQUE INDEX index_shared_budget_categories_budget_id_category_name " +
+                "ON shared_budget_categories(budget_id, category_name)"
+        )
+        connection.execSQL(
+            "INSERT INTO shared_budgets VALUES (3, 'Fixture budget', 3000, 'monthly', 1, 2, 1, 'LIMIT', 'JOD', 1, 2)"
+        )
+        connection.execSQL("INSERT INTO shared_budget_categories VALUES (4, 3, 'Investments', 1000), (7, 3, 'Travel', 500)")
+
+        SharedDatabase.MIGRATION_20_21.migrate(connection)
+
+        assertEquals(listOf(4L, 7L), column("shared_budget_categories", "id"))
+        assertEquals(listOf(1000L, 500L), column("shared_budget_categories", "budget_amount_minor"))
+        assertEquals(listOf("", ""), textColumn("shared_budget_categories", "match_type"))
+        connection.execSQL("INSERT INTO shared_budget_categories VALUES (8, 3, 'Investments', 900, 'INVESTMENT')")
+        assertEquals(listOf("", "", "INVESTMENT"), textColumn("shared_budget_categories", "match_type"))
+        assertFails { connection.execSQL("INSERT INTO shared_budget_categories VALUES (9, 3, 'Investments', 800, 'INVESTMENT')") }
+        assertFails { connection.execSQL("INSERT INTO shared_budget_categories VALUES (9, 3, 'Investments', 800, '')") }
+        assertFails { connection.execSQL("INSERT INTO shared_budget_categories VALUES (9, 99, 'Investments', 800, 'INVESTMENT')") }
+
+        connection.execSQL("DELETE FROM shared_budgets WHERE id = 3")
+        assertTrue(column("shared_budget_categories", "id").isEmpty())
+    }
+
     private fun textColumn(table: String, column: String): List<String?> {
         val statement = connection.prepare("SELECT $column FROM $table ORDER BY id")
         try {

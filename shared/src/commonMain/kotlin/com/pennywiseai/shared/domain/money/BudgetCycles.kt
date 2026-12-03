@@ -52,11 +52,11 @@ internal object BudgetCycles {
     fun effectiveLimit(baseLimit: Long, rollover: Long): Long =
         baseLimit + rollover.coerceAtMost(Long.MAX_VALUE - baseLimit.coerceAtLeast(0))
 
-    fun rolloverSince(
+    fun <Key> rolloverSince(
         previous: SharedBudgetEntity?,
         next: SharedBudgetEntity,
-        previousLimits: Map<String, Long>,
-        nextLimits: Map<String, Long>,
+        previousLimits: Map<Key, Long>,
+        nextLimits: Map<Key, Long>,
         enabled: Boolean
     ): Long? {
         if (!enabled || next.groupType != "LIMIT" || next.repeatAnchor == null) return null

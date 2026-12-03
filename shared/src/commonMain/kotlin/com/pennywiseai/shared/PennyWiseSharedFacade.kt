@@ -65,7 +65,9 @@ import com.pennywiseai.shared.domain.merchants.SharedRelayMerchantAliasEntry
 import com.pennywiseai.shared.domain.merchants.SharedRelayMerchantAliasReviewItem
 import com.pennywiseai.shared.domain.merchants.SharedRelayMerchantAliasWriteResult
 import com.pennywiseai.shared.domain.merchants.validateRelayMerchantAliasChanges
+import com.pennywiseai.shared.domain.money.BudgetBucketKey
 import com.pennywiseai.shared.domain.money.BudgetCycles
+import com.pennywiseai.shared.domain.money.BudgetSpending
 import com.pennywiseai.shared.domain.money.CurrencyConverter
 import com.pennywiseai.shared.domain.money.CurrencyTotal
 import com.pennywiseai.shared.domain.money.InvalidSplitException
@@ -153,7 +155,8 @@ data class SharedBudgetItem(
 data class SharedBudgetCategoryBreakdown(
     val categoryName: String,
     val limitMinor: Long,
-    val spentMinor: Long
+    val spentMinor: Long,
+    val matchType: String? = null
 ) {
     val percentUsed: Int get() = MoneyTotals.percentUsed(spentMinor, limitMinor)
 }
@@ -1424,6 +1427,24 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
 
     fun getBudgetDetail(budgetId: Long): SharedBudgetItem? = getAllBudgets().firstOrNull { it.id == budgetId }
 
+    /** Spend for a half-open window, using the same scope and rules as the budget and its history. */
+    fun getBudgetSpending(budgetId: Long, period: SpendingPeriod): Long? = try {
+        runBlocking {
+            if (period.startEpochMillis >= period.endEpochMillis) return@runBlocking null
+            val database = graph.database
+            database.withReadTransaction {
+                val budget = database.budgetDao().byId(budgetId) ?: return@withReadTransaction null
+                val categories = database.budgetDao().categoriesForBudget(budgetId)
+                val parents = CategoryHierarchy.parents(database.categoryDao().listCategories().map { it.toDomain().toCategoryItem() })
+                val rows = database.transactionDao().liveTransactionsInRange(period.startEpochMillis, period.endEpochMillis - 1)
+                    .map { it.toDomain().toItem() }
+                BudgetSpending.calculate(budget.currency, categories, rows, parents, period).totalMinor
+            }
+        }
+    } catch (_: Exception) {
+        null
+    }
+
     /** Earlier windows are calculated from the ledger and the budget's current settings. */
     fun getBudgetHistory(budgetId: Long): List<SharedBudgetItem> = try {
         runBlocking {
@@ -1452,25 +1473,13 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         period: SpendingPeriod,
         zone: TimeZone
     ): SharedBudgetItem {
-        val selected = categories.mapTo(mutableSetOf()) { it.categoryName }
-        fun spending(window: SpendingPeriod): Map<String, Long> {
-            val rows = transactions.filter { it.currency.equals(budget.currency, true) && window.contains(it.occurredAtEpochMillis) }
-            // A split spends in each category, and a refund reduces only its own category.
-            return PeriodSpending.categoryRows(rows)
-                .mapNotNull { row ->
-                    val line = CategoryHierarchy.budgetLine(row.category, selected, parents) ?: return@mapNotNull null
-                    PeriodSpending.spendMinor(row)?.let { line to it }
-                }
-                .groupBy({ it.first }, { it.second })
-                .mapValues { (_, line) -> line.sum().coerceAtLeast(0L) }
-        }
-        val spendingByCategory = spending(period)
+        val spending = BudgetSpending.calculate(budget.currency, categories, transactions, parents, period)
         val carry = budget.rolloverSinceEpochMillis?.takeIf {
             budget.groupType == "LIMIT" && budget.repeatAnchor != null
         }?.let { since ->
             val previous = BudgetCycles.resolve(budget, period.startEpochMillis - 1, zone)
             val previousSpend = if (previous.startEpochMillis < period.startEpochMillis && previous.endEpochMillis > since) {
-                spending(previous).values.sum()
+                BudgetSpending.calculate(budget.currency, categories, transactions, parents, previous).totalMinor
             } else {
                 null
             }
@@ -1480,13 +1489,16 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
             id = budget.id,
             name = budget.name,
             limitMinor = BudgetCycles.effectiveLimit(budget.limitMinor, carry),
-            spentMinor = spendingByCategory.values.sum(),
+            spentMinor = spending.totalMinor,
             periodType = budget.periodType,
             groupType = budget.groupType,
             currency = budget.currency,
             isActive = budget.isActive,
             categoryBreakdowns = categories.map {
-                SharedBudgetCategoryBreakdown(it.categoryName, it.budgetAmountMinor, spendingByCategory[it.categoryName] ?: 0L)
+                val key = BudgetBucketKey.of(it.categoryName, it.matchType)
+                SharedBudgetCategoryBreakdown(
+                    it.categoryName, it.budgetAmountMinor, spending.byBucket[key] ?: 0L, it.matchType.ifEmpty { null }
+                )
             },
             startEpochMillis = period.startEpochMillis,
             endEpochMillis = period.endEpochMillis,
@@ -1581,6 +1593,9 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
     ): Long = graph.database.withWriteTransaction {
         require(draft.limitMinor >= 0 && draft.name.isNotBlank())
         require(draft.repeatAnchor == null || BudgetCycles.supportsAnchor(draft.periodType, draft.repeatAnchor))
+        require(categoryLimits.all { it.matchType.isNullOrEmpty() || (it.matchType == BudgetSpending.INVESTMENT && it.categoryName.isNotBlank()) })
+        val nextLimits = categoryLimits.associate { BudgetBucketKey.of(it.categoryName, it.matchType) to it.limitMinor }
+        require(nextLimits.size == categoryLimits.size)
         val dao = graph.database.budgetDao()
         val before = if (draft.id != 0L) {
             dao.byId(draft.id) ?: return@withWriteTransaction -1L
@@ -1590,8 +1605,8 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         val oldLimits = before?.takeIf { rolloverEnabled && draft.groupType == "LIMIT" && draft.repeatAnchor != null }
             ?.let { dao.categoriesForBudget(it.id) }.orEmpty()
         val rolloverSince = BudgetCycles.rolloverSince(
-            before, draft, oldLimits.associate { it.categoryName to it.budgetAmountMinor },
-            categoryLimits.associate { it.categoryName to it.limitMinor }, rolloverEnabled
+            before, draft, oldLimits.associate { BudgetBucketKey.of(it.categoryName, it.matchType) to it.budgetAmountMinor },
+            nextLimits, rolloverEnabled
         )
         val budgetId = graph.budgetRepository.upsertBudget(
             draft.copy(
@@ -1603,7 +1618,9 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
         graph.budgetRepository.replaceBudgetCategories(
             budgetId = budgetId,
             categories = categoryLimits.map {
-                SharedBudgetCategoryEntity(budgetId = budgetId, categoryName = it.categoryName, budgetAmountMinor = it.limitMinor)
+                SharedBudgetCategoryEntity(
+                    budgetId = budgetId, categoryName = it.categoryName, budgetAmountMinor = it.limitMinor, matchType = it.matchType.orEmpty()
+                )
             }
         )
         budgetId

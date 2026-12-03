@@ -132,6 +132,7 @@ private fun refusedAndroidBackup(message: String) = SharedAndroidBackupPreview(e
 private class AndroidBackupConversion(private val database: JsonObject, private val zone: TimeZone) {
     private var skipped = 0
     private var omitted = 0
+    private var unsupportedBudgetTypes = 0
     private val handledSections = mutableSetOf<String>()
 
     fun convert(root: JsonObject): SharedAndroidBackupPreview {
@@ -160,7 +161,10 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         skipped += tagsByTransaction.filterKeys { it !in transactionsById }.values.sumOf { it.size }
 
         val categoryLimits = rows("budget_categories") { row -> row.id("budgetId") to row }.groupBy({ it.first }, { it.second })
-        val budgets = rows("budgets") { row -> row.id() to budget(row, categoryLimits[row.id()].orEmpty()) }.distinctById()
+        val isPortableIPhone = (root["metadata"] as? JsonObject)?.string("device") == "iPhone"
+        val budgets = rows("budgets") { row ->
+            row.id() to budget(row, categoryLimits[row.id()].orEmpty(), isPortableIPhone)
+        }.distinctById()
         skipped += categoryLimits.filterKeys { it !in budgets }.values.sumOf { it.size }
 
         val contributions = rows("goal_contributions") { row -> row.id("goalId") to row }.groupBy({ it.first }, { it.second })
@@ -183,7 +187,7 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         val snapshot = SharedBackupSnapshot(
             categories = categories(),
             accounts = accounts.map { it.first },
-            budgets = budgets.values.toList(),
+            budgets = budgets.values.filterNotNull(),
             transactions = normalizeTransfers(transactionsById.values.toList()),
             goals = goals.values.toList(),
             loans = loanProjection.loans,
@@ -207,6 +211,7 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         }.toMap().toMutableMap()
         val (receipts, rejectedReceipts) = receiptCandidates(root["receipts"], transactionRecords.values.toList())
         if (rejectedReceipts > 0) unsupported["receipts"] = rejectedReceipts
+        if (unsupportedBudgetTypes > 0) unsupported["transaction_type_budget_buckets"] = unsupportedBudgetTypes
         val preferences = root["preferences"] as? JsonObject
         val appPreferences = preferences?.get("app") as? JsonObject
         val taughtTemplates = (appPreferences?.get("taught_templates") as? JsonArray)
@@ -439,7 +444,7 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         )
     }
 
-    private fun budget(row: JsonObject, limits: List<JsonObject>): SharedBackupBudget {
+    private fun budget(row: JsonObject, limits: List<JsonObject>, isPortableIPhone: Boolean): SharedBackupBudget? {
         val currency = row.currency()
         val period = row.required("periodType").lowercase()
         val group = row.string("groupType") ?: "LIMIT"
@@ -455,15 +460,36 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         }.takeIf { BudgetCycles.supportsAnchor(period, it) }
         val rollover = row.string("rolloverSince")?.takeIf { row.bool("rolloverEnabled") && anchor != null && group == "LIMIT" }
             ?.let { date(it, zone) }
-        val categories = validRows(limits) { item ->
-            if (item.hasAny("matchType")) omitted++
-            SharedBackupBudgetCategory(item.required("categoryName"), item.moneyOrZero("budgetAmount", currency).also { require(it >= 0) })
+        val name = row.required("name")
+        val total = row.money("limitAmount", currency).also { require(it >= 0) }
+        val ordinaryNames = limits.filterNot { it.hasValue("matchType") }.mapNotNull { it.string("categoryName") }.toSet()
+        val supported = limits.filter { limit ->
+            val matchType = limit.primitive("matchType")?.takeIf { it.isString }?.content
+            val accepted = !limit.hasValue("matchType") || matchType == INVESTMENT_BUDGET_TYPE
+            if (!accepted) unsupportedBudgetTypes++
+            accepted
         }
-        val unique = categories.distinctBy { it.categoryName }
+        val categories = validRows(supported) { item ->
+            val matchType = item.string("matchType")
+            val wireName = item.required("categoryName")
+            val originalLabel = isPortableIPhone && matchType == INVESTMENT_BUDGET_TYPE &&
+                item.string(IOS_ORIGINAL_BUDGET_CATEGORY) == INVESTMENT_BUDGET_LABEL &&
+                INVESTMENT_BUDGET_LABEL in ordinaryNames && wireName == androidTypedBudgetLabel(INVESTMENT_BUDGET_LABEL, ordinaryNames)
+            val amount = if (matchType != null && item.hasValue("budgetAmount")) item.money("budgetAmount", currency)
+            else item.moneyOrZero("budgetAmount", currency)
+            require(amount >= 0)
+            SharedBackupBudgetCategory(if (originalLabel) INVESTMENT_BUDGET_LABEL else wireName, amount, matchType)
+        }
+        val unique = categories.distinctBy { it.bucketKey }
         skipped += categories.size - unique.size
+        // With no remaining category rows, iPhone interprets a budget as tracking all spending.
+        if (limits.isNotEmpty() && unique.isEmpty()) {
+            skipped++
+            return null
+        }
         return SharedBackupBudget(
-            name = row.required("name"),
-            limitMinor = row.money("limitAmount", currency).also { require(it >= 0) },
+            name = name,
+            limitMinor = total,
             periodType = period,
             groupType = group,
             currency = currency,

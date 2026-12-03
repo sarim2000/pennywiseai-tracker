@@ -5,6 +5,7 @@ import Shared
 struct iosAppApp: App {
     @ObservedObject private var appLock = AppLockManager.shared
     @ObservedObject private var quickAddRequests = QuickAddControlRequests.shared
+    @ObservedObject private var bankSmsCheckupRequests = BankSmsCheckupRequests.shared
     @ObservedObject private var profiles = LocalProfilesStore.shared
     @State private var externalStatement: ScopedStatement?
     @State private var externalImportResult: String?
@@ -28,6 +29,11 @@ struct iosAppApp: App {
             let facade = PennyWiseSharedFacade.companion.facadeForProfile(profileId: profile.id)
             if profiles.pendingErase?.profileID == profile.id {
                 eraseProgress
+                    .task(id: bankSmsCheckupRequests.pending) {
+                        if let request = bankSmsCheckupRequests.pending {
+                            bankSmsCheckupRequests.consume(request)
+                        }
+                    }
             } else {
                 MainTabView(
                     showQuickAdd: $showQuickAdd, navigationRequest: $navigationRequest, profile: profile, facade: facade
@@ -43,6 +49,14 @@ struct iosAppApp: App {
                             handledQuickAddRequest = sequence
                             showQuickAdd = true
                         }
+                    }
+                    .task(id: bankSmsCheckupRequests.pending) {
+                        guard !Task.isCancelled, let request = bankSmsCheckupRequests.pending else { return }
+                        defer { bankSmsCheckupRequests.consume(request) }
+                        guard facade.isCurrentProfileScope, request.profileID == facade.profileId,
+                              profiles.activeProfile.id == request.profileID,
+                              profiles.pendingErase?.profileID != request.profileID else { return }
+                        navigationRequest = AppNavigationRequest(destination: .bankSmsCheckup, profileID: request.profileID)
                     }
                     .onOpenURL { url in
                         if url.scheme == "pennywise" {

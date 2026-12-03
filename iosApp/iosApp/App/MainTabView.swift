@@ -33,6 +33,7 @@ struct AppNavigationRequest: Equatable {
 
 enum AppDestination: Hashable {
     case financialWidget(WidgetSnapshot.Kind)
+    case bankSmsCheckup
 
     var tab: AppTab {
         switch self {
@@ -219,6 +220,7 @@ struct MainTabView: View {
             case .financialWidget(.goals): GoalsScreen()
             case .financialWidget(.bills): SubscriptionsScreen(facade: facade)
             case .financialWidget(.challenge): SpendingChallengesScreen(facade: facade)
+            case .bankSmsCheckup: BankSmsSetupScreen()
             case .financialWidget(.recent), .financialWidget(.spending): EmptyView()
             }
         }

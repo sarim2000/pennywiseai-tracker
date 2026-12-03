@@ -122,9 +122,14 @@ private class PortableLedger(
         omit("receipts", omittedReceipts + (receipts.size - linkedReceipts.size))
         val transactions = exported.map { transaction(it, transfers[it.row.transferPairId], linkedReceipts[it.id]?.first, planning) }
         val categories = categories()
+        val repaymentCount = planning.loanRepaymentCount
         val backup = buildJsonObject {
             put("_format", "PennyWise Backup v1.3")
-            put("_warning", "Contains sensitive financial data. Merge this partial iPhone ledger into Android without overlapping edited records.")
+            val warning = "Contains sensitive financial data. Merge this partial iPhone ledger into Android without overlapping edited records."
+            val loanWarning = if (repaymentCount > 0) {
+                " Android needs the original repayment transactions to restore loan links. Older versions link new transactions only."
+            } else ""
+            put("_warning", warning + loanWarning)
             put("_created", madeAt)
             put("metadata", buildJsonObject {
                 put("device", "iPhone")
@@ -166,8 +171,11 @@ private class PortableLedger(
             splits = splits.size,
             omittedSections = omitted.toMap(),
             receipts = linkedReceipts.size,
-            planningSections = planningSections.mapValues { it.value.size } +
-                if (templates.isEmpty()) emptyMap() else mapOf("bank_message_templates" to templates.size)
+            planningSections = buildMap {
+                planningSections.forEach { (section, rows) -> put(section, rows.size) }
+                if (repaymentCount > 0) put("loan_repayment_links", repaymentCount)
+                if (templates.isNotEmpty()) put("bank_message_templates", templates.size)
+            }
         )
     }
 
@@ -266,6 +274,10 @@ private class PortableLedger(
         row.tripUid?.let { uid ->
             val id = planning.transactionGroup(uid)
             if (id != null) put("groupId", id) else omit("transaction trip links")
+        }
+        planning.loanRepayment(tx.id)?.let { repayment ->
+            put("loanId", repayment.loanId)
+            put("loanContribution", plain(repayment.amountMinor, tx.currency))
         }
     }
 

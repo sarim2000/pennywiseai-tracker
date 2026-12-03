@@ -271,6 +271,9 @@ final class ExportImportManager: ObservableObject {
                         if portable.omittedSections["active state for scheduled income on Android"] != nil {
                             summary += "\n\n" + String(localized: "Active income schedules are hidden in this Android export to prevent automatic deposits after restore.")
                         }
+                        if portable.planningSections["loan_repayment_links"] != nil || portable.planningSections["loan_shares"] != nil {
+                            summary += "\n\n" + String(localized: "Use an up-to-date Android app to merge loan links into a ledger with matching transactions. On older versions, use a fresh Android ledger to preserve repayment links.")
+                        }
                         let omitted = portable.omittedSections.sorted { $0.key < $1.key }.map { key, amount in
                             "\(key.capitalized) (\(amount.intValue))"
                         }.joined(separator: "\n")

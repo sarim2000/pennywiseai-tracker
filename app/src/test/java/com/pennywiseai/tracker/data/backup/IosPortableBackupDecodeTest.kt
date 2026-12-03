@@ -130,6 +130,7 @@ class IosPortableBackupDecodeTest {
         assertEquals(backup.database.goals.single().id, backup.database.goalContributions.single().goalId)
         assertEquals(ledger[0].id, backup.database.goalContributions.single().transactionId)
         assertEquals(BigDecimal("2.005"), backup.database.goalContributions.single().amount)
-        assertEquals(BigDecimal("66.995"), backup.database.loans.single().remainingAmount)
+        assertTrue(backup.database.loans.isEmpty())
+        assertEquals(1, result.omittedSections["active loans with unsupported repayments"])
     }
 }

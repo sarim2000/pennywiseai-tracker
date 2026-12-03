@@ -25,8 +25,13 @@ internal class SharedAndroidPlanningExport(
 ) {
     private val trips = snapshot.trips.orEmpty().distinctBy { it.uid }
     private val groupIds = trips.mapIndexed { index, trip -> trip.uid to index.toLong() + 1 }.toMap()
+    private val loanExport by lazy { SharedAndroidLoanExport(snapshot, zone, transactionIds, omit) }
 
     fun transactionGroup(uid: String): Long? = groupIds[uid]
+
+    fun loanRepayment(transactionId: Long): AndroidExportLoanRepayment? = loanExport.repayments[transactionId]
+
+    val loanRepaymentCount: Int get() = loanExport.repayments.size
 
     fun sections(): Map<String, List<JsonObject>> {
         val (budgets, limits) = budgets()
@@ -52,7 +57,8 @@ internal class SharedAndroidPlanningExport(
             },
             "goals" to goals,
             "goal_contributions" to contributions,
-            "loans" to loans(),
+            "loans" to loanExport.loans,
+            "loan_shares" to loanExport.shares,
             "subscriptions" to subscriptions(),
             "cards" to cards(),
             "recurring_transactions" to templates(),
@@ -195,37 +201,6 @@ internal class SharedAndroidPlanningExport(
             }
         }
         return goals to contributions
-    }
-
-    private fun loans(): List<JsonObject> = snapshot.loans.orEmpty().mapIndexedNotNull { index, loan ->
-        var remaining = loan.amountMinor
-        for (payment in loan.payments) {
-            if (payment.amountMinor <= 0 || payment.amountMinor > remaining) {
-                omit("invalid loans", 1)
-                return@mapIndexedNotNull null
-            }
-            remaining -= payment.amountMinor
-        }
-        if (loan.amountMinor <= 0 || loan.direction !in setOf("LENT", "BORROWED")) {
-            omit("invalid loans", 1)
-            return@mapIndexedNotNull null
-        }
-        omit("individual loan repayment records", loan.payments.size)
-        buildJsonObject {
-            put("id", index.toLong() + 1)
-            put("personName", loan.personName)
-            put("direction", loan.direction)
-            putMoney("originalAmount", loan.amountMinor, loan.currency)
-            putMoney("remainingAmount", remaining, loan.currency)
-            put("currency", loan.currency)
-            put("status", if (remaining == 0L) "SETTLED" else "ACTIVE")
-            loan.note?.let { put("note", it) }
-            if (remaining == 0L) {
-                loan.payments.maxOfOrNull { it.occurredAtEpochMillis }
-                    ?.let { put("settledAt", androidLocalMoment(it, zone)) }
-            }
-            timestamps(loan.createdAtEpochMillis)
-        }
     }
 
     private fun subscriptions(): List<JsonObject> = snapshot.extras?.subscriptions.orEmpty().mapIndexed { index, sub ->

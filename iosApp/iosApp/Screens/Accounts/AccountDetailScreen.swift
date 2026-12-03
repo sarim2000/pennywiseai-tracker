@@ -380,6 +380,13 @@ enum AccountBalanceHistory {
         }
     }
 
+    static func axisDates(for points: [Point], calendar: Calendar = .current) -> [Date] {
+        var days = Set<Date>()
+        let checkpoints = points.map(\.date).filter { days.insert(calendar.startOfDay(for: $0)).inserted }
+        guard checkpoints.count > 4 else { return checkpoints }
+        return (0..<4).map { checkpoints[$0 * (checkpoints.count - 1) / 3] }
+    }
+
     static func transactions(
         _ rows: [SharedRecentTransactionItem], bankName: String, last4: String, currency: String,
         on date: Date, calendar: Calendar = .current
@@ -542,11 +549,11 @@ private struct AccountBalanceTrend: View {
         }
         .chartYScale(domain: .automatic(includesZero: false))
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { mark in
+            AxisMarks(values: AccountBalanceHistory.axisDates(for: points)) { _ in
                 AxisGridLine()
                 if points.count > 1 && Calendar.current.component(.year, from: points[0].date) !=
                     Calendar.current.component(.year, from: points[points.count - 1].date) {
-                    AxisValueLabel(format: .dateTime.month(.abbreviated).year(.twoDigits))
+                    AxisValueLabel(format: .dateTime.month(.abbreviated).day().year(.twoDigits))
                 } else {
                     AxisValueLabel(format: .dateTime.month(.abbreviated).day())
                 }

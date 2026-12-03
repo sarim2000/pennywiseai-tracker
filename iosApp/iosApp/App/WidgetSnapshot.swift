@@ -6,6 +6,18 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
         case budgets, recent, spending, goals, bills, challenge
 
         var identifier: String { "PennyWiseWidget." + rawValue }
+
+        var destinationURL: URL { URL(string: "pennywise://widget/" + rawValue)! }
+
+        init?(destinationURL: URL) {
+            guard let components = URLComponents(url: destinationURL, resolvingAgainstBaseURL: false),
+                  components.scheme == "pennywise", components.host == "widget",
+                  components.user == nil, components.password == nil, components.port == nil,
+                  components.query == nil, components.fragment == nil,
+                  let kind = Self(rawValue: String(components.percentEncodedPath.dropFirst())),
+                  components.percentEncodedPath == "/" + kind.rawValue else { return nil }
+            self = kind
+        }
     }
 
     struct Row: Codable, Equatable, Sendable {

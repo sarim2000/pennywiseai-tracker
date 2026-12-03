@@ -21,13 +21,38 @@ enum AppTab: String, CaseIterable {
     }
 }
 
+struct AppNavigationRequest: Equatable {
+    let id = UUID()
+    let destination: AppDestination
+    let profileID: String
+
+    func canOpen(profileID: String, isLocked: Bool, isForeground: Bool) -> Bool {
+        self.profileID == profileID && !isLocked && isForeground
+    }
+}
+
+enum AppDestination: Hashable {
+    case financialWidget(WidgetSnapshot.Kind)
+
+    var tab: AppTab {
+        switch self {
+        case .financialWidget(.recent): .transactions
+        case .financialWidget(.spending): .analytics
+        default: .settings
+        }
+    }
+}
+
 struct MainTabView: View {
     @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @Binding var showQuickAdd: Bool
+    @Binding var navigationRequest: AppNavigationRequest?
     let profile: LocalLedgerProfile
     let facade: PennyWiseSharedFacade
 
     @State private var selectedTab: AppTab = .home
+    @State private var tabRootIDs: [AppTab: UUID] = [:]
+    @State private var settingsPath: [AppDestination] = []
     @ObservedObject private var themeManager = ThemeManager.shared
     @ObservedObject private var appLockManager = AppLockManager.shared
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
@@ -46,6 +71,18 @@ struct MainTabView: View {
 
     private var isAmoled: Bool {
         themeManager.isAmoledActive(for: colorScheme)
+    }
+
+    private var isActiveLedger: Bool {
+        facade.isCurrentProfileScope && facade.profileId == PennyWiseSharedFacade.companion.shared.profileId
+    }
+
+    private var pendingDestination: AppNavigationRequest? {
+        guard hasCompletedOnboarding, isActiveLedger,
+              let navigationRequest, navigationRequest.canOpen(
+                profileID: facade.profileId, isLocked: appLockManager.isLocked, isForeground: scenePhase == .active
+              ) else { return nil }
+        return navigationRequest
     }
 
     var body: some View {
@@ -69,6 +106,7 @@ struct MainTabView: View {
                     NavigationStack {
                         TransactionListView(facade: facade)
                     }
+                    .id(tabRootIDs[.transactions])
                     .tabItem {
                         Label(AppTab.transactions.title, systemImage: AppTab.transactions.icon)
                     }
@@ -77,6 +115,7 @@ struct MainTabView: View {
                     NavigationStack {
                         AnalyticsScreen()
                     }
+                    .id(tabRootIDs[.analytics])
                     .tabItem {
                         Label(AppTab.analytics.title, systemImage: AppTab.analytics.icon)
                     }
@@ -94,9 +133,11 @@ struct MainTabView: View {
                     }
                     #endif
 
-                    NavigationStack {
+                    NavigationStack(path: $settingsPath) {
                         SettingsScreen()
+                            .navigationDestination(for: AppDestination.self, destination: settingsDestination)
                     }
+                    .id(tabRootIDs[.settings])
                     .tabItem {
                         Label(AppTab.settings.title, systemImage: AppTab.settings.icon)
                     }
@@ -139,6 +180,10 @@ struct MainTabView: View {
                 // Bank texts the model couldn't read in the background.
                 Task { await PendingAiSms.processAllProfiles() }
             }
+            .task(id: pendingDestination) {
+                guard !Task.isCancelled, let request = pendingDestination else { return }
+                openDestination(request)
+            }
             .task { await PendingAiSms.processAllProfiles() }
             .task(id: scenePhase == .active && !appLockManager.isLocked) {
                 guard scenePhase == .active, !appLockManager.isLocked else { return }
@@ -154,6 +199,28 @@ struct MainTabView: View {
                 hasCompletedOnboarding = true
             }
             .preferredColorScheme(themeManager.colorScheme)
+        }
+    }
+
+    private func openDestination(_ request: AppNavigationRequest) {
+        let tab = request.destination.tab
+        showQuickAdd = false
+        if tab == .settings { settingsPath = [request.destination] }
+        tabRootIDs[tab] = request.id
+        selectedTab = tab
+        navigationRequest = nil
+    }
+
+    @ViewBuilder
+    private func settingsDestination(_ destination: AppDestination) -> some View {
+        if isActiveLedger {
+            switch destination {
+            case .financialWidget(.budgets): BudgetListScreen()
+            case .financialWidget(.goals): GoalsScreen()
+            case .financialWidget(.bills): SubscriptionsScreen(facade: facade)
+            case .financialWidget(.challenge): SpendingChallengesScreen(facade: facade)
+            case .financialWidget(.recent), .financialWidget(.spending): EmptyView()
+            }
         }
     }
 }

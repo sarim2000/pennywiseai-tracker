@@ -75,7 +75,7 @@ private struct FinancialWidgetView: View {
                 content.padding()
             }
         }
-        .widgetURL(URL(string: "pennywise://home"))
+        .widgetURL(kind.destinationURL)
     }
 
     private var content: some View {

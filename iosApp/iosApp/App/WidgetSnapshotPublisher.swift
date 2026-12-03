@@ -87,6 +87,12 @@ final class WidgetSnapshotPublisher: ObservableObject {
         }
     }
 
+    nonisolated static func currentBudgets(from budgets: [SharedBudgetItem], at epochMillis: Int64) -> [SharedBudgetItem] {
+        Array(budgets.lazy.filter {
+            $0.isActive && $0.startEpochMillis <= epochMillis && epochMillis < $0.endEpochMillis
+        }.prefix(3))
+    }
+
     private nonisolated static func readLedger(facade: PennyWiseSharedFacade) -> WidgetSnapshot {
         let now = Date.now
         let staleAt = now.addingTimeInterval(36 * 3_600)
@@ -105,7 +111,7 @@ final class WidgetSnapshotPublisher: ObservableObject {
             summaries[kind.rawValue] = WidgetSnapshot.Summary(rows: Array(rows.prefix(3)), expires: expires)
         }
 
-        let budgets = Array(facade.getAllBudgets().filter(\.isActive).prefix(3))
+        let budgets = currentBudgets(from: facade.getAllBudgets(), at: now.epochMillis)
         let periodEnd = budgets.map { Date(epochMillis: $0.endEpochMillis) }.filter { $0 > now }.min() ?? staleAt
         save(.budgets, budgets.map { budget in
             WidgetSnapshot.Row(

@@ -100,4 +100,54 @@ final class SpendingCalendarTests: XCTestCase {
         // The day is the same spend PeriodSpending gives for that span.
         XCTAssertEqual(spent, PeriodSpending.shared.totals(rows: rows, period: day.period).spent)
     }
+
+    func testHeatmapScalesOnlyWithinOneCurrencyAndSkipsRefundOnlyDays() {
+        let cal = calendar("Asia/Amman")
+        func at(_ day: Int) -> Date {
+            cal.date(from: DateComponents(year: 2026, month: 3, day: day))!
+        }
+        let march = month(cal, 2026, 3, rows: [
+            row("EXPENSE", 200, at: at(2)),
+            row("EXPENSE", 110, at: at(3)),
+            row("INCOME", 10, at: at(3), refund: true),
+            row("EXPENSE", 1_000, "USD", at: at(3)),
+            row("INCOME", 30, at: at(4), refund: true)
+        ])
+        XCTAssertEqual(march.heatmapCurrencies, ["JOD", "USD"])
+        XCTAssertEqual(march.heatmap(for: "JOD"), [at(2).epochMillis: 1, at(3).epochMillis: 0.5])
+        XCTAssertEqual(march.heatmap(for: "USD"), [at(3).epochMillis: 1])
+    }
+
+    func testNativeCurrencyTotalDoesNotWrap() {
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        let rows = [row("EXPENSE", .max, at: date), row("EXPENSE", 10, at: date),
+                    row("EXPENSE", 25, "USD", at: date)]
+        let totals = originalSpendingTotals(rows)
+        XCTAssertEqual(totals.map(\.currency), ["USD"])
+        XCTAssertEqual(totals.first?.amountMinor, 25)
+    }
+
+    func testChallengeUsesTheStartingZoneAndOneDayGrace() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let cal = calendar(zone.identifier)
+        func at(_ day: Int) -> Date {
+            cal.date(from: DateComponents(year: 2026, month: 3, day: day, hour: 12))!
+        }
+        let run = SpendingChallenge(kind: .noSpendDays, now: at(6), timeZone: zone)
+        let expenses = [
+            row("CREDIT", 10, "USD", at: at(7)),
+            row("TRANSFER", 20, at: at(8)),
+            row("EXPENSE", 30, at: at(9), excluded: true),
+        ]
+        let partial = run.score(rows: expenses, category: nil, now: at(8))
+        XCTAssertEqual(partial.map(\.status), [.clean, .spent, .pending, .future, .future, .future, .future])
+        let completed = run.score(rows: expenses, category: nil, now: at(14))
+        var archive = SpendingChallengeArchive(active: run)
+        archive.finish(run, days: completed, now: at(13))
+        XCTAssertEqual(archive.active, run)
+        archive.finish(run, days: completed, now: at(14))
+        XCTAssertNil(archive.active)
+        XCTAssertEqual(archive.history.first?.cleanDays, 6)
+        XCTAssertEqual(archive.history.first?.won, true)
+    }
 }

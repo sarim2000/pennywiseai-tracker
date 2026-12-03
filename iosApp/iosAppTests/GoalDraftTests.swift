@@ -116,4 +116,57 @@ final class GoalDraftTests: XCTestCase {
         draft.amountText = "abc"
         XCTAssertEqual(draft.problem, AmountFormatter.invalidAmountMessage)
     }
+
+    @MainActor
+    func testExistingTransactionSharesAcrossGoalsAndLoanRepayments() async throws {
+        let facade = PennyWiseSharedFacade.companion.shared
+        let goalUID = UUID().uuidString
+        let loanUID = UUID().uuidString
+        let merchant = "Planning fixture \(UUID().uuidString)"
+        let recordedAt = Date().addingTimeInterval(-120).epochMillis
+        XCTAssertNil(facade.createGoal(
+            uid: goalUID, name: "Goal fixture", targetMinor: 5_000, currency: "JOD",
+            alreadySavedMinor: 0, dueEpochMillis: nil
+        ))
+        let goal = try XCTUnwrap(facade.getGoals().first { $0.uid == goalUID })
+        defer { _ = facade.deleteGoal(id: goal.id) }
+        XCTAssertNil(facade.createLoan(
+            uid: loanUID, personName: "Loan fixture", isLent: false, amountMinor: 5_000,
+            currency: "JOD", note: nil, occurredAtEpochMillis: recordedAt
+        ))
+        let loan = try XCTUnwrap(facade.getLoans().first { $0.uid == loanUID })
+        defer { _ = facade.deleteLoan(id: loan.id) }
+        let added = facade.addTransactionAndLoadHome(
+            merchantName: merchant, category: "Others", amountMinor: 1_005, note: nil,
+            currency: "JOD", transactionType: "EXPENSE", occurredAtEpochMillis: recordedAt,
+            bankName: nil, accountLast4: nil
+        )
+        XCTAssertNil(added.lastError)
+        let source = try XCTUnwrap(facade.getAllTransactions().first { $0.merchantName == merchant })
+        defer { _ = facade.deleteTransaction(transactionId: source.transactionId) }
+        let contribution = try await PlanningLinks.shared.addGoalContribution(
+            uid: UUID().uuidString, goalId: goal.id, transactionId: source.transactionId, amountMinor: 600, note: nil
+        )
+        XCTAssertNil(contribution)
+        let candidates = try await PlanningLinks.shared.loanCandidates(loanId: loan.id)
+        XCTAssertEqual(candidates.first { $0.transaction.transactionId == source.transactionId }?.availableMinor, 405)
+        let declined = try await PlanningLinks.shared.addLoanRepayment(
+            uid: UUID().uuidString, loanId: loan.id, transactionId: source.transactionId, amountMinor: 406, note: nil
+        )
+        XCTAssertNotNil(declined)
+
+        let paymentUID = UUID().uuidString
+        let paid = try await PlanningLinks.shared.addLoanRepayment(
+            uid: paymentUID, loanId: loan.id, transactionId: source.transactionId, amountMinor: 405, note: nil
+        )
+        XCTAssertNil(paid)
+        let retry = try await PlanningLinks.shared.addLoanRepayment(
+            uid: paymentUID, loanId: loan.id, transactionId: source.transactionId, amountMinor: 405, note: nil
+        )
+        XCTAssertNil(retry)
+        let payments = facade.getLoanPayments(loanId: loan.id)
+        XCTAssertEqual(payments.map(\.amountMinor), [405])
+        XCTAssertEqual(payments.first?.transactionId?.int64Value, source.transactionId)
+        XCTAssertEqual(facade.getAllTransactions().filter { $0.merchantName == merchant }.count, 1)
+    }
 }

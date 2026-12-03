@@ -46,10 +46,12 @@ final class TripsViewModel: ObservableObject {
         return result
     }
 
-    /// The rows the trip's dates suggest, that aren't in a trip yet. Empty when it has no dates.
-    func candidates(for trip: SharedTripItem) -> [SharedRecentTransactionItem] {
-        guard let period = TripDraft.period(of: trip) else { return [] }
-        return facade.getTripCandidates(period: period)
+    /// Every ungrouped row for an undated group, or the trip's own date range.
+    func candidates(for trip: SharedTripItem) async -> [SharedRecentTransactionItem] {
+        let period = TripDraft.period(of: trip) ?? SpendingPeriod(startEpochMillis: .min, endEpochMillis: .max)
+        return await Task.detached {
+            PennyWiseSharedFacade.companion.shared.getTripCandidates(period: period)
+        }.value
     }
 
     /// Marks the trip's money out that isn't marked yet as waiting to be paid back, in one write.

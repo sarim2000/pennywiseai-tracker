@@ -9,6 +9,8 @@ import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
+import com.pennywiseai.shared.data.local.entity.SharedMerchantAliasEntity
+import com.pennywiseai.shared.data.local.entity.SharedRecurringTemplateEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
@@ -16,6 +18,8 @@ import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
 import com.pennywiseai.shared.data.local.entity.SharedTripEntity
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.model.SharedTransactionType
+import com.pennywiseai.shared.domain.merchants.MerchantAliasNames
+import com.pennywiseai.shared.domain.money.BudgetCycles
 import com.pennywiseai.shared.domain.reimbursements.Reimbursements
 import com.pennywiseai.shared.domain.tags.Tags
 
@@ -38,11 +42,16 @@ data class SharedBackupSnapshot(
     val extras: SharedBackupExtras? = null
 )
 
+/** The transaction order in this consistent read also identifies which private files to export. */
+data class SharedBackupExport(val snapshot: SharedBackupSnapshot, val transactionIds: List<Long>)
+
 /** A missing collection leaves the stored rows alone. A present empty list replaces them with none. */
 data class SharedBackupExtras(
     val subscriptions: List<SharedSubscriptionEntity>? = null,
     val rules: List<SharedRuleEntity>? = null,
-    val cards: List<SharedCardEntity>? = null
+    val cards: List<SharedCardEntity>? = null,
+    val recurringTemplates: List<SharedRecurringTemplateEntity>? = null,
+    val merchantAliases: List<SharedMerchantAliasEntity>? = null
 )
 
 /**
@@ -79,7 +88,9 @@ data class SharedBackupLoanPayment(
     val uid: String,
     val amountMinor: Long,
     val occurredAtEpochMillis: Long,
-    val note: String?
+    val note: String?,
+    /** Zero-based position in this backup's transaction array. */
+    val sourceTransactionIndex: Int? = null
 )
 
 /** A savings goal with what was put toward it, in its [currency]. Uids are kept through a restore. */
@@ -100,7 +111,9 @@ data class SharedBackupGoalContribution(
     val uid: String,
     val amountMinor: Long,
     val occurredAtEpochMillis: Long,
-    val note: String?
+    val note: String?,
+    /** Zero-based position in this backup's transaction array. */
+    val sourceTransactionIndex: Int? = null
 )
 
 data class SharedBackupCategory(
@@ -134,7 +147,10 @@ data class SharedBackupBudget(
     val isActive: Boolean,
     val startEpochMillis: Long,
     val endEpochMillis: Long,
-    val categoryLimits: List<SharedBackupBudgetCategory>
+    val categoryLimits: List<SharedBackupBudgetCategory>,
+    val repeatAnchor: Int? = null,
+    val rolloverSinceEpochMillis: Long? = null,
+    val weekendRegion: String = ""
 )
 
 data class SharedBackupBudgetCategory(
@@ -187,7 +203,8 @@ data class SharedBackupRestoreResult(
     val error: String?,
     val goals: Int = 0,
     val loans: Int = 0,
-    val trips: Int = 0
+    val trips: Int = 0,
+    val transactionIds: List<Long> = emptyList()
 )
 
 /** Rows added by a merge, distinct from rows already on this device or rejected at commit. */
@@ -203,7 +220,10 @@ data class SharedBackupMergeResult(
     val cards: Int = 0,
     val existingRows: Int = 0,
     val skippedRows: Int = 0,
-    val error: String? = null
+    val error: String? = null,
+    val recurringTemplates: Int = 0,
+    val merchantAliases: Int = 0,
+    val unlinkedMovements: Int = 0
 )
 
 /**
@@ -227,7 +247,9 @@ internal data class SharedBackupTables(
     val trips: List<SharedTripEntity>? = null,
     /** Alongside [transactions] the same way: entry i is the uid of the trip row i is in, or null. */
     val transactionTrips: List<String?> = emptyList(),
-    val extras: SharedBackupExtras? = null
+    val extras: SharedBackupExtras? = null,
+    val goalSourcePositions: Map<String, Int> = emptyMap(),
+    val loanSourcePositions: Map<String, Int> = emptyMap()
 )
 
 /** [value] in any case. A type this build doesn't know refuses the file rather than restoring the row as an expense. */
@@ -261,12 +283,16 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
         )
     },
     budgets = budgets.mapIndexed { index, budget ->
+        require(budget.repeatAnchor == null || BudgetCycles.supportsAnchor(budget.periodType, budget.repeatAnchor))
         SharedBudgetEntity(
             name = budget.name,
             limitMinor = budget.limitMinor,
             periodType = budget.periodType,
             startEpochMillis = budget.startEpochMillis,
             endEpochMillis = budget.endEpochMillis,
+            repeatAnchor = budget.repeatAnchor,
+            rolloverSinceEpochMillis = budget.rolloverSinceEpochMillis?.takeIf { budget.repeatAnchor != null && budget.groupType == "LIMIT" },
+            weekendRegion = budget.weekendRegion,
             isActive = budget.isActive,
             groupType = budget.groupType,
             currency = budget.currency,
@@ -356,9 +382,20 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             cards = it.cards?.map { row ->
                 require(row.bankName.isNotBlank() && row.cardLast4.isNotBlank())
                 row.copy(id = 0)
+            },
+            recurringTemplates = it.recurringTemplates?.onEach { row -> require(row.valid()) },
+            merchantAliases = it.merchantAliases?.map { row ->
+                val merchantName = row.merchantName.trim()
+                val alias = requireNotNull(MerchantAliasNames.validatedAlias(row.alias))
+                require(merchantName.isNotBlank())
+                row.copy(merchantKey = MerchantAliasNames.key(merchantName), merchantName = merchantName, alias = alias)
             }
         )
     },
+    goalSourcePositions = goals.orEmpty().flatMap { it.contributions }
+        .mapNotNull { row -> row.sourceTransactionIndex?.let { row.uid to it } }.toMap(),
+    loanSourcePositions = loans.orEmpty().flatMap { it.payments }
+        .mapNotNull { row -> row.sourceTransactionIndex?.let { row.uid to it } }.toMap(),
     loans = loans?.map { loan ->
         SharedLoanEntity(
             uid = loan.uid,
@@ -384,7 +421,10 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
     }
 )
 
-internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBackupSnapshot(
+internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot =
+    snapshotWithPositions(transactions.mapIndexed { position, row -> row.id to position }.toMap())
+
+private fun SharedBackupTables.snapshotWithPositions(positions: Map<Long, Int>): SharedBackupSnapshot = SharedBackupSnapshot(
     categories = categories.map {
         SharedBackupCategory(it.name, it.colorHex, it.isIncome, it.isSystem, it.displayOrder)
     },
@@ -410,7 +450,10 @@ internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBacku
             isActive = budget.isActive,
             startEpochMillis = budget.startEpochMillis,
             endEpochMillis = budget.endEpochMillis,
-            categoryLimits = limits.map { SharedBackupBudgetCategory(it.categoryName, it.budgetAmountMinor) }
+            categoryLimits = limits.map { SharedBackupBudgetCategory(it.categoryName, it.budgetAmountMinor) },
+            repeatAnchor = budget.repeatAnchor,
+            rolloverSinceEpochMillis = budget.rolloverSinceEpochMillis,
+            weekendRegion = budget.weekendRegion
         )
     },
     transactions = transactions.mapIndexed { index, it ->
@@ -447,7 +490,9 @@ internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBacku
             dueEpochMillis = goal.dueEpochMillis,
             isArchived = goal.isArchived,
             createdAtEpochMillis = goal.createdAtEpochMillis,
-            contributions = contributions.map { SharedBackupGoalContribution(it.uid, it.amountMinor, it.occurredAtEpochMillis, it.note) }
+            contributions = contributions.map {
+                SharedBackupGoalContribution(it.uid, it.amountMinor, it.occurredAtEpochMillis, it.note, positions[it.transactionId])
+            }
         )
     },
     loans = loans?.map { (loan, payments) ->
@@ -460,7 +505,9 @@ internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBacku
             note = loan.note,
             occurredAtEpochMillis = loan.occurredAtEpochMillis,
             createdAtEpochMillis = loan.createdAtEpochMillis,
-            payments = payments.map { SharedBackupLoanPayment(it.uid, it.amountMinor, it.occurredAtEpochMillis, it.note) }
+            payments = payments.map {
+                SharedBackupLoanPayment(it.uid, it.amountMinor, it.occurredAtEpochMillis, it.note, positions[it.transactionId])
+            }
         )
     },
     trips = trips?.map { SharedBackupTrip(it.uid, it.name, it.note, it.startEpochMillis, it.endEpochMillis, it.createdAtEpochMillis) },

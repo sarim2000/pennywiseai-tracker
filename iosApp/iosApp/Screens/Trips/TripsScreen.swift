@@ -10,11 +10,11 @@ struct TripsScreen: View {
         List {
             if viewModel.trips.isEmpty {
                 EmptyStateView(
-                    title: "No Trips Yet",
+                    title: "No Trips or Groups Yet",
                     systemImage: "airplane",
-                    message: "Group what you spend on a trip to see what it cost, in each currency you paid in."
+                    message: "Group related transactions, or add dates to track a trip."
                 ) {
-                    Button("Add Trip") { showingNewTrip = true }
+                    Button("Add Trip or Group") { showingNewTrip = true }
                         .buttonStyle(.borderedProminent)
                 }
                 .listRowBackground(Color.clear)
@@ -30,7 +30,7 @@ struct TripsScreen: View {
                 }
             }
         }
-        .navigationTitle("Trips")
+        .navigationTitle("Trips & Groups")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -39,7 +39,7 @@ struct TripsScreen: View {
                 } label: {
                     Image(systemName: "plus")
                 }
-                .accessibilityLabel("Add Trip")
+                .accessibilityLabel("Add Trip or Group")
             }
         }
         // Also on the way back from a trip, which may have changed.

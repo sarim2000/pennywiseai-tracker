@@ -17,7 +17,9 @@ import com.pennywiseai.shared.data.local.dao.SharedExchangeRateDao
 import com.pennywiseai.shared.data.local.dao.SharedGoalDao
 import com.pennywiseai.shared.data.local.dao.SharedLedgerDao
 import com.pennywiseai.shared.data.local.dao.SharedLoanDao
+import com.pennywiseai.shared.data.local.dao.SharedMerchantAliasDao
 import com.pennywiseai.shared.data.local.dao.SharedMerchantMappingDao
+import com.pennywiseai.shared.data.local.dao.SharedRecurringTemplateDao
 import com.pennywiseai.shared.data.local.dao.SharedRuleApplicationDao
 import com.pennywiseai.shared.data.local.dao.SharedRuleDao
 import com.pennywiseai.shared.data.local.dao.SharedSubscriptionDao
@@ -37,7 +39,9 @@ import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
+import com.pennywiseai.shared.data.local.entity.SharedMerchantAliasEntity
 import com.pennywiseai.shared.data.local.entity.SharedMerchantMappingEntity
+import com.pennywiseai.shared.data.local.entity.SharedRecurringTemplateEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleApplicationEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
@@ -58,6 +62,7 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
         SharedCardEntity::class,
         SharedTransactionSplitEntity::class,
         SharedMerchantMappingEntity::class,
+        SharedRecurringTemplateEntity::class,
         SharedRuleEntity::class,
         SharedRuleApplicationEntity::class,
         SharedExchangeRateEntity::class,
@@ -69,12 +74,13 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
         SharedGoalContributionEntity::class,
         SharedLoanEntity::class,
         SharedLoanPaymentEntity::class,
+        SharedMerchantAliasEntity::class,
         SharedTagEntity::class,
         SharedTransactionTagEntity::class,
         SharedTripEntity::class,
         SharedTripMemberEntity::class
     ],
-    version = 11,
+    version = 13,
     exportSchema = false
 )
 @ConstructedBy(SharedDatabaseConstructor::class)
@@ -86,6 +92,7 @@ abstract class SharedDatabase : RoomDatabase() {
     abstract fun cardDao(): SharedCardDao
     abstract fun transactionSplitDao(): SharedTransactionSplitDao
     abstract fun merchantMappingDao(): SharedMerchantMappingDao
+    abstract fun recurringTemplateDao(): SharedRecurringTemplateDao
     abstract fun ruleDao(): SharedRuleDao
     abstract fun ruleApplicationDao(): SharedRuleApplicationDao
     abstract fun exchangeRateDao(): SharedExchangeRateDao
@@ -96,6 +103,7 @@ abstract class SharedDatabase : RoomDatabase() {
     abstract fun ledgerDao(): SharedLedgerDao
     abstract fun goalDao(): SharedGoalDao
     abstract fun loanDao(): SharedLoanDao
+    abstract fun merchantAliasDao(): SharedMerchantAliasDao
     abstract fun tagDao(): SharedTagDao
     abstract fun tripDao(): SharedTripDao
 
@@ -216,6 +224,38 @@ abstract class SharedDatabase : RoomDatabase() {
         val MIGRATION_10_11: Migration = object : Migration(10, 11) {
             override suspend fun migrate(connection: SQLiteConnection) {
                 connection.execSQL("ALTER TABLE shared_transactions ADD COLUMN reimbursement_status TEXT")
+            }
+        }
+
+        val MIGRATION_11_12: Migration = object : Migration(11, 12) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `shared_recurring_templates` (" +
+                        "`uid` TEXT NOT NULL PRIMARY KEY, `merchant_name` TEXT NOT NULL, `amount_minor` INTEGER NOT NULL, " +
+                        "`currency` TEXT NOT NULL, `category` TEXT NOT NULL, `transaction_type` TEXT NOT NULL, " +
+                        "`cadence` TEXT NOT NULL, `day_of_month` INTEGER NOT NULL, `next_due_date` TEXT NOT NULL, " +
+                        "`bank_name` TEXT, `account_last4` TEXT, `note` TEXT, `is_active` INTEGER NOT NULL, " +
+                        "`updated_at_epoch_millis` INTEGER NOT NULL)"
+                )
+                connection.execSQL("ALTER TABLE shared_budgets ADD COLUMN repeat_anchor INTEGER DEFAULT NULL")
+                connection.execSQL("ALTER TABLE shared_budgets ADD COLUMN rollover_since_epoch_millis INTEGER DEFAULT NULL")
+                connection.execSQL("ALTER TABLE shared_budgets ADD COLUMN weekend_region TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_12_13: Migration = object : Migration(12, 13) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    "ALTER TABLE shared_goal_contributions ADD COLUMN transaction_id INTEGER DEFAULT NULL " +
+                        "REFERENCES shared_transactions(id) ON DELETE SET NULL"
+                )
+                connection.execSQL(
+                    "ALTER TABLE shared_loan_payments ADD COLUMN transaction_id INTEGER DEFAULT NULL " +
+                        "REFERENCES shared_transactions(id) ON DELETE SET NULL"
+                )
+                connection.execSQL("CREATE INDEX index_shared_goal_contributions_transaction_id ON shared_goal_contributions(transaction_id)")
+                connection.execSQL("CREATE INDEX index_shared_loan_payments_transaction_id ON shared_loan_payments(transaction_id)")
+                connection.execSQL(MERCHANT_ALIAS_TABLE_SQL)
             }
         }
 

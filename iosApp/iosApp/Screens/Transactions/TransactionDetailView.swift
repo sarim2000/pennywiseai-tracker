@@ -7,13 +7,16 @@ struct TransactionDetailView: View {
     var onUpdate: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var merchantAliases = MerchantAliasStore.shared
     @State private var transaction: SharedRecentTransactionItem?
     @State private var showDeleteConfirmation = false
+    @State private var deleting = false
     @State private var errorMessage: String?
     @State private var showSplitSheet = false
     @State private var showTagSheet = false
     @State private var tags: [String] = []
     @State private var showTripSheet = false
+    @State private var showMerchantAliasEditor = false
     /// The trip the row is in, if any.
     @State private var trip: SharedTripRef?
     /// Set when this row is one side of a transfer between the user's accounts.
@@ -91,6 +94,11 @@ struct TransactionDetailView: View {
                 onUpdate?()
             }
         }
+        .sheet(isPresented: $showMerchantAliasEditor) {
+            if let txn = transaction {
+                MerchantAliasEditor(merchant: txn.merchantName)
+            }
+        }
         .onAppear { loadTransaction() }
     }
 
@@ -125,7 +133,17 @@ struct TransactionDetailView: View {
             }
 
             Section("Details") {
-                detailRow("Merchant", txn.merchantName, icon: "storefront", masksAmounts: true)
+                detailRow("Merchant", merchantAliases.displayName(for: txn), icon: "storefront", masksAmounts: true)
+                if txn.transactionType != "TRANSFER", !txn.merchantName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    if merchantAliases.alias(for: txn.merchantName) != nil {
+                        detailRow("Original Merchant", txn.merchantName, icon: "text.quote", masksAmounts: true)
+                    }
+                    Button {
+                        showMerchantAliasEditor = true
+                    } label: {
+                        Label("Edit Merchant Display Name", systemImage: "pencil")
+                    }
+                }
                 // A split row's categories are its parts, listed below.
                 if txn.splits.isEmpty {
                     detailRow("Category", txn.category, icon: "tag")
@@ -147,6 +165,8 @@ struct TransactionDetailView: View {
                     detailRow("Notes", note, icon: "note.text", masksAmounts: true)
                 }
             }
+
+            TransactionReceiptSection(transactionID: txn.transactionId)
 
             tagSection
 
@@ -177,6 +197,7 @@ struct TransactionDetailView: View {
                         Spacer()
                     }
                 }
+                .disabled(deleting)
             }
         }
     }
@@ -189,9 +210,7 @@ struct TransactionDetailView: View {
             Section("Split") {
                 ForEach(txn.splits, id: \.category) { part in
                     HStack(spacing: AppSpacing.sm) {
-                        let icon = AppColors.categoryIcon(for: part.category)
-                        Image(systemName: icon.systemName)
-                            .foregroundStyle(icon.color)
+                        CategoryGlyph(category: part.category, fallback: AppColors.categoryIcon(for: part.category))
                             .frame(width: 24)
                         Text(part.category)
                         Spacer()
@@ -378,9 +397,21 @@ struct TransactionDetailView: View {
     }
 
     private func deleteTransaction() {
-        _ = facade.deleteTransaction(transactionId: transactionId)
-        onUpdate?()
-        dismiss()
+        guard !deleting else { return }
+        deleting = true
+        Task {
+            defer { deleting = false }
+            do {
+                let result = try await facade.bulkEditTransactions(
+                    transactionIds: [KotlinLong(value: transactionId)], action: .delete_, category: nil
+                )
+                await TransactionReceiptStore.shared.removeDeleted(result.deletedTransactionIds.map(\.int64Value))
+                onUpdate?()
+                dismiss()
+            } catch {
+                errorMessage = String(localized: "Couldn't delete this transaction. Please try again.")
+            }
+        }
     }
 
 }

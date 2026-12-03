@@ -11,12 +11,52 @@
         }
       }
     },
+    "Add Card": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة بطاقة"
+          }
+        }
+      }
+    },
+    "Add Receipt": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة إيصال"
+          }
+        }
+      }
+    },
+    "Add Template": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة قالب"
+          }
+        }
+      }
+    },
     "Add condition": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "إضافة شرط"
+          }
+        }
+      }
+    },
+    "Already saved": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "محفوظة مسبقًا"
           }
         }
       }
@@ -47,6 +87,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "المظهر"
+          }
+        }
+      }
+    },
+    "Apply Rule": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تطبيق القاعدة"
+          }
+        }
+      }
+    },
+    "Apply the rule to selected transactions?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هل تريد تطبيق القاعدة على المعاملات المحددة؟"
           }
         }
       }
@@ -101,12 +161,42 @@
         }
       }
     },
+    "Bank Message Accounts": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حسابات الرسائل البنكية"
+          }
+        }
+      }
+    },
     "Bank message": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "رسالة البنك"
+          }
+        }
+      }
+    },
+    "Bill Calendar": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تقويم الفواتير"
+          }
+        }
+      }
+    },
+    "Budget History": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سجل الميزانية"
           }
         }
       }
@@ -131,6 +221,16 @@
         }
       }
     },
+    "Cash Runway": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مدة كفاية النقد"
+          }
+        }
+      }
+    },
     "Category": {
       "localizations": {
         "ar": {
@@ -147,6 +247,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "المحادثة"
+          }
+        }
+      }
+    },
+    "Chat options": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خيارات المحادثة"
+          }
+        }
+      }
+    },
+    "Choose account": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختر الحساب"
+          }
+        }
+      }
+    },
+    "Choose destination": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختر الحساب الوجهة"
+          }
+        }
+      }
+    },
+    "Clear this conversation": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف هذه المحادثة"
           }
         }
       }
@@ -181,6 +321,16 @@
         }
       }
     },
+    "Confirm passphrase": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تأكيد عبارة المرور"
+          }
+        }
+      }
+    },
     "Contains": {
       "localizations": {
         "ar": {
@@ -201,12 +351,32 @@
         }
       }
     },
+    "Credit": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ائتمان"
+          }
+        }
+      }
+    },
     "Currency": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "العملة"
+          }
+        }
+      }
+    },
+    "Current": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جاري"
           }
         }
       }
@@ -221,6 +391,26 @@
         }
       }
     },
+    "Default currency for totals and new entries": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "العملة الافتراضية للإجماليات والمعاملات الجديدة"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف"
+          }
+        }
+      }
+    },
     "Does not equal": {
       "localizations": {
         "ar": {
@@ -231,12 +421,52 @@
         }
       }
     },
+    "Done": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم"
+          }
+        }
+      }
+    },
+    "Due-date Reminders": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تذكيرات الاستحقاق"
+          }
+        }
+      }
+    },
     "Edit": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "تعديل"
+          }
+        }
+      }
+    },
+    "Edit Card": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعديل البطاقة"
+          }
+        }
+      }
+    },
+    "Encrypt backup": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تشفير النسخة الاحتياطية"
           }
         }
       }
@@ -261,6 +491,16 @@
         }
       }
     },
+    "Export": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تصدير"
+          }
+        }
+      }
+    },
     "Export Backup": {
       "localizations": {
         "ar": {
@@ -271,12 +511,52 @@
         }
       }
     },
+    "Export PDF report": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تصدير تقرير PDF"
+          }
+        }
+      }
+    },
+    "Export Rules": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تصدير القواعد"
+          }
+        }
+      }
+    },
     "Field": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "الحقل"
+          }
+        }
+      }
+    },
+    "Heatmap": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخريطة الحرارية"
+          }
+        }
+      }
+    },
+    "Hide Amounts": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إخفاء المبالغ"
           }
         }
       }
@@ -311,12 +591,52 @@
         }
       }
     },
+    "Import Rules": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استيراد القواعد"
+          }
+        }
+      }
+    },
     "Import Statement": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "استيراد كشف حساب"
+          }
+        }
+      }
+    },
+    "Inactive": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "غير نشطة"
+          }
+        }
+      }
+    },
+    "Include spending amount": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تضمين مبلغ الإنفاق"
+          }
+        }
+      }
+    },
+    "Keep chat history on this iPhone": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الاحتفاظ بسجل المحادثة على هذا الـ iPhone"
           }
         }
       }
@@ -337,6 +657,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "آخر تشغيل للاختصار"
+          }
+        }
+      }
+    },
+    "Linked Account": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الحساب المرتبط"
           }
         }
       }
@@ -411,12 +741,52 @@
         }
       }
     },
+    "Merge Accounts": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دمج الحسابات"
+          }
+        }
+      }
+    },
     "Message text": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "نص الرسالة"
+          }
+        }
+      }
+    },
+    "Monthly spending": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الإنفاق الشهري"
+          }
+        }
+      }
+    },
+    "Move from": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نقل من"
+          }
+        }
+      }
+    },
+    "Move into": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نقل إلى"
           }
         }
       }
@@ -431,6 +801,16 @@
         }
       }
     },
+    "New chat": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "محادثة جديدة"
+          }
+        }
+      }
+    },
     "No balance checkpoints": {
       "localizations": {
         "ar": {
@@ -441,12 +821,42 @@
         }
       }
     },
+    "No past transactions would change.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد معاملات سابقة ستتغير."
+          }
+        }
+      }
+    },
     "No saved exchange rates": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "لا توجد أسعار صرف محفوظة"
+          }
+        }
+      }
+    },
+    "None": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بلا"
+          }
+        }
+      }
+    },
+    "Off": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إيقاف"
           }
         }
       }
@@ -531,6 +941,16 @@
         }
       }
     },
+    "Preview Past Transactions": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "معاينة المعاملات السابقة"
+          }
+        }
+      }
+    },
     "Preview message": {
       "localizations": {
         "ar": {
@@ -551,6 +971,16 @@
         }
       }
     },
+    "Receipt": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الإيصال"
+          }
+        }
+      }
+    },
     "Recent Transactions": {
       "localizations": {
         "ar": {
@@ -561,12 +991,32 @@
         }
       }
     },
+    "Recurring Transactions": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المعاملات المتكررة"
+          }
+        }
+      }
+    },
     "Refresh market rates": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "تحديث أسعار السوق"
+          }
+        }
+      }
+    },
+    "Report Bank Parser Issue": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الإبلاغ عن مشكلة في قراءة رسائل البنك"
           }
         }
       }
@@ -591,12 +1041,32 @@
         }
       }
     },
+    "Review shared imports": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مراجعة الملفات المشتركة للاستيراد"
+          }
+        }
+      }
+    },
     "Rule Enabled": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "تفعيل القاعدة"
+          }
+        }
+      }
+    },
+    "Rule Files": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ملفات القواعد"
           }
         }
       }
@@ -621,6 +1091,16 @@
         }
       }
     },
+    "Save for Review": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حفظ للمراجعة"
+          }
+        }
+      }
+    },
     "Save transaction": {
       "localizations": {
         "ar": {
@@ -637,6 +1117,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "أهداف الادخار"
+          }
+        }
+      }
+    },
+    "Select Transactions": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تحديد المعاملات"
           }
         }
       }
@@ -671,6 +1161,46 @@
         }
       }
     },
+    "Share Image": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مشاركة الصورة"
+          }
+        }
+      }
+    },
+    "Share Studio": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استوديو المشاركة"
+          }
+        }
+      }
+    },
+    "Share analytics": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مشاركة التحليلات"
+          }
+        }
+      }
+    },
+    "Show Financial Details in Widgets": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار التفاصيل المالية في الأدوات المصغّرة"
+          }
+        }
+      }
+    },
     "Smart Rules": {
       "localizations": {
         "ar": {
@@ -681,12 +1211,32 @@
         }
       }
     },
+    "Spending Calendar": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تقويم الإنفاق"
+          }
+        }
+      }
+    },
     "Spending Summary": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "ملخص الإنفاق"
+          }
+        }
+      }
+    },
+    "Start a new chat?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هل تريد بدء محادثة جديدة؟"
           }
         }
       }
@@ -707,6 +1257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "الاشتراكات"
+          }
+        }
+      }
+    },
+    "Support": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الدعم"
           }
         }
       }
@@ -801,12 +1361,32 @@
         }
       }
     },
+    "Use Amount": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استخدام المبلغ"
+          }
+        }
+      }
+    },
     "Waiting for your first shortcut run": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "في انتظار تشغيل الاختصار لأول مرة"
+          }
+        }
+      }
+    },
+    "Widgets hide these details when App Lock or Hide Amounts is on.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُخفي الأدوات المصغّرة هذه التفاصيل عند تفعيل قفل التطبيق أو إخفاء المبالغ."
           }
         }
       }

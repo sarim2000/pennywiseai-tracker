@@ -108,12 +108,20 @@ struct GoalDetailScreen: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(viewModel.contributions) { contribution in
-                    contributionRow(contribution)
+                    linkedContributionRow(contribution)
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) {
                                 error = viewModel.deleteContribution(contribution)
                             } label: {
                                 Label("Delete", systemImage: "trash")
+                            }
+                            if contribution.transactionId != nil {
+                                Button {
+                                    unlink(contribution)
+                                } label: {
+                                    Label("Unlink", systemImage: "link.badge.minus")
+                                }
+                                .tint(.indigo)
                             }
                         }
                 }
@@ -125,6 +133,34 @@ struct GoalDetailScreen: View {
                         currency: goal.currency
                     )
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func linkedContributionRow(_ contribution: SharedGoalContributionItem) -> some View {
+        if let source = contribution.transactionId {
+            NavigationLink {
+                TransactionDetailView(
+                    transactionId: source.int64Value, facade: PennyWiseSharedFacade.companion.shared,
+                    onUpdate: { viewModel.loadGoal(id: goalId) }
+                )
+            } label: {
+                contributionRow(contribution)
+            }
+            .accessibilityHint("Opens the linked transaction")
+        } else {
+            contributionRow(contribution)
+        }
+    }
+
+    private func unlink(_ contribution: SharedGoalContributionItem) {
+        Task {
+            do {
+                error = try await PlanningLinks.shared.unlinkGoalContribution(id: contribution.id)
+                viewModel.loadGoal(id: goalId)
+            } catch {
+                self.error = String(localized: "Couldn’t unlink the transaction.")
             }
         }
     }

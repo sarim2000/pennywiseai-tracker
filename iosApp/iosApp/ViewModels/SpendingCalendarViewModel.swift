@@ -1,6 +1,18 @@
 import Foundation
 import Shared
 
+/// Ledger spending in exact minor units, omitting a figure whose total can't be represented.
+func originalSpendingTotals(_ spendRows: [SharedRecentTransactionItem]) -> [CurrencyTotal] {
+    Dictionary(grouping: spendRows, by: \.currency).compactMap { currency, rows in
+        let total = rows.reduce(Decimal.zero) { total, row in
+            let minor = PeriodSpending.shared.spendMinor(row: row, includeCardSpend: false)?.int64Value ?? 0
+            return total + Decimal(minor)
+        }
+        guard total >= Decimal(Int64.min), total <= Decimal(Int64.max) else { return nil }
+        return CurrencyTotal(currency: currency, amountMinor: NSDecimalNumber(decimal: total).int64Value)
+    }.sorted { $0.currency < $1.currency }
+}
+
 /// One day of the spending calendar: a whole device-calendar day, the same span the
 /// transaction list's tap-through filters to.
 struct SpendingCalendarDay: Identifiable, Equatable {
@@ -22,6 +34,8 @@ struct SpendingCalendarMonth {
     let days: [SpendingCalendarDay]
     /// Every row dated in the month, counted or not (the list shows them all).
     let rows: [SharedRecentTransactionItem]
+    private let spendingByDay: [Int64: [CurrencyTotal]]
+    let heatmapCurrencies: [String]
 
     init(period: SpendingPeriod, rows: [SharedRecentTransactionItem], calendar: Calendar) {
         self.period = period
@@ -30,9 +44,14 @@ struct SpendingCalendarMonth {
         let weekday = calendar.component(.weekday, from: period.start)
         leadingBlanks = (weekday - calendar.firstWeekday + 7) % 7
 
-        let spendDays = Set(PeriodSpending.shared.totals(rows: monthRows).spendRows.map {
-            SpendingPeriod.day(containing: Date(epochMillis: $0.occurredAtEpochMillis), calendar: calendar).startEpochMillis
-        })
+        let byDay = Dictionary(grouping: monthRows) {
+            calendar.startOfDay(for: Date(epochMillis: $0.occurredAtEpochMillis)).epochMillis
+        }.mapValues { PeriodSpending.shared.totals(rows: $0) }
+        let spendDays = Set(byDay.compactMap { $0.value.spendRows.isEmpty ? nil : $0.key })
+        spendingByDay = byDay.mapValues { originalSpendingTotals($0.spendRows) }
+        heatmapCurrencies = Set(spendingByDay.values.flatMap { day in
+            day.filter { $0.amountMinor > 0 }.map(\.currency)
+        }).sorted()
         var days: [SpendingCalendarDay] = []
         var cursor = period.start
         while cursor < period.end {
@@ -47,6 +66,15 @@ struct SpendingCalendarMonth {
             cursor = day.end
         }
         self.days = days
+    }
+
+    /// Positive net expenses within one currency, relative to that currency's busiest day.
+    func heatmap(for currency: String) -> [Int64: Double] {
+        let positive = spendingByDay.compactMapValues { day in
+            day.first { $0.currency == currency && $0.amountMinor > 0 }?.amountMinor
+        }
+        guard let peak = positive.values.max() else { return [:] }
+        return positive.mapValues { Double($0) / Double(peak) }
     }
 
     /// [day]'s spend, income and net by the shared rule, one figure per currency.

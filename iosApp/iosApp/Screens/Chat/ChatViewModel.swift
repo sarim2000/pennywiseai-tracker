@@ -15,6 +15,55 @@ struct ChatLine: Identifiable, Equatable {
     var sourceIds: [Int64] = []
 }
 
+struct LocalChatHistory {
+    static let enabledKey = "saveLocalChatHistory"
+    private static let maxLines = 100
+    private static let maxLineLength = 8_000
+
+    let url: URL
+
+    static var appHistory: Self {
+        let support = URL.applicationSupportDirectory
+        return Self(url: support.appendingPathComponent("PrivateChat", isDirectory: true)
+            .appendingPathComponent("latest.json"))
+    }
+
+    private struct Entry: Codable {
+        let text: String
+        let isUser: Bool
+    }
+
+    func read() throws -> [ChatLine] {
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        let entries = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: url))
+        return entries.suffix(Self.maxLines).map {
+            ChatLine(text: $0.text, isUser: $0.isUser)
+        }
+    }
+
+    func write(_ lines: [ChatLine]) throws {
+        guard !lines.isEmpty else { return try clear() }
+        var directory = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var resources = URLResourceValues()
+        resources.isExcludedFromBackup = true
+        try directory.setResourceValues(resources)
+        // Restored history is display-only. Never persist tool actions or transaction IDs.
+        let entries = lines.suffix(Self.maxLines).map {
+            Entry(text: String($0.text.prefix(Self.maxLineLength)), isUser: $0.isUser)
+        }
+        try JSONEncoder().encode(entries).write(to: url, options: [.atomic, .completeFileProtection])
+    }
+
+    func clear() throws {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch let error as CocoaError where error.code == .fileNoSuchFile {
+            return
+        }
+    }
+}
+
 /// What the tools share with the view model during one turn.
 final class ChatToolContext: @unchecked Sendable {
     private let lock = NSLock()
@@ -357,18 +406,33 @@ struct PlanningStatusTool: Tool {
 @available(iOS 26.0, *)
 @MainActor
 final class ChatViewModel: ObservableObject {
-    @Published private(set) var lines: [ChatLine] = []
+    @Published private(set) var lines: [ChatLine] = [] {
+        didSet { saveHistory() }
+    }
     /// The reply as it streams in; nil between turns.
     @Published private(set) var streaming: String?
     @Published private(set) var pending: PendingChatAction?
     @Published private(set) var isConfirming = false
     @Published var error: String?
+    @Published private(set) var remembersChat: Bool
 
     private var session: LanguageModelSession?
     private var context = ChatToolContext(currency: "INR")
     /// Everything the session holds, for the token budget.
     private var contextTexts: [String] = []
     private let facade = PennyWiseSharedFacade.companion.shared
+    private let history = LocalChatHistory.appHistory
+
+    init() {
+        remembersChat = UserDefaults.standard.bool(forKey: LocalChatHistory.enabledKey)
+        if remembersChat {
+            do {
+                lines = try history.read()
+            } catch {
+                self.error = String(localized: "Saved chat history couldn’t be opened.")
+            }
+        }
+    }
 
     /// What happened to the last card, told to the model with the next message: the
     /// session can't hear button taps, and "did that save?" must get the right answer.
@@ -487,6 +551,30 @@ final class ChatViewModel: ObservableObject {
         error = nil
         contextTexts = []
         cardOutcome = nil
+        if remembersChat { saveHistory() }
+    }
+
+    func setRemembersChat(_ value: Bool) {
+        if !value {
+            do {
+                try history.clear()
+            } catch {
+                self.error = String(localized: "Saved chat history couldn’t be deleted.")
+                return
+            }
+        }
+        UserDefaults.standard.set(value, forKey: LocalChatHistory.enabledKey)
+        remembersChat = value
+        if value { saveHistory() }
+    }
+
+    private func saveHistory() {
+        guard remembersChat else { return }
+        do {
+            try history.write(lines)
+        } catch {
+            self.error = String(localized: "Chat history couldn’t be saved on this device.")
+        }
     }
 
     /// "Added ₹120 at Starbucks (Food & Dining)." Each amount in its own currency.

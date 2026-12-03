@@ -19,12 +19,21 @@ struct AddEditBudgetScreen: View {
     @State private var startDate = Date()
     @State private var endDate = Date()
     @State private var saveError = false
+    @State private var repeats = true
+    @State private var weeklyAnchor = (Calendar.current.firstWeekday + 5) % 7 + 1
+    @State private var monthlyAnchor = 1
+    @State private var rolloverEnabled = false
+    @State private var weekendRegion = Locale.current.region?.identifier ?? ""
 
     private var isEditing: Bool { editingBudget != nil }
     /// An edited budget keeps its own currency: re-reading its limit in the display
     /// currency would rescale it (USD 100.00 saved as KWD 100.000) and move its
     /// spending to other transactions.
     private var budgetCurrency: String { editingBudget?.currency ?? currencyManager.displayCurrency }
+    private var repeatAnchor: Int? {
+        guard repeats, periodType != "custom" else { return nil }
+        return periodType == "weekly" ? weeklyAnchor : monthlyAnchor
+    }
 
     var body: some View {
         Form {
@@ -50,11 +59,17 @@ struct AddEditBudgetScreen: View {
             viewModel.loadCategories()
             if let budget = editingBudget {
                 name = budget.name
-                let limit = AmountFormatter.ExistingEntry(minorUnits: budget.limitMinor, currency: budgetCurrency)
+                let limit = AmountFormatter.ExistingEntry(minorUnits: budget.configuredLimitMinor, currency: budgetCurrency)
                 originalLimit = limit
                 totalLimitText = limit.text
                 periodType = budget.periodType.lowercased()
                 groupType = budget.groupType
+                repeats = budget.repeatAnchor != nil
+                if let anchor = budget.repeatAnchor {
+                    if periodType == "weekly" { weeklyAnchor = anchor } else { monthlyAnchor = anchor }
+                    weekendRegion = budget.weekendRegion
+                }
+                rolloverEnabled = budget.rolloverEnabled
                 if budget.startEpochMillis > 0, budget.endEpochMillis > budget.startEpochMillis, budget.endEpochMillis != .max {
                     startDate = Date(epochMillis: budget.startEpochMillis)
                     endDate = Date(epochMillis: budget.endEpochMillis).addingTimeInterval(-1)
@@ -98,7 +113,7 @@ struct AddEditBudgetScreen: View {
     }
 
     private var periodSection: some View {
-        Section("Period") {
+        Section {
             Picker("Period", selection: $periodType) {
                 Text("Monthly").tag("monthly")
                 Text("Weekly").tag("weekly")
@@ -111,6 +126,31 @@ struct AddEditBudgetScreen: View {
                         if Calendar.current.startOfDay(for: start) > endDate { endDate = start }
                     }
                 DatePicker("Through", selection: $endDate, in: Calendar.current.startOfDay(for: startDate)..., displayedComponents: .date)
+            } else {
+                Toggle("Repeat", isOn: $repeats)
+                if repeats {
+                    if periodType == "weekly" {
+                        Picker("Starts On", selection: $weeklyAnchor) {
+                            ForEach(1 ... 7, id: \.self) { day in
+                                Text(Calendar.current.standaloneWeekdaySymbols[day % 7]).tag(day)
+                            }
+                        }
+                    } else {
+                        Picker("Starts On", selection: $monthlyAnchor) {
+                            ForEach(1 ... 31, id: \.self) { day in Text(day, format: .number).tag(day) }
+                            Text("Last Working Day").tag(-1)
+                        }
+                    }
+                    if groupType == "LIMIT" {
+                        Toggle("Rollover", isOn: $rolloverEnabled)
+                    }
+                }
+            }
+        } header: {
+            Text("Period")
+        } footer: {
+            if groupType == "LIMIT" && repeatAnchor != nil && rolloverEnabled {
+                Text("One previous period’s leftover or overspend carries forward, up to one budget limit. Your first period starts with no rollover.")
             }
         }
     }
@@ -221,13 +261,23 @@ struct AddEditBudgetScreen: View {
         var catLimits: [(String, Int64)] = []
         let quantum = CurrencyFormatter.zeroDecimalCurrencies.contains(budgetCurrency)
             ? MinorUnits.shared.factor(currency: budgetCurrency) : 1
-        let count = Int64(max(1, selectedCategories.count))
-        let units = totalMinor / quantum
-        for (index, cat) in selectedCategories.sorted().enumerated() {
+        let ordered = selectedCategories.sorted()
+        let blank = ordered.filter { (categoryAmounts[$0] ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+        let remainingMinor = ordered.reduce(totalMinor) { remaining, category in
+            remaining - min(remaining, categoryLimitMinor(for: category) ?? 0)
+        }
+        let count = Int64(max(1, blank.count))
+        let units = remainingMinor / quantum
+        var blankIndex: Int64 = 0
+        for cat in ordered {
             guard let amount = categoryLimitMinor(for: cat) else { return }
-            let proportionalLimit = (units / count + (Int64(index) < units % count ? 1 : 0)) * quantum
-            let explicitLimit = !(categoryAmounts[cat] ?? "").trimmingCharacters(in: .whitespaces).isEmpty
-            catLimits.append((cat, explicitLimit ? amount : proportionalLimit))
+            if blank.contains(cat) {
+                let proportionalLimit = (units / count + (blankIndex < units % count ? 1 : 0)) * quantum
+                catLimits.append((cat, proportionalLimit))
+                blankIndex += 1
+            } else {
+                catLimits.append((cat, amount))
+            }
         }
 
         let saved: Bool
@@ -241,7 +291,10 @@ struct AddEditBudgetScreen: View {
                 endEpochMillis: period.endEpochMillis,
                 groupType: groupType,
                 currency: budgetCurrency,
-                categoryLimits: catLimits
+                categoryLimits: catLimits,
+                repeatAnchor: repeatAnchor,
+                rolloverEnabled: rolloverEnabled,
+                weekendRegion: weekendRegion
             )
         } else {
             saved = viewModel.createBudget(
@@ -252,7 +305,10 @@ struct AddEditBudgetScreen: View {
                 endEpochMillis: period.endEpochMillis,
                 groupType: groupType,
                 currency: budgetCurrency,
-                categoryLimits: catLimits
+                categoryLimits: catLimits,
+                repeatAnchor: repeatAnchor,
+                rolloverEnabled: rolloverEnabled,
+                weekendRegion: weekendRegion
             )
         }
         guard saved else {

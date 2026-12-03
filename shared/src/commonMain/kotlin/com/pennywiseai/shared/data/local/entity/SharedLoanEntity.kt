@@ -48,9 +48,15 @@ data class SharedLoanEntity(
             parentColumns = ["id"],
             childColumns = ["loan_id"],
             onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = SharedTransactionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["transaction_id"],
+            onDelete = ForeignKey.SET_NULL
         )
     ],
-    indices = [Index(value = ["loan_id"]), Index(value = ["uid"], unique = true)]
+    indices = [Index(value = ["loan_id"]), Index(value = ["uid"], unique = true), Index(value = ["transaction_id"])]
 )
 data class SharedLoanPaymentEntity(
     @PrimaryKey(autoGenerate = true)
@@ -66,5 +72,8 @@ data class SharedLoanPaymentEntity(
     @ColumnInfo(name = "note")
     val note: String? = null,
     @ColumnInfo(name = "created_at_epoch_millis")
-    val createdAtEpochMillis: Long
+    val createdAtEpochMillis: Long,
+    /** An optional existing ledger payment. Removing the source leaves the repayment recorded. */
+    @ColumnInfo(name = "transaction_id", defaultValue = "NULL")
+    val transactionId: Long? = null
 )

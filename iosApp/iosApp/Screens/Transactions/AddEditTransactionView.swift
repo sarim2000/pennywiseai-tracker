@@ -31,11 +31,13 @@ struct AddEditTransactionView: View {
     var showsCancel = false
     /// A bank text no parser read: the add starts from it, and saving removes it in the same write.
     var reviewing: SharedUnrecognizedSmsItem? = nil
+    var sharedDraft: SharedImportDraft? = nil
 
     @Environment(\.dismiss) private var dismiss
 
     @State private var merchantName = ""
     @State private var amountText = ""
+    @State private var showingCalculator = false
     @State private var originalAmount: AmountFormatter.ExistingEntry?
     @State private var selectedType = "EXPENSE"
     @State private var selectedCategory = "Others"
@@ -50,6 +52,7 @@ struct AddEditTransactionView: View {
     @State private var errorMessage: String?
     /// One save per form: a second tap while it closes must not try again.
     @State private var saved = false
+    @State private var appliedSharedDraft = false
     /// The amount came from a bank text in this currency: picking an account doesn't retag it.
     @State private var readCurrency: String?
     /// The row is split across categories: its parts fix the amount, currency and categories.
@@ -181,6 +184,14 @@ struct AddEditTransactionView: View {
                     TextField("0.00", text: $amountText)
                         .keyboardType(.decimalPad)
                         .font(.title2.bold())
+                    Button {
+                        showingCalculator = true
+                    } label: {
+                        Image(systemName: "calculator")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Amount Calculator")
                 }
                 .disabled(isSplit)
             } header: {
@@ -215,6 +226,11 @@ struct AddEditTransactionView: View {
         }
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showingCalculator) {
+            TransactionAmountCalculator(expression: amountText, currency: selectedCurrency) { amount in
+                amountText = AmountFormatter.editText(minorUnits: amount, currency: selectedCurrency)
+            }
+        }
         .toolbar {
             if showsCancel {
                 ToolbarItem(placement: .cancellationAction) {
@@ -248,6 +264,13 @@ struct AddEditTransactionView: View {
                 loadExistingTransaction(editId)
             } else if let reviewing {
                 startFrom(reviewing)
+            } else if let sharedDraft, !appliedSharedDraft {
+                appliedSharedDraft = true
+                merchantName = sharedDraft.merchant ?? ""
+                selectedCurrency = sharedDraft.currency
+                if let amount = sharedDraft.amountMinor {
+                    amountText = AmountFormatter.editText(minorUnits: amount, currency: sharedDraft.currency)
+                }
             }
         }
     }
@@ -487,6 +510,65 @@ struct AddEditTransactionView: View {
             saved = true
             onSave?()
             dismiss()
+        }
+    }
+}
+
+private struct TransactionAmountCalculator: View {
+    @State var expression: String
+    let currency: String
+    let onApply: (Int64) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    private let operators: [(symbol: Character, label: LocalizedStringKey)] = [
+        ("+", "Add"), ("−", "Subtract"), ("×", "Multiply"), ("÷", "Divide"), ("(", "Open Parenthesis"), (")", "Close Parenthesis"),
+    ]
+
+    var body: some View {
+        let calculation = AmountCalculation.evaluate(expression, currency: currency)
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Expression", text: $expression)
+                        .keyboardType(.decimalPad)
+                        .font(.title2.monospacedDigit())
+                    HStack(spacing: 0) {
+                        ForEach(operators.indices, id: \.self) { index in
+                            Button {
+                                if expression.count < AmountCalculation.lengthLimit { expression.append(operators[index].symbol) }
+                            } label: {
+                                Text(String(operators[index].symbol))
+                                    .font(.title3)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel(Text(operators[index].label))
+                        }
+                    }
+                } header: {
+                    Text(currency)
+                }
+                if case .success(let amount) = calculation {
+                    Section("Result") { MoneyText(minorUnits: amount, currency: currency) }
+                } else if case .failure(let problem) = calculation, !expression.isEmpty {
+                    Section { Text(problem.message).foregroundStyle(.secondary) }
+                }
+            }
+            .navigationTitle("Amount Calculator")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Use Amount") {
+                        guard let amount = try? calculation.get() else { return }
+                        onApply(amount)
+                        dismiss()
+                    }
+                    .disabled((try? calculation.get()) == nil)
+                }
+            }
         }
     }
 }

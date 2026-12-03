@@ -64,7 +64,6 @@ private struct QuickAddWidgetView: View {
     }
 }
 
-@main
 struct QuickAddWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "PennyWiseQuickAdd", provider: QuickAddProvider()) { _ in
@@ -73,5 +72,34 @@ struct QuickAddWidget: Widget {
         .configurationDisplayName("Quick Add")
         .description("Open PennyWise to add a transaction.")
         .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular])
+    }
+}
+
+@available(iOS 18.0, *)
+struct QuickAddControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "PennyWiseQuickAddControl") {
+            ControlWidgetButton(action: OpenQuickAddControlIntent()) {
+                Label("Add transaction", systemImage: "plus.circle")
+            }
+        }
+        .displayName("Quick Add")
+        .description("Open PennyWise to add a transaction.")
+    }
+}
+
+@main
+struct PennyWiseWidgetBundle: WidgetBundle {
+    var body: some Widget {
+        QuickAddWidget()
+        FinancialWidget<BudgetWidgetKind>()
+        FinancialWidget<RecentWidgetKind>()
+        FinancialWidget<SpendingWidgetKind>()
+        FinancialWidget<GoalWidgetKind>()
+        FinancialWidget<BillsWidgetKind>()
+        FinancialWidget<ChallengeWidgetKind>()
+        if #available(iOS 18.0, *) {
+            QuickAddControl()
+        }
     }
 }

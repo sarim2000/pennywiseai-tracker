@@ -4,6 +4,7 @@ import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.pennywiseai.shared.data.local.SharedDatabase
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
+import com.pennywiseai.shared.data.local.entity.SharedMerchantAliasEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
@@ -94,6 +95,44 @@ class SharedBackupRestoreTest {
     }
 
     @Test
+    fun merchantAliasesRoundTripWithoutChangingRawNamesAndLocalAliasesWinMerge() = runTest {
+        val local = SharedMerchantAliasEntity("test cafe", "Test Cafe", "Local Name", june1)
+        db.merchantAliasDao().upsert(local)
+        // No alias section in a v12-style backup: the already saved name remains.
+        dao.replace(snapshot().toTables(july1))
+        val exported = dao.read().toSnapshot()
+        assertEquals(listOf(local), exported.extras?.merchantAliases)
+        assertEquals(setOf("Test Cafe", "Test Shop"), exported.transactions.map { it.merchantName }.toSet())
+
+        val android = snapshot().copy(
+            extras = SharedBackupExtras(merchantAliases = listOf(
+                SharedMerchantAliasEntity("test cafe", " TEST CAFE ", "Android Name", july1),
+                SharedMerchantAliasEntity("test shop", "Test Shop", "Imported Name", july1)
+            ))
+        )
+        val merged = dao.mergeAndroid(android.toTables(july1))
+        assertEquals(1, merged.merchantAliases)
+        assertEquals(0, dao.mergeAndroid(android.toTables(july1)).merchantAliases)
+        assertEquals(listOf("Local Name", "Imported Name"), db.merchantAliasDao().list().map { it.alias })
+
+        dao.replace(exported.toTables(july1))
+        assertEquals(listOf(local), db.merchantAliasDao().list())
+        assertEquals(setOf("Test Cafe", "Test Shop"), dao.read().transactions.map { it.merchantName }.toSet())
+    }
+
+    @Test
+    fun restoreReturnsNewTransactionIdsInBackupOrderForReceiptRemapping() = runTest {
+        val rows = listOf(tx("Test Cafe", "hash-1"), tx("Test Shop", "hash-2"))
+        val imported = snapshot(rows).toTables(nowEpochMillis = july1)
+        val originalIds = dao.replace(imported)
+        val restoredIds = dao.replace(imported)
+        val byId = dao.read().transactions.associateBy { it.id }
+
+        assertTrue(originalIds.intersect(restoredIds.toSet()).isEmpty())
+        assertEquals(rows.map { it.transactionHash }, restoredIds.map { byId[it]?.transactionHash })
+    }
+
+    @Test
     fun aLastRowThatFailsToWriteLeavesTheDatabaseAsItWas() = runTest {
         dao.replace(snapshot().toTables(nowEpochMillis = july1))
         val before = dao.read().toSnapshot()
@@ -154,10 +193,17 @@ class SharedBackupRestoreTest {
         )
 
         dao.replace(snapshot().copy(extras = extras).toTables(july1))
-        assertEquals(extras, dao.read().toSnapshot().extras)
+        val restored = dao.read().toSnapshot().extras
+        assertEquals(extras.subscriptions, restored?.subscriptions)
+        assertEquals(extras.rules, restored?.rules)
+        assertEquals(extras.cards, restored?.cards)
+        assertEquals(emptyList(), restored?.recurringTemplates)
 
         dao.replace(snapshot().copy(extras = SharedBackupExtras(subscriptions = emptyList())).toTables(july1))
-        assertEquals(extras.copy(subscriptions = emptyList()), dao.read().toSnapshot().extras)
+        val cleared = dao.read().toSnapshot().extras
+        assertEquals(emptyList(), cleared?.subscriptions)
+        assertEquals(extras.rules, cleared?.rules)
+        assertEquals(extras.cards, cleared?.cards)
     }
 
     @Test
@@ -192,7 +238,7 @@ class SharedBackupRestoreTest {
     }
 
     @Test
-    fun anExportHoldsEachAccountsLatestBalanceAndNoDeletedRows() = runTest {
+    fun anExportHoldsAnAccountsBalanceHistoryAndNoDeletedRows() = runTest {
         dao.replace(snapshot().toTables(nowEpochMillis = july1))
         val balances = db.accountBalanceDao()
         balances.insert(balances.getLatest("Test Bank", "0001")!!.copy(id = 0, timestampEpochMillis = july1, balanceMinor = 99_000))
@@ -203,20 +249,22 @@ class SharedBackupRestoreTest {
         transactions.softDelete(id, updatedAtEpochMillis = july1)
 
         val read = dao.read().toSnapshot()
-        assertEquals(listOf(99_000L), read.accounts.map { it.balanceMinor })
+        assertEquals(listOf(125_005L, 99_000L), read.accounts.map { it.balanceMinor })
         assertEquals(setOf("Test Cafe", "Test Shop"), read.transactions.map { it.merchantName }.toSet())
     }
 
     @Test
-    fun anExportHoldsOneBalanceForAnAccountWhoseLatestTwoShareATime() = runTest {
+    fun aRestorePreservesTheLatestBalanceWhenTwoCheckpointsShareATime() = runTest {
         dao.replace(snapshot().toTables(nowEpochMillis = july1))
         val balances = db.accountBalanceDao()
         val latest = balances.getLatest("Test Bank", "0001")!!
         balances.insert(latest.copy(id = 0, timestampEpochMillis = july1, balanceMinor = 98_000))
         balances.insert(latest.copy(id = 0, timestampEpochMillis = july1, balanceMinor = 99_000))
 
-        // The newer row wins the tie, as on the Accounts screen.
-        assertEquals(listOf(99_000L), dao.read().toSnapshot().accounts.map { it.balanceMinor })
+        val saved = dao.read().toSnapshot()
+        assertEquals(listOf(125_005L, 98_000L, 99_000L), saved.accounts.map { it.balanceMinor })
+        dao.replace(saved.toTables(july1))
+        assertEquals(99_000L, balances.getLatest("Test Bank", "0001")?.balanceMinor)
     }
 
     @Test

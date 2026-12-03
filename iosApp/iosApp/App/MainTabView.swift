@@ -133,6 +133,13 @@ struct MainTabView: View {
                 Task { await PendingAiSms.processAll() }
             }
             .task { await PendingAiSms.processAll() }
+            .task(id: scenePhase == .active && !appLockManager.isLocked) {
+                guard scenePhase == .active, !appLockManager.isLocked else { return }
+                if let result = try? await RecurringTemplates.shared.catchUp(), result.written > 0, !Task.isCancelled {
+                    NotificationCenter.default.post(name: .automaticTransactionsDidPost, object: nil)
+                }
+                if !Task.isCancelled { await TransactionReceiptStore.shared.purgeDeletedTransactions() }
+            }
         } else {
             OnboardingScreen {
                 hasCompletedOnboarding = true
@@ -140,4 +147,8 @@ struct MainTabView: View {
             .preferredColorScheme(themeManager.colorScheme)
         }
     }
+}
+
+extension Notification.Name {
+    static let automaticTransactionsDidPost = Notification.Name("pennywise.automaticTransactionsDidPost")
 }

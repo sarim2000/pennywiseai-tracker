@@ -284,6 +284,7 @@ class AnalyticsViewModel: ObservableObject {
     @Published private(set) var customPeriod: SpendingPeriod?
     @Published private(set) var selectedGrouping: AnalyticsGrouping = .category
     @Published private(set) var groupedTransactions: [AnalyticsGroup] = []
+    @Published private(set) var originalSpent: [CurrencyTotal] = []
     @Published var isLoading = false
 
     @Published var summary: AnalyticsSummaryData?
@@ -307,6 +308,7 @@ class AnalyticsViewModel: ObservableObject {
         // One fetch: the summary always needs both sides (income vs spend),
         // the lists then apply the chip in memory.
         let totals = facade.getPeriodTotals(period: period)
+        originalSpent = originalSpendingTotals(totals.spendRows)
         let filtered = totals.rows.filter { selectedTypeFilter.includes($0) }
         periodTransactions = filtered
         updateGroups()

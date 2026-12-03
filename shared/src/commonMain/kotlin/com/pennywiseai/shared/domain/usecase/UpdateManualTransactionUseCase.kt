@@ -6,6 +6,7 @@ import com.pennywiseai.shared.data.local.dao.TransferPairChangeException
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.repository.SharedTransactionRepository
 import com.pennywiseai.shared.data.util.currentTimeMillis
+import com.pennywiseai.shared.domain.money.LinkedSourceChangeException
 import com.pennywiseai.shared.domain.money.SplitParentChangeException
 
 class UpdateManualTransactionUseCase(
@@ -44,6 +45,8 @@ class UpdateManualTransactionUseCase(
             return e.toValidationError()
         } catch (e: SplitParentChangeException) {
             return TransactionMutationResult.ValidationError(e.message ?: "This transaction is split")
+        } catch (e: LinkedSourceChangeException) {
+            return TransactionMutationResult.ValidationError(e.message.orEmpty())
         } catch (e: TransferPairChangeException) {
             return TransactionMutationResult.ValidationError(e.message.orEmpty())
         } catch (e: TransactionGoneException) {

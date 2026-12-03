@@ -100,9 +100,9 @@ struct TripCandidates {
     private(set) var selected: Set<Int64>
 
     /// Spending, card spend and refunds start ticked; other income starts unticked.
-    init(rows: [SharedRecentTransactionItem]) {
+    init(rows: [SharedRecentTransactionItem], suggest: Bool = true) {
         self.rows = rows
-        selected = Set(rows.filter { Trips.shared.suggested(row: $0) }.map(\.transactionId))
+        selected = suggest ? Set(rows.filter { Trips.shared.suggested(row: $0) }.map(\.transactionId)) : []
     }
 
     func isSelected(_ row: SharedRecentTransactionItem) -> Bool {

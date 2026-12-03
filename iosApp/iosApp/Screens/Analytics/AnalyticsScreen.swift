@@ -3,10 +3,12 @@ import Shared
 
 struct AnalyticsScreen: View {
     @ObservedObject private var currencyManager = CurrencyManager.shared
+    @ObservedObject private var merchantAliases = MerchantAliasStore.shared
     @StateObject private var viewModel = AnalyticsViewModel()
     @State private var drillDown: AnalyticsDrillDown?
     @State private var choosingDates = false
     @State private var showingReview = false
+    @State private var showingShareStudio = false
     @State private var firstDate = Date()
     @State private var lastDate = Date()
     @State private var preparedReport: AnalyticsPDF?
@@ -46,7 +48,7 @@ struct AnalyticsScreen: View {
                     if viewModel.selectedGrouping == .category, !viewModel.merchantRanking.isEmpty {
                         TopMerchantsList(merchants: viewModel.merchantRanking) { item in
                             drillDown = AnalyticsDrillDown(
-                                title: item.name,
+                                title: merchantAliases.displayName(for: item.name),
                                 transactions: viewModel.transactions(forMerchant: item.name)
                             )
                         }
@@ -68,10 +70,13 @@ struct AnalyticsScreen: View {
                 }
                 .accessibilityLabel("Period Review")
 
-                Button(action: exportReport) {
-                    Image(systemName: "square.and.arrow.up")
+                Menu {
+                    Button("Share Studio", systemImage: "photo") { showingShareStudio = true }
+                        .disabled(viewModel.originalSpent.isEmpty)
+                    Button("Export PDF report", systemImage: "doc", action: exportReport)
+                } label: {
+                    Label("Share analytics", systemImage: "square.and.arrow.up")
                 }
-                .accessibilityLabel("Export PDF report")
                 .disabled(viewModel.summary?.periodHasRows != true)
 
                 NavigationLink {
@@ -85,11 +90,21 @@ struct AnalyticsScreen: View {
         .onAppear {
             viewModel.loadAnalytics()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .automaticTransactionsDidPost)) { _ in
+            viewModel.loadAnalytics()
+        }
         .sheet(item: $drillDown) { drill in
             AnalyticsDrillDownSheet(drill: drill, onChange: { viewModel.loadAnalytics() })
         }
         .sheet(isPresented: $choosingDates) { dateRangeSheet }
         .sheet(isPresented: $showingReview) { AnalyticsPeriodReviewSheet() }
+        .sheet(isPresented: $showingShareStudio) {
+            AnalyticsShareStudio(
+                totals: viewModel.originalSpent,
+                period: viewModel.currentPeriod,
+                periodName: viewModel.customPeriod == nil ? viewModel.selectedPeriod.rawValue : nil
+            )
+        }
         .sheet(item: $preparedReport, onDismiss: removeReport) { report in
             ShareSheet(activityItems: [report.url])
         }
@@ -206,7 +221,7 @@ struct AnalyticsScreen: View {
             } else {
                 ForEach(viewModel.groupedTransactions) { group in
                     Button {
-                        drillDown = AnalyticsDrillDown(title: group.title, transactions: group.transactions)
+                        drillDown = AnalyticsDrillDown(title: breakdownTitle(group), transactions: group.transactions)
                     } label: {
                         breakdownRow(group)
                     }
@@ -226,7 +241,7 @@ struct AnalyticsScreen: View {
     private func breakdownRow(_ group: AnalyticsGroup) -> some View {
         HStack(spacing: AppSpacing.sm) {
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                MaskedText(group.title)
+                MaskedText(breakdownTitle(group))
                     .font(AppTypography.body)
                 Text("^[\(group.transactions.count) transaction](inflect: true)")
                     .font(AppTypography.caption2)
@@ -251,6 +266,13 @@ struct AnalyticsScreen: View {
         }
         .frame(minHeight: 44)
         .contentShape(Rectangle())
+    }
+
+    private func breakdownTitle(_ group: AnalyticsGroup) -> String {
+        if viewModel.selectedGrouping == .merchant, group.transactions.contains(where: { $0.transactionType != "TRANSFER" }) {
+            return merchantAliases.displayName(for: group.title)
+        }
+        return group.title
     }
 
     private func exportReport() {
@@ -293,6 +315,113 @@ struct AnalyticsScreen: View {
         }
         .frame(maxWidth: .infinity, minHeight: 300)
         .padding(AppSpacing.lg)
+    }
+}
+
+@MainActor
+private struct AnalyticsShareStudio: View {
+    let totals: [CurrencyTotal]
+    let period: SpendingPeriod
+    let periodName: String?
+
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedCurrency = ""
+    @State private var showAmount = false
+    @State private var image: UIImage?
+    @State private var renderFailed = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: AppSpacing.lg) {
+                    card
+                        .frame(maxWidth: 440)
+                    Picker("Currency", selection: $selectedCurrency) {
+                        ForEach(totals, id: \.currency) { total in
+                            Text(verbatim: total.currency).tag(total.currency)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Toggle("Include spending amount", isOn: $showAmount)
+                        .disabled(amountsHidden)
+                    Button(action: share) {
+                        Label("Share Image", systemImage: "square.and.arrow.up")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .padding(AppSpacing.lg)
+            }
+            .navigationTitle("Share Studio")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .onAppear {
+                if !totals.contains(where: { $0.currency == selectedCurrency }) {
+                    selectedCurrency = totals.first?.currency ?? ""
+                }
+            }
+            .onChange(of: amountsHidden) { hidden in
+                if hidden {
+                    image = nil
+                    showAmount = false
+                }
+            }
+            .sheet(isPresented: Binding(get: { image != nil }, set: { if !$0 { image = nil } })) {
+                if let image { ShareSheet(activityItems: [image]) }
+            }
+            .alert("Couldn’t create the share image", isPresented: $renderFailed) {
+                Button("OK", role: .cancel) {}
+            }
+        }
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.md) {
+            Label("PennyWise", systemImage: "chart.bar.xaxis")
+                .font(.headline)
+            Text("Spending Summary").font(.largeTitle.bold())
+            Text(periodLabel)
+                .font(.subheadline)
+            if showAmount, !amountsHidden,
+               let total = totals.first(where: { $0.currency == selectedCurrency }) {
+                Text(CurrencyFormatter.format(amountMinor: total.amountMinor, currencyCode: total.currency))
+                    .font(.title.bold().monospacedDigit())
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.65)
+            } else if !selectedCurrency.isEmpty {
+                Text(verbatim: selectedCurrency).font(.title2.weight(.semibold))
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 230, alignment: .leading)
+        .padding(AppSpacing.lg)
+        .foregroundStyle(.white)
+        .background {
+            RoundedRectangle(cornerRadius: 22)
+                .fill(LinearGradient(colors: [Color(red: 0.10, green: 0.24, blue: 0.30),
+                                              Color(red: 0.07, green: 0.31, blue: 0.27)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+        }
+    }
+
+    private var periodLabel: String {
+        if periodName == AnalyticsPeriod.allTime.rawValue { return String(localized: "All Time") }
+        let formatter = DateIntervalFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter.string(from: period.start, to: period.end.addingTimeInterval(-1))
+    }
+
+    private func share() {
+        let renderer = ImageRenderer(content: card.frame(width: 360).padding(8))
+        renderer.scale = 3
+        if let rendered = renderer.uiImage {
+            image = rendered
+        } else {
+            renderFailed = true
+        }
     }
 }
 
@@ -412,6 +541,7 @@ struct AnalyticsDrillDown: Identifiable {
 }
 
 struct AnalyticsDrillDownSheet: View {
+    @ObservedObject private var merchantAliases = MerchantAliasStore.shared
     let drill: AnalyticsDrillDown
     /// Called after a transaction is edited or deleted from the detail sheet.
     var onChange: (() -> Void)?
@@ -427,7 +557,7 @@ struct AnalyticsDrillDownSheet: View {
                 } label: {
                     HStack(spacing: AppSpacing.sm) {
                         VStack(alignment: .leading, spacing: 2) {
-                            MaskedText(item.merchantName)
+                            MaskedText(merchantAliases.displayName(for: item))
                                 .font(AppTypography.body)
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)

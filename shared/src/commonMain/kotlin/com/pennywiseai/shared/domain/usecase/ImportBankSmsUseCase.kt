@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.withLock
 sealed class BankSmsImportResult {
     data class Saved(val transaction: SharedTransaction) : BankSmsImportResult()
     data object Duplicate : BankSmsImportResult()
+    data object IgnoredAccount : BankSmsImportResult()
     /** Not from a bank PennyWise knows. */
     data object NotATransaction : BankSmsImportResult()
     /** A balance-only alert: the account's balance was recorded, no transaction. */
@@ -30,6 +31,8 @@ sealed class BankSmsImportResult {
      */
     data class Unparsed(val bankName: String, val reviewable: Boolean = false) : BankSmsImportResult()
 }
+
+data class IgnoredSmsAccount(val bankName: String, val accountLast4: String)
 
 data class BankSmsPreview(
     val bankName: String,
@@ -45,8 +48,7 @@ data class BankSmsPreview(
  * transaction hash formula, apply the category mapping, merchant mappings and Smart
  * Rules, then record the balance the SMS reports.
  *
- * Not mirrored (no shared storage for them yet): ignored accounts, blocking
- * rules, subscription matching, card rows and credit limits.
+ * The caller supplies the accounts opted out of SMS capture.
  */
 class ImportBankSmsUseCase(
     private val transactionRepository: SharedTransactionRepository,
@@ -55,7 +57,12 @@ class ImportBankSmsUseCase(
     private val ruleRepository: SharedRuleRepository,
     private val categoryRepository: SharedCategoryRepository
 ) {
-    suspend fun execute(sender: String?, body: String, receivedAtEpochMillis: Long): BankSmsImportResult {
+    suspend fun execute(
+        sender: String?,
+        body: String,
+        receivedAtEpochMillis: Long,
+        ignoredAccounts: List<IgnoredSmsAccount> = emptyList()
+    ): BankSmsImportResult {
         // A text saved whole before (read by the AI, or added from review) carries the text's
         // fingerprint: the same text again is that transaction, whatever reads it now.
         if (transactionRepository.getByHash(AiSmsValidator.aiTransactionHash(body)) != null) {
@@ -68,7 +75,7 @@ class ImportBankSmsUseCase(
             is BankParseAttempt.Parsed -> attempt.sms
         }
 
-        return saveLock.withLock { save(parsed, body, receivedAtEpochMillis) }
+        return saveLock.withLock { save(parsed, body, receivedAtEpochMillis, ignoredAccounts = ignoredAccounts) }
     }
 
     /**
@@ -81,14 +88,27 @@ class ImportBankSmsUseCase(
         body: String,
         receivedAtEpochMillis: Long,
         reading: AiSmsReading,
-        knownBank: String?
+        knownBank: String?,
+        ignoredAccounts: List<IgnoredSmsAccount> = emptyList()
     ): BankSmsImportResult {
         val parsed = AiSmsValidator.validate(body, reading, knownBank)
             ?: return BankSmsImportResult.Unparsed(knownBank ?: reading.bankName?.trim().orEmpty())
-        return saveLock.withLock { save(parsed, body, receivedAtEpochMillis, note = AiSmsValidator.AI_NOTE) }
+        return saveLock.withLock { save(parsed, body, receivedAtEpochMillis, AiSmsValidator.AI_NOTE, ignoredAccounts) }
     }
 
-    private suspend fun save(parsed: ParsedBankSms, body: String, receivedAt: Long, note: String? = null): BankSmsImportResult {
+    private suspend fun save(
+        parsed: ParsedBankSms,
+        body: String,
+        receivedAt: Long,
+        note: String? = null,
+        ignoredAccounts: List<IgnoredSmsAccount>
+    ): BankSmsImportResult {
+        val target = if (ignoredAccounts.isEmpty() || parsed.accountLast4 == null) null else linkedDebitAccount(parsed.bankName, parsed.accountLast4)
+        if (ignoredAccounts.any { account ->
+                account.bankName.equals(parsed.bankName, ignoreCase = true) &&
+                    (account.accountLast4 == parsed.accountLast4 || account.accountLast4 == target)
+            }) return BankSmsImportResult.IgnoredAccount
+
         // Federal Bank's balance-only alert has no spend in it (Android books it as a ₹0 expense).
         if (parsed.type == "BALANCE_UPDATE") {
             recordBalance(parsed, receivedAt, transactionId = null)
@@ -167,9 +187,13 @@ class ImportBankSmsUseCase(
     private suspend fun targetAccountLast4(parsed: ParsedBankSms): String? {
         val last4 = parsed.accountLast4 ?: return if (parsed.isMobileWallet) WALLET_ACCOUNT else null
         if (!parsed.isFromCard) return last4
+        return linkedDebitAccount(parsed.bankName, last4) ?: last4
+    }
+
+    private suspend fun linkedDebitAccount(bank: String, last4: String): String? {
         val card = accountRepository.observeCards().first()
-            .firstOrNull { it.bankName == parsed.bankName && it.cardLast4 == last4 }
-        return card?.accountLast4?.takeIf { card.cardType == "DEBIT" } ?: last4
+            .firstOrNull { it.bankName.equals(bank, ignoreCase = true) && it.cardLast4 == last4 && it.cardType == "DEBIT" }
+        return card?.accountLast4
     }
 
     private suspend fun mappingFits(category: String, type: SharedTransactionType): Boolean {

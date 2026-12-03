@@ -2,6 +2,10 @@ import Foundation
 import SwiftUI
 import Shared
 
+enum BackupExportFormat: Hashable, Sendable {
+    case iphone, android
+}
+
 @MainActor
 final class ExportImportManager: ObservableObject {
     @Published var isExporting = false
@@ -12,7 +16,23 @@ final class ExportImportManager: ObservableObject {
     /// A readable backup waiting for the user to confirm the proposed change.
     @Published var pendingRestore: PendingRestore?
     @Published private(set) var needsPassphrase = false
+    @Published var portableExport: PortableExport?
     private var encryptedBackup: Data?
+    private var portableTempURL: URL?
+
+    struct PortableExport: Identifiable, Sendable {
+        let url: URL
+        let summary: String
+        let omitted: String
+        let zone: String
+        var id: URL { url }
+    }
+
+    private struct BackupFile: Sendable {
+        let url: URL
+        var warning: String?
+        var portable: PortableExport?
+    }
 
     struct PendingRestore {
         let snapshot: SharedBackupSnapshot
@@ -20,6 +40,9 @@ final class ExportImportManager: ObservableObject {
         var madeOn: Date?
         var androidPreview: SharedAndroidBackupPreview?
         var androidTimeZoneId: String?
+        var receipts: [ReceiptArchiveItem] = []
+        var omittedReceiptCount = 0
+        var preferences: NativeBackupPreferences?
 
         var isMerge: Bool { androidPreview != nil }
 
@@ -29,7 +52,7 @@ final class ExportImportManager: ObservableObject {
                 Self.count(snapshot.transactions.count, "transaction"),
                 Self.count(snapshot.categories.count, "category", plural: "categories"),
                 Self.count(snapshot.budgets.count, "budget"),
-                Self.count(snapshot.accounts.count, isMerge ? "account balance snapshot" : "account"),
+                Self.count(snapshot.accounts.count, "account balance checkpoint"),
             ]
             if let goals = snapshot.goals { parts.append(Self.count(goals.count, "savings goal")) }
             if let loans = snapshot.loans { parts.append(Self.count(loans.count, "loan")) }
@@ -37,6 +60,12 @@ final class ExportImportManager: ObservableObject {
             if let subscriptions = snapshot.extras?.subscriptions { parts.append(Self.count(subscriptions.count, "subscription")) }
             if let rules = snapshot.extras?.rules { parts.append(Self.count(rules.count, "rule")) }
             if let cards = snapshot.extras?.cards { parts.append(Self.count(cards.count, "card")) }
+            if let recurring = snapshot.extras?.recurringTemplates {
+                parts.append(Self.count(recurring.count, "recurring template"))
+            }
+            if let aliases = snapshot.extras?.merchantAliases {
+                parts.append(Self.count(aliases.count, "merchant display name"))
+            }
             return ListFormatter.localizedString(byJoining: parts)
         }
 
@@ -59,6 +88,9 @@ final class ExportImportManager: ObservableObject {
                 if androidPreview.omittedDetails > 0 {
                     lines.append("Some Android details are unavailable on iPhone (\(androidPreview.omittedDetails)).")
                 }
+                if snapshot.extras?.recurringTemplates?.isEmpty == false {
+                    lines.append("Imported recurring templates start paused. Turn them on in Subscriptions when they should create entries on this iPhone.")
+                }
                 let unsupported = androidPreview.unsupportedSections
                     .map { (key: Self.sectionName($0.key), count: $0.value.intValue) }
                     .sorted { $0.key < $1.key }
@@ -73,13 +105,24 @@ final class ExportImportManager: ObservableObject {
             if snapshot.extras?.subscriptions != nil { replaced.append("subscriptions") } else { kept.append("subscriptions") }
             if snapshot.extras?.rules != nil { replaced.append("rules") } else { kept.append("rules") }
             if snapshot.extras?.cards != nil { replaced.append("cards") } else { kept.append("cards") }
+            if snapshot.extras?.recurringTemplates != nil {
+                replaced.append("recurring templates")
+            } else {
+                kept.append("recurring templates")
+            }
+            if snapshot.extras?.merchantAliases != nil {
+                replaced.append("merchant display names")
+            }
             if snapshot.goals != nil { replaced.append("savings goals") } else { kept.append("savings goals") }
             if snapshot.loans != nil { replaced.append("loans") } else { kept.append("loans") }
             if snapshot.trips != nil { replaced.append("trips") }
             let tripsNote = snapshot.trips == nil ? " Trips stay, without their transactions." : ""
             let keptList = Self.join(kept)
             let keptNote = keptList.isEmpty ? "" : " \(keptList.prefix(1).uppercased() + keptList.dropFirst()) stay as they are."
-            return "This backup\(made) has \(summary). They replace the \(Self.join(replaced)) on this iPhone.\(keptNote)\(tripsNote)"
+            let receiptNote = " Receipts on replaced transactions are removed. This backup includes \(Self.count(receipts.count, "receipt"))."
+            let omittedNote = omittedReceiptCount > 0 ? " The previous export omitted \(Self.count(omittedReceiptCount, "receipt"))." : ""
+            let preferencesNote = preferences == nil ? "" : " Display and bank message settings from the backup will also be applied."
+            return "This backup\(made) has \(summary). They replace the \(Self.join(replaced)) on this iPhone.\(keptNote)\(tripsNote)\(receiptNote)\(omittedNote)\(preferencesNote)"
         }
 
         /// "a, b and c"
@@ -99,43 +142,120 @@ final class ExportImportManager: ObservableObject {
 
     // MARK: - Export
 
-    func exportBackup(from viewController: UIViewController? = nil) {
-        guard !isExporting else { return }
+    func exportBackup(
+        from viewController: UIViewController? = nil, passphrase: String? = nil, format: BackupExportFormat = .iphone
+    ) {
+        guard !isExporting, portableExport == nil else { return }
         isExporting = true
         statusMessage = nil
+        let preferences = NativeBackupPreferences.capture()
+        let sourceId = Self.portableSourceId()
+        let timeZone = TimeZone.current.identifier
 
         Task {
             let result = await Task.detached(priority: .userInitiated) {
-                Result<URL, Error> {
-                    guard let snapshot = PennyWiseSharedFacade.companion.shared.exportBackupSnapshot() else {
+                do {
+                    guard let export = PennyWiseSharedFacade.companion.shared.exportBackupWithIds() else {
                         throw BackupReader.Refusal.unreadable
                     }
-                    let backup = BackupPayload(exporting: snapshot, exportDate: Date())
-                    let encoder = JSONEncoder()
-                    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-                    let data = try encoder.encode(backup)
+                    let json: Data
+                    let warning: String?
+                    let portability: SharedAndroidBackupWriteResult?
+                    switch format {
+                    case .iphone:
+                        let archive = try await NativeBackupArchive.encode(
+                            export, preferences: preferences, includeReceipts: true, at: Date()
+                        )
+                        json = archive.data
+                        portability = nil
+                        warning = archive.omittedReceipts > 0
+                            ? "The backup omitted \(PendingRestore.count(archive.omittedReceipts, "receipt"))." : nil
+                    case .android:
+                        let portable = SharedAndroidBackupWriter.shared.encode(
+                            export: export, sourceId: sourceId, timeZoneId: timeZone, madeAtEpochMillis: Date().epochMillis
+                        )
+                        guard let text = portable.json else { throw BackupReader.Refusal.unreadable }
+                        json = Data(text.utf8)
+                        portability = portable
+                        warning = nil
+                    }
+                    let data: Data
+                    let fileExtension: String
+                    if let passphrase {
+                        data = try AndroidBackupReader.encrypt(json, passphrase: passphrase)
+                        fileExtension = "pennywisebackup"
+                    } else {
+                        data = json
+                        fileExtension = "json"
+                    }
                     let fmt = DateFormatter()
                     fmt.dateFormat = "yyyy-MM-dd"
-                    let fileName = "PennyWise-Backup-\(fmt.string(from: Date())).json"
-                    let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
-                    try data.write(to: tempURL, options: .atomic)
-                    return tempURL
+                    let label = format == .android ? "PennyWise-Android-Backup" : "PennyWise-Backup"
+                    let fileName = "\(label)-\(fmt.string(from: Date())).\(fileExtension)"
+                    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("PennyWise-\(UUID().uuidString)")
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+                    let tempURL = directory.appendingPathComponent(fileName)
+                    do {
+                        try data.write(to: tempURL, options: [.atomic, .completeFileProtection])
+                    } catch {
+                        try? FileManager.default.removeItem(at: directory)
+                        throw error
+                    }
+                    let report = portability.map { portable in
+                        let summary = ListFormatter.localizedString(byJoining: [
+                            PendingRestore.count(Int(portable.transactions), "transaction"),
+                            PendingRestore.count(Int(portable.categories), "category", plural: "categories"),
+                            PendingRestore.count(Int(portable.tags), "tag"),
+                            PendingRestore.count(Int(portable.splits), "split"),
+                        ])
+                        let omitted = portable.omittedSections.sorted { $0.key < $1.key }.map { key, amount in
+                            "\(key.capitalized) (\(amount.intValue))"
+                        }.joined(separator: "\n")
+                        return PortableExport(url: tempURL, summary: summary, omitted: omitted, zone: timeZone)
+                    }
+                    return Result<BackupFile, Error>.success(BackupFile(url: tempURL, warning: warning, portable: report))
+                } catch {
+                    return .failure(error)
                 }
             }.value
             isExporting = false
             switch result {
-            case .success(let url):
-                presentShareSheet(fileURL: url, from: viewController)
+            case .success(let file):
+                guard !AppLockManager.shared.isLocked else {
+                    try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent())
+                    return
+                }
+                statusMessage = file.warning
+                if let portable = file.portable {
+                    portableTempURL = file.url
+                    portableExport = portable
+                } else {
+                    presentShareSheet(fileURL: file.url, from: viewController)
+                }
             case .failure:
                 statusMessage = "Couldn't export a backup. Please try again."
             }
         }
     }
 
+    func discardPortableExport() {
+        portableExport = nil
+        if let file = portableTempURL { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        portableTempURL = nil
+    }
+
+    private static func portableSourceId(defaults: UserDefaults = .standard) -> String {
+        let key = "androidBackupExportSourceId"
+        if let value = defaults.string(forKey: key), UUID(uuidString: value) != nil { return value }
+        let value = UUID().uuidString.lowercased()
+        defaults.set(value, forKey: key)
+        return value
+    }
+
     // MARK: - Import
 
     private enum PreparedBackup {
-        case native(SharedBackupSnapshot, Date?)
+        case native(PendingRestore)
         case android(SharedAndroidBackupPreview, String)
         case locked(Data)
     }
@@ -163,15 +283,25 @@ final class ExportImportManager: ObservableObject {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
 
-        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        return try prepareBackup(Data(contentsOf: url, options: .mappedIfSafe), timeZoneId: timeZoneId, allowLocked: true)
+    }
+
+    private nonisolated static func prepareBackup(_ data: Data, timeZoneId: String, allowLocked: Bool) throws -> PreparedBackup {
         switch BackupReader.read(data) {
         case .failure(.android):
             return .android(try readAndroidBackup(data, timeZoneId: timeZoneId), timeZoneId)
         case .failure(.encryptedAndroid):
+            guard allowLocked else { throw BackupReader.Refusal.unreadable }
             try AndroidBackupReader.validateEnvelope(data)
             return .locked(data)
         case .success(let payload):
-            return .native(try payload.snapshot().get(), ISO8601DateFormatter().date(from: payload.exportDate))
+            return .native(PendingRestore(
+                snapshot: try payload.snapshot().get(),
+                madeOn: ISO8601DateFormatter().date(from: payload.exportDate),
+                receipts: payload.receipts ?? [],
+                omittedReceiptCount: max(0, payload.omittedReceiptCount ?? 0),
+                preferences: payload.preferences
+            ))
         case .failure(let refusal):
             throw refusal
         }
@@ -192,7 +322,7 @@ final class ExportImportManager: ObservableObject {
             let result = await Task.detached(priority: .userInitiated) {
                 Result<PreparedBackup, Error> {
                     let plaintext = try AndroidBackupReader.decrypt(encryptedBackup, passphrase: passphrase)
-                    return .android(try Self.readAndroidBackup(plaintext, timeZoneId: zone), zone)
+                    return try Self.prepareBackup(plaintext, timeZoneId: zone, allowLocked: false)
                 }
             }.value
             finishPreflight(result)
@@ -207,8 +337,8 @@ final class ExportImportManager: ObservableObject {
     private func finishPreflight(_ result: Result<PreparedBackup, Error>) {
         isImporting = false
         switch result {
-        case .success(.native(let snapshot, let date)):
-            pendingRestore = PendingRestore(snapshot: snapshot, madeOn: date)
+        case .success(.native(let pending)):
+            pendingRestore = pending
         case .success(.android(let preview, let timeZoneId)):
             guard let snapshot = preview.snapshot else {
                 importRefusal = preview.error ?? BackupReader.Refusal.unreadable.message
@@ -244,9 +374,10 @@ final class ExportImportManager: ObservableObject {
             let result = await Task.detached(priority: .userInitiated) {
                 PennyWiseSharedFacade.companion.shared.mergeAndroidBackup(snapshot: snapshot)
             }.value
-            finishAndroidMerge(preview, result: result)
+            await finishAndroidMerge(preview, result: result)
             return
         }
+        let previousReceiptIDs = await TransactionReceiptStore.shared.storedIDs()
         let result = await Task.detached(priority: .userInitiated) {
             PennyWiseSharedFacade.companion.shared.restoreBackup(snapshot: snapshot)
         }.value
@@ -254,34 +385,52 @@ final class ExportImportManager: ObservableObject {
             statusMessage = "Restore failed, nothing was changed: \(error)"
             return
         }
+        let failedReceipts = await TransactionReceiptStore.shared.restore(
+            pending.receipts, transactionIDs: result.transactionIds.map(\.int64Value), removing: previousReceiptIDs
+        )
         AppColors.reloadCategoryColors()
-        statusMessage = "Restored \(pending.summary)"
+        if snapshot.extras?.merchantAliases != nil { await MerchantAliasStore.shared.reloadAfterRestore() }
+        pending.preferences?.apply()
+        let note = failedReceipts > 0 ? ". Couldn't restore or remove \(PendingRestore.count(failedReceipts, "receipt"))" : ""
+        statusMessage = "Restored \(pending.summary)\(note)"
     }
 
-    private func finishAndroidMerge(_ preview: SharedAndroidBackupPreview, result: SharedBackupMergeResult) {
+    private func finishAndroidMerge(_ preview: SharedAndroidBackupPreview, result: SharedBackupMergeResult) async {
         if let error = result.error {
             statusMessage = error
             return
         }
         AppColors.reloadCategoryColors()
+        if result.merchantAliases > 0 { await MerchantAliasStore.shared.reloadAfterRestore() }
         let added = [
             result.transactions, result.categories, result.accounts, result.budgets, result.goals,
-            result.loans, result.trips, result.subscriptions, result.cards,
+            result.loans, result.trips, result.subscriptions, result.cards, result.recurringTemplates, result.merchantAliases,
         ].reduce(0) { $0 + Int($1) }
         let skipped = Int(preview.skippedRows) + preview.unsupportedSections.values.reduce(0) { $0 + $1.intValue } + Int(result.skippedRows)
-        statusMessage = "Added \(added). Already present: \(result.existingRows). Skipped: \(skipped)."
+        var summary = "Added \(added). Already present: \(result.existingRows). Skipped: \(skipped)."
+        if result.unlinkedMovements > 0 {
+            summary += " Kept \(result.unlinkedMovements) goal or loan movements without a transaction link."
+        }
+        statusMessage = summary
     }
 
     // MARK: - Helpers
 
     private func presentShareSheet(fileURL: URL, from viewController: UIViewController?) {
         let vc = viewController ?? topViewController()
-        guard let vc = vc else { return }
+        let directory = fileURL.deletingLastPathComponent()
+        guard let vc else {
+            try? FileManager.default.removeItem(at: directory)
+            return
+        }
 
         let activityVC = UIActivityViewController(
             activityItems: [fileURL],
             applicationActivities: nil
         )
+        activityVC.completionWithItemsHandler = { _, _, _, _ in
+            try? FileManager.default.removeItem(at: directory)
+        }
         if let popover = activityVC.popoverPresentationController {
             popover.sourceView = vc.view
             popover.sourceRect = CGRect(x: vc.view.bounds.midX, y: vc.view.bounds.midY, width: 0, height: 0)
@@ -317,12 +466,13 @@ enum BackupReader {
         case android
         case newerVersion(Int)
         case amountTooLarge
+        case invalidReceipts
         case unreadable
 
         var message: String {
             switch self {
             case .encryptedAndroid:
-                return "This Android backup requires a passphrase. Nothing was imported."
+                return "This encrypted backup requires a passphrase. Nothing was imported."
             case .android:
                 return "This is a PennyWise backup from Android. Nothing was imported."
             case .newerVersion:
@@ -330,6 +480,8 @@ enum BackupReader {
                     + "Update the app, then import it again. Nothing was imported."
             case .amountTooLarge:
                 return "An amount in this backup is too large to restore. Nothing was imported."
+            case .invalidReceipts:
+                return "This backup has an invalid or oversized receipt attachment. Nothing was imported."
             case .unreadable:
                 return "This file isn't a PennyWise backup, or it's damaged. Nothing was imported."
             }
@@ -366,7 +518,62 @@ enum BackupReader {
         // A newer build may have added sections this one would silently skip.
         guard version <= BackupPayload.currentVersion else { return .failure(.newerVersion(version)) }
         guard let payload = try? decoder.decode(BackupPayload.self, from: data) else { return .failure(.unreadable) }
+        do {
+            try TransactionReceiptStore.validateArchive(payload.receipts ?? [], transactionCount: payload.transactions.count)
+        } catch {
+            return .failure(.invalidReceipts)
+        }
         return .success(payload)
+    }
+}
+
+struct NativeBackupPreferences: Codable, Sendable {
+    let displayCurrency: String?
+    let convertsTotals: Bool?
+    let theme: String?
+    let accent: String?
+    let amoled: Bool?
+    let hidesAmounts: Bool?
+    let homeSections: String?
+    let ignoredBankAccounts: Set<BankMessagePreferences.Account>?
+    var categoryIcons: [String: String]? = nil
+
+    @MainActor static func capture(defaults: UserDefaults = .standard) -> Self {
+        Self(
+            displayCurrency: CurrencyManager.shared.displayCurrency,
+            convertsTotals: CurrencyManager.shared.convertsTotals,
+            theme: ThemeManager.shared.themeMode,
+            accent: ThemeManager.shared.accentColorKey,
+            amoled: ThemeManager.shared.isAmoledDark,
+            hidesAmounts: defaults.bool(forKey: AmountPrivacy.storageKey),
+            homeSections: defaults.string(forKey: HomeSectionOrder.storageKey) ?? "",
+            ignoredBankAccounts: BankMessagePreferences.entries(in: defaults.data(forKey: BankMessagePreferences.storageKey) ?? Data()),
+            categoryIcons: CategoryIconPreferences.read(defaults: defaults)
+        )
+    }
+
+    @MainActor func apply(defaults: UserDefaults = .standard) {
+        if let displayCurrency, CurrencyFormatter.knownCodes.contains(displayCurrency) {
+            CurrencyManager.shared.displayCurrency = displayCurrency
+        }
+        if let convertsTotals { CurrencyManager.shared.convertsTotals = convertsTotals }
+        if let theme, ["system", "light", "dark"].contains(theme) { ThemeManager.shared.themeMode = theme }
+        if let accent, AccentColorOption.all.contains(where: { $0.key == accent }) { ThemeManager.shared.accentColorKey = accent }
+        if let amoled { ThemeManager.shared.isAmoledDark = amoled }
+        if let hidesAmounts { defaults.set(hidesAmounts, forKey: AmountPrivacy.storageKey) }
+        if let homeSections, homeSections.utf8.count <= 1_024 {
+            defaults.set(homeSections, forKey: HomeSectionOrder.storageKey)
+        }
+        if let ignoredBankAccounts, ignoredBankAccounts.count <= 1_000 {
+            let accounts = ignoredBankAccounts.filter { !$0.bank.isEmpty && !$0.last4.isEmpty &&
+                $0.bank.utf8.count <= 200 && $0.last4.utf8.count <= 20
+            }
+            if let encoded = try? JSONEncoder().encode(accounts) { defaults.set(encoded, forKey: BankMessagePreferences.storageKey) }
+        }
+        if let categoryIcons, categoryIcons.count <= 2_000 {
+            CategoryIconPreferences.write(categoryIcons, defaults: defaults)
+            CategoryIconStore.shared.reload()
+        }
     }
 }
 
@@ -386,7 +593,9 @@ struct BackupPayload: Codable {
     /// v9: trips, and which trip each transaction is in. An older build would drop them.
     /// v10: whether an expense is waiting to be paid back, or was. An older build would drop it.
     /// v11: subscriptions, rules and cards are included in a full iPhone backup.
-    static let currentVersion = 11
+    /// v12: recurring templates, full balance history, repeating budget settings, receipts and local preferences.
+    /// v13: transaction links for savings contributions and loan repayments, plus merchant display aliases.
+    static let currentVersion = 13
 
     let version: Int
     let exportDate: String
@@ -404,6 +613,10 @@ struct BackupPayload: Codable {
     /// leave the trips on this iPhone (with no transactions); an empty list replaces them with none.
     let trips: [TripBackup]?
     let extras: BackupExtras?
+    /// Optional, base64-encoded files. Indexes refer to the transactions in this file.
+    let receipts: [ReceiptArchiveItem]?
+    let omittedReceiptCount: Int?
+    let preferences: NativeBackupPreferences?
 
     /// A backed-up amount in today's minor units. v1 held every amount as value × 100; v2 holds
     /// 3-decimal currencies (JOD, KWD…) as value × 1000 (shared MinorUnits), so a v1 amount in
@@ -414,7 +627,10 @@ struct BackupPayload: Codable {
         return overflow ? nil : scaled
     }
 
-    init(exporting snapshot: SharedBackupSnapshot, exportDate: Date) {
+    init(
+        exporting snapshot: SharedBackupSnapshot, exportDate: Date, receipts: [ReceiptArchiveItem]? = nil,
+        omittedReceiptCount: Int? = nil, preferences: NativeBackupPreferences? = nil
+    ) {
         version = Self.currentVersion
         self.exportDate = ISO8601DateFormatter().string(from: exportDate)
         transactions = snapshot.transactions.map(TransactionBackup.init)
@@ -425,12 +641,16 @@ struct BackupPayload: Codable {
         loans = (snapshot.loans ?? []).map(LoanBackup.init)
         trips = (snapshot.trips ?? []).map(TripBackup.init)
         extras = snapshot.extras.map(BackupExtras.init)
+        self.receipts = receipts
+        self.omittedReceiptCount = omittedReceiptCount
+        self.preferences = preferences
     }
 
     /// Every row in today's units, ready to restore, or a refusal if any row can't be converted:
     /// a restore writes the whole file or nothing. Files written before budgets and accounts
     /// carried dates get this month (device calendar) and `now`.
     func snapshot(now: Date = Date(), calendar: Calendar = .current) -> Result<SharedBackupSnapshot, BackupReader.Refusal> {
+        if version >= 13, extras?.validMerchantAliases == false { return .failure(.unreadable) }
         let minor = { (amount: Int64, currency: String) in
             Self.minorUnits(amount, currency: currency, version: version)
         }
@@ -455,7 +675,10 @@ struct BackupPayload: Codable {
             restoredBudgets.append(SharedBackupBudget(
                 name: bud.name, limitMinor: limit, periodType: bud.periodType, groupType: bud.groupType,
                 currency: bud.currency, isActive: bud.isActive,
-                startEpochMillis: window.0, endEpochMillis: window.1, categoryLimits: limits
+                startEpochMillis: window.0, endEpochMillis: window.1, categoryLimits: limits,
+                repeatAnchor: bud.repeatAnchor.map { KotlinInt(value: $0) },
+                rolloverSinceEpochMillis: bud.rolloverSinceEpochMillis.map { KotlinLong(value: $0) },
+                weekendRegion: bud.weekendRegion ?? ""
             ))
         }
 
@@ -525,8 +748,12 @@ struct BackupPayload: Codable {
                 for c in goal.contributions {
                     // Each is in the goal's currency. Whether the goal still adds up is checked on restore.
                     guard let amount = minor(c.amountMinor, goal.currency) else { return .failure(.amountTooLarge) }
+                    if let index = c.sourceTransactionIndex, !restoredTransactions.indices.contains(Int(index)) {
+                        return .failure(.unreadable)
+                    }
                     contributions.append(SharedBackupGoalContribution(
-                        uid: c.uid, amountMinor: amount, occurredAtEpochMillis: c.occurredAtEpochMillis, note: c.note
+                        uid: c.uid, amountMinor: amount, occurredAtEpochMillis: c.occurredAtEpochMillis, note: c.note,
+                        sourceTransactionIndex: c.sourceTransactionIndex.map { KotlinInt(value: $0) }
                     ))
                 }
                 converted.append(SharedBackupGoal(
@@ -548,8 +775,12 @@ struct BackupPayload: Codable {
                 for p in loan.payments {
                     // Each is in the loan's currency. Whether the loan still adds up is checked on restore.
                     guard let paid = minor(p.amountMinor, loan.currency) else { return .failure(.amountTooLarge) }
+                    if let index = p.sourceTransactionIndex, !restoredTransactions.indices.contains(Int(index)) {
+                        return .failure(.unreadable)
+                    }
                     payments.append(SharedBackupLoanPayment(
-                        uid: p.uid, amountMinor: paid, occurredAtEpochMillis: p.occurredAtEpochMillis, note: p.note
+                        uid: p.uid, amountMinor: paid, occurredAtEpochMillis: p.occurredAtEpochMillis, note: p.note,
+                        sourceTransactionIndex: p.sourceTransactionIndex.map { KotlinInt(value: $0) }
                     ))
                 }
                 converted.append(SharedBackupLoan(
@@ -581,7 +812,7 @@ struct BackupPayload: Codable {
                     createdAtEpochMillis: $0.createdAtEpochMillis ?? nowMillis
                 )
             },
-            extras: version >= 11 ? extras?.snapshot : nil
+            extras: version >= 11 ? extras?.snapshot(version: version) : nil
         ))
     }
 }
@@ -590,18 +821,92 @@ struct BackupExtras: Codable {
     let subscriptions: [SubscriptionBackup]?
     let rules: [RuleBackup]?
     let cards: [CardBackup]?
+    let recurringTemplates: [RecurringTemplateBackup]?
+    let merchantAliases: [MerchantAliasBackup]?
 
     init(_ extras: SharedBackupExtras) {
         subscriptions = extras.subscriptions?.map(SubscriptionBackup.init)
         rules = extras.rules?.map(RuleBackup.init)
         cards = extras.cards?.map(CardBackup.init)
+        recurringTemplates = extras.recurringTemplates?.map(RecurringTemplateBackup.init)
+        merchantAliases = extras.merchantAliases?.map(MerchantAliasBackup.init)
     }
 
-    var snapshot: SharedBackupExtras {
+    var validMerchantAliases: Bool {
+        let aliases = merchantAliases ?? []
+        let normalized = aliases.compactMap(\.row)
+        let keys = Set(normalized.map { Data($0.merchantKey.utf8) })
+        return normalized.count == aliases.count && keys.count == aliases.count
+    }
+
+    func snapshot(version: Int) -> SharedBackupExtras {
         SharedBackupExtras(
             subscriptions: subscriptions?.map(\.row),
             rules: rules?.map(\.row),
-            cards: cards?.map(\.row)
+            cards: cards?.map(\.row),
+            recurringTemplates: recurringTemplates?.map(\.row),
+            merchantAliases: version >= 13 ? merchantAliases?.compactMap(\.row) : nil
+        )
+    }
+}
+
+struct MerchantAliasBackup: Codable {
+    let merchantName: String
+    let alias: String
+    let updatedAtEpochMillis: Int64
+
+    init(_ row: SharedMerchantAliasEntity) {
+        merchantName = row.merchantName
+        alias = row.alias
+        updatedAtEpochMillis = row.updatedAtEpochMillis
+    }
+
+    var row: SharedMerchantAliasEntity? {
+        let key = MerchantAliasNames.shared.key(merchant: merchantName)
+        guard !key.isEmpty, let name = MerchantAliasNames.shared.validatedAlias(value: alias) else { return nil }
+        return SharedMerchantAliasEntity(merchantKey: key, merchantName: merchantName, alias: name, updatedAtEpochMillis: updatedAtEpochMillis)
+    }
+}
+
+struct RecurringTemplateBackup: Codable {
+    let uid: String
+    let merchantName: String
+    let amountMinor: Int64
+    let currency: String
+    let category: String
+    let transactionType: String
+    let cadence: String
+    let dayOfMonth: Int32
+    let nextDueDate: String
+    let bankName: String?
+    let accountLast4: String?
+    let note: String?
+    let isActive: Bool
+    let updatedAtEpochMillis: Int64
+
+    init(_ row: SharedRecurringTemplateEntity) {
+        uid = row.uid
+        merchantName = row.merchantName
+        amountMinor = row.amountMinor
+        currency = row.currency
+        category = row.category
+        transactionType = row.transactionType
+        cadence = row.cadence
+        dayOfMonth = row.dayOfMonth
+        nextDueDate = row.nextDueDate
+        bankName = row.bankName
+        accountLast4 = row.accountLast4
+        note = row.note
+        isActive = row.isActive
+        updatedAtEpochMillis = row.updatedAtEpochMillis
+    }
+
+    var row: SharedRecurringTemplateEntity {
+        SharedRecurringTemplateEntity(
+            uid: uid, merchantName: merchantName, amountMinor: amountMinor, currency: currency,
+            category: category, transactionType: transactionType, cadence: cadence,
+            dayOfMonth: dayOfMonth, nextDueDate: nextDueDate, bankName: bankName,
+            accountLast4: accountLast4, note: note, isActive: isActive, updatedAtEpochMillis: updatedAtEpochMillis
         )
     }
 }
@@ -802,6 +1107,9 @@ struct BudgetBackup: Codable {
     /// they were kept, and for a budget whose stored period is a placeholder.
     let startEpochMillis: Int64?
     let endEpochMillis: Int64?
+    let repeatAnchor: Int32?
+    let rolloverSinceEpochMillis: Int64?
+    let weekendRegion: String?
 
     init(_ item: SharedBackupBudget) {
         name = item.name
@@ -814,6 +1122,9 @@ struct BudgetBackup: Codable {
         let real = Self.isPeriod(start: item.startEpochMillis, end: item.endEpochMillis)
         startEpochMillis = real ? item.startEpochMillis : nil
         endEpochMillis = real ? item.endEpochMillis : nil
+        repeatAnchor = item.repeatAnchor?.int32Value
+        rolloverSinceEpochMillis = item.rolloverSinceEpochMillis?.int64Value
+        weekendRegion = item.weekendRegion.isEmpty ? nil : item.weekendRegion
     }
 
     /// Whether a stored or backed-up period is the budget's own, on export and restore alike.
@@ -888,12 +1199,14 @@ struct GoalContributionBackup: Codable {
     let amountMinor: Int64
     let occurredAtEpochMillis: Int64
     let note: String?
+    let sourceTransactionIndex: Int32?
 
     init(_ item: SharedBackupGoalContribution) {
         uid = item.uid
         amountMinor = item.amountMinor
         occurredAtEpochMillis = item.occurredAtEpochMillis
         note = item.note
+        sourceTransactionIndex = item.sourceTransactionIndex?.int32Value
     }
 }
 
@@ -928,12 +1241,14 @@ struct LoanPaymentBackup: Codable {
     let amountMinor: Int64
     let occurredAtEpochMillis: Int64
     let note: String?
+    let sourceTransactionIndex: Int32?
 
     init(_ item: SharedBackupLoanPayment) {
         uid = item.uid
         amountMinor = item.amountMinor
         occurredAtEpochMillis = item.occurredAtEpochMillis
         note = item.note
+        sourceTransactionIndex = item.sourceTransactionIndex?.int32Value
     }
 }
 

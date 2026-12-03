@@ -65,6 +65,17 @@ class ImportBankSmsUseCaseTest {
     }
 
     @Test
+    fun ignoredAccountSkipsBothTransactionAndReportedBalance() = runTest {
+        val ignored = listOf(IgnoredSmsAccount(bankName = "hdfc bank", accountLast4 = "9999"))
+        val outcome = useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT, ignored)
+
+        assertEquals(BankSmsImportResult.IgnoredAccount, outcome)
+        assertEquals(emptyList(), transactions.rows)
+        assertEquals(emptyList(), accounts.balances)
+        assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_UPI, RECEIVED_AT, ignored))
+    }
+
+    @Test
     fun theSameSmsTwiceIsADuplicate() = runTest {
         useCase.execute("AX-HDFCBK-S", HDFC_UPI, RECEIVED_AT)
 

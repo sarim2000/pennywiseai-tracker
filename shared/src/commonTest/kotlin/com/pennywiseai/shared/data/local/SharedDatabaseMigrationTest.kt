@@ -318,6 +318,58 @@ class SharedDatabaseMigrationTest {
         assertEquals(listOf("PENDING", null), textColumn("shared_transactions", "reimbursement_status"))
     }
 
+    @Test
+    fun versionTwelveKeepsFixedBudgetWindowsAndAddsAnEmptyRecurringTable() = runTest {
+        connection.execSQL(V2_TABLES.single { it.startsWith("CREATE TABLE IF NOT EXISTS `shared_budgets`") })
+        connection.execSQL(
+            "INSERT INTO shared_budgets (id, name, limit_minor, period_type, start_epoch_millis, end_epoch_millis, " +
+                "is_active, group_type, currency, created_at_epoch_millis, updated_at_epoch_millis) VALUES " +
+                "(1, 'Fixed fixture', 12345, 'monthly', 12000, 34000, 1, 'LIMIT', 'JOD', 0, 0)"
+        )
+        SharedDatabase.MIGRATION_11_12.migrate(connection)
+        assertEquals(listOf(12000L), column("shared_budgets", "start_epoch_millis"))
+        assertEquals(listOf(34000L), column("shared_budgets", "end_epoch_millis"))
+        assertEquals(listOf(12345L), column("shared_budgets", "limit_minor"))
+        assertEquals(listOf(null), column("shared_budgets", "repeat_anchor"))
+        assertEquals(listOf(null), column("shared_budgets", "rollover_since_epoch_millis"))
+        assertEquals(listOf(""), textColumn("shared_budgets", "weekend_region"))
+        val rows = connection.prepare("SELECT COUNT(*) FROM shared_recurring_templates")
+        try {
+            rows.step()
+            assertEquals(0L, rows.getLong(0))
+        } finally {
+            rows.close()
+        }
+    }
+
+    @Test
+    fun versionThirteenKeepsOldMovementsAndCanDetachNewLinks() = runTest {
+        connection.execSQL("PRAGMA foreign_keys = ON")
+        V2_TABLES.forEach { connection.execSQL(it) }
+        SharedDatabase.GOAL_TABLES.forEach { connection.execSQL(it) }
+        SharedDatabase.LOAN_TABLES.forEach { connection.execSQL(it) }
+        connection.execSQL(
+            "INSERT INTO shared_goals (id, uid, name, target_minor, currency, already_saved_minor, is_archived, " +
+                "created_at_epoch_millis, updated_at_epoch_millis) VALUES (1, 'fixture', 'Goal fixture', 5000, 'JOD', 0, 0, 0, 0)"
+        )
+        connection.execSQL(
+            "INSERT INTO shared_goal_contributions (id, uid, goal_id, amount_minor, occurred_at_epoch_millis, " +
+                "created_at_epoch_millis) VALUES (1, 'movement', 1, 1005, 0, 0)"
+        )
+        connection.execSQL(
+            "INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type, " +
+                "occurred_at_epoch_millis, currency, created_at_epoch_millis, updated_at_epoch_millis) " +
+                "VALUES (1, 1005, 'Source fixture', 'Food', 'EXPENSE', 0, 'JOD', 0, 0)"
+        )
+        SharedDatabase.MIGRATION_12_13.migrate(connection)
+        assertEquals(listOf(null), column("shared_goal_contributions", "transaction_id"))
+        connection.execSQL("UPDATE shared_goal_contributions SET transaction_id = 1 WHERE id = 1")
+        assertEquals(listOf(1L), column("shared_goal_contributions", "transaction_id"))
+        connection.execSQL("DELETE FROM shared_transactions WHERE id = 1")
+        assertEquals(listOf(null), column("shared_goal_contributions", "transaction_id"))
+        assertEquals(listOf(1005L), column("shared_goal_contributions", "amount_minor"))
+    }
+
     private fun textColumn(table: String, column: String): List<String?> {
         val statement = connection.prepare("SELECT $column FROM $table ORDER BY id")
         try {

@@ -98,18 +98,20 @@ struct LoanDetailScreen: View {
 
             Section("History") {
                 ForEach(viewModel.payments) { payment in
-                    historyRow(
-                        title: day(payment.occurredAtEpochMillis),
-                        subtitle: payment.note ?? "Paid back",
-                        amountMinor: payment.amountMinor,
-                        currency: payment.currency,
-                        sign: "\u{2212} "
-                    )
+                    linkedPaymentRow(payment)
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(role: .destructive) {
                             error = viewModel.deletePayment(payment)
                         } label: {
                             Label("Delete", systemImage: "trash")
+                        }
+                        if payment.transactionId != nil {
+                            Button {
+                                unlink(payment)
+                            } label: {
+                                Label("Unlink", systemImage: "link.badge.minus")
+                            }
+                            .tint(.indigo)
                         }
                     }
                 }
@@ -120,6 +122,44 @@ struct LoanDetailScreen: View {
                     currency: loan.currency,
                     sign: ""
                 )
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func linkedPaymentRow(_ payment: SharedLoanPaymentItem) -> some View {
+        if let source = payment.transactionId {
+            NavigationLink {
+                TransactionDetailView(
+                    transactionId: source.int64Value, facade: PennyWiseSharedFacade.companion.shared,
+                    onUpdate: { viewModel.loadLoan(id: loanId) }
+                )
+            } label: {
+                paymentRow(payment)
+            }
+            .accessibilityHint("Opens the linked transaction")
+        } else {
+            paymentRow(payment)
+        }
+    }
+
+    private func paymentRow(_ payment: SharedLoanPaymentItem) -> some View {
+        historyRow(
+            title: day(payment.occurredAtEpochMillis),
+            subtitle: payment.note ?? "Paid back",
+            amountMinor: payment.amountMinor,
+            currency: payment.currency,
+            sign: "\u{2212} "
+        )
+    }
+
+    private func unlink(_ payment: SharedLoanPaymentItem) {
+        Task {
+            do {
+                error = try await PlanningLinks.shared.unlinkLoanRepayment(id: payment.id)
+                viewModel.loadLoan(id: loanId)
+            } catch {
+                self.error = String(localized: "Couldn’t unlink the transaction.")
             }
         }
     }

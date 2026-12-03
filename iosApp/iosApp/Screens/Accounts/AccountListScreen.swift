@@ -6,6 +6,8 @@ struct AccountListScreen: View {
     @StateObject private var viewModel = AccountsViewModel()
     @State private var showAddAccount = false
     @State private var showAddCard = false
+    @State private var showMergeAccounts = false
+    @State private var editingCard: SharedCardItem?
     @State private var appeared = false
     @Environment(\.isAmoledActive) private var isAmoled
 
@@ -50,6 +52,8 @@ struct AccountListScreen: View {
                     } label: {
                         Label("Add Card", systemImage: "creditcard")
                     }
+                    Button("Merge Accounts", systemImage: "arrow.triangle.merge") { showMergeAccounts = true }
+                        .disabled(viewModel.accounts.filter { !$0.isCreditCard }.count < 2)
                 } label: {
                     Image(systemName: "plus")
                 }
@@ -66,7 +70,7 @@ struct AccountListScreen: View {
         }
         .sheet(isPresented: $showAddAccount) {
             NavigationStack {
-                AddEditAccountScreen(viewModel: viewModel, onSave: {
+                AddEditAccountScreen(viewModel: viewModel, onSave: { _ in
                     viewModel.loadAccounts()
                 })
             }
@@ -76,6 +80,14 @@ struct AccountListScreen: View {
                 AddCardSheet(viewModel: viewModel, onSave: {
                     viewModel.loadAccounts()
                 })
+            }
+        }
+        .sheet(isPresented: $showMergeAccounts) {
+            MergeAccountsSheet(viewModel: viewModel)
+        }
+        .sheet(item: $editingCard) { card in
+            NavigationStack {
+                AddCardSheet(viewModel: viewModel, editingCard: card, onSave: viewModel.loadAccounts)
             }
         }
     }
@@ -128,6 +140,11 @@ struct AccountListScreen: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
+                        if let card = viewModel.cards.first(where: {
+                            account.isCreditCard && $0.bankName == account.bankName && $0.cardLast4 == account.accountLast4
+                        }) {
+                            Button("Edit Card", systemImage: "creditcard") { editingCard = card }
+                        }
                         Button(role: .destructive) {
                             viewModel.deleteAccount(
                                 bankName: account.bankName,
@@ -197,7 +214,8 @@ struct AccountListScreen: View {
                 .padding(.vertical, AppSpacing.lg)
             } else {
                 ForEach(unlistedCards, id: \.id) { card in
-                    CardRow(card: card)
+                    Button { editingCard = card } label: { CardRow(card: card) }
+                        .buttonStyle(.plain)
                         .contextMenu {
                             Button(role: .destructive) {
                                 viewModel.deleteCard(cardId: card.id)
@@ -207,6 +225,88 @@ struct AccountListScreen: View {
                         }
                 }
             }
+        }
+    }
+}
+
+extension SharedCardItem: @retroactive Identifiable {}
+
+private struct MergeAccountsSheet: View {
+    @ObservedObject var viewModel: AccountsViewModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var sourceKey = ""
+    @State private var targetKey = ""
+    @State private var confirming = false
+    @State private var saving = false
+    @State private var error: String?
+
+    private var accounts: [SharedAccountItem] { viewModel.accounts.filter { !$0.isCreditCard } }
+    private var source: SharedAccountItem? { accounts.first(where: { $0.accountKey == sourceKey }) }
+    private var targets: [SharedAccountItem] {
+        guard let source else { return [] }
+        return accounts.filter { $0.accountKey != source.accountKey && $0.currency == source.currency }
+    }
+    private var target: SharedAccountItem? { targets.first(where: { $0.accountKey == targetKey }) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Move from", selection: $sourceKey) {
+                        Text("Choose account").tag("")
+                        ForEach(accounts, id: \.accountKey) { account in
+                            Text(label(account)).tag(account.accountKey)
+                        }
+                    }
+                    Picker("Move into", selection: $targetKey) {
+                        Text("Choose destination").tag("")
+                        ForEach(targets, id: \.accountKey) { account in
+                            Text(label(account)).tag(account.accountKey)
+                        }
+                    }
+                    .disabled(source == nil)
+                } footer: {
+                    Text("Transactions move to the destination. Its balance and balance history stay as recorded. The source account and its balance history are removed.")
+                }
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+            .navigationTitle("Merge Accounts")
+            .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: sourceKey) { _ in targetKey = "" }
+            .interactiveDismissDisabled(saving)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }.disabled(saving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Merge") { confirming = true }.disabled(source == nil || target == nil || saving)
+                }
+            }
+            .confirmationDialog("Merge these accounts?", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Merge Accounts", role: .destructive) { Task { await merge() } }
+            }
+        }
+    }
+
+    private func label(_ account: SharedAccountItem) -> String {
+        "\(account.bankName) ••\(account.accountLast4) (\(account.currency))"
+    }
+
+    private func merge() async {
+        guard !saving, let source, let target else { return }
+        guard BankMessagePreferences.ignores(bank: source.bankName, last4: source.accountLast4) ==
+                BankMessagePreferences.ignores(bank: target.bankName, last4: target.accountLast4) else {
+            error = String(localized: "Choose the same bank message setting for both accounts before merging.")
+            return
+        }
+        saving = true
+        defer { saving = false }
+        do {
+            try await viewModel.facade.mergeAccounts(source: source, target: target)
+            viewModel.loadAccounts()
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 }
@@ -272,6 +372,12 @@ private struct CardRow: View {
                 Text("••\(card.cardLast4) \u{00B7} \(card.cardType.capitalized)")
                     .font(AppTypography.caption2)
                     .foregroundStyle(.secondary)
+                if let linked = card.accountLast4 {
+                    Text("Linked account ••\(linked)").font(AppTypography.caption2).foregroundStyle(.secondary)
+                }
+                if !card.isActive {
+                    Text("Inactive").font(AppTypography.caption2).foregroundStyle(.secondary)
+                }
             }
 
             Spacer()
@@ -334,14 +440,23 @@ extension SharedAccountItem {
 
 struct AddCardSheet: View {
     @ObservedObject var viewModel: AccountsViewModel
+    var editingCard: SharedCardItem?
     var onSave: () -> Void
     @Environment(\.dismiss) private var dismiss
 
     @State private var cardLast4 = ""
     @State private var cardType = "CREDIT"
     @State private var bankName = ""
+    @State private var linkedLast4: String?
+    @State private var active = true
+    @State private var saving = false
+    @State private var error: String?
 
     private let cardTypes = ["CREDIT", "DEBIT"]
+    private var bank: String { bankName.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var linkedAccounts: [SharedAccountItem] {
+        viewModel.accounts.filter { !$0.isCreditCard && $0.bankName == bank }
+    }
 
     var body: some View {
         Form {
@@ -352,7 +467,8 @@ struct AddCardSheet: View {
                 TextField("Card Last 4 Digits", text: $cardLast4)
                     .keyboardType(.numberPad)
                     .onChange(of: cardLast4) { newValue in
-                        let filtered = String(newValue.filter(\.isNumber).prefix(4))
+                        let filtered = newValue.compactMap(\.wholeNumberValue).filter { $0 < 10 }.prefix(4)
+                            .map(String.init).joined()
                         if filtered != newValue { cardLast4 = filtered }
                     }
 
@@ -361,27 +477,57 @@ struct AddCardSheet: View {
                         Text(type.capitalized).tag(type)
                     }
                 }
+                Picker("Linked Account", selection: $linkedLast4) {
+                    Text("None").tag(nil as String?)
+                    ForEach(linkedAccounts, id: \.accountKey) { account in
+                        Text("••\(account.accountLast4) (\(account.currency))").tag(Optional(account.accountLast4))
+                    }
+                    if let linkedLast4, !linkedAccounts.contains(where: { $0.accountLast4 == linkedLast4 }) {
+                        Text("Unavailable account ••\(linkedLast4)").tag(Optional(linkedLast4))
+                    }
+                }
+                Toggle("Active", isOn: $active)
+            }
+            if let error { Text(error).foregroundStyle(.red) }
+        }
+        .navigationTitle(editingCard == nil ? "Add Card" : "Edit Card")
+        .navigationBarTitleDisplayMode(.inline)
+        .interactiveDismissDisabled(saving)
+        .onAppear {
+            if let editingCard {
+                bankName = editingCard.bankName
+                cardLast4 = editingCard.cardLast4
+                cardType = editingCard.cardType
+                linkedLast4 = editingCard.accountLast4
+                active = editingCard.isActive
             }
         }
-        .navigationTitle("Add Card")
-        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { dismiss() }
+                Button("Cancel") { dismiss() }.disabled(saving)
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") {
-                    _ = viewModel.createCard(
-                        cardLast4: cardLast4,
-                        cardType: cardType,
-                        bankName: bankName,
-                        accountLast4: nil
-                    )
-                    onSave()
-                    dismiss()
+                    Task { await save() }
                 }
-                .disabled(bankName.isEmpty || cardLast4.count != 4)
+                .disabled(bank.isEmpty || cardLast4.count != 4 || saving)
             }
+        }
+    }
+
+    private func save() async {
+        guard !saving else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            try await viewModel.facade.saveManagedCard(
+                id: editingCard.map { KotlinLong(value: $0.id) }, cardLast4: cardLast4, cardType: cardType,
+                bankName: bank, link: linkedLast4, isActive: active
+            )
+            onSave()
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 }

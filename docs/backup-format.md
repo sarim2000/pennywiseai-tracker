@@ -102,6 +102,66 @@ one file format and every v1.x app can read it (older apps ignore the key):
 - A transaction whose `receiptPath` file is missing shows "Receipt photo not
   included in this backup" on its detail screen.
 
+### iPhone receipt files
+
+The iPhone app stores one receipt per transaction in its private Application
+Support directory. Photos are resized and saved as JPEG without location or
+camera metadata. The app accepts unlocked PDFs up to 5 MiB and 300 pages. The receipt can
+only be opened while amounts are visible. Removing an attachment leaves the
+transaction intact.
+
+Native iPhone v12 backups can carry a `receipts` array with `transactionIndex`
+and base64 `data`. The index refers to the zero-based position in the file's
+transaction list. Room row IDs and filenames never appear in the archive.
+Exports include at most 5 MiB per receipt and 50 MiB of receipts total and
+report any omitted files. The share copy uses iOS file protection and is
+removed from temporary storage when sharing finishes.
+
+The import preview validates the attachment content and its unique, in-range
+transaction index before writing anything. After the ledger commits, the app
+uses the new transaction IDs in insertion order to restore files and remove
+attachments for the rows replaced. A failed ledger transaction leaves the
+current receipt files intact. A filesystem error after a successful ledger
+restore is reported separately. An older iPhone backup has no receipt bytes
+to restore. Android backup receipt entries are listed as skipped on iPhone.
+
+### Merchant display names on iPhone
+
+Native iPhone v13 backups include an optional `extras.merchantAliases`
+collection. Each record carries `merchantName`, `alias`, and
+`updatedAtEpochMillis`. The app matches a whole merchant name after trimming
+outer whitespace and comparing case-insensitively. The same match applies to
+existing and future manual, bank-message, and statement transactions.
+
+Alias edits affect transaction and merchant report labels in the app and
+transaction search. Stored merchant names, amount calculation, classification
+rules and duplicate checks use the original data. CSV exports, portable
+Android ledger exports, downloadable reports, widgets and automation
+notifications keep original merchant names.
+
+Restoring a v13 alias collection replaces the current collection. Older
+iPhone backups leave it unchanged. When merging an Android backup, an alias
+already on the iPhone wins. Portable Android ledger exports report omitted
+alias records. Use a native iPhone backup to preserve them.
+
+### iPhone folder backups
+
+Choose a folder in Files, then save the folder backup settings. **Back Up Now**
+writes a new native iPhone archive there. If you enable the daily option, a due
+backup runs when you next open and unlock PennyWise. Folder backups use
+encryption by default and keep the passphrase in this device’s Keychain.
+Receipt inclusion is optional. Every successful run writes a new file atomically,
+so previous backups stay available. Your Files provider may sync the files you save there.
+
+If Files access expires or is revoked, choose the folder again. Forgetting the
+folder removes the saved bookmark and its Keychain entry from PennyWise. Keep
+the passphrase to restore existing encrypted archives. [Apple directory access](https://developer.apple.com/documentation/uikit/providing-access-to-directories)
+
+Native iPhone archives store custom category order on the category rows. Emoji
+overrides are optional preferences keyed by category name. Restore validates
+each override as a single emoji grapheme. An older archive without that
+preference keeps the iPhone’s current overrides.
+
 ## Savings goals (#914)
 
 Two tables, both in `DatabaseSnapshot` with defaulted lists, plus defaulted

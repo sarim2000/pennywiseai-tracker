@@ -3,11 +3,14 @@ package com.pennywiseai.shared.data.backup
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
+import com.pennywiseai.shared.data.local.entity.SharedCardEntity
 import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
+import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
+import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionSplitEntity
 import com.pennywiseai.shared.data.local.entity.SharedTripEntity
@@ -19,8 +22,8 @@ import com.pennywiseai.shared.domain.tags.Tags
 /**
  * The collections an iOS backup holds, in today's minor units, each transaction with its
  * split parts. Restore writes them as they are (no manual-add path, so no balance or rule side
- * effects) and replaces what the database holds for each, all in one Room transaction. Subscriptions, rules and cards are not part
- * of a backup and are left alone. [goals] is null for a backup made before goals were kept: the
+ * effects) and replaces what the database holds for each, all in one Room transaction. An older
+ * backup leaves subscriptions, rules and cards alone when [extras] is absent. [goals] is null for a backup made before goals were kept: the
  * goals on this device then stay as they are. [loans] is null the same way for a backup made
  * before loans were kept, and [trips] for one made before trips (whose rows come back in no trip).
  */
@@ -31,7 +34,15 @@ data class SharedBackupSnapshot(
     val transactions: List<SharedBackupTransaction>,
     val goals: List<SharedBackupGoal>? = null,
     val loans: List<SharedBackupLoan>? = null,
-    val trips: List<SharedBackupTrip>? = null
+    val trips: List<SharedBackupTrip>? = null,
+    val extras: SharedBackupExtras? = null
+)
+
+/** A missing collection leaves the stored rows alone. A present empty list replaces them with none. */
+data class SharedBackupExtras(
+    val subscriptions: List<SharedSubscriptionEntity>? = null,
+    val rules: List<SharedRuleEntity>? = null,
+    val cards: List<SharedCardEntity>? = null
 )
 
 /**
@@ -179,6 +190,22 @@ data class SharedBackupRestoreResult(
     val trips: Int = 0
 )
 
+/** Rows added by a merge, distinct from rows already on this device or rejected at commit. */
+data class SharedBackupMergeResult(
+    val transactions: Int = 0,
+    val categories: Int = 0,
+    val accounts: Int = 0,
+    val budgets: Int = 0,
+    val goals: Int = 0,
+    val loans: Int = 0,
+    val trips: Int = 0,
+    val subscriptions: Int = 0,
+    val cards: Int = 0,
+    val existingRows: Int = 0,
+    val skippedRows: Int = 0,
+    val error: String? = null
+)
+
 /**
  * Rows for one restore. Budget ids are assigned on insert, so each budget carries its own limits.
  * [transactionSplits] runs alongside [transactions]: entry i holds row i's parts (empty when it
@@ -199,7 +226,8 @@ internal data class SharedBackupTables(
     /** Null leaves the stored trips alone (their rows are replaced, so they are left with none). */
     val trips: List<SharedTripEntity>? = null,
     /** Alongside [transactions] the same way: entry i is the uid of the trip row i is in, or null. */
-    val transactionTrips: List<String?> = emptyList()
+    val transactionTrips: List<String?> = emptyList(),
+    val extras: SharedBackupExtras? = null
 )
 
 /** [value] in any case. A type this build doesn't know refuses the file rather than restoring the row as an expense. */
@@ -318,6 +346,19 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
             )
         }
     },
+    extras = extras?.let {
+        SharedBackupExtras(
+            subscriptions = it.subscriptions?.map { row ->
+                require(row.merchantName.isNotBlank() && row.amountMinor >= 0)
+                row.copy(id = 0)
+            },
+            rules = it.rules?.onEach { row -> require(row.id.isNotBlank() && row.name.isNotBlank()) },
+            cards = it.cards?.map { row ->
+                require(row.bankName.isNotBlank() && row.cardLast4.isNotBlank())
+                row.copy(id = 0)
+            }
+        )
+    },
     loans = loans?.map { loan ->
         SharedLoanEntity(
             uid = loan.uid,
@@ -422,5 +463,11 @@ internal fun SharedBackupTables.toSnapshot(): SharedBackupSnapshot = SharedBacku
             payments = payments.map { SharedBackupLoanPayment(it.uid, it.amountMinor, it.occurredAtEpochMillis, it.note) }
         )
     },
-    trips = trips?.map { SharedBackupTrip(it.uid, it.name, it.note, it.startEpochMillis, it.endEpochMillis, it.createdAtEpochMillis) }
+    trips = trips?.map { SharedBackupTrip(it.uid, it.name, it.note, it.startEpochMillis, it.endEpochMillis, it.createdAtEpochMillis) },
+    extras = extras?.let { stored ->
+        stored.copy(
+            subscriptions = stored.subscriptions?.map { it.copy(id = 0) },
+            cards = stored.cards?.map { it.copy(id = 0) }
+        )
+    }
 )

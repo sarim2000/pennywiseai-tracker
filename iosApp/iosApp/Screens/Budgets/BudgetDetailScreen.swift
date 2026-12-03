@@ -36,7 +36,7 @@ struct BudgetDetailScreen: View {
                 }
             }
         }
-        .sheet(isPresented: $showingEditSheet) {
+        .sheet(isPresented: $showingEditSheet, onDismiss: { viewModel.loadBudgetDetail(id: budgetId) }) {
             NavigationStack {
                 AddEditBudgetScreen(viewModel: viewModel, editingBudget: viewModel.selectedBudget)
             }
@@ -66,7 +66,9 @@ struct BudgetDetailScreen: View {
                     categoryBreakdownSection(budget)
                 }
 
-                dailyAllowanceCard(budget)
+                if let pace = viewModel.spendPace {
+                    dailyAllowanceCard(budget, pace: pace)
+                }
             }
             .padding(AppSpacing.md)
         }
@@ -91,7 +93,7 @@ struct BudgetDetailScreen: View {
                 .hiddenWhileAmountsHidden()
 
             HStack {
-                Label(budget.periodType.capitalized, systemImage: "calendar")
+                Label(budgetPeriodTitle(budget.periodType), systemImage: "calendar")
                     .font(AppTypography.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -153,13 +155,8 @@ struct BudgetDetailScreen: View {
         amountsHidden ? .primary : budgetColor(for: progress)
     }
 
-    private func dailyAllowanceCard(_ budget: BudgetItem) -> some View {
-        let remaining = budget.remainingMinor
-        let daysLeft = max(1, daysRemainingInPeriod(budget))
-
-        let dailyAllowance = remaining / Int64(daysLeft)
-
-        return VStack(spacing: AppSpacing.sm) {
+    private func dailyAllowanceCard(_ budget: BudgetItem, pace: BudgetSpendPace) -> some View {
+        VStack(spacing: AppSpacing.sm) {
             HStack {
                 Image(systemName: "calendar.badge.clock")
                     .foregroundStyle(.secondary)
@@ -168,28 +165,33 @@ struct BudgetDetailScreen: View {
                 Spacer()
             }
             HStack(alignment: .firstTextBaseline) {
-                MoneyText(minorUnits: dailyAllowance, currency: budget.currency)
+                MoneyText(minorUnits: pace.allowanceMinor, currency: budget.currency)
                     .font(AppTypography.amountMedium)
                     .foregroundStyle(tint(for: budget.progress))
                 Text("/ day")
                     .font(AppTypography.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text("\(daysLeft) days left")
+                Text("^[\(pace.remainingDays) day](inflect: true) left")
                     .font(AppTypography.caption)
                     .foregroundStyle(.secondary)
             }
+            Divider()
+            HStack {
+                Text("Projected Spend")
+                    .font(AppTypography.body)
+                Spacer()
+                MoneyText(minorUnits: pace.projectedMinor, currency: budget.currency)
+                    .font(AppTypography.amountMedium)
+            }
+            Text("Based on spending so far in this budget period.")
+                .font(AppTypography.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(AppSpacing.md)
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: AppCornerRadius.large))
     }
 
-    private func daysRemainingInPeriod(_ budget: BudgetItem) -> Int {
-        let now = Date()
-        let calendar = Calendar.current
-        let endOfMonth = calendar.date(byAdding: .month, value: 1, to: calendar.startOfDay(for: calendar.date(from: calendar.dateComponents([.year, .month], from: now))!))!
-        let days = calendar.dateComponents([.day], from: now, to: endOfMonth).day ?? 1
-        return max(1, days)
-    }
 }

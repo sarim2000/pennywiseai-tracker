@@ -71,6 +71,69 @@ final class PeriodSpendingTests: XCTestCase {
         XCTAssertEqual(AnalyticsPeriod.lastMonth.period.endEpochMillis, home.startEpochMillis)
     }
 
+    func testLatestReviewCoversACompletedCalendarPeriod() throws {
+        let cal = calendar("Asia/Amman")
+        let today = try XCTUnwrap(cal.date(from: DateComponents(year: 2026, month: 3, day: 12)))
+        for cycle in AnalyticsReviewCycle.allCases {
+            let completed = cycle.latestCompleted(on: today, calendar: cal)
+            let current = cycle.interval(containing: today, calendar: cal)
+            XCTAssertEqual(completed.end, current.start)
+            XCTAssertGreaterThan(completed.duration, 0)
+        }
+    }
+
+    func testReviewShowsCurrenciesThatOnlyHadSpendingInThePriorPeriod() {
+        let usd = SharedRecentTransactionItem(
+            transactionId: 2, merchantName: "Review fixture", category: "Others", amountMinor: 2_000,
+            currency: "USD", transactionType: "EXPENSE", occurredAtEpochMillis: 0,
+            note: nil, bankName: nil, accountLast4: nil, isRefund: false, excludedFromAnalytics: false,
+            splits: [], transferPairId: nil, isTransferIn: false, reimbursementStatus: nil
+        )
+        let current = PeriodSpending.shared.totals(rows: [row("EXPENSE", 800)])
+        let previous = PeriodSpending.shared.totals(rows: [row("EXPENSE", 1_000), usd])
+        let review = AnalyticsReviewCurrency.compare(current: current, previous: previous)
+        XCTAssertEqual(review.map(\.currency), ["JOD", "USD"])
+        XCTAssertEqual(review.compactMap(\.spendChangeMinor), [-200, -2_000])
+        XCTAssertEqual(review.map { $0.transactions.count }, [1, 0])
+    }
+
+    func testTagBreakdownsKeepOriginalCurrencyAndRefundsSeparate() {
+        func entry(_ id: Int64, _ amount: Int64, _ currency: String, refund: Bool = false) -> SharedRecentTransactionItem {
+            SharedRecentTransactionItem(
+                transactionId: id, merchantName: merchantPrefix + "Group", category: "Others", amountMinor: amount,
+                currency: currency, transactionType: refund ? "INCOME" : "EXPENSE", occurredAtEpochMillis: 0,
+                note: nil, bankName: nil, accountLast4: nil, isRefund: refund, excludedFromAnalytics: false,
+                splits: [], transferPairId: nil, isTransferIn: false, reimbursementStatus: nil
+            )
+        }
+        let groups = AnalyticsGrouping.tag.breakdown(
+            rows: [entry(1, 1_125, "JOD"), entry(2, 300, "USD"), entry(3, 120, "JOD", refund: true)],
+            filter: .expense,
+            tagsByTransaction: [1: ["Home", "Pet"], 2: ["Home"], 3: ["Home"]]
+        )
+        let home = groups.first { $0.title == "Home" }
+        XCTAssertEqual(home?.totals.map(\.currency), ["JOD", "USD"])
+        XCTAssertEqual(home?.totals.map(\.amountMinor), [1_005, 300])
+        XCTAssertEqual(groups.first { $0.title == "Pet" }?.transactions.map(\.transactionId), [1])
+    }
+
+    func testBudgetPaceUsesItsWindowAndCalendarDays() throws {
+        let cal = calendar("America/Asuncion")
+        let today = try XCTUnwrap(cal.date(from: DateComponents(year: 2023, month: 10, day: 1, hour: 18)))
+        let period = SpendingPeriod.month(containing: today, calendar: cal)
+        let budget = BudgetItem(
+            id: 1, name: "Pace fixture", limitMinor: 31_000, spentMinor: 3_000,
+            periodType: "monthly", groupType: "LIMIT", currency: "JOD", isActive: true,
+            categoryBreakdowns: [], startEpochMillis: period.startEpochMillis, endEpochMillis: period.endEpochMillis
+        )
+        let pace = try XCTUnwrap(BudgetSpendPace(budget: budget, spentToDate: 1_000, today: today, calendar: cal))
+        // October 1 starts after midnight due to the clock change, but still counts as a day.
+        XCTAssertEqual(pace.remainingDays, 31)
+        XCTAssertEqual(pace.allowanceMinor, 967)
+        XCTAssertEqual(pace.projectedMinor, 31_000)
+        XCTAssertNil(BudgetSpendPace(budget: budget, spentToDate: 1_000, today: period.end, calendar: cal))
+    }
+
     private func row(
         _ type: String, _ minor: Int64 = 1_000, refund: Bool = false, excluded: Bool = false,
         splits: [SharedTransactionSplit] = []

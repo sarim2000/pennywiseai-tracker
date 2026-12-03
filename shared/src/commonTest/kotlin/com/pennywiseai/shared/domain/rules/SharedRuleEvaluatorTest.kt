@@ -6,6 +6,7 @@ import com.pennywiseai.shared.data.model.SharedTransactionType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -187,11 +188,42 @@ class SharedRuleEvaluatorTest {
     }
 
     @Test
+    fun privateTextUsesOnlyTheSuppliedLocalSourceAndAndroidTextComparisons() {
+        val subject = SharedRuleEvaluator.Subject("Fixture Market")
+        val phrase = "Synthetic note 123"
+        for ((operator, typed) in listOf("CONTAINS" to "NOTE", "EQUALS" to phrase.lowercase(), "STARTS_WITH" to "synthetic")) {
+            val sms = rule(conditionsJson = """[{"field":"SMS_TEXT","operator":"$operator","value":"$typed"}]""")
+            val narration = rule(conditionsJson = """[{"field":"NARRATION","operator":"$operator","value":"$typed"}]""")
+            val local = RuleTextEvidence.localNote(phrase)
+            val captured = RuleTextEvidence.originalBankMessage(phrase)
+            assertNotNull(SharedRuleEvaluator.firstMatch(listOf(sms), subject, captured))
+            assertNull(SharedRuleEvaluator.firstMatch(listOf(sms), subject, local))
+            assertNotNull(SharedRuleEvaluator.firstMatch(listOf(narration), subject, local))
+            assertNull(SharedRuleEvaluator.firstMatch(listOf(narration), subject, captured))
+        }
+        val generated = RuleTextEvidence.localNote(com.pennywiseai.shared.domain.usecase.AiSmsValidator.AI_NOTE)
+        val aiMarker = rule(conditionsJson = """[{"field":"NARRATION","operator":"STARTS_WITH","value":"Read by AI"}]""")
+        assertNull(SharedRuleEvaluator.firstMatch(listOf(aiMarker), subject, generated))
+        assertFalse(RuleTextEvidence.originalBankMessage(phrase).toString().contains(phrase))
+    }
+
+    @Test
+    fun unavailableOriginalTextDoesNotMatchEvenNegationAndAllowsAnIndependentOrBranch() {
+        val subject = SharedRuleEvaluator.Subject("Fixture Market")
+        val sms = """{"field":"SMS_TEXT","operator":"CONTAINS","value":"Fixture"}"""
+        val ordinary = """{"field":"MERCHANT","operator":"EQUALS","value":"Fixture Market","logicalOperator":"OR"}"""
+        val negative = rule(conditionsJson = """[{"field":"SMS_TEXT","operator":"NOT_EQUALS","value":"Fixture"}]""")
+        assertNull(SharedRuleEvaluator.firstMatch(listOf(negative), subject))
+        assertNull(SharedRuleEvaluator.firstMatch(listOf(rule(conditionsJson = "[$sms]")), subject))
+        assertNotNull(SharedRuleEvaluator.firstMatch(listOf(rule(conditionsJson = "[$sms,$ordinary]")), subject))
+    }
+
+    @Test
     fun unsupported_condition_or_action_cannot_apply_a_partial_rule() {
         val compound = rule(conditionsJson = """
             [
               {"field":"MERCHANT","operator":"CONTAINS","value":"market"},
-              {"field":"SMS_TEXT","operator":"CONTAINS","value":"sample","logicalOperator":"OR"}
+              {"field":"TAGS","operator":"CONTAINS","value":"sample","logicalOperator":"OR"}
             ]
         """.trimIndent())
         assertNull(SharedRuleEvaluator.firstMatch(listOf(compound), "Sample Market"))

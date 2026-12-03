@@ -31,7 +31,7 @@ class SharedAndroidRuleBackupTest {
         val captureBlock = rule("fixture-capture-block", name = "Fixture Bank Block", actions = """[$block]""")
         val unsupported = listOf(
             rule("fixture-template", system = true),
-            rule("fixture-private-condition", conditions = """[$merchant,{"field":"SMS_TEXT","operator":"CONTAINS","value":"fixture"}]"""),
+            rule("fixture-private-comparison", conditions = """[$merchant,{"field":"SMS_TEXT","operator":"NOT_EQUALS","value":"fixture"}]"""),
             rule("fixture-time-condition", conditions = """[{"field":"TRANSACTION_DATE","operator":"EQUALS","value":"2026-02-29"}]"""),
             rule("fixture-comparison", conditions = """[{"field":"MERCHANT","operator":"NOT_EQUALS","value":"Fixture Store"}]"""),
             rule("fixture-unknown-join", conditions = """[{"field":"MERCHANT","operator":"CONTAINS","value":"Fixture","logicalOperator":"XOR"}]"""),
@@ -103,6 +103,20 @@ class SharedAndroidRuleBackupTest {
         assertNull(SharedRuleEvaluator.firstMatch(listOf(restored), SharedRuleEvaluator.Subject("Fixture Shop", bank = "Fixture Bank")))
         val otherAccount = SharedRuleEvaluator.Subject("Fixture Shop", accountKey = "Fixture Bank||0124")
         assertEquals("Fixture Transport", SharedRuleEvaluator.firstMatch(listOf(restored), otherAccount)?.category)
+        val result = exportRules(listOf(restored))
+        assertTrue(result.omittedSections.isEmpty())
+        val again = SharedAndroidBackupReader.parse(assertNotNull(result.json), "Asia/Amman")
+        assertEquals(listOf(restored), again.snapshot?.extras?.rules)
+    }
+
+    @Test
+    fun privateLocalRuleCriteriaRoundTripInUserControlledPortableFiles() {
+        val conditions = """[{"field":"SMS_TEXT","operator":"STARTS_WITH","value":"Fixture message"},{"field":"NARRATION","operator":"EQUALS","value":"Fixture description","logicalOperator":"OR"}]"""
+        val original = rule("fixture-private-rule", conditions = conditions)
+        val preview = SharedAndroidBackupReader.parse(archive(listOf(original)), "Asia/Amman")
+        assertTrue(preview.unsupportedSections.isEmpty())
+        val restored = assertNotNull(preview.snapshot?.extras?.rules).single()
+        assertEquals(Json.parseToJsonElement(conditions), Json.parseToJsonElement(restored.conditionsJson))
         val result = exportRules(listOf(restored))
         assertTrue(result.omittedSections.isEmpty())
         val again = SharedAndroidBackupReader.parse(assertNotNull(result.json), "Asia/Amman")

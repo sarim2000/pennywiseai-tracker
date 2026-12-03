@@ -126,6 +126,33 @@ class ImportStatementUseCaseTest {
     }
 
     @Test
+    fun statementRulesMatchTheDescriptionButNeverTreatTheRawRowAsAnSms() = runTest {
+        val rules = FakeRules()
+        val smsBlock = SharedRuleEntity(
+            id = "fixture-sms-block", name = "Fixture SMS block", priority = 0,
+            conditionsJson = """[{"field":"SMS_TEXT","operator":"CONTAINS","value":"Fixture raw row"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"BLOCK","value":""}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+        )
+        rules.rows += smsBlock
+        rules.rows += smsBlock.copy(
+            id = "fixture-note-rule",
+            conditionsJson = """[{"field":"NARRATION","operator":"CONTAINS","value":"fixture description"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Fixture Description Match"}]"""
+        )
+        val reviewed = ImportStatementUseCase(
+            transactions, rules, merchantMappingRepository = null, categoryRepository = null,
+            references = { emptyList() }, write = { _, _ -> 0 }
+        )
+        val row = SliceSharedStatementParser().parse(STATEMENT).single().copy(
+            category = "Others", note = "Fixture description", rawText = "Fixture raw row"
+        )
+        val result = reviewed.previewRows(listOf(row, row.copy(note = "A different note")), invalidRows = 0)
+        assertEquals(listOf("Fixture Description Match", "Others"), result.rows.map { it.category })
+        assertTrue(result.rows.none { it.isBlocked })
+    }
+
+    @Test
     fun aRuleBlocksExplicitCategoriesWithoutChangingSourceIdentityOrHidingAnEligibleRow() = runTest {
         val rules = FakeRules()
         rules.rows += SharedRuleEntity(

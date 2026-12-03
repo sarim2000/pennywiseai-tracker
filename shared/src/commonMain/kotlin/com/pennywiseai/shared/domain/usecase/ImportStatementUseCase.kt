@@ -19,6 +19,7 @@ import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
 import com.pennywiseai.shared.domain.merchants.MerchantClassifier
 import com.pennywiseai.shared.domain.rules.RuleAccountIdentity
 import com.pennywiseai.shared.domain.rules.RuleCalendarTime
+import com.pennywiseai.shared.domain.rules.RuleTextEvidence
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.TimeZone
@@ -73,8 +74,9 @@ internal class ImportStatementUseCase(
                 merchant, parsed.bankName, originalCategory, parsed.transactionType.name, parsed.amountMinor, currency, ruleLocalTimestamp,
                 accountKey = RuleAccountIdentity.ledgerKey(parsed.bankName, parsed.accountLast4)
             )
-            val blocked = SharedRuleEvaluator.blocksBankCapture(rules, subject)
-            val adjustment = if (blocked || parsed.preserveClassification) null else SharedRuleEvaluator.firstMatch(rules, subject)
+            val text = RuleTextEvidence.localNote(parsed.note)
+            val blocked = SharedRuleEvaluator.blocksBankCapture(rules, subject, text)
+            val adjustment = if (blocked || parsed.preserveClassification) null else SharedRuleEvaluator.firstMatch(rules, subject, text)
             val type = adjustment?.transactionType?.let { raw -> SharedTransactionType.entries.firstOrNull { it.name == raw } }
                 ?: parsed.transactionType
             val category = adjustment?.category ?: originalCategory

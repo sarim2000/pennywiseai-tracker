@@ -4,6 +4,7 @@ import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.domain.rules.RuleAccountIdentity
+import com.pennywiseai.shared.domain.rules.RuleTextEvidence
 import com.pennywiseai.shared.domain.rules.SharedRuleApplicationDraft
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 
@@ -55,7 +56,8 @@ data class SharedStatementBalanceCheck internal constructor(
     val recordedBalanceMinor: Long,
     val canApply: Boolean,
     internal val recordedTimestamp: Long,
-    internal val ruleSubject: SharedRuleEvaluator.Subject
+    internal val ruleSubject: SharedRuleEvaluator.Subject,
+    internal val ruleText: RuleTextEvidence
 )
 
 internal data class SharedStatementCandidate(
@@ -73,7 +75,7 @@ internal data class SharedStatementCandidate(
     val blockedAtPreview: Boolean = false
 ) {
     fun isBlockedBy(rules: List<SharedRuleEntity>): Boolean =
-        blockedAtPreview || SharedRuleEvaluator.blocksBankCapture(rules, ruleSubject)
+        blockedAtPreview || SharedRuleEvaluator.blocksBankCapture(rules, ruleSubject, RuleTextEvidence.localNote(transaction.note))
 
     // Bank references can repeat across two accounts or opposite directions of one payment.
     fun samePayment(existing: SharedTransaction): Boolean =

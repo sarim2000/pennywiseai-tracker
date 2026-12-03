@@ -98,6 +98,29 @@ class RuleHistoryStoreTest {
     }
 
     @Test
+    fun historicalApplyUsesLocalNotesButCannotReevaluateAnOriginalSms() = runTest {
+        val notesRule = rule.copy(
+            conditionsJson = """[{"field":"NARRATION","operator":"CONTAINS","value":"Fixture note"}]"""
+        )
+        val smsRule = rule.copy(
+            id = "fixture-sms-rule",
+            conditionsJson = """[{"field":"SMS_TEXT","operator":"CONTAINS","value":"Fixture original SMS"}]"""
+        )
+        database.ruleDao().upsert(notesRule)
+        database.ruleDao().upsert(smsRule)
+        database.categoryDao().insert(SharedCategoryEntity(name = "Groceries", colorHex = "#ffffff", createdAtEpochMillis = 1, updatedAtEpochMillis = 1))
+        val note = ledger.insert(transaction("with-note", "Others").copy(note = "Fixture note").toEntity(), false, 2, null, null)
+        val sms = ledger.insert(transaction("with-sms", "Others").toEntity(), false, 2, null, "Fixture original SMS")
+        val selected = listOf(note, sms)
+
+        assertEquals(0, ledger.applyHistoricalCategoryRule(smsRule.toItem(), selected, 3))
+        assertEquals(1, ledger.applyHistoricalCategoryRule(notesRule.toItem(), selected, 4))
+        assertEquals("Groceries", ledger.byId(note)?.category)
+        assertEquals("Others", ledger.byId(sms)?.category)
+        assertEquals(note, history.recent(null).single().transactionId)
+    }
+
+    @Test
     fun historicalApplyUsesEachSelectedRowsSignedAmountAndCurrency() = runTest {
         val amountRule = rule.copy(
             conditionsJson = """[{"field":"AMOUNT","operator":"GREATER_THAN","value":"-0.1201"}]"""

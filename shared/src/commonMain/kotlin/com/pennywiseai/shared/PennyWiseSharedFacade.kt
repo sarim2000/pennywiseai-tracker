@@ -2725,7 +2725,7 @@ class PennyWiseSharedFacade private constructor(private val scope: SharedLedgerS
                     RuleCalendarTime.storedOrDate(row.ruleLocalTimestamp, row.occurredAtEpochMillis, zone),
                     accountKey = RuleAccountIdentity.ledgerKey(row.bankName, row.accountLast4, row.transactionHash)
                 )
-                if (SharedRuleEvaluator.historicalCategory(rule, subject) == null) null else row.toItem()
+                if (SharedRuleEvaluator.historicalCategory(rule, subject, row.note) == null) null else row.toItem()
             }
         }
 

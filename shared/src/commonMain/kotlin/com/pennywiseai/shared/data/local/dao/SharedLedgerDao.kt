@@ -49,6 +49,7 @@ import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.reimbursements.Reimbursements
 import com.pennywiseai.shared.domain.rules.RuleAccountIdentity
 import com.pennywiseai.shared.domain.rules.RuleCalendarTime
+import com.pennywiseai.shared.domain.rules.RuleTextEvidence
 import com.pennywiseai.shared.domain.rules.SharedRuleApplicationDraft
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import com.pennywiseai.shared.domain.trips.Trips
@@ -235,7 +236,7 @@ abstract class SharedLedgerDao {
             !hasLaterTransactions(bank, last4, latest.currency, row.occurredAtEpochMillis)
         return SharedStatementBalanceCheck(
             bank, last4, row.currency, row.occurredAtEpochMillis, reported, latest.balanceMinor, canApply, latest.timestampEpochMillis,
-            ruleSubject
+            ruleSubject, RuleTextEvidence.localNote(row.note)
         )
     }
 
@@ -243,7 +244,7 @@ abstract class SharedLedgerDao {
     @Transaction
     internal open suspend fun applyStatementBalance(check: SharedStatementBalanceCheck, now: Long): Boolean {
         if (!check.canApply) return false
-        if (SharedRuleEvaluator.blocksBankCapture(activeStatementRules(), check.ruleSubject)) return false
+        if (SharedRuleEvaluator.blocksBankCapture(activeStatementRules(), check.ruleSubject, check.ruleText)) return false
         val account = latestBalance(check.bankName, check.accountLast4)
             ?.takeIf {
                 !it.isCreditCard && it.currency.equals(check.currency, true) &&
@@ -429,7 +430,7 @@ abstract class SharedLedgerDao {
                     RuleCalendarTime.storedOrDate(row.ruleLocalTimestamp, row.occurredAtEpochMillis, zone),
                     accountKey = RuleAccountIdentity.ledgerKey(row.bankName, row.accountLast4, row.transactionHash)
                 )
-                val category = SharedRuleEvaluator.historicalCategory(rule, subject) ?: continue
+                val category = SharedRuleEvaluator.historicalCategory(rule, subject, row.note) ?: continue
                 require(categoryExists(category)) { "The rule's category no longer exists." }
                 updateRow(row.copy(category = category, updatedAtEpochMillis = now))
                 recordRuleApplication(application, row.id, now)

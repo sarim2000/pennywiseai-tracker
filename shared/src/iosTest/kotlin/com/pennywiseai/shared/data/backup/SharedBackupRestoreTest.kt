@@ -235,7 +235,7 @@ class SharedBackupRestoreTest {
         val active = ruleForAndroidMerge("fixture-compatible-active", "Fixture Active From Android")
             .copy(actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Fixture Category"}]""")
         val unsupported = ruleForAndroidMerge("fixture-unsupported-rule", "Fixture Unsupported")
-            .copy(conditionsJson = """[{"field":"SMS_TEXT","operator":"CONTAINS","value":"fixture"}]""")
+            .copy(conditionsJson = """[{"field":"SMS_TEXT","operator":"NOT_EQUALS","value":"fixture"}]""")
         val incoming = source.copy(
             categories = emptyList(),
             transactions = listOf(tx("Test Store Already Classified", "fixture-android-transaction").copy(category = "Others")),

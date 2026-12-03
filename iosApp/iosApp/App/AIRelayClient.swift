@@ -291,13 +291,12 @@ final class AIRelayClient: ObservableObject {
         return client
     }
 
-    private static func prepareRuleReview(
+    static func prepareRuleReview(
         _ change: AIRelayRuleProposal, proposal: AIRelayReviewedProposal, facade: PennyWiseSharedFacade
     ) async throws -> AIRelayPreparedReview {
         let editor = facade.reviewedRuleEdits()
         let draft = try await editor.prepare(operation: change.operation.rawValue, argumentsJson: change.argumentsJSON)
-        guard draft.operation == change.operation.rawValue, draft.before?.description == nil,
-              draft.after?.description == nil else { throw AIRelayFailure.invalidResponse }
+        guard draft.operation == change.operation.rawValue else { throw AIRelayFailure.invalidResponse }
         let review = AIRelayRuleReview(
             operation: change.operation, before: draft.before.map(ruleState), after: draft.after.map(ruleState),
             applyToPast: draft.applyToPast,

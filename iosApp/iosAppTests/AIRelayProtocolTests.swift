@@ -1,4 +1,5 @@
 import Foundation
+import Shared
 import XCTest
 @testable import iosApp
 
@@ -570,6 +571,24 @@ extension AIRelayProtocolTests {
 }
 
 extension AIRelayProtocolTests {
+    @MainActor
+    func testV6RulePreviewUsesTheRealSharedDraft() async throws {
+        let name = "Fixture Rule \(UUID().uuidString)"
+        let change = try XCTUnwrap(AIRelayRuleProposal(operation: .create, arguments: [
+            "name": name,
+            "conditions": [["field": "MERCHANT", "operator": "EQUALS", "value": "Fixture Store"]],
+            "actions": [["field": "TYPE", "actionType": "SET", "value": "EXPENSE"]],
+        ]))
+        let proposal = AIRelayReviewedProposal.rule(change)
+        let facade = PennyWiseSharedFacade.companion.shared
+        let prepared = try await AIRelayClient.prepareRuleReview(change, proposal: proposal, facade: facade)
+        XCTAssertTrue(prepared.matches(proposal))
+        guard case let .rule(review) = prepared.details else { return XCTFail("Expected a staged rule.") }
+        XCTAssertEqual(review.after?.name, name)
+        XCTAssertEqual(review.after?.actions.first?.value, "EXPENSE")
+        XCTAssertFalse(facade.getAllRules().contains { $0.name == name })
+    }
+
     func testV6RuleAndMerchantWireRejectUnsupportedPrivateFieldsAndOlderVersions() throws {
         let create: [String: Any] = [
             "name": "Test Rule", "priority": 20,

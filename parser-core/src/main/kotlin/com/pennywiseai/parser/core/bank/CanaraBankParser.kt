@@ -20,7 +20,7 @@ class CanaraBankParser : BaseIndianBankParser() {
     override fun canHandle(sender: String): Boolean {
         val normalizedSender = sender.uppercase()
         return normalizedSender.contains("CANBNK") ||
-                normalizedSender.contains("CANARA")
+            normalizedSender.contains("CANARA")
     }
 
     override fun extractAmount(message: String): BigDecimal? {
@@ -160,6 +160,13 @@ class CanaraBankParser : BaseIndianBankParser() {
 
         // Skip failed transactions
         if (lowerMessage.contains("failed due to")) {
+            return false
+        }
+
+        // Skip credit card bill payment confirmations ("Payment of INR X received
+        // for CanaraBank CreditCard 1234") — a transfer from the user's own
+        // account, not income. Matches HDFC / ICICI.
+        if (lowerMessage.contains("received for canarabank creditcard")) {
             return false
         }
 

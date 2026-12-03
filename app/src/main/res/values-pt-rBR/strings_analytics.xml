@@ -58,7 +58,6 @@
     <string name="analytics_summary_per_day">" /dia"</string>
     <string name="analytics_summary_percent_of_total">%1$d%% do total</string>
     <!-- Pie charts -->
-    <string name="analytics_pie_unknown">Desconhecido</string>
     <string name="analytics_pie_percent">(%1$d%%)</string>
     <!-- Breakdown cards -->
     <string name="analytics_spending_by_category">Gastos por Categoria</string>

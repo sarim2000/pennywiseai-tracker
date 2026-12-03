@@ -5,15 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.currency.CurrencyConversionService
-import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
-import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.database.entity.expandWithChildren
 import com.pennywiseai.tracker.data.database.entity.parentNameOf
-import com.pennywiseai.tracker.data.ledger.countingTransferPairsOnce
-import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
@@ -36,6 +32,7 @@ import com.pennywiseai.tracker.presentation.common.accountOptions
 import com.pennywiseai.tracker.presentation.common.getCycleAwareDateRange
 import com.pennywiseai.tracker.presentation.common.getDateRangeForPeriod
 import com.pennywiseai.tracker.ui.components.BalancePoint
+import com.pennywiseai.tracker.ui.components.PointSpan
 import com.pennywiseai.tracker.utils.CurrencyUtils
 import com.pennywiseai.tracker.utils.Money
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -44,8 +41,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
+import java.math.BigInteger
+import java.math.RoundingMode
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 
@@ -105,8 +103,7 @@ class AnalyticsViewModel @Inject constructor(
     // apply / filter-by-tag) stays free.
     val isProEntitled: StateFlow<Boolean> = entitlementGate.isProEntitled
 
-    // Colors plus the sub-category → parent map (#374): Analytics rolls each
-    // sub-category into its parent, and a parent filter includes its children.
+    // Colors and the sub-category → parent map for the unfiltered overview (#374).
     private class CategoryIndex(
         val colors: Map<String, String>,
         val parentOf: Map<String, String>,
@@ -272,11 +269,9 @@ class AnalyticsViewModel @Inject constructor(
     }.flatMapLatest { (triple, tagMap) ->
         val (filterState, balances, catIndex) = triple
         val categoryColorMap = catIndex.colors
-        // Roll sub-categories into their parent — except when the user filtered
-        // on a sub-category itself: then the row should be that leaf, not its parent.
-        // Only the selected sub-category is exempt; other children (e.g. the
-        // Groceries half of a Coffee/Groceries split) still roll into their parent.
-        val parentOf = catIndex.parentOf - listOfNotNull(filterState.categoryFilter)
+        // The filtered breakdown shows each category in the family separately.
+        val categoryFilterSet = filterState.categoryFilter?.let { catIndex.all.expandWithChildren(listOf(it)) }
+        val parentOf = if (categoryFilterSet == null) catIndex.parentOf else emptyMap()
         // Determine date range based on selected period. The two "month"
         // periods are special: they follow the user's custom budget cycle
         // (e.g. 25th → 24th) instead of the calendar month, so the analytics
@@ -374,7 +369,6 @@ class AnalyticsViewModel @Inject constructor(
 
                 // Apply category filter
                 // A parent category filter includes its sub-categories (#374).
-                val categoryFilterSet = filterState.categoryFilter?.let { catIndex.all.expandWithChildren(listOf(it)) }
                 val categoryFilteredWithSplits = categoryFilterSet?.let { set ->
                     filteredTransactionsWithSplits.filter { txWithSplits ->
                         txWithSplits.getAmountByCategory().keys
@@ -396,33 +390,6 @@ class AnalyticsViewModel @Inject constructor(
                 }
                 var totalSpending = counted.sumOf { it.money.amount }
 
-                // Build category breakdown considering splits
-                val categoryAmounts = mutableMapOf<String, BigDecimal>()
-                val categoryTransactionCounts = mutableMapOf<String, Int>()
-                // Each category's merchants, by the share of each row filed under it.
-                val categoryMerchants = mutableMapOf<String, MutableMap<String, MerchantData>>()
-
-                for (txWithSplits in categoryFilteredWithSplits) {
-                    val fromCurrency = txWithSplits.transaction.currency
-                    txWithSplits.getAmountByCategory().forEach { (category, amount) ->
-                        // Sub-categories roll up into their parent row (#374).
-                        val categoryName = category.ifEmpty { "Others" }.let { parentOf[it] ?: it }
-                        val converted = if (isUnified) {
-                            currencyConversionService.convertAmountOrNull(amount, fromCurrency, displayCurrency)
-                                ?: return@forEach // never-rated pair — skip, don't face-value (#670)
-                        } else {
-                            amount
-                        }
-                        categoryAmounts[categoryName] = (categoryAmounts[categoryName] ?: BigDecimal.ZERO) + converted
-                        categoryTransactionCounts[categoryName] = (categoryTransactionCounts[categoryName] ?: 0) + 1
-                        val tx = txWithSplits.transaction
-                        categoryMerchants.getOrPut(categoryName) { mutableMapOf() }
-                            .merge(tx.merchantName, MerchantData(tx.merchantName, converted, 1, tx.isRecurring)) { a, b ->
-                                MerchantData(a.name, a.amount + b.amount, a.transactionCount + 1, a.isSubscription || b.isSubscription)
-                            }
-                    }
-                }
-
                 // Net refunds out of the spend views (Expense, Spending) — see [refundNetting].
                 val refunds = refundNetting(
                     allTransactionsWithSplits, filterState.typeFilter, categoryFilterSet, parentOf
@@ -432,31 +399,22 @@ class AnalyticsViewModel @Inject constructor(
                         currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, displayCurrency)
                     } else tx.amount
                 }
-                refunds.byCategory.forEach { (category, refund) ->
-                    categoryAmounts[category] = netOf(categoryAmounts[category] ?: BigDecimal.ZERO, refund)
-                }
                 if (filterState.typeFilter.netsRefunds) totalSpending = netOf(totalSpending, refunds.total)
                 // Total refund value netted off the headline total. Used to explain the
                 // gap when the per-category floor leaves the bars summing above the total (#704).
                 val refundNettedTotal = refunds.total
 
-                val categoryBreakdown = categoryAmounts.map { (categoryName, categoryTotal) ->
-                    CategoryData(
-                        name = categoryName,
-                        amount = categoryTotal,
-                        // Clamp at 100%: when an over-refund pushes the total below a
-                        // category's floored spend, the raw ratio can exceed 100%, which
-                        // reads as nonsensical. A category is never "more than all spending".
-                        percentage = if (totalSpending > BigDecimal.ZERO) {
-                            (categoryTotal.divide(totalSpending, 4, java.math.RoundingMode.HALF_UP) * BigDecimal(100)).toFloat().coerceAtMost(100f)
-                        } else 0f,
-                        transactionCount = categoryTransactionCounts[categoryName] ?: 0,
-                        color = categoryColorMap[categoryName],
-                        topMerchants = categoryMerchants[categoryName].orEmpty().values
-                            .sortedByDescending { it.amount }
-                            .take(CATEGORY_TOP_MERCHANTS)
-                    )
-                }.sortedByDescending { it.amount }
+                val categoryBreakdown = calculateCategoryBreakdown(
+                    categoryFilteredWithSplits,
+                    categoryFilterSet,
+                    parentOf,
+                    categoryColorMap,
+                    refunds.byCategory,
+                    totalSpending
+                ) { amount, currency ->
+                    if (isUnified) currencyConversionService.convertAmountOrNull(amount, currency, displayCurrency)
+                    else amount
+                }
 
                 // When refunds over-net a category, its bar floors at zero while the full
                 // refund still comes off the total — so the bars can sum above the headline
@@ -567,8 +525,8 @@ class AnalyticsViewModel @Inject constructor(
 
                 // This view's net total over a previous range (same filters, refunds
                 // netted), from [historyRows] with the range query's own bounds; null
-                // when the range has no rows at all.
-                suspend fun spendIn(range: Pair<LocalDate, LocalDate>): BigDecimal? {
+                // when the range has no rows.
+                suspend fun spendIn(range: Pair<LocalDate, LocalDate>): PeriodNetSpend? {
                     val from = range.first.atStartOfDay()
                     val to = range.second.atTime(23, 59, 59)
                     val rows = historyRows.filter {
@@ -584,7 +542,7 @@ class AnalyticsViewModel @Inject constructor(
                     netSpend(
                         allTransactionsWithSplits.filter { it.transaction.dateTime.toLocalDate() <= today },
                         filterState.typeFilter, categoryFilterSet, parentOf, isUnified, displayCurrency
-                    )
+                    ).total
                 } else totalSpending
                 val periodHistory = historyKind?.let { kind ->
                     // A running period is compared with the same number of days of the
@@ -594,17 +552,20 @@ class AnalyticsViewModel @Inject constructor(
                         val prevSpend = previousSpend.first() ?: return@let null
                         val base = if (inProgress) {
                             val elapsed = ChronoUnit.DAYS.between(dateRange.first, today)
-                            spendIn(prev.first to minOf(prev.first.plusDays(elapsed), prev.second)) ?: BigDecimal.ZERO
-                        } else prevSpend
-                        PeriodChange.of(throughToday, base, PeriodSpend(prev.first, prev.second, prevSpend, true), inProgress)
+                            spendIn(prev.first to minOf(prev.first.plusDays(elapsed), prev.second))?.total ?: BigDecimal.ZERO
+                        } else prevSpend.total
+                        val previousBar = PeriodSpend(prev.first, prev.second, prevSpend.total, prevSpend.hasVisibleRows)
+                        PeriodChange.of(throughToday, base, previousBar, inProgress)
                     }
                     val past = previousRanges.zip(previousSpend) { range, spend ->
-                        PeriodSpend(range.first, range.second, spend ?: BigDecimal.ZERO, spend != null)
+                        PeriodSpend(range.first, range.second, spend?.total ?: BigDecimal.ZERO, spend?.hasVisibleRows == true)
                     }.reversed()
                     PeriodHistory(
                         kind = kind,
                         currency = displayCurrency,
-                        periods = past + PeriodSpend(dateRange.first, dateRange.second, totalSpending, true),
+                        periods = past + PeriodSpend(
+                            dateRange.first, dateRange.second, totalSpending, counted.isNotEmpty()
+                        ),
                         change = change
                     )
                 }
@@ -612,7 +573,7 @@ class AnalyticsViewModel @Inject constructor(
                 // Month-end forecast: this cycle only, in a spend view. "Usual" is this
                 // view's total (same filters, refunds netted) over the previous cycles.
                 val forecast = if (filterState.period == TimePeriod.THIS_MONTH && filterState.typeFilter.netsRefunds) {
-                    SpendForecast.of(throughToday, displayCurrency, dateRange.first, dateRange.second, today, previousSpend)
+                    SpendForecast.of(throughToday, displayCurrency, dateRange.first, dateRange.second, today, previousSpend.map { it?.total })
                 } else null
 
                 val trend = calculateTrend(counted, dateRange, filterState.period, displayCurrency, refunds.byDay)
@@ -622,6 +583,8 @@ class AnalyticsViewModel @Inject constructor(
                     topMerchants = merchantBreakdown,
                     transactionCount = counted.size,
                     currency = displayCurrency,
+                    isUnifiedMode = filterState.isUnifiedMode,
+                    profileId = filterState.profileId,
                     period = filterState.period,
                     dateRange = dateRange,
                     typeFilter = filterState.typeFilter,
@@ -630,6 +593,7 @@ class AnalyticsViewModel @Inject constructor(
                     tagFilter = filterState.tagFilter,
                     isLoading = false,
                     spendingTrend = trend.line,
+                    spendingTrendSpan = trend.lineSpan,
                     dailyTrend = trend.daily,
                     availableCategories = allCategoryNames,
                     refundNettedFromTotal = refundNettedFromTotal,
@@ -638,7 +602,8 @@ class AnalyticsViewModel @Inject constructor(
                     tagsOverlap = tagsOverlap,
                     dayOfWeekBreakdown = dayOfWeekBreakdown,
                     forecast = forecast,
-                    periodHistory = periodHistory
+                    periodHistory = periodHistory,
+                    categoryFilterChildren = categoryFilterSet.orEmpty() - listOfNotNull(filterState.categoryFilter)
                 )
             }
         }
@@ -648,7 +613,7 @@ class AnalyticsViewModel @Inject constructor(
         initialValue = AnalyticsUiState(isLoading = true)
     )
 
-    /** A view's headline total over [rows] (already scoped), computed like totalSpending. */
+    /** A view's headline total over [rows] and whether its chart bar can open a list. */
     private suspend fun netSpend(
         rows: List<TransactionWithSplits>,
         filter: TransactionTypeFilter,
@@ -656,19 +621,9 @@ class AnalyticsViewModel @Inject constructor(
         parentOf: Map<String, String>,
         isUnified: Boolean,
         displayCurrency: String
-    ): BigDecimal {
-        val amountOf: suspend (TransactionEntity) -> BigDecimal? = { tx ->
-            if (isUnified) currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, displayCurrency)
-            else tx.amount
-        }
-        var total = BigDecimal.ZERO
-        for (tw in analyticsRowsFor(rows, filter)) {
-            if (categoryFilter != null &&
-                tw.getAmountByCategory().keys.none { it.ifEmpty { "Others" } in categoryFilter }
-            ) continue
-            total += amountOf(tw.transaction) ?: continue // never-rated pair (#670)
-        }
-        return netOf(total, refundNetting(rows, filter, categoryFilter, parentOf, amountOf).total)
+    ): PeriodNetSpend = periodNetSpend(rows, filter, categoryFilter, parentOf) { tx ->
+        if (isUnified) currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, displayCurrency)
+        else tx.amount
     }
 
     fun selectPeriod(period: TimePeriod) {
@@ -753,7 +708,11 @@ class AnalyticsViewModel @Inject constructor(
     }
 }
 
-internal data class AnalyticsTrend(val line: List<BalancePoint>, val daily: List<BalancePoint>)
+internal data class AnalyticsTrend(
+    val line: List<BalancePoint>,
+    val daily: List<BalancePoint>,
+    val lineSpan: PointSpan
+)
 
 internal fun calculateTrend(
     rows: List<CountedRow>,
@@ -781,13 +740,13 @@ internal fun calculateTrend(
         BalancePoint(date.atStartOfDay(), amount.coerceAtLeast(BigDecimal.ZERO), currency)
 
     val daily = netByDate.map { (date, amount) -> point(date, amount) }
-    if (period != TimePeriod.CURRENT_FY && period != TimePeriod.ALL) return AnalyticsTrend(daily, daily)
+    if (period != TimePeriod.CURRENT_FY && period != TimePeriod.ALL) return AnalyticsTrend(daily, daily, PointSpan.DAY)
 
     val byYear = period == TimePeriod.ALL && ChronoUnit.YEARS.between(firstDate, end) >= 2
     val line = netByDate.entries.groupBy { (date, _) ->
         if (byYear) date.withDayOfYear(1) else date.withDayOfMonth(1)
     }.map { (date, values) -> point(date, values.sumOf { it.value }) }
-    return AnalyticsTrend(line, daily)
+    return AnalyticsTrend(line, daily, if (byYear) PointSpan.YEAR else PointSpan.MONTH)
 }
 
 /**
@@ -825,6 +784,10 @@ data class AnalyticsUiState(
     val topMerchants: List<MerchantData> = emptyList(),
     val transactionCount: Int = 0,
     val currency: String = "",
+    /** Every currency converted into [currency], or [currency]'s own rows only. */
+    val isUnifiedMode: Boolean = false,
+    /** The profile the figures were worked out in; null for all of them. */
+    val profileId: Long? = null,
     val period: TimePeriod = TimePeriod.THIS_MONTH,
     val dateRange: Pair<LocalDate, LocalDate>? = null,
     val typeFilter: TransactionTypeFilter = TransactionTypeFilter.EXPENSE,
@@ -833,6 +796,7 @@ data class AnalyticsUiState(
     val tagFilter: String? = null,
     val isLoading: Boolean = true,
     val spendingTrend: List<BalancePoint> = emptyList(),
+    val spendingTrendSpan: PointSpan = PointSpan.DAY,
     val dailyTrend: List<BalancePoint> = emptyList(),
     val availableCategories: List<String> = emptyList(),
     // Refund value netted off the total when the per-category floor makes the
@@ -849,8 +813,37 @@ data class AnalyticsUiState(
     val forecast: SpendForecast? = null,
     // The selected period and the ones before it, for the Insights hero chart;
     // null for All time and custom ranges.
-    val periodHistory: PeriodHistory? = null
+    val periodHistory: PeriodHistory? = null,
+    /** Children of the filtered category, including those with no rows in the selected period. */
+    val categoryFilterChildren: Set<String> = emptySet()
 )
+
+internal data class PeriodNetSpend(val total: BigDecimal, val hasVisibleRows: Boolean)
+
+/** Refunds can lower the figure without appearing as rows in its spending list. */
+internal suspend fun periodNetSpend(
+    rows: List<TransactionWithSplits>,
+    filter: TransactionTypeFilter,
+    categoryFilter: Set<String>?,
+    parentOf: Map<String, String>,
+    amountOf: suspend (TransactionEntity) -> BigDecimal?
+): PeriodNetSpend {
+    var gross: BigDecimal? = null
+    for (row in analyticsRowsFor(rows, filter)) {
+        if (categoryFilter != null && row.getAmountByCategory().keys.none { it.ifEmpty { "Others" } in categoryFilter }) continue
+        val amount = amountOf(row.transaction) ?: continue
+        gross = (gross ?: BigDecimal.ZERO) + amount
+    }
+    val refunds = refundNetting(rows, filter, categoryFilter, parentOf, amountOf).total
+    return PeriodNetSpend(netOf(gross ?: BigDecimal.ZERO, refunds), hasVisibleRows = gross != null)
+}
+
+/** Whole-number magnitude of a percentage change, using the original amounts. */
+internal fun periodChangePercent(current: BigDecimal, base: BigDecimal): BigInteger? =
+    if (base.signum() <= 0) null else (current - base).abs()
+        .multiply(BigDecimal(100))
+        .divide(base, 0, RoundingMode.HALF_UP)
+        .toBigIntegerExact()
 
 /** Bars in the Insights hero chart: the selected period and the five before it. */
 internal const val HISTORY_PERIODS = 6
@@ -862,7 +855,7 @@ data class PeriodSpend(
     val start: LocalDate,
     val end: LocalDate,
     val amount: BigDecimal,
-    /** False when the period had no rows at all: drawn as an empty stub, not a figure. */
+    /** False when no rows contribute to the scoped figure. */
     val hasData: Boolean
 )
 
@@ -870,7 +863,7 @@ data class PeriodSpend(
 data class PeriodChange(
     val previous: PeriodSpend,
     /** Whole-number size of the change; the direction is [isUp]. */
-    val percent: Int,
+    val percent: BigInteger,
     val isUp: Boolean,
     /** The selected period is still running, so it was compared with the same days of [previous]. */
     val toDate: Boolean
@@ -878,11 +871,7 @@ data class PeriodChange(
     companion object {
         /** Null when there is nothing to compare with (no spend in the base). */
         fun of(current: BigDecimal, base: BigDecimal, previous: PeriodSpend, toDate: Boolean): PeriodChange? {
-            if (base.signum() <= 0) return null
-            val percent = (current - base).abs()
-                .multiply(BigDecimal(100))
-                .divide(base, 0, java.math.RoundingMode.HALF_UP)
-                .toInt()
+            val percent = periodChangePercent(current, base) ?: return null
             return PeriodChange(previous, percent, current > base, toDate)
         }
     }

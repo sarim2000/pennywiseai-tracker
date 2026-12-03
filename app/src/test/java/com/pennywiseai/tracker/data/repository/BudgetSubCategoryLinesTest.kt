@@ -163,7 +163,7 @@ class BudgetSubCategoryLinesTest {
     @Test
     fun `unified mode's pace line counts a parent's sub-category, as its total does`() {
         val card = budgets(repository(budget(rollover = false, "Food & Dining")), unified = true)
-        assertEquals(550.0, card.dailyCumulativeSpending.last(), 0.01)
+        assertEquals(550.0, card.dailyCumulativeSpending.last().toDouble(), 0.01)
     }
 
     @Test
@@ -211,8 +211,8 @@ class BudgetSubCategoryLinesTest {
             for (unified in listOf(false, true)) {
                 val card = budgets(repo, unified)
                 assertEquals(spent, card.totalActual.plain())
-                assertEquals(spent.toDouble(), card.dailyCumulativeSpending.last(), 0.01)
-                assertTrue(card.dailyCumulativeSpending.all { it >= 0.0 })
+                assertEquals(spent.toDouble(), card.dailyCumulativeSpending.last().toDouble(), 0.01)
+                assertTrue(card.dailyCumulativeSpending.all { it.signum() >= 0 })
             }
         }
     }

@@ -38,6 +38,9 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.spending.SpendForecast
 import com.pennywiseai.tracker.ui.components.AnimatedCurrencyText
+import com.pennywiseai.tracker.ui.components.ChartReadout
+import com.pennywiseai.tracker.ui.components.ChartReadoutAction
+import com.pennywiseai.tracker.ui.components.ChartSelectionReadout
 import com.pennywiseai.tracker.ui.components.RevealAmountsAction
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
@@ -51,12 +54,16 @@ import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 /**
  * The Insights hero: what the period cost, how it compares with the one before,
  * and the last [HISTORY_PERIODS] periods as bars. A flat, roomy card on the
  * screen's lowest container so the big figure carries the hierarchy.
+ *
+ * A bar is selected in place ([selectedPeriod], by its start) and read out under the
+ * chart, with [onSeePeriod] to its transactions; the total above stays this period's.
  */
 @Composable
 fun AnalyticsSummaryCard(
@@ -66,7 +73,10 @@ fun AnalyticsSummaryCard(
     history: PeriodHistory?,
     typeFilter: TransactionTypeFilter,
     forecast: SpendForecast?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedPeriod: LocalDate? = null,
+    onSelectPeriod: (LocalDate?) -> Unit = {},
+    onSeePeriod: (PeriodSpend) -> Unit = {}
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -104,19 +114,28 @@ fun AnalyticsSummaryCard(
                         PeriodChangeChip(change = change, kind = history.kind, typeFilter = typeFilter)
                     }
                     if (history != null && history.periods.size > 1) {
-                        PeriodBarChart(
-                            bars = history.periods.map { period ->
-                                PeriodBar(
-                                    key = period.start,
-                                    label = period.shortLabel(history.kind),
-                                    spokenLabel = period.fullLabel(history.kind),
-                                    amount = period.amount,
-                                    hasData = period.hasData
-                                )
-                            },
-                            currency = history.currency,
-                            modifier = Modifier.padding(top = Spacing.smd)
-                        )
+                        Column(Modifier.padding(top = Spacing.smd)) {
+                            PeriodBarChart(
+                                bars = history.periods.map { period ->
+                                    PeriodBar(
+                                        key = period.start,
+                                        label = period.shortLabel(history.kind),
+                                        spokenLabel = period.fullLabel(history.kind),
+                                        amount = period.amount,
+                                        hasData = period.hasData
+                                    )
+                                },
+                                currency = history.currency,
+                                selectedKey = selectedPeriod,
+                                onSelect = onSelectPeriod,
+                                latestRunning = !history.periods.last().end.isBefore(LocalDate.now())
+                            )
+                            ChartSelectionReadout(
+                                readout = periodReadout(history, selectedPeriod, onSeePeriod),
+                                onClear = { onSelectPeriod(null) },
+                                modifier = Modifier.padding(top = Spacing.md)
+                            )
+                        }
                     }
                 }
                 forecast?.let { ForecastDisclosure(it) }
@@ -134,6 +153,44 @@ fun AnalyticsSummaryCard(
 }
 
 /**
+ * The selected bar read out: its name and days, its total, and how it compares with the
+ * period before ([comparedPeriod]).
+ */
+@Composable
+private fun periodReadout(
+    history: PeriodHistory,
+    selected: LocalDate?,
+    onSeePeriod: (PeriodSpend) -> Unit
+): ChartReadout? {
+    val index = history.periods.indexOfFirst { it.start == selected }.takeIf { it >= 0 } ?: return null
+    val period = history.periods[index]
+    val previous = comparedPeriod(history.periods, index, LocalDate.now())
+    return ChartReadout(
+        label = stringResource(
+            R.string.chart_period_readout,
+            period.fullLabel(history.kind),
+            periodDaysLabel(period.start, period.end)
+        ),
+        amount = CurrencyFormatter.formatCurrency(period.amount, history.currency),
+        supporting = previous?.let { periodComparison(period.amount, it.amount, it.fullLabel(history.kind)) },
+        primaryAction = ChartReadoutAction(stringResource(R.string.chart_selection_see_transactions)) {
+            onSeePeriod(period)
+        }
+    )
+}
+
+/**
+ * The period the one at [index] is compared with in its readout: the one before, once
+ * [index]'s period has ended by [today] and the one before had rows. A running period is
+ * still going, and the chip above already compares it with the same days of the last one.
+ */
+internal fun comparedPeriod(periods: List<PeriodSpend>, index: Int, today: LocalDate): PeriodSpend? {
+    val period = periods.getOrNull(index) ?: return null
+    if (!period.end.isBefore(today)) return null
+    return periods.getOrNull(index - 1)?.takeIf { it.hasData }
+}
+
+/**
  * "12% less than October": green when the change is good for this view (less
  * spending, more income), error-tinted when it's bad, neutral otherwise.
  */
@@ -141,8 +198,8 @@ fun AnalyticsSummaryCard(
 private fun PeriodChangeChip(change: PeriodChange, kind: PeriodKind, typeFilter: TransactionTypeFilter) {
     val previous = change.previous.fullLabel(kind)
     val text = when {
-        change.percent == 0 && change.toDate -> stringResource(R.string.analytics_change_same_so_far, previous)
-        change.percent == 0 -> stringResource(R.string.analytics_change_same, previous)
+        change.percent.signum() == 0 && change.toDate -> stringResource(R.string.analytics_change_same_so_far, previous)
+        change.percent.signum() == 0 -> stringResource(R.string.analytics_change_same, previous)
         change.isUp && change.toDate -> stringResource(R.string.analytics_change_more_so_far, change.percent, previous)
         change.isUp -> stringResource(R.string.analytics_change_more, change.percent, previous)
         change.toDate -> stringResource(R.string.analytics_change_less_so_far, change.percent, previous)
@@ -152,7 +209,7 @@ private fun PeriodChangeChip(change: PeriodChange, kind: PeriodKind, typeFilter:
         typeFilter == TransactionTypeFilter.SPENDING ||
         typeFilter == TransactionTypeFilter.CREDIT
     val good = when {
-        change.percent == 0 -> null
+        change.percent.signum() == 0 -> null
         spendView -> !change.isUp
         typeFilter == TransactionTypeFilter.INCOME -> change.isUp
         else -> null
@@ -169,7 +226,7 @@ private fun PeriodChangeChip(change: PeriodChange, kind: PeriodKind, typeFilter:
         container = container,
         content = content,
         icon = when {
-            change.percent == 0 -> Icons.AutoMirrored.Filled.TrendingFlat
+            change.percent.signum() == 0 -> Icons.AutoMirrored.Filled.TrendingFlat
             change.isUp -> Icons.AutoMirrored.Filled.TrendingUp
             else -> Icons.AutoMirrored.Filled.TrendingDown
         }

@@ -129,7 +129,10 @@ fun filterTransactionsByAccount(
 ): List<TransactionEntity> {
     if (accountKey.isNullOrBlank()) return transactions
     return transactions.filter { tx ->
+        val wallet = tx.bankName != null && tx.accountNumber == null &&
+            "${tx.bankName}_${AccountBalanceEntity.WALLET_ACCOUNT_MARKER}" == accountKey
         "${tx.bankName}_${tx.accountNumber}" == accountKey ||
+            wallet ||
             TransferRows.isListedUnder(tx, accountKey, transactions)
     }
 }

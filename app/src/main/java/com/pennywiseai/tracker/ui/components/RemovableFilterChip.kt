@@ -29,7 +29,9 @@ internal fun RemovableFilterChip(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
     filterKind: String? = null,
-    maxLines: Int = Int.MAX_VALUE
+    maxLines: Int = Int.MAX_VALUE,
+    /** The one category the filter narrows to, whose own icon then stands in for [icon]. */
+    category: String? = null
 ) {
     val spokenLabel = if (filterKind == null || filterKind == label) label else "$filterKind, $label"
     val removeLabel = stringResource(R.string.txn_list_remove_filter, spokenLabel)
@@ -45,7 +47,16 @@ internal fun RemovableFilterChip(
             )
         },
         leadingIcon = {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(InputChipDefaults.IconSize))
+            if (category != null) {
+                CategoryIcon(
+                    category = category,
+                    size = InputChipDefaults.IconSize,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    decorative = true
+                )
+            } else {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(InputChipDefaults.IconSize))
+            }
         },
         trailingIcon = {
             Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(InputChipDefaults.IconSize))

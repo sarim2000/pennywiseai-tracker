@@ -22,6 +22,7 @@ import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.presentation.common.filterIcon
 import com.pennywiseai.tracker.presentation.common.label
 import com.pennywiseai.tracker.presentation.common.shortLabel
+import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.ExpressiveFilterChip
 import com.pennywiseai.tracker.ui.components.RemovableFilterChip
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
@@ -42,7 +43,13 @@ private enum class FilterField(val title: Int) {
     PROFILE(R.string.txn_list_filter_profile)
 }
 
-private data class FilterChoice(val label: String, val selected: Boolean, val choose: () -> Unit)
+/** [category]: the stored name a category row stands for, drawn as its icon. */
+private data class FilterChoice(
+    val label: String,
+    val selected: Boolean,
+    val category: String? = null,
+    val choose: () -> Unit
+)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -137,7 +144,8 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
                         label = label,
                         icon = Icons.Default.Category,
                         onRemove = viewModel::clearCategoryFilter,
-                        filterKind = stringResource(FilterField.CATEGORY.title)
+                        filterKind = stringResource(FilterField.CATEGORY.title),
+                        category = category
                     )
                 }
                 tag?.let { label ->
@@ -184,9 +192,9 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
             accounts.map { option ->
                 FilterChoice(option.label, option.key == account) { viewModel.setAccountFilter(option.key) }
             }
-        FilterField.CATEGORY -> listOf(FilterChoice(allCategories, category == null, viewModel::clearCategoryFilter)) +
+        FilterField.CATEGORY -> listOf(FilterChoice(allCategories, category == null, choose = viewModel::clearCategoryFilter)) +
             (availableCategories + listOfNotNull(category)).distinct().map { option ->
-                FilterChoice(categoryLabel(option), option == category) { viewModel.setCategoryFilter(option) }
+                FilterChoice(categoryLabel(option), option == category, category = option) { viewModel.setCategoryFilter(option) }
             }
         FilterField.TAG -> listOf(FilterChoice(allTags, tag == null) { viewModel.setTagFilter(null) }) +
             tags.map { option -> FilterChoice(option, option == tag) { viewModel.setTagFilter(option) } }
@@ -275,6 +283,7 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
                             expanded = null
                         }
                     ) {
+                        choice.category?.let { CategoryIcon(it, size = Dimensions.Icon.inline, decorative = true) }
                         RowLabels(title = choice.label, titleMaxLines = Int.MAX_VALUE)
                         if (choice.selected) Icon(Icons.Default.Check, contentDescription = null)
                     }

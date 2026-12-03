@@ -11,6 +11,7 @@ import com.pennywiseai.tracker.domain.insights.InsightFact
 import com.pennywiseai.tracker.domain.insights.InsightsLoader
 import com.pennywiseai.tracker.domain.insights.InsightsSnapshot
 import com.pennywiseai.tracker.domain.insights.PaydayProjectionLoader
+import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.review.CurrencyReview
 import com.pennywiseai.tracker.domain.review.CycleTotal
 import com.pennywiseai.tracker.domain.review.ReviewRange
@@ -42,6 +43,10 @@ data class InsightsUiState(
     val review: CurrencyReview?,
     /** The selected currency's last cycles, oldest first, ending with this one. */
     val cycles: List<CycleTotal>,
+    /** The type view [cycles]' spend is counted as: a cycle's transactions open in it. */
+    val spendFilter: TransactionTypeFilter = TransactionTypeFilter.EXPENSE,
+    /** The profile the figures were worked out in (null for every profile): a cycle's list keeps to it. */
+    val profileId: Long? = null,
     val insights: List<Insight>,
     val dismissed: List<Insight>,
     /** What active subscriptions in this currency cost a month; null without any. */
@@ -56,6 +61,18 @@ data class InsightsUiState(
     /** Nothing recorded this cycle and nothing to say. */
     val isEmpty: Boolean get() = currencies.isEmpty()
 }
+
+/**
+ * The list behind a cycle's bar: its days in its [currency], the [type] view its spend was
+ * counted as, and the [profileId] it was worked out in (null for every profile).
+ */
+data class CycleDrillDown(
+    val currency: String,
+    val start: LocalDate,
+    val end: LocalDate,
+    val type: TransactionTypeFilter,
+    val profileId: Long?,
+)
 
 /** [chosen] when it still has something to show, else the busiest currency. */
 internal fun insightsUiState(
@@ -80,6 +97,8 @@ internal fun insightsUiState(
         currency = currency,
         review = reviewed.firstOrNull { it.currency == currency },
         cycles = currency?.let { snapshot.review.detail?.cycles?.get(it) }.orEmpty(),
+        spendFilter = snapshot.review.detail?.spendFilter ?: TransactionTypeFilter.EXPENSE,
+        profileId = snapshot.profileId,
         insights = inCurrency.filter { it.id !in snapshot.dismissed },
         dismissed = inCurrency.filter { it.id in snapshot.dismissed },
         subscriptionsMonthly = currency?.let { snapshot.subscriptionsMonthly[it] },

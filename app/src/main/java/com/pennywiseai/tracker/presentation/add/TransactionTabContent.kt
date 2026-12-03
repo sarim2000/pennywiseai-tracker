@@ -50,9 +50,11 @@ import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.ui.components.AmountKeyboardBar
 import com.pennywiseai.tracker.ui.components.CategoryChip
 import com.pennywiseai.tracker.ui.components.CategoryEditDialog
+import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
+import com.pennywiseai.tracker.ui.components.SelectedCategoryIcon
 import com.pennywiseai.tracker.ui.components.TagInputField
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
@@ -863,10 +865,11 @@ private fun AddBudgetImpactSection(
                 OutlinedTextField(
                     shape = RoundedField.shape,
                     state = rememberSyncedTextFieldState(
-                        budgetCategory ?: stringResource(R.string.txn_detail_budget_select_category)
+                        budgetCategory?.let { categoryLabel(it) } ?: stringResource(R.string.txn_detail_budget_select_category)
                     ) {},
                     readOnly = true,
                     label = { Text(stringResource(R.string.txn_detail_budget_category)) },
+                    leadingIcon = budgetCategory?.let { { SelectedCategoryIcon(it) } },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -888,6 +891,7 @@ private fun AddBudgetImpactSection(
                         activeBudgetCategories.forEach { category ->
                             DropdownMenuItem(
                                 text = { Text(categoryLabel(category)) },
+                                leadingIcon = { CategoryIcon(category, size = Dimensions.Icon.inline, decorative = true) },
                                 onClick = {
                                     onCategoryChange(category)
                                     expanded = false

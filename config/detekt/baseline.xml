@@ -271,7 +271,6 @@
     <ID>CyclomaticComplexMethod:SmsTransactionProcessor.kt$SmsTransactionProcessor$private suspend fun processBalanceUpdate( parsedTransaction: ParsedTransaction, entity: TransactionEntity, rowId: Long )</ID>
     <ID>CyclomaticComplexMethod:SmsTransactionProcessor.kt$SmsTransactionProcessor$suspend fun saveParsedTransaction( parsedInput: ParsedTransaction, smsBody: String, /** Set when identical text can be a new payment: only a row this close in time is this SMS. See TaughtMessageBooker. */ sameEventWindow: java.time.Duration? = null ): ProcessingResult</ID>
     <ID>CyclomaticComplexMethod:SouthIndianBankParser.kt$SouthIndianBankParser$override fun extractMerchant(message: String, sender: String): String?</ID>
-    <ID>CyclomaticComplexMethod:SpendingBarChart.kt$@Composable private fun BarChartCanvas(frame: BarFrame, growIn: Boolean, height: Int)</ID>
     <ID>CyclomaticComplexMethod:SpendingHeatmap.kt$@Composable fun SpendingHeatmap( data: List&lt;BalancePoint&gt;, modifier: Modifier = Modifier )</ID>
     <ID>CyclomaticComplexMethod:SplitBill.kt$@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun SplitBillSheet(viewModel: SplitBillViewModel, transaction: TransactionEntity)</ID>
     <ID>CyclomaticComplexMethod:StandardCharteredBankParser.kt$StandardCharteredBankParser$override fun extractMerchant(message: String, sender: String): String?</ID>
@@ -563,7 +562,6 @@
     <ID>LongMethod:SmsTransactionProcessor.kt$SmsTransactionProcessor$private suspend fun processBalanceUpdate( parsedTransaction: ParsedTransaction, entity: TransactionEntity, rowId: Long )</ID>
     <ID>LongMethod:SmsTransactionProcessor.kt$SmsTransactionProcessor$suspend fun saveParsedTransaction( parsedInput: ParsedTransaction, smsBody: String, /** Set when identical text can be a new payment: only a row this close in time is this SMS. See TaughtMessageBooker. */ sameEventWindow: java.time.Duration? = null ): ProcessingResult</ID>
     <ID>LongMethod:SouthIndianBankParser.kt$SouthIndianBankParser$override fun extractMerchant(message: String, sender: String): String?</ID>
-    <ID>LongMethod:SpendingBarChart.kt$@Composable private fun BarChartCanvas(frame: BarFrame, growIn: Boolean, height: Int)</ID>
     <ID>LongMethod:SpendingHeatmap.kt$@Composable fun SpendingHeatmap( data: List&lt;BalancePoint&gt;, modifier: Modifier = Modifier )</ID>
     <ID>LongMethod:SplitBill.kt$@Composable fun SplitSection( viewModel: SplitBillViewModel, transaction: TransactionEntity, onOpenLoan: (Long) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>LongMethod:SplitBill.kt$@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun SplitBillSheet(viewModel: SplitBillViewModel, transaction: TransactionEntity)</ID>
@@ -1522,16 +1520,6 @@
     <ID>MagicNumber:SouthIndianBankParser.kt$SouthIndianBankParser$200</ID>
     <ID>MagicNumber:SouthIndianBankParser.kt$SouthIndianBankParser$2000</ID>
     <ID>MagicNumber:SouthIndianBankParser.kt$SouthIndianBankParser$3</ID>
-    <ID>MagicNumber:SpendingBarChart.kt$10_000_000</ID>
-    <ID>MagicNumber:SpendingBarChart.kt$1_000</ID>
-    <ID>MagicNumber:SpendingBarChart.kt$1_000_000</ID>
-    <ID>MagicNumber:SpendingBarChart.kt$1_00_000</ID>
-    <ID>MagicNumber:SpendingBarChart.kt$1_00_00_000</ID>
-    <ID>MagicNumber:SpendingBarChart.kt$4</ID>
-    <ID>MagicNumber:SpendingBarChart.kt$4f</ID>
-    <ID>MagicNumber:SpendingBarChart.kt$8f</ID>
-    <ID>MagicNumber:SpendingBarChart.kt$BarFrame$0.5</ID>
-    <ID>MagicNumber:SpendingBarChart.kt$BarFrame$1.2</ID>
     <ID>MagicNumber:SpendingComparison.kt$SpendingComparison$100</ID>
     <ID>MagicNumber:SpendingHeatmap.kt$0.25f</ID>
     <ID>MagicNumber:SpendingHeatmap.kt$0.5f</ID>
@@ -2305,7 +2293,6 @@
     <ID>ReturnCount:SparkasseRheinMaasParser.kt$SparkasseRheinMaasParser$override fun extractTransactionType(message: String): TransactionType?</ID>
     <ID>ReturnCount:SparkasseRheinMaasParser.kt$SparkasseRheinMaasParser$override fun isTransactionMessage(message: String): Boolean</ID>
     <ID>ReturnCount:SpendOutlook.kt$SpendForecast.Companion$fun of( spent: BigDecimal, currency: String, periodStart: LocalDate, periodEnd: LocalDate, today: LocalDate, previousPeriods: List&lt;BigDecimal?&gt;, ): SpendForecast?</ID>
-    <ID>ReturnCount:SpendingBarChart.kt$BarFrame$fun morphsInto(next: BarFrame): Boolean</ID>
     <ID>ReturnCount:SpendingComparison.kt$SpendingComparison$fun compare( windows: Pair&lt;Window, Window&gt;, current: List&lt;TransactionWithSplits&gt;, previous: List&lt;TransactionWithSplits&gt;, categories: Set&lt;String&gt;? = null, currentLoss: Map&lt;String, BigDecimal&gt; = emptyMap(), previousLoss: Map&lt;String, BigDecimal&gt; = emptyMap(), creditAsExpense: Boolean = true ): Result</ID>
     <ID>ReturnCount:SplitBillViewModel.kt$SplitBillViewModel$fun addPerson(raw: String): Boolean</ID>
     <ID>ReturnCount:SplitBillViewModel.kt$SplitBillViewModel$fun removeSplit()</ID>

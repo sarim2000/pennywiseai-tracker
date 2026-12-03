@@ -44,6 +44,8 @@ data class InsightsSnapshot(
     val subscriptionsMonthly: Map<String, Money> = emptyMap(),
     /** How long the money held would last, per currency with enough history. */
     val runways: Map<String, Runway> = emptyMap(),
+    /** The profile it was worked out in; null for every profile. */
+    val profileId: Long? = null,
 ) {
     val active: List<Insight> get() = insights.filter { it.id !in dismissed }
 }
@@ -86,6 +88,7 @@ class InsightsLoader @Inject constructor(
                 InsightsSnapshot(
                     review, InsightRules.evaluate(inputs), dismissed,
                     InsightRules.subscriptionsMonthly(subscriptions), runways.associateBy { it.currency },
+                    profileId,
                 )
             }
         }

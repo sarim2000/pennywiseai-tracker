@@ -4,7 +4,9 @@ import com.pennywiseai.tracker.domain.insights.Insight
 import com.pennywiseai.tracker.domain.insights.InsightFact
 import com.pennywiseai.tracker.domain.insights.InsightSeverity
 import com.pennywiseai.tracker.domain.insights.InsightsSnapshot
+import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.review.CurrencyReview
+import com.pennywiseai.tracker.domain.review.PeriodDetail
 import com.pennywiseai.tracker.domain.review.PeriodReview
 import com.pennywiseai.tracker.domain.review.ReviewKind
 import com.pennywiseai.tracker.domain.review.reviewRange
@@ -138,6 +140,22 @@ class InsightsUiStateTest {
         )
         assertEquals("INR", state.currency)
         assertNull(state.paydayProjection)
+    }
+
+    @Test
+    fun `a cycle's transactions open in the type view its spend was counted as`() {
+        val detail = PeriodDetail(cycles = emptyMap(), spendRows = emptyList(), spendFilter = TransactionTypeFilter.SPENDING)
+        val reviewed = snapshot(listOf(currency("INR", 3)), emptyList())
+        val state = insightsUiState(reviewed.copy(review = reviewed.review.copy(detail = detail)), null)
+        assertEquals(TransactionTypeFilter.SPENDING, state.spendFilter)
+        assertEquals(TransactionTypeFilter.EXPENSE, insightsUiState(reviewed, null).spendFilter)
+    }
+
+    @Test
+    fun `the page keeps the profile its figures were worked out in`() {
+        val reviewed = snapshot(listOf(currency("INR", 3)), emptyList())
+        assertEquals(4L, insightsUiState(reviewed.copy(profileId = 4L), null).profileId)
+        assertNull(insightsUiState(reviewed, null).profileId)
     }
 
     @Test

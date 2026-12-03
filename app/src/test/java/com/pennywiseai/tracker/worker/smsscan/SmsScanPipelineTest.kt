@@ -473,12 +473,15 @@ class SmsScanPipelineTest {
             ).run(0L, ProcessingStats(total = inbox.size))
         }
 
-        while (source.sent.get() < SmsScanPipeline.PARSE_CHANNEL_CAPACITY) delay(10)
-        delay(300)
-        val sent = source.sent.get()
-
-        job.cancel()
-        release.complete(Unit)
+        // The held parse can't be cancelled, so it's let go even when the wait below times out.
+        val sent = try {
+            while (source.sent.get() < SmsScanPipeline.PARSE_CHANNEL_CAPACITY) delay(10)
+            delay(300)
+            source.sent.get()
+        } finally {
+            job.cancel()
+            release.complete(Unit)
+        }
         job.join()
         // The feed buffer, what waits between the parsers and the saver, and the one the feed holds.
         val bound = SmsScanPipeline.PARSE_CHANNEL_CAPACITY + SmsScanPipeline.RESULT_CHANNEL_CAPACITY + 1

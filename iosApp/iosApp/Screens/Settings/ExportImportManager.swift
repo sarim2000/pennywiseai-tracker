@@ -525,6 +525,7 @@ final class ExportImportManager: ObservableObject {
             statusMessage = "Restore failed, nothing was changed: \(error)"
             return
         }
+        SavedTransactionNotificationTargets.clear(profileID: facade.profileId)
         let failedReceipts = await receiptStore.restore(
             pending.receipts, transactionIDs: result.transactionIds.map(\.int64Value), removing: previousReceiptIDs,
             scopeIsAvailable: { facade.isCurrentProfileScope }

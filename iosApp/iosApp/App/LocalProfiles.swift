@@ -148,6 +148,7 @@ final class LocalProfilesStore: ObservableObject {
         let profileID = pendingErase.profileID
         PlanningNotificationRequests.shared.discard(profileID: profileID)
         PlanningNotificationLink.retireScope(profileID: profileID)
+        SavedTransactionNotificationTargets.clear(profileID: profileID)
         let facade = PennyWiseSharedFacade.companion.facadeForProfile(profileId: profileID)
         let folderBackup = FolderBackup.forProfile(facade)
         let receipts = TransactionReceiptStore.forLedger(facade)

@@ -159,28 +159,12 @@ internal fun ActiveFiltersRow(
         item(key = "clearAll") { ClearFiltersChip(onClick = onClearAll, label = stringResource(R.string.txn_list_clear_filters)) }
         items(filters.size, key = { filters[it].key }) { index ->
             val filter = filters[index]
-            InputChip(
-                selected = true,
-                onClick = filter.onRemove,
-                label = { Text(filter.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = {
-                    Icon(filter.icon, contentDescription = null, modifier = Modifier.size(InputChipDefaults.IconSize))
-                },
-                trailingIcon = {
-                    Icon(
-                        Icons.Default.Close,
-                        contentDescription = stringResource(R.string.txn_list_remove_filter, filter.label),
-                        modifier = Modifier.size(InputChipDefaults.IconSize)
-                    )
-                },
-                shape = MaterialTheme.shapes.medium,
-                colors = InputChipDefaults.inputChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    selectedTrailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer
-                ),
-                modifier = Modifier.animateItem()
+            RemovableFilterChip(
+                label = filter.label,
+                icon = filter.icon,
+                onRemove = filter.onRemove,
+                modifier = Modifier.animateItem(),
+                maxLines = 1
             )
         }
     }

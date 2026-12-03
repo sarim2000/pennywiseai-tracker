@@ -210,6 +210,7 @@
     <string name="txn_list_filter_account">Cuenta</string>
     <string name="txn_list_filter_category">Categoría</string>
     <string name="txn_list_filters">Filtros</string>
+    <string name="txn_list_remove_filter">Quitar filtro: %1$s</string>
     <string name="txn_list_categories_all_except">Todas menos %1$s</string>
     <plurals name="txn_list_categories_count">
         <item quantity="one">%1$d categoría</item>

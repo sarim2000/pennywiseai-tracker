@@ -15,10 +15,17 @@ final class ExportImportManager: ObservableObject {
     @Published var importRefusal: String?
     /// A readable backup waiting for the user to confirm the proposed change.
     @Published var pendingRestore: PendingRestore?
+    @Published private(set) var pendingAndroidSource: AndroidSourceRequest?
     @Published private(set) var needsPassphrase = false
     @Published var portableExport: PortableExport?
     private var encryptedBackup: Data?
     private var portableTempURL: URL?
+
+    struct AndroidSourceRequest: Identifiable {
+        let id = UUID()
+        let source: SharedAndroidBackupSource
+        let timeZoneId: String
+    }
     private let facade: PennyWiseSharedFacade
     private let receiptStore: TransactionReceiptStore
 
@@ -50,6 +57,7 @@ final class ExportImportManager: ObservableObject {
         var madeOn: Date?
         var androidPreview: SharedAndroidBackupPreview?
         var androidTimeZoneId: String?
+        var destinationProfileName: String?
         var receipts: [ReceiptArchiveItem] = []
         var omittedReceiptCount = 0
         var preferences: NativeBackupPreferences?
@@ -88,6 +96,15 @@ final class ExportImportManager: ObservableObject {
                 var lines = [
                     "Ready to merge \(summary)\(made). Existing records with the same identity stay as they are."
                 ]
+                if let source = androidPreview.sourceProfile, let destinationProfileName {
+                    let hidden = AmountPrivacy.isHidden
+                    let from = AmountPrivacy.maskAmounts(in: source.name, hidden: hidden)
+                    let to = AmountPrivacy.maskAmounts(in: destinationProfileName, hidden: hidden)
+                    lines.insert("Merge Android profile \(from) into iPhone profile \(to).", at: 0)
+                }
+                if androidPreview.includesShared {
+                    lines.append("This selection also includes eligible shared Android planning records and settings.")
+                }
                 if let androidTimeZoneId {
                     let name = androidTimeZoneId.replacingOccurrences(of: "_", with: " ")
                     lines.append("Android dates without a time zone are interpreted in \(name).")
@@ -107,6 +124,13 @@ final class ExportImportManager: ObservableObject {
                     .map { "\($0.key) (\($0.count))" }
                 if !unsupported.isEmpty {
                     lines.append("Sections skipped: \(ListFormatter.localizedString(byJoining: unsupported)).")
+                }
+                let excluded = androidPreview.excludedSections
+                    .map { (key: Self.sectionName($0.key), count: $0.value.intValue) }
+                    .sorted { $0.key < $1.key }
+                    .map { "\($0.key) (\($0.count))" }
+                if !excluded.isEmpty {
+                    lines.append("Outside this selection: \(ListFormatter.localizedString(byJoining: excluded)).")
                 }
                 if !receipts.isEmpty {
                     lines.append("This backup includes \(Self.count(receipts.count, "receipt")) for matching transactions. Receipts already on this iPhone take precedence.")
@@ -296,6 +320,8 @@ final class ExportImportManager: ObservableObject {
     private enum PreparedBackup {
         case native(PendingRestore)
         case android(SharedAndroidBackupPreview, String, [ReceiptArchiveItem], Int)
+        case androidSource(AndroidSourceRequest)
+        case refused(String)
         case locked(Data)
     }
 
@@ -306,7 +332,7 @@ final class ExportImportManager: ObservableObject {
         isImporting = true
         statusMessage = nil
         importRefusal = nil
-        pendingRestore = nil
+        cancelRestoreReview()
         cancelPassphrase()
 
         let zone = TimeZone.current.identifier
@@ -328,9 +354,15 @@ final class ExportImportManager: ObservableObject {
     private nonisolated static func prepareBackup(_ data: Data, timeZoneId: String, allowLocked: Bool) throws -> PreparedBackup {
         switch BackupReader.read(data) {
         case .failure(.android):
-            let preview = try readAndroidBackup(data, timeZoneId: timeZoneId)
-            let receipts = TransactionReceiptStore.androidArchive(preview.receipts)
-            return .android(preview.droppingReceiptPayload(), timeZoneId, receipts.items, receipts.omitted)
+            guard let text = String(data: data, encoding: .utf8) else { throw BackupReader.Refusal.unreadable }
+            let inspected = SharedAndroidBackupReader.shared.inspect(text: text)
+            guard let source = inspected.source else {
+                return .refused(inspected.error ?? BackupReader.Refusal.unreadable.message)
+            }
+            let request = AndroidSourceRequest(source: source, timeZoneId: timeZoneId)
+            if source.requiresProfileSelection { return .androidSource(request) }
+            guard let profile = source.profiles.first else { throw BackupReader.Refusal.unreadable }
+            return prepareAndroidProfile(request, profileId: profile.id, includeShared: true)
         case .failure(.encryptedAndroid):
             guard allowLocked else { throw BackupReader.Refusal.unreadable }
             try AndroidBackupReader.validateEnvelope(data)
@@ -370,9 +402,39 @@ final class ExportImportManager: ObservableObject {
         }
     }
 
-    private nonisolated static func readAndroidBackup(_ data: Data, timeZoneId: String) throws -> SharedAndroidBackupPreview {
-        guard let text = String(data: data, encoding: .utf8) else { throw BackupReader.Refusal.unreadable }
-        return SharedAndroidBackupReader.shared.parse(text: text, timeZoneId: timeZoneId)
+    private nonisolated static func prepareAndroidProfile(
+        _ request: AndroidSourceRequest, profileId: Int64, includeShared: Bool
+    ) -> PreparedBackup {
+        let preview = request.source.preview(profileId: profileId, includeShared: includeShared, timeZoneId: request.timeZoneId)
+        let receipts = TransactionReceiptStore.androidArchive(preview.receipts)
+        return .android(preview.droppingReceiptPayload(), request.timeZoneId, receipts.items, receipts.omitted)
+    }
+
+    @discardableResult
+    func chooseAndroidProfile(_ profileId: Int64, includeShared: Bool) -> Task<Void, Never> {
+        guard let request = pendingAndroidSource, !isImporting, isActiveProfile else { return Task {} }
+        isImporting = true
+        return Task {
+            let prepared = await Task.detached(priority: .userInitiated) {
+                Self.prepareAndroidProfile(request, profileId: profileId, includeShared: includeShared)
+            }.value
+            guard pendingAndroidSource?.id == request.id else {
+                isImporting = false
+                return
+            }
+            finishPreflight(.success(prepared))
+            pendingAndroidSource = nil
+        }
+    }
+
+    var destinationProfileName: String {
+        LocalProfilePreferences.catalog().profiles.first { $0.id == facade.profileId }?.name
+            ?? String(localized: "Personal")
+    }
+
+    func cancelRestoreReview() {
+        pendingRestore = nil
+        pendingAndroidSource = nil
     }
 
     private func finishPreflight(_ result: Result<PreparedBackup, Error>) {
@@ -381,6 +443,10 @@ final class ExportImportManager: ObservableObject {
         switch result {
         case .success(.native(let pending)):
             pendingRestore = pending
+        case .success(.androidSource(let request)):
+            pendingAndroidSource = request
+        case .success(.refused(let message)):
+            importRefusal = message
         case .success(.android(let preview, let timeZoneId, let receipts, let omitted)):
             guard let snapshot = preview.snapshot else {
                 importRefusal = preview.error ?? BackupReader.Refusal.unreadable.message
@@ -389,7 +455,7 @@ final class ExportImportManager: ObservableObject {
             let date = preview.madeAtEpochMillis.map { Date(epochMillis: $0.int64Value) }
             pendingRestore = PendingRestore(
                 snapshot: snapshot, madeOn: date, androidPreview: preview, androidTimeZoneId: timeZoneId,
-                receipts: receipts, omittedReceiptCount: omitted
+                destinationProfileName: destinationProfileName, receipts: receipts, omittedReceiptCount: omitted
             )
         case .success(.locked(let data)):
             encryptedBackup = data
@@ -444,6 +510,7 @@ final class ExportImportManager: ObservableObject {
         if snapshot.extras?.merchantAliases != nil {
             await MerchantAliasStore.forProfile(facade.profileId).reloadAfterRestore()
         }
+        guard facade.isCurrentProfileScope else { return }
         pending.preferences?.apply(profileId: facade.profileId, applyDevicePreferences: isActiveProfile)
         let note = failedReceipts > 0 ? ". Couldn't restore or remove \(PendingRestore.count(failedReceipts, "receipt"))" : ""
         statusMessage = "Restored \(pending.summary)\(note)"
@@ -458,6 +525,7 @@ final class ExportImportManager: ObservableObject {
         }
         if isActiveProfile { AppColors.reloadCategoryColors() }
         if result.merchantAliases > 0 { await MerchantAliasStore.forProfile(facade.profileId).reloadAfterRestore() }
+        guard facade.isCurrentProfileScope else { return }
         if let imported = preview.taughtTemplates {
             let profileId = facade.profileId
             let here = TaughtBankSmsPreferences.raw(profileId: profileId)
@@ -587,6 +655,9 @@ enum BackupReader {
         guard version <= BackupPayload.currentVersion else { return .failure(.newerVersion(version)) }
         guard let payload = try? decoder.decode(BackupPayload.self, from: data) else { return .failure(.unreadable) }
         if payload.version >= 14, !CategoryBackup.validParents(in: payload.categories) { return .failure(.unreadable) }
+        if payload.version >= 16, payload.extras?.validAccountCaptureAliases(in: payload.accounts) == false {
+            return .failure(.unreadable)
+        }
         do {
             try TransactionReceiptStore.validateArchive(payload.receipts ?? [], transactionCount: payload.transactions.count)
         } catch {
@@ -689,7 +760,8 @@ struct BackupPayload: Codable {
     /// v13: transaction links for savings contributions and loan repayments, plus merchant display aliases.
     /// v14: one-level category hierarchy, automatic trip assignment and exclusions.
     /// v15: person-level bill shares, archived loans and credit card statement settings.
-    static let currentVersion = 15
+    /// v16: account capture routes and subscription billing settings.
+    static let currentVersion = 16
 
     let version: Int
     let exportDate: String
@@ -928,6 +1000,7 @@ struct BackupExtras: Codable {
     let recurringTemplates: [RecurringTemplateBackup]?
     let merchantAliases: [MerchantAliasBackup]?
     let billShares: [BillShareBackup]?
+    let accountCaptureAliases: [AccountCaptureAliasBackup]?
 
     init(_ extras: SharedBackupExtras) {
         subscriptions = extras.subscriptions?.map(SubscriptionBackup.init)
@@ -936,6 +1009,7 @@ struct BackupExtras: Codable {
         recurringTemplates = extras.recurringTemplates?.map(RecurringTemplateBackup.init)
         merchantAliases = extras.merchantAliases?.map(MerchantAliasBackup.init)
         billShares = extras.billShares?.map(BillShareBackup.init)
+        accountCaptureAliases = extras.accountCaptureAliases?.map(AccountCaptureAliasBackup.init)
     }
 
     var validMerchantAliases: Bool {
@@ -952,15 +1026,71 @@ struct BackupExtras: Codable {
         } ?? true
     }
 
+    func validAccountCaptureAliases(in accounts: [AccountBackup]) -> Bool {
+        AccountCaptureAliasBackup.valid(
+            accountCaptureAliases ?? [], accounts: accounts, cards: cards ?? []
+        )
+    }
+
     func snapshot(version: Int) -> SharedBackupExtras {
         SharedBackupExtras(
-            subscriptions: subscriptions?.map(\.row),
+            subscriptions: subscriptions?.map { $0.row(version: version) },
             rules: rules?.map(\.row),
             cards: cards?.map { $0.row(version: version) },
             recurringTemplates: recurringTemplates?.map(\.row),
             merchantAliases: version >= 13 ? merchantAliases?.compactMap(\.row) : nil,
-            billShares: version >= 15 ? billShares?.map(\.row) : nil
+            billShares: version >= 15 ? billShares?.map(\.row) : nil,
+            accountCaptureAliases: version >= 16 ? accountCaptureAliases?.map(\.row) : nil
         )
+    }
+}
+
+struct AccountCaptureAliasBackup: Codable {
+    let sourceBank: String
+    let sourceLast4: String
+    let currency: String
+    let targetBank: String
+    let targetLast4: String
+
+    init(_ alias: SharedAccountCaptureAliasEntity) {
+        sourceBank = alias.sourceBank
+        sourceLast4 = alias.sourceLast4
+        currency = alias.currency
+        targetBank = alias.targetBank
+        targetLast4 = alias.targetLast4
+    }
+
+    var row: SharedAccountCaptureAliasEntity {
+        SharedAccountCaptureAliasEntity(
+            sourceBank: sourceBank, sourceLast4: sourceLast4, currency: currency,
+            targetBank: targetBank, targetLast4: targetLast4
+        )
+    }
+
+    static func valid(_ aliases: [Self], accounts: [AccountBackup], cards: [CardBackup]) -> Bool {
+        struct Key: Hashable {
+            let bank: String
+            let suffix: String
+        }
+        func canonical(_ bank: String) -> String { bank.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+
+        var latest: [Key: AccountBackup] = [:]
+        var liveSources = Set(cards.map { Key(bank: canonical($0.bankName), suffix: $0.cardLast4) })
+        for account in accounts {
+            let key = Key(bank: account.bankName, suffix: account.accountLast4)
+            liveSources.insert(Key(bank: canonical(account.bankName), suffix: account.accountLast4))
+            if latest[key] == nil || (account.lastUpdatedEpochMillis ?? 0) >= (latest[key]?.lastUpdatedEpochMillis ?? 0) {
+                latest[key] = account
+            }
+        }
+        var seen: [Key: Set<String>] = [:]
+        return aliases.allSatisfy { alias in
+            let source = Key(bank: alias.sourceBank, suffix: alias.sourceLast4)
+            let target = Key(bank: alias.targetBank, suffix: alias.targetLast4)
+            guard alias.row.isWellFormed(), !liveSources.contains(source), let account = latest[target],
+                  !account.isCreditCard, account.currency.uppercased() == alias.currency else { return false }
+            return seen[source, default: []].insert(alias.currency).inserted
+        }
     }
 }
 
@@ -1062,6 +1192,11 @@ struct SubscriptionBackup: Codable {
     let currency: String
     let createdAtEpochMillis: Int64
     let updatedAtEpochMillis: Int64
+    let billingCadence: String?
+    let billingAnchorDay: Int32?
+    let automaticallyMatch: Bool?
+    let lastPaidAtEpochMillis: Int64?
+    let accountLast4: String?
 
     init(_ row: SharedSubscriptionEntity) {
         merchantName = row.merchantName
@@ -1074,14 +1209,24 @@ struct SubscriptionBackup: Codable {
         currency = row.currency
         createdAtEpochMillis = row.createdAtEpochMillis
         updatedAtEpochMillis = row.updatedAtEpochMillis
+        billingCadence = row.billingCadence
+        billingAnchorDay = row.billingAnchorDay?.int32Value
+        automaticallyMatch = row.automaticallyMatch ? true : nil
+        lastPaidAtEpochMillis = row.lastPaidAtEpochMillis?.int64Value
+        accountLast4 = row.accountLast4
     }
 
-    var row: SharedSubscriptionEntity {
+    func row(version: Int) -> SharedSubscriptionEntity {
         SharedSubscriptionEntity(
             id: 0, merchantName: merchantName, amountMinor: amountMinor,
             nextPaymentEpochMillis: nextPaymentEpochMillis.map { KotlinLong(value: $0) },
             state: state, bankName: bankName, umn: umn, category: category, currency: currency,
-            createdAtEpochMillis: createdAtEpochMillis, updatedAtEpochMillis: updatedAtEpochMillis
+            createdAtEpochMillis: createdAtEpochMillis, updatedAtEpochMillis: updatedAtEpochMillis,
+            billingCadence: version >= 16 ? billingCadence : nil,
+            billingAnchorDay: version >= 16 ? billingAnchorDay.map { KotlinInt(value: $0) } : nil,
+            automaticallyMatch: version >= 16 && automaticallyMatch == true,
+            lastPaidAtEpochMillis: version >= 16 ? lastPaidAtEpochMillis.map { KotlinLong(value: $0) } : nil,
+            accountLast4: version >= 16 ? accountLast4 : nil
         )
     }
 }
@@ -1467,5 +1612,85 @@ struct TripExclusionBackup: Codable {
             transactionHash: transactionHash,
             sourceTransactionIndex: sourceTransactionIndex.map { KotlinInt(value: $0) }
         )
+    }
+}
+
+struct BackupRestoreReview: View {
+    @ObservedObject var manager: ExportImportManager
+
+    var body: some View {
+        NavigationStack {
+            if let pending = manager.pendingRestore {
+                Form {
+                    Section {
+                        Text(pending.message).font(AppTypography.body)
+                    }
+                }
+                .navigationTitle(pending.isMerge ? "Android Import" : "Replace Your Data?")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel", action: manager.cancelRestoreReview)
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(pending.isMerge ? "Merge" : "Replace", role: pending.isMerge ? nil : .destructive) {
+                            manager.confirmRestore()
+                        }
+                    }
+                }
+            } else if let request = manager.pendingAndroidSource {
+                AndroidBackupProfilePicker(request: request, manager: manager)
+                    .id(request.id)
+            }
+        }
+    }
+}
+
+private struct AndroidBackupProfilePicker: View {
+    let request: ExportImportManager.AndroidSourceRequest
+    @ObservedObject var manager: ExportImportManager
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
+    @State private var selectedProfile: Int64?
+    @State private var includeShared = false
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Source", selection: $selectedProfile) {
+                    Text("Choose an Android profile").tag(nil as Int64?)
+                    ForEach(request.source.profiles, id: \.id) { profile in
+                        Text(AmountPrivacy.maskAmounts(in: profile.name, hidden: amountsHidden)).tag(Optional(profile.id))
+                    }
+                }
+                if let profile = request.source.profiles.first(where: { $0.id == selectedProfile }) {
+                    let rows = Int(profile.transactions)
+                    Text(ExportImportManager.PendingRestore.count(rows, "transaction"))
+                        .foregroundStyle(.secondary)
+                }
+                LabeledContent("Destination") { MaskedText(manager.destinationProfileName) }
+            } footer: {
+                Text("To keep the ledgers separate, open the matching iPhone profile before importing. Android transactions without a profile follow their linked account, then Personal. Ambiguous rows are skipped.")
+            }
+            Section {
+                Toggle("Include Shared Planning and Settings", isOn: $includeShared)
+            } footer: {
+                Text("Includes eligible goals, loans, budgets and bank message templates that Android stores outside its profile filters. Related categories, tags, splits, trips and receipts are checked with the selected transactions.")
+            }
+            if manager.isImporting { ProgressView("Preparing preview…") }
+        }
+        .navigationTitle("Android Profile")
+        .navigationBarTitleDisplayMode(.inline)
+        .disabled(manager.isImporting)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel", action: manager.cancelRestoreReview)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Continue") {
+                    if let selectedProfile { manager.chooseAndroidProfile(selectedProfile, includeShared: includeShared) }
+                }
+                .disabled(selectedProfile == nil || manager.isImporting)
+            }
+        }
     }
 }

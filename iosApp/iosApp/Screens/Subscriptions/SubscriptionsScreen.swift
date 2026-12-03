@@ -1,5 +1,6 @@
 import Shared
 import SwiftUI
+import UIKit
 
 extension SharedSubscriptionItem: @retroactive Identifiable {}
 
@@ -8,6 +9,7 @@ struct SubscriptionsScreen: View {
     @State private var showAddSubscription = false
     @State private var editingSubscription: SharedSubscriptionItem?
     @State private var completingBill: SharedSubscriptionItem?
+    @State private var insight: BillingInsight?
     @AppStorage private var remindersEnabled: Bool
     @Environment(\.scenePhase) private var scenePhase
     @State private var requestingReminders = false
@@ -37,10 +39,14 @@ struct SubscriptionsScreen: View {
                     Label("Due-date Reminders", systemImage: "bell")
                 }
                 .disabled(requestingReminders)
+                if remindersEnabled {
+                    reminderStatus
+                }
             } footer: {
                 Text("Reminders for bills with a due date appear at 9 AM and leave out amounts and merchant names.")
             }
 
+            billingInsights
             if viewModel.subscriptions.isEmpty {
                 emptyState
             } else {
@@ -48,7 +54,7 @@ struct SubscriptionsScreen: View {
             }
         }
         .refreshable {
-            viewModel.loadSubscriptions()
+            await viewModel.refresh()
         }
         .navigationTitle("Subscriptions")
         .navigationBarTitleDisplayMode(.inline)
@@ -66,6 +72,9 @@ struct SubscriptionsScreen: View {
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active { viewModel.loadSubscriptions() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .subscriptionScheduleDidChange)) { event in
+            if event.object as? String == viewModel.facade.profileId { viewModel.loadSubscriptions() }
         }
         .alert("Notifications Are Off", isPresented: $permissionDenied) {
             Button("OK", role: .cancel) {}
@@ -94,12 +103,16 @@ struct SubscriptionsScreen: View {
                 subscription: subscription, facade: viewModel.facade, onSave: viewModel.loadSubscriptions
             )
         }
+        .sheet(item: $insight) { selected in
+            BillingInsightsSheet(insight: selected, viewModel: viewModel)
+        }
     }
 
     private func setReminderEnabled(_ enabled: Bool) {
         guard enabled else {
             remindersEnabled = false
-            SubscriptionReminders.refresh(subscriptions: viewModel.subscriptions, facade: viewModel.facade)
+            SubscriptionReminders.refresh(facade: viewModel.facade)
+            Task { await viewModel.updateReminderStatus() }
             return
         }
         requestingReminders = true
@@ -107,8 +120,90 @@ struct SubscriptionsScreen: View {
             remindersEnabled = await SubscriptionReminders.requestPermission()
             permissionDenied = !remindersEnabled
             requestingReminders = false
-            SubscriptionReminders.refresh(subscriptions: viewModel.subscriptions, facade: viewModel.facade)
+            SubscriptionReminders.refresh(facade: viewModel.facade)
+            await viewModel.updateReminderStatus()
         }
+    }
+
+    @ViewBuilder
+    private var reminderStatus: some View {
+        switch viewModel.reminderStatus {
+        case .off:
+            EmptyView()
+        case .permissionRequired:
+            Button {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            } label: {
+                Label("Allow Notifications in Settings", systemImage: "bell.slash")
+            }
+        case .queued(let count):
+            Text(count == 0 ? "No reminders queued." : "^[\(count) reminder](inflect: true) queued")
+                .font(AppTypography.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var billingInsights: some View {
+        if viewModel.insightsUnavailable {
+            Section {
+                Text("Couldn’t review posted charges.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        if !viewModel.reviews.isEmpty {
+            Section("Review Payments") {
+                ForEach(viewModel.reviews, id: \.subscriptionId) { review in
+                    Button {
+                        insight = .payment(review)
+                    } label: {
+                        insightLabel(
+                            merchant: review.merchantName,
+                            subtitle: review.priceChanged ? "New price" : "Payment found",
+                            amount: review.charge.amountMinor, currency: review.charge.currency
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        if !viewModel.suggestions.isEmpty {
+            Section("Recurring Charge Suggestions") {
+                ForEach(viewModel.suggestions, id: \.key) { suggestion in
+                    Button {
+                        insight = .suggestion(suggestion)
+                    } label: {
+                        insightLabel(
+                            merchant: suggestion.latest.merchantName,
+                            subtitle: BillingCycleOption(rawValue: suggestion.cadence)?.label ?? "Recurring",
+                            amount: suggestion.latest.amountMinor, currency: suggestion.latest.currency
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func insightLabel(
+        merchant: String, subtitle: LocalizedStringKey, amount: Int64, currency: String
+    ) -> some View {
+        HStack(spacing: AppSpacing.md) {
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                MaskedText(merchant).font(AppTypography.body)
+                Text(subtitle).font(AppTypography.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            MoneyText(minorUnits: amount, currency: currency)
+                .font(AppTypography.amountSmall)
+            Image(systemName: "chevron.right")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .contentShape(Rectangle())
     }
 
     // MARK: - Subscriptions List
@@ -134,7 +229,8 @@ struct SubscriptionsScreen: View {
                 }
                 .swipeActions(edge: .leading, allowsFullSwipe: false) {
                     if subscription.nextPaymentEpochMillis != nil,
-                       MoneyTotals.shared.isActiveSubscription(state: subscription.state) {
+                       MoneyTotals.shared.isActiveSubscription(state: subscription.state),
+                       SubscriptionAutomation.shared.canMarkPaidNow(subscription: subscription) {
                         Button {
                             completingBill = subscription
                         } label: {
@@ -193,7 +289,8 @@ private struct BillPaymentSheet: View {
         scopedPayments = BillPayments.shared.forLedger(facade: facade)
         let due = Date(epochMillis: subscription.nextPaymentEpochMillis?.int64Value ?? Date().epochMillis)
         let calendar = Calendar.current
-        let next = calendar.date(byAdding: .month, value: 1, to: due) ?? due
+        let next = SubscriptionAutomation.shared.nextDueAfterPayment(subscription: subscription).map { Date(epochMillis: $0.int64Value) }
+            ?? calendar.date(byAdding: .month, value: 1, to: due) ?? due
         _nextDate = State(initialValue: calendar.startOfDay(for: next))
     }
 
@@ -357,6 +454,11 @@ private struct SubscriptionRow: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
+                }
+                if let paid = subscription.lastPaidAtEpochMillis {
+                    Text("Last paid \(Date(epochMillis: paid.int64Value).formatted(date: .abbreviated, time: .omitted))")
+                        .font(AppTypography.caption2)
+                        .foregroundStyle(.secondary)
                 }
             }
 

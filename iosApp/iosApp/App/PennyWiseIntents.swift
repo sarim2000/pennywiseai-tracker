@@ -45,7 +45,7 @@ struct AddBankSmsIntent: AppIntent {
 }
 
 enum BankSmsAutomationStatus: String {
-    case saved, duplicate, balance, queued, review, ignored, retry
+    case saved, duplicate, balance, queued, review, ignored, blocked, retry
 
     private static let storageKey = "bankSmsAutomationStatus"
 
@@ -57,6 +57,7 @@ enum BankSmsAutomationStatus: String {
         case .queued: return "Waiting for on-device AI"
         case .review: return "Waiting for review"
         case .ignored: return "No transaction found"
+        case .blocked: return "Skipped by a smart rule"
         case .retry: return "Couldn't save. Retry the shortcut."
         }
     }
@@ -315,7 +316,7 @@ enum BankSmsImport {
                     ignoredAccounts: BankMessagePreferences.ignoredAccounts(profileID: profileID)
                 )
                 if aiResult is BankSmsImportResult.Saved || aiResult is BankSmsImportResult.Duplicate ||
-                    aiResult is BankSmsImportResult.IgnoredAccount { result = aiResult }
+                    aiResult is BankSmsImportResult.IgnoredAccount || aiResult is BankSmsImportResult.BlockedByRule { result = aiResult }
             } catch {
                 if allowQueue {
                     if PendingAiSms.enqueue(sender: sender, body: body, receivedAtEpochMillis: at, facade: facade) {
@@ -349,6 +350,8 @@ enum BankSmsImport {
             return Outcome(message: "Already saved", alert: nil, savedTransactionId: nil, status: .duplicate)
         case is BankSmsImportResult.IgnoredAccount:
             return Outcome(message: "Bank message skipped for an ignored account", alert: nil, savedTransactionId: nil)
+        case is BankSmsImportResult.BlockedByRule:
+            return Outcome(message: "Bank message skipped by a smart rule", alert: nil, savedTransactionId: nil, status: .blocked)
         case is BankSmsImportResult.BalanceOnly:
             return Outcome(message: "Balance updated, no transaction in this message", alert: nil, savedTransactionId: nil, status: .balance)
         case let unparsed as BankSmsImportResult.Unparsed where unparsed.reviewable && holdUnread:

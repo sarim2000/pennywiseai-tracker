@@ -5,6 +5,28 @@ import XCTest
 
 /// Which picked files restore and which are refused before anything is written. Every value is made up.
 final class BackupReaderTests: XCTestCase {
+    func testNativeCaptureRoutesRequireTheExpectedLiveAccountAndVersion() throws {
+        func archive(version: Int, last4: String = "2002", isCreditCard: Bool = false) -> Data {
+            Data("""
+            {
+              "version": \(version), "exportDate": "2026-06-15T00:00:00Z",
+              "transactions": [], "budgets": [], "categories": [],
+              "accounts": [{"bankName": "Test Destination", "accountLast4": "2002", "currency": "INR", "balanceMinor": 31, "isCreditCard": \(isCreditCard)}],
+              "extras": {"accountCaptureAliases": [{
+                "sourceBank": "test source", "sourceLast4": "1001", "currency": "INR",
+                "targetBank": "Test Destination", "targetLast4": "\(last4)"
+              }]}
+            }
+            """.utf8)
+        }
+        let current = try BackupReader.read(archive(version: 16)).get().snapshot().get()
+        XCTAssertEqual(current.extras?.accountCaptureAliases?.first?.targetLast4, "2002")
+        let older = try BackupReader.read(archive(version: 15)).get().snapshot().get()
+        XCTAssertNil(older.extras?.accountCaptureAliases)
+        XCTAssertThrowsError(try BackupReader.read(archive(version: 16, last4: "9999")).get())
+        XCTAssertThrowsError(try BackupReader.read(archive(version: 16, isCreditCard: true)).get())
+    }
+
     func testNativeHierarchyRestoresParentsOnlyInTheNewArchiveVersion() throws {
         func categoryBackup(version: Int, childIncome: Bool = false) -> Data {
             Data("""
@@ -336,11 +358,37 @@ final class BackupReaderTests: XCTestCase {
         let parsed = try BackupReader.read(data).get().snapshot().get()
         let extras = try XCTUnwrap(parsed.extras)
         XCTAssertEqual(extras.subscriptions?.first?.amountMinor, 1005)
+        XCTAssertNil(extras.subscriptions?.first?.billingCadence)
+        XCTAssertEqual(extras.subscriptions?.first?.automaticallyMatch, false)
         XCTAssertEqual(extras.rules?.first?.id, "test-rule")
         XCTAssertEqual(extras.cards?.first?.accountLast4, "0001")
         let written = try JSONEncoder().encode(BackupPayload(exporting: parsed, exportDate: Date()))
         XCTAssertEqual(try BackupReader.read(written).get().snapshot().get().extras, extras)
         XCTAssertNil(try BackupReader.read(json(version: 10, filled: true)).get().snapshot().get().extras)
+    }
+
+    func testVersionSixteenKeepsSubscriptionSchedulesAndReplayFence() throws {
+        let content = """
+        {
+          "version": 16, "exportDate": "2026-06-15T00:00:00Z",
+          "transactions": [], "categories": [], "budgets": [], "accounts": [],
+          "extras": {"subscriptions": [
+            {"merchantName":"Test Bill","amountMinor":1005,"currency":"JOD","state":"ACTIVE",
+             "bankName":"Test Bank","accountLast4":"4242","createdAtEpochMillis":0,"updatedAtEpochMillis":1781481600000,
+             "nextPaymentEpochMillis":1784073600000,"billingCadence":"MONTHLY","billingAnchorDay":31,
+             "automaticallyMatch":true,"lastPaidAtEpochMillis":1781481600000}
+          ]}
+        }
+        """
+        let snapshot = try BackupReader.read(Data(content.utf8)).get().snapshot().get()
+        let row = try XCTUnwrap(snapshot.extras?.subscriptions?.first)
+        XCTAssertEqual(row.billingCadence, "MONTHLY")
+        XCTAssertEqual(row.billingAnchorDay?.int32Value, 31)
+        XCTAssertTrue(row.automaticallyMatch)
+        XCTAssertEqual(row.lastPaidAtEpochMillis?.int64Value, 1_781_481_600_000)
+        XCTAssertEqual(row.accountLast4, "4242")
+        let written = try JSONEncoder().encode(BackupPayload(exporting: snapshot, exportDate: Date()))
+        XCTAssertEqual(try BackupReader.read(written).get().snapshot().get().extras?.subscriptions?.first, row)
     }
 
     func testVersionThirteenIncludesMerchantAliasesAndOlderPayloadsLeaveThemAlone() throws {
@@ -520,6 +568,41 @@ final class BackupReaderTests: XCTestCase {
         var modified = data
         modified[modified.count - 1] ^= 1
         XCTAssertThrowsError(try AndroidBackupReader.decrypt(modified, passphrase: passphrase))
+    }
+
+    @MainActor
+    func testMixedAndroidBackupRequiresSourceChoiceAndPreviewsOnlySelectedRows() async throws {
+        let facade = PennyWiseSharedFacade.companion.shared
+        let before = try XCTUnwrap(facade.exportBackupSnapshot())
+        let data = Data("""
+        {"_format":"PennyWise Backup v1.3","database":{
+          "profiles":[{"id":1,"name":"Fixture Personal","sortOrder":0},{"id":42,"name":"Fixture Work","sortOrder":1}],
+          "transactions":[
+            {"id":1,"dateTime":"2026-07-01T10:00:00","transactionHash":"fixture-personal",
+             "merchantName":"Test Personal Shop","amount":"1.25","currency":"USD","transactionType":"EXPENSE","profileId":1},
+            {"id":2,"dateTime":"2026-07-01T10:00:00","transactionHash":"fixture-work",
+             "merchantName":"Test Work Shop","amount":"2.675","currency":"JOD","transactionType":"EXPENSE","profileId":42}
+          ]}}
+        """.utf8)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("profile-merge-\(UUID().uuidString).pennywisebackup")
+        try data.write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        let manager = ExportImportManager(facade: facade)
+        await manager.importBackup(from: file).value
+        XCTAssertEqual(manager.pendingAndroidSource?.source.profiles.map(\.id), [1, 42])
+        XCTAssertNil(manager.pendingRestore)
+        await manager.confirmRestore().value
+        XCTAssertEqual(try XCTUnwrap(facade.exportBackupSnapshot()), before)
+
+        await manager.chooseAndroidProfile(42, includeShared: false).value
+        XCTAssertNil(manager.pendingAndroidSource)
+        let preview = try XCTUnwrap(manager.pendingRestore?.androidPreview)
+        XCTAssertEqual(preview.sourceProfile?.name, "Fixture Work")
+        XCTAssertEqual(preview.snapshot?.transactions.map(\.transactionHash), ["fixture-work"])
+        XCTAssertEqual(preview.snapshot?.transactions.first?.amountMinor, 2_675)
+        XCTAssertEqual(preview.snapshot?.transactions.first?.currency, "JOD")
+        XCTAssertEqual(try XCTUnwrap(facade.exportBackupSnapshot()), before)
     }
 
     @MainActor

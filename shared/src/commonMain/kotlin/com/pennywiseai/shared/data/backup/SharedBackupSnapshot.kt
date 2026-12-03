@@ -1,6 +1,8 @@
 package com.pennywiseai.shared.data.backup
 
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
+import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity
+import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity.Companion.canonicalBank
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
@@ -20,6 +22,7 @@ import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.domain.merchants.MerchantAliasNames
 import com.pennywiseai.shared.domain.money.BudgetCycles
+import com.pennywiseai.shared.domain.money.SubscriptionCadence
 import com.pennywiseai.shared.domain.reimbursements.Reimbursements
 import com.pennywiseai.shared.domain.tags.Tags
 
@@ -52,8 +55,27 @@ data class SharedBackupExtras(
     val cards: List<SharedCardEntity>? = null,
     val recurringTemplates: List<SharedRecurringTemplateEntity>? = null,
     val merchantAliases: List<SharedMerchantAliasEntity>? = null,
-    val billShares: List<SharedBackupBillShare>? = null
+    val billShares: List<SharedBackupBillShare>? = null,
+    /** Legacy replacement archives clear routes along with the balances they replace. */
+    val accountCaptureAliases: List<SharedAccountCaptureAliasEntity>? = null
 )
+
+internal fun List<SharedAccountCaptureAliasEntity>.eligibleForAccounts(
+    balances: List<SharedAccountBalanceEntity>,
+    cards: List<SharedCardEntity>
+): List<SharedAccountCaptureAliasEntity> {
+    val latest = balances.sortedWith(compareBy({ it.timestampEpochMillis }, { it.id }))
+        .associateBy { it.bankName to it.accountLast4 }
+    val live = latest.keys.mapTo(mutableSetOf()) { (bank, suffix) -> canonicalBank(bank) to suffix }
+    cards.mapTo(live) { canonicalBank(it.bankName) to it.cardLast4 }
+    val used = mutableSetOf<Triple<String, String, String>>()
+    return filter { alias ->
+        val target = latest[alias.targetBank to alias.targetLast4]
+        alias.isWellFormed() && target != null && !target.isCreditCard &&
+            target.currency.equals(alias.currency, true) && (alias.sourceBank to alias.sourceLast4) !in live &&
+            used.add(Triple(alias.sourceBank, alias.sourceLast4, alias.currency))
+    }
+}
 
 /** Principal is already stored on the loan. The share preserves its source and provenance. */
 data class SharedBackupBillShare(
@@ -421,6 +443,10 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
         SharedBackupExtras(
             subscriptions = it.subscriptions?.map { row ->
                 require(row.merchantName.isNotBlank() && row.amountMinor >= 0)
+                val cadence = SubscriptionCadence.parse(row.billingCadence)
+                require(row.billingCadence == null || cadence != null)
+                require(row.billingAnchorDay == null || row.billingAnchorDay in 1..31)
+                require(!row.automaticallyMatch || (cadence != null && row.nextPaymentEpochMillis != null))
                 row.copy(id = 0)
             },
             rules = it.rules?.onEach { row -> require(row.id.isNotBlank() && row.name.isNotBlank()) },
@@ -435,7 +461,8 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
                 require(merchantName.isNotBlank())
                 row.copy(merchantKey = MerchantAliasNames.key(merchantName), merchantName = merchantName, alias = alias)
             },
-            billShares = it.billShares
+            billShares = it.billShares,
+            accountCaptureAliases = it.accountCaptureAliases
         )
     },
     goalSourcePositions = goals.orEmpty().flatMap { it.contributions }

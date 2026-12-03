@@ -25,6 +25,10 @@ interface SharedTransactionDao {
     @Query(TRANSACTION_WITH_BILL_REPAYMENT + "WHERE t.is_deleted = 0 ORDER BY t.occurred_at_epoch_millis DESC")
     fun observeTransactions(): Flow<List<SharedTransactionWithSplits>>
 
+    @Transaction
+    @Query(TRANSACTION_WITH_BILL_REPAYMENT + "WHERE t.is_deleted = 0 AND t.occurred_at_epoch_millis BETWEEN :from AND :through")
+    suspend fun liveTransactionsInRange(from: Long, through: Long): List<SharedTransactionWithSplits>
+
     /** Live reimbursable expenses, waiting or paid back, newest first, with their split parts. */
     @Transaction
     @Query(

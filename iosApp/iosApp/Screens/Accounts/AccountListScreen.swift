@@ -247,6 +247,7 @@ private struct MergeAccountsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var sourceKey = ""
     @State private var targetKey = ""
+    @State private var routeFutureMessages = false
     @State private var confirming = false
     @State private var saving = false
     @State private var error: String?
@@ -258,6 +259,10 @@ private struct MergeAccountsSheet: View {
         return accounts.filter { $0.accountKey != source.accountKey && $0.currency == source.currency }
     }
     private var target: SharedAccountItem? { targets.first(where: { $0.accountKey == targetKey }) }
+    private var canRouteMessages: Bool {
+        guard let source, let target else { return false }
+        return viewModel.facade.canRouteCaptureAfterMerge(source: source, target: target)
+    }
 
     var body: some View {
         NavigationStack {
@@ -279,11 +284,19 @@ private struct MergeAccountsSheet: View {
                 } footer: {
                     Text("Transactions move to the destination. Its balance and balance history stay as recorded. The source account and its balance history are removed.")
                 }
+                if canRouteMessages {
+                    Section {
+                        Toggle("Route future bank messages to the destination", isOn: $routeFutureMessages)
+                    } footer: {
+                        Text("PennyWise uses the source bank, account suffix and currency to match new bank messages.")
+                    }
+                }
                 if let error { Text(error).foregroundStyle(.red) }
             }
             .navigationTitle("Merge Accounts")
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: sourceKey) { _ in targetKey = "" }
+            .onChange(of: targetKey) { _ in routeFutureMessages = false }
             .interactiveDismissDisabled(saving)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -314,7 +327,9 @@ private struct MergeAccountsSheet: View {
         saving = true
         defer { saving = false }
         do {
-            try await viewModel.facade.mergeAccounts(source: source, target: target)
+            try await viewModel.facade.mergeAccountsWithCaptureRouting(
+                source: source, target: target, routeFutureMessages: canRouteMessages && routeFutureMessages
+            )
             viewModel.moveHomePreferences(
                 from: source, to: target.bankName, last4: target.accountLast4, currency: target.currency, carryHidden: false
             )

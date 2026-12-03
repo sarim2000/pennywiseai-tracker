@@ -82,16 +82,25 @@ struct RuleEditorAction: Codable {
     let actionType: String
     let value: String
 
-    init(field: String, value: String) {
+    init(field: String, value: String, actionType: String = "SET") {
         self.field = field
-        self.actionType = "SET"
+        self.actionType = actionType
         self.value = value
+    }
+
+    static let captureBlock = Self(field: "CATEGORY", value: "", actionType: "BLOCK")
+
+    var isCaptureBlock: Bool { field == "CATEGORY" && actionType == "BLOCK" && value.isEmpty }
+
+    static func supported(_ actions: [Self]) -> Bool {
+        if actions.count == 1, actions[0].isCaptureBlock { return true }
+        return !actions.isEmpty && actions.allSatisfy { $0.actionType == "SET" && ["CATEGORY", "TYPE"].contains($0.field) }
     }
 
     static func read(_ json: String) -> [Self]? {
         let data = Data(json.utf8)
         if let actions = try? JSONDecoder().decode([Self].self, from: data),
-           actions.allSatisfy({ $0.actionType == "SET" && ["CATEGORY", "TYPE"].contains($0.field) }) {
+           supported(actions) {
             return actions
         }
         guard let dict = try? JSONSerialization.jsonObject(with: data) as? [String: String] else { return nil }
@@ -110,6 +119,7 @@ struct AddEditRuleScreen: View {
     @State private var conditions = [RuleEditorCondition()]
     @State private var selectedCategory = ""
     @State private var selectedType = ""
+    @State private var blocksCapture = false
     @State private var isEnabled = true
     @State private var error: LocalizedStringKey?
     @State private var unsupportedRule = false
@@ -128,15 +138,24 @@ struct AddEditRuleScreen: View {
                     if editingRule != nil { Toggle("Rule Enabled", isOn: $isEnabled) }
                 }
                 matchSection
-                Section("Assign To") {
-                    Picker("Category", selection: $selectedCategory) {
-                        Text("Keep current").tag("")
-                        ForEach(viewModel.categories, id: \.self) { Text($0).tag($0) }
-                        if !selectedCategory.isEmpty && !viewModel.categories.contains(selectedCategory) {
-                            Text(selectedCategory).tag(selectedCategory)
+                Section {
+                    Toggle("Skip matching transaction messages", isOn: $blocksCapture)
+                    if !blocksCapture {
+                        Picker("Category", selection: $selectedCategory) {
+                            Text("Keep current").tag("")
+                            ForEach(viewModel.categories, id: \.self) { Text($0).tag($0) }
+                            if !selectedCategory.isEmpty && !viewModel.categories.contains(selectedCategory) {
+                                Text(selectedCategory).tag(selectedCategory)
+                            }
                         }
+                        typePicker("Transaction Type", selection: $selectedType, keepCurrent: true)
                     }
-                    typePicker("Transaction Type", selection: $selectedType, keepCurrent: true)
+                } header: {
+                    Text("Action")
+                } footer: {
+                    if blocksCapture {
+                        Text("PennyWise skips the transaction and any balance included in the same message.")
+                    }
                 }
             }
             if let error { Section { Text(error).foregroundStyle(.red) } }
@@ -222,7 +241,7 @@ struct AddEditRuleScreen: View {
     private var isValid: Bool {
         !unsupportedRule && !ruleName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         conditions.allSatisfy { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } &&
-        (!selectedCategory.isEmpty || !selectedType.isEmpty)
+        (blocksCapture || !selectedCategory.isEmpty || !selectedType.isEmpty)
     }
 
     private func save() {
@@ -231,8 +250,10 @@ struct AddEditRuleScreen: View {
             copy.value = condition.value.trimmingCharacters(in: .whitespacesAndNewlines)
             return copy
         }
-        let actions = [selectedCategory.isEmpty ? nil : RuleEditorAction(field: "CATEGORY", value: selectedCategory),
-                       selectedType.isEmpty ? nil : RuleEditorAction(field: "TYPE", value: selectedType)].compactMap { $0 }
+        let actions: [RuleEditorAction] = blocksCapture ? [.captureBlock] : [
+            selectedCategory.isEmpty ? nil : RuleEditorAction(field: "CATEGORY", value: selectedCategory),
+            selectedType.isEmpty ? nil : RuleEditorAction(field: "TYPE", value: selectedType)
+        ].compactMap { $0 }
         let encoder = JSONEncoder()
         guard let conditionsData = try? encoder.encode(cleaned),
               let actionsData = try? encoder.encode(actions) else {
@@ -269,6 +290,7 @@ struct AddEditRuleScreen: View {
             return
         }
         conditions = decodedConditions
+        blocksCapture = decodedActions.first?.isCaptureBlock == true
         selectedCategory = decodedActions.last(where: { $0.field == "CATEGORY" })?.value ?? ""
         selectedType = decodedActions.last(where: { $0.field == "TYPE" })?.value ?? ""
     }

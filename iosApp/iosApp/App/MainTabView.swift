@@ -144,6 +144,7 @@ struct MainTabView: View {
                     NotificationCenter.default.post(name: .automaticTransactionsDidPost, object: nil)
                 }
                 if !Task.isCancelled { await TransactionReceiptStore.forProfile(facade.profileId).purgeDeletedTransactions() }
+                if !Task.isCancelled { await SubscriptionReminders.reconcileLedger(facade: facade) }
             }
         } else {
             OnboardingScreen {

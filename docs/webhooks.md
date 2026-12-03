@@ -105,3 +105,25 @@ and are not included in PennyWise's JSON backups. Recreate them after a restore.
 Hard deletion, delete-all, and SMS reparsing do not retain tombstones for removed
 rows; reconcile the receiver separately after those operations. Daily clock-time
 schedules are not provided; scheduling uses WorkManager intervals.
+
+## iPhone delivery
+
+The iPhone integration uses the same v1.0 receiver envelope, per-currency
+section selection, UTF-8 batch limits, incremental transaction IDs, and
+bounded retries. Debug builds expose it under **Settings → Integrations → Webhooks**. Store
+builds expose it when the release sets `PENNYWISE_WEBHOOK_DELIVERY_ENABLED=YES`
+after approval of the iPhone monetization and data-sharing policy.
+
+Saving a destination leaves automatic delivery off by default. **Sync Now**
+shows the host and selected data before sending. **Send Test** uses synthetic
+records. On iPhone, automatic delivery runs while the selected ledger is
+open and unlocked. Switching or erasing the ledger, locking the app, and
+backgrounding it stop the delivery task.
+
+The iPhone connector sends record IDs, merchant and category labels, amounts
+with their currency, dates, and account fields when selected. Transaction
+notes, raw bank messages, receipts, and payment references remain on the
+device. Authentication headers use the device Keychain. Destination settings
+and delivery history are scoped to the ledger and excluded from backups.
+Production receivers use HTTPS. Debug fixtures can use a loopback receiver.
+[Keychain item accessibility](https://developer.apple.com/documentation/security/ksecattraccessiblewhenunlockedthisdeviceonly)

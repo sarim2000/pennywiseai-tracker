@@ -73,7 +73,8 @@ final class UpcomingBillsTests: XCTestCase {
             amountMinor: 1_299,
             category: nil,
             currency: "USD",
-            nextPaymentEpochMillis: KotlinLong(value: due.epochMillis)
+            nextPaymentEpochMillis: KotlinLong(value: due.epochMillis),
+            billingCadence: nil, automaticallyMatch: false
         ))
         let created = facade.getAllSubscriptions().first { $0.merchantName == "\(merchantPrefix)Streaming" }!
         XCTAssertEqual(created.nextPaymentEpochMillis?.int64Value, due.epochMillis)
@@ -88,7 +89,8 @@ final class UpcomingBillsTests: XCTestCase {
             amountMinor: created.amountMinor,
             category: nil,
             currency: "USD",
-            nextPaymentEpochMillis: nil
+            nextPaymentEpochMillis: nil, billingCadence: nil, automaticallyMatch: false,
+            expectedUpdatedAtEpochMillis: nil
         ))
         let cleared = facade.getAllSubscriptions().first { $0.id == created.id }!
         XCTAssertNil(cleared.nextPaymentEpochMillis)
@@ -103,7 +105,8 @@ final class UpcomingBillsTests: XCTestCase {
             SharedSubscriptionItem(
                 id: id, merchantName: "\(merchantPrefix)Reminder", amountMinor: 100, category: nil,
                 currency: "USD", state: state, nextPaymentEpochMillis: due.map { KotlinLong(value: $0.epochMillis) },
-                createdAtEpochMillis: 0
+                createdAtEpochMillis: 0, billingCadence: nil, billingAnchorDay: nil,
+                automaticallyMatch: false, lastPaidAtEpochMillis: nil, updatedAtEpochMillis: 0
             )
         }
         let dates = SubscriptionReminders.dueDates(
@@ -126,7 +129,8 @@ final class UpcomingBillsTests: XCTestCase {
         let service = "\(merchantPrefix)Confirmed Bill"
         XCTAssertTrue(facade.createSubscription(
             merchantName: service, amountMinor: 1_225, category: nil, currency: "JOD",
-            nextPaymentEpochMillis: KotlinLong(value: due.epochMillis)
+            nextPaymentEpochMillis: KotlinLong(value: due.epochMillis),
+            billingCadence: "MONTHLY", automaticallyMatch: false
         ))
         let bill = try XCTUnwrap(facade.getAllSubscriptions().first { $0.merchantName == service })
         let first = try await BillPayments.shared.complete(

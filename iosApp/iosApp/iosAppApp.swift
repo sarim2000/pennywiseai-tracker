@@ -33,6 +33,8 @@ struct iosAppApp: App {
                     .modifier(ShareInboxSurface(facade: facade))
                     .modifier(BudgetAlertSurface(facade: facade))
                     .modifier(FolderBackupLifecycle())
+                    .modifier(WebhookLifecycle(facade: facade))
+                    .modifier(AIRelayLifecycle(facade: facade))
                     .onReceive(quickAddRequests.$sequence) { sequence in
                         if sequence != handledQuickAddRequest {
                             handledQuickAddRequest = sequence

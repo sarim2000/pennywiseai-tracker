@@ -7,6 +7,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
+import kotlin.test.assertTrue
 
 /** Each upgrade on a real SQLite: Room's own DDL for the version before, synthetic rows. */
 class SharedDatabaseMigrationTest {
@@ -412,6 +413,33 @@ class SharedDatabaseMigrationTest {
             assertEquals(0L, rows.getLong(0))
         } finally {
             rows.close()
+        }
+    }
+
+    @Test
+    fun versionSixteenCreatesAnEmptyCaptureRouteIndex() = runTest {
+        V2_TABLES.forEach { connection.execSQL(it) }
+        connection.execSQL(
+            "INSERT INTO shared_subscriptions (id, merchant_name, amount_minor, state, currency, created_at_epoch_millis, updated_at_epoch_millis) " +
+                "VALUES (1, 'Test Bill', 1250, 'ACTIVE', 'INR', 0, 0)"
+        )
+        SharedDatabase.MIGRATION_15_16.migrate(connection)
+        val count = connection.prepare("SELECT COUNT(*) FROM shared_account_capture_aliases")
+        try {
+            count.step()
+            assertEquals(0L, count.getLong(0))
+        } finally {
+            count.close()
+        }
+        assertEquals(listOf(1250L), column("shared_subscriptions", "amount_minor"))
+        assertEquals(listOf(0L), column("shared_subscriptions", "automatically_match"))
+        val names = connection.prepare("PRAGMA index_list(shared_account_capture_aliases)")
+        try {
+            val indexes = mutableSetOf<String>()
+            while (names.step()) indexes += names.getText(1)
+            assertTrue("index_shared_account_capture_aliases_target_bank_target_last4_currency" in indexes)
+        } finally {
+            names.close()
         }
     }
 

@@ -71,3 +71,9 @@ Conditions can be combined with **AND** / **OR** logic, and multiple conditions 
 ```
 
 Action types in JSON: `SET`, `APPEND`, `PREPEND`, `CLEAR`, `ADD_TAG`, `REMOVE_TAG`, `BLOCK`.
+
+On iPhone, **Skip matching transaction messages** writes Android’s single
+`BLOCK` action with `field` set to `CATEGORY` and an empty `value`.
+The iPhone rule editor supports merchant, bank, category and transaction
+type conditions. A match skips both the captured transaction and any balance
+reported with it. Existing rows remain available to edit.

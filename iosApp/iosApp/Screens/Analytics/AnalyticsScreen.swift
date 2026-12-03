@@ -25,6 +25,20 @@ struct AnalyticsScreen: View {
                 // Type filter chips
                 typeFilterSection
 
+                NavigationLink {
+                    SpendingInsightsScreen(facade: PennyWiseSharedFacade.companion.shared)
+                } label: {
+                    HStack {
+                        Label("Spending Insights", systemImage: "chart.line.uptrend.xyaxis")
+                        Spacer()
+                        Image(systemName: "chevron.forward")
+                            .font(.caption.weight(.semibold))
+                            .accessibilityHidden(true)
+                    }
+                    .padding(AppSpacing.md)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AppCornerRadius.medium))
+                }
+
                 if viewModel.isLoading {
                     ProgressView()
                         .frame(maxWidth: .infinity, minHeight: 200)

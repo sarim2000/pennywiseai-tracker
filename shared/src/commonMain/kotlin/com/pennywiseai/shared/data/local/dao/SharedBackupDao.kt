@@ -12,7 +12,10 @@ import com.pennywiseai.shared.data.backup.SharedBackupMergeResult
 import com.pennywiseai.shared.data.backup.SharedBackupReceiptTarget
 import com.pennywiseai.shared.data.backup.SharedBackupTables
 import com.pennywiseai.shared.data.backup.SharedBackupTripExclusion
+import com.pennywiseai.shared.data.backup.eligibleForAccounts
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
+import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity
+import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity.Companion.canonicalBank
 import com.pennywiseai.shared.data.local.entity.SharedBillShareEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
@@ -86,11 +89,13 @@ abstract class SharedBackupDao {
             }
             uid to item
         }.groupBy({ it.first }, { it.second })
+        val balances = allBalances()
+        val cards = cards()
         return SharedBackupTables(
             categories = categories(),
             // Keep each checkpoint and its order. The last row's opening still
             // determines whether the ledger derives this account's balance.
-            accounts = allBalances(),
+            accounts = balances,
             budgets = budgets().map { it to limits[it.id].orEmpty() },
             transactions = transactions,
             transactionSplits = transactions.map { parts[it.id].orEmpty() },
@@ -103,10 +108,11 @@ abstract class SharedBackupDao {
             extras = SharedBackupExtras(
                 subscriptions = subscriptions(),
                 rules = rules(),
-                cards = cards(),
+                cards = cards,
                 recurringTemplates = recurringTemplates(),
                 merchantAliases = merchantAliases(),
-                billShares = billShares.takeIf { it.isNotEmpty() }
+                billShares = billShares.takeIf { it.isNotEmpty() },
+                accountCaptureAliases = captureAliases().eligibleForAccounts(balances, cards)
             )
         )
     }
@@ -132,11 +138,17 @@ abstract class SharedBackupDao {
         tables.transactions.mapNotNull { it.transactionHash }.chunked(HASH_CHUNK).forEach { deleteDeletedWithHash(it) }
         deleteBudgetCategories()
         deleteBudgets()
+        deleteCaptureAliases()
         deleteBalances()
         deleteCategories()
         insertCategories(tables.categories)
         check(restoreCategoryParents(tables.categoryParents) == 0)
         insertBalances(tables.accounts)
+        val aliases = tables.extras?.accountCaptureAliases.orEmpty()
+        check(aliases.eligibleForAccounts(tables.accounts, tables.extras?.cards ?: cards()).size == aliases.size) {
+            "This backup has an invalid bank capture route."
+        }
+        if (aliases.isNotEmpty()) insertCaptureAliases(aliases)
         tables.budgets.forEach { (budget, limits) ->
             val budgetId = insertBudget(budget)
             insertBudgetCategories(limits.map { it.copy(budgetId = budgetId) })
@@ -419,6 +431,7 @@ abstract class SharedBackupDao {
             cardKeys.add(it.bankName to it.cardLast4).also { added -> if (!added) counts.existing++ }
         }
         if (newCards.isNotEmpty()) insertCards(newCards)
+        clearShadowedCaptureAliases(newAccounts, newCards)
         val recurringKeys = recurringTemplates().mapTo(mutableSetOf()) { it.uid }
         val newRecurringTemplates = tables.extras?.recurringTemplates.orEmpty().filter {
             recurringKeys.add(it.uid).also { added -> if (!added) counts.existing++ }
@@ -448,6 +461,15 @@ abstract class SharedBackupDao {
             receiptTransactions = resolveLiveTransactions(tables, receiptPositions)
                 .map { (position, row) -> SharedBackupReceiptTarget(position, row.id) }
         )
+    }
+
+    private suspend fun clearShadowedCaptureAliases(accounts: List<SharedAccountBalanceEntity>, cards: List<SharedCardEntity>) {
+        if (accounts.isEmpty() && cards.isEmpty()) return
+        val sources = captureAliases().map { it.sourceBank to it.sourceLast4 }.toSet()
+        if (sources.isEmpty()) return
+        val recreated = accounts.mapTo(mutableSetOf()) { canonicalBank(it.bankName) to it.accountLast4 }
+        cards.mapTo(recreated) { canonicalBank(it.bankName) to it.cardLast4 }
+        for ((bank, last4) in sources.intersect(recreated)) deleteCaptureAliasesFrom(bank, last4)
     }
 
     private fun mergeAccounts(
@@ -646,6 +668,18 @@ abstract class SharedBackupDao {
 
     @Query("SELECT * FROM shared_account_balances ORDER BY bank_name, account_last4, timestamp_epoch_millis, id")
     protected abstract suspend fun allBalances(): List<SharedAccountBalanceEntity>
+
+    @Query("SELECT * FROM shared_account_capture_aliases ORDER BY source_bank, source_last4, currency")
+    protected abstract suspend fun captureAliases(): List<SharedAccountCaptureAliasEntity>
+
+    @Query("DELETE FROM shared_account_capture_aliases")
+    protected abstract suspend fun deleteCaptureAliases()
+
+    @Query("DELETE FROM shared_account_capture_aliases WHERE source_bank = :bank AND source_last4 = :last4")
+    protected abstract suspend fun deleteCaptureAliasesFrom(bank: String, last4: String)
+
+    @Insert
+    protected abstract suspend fun insertCaptureAliases(aliases: List<SharedAccountCaptureAliasEntity>)
 
     // Each account's latest snapshot, the newer id winning a tie on time.
     @Query("""

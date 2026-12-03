@@ -163,6 +163,10 @@
 		6FDB4267593E56319C7EB039 /* NativeBackupArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9953BC2F817D8C64311A784F /* NativeBackupArchive.swift */; };
 		A7D034769A814C84B6567C21 /* LocalProfiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D034769A814C84B6567C22 /* LocalProfiles.swift */; };
 		C7ADDA1FD441E25A80776CC8 /* FolderBackup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69BACC6F7F994CA2409FAACF /* FolderBackup.swift */; };
+		4E16E37A9E0E47799B060001 /* WebhookPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E16E37A9E0E47799B060011 /* WebhookPayload.swift */; };
+		4E16E37A9E0E47799B060002 /* WebhookDelivery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E16E37A9E0E47799B060012 /* WebhookDelivery.swift */; };
+		4E16E37A9E0E47799B060003 /* WebhooksScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E16E37A9E0E47799B060013 /* WebhooksScreen.swift */; };
+		4E16E37A9E0E47799B060004 /* WebhookDeliveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E16E37A9E0E47799B060014 /* WebhookDeliveryTests.swift */; };
 		7270D1B73190642FCC71E01C /* FolderBackupScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28732DAE4D99BB746ED19C93 /* FolderBackupScreen.swift */; };
 		0EC10B9F6B4E928CE4A37B51 /* FolderBackupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F672A7AACB03E03A4B02334 /* FolderBackupTests.swift */; };
 		E3B8573520F5C583968C79F7 /* SpendingChallengesScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB53F62EFBD8263B79253730 /* SpendingChallengesScreen.swift */; };
@@ -173,6 +177,15 @@
 		57D79ACC15E08F65B87F16E9 /* CardStatementScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 336460976DC9188A2E57304A /* CardStatementScreen.swift */; };
 		9E36D22B20625A9E9D8FE8E6 /* BillShares.swift in Sources */ = {isa = PBXBuildFile; fileRef = 947BC6066A9FAE7157DFD7F1 /* BillShares.swift */; };
 		63ABA6665DFC242AFE073E80 /* CardAndAccountSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9CB7A2A5F1C7C482964DFA0 /* CardAndAccountSettingsTests.swift */; };
+		8E5058712ECCF27D906F33AE /* BillingInsightsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BFC1D9A2F0EA2F03357107A /* BillingInsightsSheet.swift */; };
+		BC2176BCE0ECF42CD0FC87E5 /* SpendingInsights.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73EB9106FC36C6D08A72B1A3 /* SpendingInsights.swift */; };
+		E81AB3D58F9E7B9CDEEDC950 /* SpendingInsightsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7654E5FDB5453F33E3494761 /* SpendingInsightsScreen.swift */; };
+		9167D7B21916A61B48A72E9D /* SpendingInsightsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BEBE829E0B7F8F534EB6832 /* SpendingInsightsTests.swift */; };
+		6B7166D5A2CD459BD19CE68B /* AIRelayClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EB5859A707FE42C704297C6 /* AIRelayClient.swift */; };
+		7DD8EEB2BF1C69A189745E0B /* AIRelayScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAC2DFFFF8EF9EDD55792765 /* AIRelayScreen.swift */; };
+		EB455C7359CB0B192AAC041B /* AIRelayProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A03DCDB775ED30D1D06FED43 /* AIRelayProtocolTests.swift */; };
+		158A9019475500AC8818732C /* LedgerRelayTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F4867D3614B5CC70B9B6CA6 /* LedgerRelayTools.swift */; };
+		582635E4C2364644D34759A6 /* LedgerRelayToolsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0EC4D59A8A693CBD10F361B /* LedgerRelayToolsTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -348,6 +361,10 @@
 		9953BC2F817D8C64311A784F /* NativeBackupArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeBackupArchive.swift; sourceTree = "<group>"; };
 		A7D034769A814C84B6567C22 /* LocalProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalProfiles.swift; sourceTree = "<group>"; };
 		69BACC6F7F994CA2409FAACF /* FolderBackup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderBackup.swift; sourceTree = "<group>"; };
+		4E16E37A9E0E47799B060011 /* WebhookPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebhookPayload.swift; sourceTree = "<group>"; };
+		4E16E37A9E0E47799B060012 /* WebhookDelivery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebhookDelivery.swift; sourceTree = "<group>"; };
+		4E16E37A9E0E47799B060013 /* WebhooksScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebhooksScreen.swift; sourceTree = "<group>"; };
+		4E16E37A9E0E47799B060014 /* WebhookDeliveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebhookDeliveryTests.swift; sourceTree = "<group>"; };
 		28732DAE4D99BB746ED19C93 /* FolderBackupScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderBackupScreen.swift; sourceTree = "<group>"; };
 		4F672A7AACB03E03A4B02334 /* FolderBackupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderBackupTests.swift; sourceTree = "<group>"; };
 		AB53F62EFBD8263B79253730 /* SpendingChallengesScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingChallengesScreen.swift; sourceTree = "<group>"; };
@@ -358,6 +375,15 @@
 		336460976DC9188A2E57304A /* CardStatementScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardStatementScreen.swift; sourceTree = "<group>"; };
 		947BC6066A9FAE7157DFD7F1 /* BillShares.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BillShares.swift; sourceTree = "<group>"; };
 		D9CB7A2A5F1C7C482964DFA0 /* CardAndAccountSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardAndAccountSettingsTests.swift; sourceTree = "<group>"; };
+		1BFC1D9A2F0EA2F03357107A /* BillingInsightsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BillingInsightsSheet.swift; sourceTree = "<group>"; };
+		73EB9106FC36C6D08A72B1A3 /* SpendingInsights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingInsights.swift; sourceTree = "<group>"; };
+		7654E5FDB5453F33E3494761 /* SpendingInsightsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingInsightsScreen.swift; sourceTree = "<group>"; };
+		1BEBE829E0B7F8F534EB6832 /* SpendingInsightsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingInsightsTests.swift; sourceTree = "<group>"; };
+		6EB5859A707FE42C704297C6 /* AIRelayClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIRelayClient.swift; sourceTree = "<group>"; };
+		DAC2DFFFF8EF9EDD55792765 /* AIRelayScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIRelayScreen.swift; sourceTree = "<group>"; };
+		A03DCDB775ED30D1D06FED43 /* AIRelayProtocolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIRelayProtocolTests.swift; sourceTree = "<group>"; };
+		5F4867D3614B5CC70B9B6CA6 /* LedgerRelayTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerRelayTools.swift; sourceTree = "<group>"; };
+		C0EC4D59A8A693CBD10F361B /* LedgerRelayToolsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerRelayToolsTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -439,7 +465,11 @@
 		DD0001002D39B001007A8A11 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				5F4867D3614B5CC70B9B6CA6 /* LedgerRelayTools.swift */,
+				6EB5859A707FE42C704297C6 /* AIRelayClient.swift */,
 				69BACC6F7F994CA2409FAACF /* FolderBackup.swift */,
+				4E16E37A9E0E47799B060011 /* WebhookPayload.swift */,
+				4E16E37A9E0E47799B060012 /* WebhookDelivery.swift */,
 				9953BC2F817D8C64311A784F /* NativeBackupArchive.swift */,
 				A7D034769A814C84B6567C22 /* LocalProfiles.swift */,
 				588E2717F84AF28B7FE4B3E2 /* BudgetAlerts.swift */,
@@ -527,6 +557,8 @@
 		DD0005002D39B001007A8A11 /* Analytics */ = {
 			isa = PBXGroup;
 			children = (
+				7654E5FDB5453F33E3494761 /* SpendingInsightsScreen.swift */,
+				73EB9106FC36C6D08A72B1A3 /* SpendingInsights.swift */,
 				AB53F62EFBD8263B79253730 /* SpendingChallengesScreen.swift */,
 				1627BE220EB4A8E7264ED2E9 /* TrackingAchievementsScreen.swift */,
 				KK0001002D39B001007A8A11 /* AnalyticsScreen.swift */,
@@ -544,6 +576,7 @@
 		DD0006002D39B001007A8A11 /* Settings */ = {
 			isa = PBXGroup;
 			children = (
+				DAC2DFFFF8EF9EDD55792765 /* AIRelayScreen.swift */,
 				2CDBE16431650760B2017105 /* CategoryAppearance.swift */,
 				28732DAE4D99BB746ED19C93 /* FolderBackupScreen.swift */,
 				0962E588DBCCFF75F16DCF9D /* ParserReportScreen.swift */,
@@ -551,6 +584,7 @@
 				FF0001002D39B001007A8A11 /* SettingsScreen.swift */,
 				5E5A00042E9A0001007A8A11 /* BankSmsSetupScreen.swift */,
 				A7D034769A814C84B6567C32 /* TaughtBankSmsScreen.swift */,
+				4E16E37A9E0E47799B060013 /* WebhooksScreen.swift */,
 				5E5B00812E9A0001007A8A11 /* UnrecognizedSmsScreen.swift */,
 				FF0002002D39B001007A8A11 /* CategoriesScreen.swift */,
 				FF0003002D39B001007A8A11 /* AddEditCategoryScreen.swift */,
@@ -694,6 +728,7 @@
 		RR0007002D39B001007A8A11 /* Subscriptions */ = {
 			isa = PBXGroup;
 			children = (
+				1BFC1D9A2F0EA2F03357107A /* BillingInsightsSheet.swift */,
 				07E5CF009229942141823EE8 /* RecurringTemplatesScreen.swift */,
 				RR0001002D39B001007A8A11 /* SubscriptionsScreen.swift */,
 				RR0002002D39B001007A8A11 /* AddEditSubscriptionScreen.swift */,
@@ -714,7 +749,11 @@
 		5E5B000A2E9A0001007A8A11 /* iosAppTests */ = {
 			isa = PBXGroup;
 			children = (
+				C0EC4D59A8A693CBD10F361B /* LedgerRelayToolsTests.swift */,
+				A03DCDB775ED30D1D06FED43 /* AIRelayProtocolTests.swift */,
+				1BEBE829E0B7F8F534EB6832 /* SpendingInsightsTests.swift */,
 				D9CB7A2A5F1C7C482964DFA0 /* CardAndAccountSettingsTests.swift */,
+				4E16E37A9E0E47799B060014 /* WebhookDeliveryTests.swift */,
 				CF0FA6D205881EE1524502CF /* CategoryAppearanceTests.swift */,
 				4F672A7AACB03E03A4B02334 /* FolderBackupTests.swift */,
 				677E652AEAE5A49C6E558639 /* ExtensionStorageTests.swift */,
@@ -989,6 +1028,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				158A9019475500AC8818732C /* LedgerRelayTools.swift in Sources */,
+				7DD8EEB2BF1C69A189745E0B /* AIRelayScreen.swift in Sources */,
+				6B7166D5A2CD459BD19CE68B /* AIRelayClient.swift in Sources */,
+				E81AB3D58F9E7B9CDEEDC950 /* SpendingInsightsScreen.swift in Sources */,
+				BC2176BCE0ECF42CD0FC87E5 /* SpendingInsights.swift in Sources */,
+				8E5058712ECCF27D906F33AE /* BillingInsightsSheet.swift in Sources */,
 				9E36D22B20625A9E9D8FE8E6 /* BillShares.swift in Sources */,
 				57D79ACC15E08F65B87F16E9 /* CardStatementScreen.swift in Sources */,
 				54244487503182CE82B889EE /* HomeAccountPreferences.swift in Sources */,
@@ -997,6 +1042,9 @@
 				E3B8573520F5C583968C79F7 /* SpendingChallengesScreen.swift in Sources */,
 				7270D1B73190642FCC71E01C /* FolderBackupScreen.swift in Sources */,
 				C7ADDA1FD441E25A80776CC8 /* FolderBackup.swift in Sources */,
+				4E16E37A9E0E47799B060001 /* WebhookPayload.swift in Sources */,
+				4E16E37A9E0E47799B060002 /* WebhookDelivery.swift in Sources */,
+				4E16E37A9E0E47799B060003 /* WebhooksScreen.swift in Sources */,
 				6FDB4267593E56319C7EB039 /* NativeBackupArchive.swift in Sources */,
 				A7D034769A814C84B6567C21 /* LocalProfiles.swift in Sources */,
 				913309173A44720980E5477E /* TrackingAchievementsScreen.swift in Sources */,
@@ -1126,7 +1174,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				582635E4C2364644D34759A6 /* LedgerRelayToolsTests.swift in Sources */,
+				EB455C7359CB0B192AAC041B /* AIRelayProtocolTests.swift in Sources */,
+				9167D7B21916A61B48A72E9D /* SpendingInsightsTests.swift in Sources */,
 				63ABA6665DFC242AFE073E80 /* CardAndAccountSettingsTests.swift in Sources */,
+				4E16E37A9E0E47799B060004 /* WebhookDeliveryTests.swift in Sources */,
 				CCB3862FA61026C8A39A9B7F /* CategoryAppearanceTests.swift in Sources */,
 				0EC10B9F6B4E928CE4A37B51 /* FolderBackupTests.swift in Sources */,
 				00029CE1EB8F76C3EA6D0457 /* ExtensionStorageTests.swift in Sources */,

@@ -30,6 +30,7 @@ import com.pennywiseai.shared.data.local.dao.SharedTransactionSplitDao
 import com.pennywiseai.shared.data.local.dao.SharedTripDao
 import com.pennywiseai.shared.data.local.dao.SharedUnrecognizedSmsDao
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
+import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity
 import com.pennywiseai.shared.data.local.entity.SharedBillShareEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
@@ -62,6 +63,7 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
         SharedCategoryEntity::class,
         SharedSubscriptionEntity::class,
         SharedAccountBalanceEntity::class,
+        SharedAccountCaptureAliasEntity::class,
         SharedCardEntity::class,
         SharedTransactionSplitEntity::class,
         SharedMerchantMappingEntity::class,
@@ -85,7 +87,7 @@ import com.pennywiseai.shared.data.local.entity.SharedUnrecognizedSmsEntity
         SharedTripExclusionEntity::class,
         SharedTripMemberEntity::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = false
 )
 @ConstructedBy(SharedDatabaseConstructor::class)
@@ -280,6 +282,13 @@ abstract class SharedDatabase : RoomDatabase() {
             override suspend fun migrate(connection: SQLiteConnection) {
                 BILL_SHARE_SCHEMA.forEach { connection.execSQL(it) }
                 CARD_STATEMENT_SCHEMA.forEach { connection.execSQL(it) }
+            }
+        }
+
+        val MIGRATION_15_16: Migration = object : Migration(15, 16) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                ACCOUNT_CAPTURE_ALIAS_SCHEMA.forEach { connection.execSQL(it) }
+                SUBSCRIPTION_AUTOMATION_SCHEMA.forEach { connection.execSQL(it) }
             }
         }
 

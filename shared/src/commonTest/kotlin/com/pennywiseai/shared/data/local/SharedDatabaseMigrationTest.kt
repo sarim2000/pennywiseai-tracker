@@ -489,6 +489,36 @@ class SharedDatabaseMigrationTest {
         assertEquals(listOf(null), column("shared_account_balances", "low_balance_threshold_minor"))
     }
 
+    @Test
+    fun versionTwentyAddsCardPaymentLinksWithOwnedLedgerEndpoints() = runTest {
+        connection.execSQL("PRAGMA foreign_keys = ON")
+        V2_TABLES.forEach { connection.execSQL(it) }
+        connection.execSQL("""
+            INSERT INTO shared_transactions (id, amount_minor, merchant_name, category, transaction_type,
+                occurred_at_epoch_millis, created_at_epoch_millis, updated_at_epoch_millis)
+            VALUES (1, 300, 'Fixture debit', 'Others', 'EXPENSE', 10, 10, 10),
+                   (2, 300, 'Fixture receipt', 'Others', 'INCOME', 10, 10, 10)
+        """)
+        connection.execSQL("""
+            INSERT INTO shared_cards (id, card_last4, card_type, bank_name, is_active, currency, created_at_epoch_millis, updated_at_epoch_millis)
+            VALUES (1, '0002', 'CREDIT', 'Fixture Card', 1, 'INR', 1, 1)
+        """)
+        SharedDatabase.MIGRATION_19_20.migrate(connection)
+        assertEquals(listOf(300L, 300L), column("shared_transactions", "amount_minor"))
+        connection.execSQL("INSERT INTO shared_card_statement_payments VALUES (1, 1, 0, 300, 'INR', 2)")
+        assertFails { connection.execSQL("INSERT INTO shared_card_statement_payments VALUES (2, 1, 0, 300, 'INR', 2)") }
+        connection.execSQL("DELETE FROM shared_transactions WHERE id = 2")
+        connection.prepare("SELECT counterpart_transaction_id FROM shared_card_statement_payments").use {
+            assertTrue(it.step())
+            assertTrue(it.isNull(0))
+        }
+        connection.execSQL("DELETE FROM shared_cards WHERE id = 1")
+        connection.prepare("SELECT COUNT(*) FROM shared_card_statement_payments").use {
+            assertTrue(it.step())
+            assertEquals(0L, it.getLong(0))
+        }
+    }
+
     private fun textColumn(table: String, column: String): List<String?> {
         val statement = connection.prepare("SELECT $column FROM $table ORDER BY id")
         try {

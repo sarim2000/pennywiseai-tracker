@@ -44,7 +44,13 @@ data class SharedBackupSnapshot(
     val loans: List<SharedBackupLoan>? = null,
     val trips: List<SharedBackupTrip>? = null,
     val extras: SharedBackupExtras? = null
-)
+) {
+    /** Native preview uses the same statement-payment rules as the atomic Room restore. */
+    fun hasValidCardStatementPayments(): Boolean {
+        if (extras?.cardStatementPayments.isNullOrEmpty()) return true
+        return runCatching { toTables(nowEpochMillis = 0).hasValidCardStatementPayments() }.getOrDefault(false)
+    }
+}
 
 /** The transaction order in this consistent read also identifies which private files to export. */
 data class SharedBackupExport(val snapshot: SharedBackupSnapshot, val transactionIds: List<Long>)
@@ -58,7 +64,8 @@ data class SharedBackupExtras(
     val merchantAliases: List<SharedMerchantAliasEntity>? = null,
     val billShares: List<SharedBackupBillShare>? = null,
     /** Legacy replacement archives clear routes along with the balances they replace. */
-    val accountCaptureAliases: List<SharedAccountCaptureAliasEntity>? = null
+    val accountCaptureAliases: List<SharedAccountCaptureAliasEntity>? = null,
+    val cardStatementPayments: List<SharedBackupCardStatementPayment>? = null
 )
 
 internal fun List<SharedAccountCaptureAliasEntity>.eligibleForAccounts(
@@ -475,7 +482,8 @@ internal fun SharedBackupSnapshot.toTables(nowEpochMillis: Long): SharedBackupTa
                 row.copy(merchantKey = MerchantAliasNames.key(merchantName), merchantName = merchantName, alias = alias)
             },
             billShares = it.billShares,
-            accountCaptureAliases = it.accountCaptureAliases
+            accountCaptureAliases = it.accountCaptureAliases,
+            cardStatementPayments = it.cardStatementPayments
         )
     },
     goalSourcePositions = goals.orEmpty().flatMap { it.contributions }

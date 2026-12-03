@@ -87,9 +87,12 @@ class PaydayProjectionTest {
         val ambiguous = PaydayLedger.read(today, TimeZone.UTC, cash, emptyList(), listOf(upcoming), listOf(active, inactive), emptyList()).single()
         assertEquals(1, ambiguous.billsCount)
         assertEquals(400L, ambiguous.lowestMinor)
+        assertTrue(ambiguous.isPartial)
         val inactiveOnly = PaydayLedger.read(today, TimeZone.UTC, cash, emptyList(),
-            listOf(upcoming.copy(bankName = inactive.bankName)), listOf(active, inactive), emptyList())
-        assertTrue(inactiveOnly.isEmpty())
+            listOf(upcoming.copy(bankName = inactive.bankName)), listOf(active, inactive), emptyList()).single()
+        assertEquals(0, inactiveOnly.billsCount)
+        assertEquals(1_000L, inactiveOnly.lowestMinor)
+        assertTrue(inactiveOnly.isPartial)
     }
 
     @Test

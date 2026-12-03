@@ -79,6 +79,9 @@ final class ExportImportManager: ObservableObject {
             if let subscriptions = snapshot.extras?.subscriptions { parts.append(Self.count(subscriptions.count, "subscription")) }
             if let rules = snapshot.extras?.rules { parts.append(Self.count(rules.count, "rule")) }
             if let cards = snapshot.extras?.cards { parts.append(Self.count(cards.count, "card")) }
+            if let payments = snapshot.extras?.cardStatementPayments, !payments.isEmpty {
+                parts.append(Self.count(payments.count, "card statement payment"))
+            }
             if let recurring = snapshot.extras?.recurringTemplates {
                 parts.append(Self.count(recurring.count, "recurring template"))
             }
@@ -771,7 +774,8 @@ struct BackupPayload: Codable {
     /// v16: account capture routes and subscription billing settings.
     /// v17: card available credit observations from bank messages.
     /// v18: income and expense subscription schedules.
-    static let currentVersion = 19
+    /// v20: card statement payment links and their ledger sources.
+    static let currentVersion = 20
 
     let version: Int
     let exportDate: String
@@ -983,7 +987,7 @@ struct BackupPayload: Codable {
             return .failure(.unreadable)
         }
 
-        return .success(SharedBackupSnapshot(
+        let restored = SharedBackupSnapshot(
             categories: categories.map {
                 SharedBackupCategory(
                     name: $0.name, colorHex: $0.colorHex, isIncome: $0.isIncome,
@@ -1006,7 +1010,9 @@ struct BackupPayload: Codable {
                 )
             },
             extras: version >= 11 ? extras?.snapshot(version: version, nowEpochMillis: nowMillis) : nil
-        ))
+        )
+        guard restored.hasValidCardStatementPayments() else { return .failure(.unreadable) }
+        return .success(restored)
     }
 }
 
@@ -1018,6 +1024,7 @@ struct BackupExtras: Codable {
     let merchantAliases: [MerchantAliasBackup]?
     let billShares: [BillShareBackup]?
     let accountCaptureAliases: [AccountCaptureAliasBackup]?
+    let cardStatementPayments: [CardStatementPaymentBackup]?
 
     init(_ extras: SharedBackupExtras) {
         subscriptions = extras.subscriptions?.map(SubscriptionBackup.init)
@@ -1027,6 +1034,7 @@ struct BackupExtras: Codable {
         merchantAliases = extras.merchantAliases?.map(MerchantAliasBackup.init)
         billShares = extras.billShares?.map(BillShareBackup.init)
         accountCaptureAliases = extras.accountCaptureAliases?.map(AccountCaptureAliasBackup.init)
+        cardStatementPayments = extras.cardStatementPayments?.map(CardStatementPaymentBackup.init)
     }
 
     var validMerchantAliases: Bool {
@@ -1074,7 +1082,37 @@ struct BackupExtras: Codable {
             recurringTemplates: recurringTemplates?.map(\.row),
             merchantAliases: version >= 13 ? merchantAliases?.compactMap(\.row) : nil,
             billShares: version >= 15 ? billShares?.map(\.row) : nil,
-            accountCaptureAliases: version >= 16 ? accountCaptureAliases?.map(\.row) : nil
+            accountCaptureAliases: version >= 16 ? accountCaptureAliases?.map(\.row) : nil,
+            cardStatementPayments: version >= 20 ? cardStatementPayments?.map(\.row) : nil
+        )
+    }
+}
+
+struct CardStatementPaymentBackup: Codable {
+    let cardBankName: String
+    let cardLast4: String
+    let currency: String
+    let statementDateEpochMillis: Int64
+    let amountMinor: Int64
+    let sourceTransactionIndex: Int32
+    let counterpartTransactionIndex: Int32?
+
+    init(_ payment: SharedBackupCardStatementPayment) {
+        cardBankName = payment.cardBankName
+        cardLast4 = payment.cardLast4
+        currency = payment.currency
+        statementDateEpochMillis = payment.statementDateEpochMillis
+        amountMinor = payment.amountMinor
+        sourceTransactionIndex = payment.sourceTransactionIndex
+        counterpartTransactionIndex = payment.counterpartTransactionIndex?.int32Value
+    }
+
+    var row: SharedBackupCardStatementPayment {
+        SharedBackupCardStatementPayment(
+            cardBankName: cardBankName, cardLast4: cardLast4, currency: currency,
+            statementDateEpochMillis: statementDateEpochMillis, amountMinor: amountMinor,
+            sourceTransactionIndex: sourceTransactionIndex,
+            counterpartTransactionIndex: counterpartTransactionIndex.map { KotlinInt(value: $0) }
         )
     }
 }

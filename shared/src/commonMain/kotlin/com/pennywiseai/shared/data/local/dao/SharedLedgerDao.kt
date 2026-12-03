@@ -12,6 +12,7 @@ import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity
 import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity.Companion.canonicalBank
 import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity.Companion.eligibleSuffix
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
+import com.pennywiseai.shared.data.local.entity.SharedCardStatementPaymentEntity
 import com.pennywiseai.shared.data.local.entity.SharedRecurringTemplateEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleApplicationEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
@@ -28,6 +29,8 @@ import com.pennywiseai.shared.data.repository.mapper.toEntity
 import com.pennywiseai.shared.data.statement.SharedStatementBalanceCheck
 import com.pennywiseai.shared.data.statement.SharedStatementCandidate
 import com.pennywiseai.shared.data.util.currentTimeMillis
+import com.pennywiseai.shared.domain.cards.CardStatementPaymentChangeException
+import com.pennywiseai.shared.domain.cards.CardStatementPayments
 import com.pennywiseai.shared.domain.cards.CardStatementSettings
 import com.pennywiseai.shared.domain.cards.ReportedCardCredit
 import com.pennywiseai.shared.domain.money.InvalidSplitException
@@ -270,6 +273,12 @@ abstract class SharedLedgerDao {
         }
         // Only a move opens an account: editing an SMS row in place must not add a zero one beside it.
         val moved = old == null || old.bankName != row.bankName || old.accountLast4.orEmpty() != row.accountLast4.orEmpty()
+        if (old != null && (moved || old.amountMinor != row.amountMinor || !old.currency.equals(row.currency, true) ||
+                old.occurredAtEpochMillis != row.occurredAtEpochMillis || old.transactionType != row.transactionType ||
+                old.isRefund != row.isRefund) && hasCardStatementLink(row.id)
+        ) {
+            throw CardStatementPaymentChangeException()
+        }
         // An unrelated edit keeps what it had: an SMS row in a foreign currency stays on its card.
         if (opensAccount && (moved || !row.currency.equals(old?.currency, ignoreCase = true))) requireAccountCurrency(row)
         if (opensAccount && moved) openIfMissing(row, now)
@@ -440,6 +449,8 @@ abstract class SharedLedgerDao {
         if (rows.isEmpty()) return
         rows.forEach {
             markDeleted(it.id, now)
+            deleteCardStatementDebit(it.id)
+            clearCardStatementCounterpart(it.id)
             deleteRuleApplications(it.id)
             deleteSplits(it.id)
             deleteTagLinks(it.id)
@@ -515,6 +526,7 @@ abstract class SharedLedgerDao {
         val row = byId(id)?.takeUnless { it.isDeleted } ?: throw TransactionGoneException()
         require(parts.isEmpty() || !hasBillShares(id)) { "This bill has person shares. Its category must stay together." }
         require(parts.isEmpty() || !hasBillRepayment(id)) { "Unlink the bill repayment before splitting this transaction by category." }
+        require(parts.isEmpty() || !hasCardStatementLink(id)) { "Unlink the card statement payment before splitting this transaction." }
         TransactionSplits.problem(row.amountMinor, parts)?.let { throw InvalidSplitException(it) }
         deleteSplits(id)
         insertSplits(parts.map { SharedTransactionSplitEntity(transactionId = id, category = it.category.trim(), amountMinor = it.amountMinor, createdAtEpochMillis = now) })
@@ -801,6 +813,11 @@ abstract class SharedLedgerDao {
         require(account?.isCreditCard != true) { "Choose a bank account for this link." }
         val creditAccount = latestBalance(bank, cardLast4)?.takeIf { cardType == "CREDIT" && it.isCreditCard }
         val currency = account?.currency ?: creditAccount?.currency ?: selectedCurrency ?: current?.currency ?: "INR"
+        if (current != null && (current.bankName != bank || current.cardLast4 != cardLast4 || current.cardType != cardType ||
+                !current.currency.equals(currency, true))
+        ) {
+            require(!hasCardStatementPayments(current.id)) { "Unlink this card’s statement payments before changing its identity." }
+        }
         if (current != null && !current.currency.equals(currency, ignoreCase = true)) {
             require(current.lastBalanceMinor == null && current.creditLimitMinor == null && current.statementAmountMinor == null) {
                 "Clear the recorded card amounts before changing its currency."
@@ -842,6 +859,9 @@ abstract class SharedLedgerDao {
                 )
             }
         } else {
+            require(card.currency.equals(currency, true) || !hasCardStatementPayments(card.id)) {
+                "Unlink this card’s statement payments before changing its currency."
+            }
             val updated = card.copy(
                 currency = currency,
                 lastBalanceMinor = card.lastBalanceMinor?.takeIf { card.currency == currency },
@@ -852,6 +872,97 @@ abstract class SharedLedgerDao {
             updateManagedCard(updated.withStatementSettings(settings))
         }
     }
+
+    @Query("SELECT * FROM shared_card_statement_payments ORDER BY statement_date_epoch_millis DESC, transaction_id DESC")
+    internal abstract suspend fun cardStatementPayments(): List<SharedCardStatementPaymentEntity>
+
+    @Query(
+        """
+        SELECT * FROM shared_transactions WHERE is_deleted = 0 AND (
+            id IN (SELECT transaction_id FROM shared_card_statement_payments) OR
+            id IN (SELECT counterpart_transaction_id FROM shared_card_statement_payments)
+        )
+        """
+    )
+    internal abstract suspend fun cardStatementPaymentTransactions(): List<SharedTransactionEntity>
+
+    @Query(
+        """
+        SELECT * FROM shared_transactions
+        WHERE is_deleted = 0 AND transaction_type = 'EXPENSE' AND is_refund = 0 AND amount_minor > 0
+          AND reimbursement_status IS NULL AND transfer_pair_id IS NULL AND bank_name IS NOT NULL
+          AND currency = :currency COLLATE NOCASE AND occurred_at_epoch_millis BETWEEN :from AND :through
+          AND (:query = '' OR INSTR(LOWER(merchant_name), LOWER(:query)) > 0 OR INSTR(LOWER(bank_name), LOWER(:query)) > 0)
+          AND NOT EXISTS(SELECT 1 FROM shared_transaction_splits WHERE transaction_id = shared_transactions.id)
+          AND NOT EXISTS(SELECT 1 FROM shared_goal_contributions WHERE transaction_id = shared_transactions.id)
+          AND NOT EXISTS(SELECT 1 FROM shared_loan_payments WHERE transaction_id = shared_transactions.id)
+          AND NOT EXISTS(SELECT 1 FROM shared_bill_shares WHERE transaction_id = shared_transactions.id)
+          AND NOT EXISTS(SELECT 1 FROM shared_card_statement_payments WHERE transaction_id = shared_transactions.id
+              OR counterpart_transaction_id = shared_transactions.id)
+        ORDER BY occurred_at_epoch_millis DESC, id DESC LIMIT 150
+        """
+    )
+    internal abstract suspend fun cardStatementDebitCandidates(currency: String, from: Long, through: Long, query: String): List<SharedTransactionEntity>
+
+    @Transaction
+    internal open suspend fun linkCardStatementPayment(
+        cardId: Long,
+        statementDateEpochMillis: Long,
+        transactionId: Long,
+        expectedAmountMinor: Long,
+        counterpartTransactionId: Long?,
+        now: Long,
+        zone: TimeZone
+    ) {
+        val card = requireNotNull(managedCardById(cardId)) { "This card no longer exists." }
+        require(card.isActive && card.cardType == "CREDIT" && card.statementDateEpochMillis == statementDateEpochMillis &&
+            (card.statementAmountMinor ?: 0L) > 0L) { "The statement changed. Review it again." }
+        val start = requireNotNull(CardStatementPayments.firstPaymentAt(statementDateEpochMillis, zone))
+        val debit = requireNotNull(byId(transactionId)) { "This transaction no longer exists." }
+        require(CardStatementPayments.isPayerDebit(debit, card) && debit.amountMinor == expectedAmountMinor &&
+            debit.occurredAtEpochMillis in start..now) { "Choose an unchanged debit dated after the statement." }
+        val source = debit.bankName?.let { latestBalance(it, debit.accountLast4.orEmpty()) }
+        require(source != null && CardStatementPayments.payerAccount(debit, source)) { "Choose a debit from a tracked paying account." }
+
+        val link = SharedCardStatementPaymentEntity(debit.id, card.id, statementDateEpochMillis, debit.amountMinor, card.currency, counterpartTransactionId)
+        if (cardStatementLinkForDebit(transactionId) == link) return
+        requireUnallocatedCardPaymentSource(transactionId)
+        if (counterpartTransactionId != null) {
+            val receipt = requireNotNull(byId(counterpartTransactionId)) { "The card receipt no longer exists." }
+            require(receipt.occurredAtEpochMillis in start..now && CardStatementPayments.isPossibleCounterpart(debit, receipt, card)) {
+                "Choose a matching receipt posted after the statement closed."
+            }
+            requireUnallocatedCardPaymentSource(receipt.id)
+        }
+        insertCardStatementPayment(link)
+    }
+
+    private suspend fun requireUnallocatedCardPaymentSource(id: Long) {
+        require(!hasCardStatementLink(id) && splitCount(id) == 0 && movementAmounts(id).isEmpty()) {
+            "This transaction already has an allocation or a split."
+        }
+    }
+
+    @Query("DELETE FROM shared_card_statement_payments WHERE card_id = :cardId AND transaction_id = :transactionId")
+    internal abstract suspend fun unlinkCardStatementPayment(cardId: Long, transactionId: Long): Int
+
+    @Query("SELECT * FROM shared_card_statement_payments WHERE transaction_id = :id")
+    protected abstract suspend fun cardStatementLinkForDebit(id: Long): SharedCardStatementPaymentEntity?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM shared_card_statement_payments WHERE transaction_id = :id OR counterpart_transaction_id = :id)")
+    protected abstract suspend fun hasCardStatementLink(id: Long): Boolean
+
+    @Query("SELECT EXISTS(SELECT 1 FROM shared_card_statement_payments WHERE card_id = :cardId)")
+    protected abstract suspend fun hasCardStatementPayments(cardId: Long): Boolean
+
+    @Insert
+    protected abstract suspend fun insertCardStatementPayment(row: SharedCardStatementPaymentEntity)
+
+    @Query("DELETE FROM shared_card_statement_payments WHERE transaction_id = :id")
+    protected abstract suspend fun deleteCardStatementDebit(id: Long)
+
+    @Query("UPDATE shared_card_statement_payments SET counterpart_transaction_id = NULL WHERE counterpart_transaction_id = :id")
+    protected abstract suspend fun clearCardStatementCounterpart(id: Long)
 
     @Query("SELECT * FROM shared_cards WHERE id = :id")
     protected abstract suspend fun managedCardById(id: Long): SharedCardEntity?
@@ -1078,6 +1189,8 @@ abstract class SharedLedgerDao {
         SELECT amount_minor FROM shared_loan_payments WHERE transaction_id = :id
         UNION ALL
         SELECT amount_minor FROM shared_bill_shares WHERE transaction_id = :id
+        UNION ALL
+        SELECT amount_minor FROM shared_card_statement_payments WHERE transaction_id = :id OR counterpart_transaction_id = :id
         """
     )
     internal abstract suspend fun movementAmounts(id: Long): List<Long>
@@ -1089,6 +1202,11 @@ abstract class SharedLedgerDao {
         SELECT transaction_id AS transactionId, amount_minor AS amountMinor FROM shared_loan_payments WHERE transaction_id IS NOT NULL
         UNION ALL
         SELECT transaction_id AS transactionId, amount_minor AS amountMinor FROM shared_bill_shares WHERE transaction_id IS NOT NULL
+        UNION ALL
+        SELECT transaction_id AS transactionId, amount_minor AS amountMinor FROM shared_card_statement_payments
+        UNION ALL
+        SELECT counterpart_transaction_id AS transactionId, amount_minor AS amountMinor FROM shared_card_statement_payments
+        WHERE counterpart_transaction_id IS NOT NULL
         """
     )
     internal abstract suspend fun movementAllocations(): List<SharedMovementAllocation>

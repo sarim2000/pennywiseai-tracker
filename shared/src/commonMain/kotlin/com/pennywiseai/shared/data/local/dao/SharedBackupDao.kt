@@ -6,6 +6,7 @@ import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import androidx.room3.Transaction
 import com.pennywiseai.shared.data.backup.SharedBackupBillShare
+import com.pennywiseai.shared.data.backup.SharedBackupCardStatementPayment
 import com.pennywiseai.shared.data.backup.SharedBackupExtras
 import com.pennywiseai.shared.data.backup.SharedBackupLinks
 import com.pennywiseai.shared.data.backup.SharedBackupMergeResult
@@ -13,6 +14,7 @@ import com.pennywiseai.shared.data.backup.SharedBackupReceiptTarget
 import com.pennywiseai.shared.data.backup.SharedBackupTables
 import com.pennywiseai.shared.data.backup.SharedBackupTripExclusion
 import com.pennywiseai.shared.data.backup.eligibleForAccounts
+import com.pennywiseai.shared.data.backup.hasValidCardStatementPayments
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
 import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity
 import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity.Companion.canonicalBank
@@ -20,6 +22,7 @@ import com.pennywiseai.shared.data.local.entity.SharedBillShareEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedBudgetEntity
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
+import com.pennywiseai.shared.data.local.entity.SharedCardStatementPaymentEntity
 import com.pennywiseai.shared.data.local.entity.SharedCategoryEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalContributionEntity
 import com.pennywiseai.shared.data.local.entity.SharedGoalEntity
@@ -91,6 +94,15 @@ abstract class SharedBackupDao {
         }.groupBy({ it.first }, { it.second })
         val balances = allBalances()
         val cards = cards()
+        val cardsById = cards.associateBy { it.id }
+        val statementPayments = allCardStatementPayments().mapNotNull { payment ->
+            val source = positions[payment.transactionId] ?: return@mapNotNull null
+            val card = cardsById.getValue(payment.cardId)
+            SharedBackupCardStatementPayment(
+                card.bankName, card.cardLast4, payment.currency, payment.statementDateEpochMillis,
+                payment.amountMinor, source, positions[payment.counterpartTransactionId]
+            )
+        }
         return SharedBackupTables(
             categories = categories(),
             // Keep each checkpoint and its order. The last row's opening still
@@ -112,7 +124,8 @@ abstract class SharedBackupDao {
                 recurringTemplates = recurringTemplates(),
                 merchantAliases = merchantAliases(),
                 billShares = billShares.takeIf { it.isNotEmpty() },
-                accountCaptureAliases = captureAliases().eligibleForAccounts(balances, cards)
+                accountCaptureAliases = captureAliases().eligibleForAccounts(balances, cards),
+                cardStatementPayments = statementPayments.takeIf { it.isNotEmpty() }
             )
         )
     }
@@ -133,6 +146,7 @@ abstract class SharedBackupDao {
         deleteTags()
         deleteTripMembers()
         deleteRuleApplications()
+        deleteCardStatementPayments()
         deleteLiveTransactions()
         // A deleted SMS row stays as a marker, so the same SMS isn't imported again. The backup
         // wins where it brings that row back.
@@ -242,6 +256,20 @@ abstract class SharedBackupDao {
             deleteCards()
             insertCards(it)
         }
+        val statementPayments = tables.extras?.cardStatementPayments.orEmpty()
+        if (statementPayments.isNotEmpty()) {
+            val cardIds = cards().associate { (it.bankName to it.cardLast4) to it.id }
+            insertCardStatementPayments(statementPayments.map { payment ->
+                SharedCardStatementPaymentEntity(
+                    transactionId = ids[payment.sourceTransactionIndex],
+                    cardId = cardIds.getValue(payment.cardBankName to payment.cardLast4),
+                    statementDateEpochMillis = payment.statementDateEpochMillis,
+                    amountMinor = payment.amountMinor,
+                    currency = payment.currency,
+                    counterpartTransactionId = payment.counterpartTransactionIndex?.let { ids[it] }
+                )
+            })
+        }
         tables.extras?.recurringTemplates?.let {
             deleteRecurringTemplates()
             insertRecurringTemplates(it)
@@ -255,6 +283,7 @@ abstract class SharedBackupDao {
 
     private fun validate(tables: SharedBackupTables) {
         validateBillShares(tables)
+        require(tables.hasValidCardStatementPayments()) { "A card statement payment in this backup has an invalid source or card." }
         // A split that doesn't add up to its row is a damaged file: refuse it before writing anything.
         tables.transactions.forEachIndexed { i, row ->
             val parts = tables.transactionSplits.getOrNull(i).orEmpty().map { SharedTransactionSplit(it.category, it.amountMinor) }
@@ -604,6 +633,10 @@ abstract class SharedBackupDao {
             goalContributions().forEach { allocate(it.transactionId, it.amountMinor) }
             localPayments.forEach { allocate(it.transactionId, it.amountMinor) }
             localShares.forEach { allocate(it.transactionId, it.amountMinor) }
+            allCardStatementPayments().forEach { payment ->
+                allocate(payment.transactionId, payment.amountMinor)
+                allocate(payment.counterpartTransactionId, payment.amountMinor)
+            }
         }
         val mergedShares = mergeBillShares(tables, sources, localLoans, newLoans.map { it.first }, localShares, allocated, counts)
         val planningLinks = SharedBackupLinks(sources, allocated) { counts.unlinkedMovements++ }
@@ -838,6 +871,15 @@ abstract class SharedBackupDao {
 
     @Insert
     protected abstract suspend fun insertCards(rows: List<SharedCardEntity>)
+
+    @Query("SELECT * FROM shared_card_statement_payments ORDER BY transaction_id")
+    protected abstract suspend fun allCardStatementPayments(): List<SharedCardStatementPaymentEntity>
+
+    @Query("DELETE FROM shared_card_statement_payments")
+    protected abstract suspend fun deleteCardStatementPayments()
+
+    @Insert
+    protected abstract suspend fun insertCardStatementPayments(rows: List<SharedCardStatementPaymentEntity>)
 
     @Insert
     protected abstract suspend fun insertRecurringTemplates(rows: List<SharedRecurringTemplateEntity>)

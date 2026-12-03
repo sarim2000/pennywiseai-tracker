@@ -17,6 +17,13 @@ interface SharedBudgetDao {
     @Query("SELECT * FROM shared_budgets WHERE id = :id")
     suspend fun byId(id: Long): SharedBudgetEntity?
 
+    @Query("""
+        SELECT b.* FROM shared_budgets b
+        WHERE b.is_active = 1 AND b.group_type = 'LIMIT'
+        AND NOT EXISTS (SELECT 1 FROM shared_budget_categories c WHERE c.budget_id = b.id)
+    """)
+    suspend fun activeAllExpenseLimits(): List<SharedBudgetEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertBudget(budget: SharedBudgetEntity): Long
 

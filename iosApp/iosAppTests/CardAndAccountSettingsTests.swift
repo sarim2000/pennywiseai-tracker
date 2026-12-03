@@ -103,4 +103,66 @@ final class CardAndAccountSettingsTests: XCTestCase {
         let old = file.replacingOccurrences(of: "\"version\":19", with: "\"version\":18")
         XCTAssertNil(try BackupReader.read(Data(old.utf8)).get().snapshot().get().accounts.first?.lowBalanceThresholdMinor)
     }
+
+    func testNativeArchiveKeepsHistoricalStatementPaymentLinksAndOldVersionsIgnoreThem() throws {
+        let source = Data(statementPaymentArchive.utf8)
+        let restored = try BackupReader.read(source).get().snapshot().get()
+        let payment = try XCTUnwrap(restored.extras?.cardStatementPayments?.first)
+        XCTAssertEqual(payment.cardBankName, "Test Card Bank")
+        XCTAssertEqual(payment.cardLast4, "9001")
+        XCTAssertEqual(payment.currency, "JOD")
+        XCTAssertEqual(payment.amountMinor, 10_005)
+        XCTAssertEqual(payment.statementDateEpochMillis, 1_780_272_000_000)
+        XCTAssertEqual(payment.sourceTransactionIndex, 0)
+        XCTAssertEqual(payment.counterpartTransactionIndex?.int32Value, 1)
+        XCTAssertEqual(restored.transactions.map(\.transactionHash), ["test-card-debit", "test-card-receipt"])
+        let encoded = try JSONEncoder().encode(BackupPayload(exporting: restored, exportDate: Date()))
+        let roundTrip = try BackupReader.read(encoded).get().snapshot().get()
+        XCTAssertEqual(roundTrip.extras?.cardStatementPayments, restored.extras?.cardStatementPayments)
+        XCTAssertEqual(roundTrip.extras?.cards, restored.extras?.cards)
+        XCTAssertEqual(roundTrip.transactions, restored.transactions)
+
+        let legacy = statementPaymentArchive.replacingOccurrences(of: "\"version\":20", with: "\"version\":19")
+        let old = try BackupReader.read(Data(legacy.utf8)).get().snapshot().get()
+        XCTAssertNil(old.extras?.cardStatementPayments)
+        XCTAssertEqual(old.transactions, restored.transactions)
+    }
+
+    func testStatementPaymentPreviewRejectsInvalidLinksRatherThanLeavingASubstitute() throws {
+        let replacements = [
+            ("\"counterpartTransactionIndex\":1", "\"counterpartTransactionIndex\":0"),
+            ("\"sourceTransactionIndex\":0", "\"sourceTransactionIndex\":5"),
+            ("\"statementDateEpochMillis\":1780272000000", "\"statementDateEpochMillis\":1780272000001"),
+            ("\"amountMinor\":10005,\"sourceTransactionIndex\"", "\"amountMinor\":9,\"sourceTransactionIndex\"")
+        ]
+        for (valid, invalid) in replacements {
+            let broken = statementPaymentArchive.replacingOccurrences(of: valid, with: invalid)
+            XCTAssertThrowsError(try BackupReader.read(Data(broken.utf8)).get().snapshot().get())
+        }
+    }
+
+    private let statementPaymentArchive = """
+    {
+      "version":20,"exportDate":"2026-07-31T00:00:00Z",
+      "categories":[],"budgets":[],"accounts":[],
+      "transactions":[
+        {"merchantName":"Test Card Payment","category":"Others","amountMinor":10005,"currency":"JOD",
+         "transactionType":"EXPENSE","occurredAtEpochMillis":1780488000000,"bankName":"Test Deposit Bank",
+         "accountLast4":"8001","transactionHash":"test-card-debit"},
+        {"merchantName":"Test Card Receipt","category":"Others","amountMinor":10005,"currency":"JOD",
+         "transactionType":"INCOME","occurredAtEpochMillis":1780488300000,"bankName":"Test Card Bank",
+         "accountLast4":"9001","transactionHash":"test-card-receipt"}
+      ],
+      "extras":{
+        "cards":[{
+          "cardLast4":"9001","cardType":"CREDIT","bankName":"Test Card Bank","isActive":true,"currency":"JOD",
+          "statementDateEpochMillis":1782864000000,"statementAmountMinor":20005,"createdAtEpochMillis":1,"updatedAtEpochMillis":2
+        }],
+        "cardStatementPayments":[{
+          "cardBankName":"Test Card Bank","cardLast4":"9001","currency":"JOD","statementDateEpochMillis":1780272000000,
+          "amountMinor":10005,"sourceTransactionIndex":0,"counterpartTransactionIndex":1
+        }]
+      }
+    }
+    """
 }

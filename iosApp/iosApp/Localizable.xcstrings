@@ -11,12 +11,32 @@
         }
       }
     },
+    "%@ through %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ حتى %2$@"
+          }
+        }
+      }
+    },
     "%@ total unavailable": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "الإجمالي بعملة %@ غير متاح"
+          }
+        }
+      }
+    },
+    "%@ · Ends %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · حتى %2$@"
           }
         }
       }
@@ -147,6 +167,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "الحسابات"
+          }
+        }
+      }
+    },
+    "Accounts · %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الحسابات · %@"
           }
         }
       }
@@ -397,6 +427,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "المبلغ المتبقي"
+          }
+        }
+      }
+    },
+    "Amounts hidden": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المبالغ مخفية"
           }
         }
       }
@@ -751,6 +791,16 @@
         }
       }
     },
+    "Bills · %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الفواتير · %@"
+          }
+        }
+      }
+    },
     "Breakdown": {
       "localizations": {
         "ar": {
@@ -791,6 +841,16 @@
         }
       }
     },
+    "Budget remaining": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المتبقي من الميزانية"
+          }
+        }
+      }
+    },
     "Budgets": {
       "localizations": {
         "ar": {
@@ -827,6 +887,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "مواعيد البطاقة وحدّها الائتماني"
+          }
+        }
+      }
+    },
+    "Card receipt on %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إيصال البطاقة بتاريخ %@"
           }
         }
       }
@@ -967,6 +1037,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "اختر الحساب الوجهة"
+          }
+        }
+      }
+    },
+    "Choose the expense from the account you paid from. You can include a matching card receipt if your bank sent one.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختر المصروف من الحساب الذي دفعت منه. يمكنك أيضًا ربط إيصال البطاقة المطابق إذا أرسله البنك."
           }
         }
       }
@@ -1151,6 +1231,16 @@
         }
       }
     },
+    "Couldn’t link this payment. Review the current statement and try again.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر ربط الدفعة. راجع كشف الحساب الحالي وحاول مرة أخرى."
+          }
+        }
+      }
+    },
     "Couldn’t load payday projections.": {
       "localizations": {
         "ar": {
@@ -1217,6 +1307,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "تعذّر حفظ تنبيه الرصيد. افتح الحساب مجددًا وحاول مرة أخرى."
+          }
+        }
+      }
+    },
+    "Couldn’t unlink this payment. Try again.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر إلغاء ربط الدفعة. حاول مرة أخرى."
           }
         }
       }
@@ -1511,6 +1611,16 @@
         }
       }
     },
+    "Due %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يستحق في %@"
+          }
+        }
+      }
+    },
     "Due after next statement": {
       "localizations": {
         "ar": {
@@ -1527,6 +1637,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "تذكيرات الاستحقاق"
+          }
+        }
+      }
+    },
+    "Earlier Statement Payments": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دفعات كشوف سابقة"
           }
         }
       }
@@ -1611,6 +1731,16 @@
         }
       }
     },
+    "Enter the latest statement in Card Schedule & Limit to match a payment.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أدخل آخر كشف من مواعيد البطاقة وحدّها لتتمكن من ربط دفعة."
+          }
+        }
+      }
+    },
     "Enter zero or a positive amount.": {
       "localizations": {
         "ar": {
@@ -1647,6 +1777,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "مسح بيانات الملف الشخصي"
+          }
+        }
+      }
+    },
+    "Estimate unavailable": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التقدير غير متاح"
           }
         }
       }
@@ -1757,6 +1897,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "الحقل"
+          }
+        }
+      }
+    },
+    "Find a payment by merchant": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ابحث عن دفعة باسم التاجر"
           }
         }
       }
@@ -1877,6 +2027,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "الخريطة الحرارية"
+          }
+        }
+      }
+    },
+    "Hidden from Home": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مخفي من الرئيسية"
           }
         }
       }
@@ -2171,12 +2331,32 @@
         }
       }
     },
+    "Link Payment": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ربط الدفعة"
+          }
+        }
+      }
+    },
     "Linked Account": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "الحساب المرتبط"
+          }
+        }
+      }
+    },
+    "Linked Payments": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الدفعات المرتبطة"
           }
         }
       }
@@ -2341,6 +2521,16 @@
         }
       }
     },
+    "Match an Existing Payment": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ربط دفعة موجودة"
+          }
+        }
+      }
+    },
     "Match type": {
       "localizations": {
         "ar": {
@@ -2357,6 +2547,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "القيمة المطلوبة"
+          }
+        }
+      }
+    },
+    "Matching card receipt": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إيصال البطاقة المطابق"
           }
         }
       }
@@ -2501,6 +2701,16 @@
         }
       }
     },
+    "Negative cash balance excluded": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استُبعد رصيد النقد السالب"
+          }
+        }
+      }
+    },
     "Net": {
       "localizations": {
         "ar": {
@@ -2641,6 +2851,16 @@
         }
       }
     },
+    "No Safe to Spend estimate available.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يتوفر تقدير للمتاح للإنفاق."
+          }
+        }
+      }
+    },
     "No balance checkpoints": {
       "localizations": {
         "ar": {
@@ -2667,6 +2887,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "لا توجد بيانات بعد"
+          }
+        }
+      }
+    },
+    "No eligible payments found.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد دفعات مؤهلة للربط."
           }
         }
       }
@@ -2787,6 +3017,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "بلا"
+          }
+        }
+      }
+    },
+    "None Selected": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يوجد اختيار"
           }
         }
       }
@@ -2921,6 +3161,16 @@
         }
       }
     },
+    "Paid toward statement": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المسدّد من مبلغ الكشف"
+          }
+        }
+      }
+    },
     "Pair an AI App": {
       "localizations": {
         "ar": {
@@ -3011,12 +3261,32 @@
         }
       }
     },
+    "Payment due": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تاريخ استحقاق الدفعة"
+          }
+        }
+      }
+    },
     "Payment found": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "عُثر على دفعة"
+          }
+        }
+      }
+    },
+    "Payment records for this statement are incomplete.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سجل دفعات كشف الحساب غير مكتمل."
           }
         }
       }
@@ -3087,6 +3357,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "سيرسل PennyWise %1$@ بعملة %2$@ إلى %3$@. يمكن لجهة الاستقبال الاحتفاظ بالبيانات."
+          }
+        }
+      }
+    },
+    "Per day": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يوميًا"
           }
         }
       }
@@ -3611,6 +3891,56 @@
         }
       }
     },
+    "Retry Loading Payments": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعادة محاولة تحميل الدفعات"
+          }
+        }
+      }
+    },
+    "Retry Loading Statement": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعادة محاولة تحميل كشف الحساب"
+          }
+        }
+      }
+    },
+    "Retry loading Safe to Spend": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعادة محاولة تحميل المتاح للإنفاق"
+          }
+        }
+      }
+    },
+    "Review %@ · ••%@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مراجعة %1$@ · ••%2$@"
+          }
+        }
+      }
+    },
+    "Review Card Payment": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مراجعة دفعة البطاقة"
+          }
+        }
+      }
+    },
     "Review New Price": {
       "localizations": {
         "ar": {
@@ -3701,12 +4031,32 @@
         }
       }
     },
+    "Safe to Spend": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المتاح للإنفاق"
+          }
+        }
+      }
+    },
     "Safe to Spend Estimate": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "المبلغ المتاح للإنفاق تقديريًا"
+          }
+        }
+      }
+    },
+    "Safe to spend": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المتاح للإنفاق"
           }
         }
       }
@@ -3797,6 +4147,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "تحديد المعاملات"
+          }
+        }
+      }
+    },
+    "Select the receipt only if it confirms this same payment.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختر الإيصال إذا كان يؤكد هذه الدفعة نفسها."
           }
         }
       }
@@ -3921,6 +4281,16 @@
         }
       }
     },
+    "Set aside for known bills": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المخصّص للفواتير المعروفة"
+          }
+        }
+      }
+    },
     "Settings": {
       "localizations": {
         "ar": {
@@ -4041,6 +4411,16 @@
         }
       }
     },
+    "Shows the accounts, bills, and budget used for this estimate": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يعرض الحسابات والفواتير والميزانية المستخدمة في هذا التقدير"
+          }
+        }
+      }
+    },
     "Since Last Successful Sync": {
       "localizations": {
         "ar": {
@@ -4077,6 +4457,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "القواعد الذكية"
+          }
+        }
+      }
+    },
+    "Some balances or card payments need review": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بعض الأرصدة أو دفعات البطاقات تحتاج إلى مراجعة"
           }
         }
       }
@@ -4231,12 +4621,42 @@
         }
       }
     },
+    "Statement Payments": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دفعات كشف الحساب"
+          }
+        }
+      }
+    },
+    "Statement amount": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مبلغ كشف الحساب"
+          }
+        }
+      }
+    },
     "Statement date": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "تاريخ كشف الحساب"
+          }
+        }
+      }
+    },
+    "Statement on %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كشف الحساب بتاريخ %@"
           }
         }
       }
@@ -4371,6 +4791,16 @@
         }
       }
     },
+    "That payment is no longer linked.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تعد الدفعة مرتبطة بهذا الكشف."
+          }
+        }
+      }
+    },
     "The link contains your UPI ID, payee name if entered, and the remaining amount. Enter the UPI ID that should receive the payment.": {
       "localizations": {
         "ar": {
@@ -4461,12 +4891,32 @@
         }
       }
     },
+    "This bill is no longer available.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تعد هذه الفاتورة متاحة."
+          }
+        }
+      }
+    },
     "This ends the session and disconnects every AI app paired with this profile.": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "سيؤدي هذا إلى إنهاء الجلسة وفصل جميع تطبيقات الذكاء الاصطناعي المقترنة بهذا الملف الشخصي."
+          }
+        }
+      }
+    },
+    "This estimate uses confirmed balances and known bills. Review the missing information before relying on it.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يستخدم هذا التقدير الأرصدة المؤكدة والفواتير المعروفة. راجع البيانات الناقصة قبل الاعتماد عليه."
           }
         }
       }
@@ -4497,6 +4947,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "إلى"
+          }
+        }
+      }
+    },
+    "Through %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حتى %@"
           }
         }
       }
@@ -4631,12 +5091,42 @@
         }
       }
     },
+    "Unavailable": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "غير متاح"
+          }
+        }
+      }
+    },
     "Unknown": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "غير معروف"
+          }
+        }
+      }
+    },
+    "Unlink Payment": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إلغاء ربط الدفعة"
+          }
+        }
+      }
+    },
+    "Unlink this payment?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هل تريد إلغاء ربط هذه الدفعة؟"
           }
         }
       }

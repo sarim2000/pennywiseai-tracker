@@ -160,6 +160,7 @@ abstract class SharedTripDao {
         WHERE id IN (SELECT transaction_id FROM shared_transaction_group_members WHERE group_id = :tripId)
           AND is_deleted = 0 AND reimbursement_status IS NULL
           AND transaction_type IN ('EXPENSE', 'CREDIT') AND transfer_pair_id IS NULL
+          AND NOT EXISTS(SELECT 1 FROM shared_card_statement_payments WHERE transaction_id = shared_transactions.id)
     """
     )
     abstract suspend fun markReimbursable(tripId: Long, now: Long): Int

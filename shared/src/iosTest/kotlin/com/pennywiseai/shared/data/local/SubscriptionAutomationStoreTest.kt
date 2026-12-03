@@ -124,6 +124,42 @@ class SubscriptionAutomationStoreTest {
     }
 
     @Test
+    fun aReminderWinningTheRaceSettlesAnAlreadyPostedExactChargeWithoutAnotherExpense() = runTest {
+        val original = subscription()
+        val id = subscriptions.upsert(original)
+        val postedJod = post(1_005, at = due + 1)
+        val postedUsd = post(1_005, currency = "USD", at = due + 2)
+        val ledger = database.ledgerDao()
+
+        assertFalse(ledger.skipBill(id, due, original.createdAtEpochMillis, original.updatedAtEpochMillis, now) { true })
+        assertEquals(due, subscriptions.getById(id)?.nextPaymentEpochMillis)
+        assertTrue(ledger.completeBill(id, due, on(5, 3), 1_005, "JOD", true, now,
+            expectedCreated = original.createdAtEpochMillis, expectedRevision = original.updatedAtEpochMillis))
+        val settled = assertNotNull(subscriptions.getById(id))
+        assertEquals(due + 1, settled.lastPaidAtEpochMillis)
+        assertEquals(on(5, 3), settled.nextPaymentEpochMillis)
+        assertEquals(1_005L, settled.amountMinor)
+        assertEquals("JOD", settled.currency)
+        assertEquals(setOf(postedJod, postedUsd), database.transactionDao().observeTransactions().first().map { it.transaction.id }.toSet())
+        assertEquals(0, automation.reconcile())
+    }
+
+    @Test
+    fun reconciliationWinningTheRaceMakesBothReminderActionsStale() = runTest {
+        val original = subscription()
+        val id = subscriptions.upsert(original)
+        val posted = post(1_005)
+        val ledger = database.ledgerDao()
+
+        assertEquals(1, automation.reconcile())
+        assertFalse(ledger.completeBill(id, due, on(5, 3), 1_005, "JOD", true, now,
+            expectedCreated = original.createdAtEpochMillis, expectedRevision = original.updatedAtEpochMillis))
+        assertFalse(ledger.skipBill(id, due, original.createdAtEpochMillis, original.updatedAtEpochMillis, now) { true })
+        assertEquals(posted, database.transactionDao().observeTransactions().first().single().transaction.id)
+        assertEquals(on(5, 3), subscriptions.getById(id)?.nextPaymentEpochMillis)
+    }
+
+    @Test
     fun aChangedPriceStaysPendingUntilTheUserConfirmsIt() = runTest {
         val id = subscriptions.upsert(subscription())
         post(1_250)

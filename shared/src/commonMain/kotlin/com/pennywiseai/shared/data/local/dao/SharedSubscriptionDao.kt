@@ -9,7 +9,7 @@ import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.domain.money.SubscriptionCharge
 import kotlinx.coroutines.flow.Flow
 
-private const val POSTED_CHARGES =
+internal const val POSTED_CHARGES =
     "SELECT t.id, t.merchant_name AS merchantName, t.amount_minor AS amountMinor, t.currency, t.category, " +
         "t.bank_name AS bankName, t.account_last4 AS accountLast4, t.occurred_at_epoch_millis AS occurredAtEpochMillis " +
         "FROM shared_transactions t WHERE t.is_deleted = 0 AND t.excluded_from_analytics = 0 AND t.is_refund = 0 " +

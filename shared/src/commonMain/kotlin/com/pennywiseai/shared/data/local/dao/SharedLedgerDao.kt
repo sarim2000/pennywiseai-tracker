@@ -43,6 +43,7 @@ import com.pennywiseai.shared.domain.money.MoneyTotals
 import com.pennywiseai.shared.domain.money.RecurringCadence
 import com.pennywiseai.shared.domain.money.RecurringSchedule
 import com.pennywiseai.shared.domain.money.SplitParentChangeException
+import com.pennywiseai.shared.domain.money.SubscriptionCharge
 import com.pennywiseai.shared.domain.money.SubscriptionRecognition
 import com.pennywiseai.shared.domain.money.TransactionSplits
 import com.pennywiseai.shared.domain.reimbursements.Reimbursements
@@ -1202,7 +1203,10 @@ abstract class SharedLedgerDao {
         ) return false
         if (nextDue != null && nextDue <= expectedDue) return false
         if (logExpense && bill.amountMinor <= 0) return false
-        if (logExpense && bill.amountMinor > 0) {
+        // A bank transaction can arrive between opening the reminder and the click.
+        // Check under the same writer lock as the payment and ordinary reconciliation.
+        val postedPayment = if (expectedRevision != null) matchingReminderPayment(bill, now) else null
+        if (logExpense && postedPayment == null) {
             insertRow(
                 SharedTransactionEntity(
                     amountMinor = bill.amountMinor,
@@ -1216,7 +1220,7 @@ abstract class SharedLedgerDao {
             )
         }
         check(isAuthorized()) { "Bill confirmation ended." }
-        advanceSubscription(id, nextDue, now)
+        advanceSubscription(id, nextDue, now, postedPayment?.occurredAtEpochMillis ?: now)
         check(isAuthorized()) { "Bill confirmation ended." }
         return true
     }
@@ -1236,6 +1240,7 @@ abstract class SharedLedgerDao {
         if (!isAuthorized() || !bill.isExpense || !MoneyTotals.isActiveSubscription(bill.state) ||
             bill.nextPaymentEpochMillis != expectedDue || bill.createdAtEpochMillis != expectedCreated ||
             bill.updatedAtEpochMillis != expectedRevision) return false
+        if (matchingReminderPayment(bill, now) != null) return false
         val next = SubscriptionRecognition.nextDue(bill, TimeZone.currentSystemDefault()) ?: return false
         if (next <= expectedDue || (expectedNext != null && next != expectedNext) || !isAuthorized()) return false
         skipSubscriptionCycle(id, next, now)
@@ -1249,14 +1254,28 @@ abstract class SharedLedgerDao {
     )
     protected abstract suspend fun skipSubscriptionCycle(id: Long, nextDue: Long, now: Long)
 
+    private suspend fun matchingReminderPayment(bill: SharedSubscriptionEntity, now: Long): SubscriptionCharge? {
+        if (!bill.automaticallyMatch) return null
+        val zone = TimeZone.currentSystemDefault()
+        val exact = exactPostedSubscriptionCharges(SubscriptionRecognition.lookbackStart(now, zone), now, bill.amountMinor)
+        if (exact.isEmpty()) return null
+        return SubscriptionRecognition.reviewablePayment(bill, subscriptionsForChargeMatching(), exact, zone)
+    }
+
+    @Query(POSTED_CHARGES + "AND t.amount_minor = :amount AND t.occurred_at_epoch_millis BETWEEN :since AND :now")
+    protected abstract suspend fun exactPostedSubscriptionCharges(since: Long, now: Long, amount: Long): List<SubscriptionCharge>
+
+    @Query("SELECT * FROM shared_subscriptions")
+    protected abstract suspend fun subscriptionsForChargeMatching(): List<SharedSubscriptionEntity>
+
     @Query("SELECT * FROM shared_subscriptions WHERE id = :id LIMIT 1")
     protected abstract suspend fun subscriptionById(id: Long): SharedSubscriptionEntity?
 
     @Query(
         "UPDATE shared_subscriptions SET next_payment_epoch_millis = :nextDue, " +
-            "last_paid_at_epoch_millis = :now, updated_at_epoch_millis = MAX(updated_at_epoch_millis + 1, :now) WHERE id = :id"
+            "last_paid_at_epoch_millis = :paidAt, updated_at_epoch_millis = MAX(updated_at_epoch_millis + 1, :now) WHERE id = :id"
     )
-    protected abstract suspend fun advanceSubscription(id: Long, nextDue: Long?, now: Long)
+    protected abstract suspend fun advanceSubscription(id: Long, nextDue: Long?, now: Long, paidAt: Long)
 
     /**
      * The schedule cursor and the generated ledger entry commit together. A retry,

@@ -14760,6 +14760,106 @@
           }
         }
       }
+    },
+    "%@ to go": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المتبقي %@"
+          }
+        }
+      }
+    },
+    "Over by %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تجاوز الحد بمقدار %@"
+          }
+        }
+      }
+    },
+    "Unlock PennyWise to access your financial data": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "افتح قفل PennyWise للوصول إلى بياناتك المالية"
+          }
+        }
+      }
+    },
+    "Bank SMS tracking checkup": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فحص تتبّع الرسائل البنكية"
+          }
+        }
+      }
+    },
+    "Bank SMS tracking": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتبّع الرسائل البنكية"
+          }
+        }
+      }
+    },
+    "Opens bank SMS tracking status and setup in PennyWise.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يفتح شاشة حالة تتبّع الرسائل البنكية وإعداداته في PennyWise."
+          }
+        }
+      }
+    },
+    "Last successful bank capture": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "آخر تسجيل ناجح لرسالة بنكية"
+          }
+        }
+      }
+    },
+    "Successful result": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نتيجة التسجيل الناجح"
+          }
+        }
+      }
+    },
+    "No successful bank capture yet": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تُسجَّل أي رسالة بنكية بنجاح بعد"
+          }
+        }
+      }
+    },
+    "Current balance unchanged": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الرصيد الحالي لم يتغيّر"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

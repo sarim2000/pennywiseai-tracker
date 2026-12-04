@@ -61,7 +61,10 @@ detekt {
         "app/src/fdroid/java",
         listOf("core", "feature").flatMap { group ->
             file(group).listFiles { module -> module.isDirectory }.orEmpty()
-                .flatMap { module -> listOf("src/main/java", "src/main/kotlin").map(module::resolve) }
+                .flatMap { module ->
+                    listOf("src/main/java", "src/main/kotlin", "src/commonMain/kotlin", "src/androidMain/kotlin", "src/iosMain/kotlin")
+                        .map(module::resolve)
+                }
         },
         "parser-core/src/main/kotlin",
         "parser-core/src/commonMain/kotlin",

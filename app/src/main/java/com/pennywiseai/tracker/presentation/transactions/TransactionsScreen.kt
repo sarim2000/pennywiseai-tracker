@@ -66,7 +66,6 @@ import com.pennywiseai.tracker.utils.DateRangeUtils
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 /**
  * List bottom padding (above [bottomBarClearance]) that lets the last row scroll a
@@ -204,9 +203,12 @@ fun TransactionsScreen(
     val customRangeLabel = remember(customDateRange, AppDates.dateFormatStyle) {
         DateRangeUtils.formatDateRange(customDateRange)
     }
+    // Re-read on resume so labels and query bounds agree after midnight.
+    val today by viewModel.today.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshDate() }
     val periodLabel = selectedPeriod.label
-    val periodChipLabel = remember(selectedPeriod, budgetCycleStartDay, customRangeLabel, periodLabel) {
-        selectedPeriod.chipLabel(budgetCycleStartDay, customRangeLabel, periodLabel)
+    val periodChipLabel = remember(selectedPeriod, budgetCycleStartDay, customRangeLabel, periodLabel, today) {
+        selectedPeriod.chipLabel(budgetCycleStartDay, customRangeLabel, periodLabel, today)
     }
 
     // Everything narrowing or reordering the list except the search text, which shows
@@ -268,9 +270,6 @@ fun TransactionsScreen(
         }
     }
     // "November" over the title while it shows this calendar month; the period otherwise.
-    // Re-read on every resume, so "Today" moves on when the app is reopened after midnight.
-    var today by remember { mutableStateOf(LocalDate.now()) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { today = LocalDate.now() }
     val isCalendarMonth = selectedPeriod == TimePeriod.THIS_MONTH && budgetCycleStartDay == 1
     val headerOverline = if (isCalendarMonth) {
         today.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, AppDates.locale())

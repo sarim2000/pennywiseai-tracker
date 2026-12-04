@@ -1,5 +1,7 @@
 # PennyWise iOS extensions
 
+This describes the legacy SwiftUI app, now frozen in `iosApp/Legacy`. In the rebuilt app (`iosApp/PennyWise.xcodeproj`) the widget and Share extensions are placeholders with the same bundle IDs and App Group until they are redesigned after Android's.
+
 The iOS project embeds a WidgetKit extension and a Share extension. Both declare the App Group `group.com.pennywiseai.iosApp` alongside the main app. The widget target also declares `NSFileProtectionComplete`, which makes WidgetKit hide financial content when the device is locked. The main app owns the ledger in its existing sandbox. [Apple App Groups](https://developer.apple.com/documentation/Xcode/configuring-app-groups) · [Apple widget privacy](https://developer.apple.com/documentation/widgetkit/creating-a-widget-extension)
 
 ## Device signing

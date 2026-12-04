@@ -12,7 +12,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SOURCE_PNG="${SOURCE_PNG:-$ROOT/iosApp/Legacy/iosApp/Assets.xcassets/AppIcon.appiconset/icon_1024x1024.png}"
+SOURCE_PNG="${SOURCE_PNG:-$ROOT/iosApp/PennyWise/Assets.xcassets/AppIcon.appiconset/icon_1024x1024.png}"
 RES="$ROOT/app/src/main/res"
 BG_FUZZ="${BG_FUZZ:-22}"
 TMPDIR="${TMPDIR:-/tmp}"

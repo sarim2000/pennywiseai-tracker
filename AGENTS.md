@@ -88,7 +88,8 @@ replaces `.git/hooks`, so move any existing hooks there first).
   StateFlow (unidirectional data flow) · Hilt DI · Room · WorkManager (background
   SMS scanning) · Google AI Edge LiteRT-LM (Qwen 2.5) for on-device AI.
 - **Modules:** `app` (Android) · `parser-core` (pure-Kotlin bank SMS parsers, no
-  Android deps) · `shared` (KMP) · `iosApp` · `pennywise-web`.
+  Android deps) · `shared` (KMP) · `iosApp` (Swift shell around the shared UI;
+  the frozen SwiftUI app is in `iosApp/Legacy`) · `pennywise-web`.
 - **UI:** Material You dynamic color (Android 12+), full light/dark with semantic
   color roles, 8dp grid, Material 3 type scale. All screens use
   `PennyWiseScaffold` for consistent system-bar / TopAppBar handling. Always

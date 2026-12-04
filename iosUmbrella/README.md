@@ -24,7 +24,7 @@ Multiplatform UI (`pennywise.kmp.compose-base`).
 | `NavChromeBridge` | `NavChromeBridge()` | The native tab bar's contract: Compose publishes `NavChromeState` (root tab or none, docked action, Ask, theme `primary` ARGB and dark flag, layout direction, modal up); Swift reports `selectTab(index:)`, `onAsk()`, `onDockedAction()` and `setBottomBarInset(points:)` |
 | `NavChromeBridge.observe(onChange:)` | returns `Cancellable` | Main-thread delivery of the current state and every change, until `cancel()` |
 
-`iosApp/PennyWiseNext/Shell/RootViewController.swift` is the one caller.
+`iosApp/PennyWise/Shell/RootViewController.swift` is the one caller.
 
 ## Spike code
 
@@ -36,5 +36,5 @@ synthetic data. It is replaced by `core/designsystem`, `core/ui`,
     ./gradlew :iosUmbrella:linkDebugFrameworkIosSimulatorArm64
 
 iOS targets only, so `settings.gradle.kts` includes it on macOS only. The
-legacy app still links `:shared`'s `Shared` framework; both build from the
-same checkout.
+frozen legacy app (`iosApp/Legacy`) linked `:shared`'s `Shared` framework
+instead; nothing builds it any more.

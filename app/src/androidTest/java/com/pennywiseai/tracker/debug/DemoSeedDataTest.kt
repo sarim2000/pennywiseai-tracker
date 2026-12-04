@@ -126,7 +126,7 @@ class DemoSeedDataTest {
     @Test
     fun seedAllowsBuiltInRuleTemplatesAndCustomRulesStillBlockSeed() = withSeeder { db, context, preferences ->
         val rules = db.ruleDao()
-        val repository = RuleRepositoryImpl(rules, db.ruleApplicationDao(), RuleEngine())
+        val repository = RuleRepositoryImpl(rules, db.merchantAliasDao(), db.ruleApplicationDao(), RuleEngine())
         InitializeRuleTemplatesUseCase(repository, RuleTemplateService())()
         val templates = rules.getAllRules().first()
         val customRule = templates.first { it.isSystemTemplate }.copy(id = "custom-rule", isSystemTemplate = false)
@@ -144,7 +144,7 @@ class DemoSeedDataTest {
     @Test
     fun enabledOrEditedBuiltInTemplateBlocksSeed() = withSeeder { db, context, preferences ->
         val rules = db.ruleDao()
-        val repository = RuleRepositoryImpl(rules, db.ruleApplicationDao(), RuleEngine())
+        val repository = RuleRepositoryImpl(rules, db.merchantAliasDao(), db.ruleApplicationDao(), RuleEngine())
         InitializeRuleTemplatesUseCase(repository, RuleTemplateService())()
         val template = repository.getAllRules().first().first()
 

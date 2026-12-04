@@ -113,6 +113,7 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
         // Rows that arrive during the run already had the rules applied on their way in.
         val upTo = transactionRepository.maxLiveTransactionId() ?: return BatchApplyResult(0, 0)
         val total = transactionRepository.countLiveTransactions()
+        val merchantAliases = ruleRepository.getMerchantAliases()
         var scanned = 0
         var totalProcessed = 0
         var totalUpdated = 0
@@ -179,7 +180,7 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
                 var solo: PendingWrite? = null
                 try {
                     val smsBody = transaction.ruleSmsText
-                    if (ruleEngine.shouldBlockTransaction(transaction, smsBody, rules) != null) {
+                    if (ruleEngine.shouldBlockTransaction(transaction, smsBody, rules, merchantAliases) != null) {
                         pending.add(
                             PendingWrite(
                                 transaction.id,
@@ -191,7 +192,7 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
                             )
                         )
                     } else {
-                        val (ruleResult, rawApplications) = ruleEngine.evaluateRules(transaction, smsBody, rules)
+                        val (ruleResult, rawApplications) = ruleEngine.evaluateRules(transaction, smsBody, rules, merchantAliases)
 
                         // A field change is real by construction; a tag action is recorded
                         // even when it changes nothing, so ask the tag write whether it did.
@@ -254,6 +255,7 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
     ): DryRunResult {
         val upTo = transactionRepository.maxLiveTransactionId()
             ?: return DryRunResult(0, 0, 0, 0, emptyList())
+        val merchantAliases = ruleRepository.getMerchantAliases()
         val diffs = mutableListOf<TransactionDiff>()
         var totalScanned = 0
         var totalMatched = 0
@@ -276,7 +278,7 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
                 val smsBody = transaction.ruleSmsText
 
                 val wouldBlock = ruleEngine.shouldBlockTransaction(
-                    transaction, smsBody, listOf(rule)
+                    transaction, smsBody, listOf(rule), merchantAliases
                 ) != null
 
                 if (wouldBlock) {
@@ -289,7 +291,7 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
                 }
 
                 val (ruleResult, rawApplications) = ruleEngine.evaluateRules(
-                    transaction, smsBody, listOf(rule)
+                    transaction, smsBody, listOf(rule), merchantAliases
                 )
                 // Preview what apply will really write.
                 val updated = guarded(transaction, ruleResult)

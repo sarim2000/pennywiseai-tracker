@@ -10,7 +10,7 @@ interface RuleDao {
     @Query("SELECT * FROM transaction_rules ORDER BY priority ASC, name ASC")
     fun getAllRules(): Flow<List<RuleEntity>>
 
-    @Query("SELECT * FROM transaction_rules WHERE is_active = 1 ORDER BY priority ASC")
+    @Query("SELECT * FROM transaction_rules WHERE is_active = 1 ORDER BY priority ASC, created_at ASC, id ASC")
     suspend fun getActiveRules(): List<RuleEntity>
 
     @Query("SELECT * FROM transaction_rules WHERE id = :ruleId")

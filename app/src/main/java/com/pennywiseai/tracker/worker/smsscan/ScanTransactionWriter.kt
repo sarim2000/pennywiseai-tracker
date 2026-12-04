@@ -57,6 +57,9 @@ internal class ScanRunContext(
      */
     val merchantCategories: Map<String, String>,
 
+    /** Merchant name to the display alias the user gave it, for rules matching the shown name. */
+    val merchantAliases: Map<String, String> = emptyMap(),
+
     /** Category name to its income flag, for [mappingFits]; preloaded with the mappings. */
     val categoryIsIncome: Map<String, Boolean>,
 
@@ -201,7 +204,7 @@ internal class ScanTransactionWriter(
                 val mapped = unrouted.routeAtmToCashWallet(scanContext.atmCashWallets, linkedAccountLast4 ?: unrouted.accountNumber)
 
                 val activeRules = scanContext.rulesByType[mapped.transactionType] ?: emptyList()
-                val isBlocked = ruleEngine.shouldBlockTransaction(mapped, sms.body, activeRules) != null
+                val isBlocked = ruleEngine.shouldBlockTransaction(mapped, sms.body, activeRules, scanContext.merchantAliases) != null
 
                 if (hashDeferred.await() != null) return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
 
@@ -247,7 +250,7 @@ internal class ScanTransactionWriter(
                 // Before the rules: a scan's balance rows land after its rows, so the guard
                 // below can't wait for them.
                 parsed.accountLast4?.let { ownAccounts += parsed.bankName to it }
-                val (withRules, ruleApps) = ruleEngine.evaluateRules(mapped, sms.body, activeRules)
+                val (withRules, ruleApps) = ruleEngine.evaluateRules(mapped, sms.body, activeRules, scanContext.merchantAliases)
                 val matchedSub = subscriptionRepository.matchTransactionToSubscription(withRules)
                 // The schedule advances only once the row commits (below) — a skipped
                 // duplicate or failed insert must leave next_payment_date alone.

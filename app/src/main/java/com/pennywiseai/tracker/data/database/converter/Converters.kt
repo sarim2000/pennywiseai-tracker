@@ -4,6 +4,10 @@ import androidx.room3.ColumnTypeConverter
 import com.pennywiseai.tracker.data.database.entity.BudgetGroupType
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
+import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipKind
+import com.pennywiseai.tracker.data.database.entity.HouseholdOutboxKind
+import com.pennywiseai.tracker.data.database.entity.HouseholdRole
+import com.pennywiseai.tracker.data.database.entity.HouseholdSharingMode
 import com.pennywiseai.tracker.data.database.entity.LoanDirection
 import com.pennywiseai.tracker.data.database.entity.LoanStatus
 import com.pennywiseai.tracker.data.database.entity.ReimbursementStatus
@@ -168,4 +172,12 @@ class Converters {
     @ColumnTypeConverter fun toWebhookRangePreset(value: String): WebhookRangePreset = WebhookRangePreset.valueOf(value)
     @ColumnTypeConverter fun fromWebhookSyncReason(value: WebhookSyncReason): String = value.name
     @ColumnTypeConverter fun toWebhookSyncReason(value: String): WebhookSyncReason = WebhookSyncReason.valueOf(value)
+    @ColumnTypeConverter fun fromHouseholdRole(value: HouseholdRole): String = value.name
+    @ColumnTypeConverter fun toHouseholdRole(value: String): HouseholdRole = HouseholdRole.valueOf(value)
+    @ColumnTypeConverter fun fromHouseholdSharingMode(value: HouseholdSharingMode): String = value.name
+    @ColumnTypeConverter fun toHouseholdSharingMode(value: String): HouseholdSharingMode = HouseholdSharingMode.valueOf(value)
+    @ColumnTypeConverter fun fromHouseholdMembershipKind(value: HouseholdMembershipKind): String = value.name
+    @ColumnTypeConverter fun toHouseholdMembershipKind(value: String): HouseholdMembershipKind = HouseholdMembershipKind.valueOf(value)
+    @ColumnTypeConverter fun fromHouseholdOutboxKind(value: HouseholdOutboxKind): String = value.name
+    @ColumnTypeConverter fun toHouseholdOutboxKind(value: String): HouseholdOutboxKind = HouseholdOutboxKind.valueOf(value)
 }

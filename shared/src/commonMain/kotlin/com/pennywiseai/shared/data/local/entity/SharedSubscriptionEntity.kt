@@ -27,5 +27,23 @@ data class SharedSubscriptionEntity(
     @ColumnInfo(name = "created_at_epoch_millis")
     val createdAtEpochMillis: Long,
     @ColumnInfo(name = "updated_at_epoch_millis")
-    val updatedAtEpochMillis: Long
-)
+    val updatedAtEpochMillis: Long,
+    @ColumnInfo(name = "billing_cadence", defaultValue = "NULL")
+    val billingCadence: String? = null,
+    @ColumnInfo(name = "billing_anchor_day", defaultValue = "NULL")
+    val billingAnchorDay: Int? = null,
+    @ColumnInfo(name = "automatically_match", defaultValue = "0")
+    val automaticallyMatch: Boolean = false,
+    @ColumnInfo(name = "last_paid_at_epoch_millis", defaultValue = "NULL")
+    val lastPaidAtEpochMillis: Long? = null,
+    @ColumnInfo(name = "account_last4", defaultValue = "NULL")
+    val accountLast4: String? = null,
+    @ColumnInfo(name = "direction", defaultValue = "'EXPENSE'")
+    val direction: String = "EXPENSE"
+) {
+    internal val isExpense: Boolean get() = direction == "EXPENSE"
+
+    internal companion object {
+        fun validDirection(value: String): Boolean = value == "EXPENSE" || value == "INCOME"
+    }
+}

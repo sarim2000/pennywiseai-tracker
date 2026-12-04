@@ -3,6 +3,7 @@ package com.pennywiseai.shared.data.local
 import androidx.room3.Room
 import androidx.room3.useReaderConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
 import com.pennywiseai.shared.data.backup.SharedBackupLoanPayment
 import com.pennywiseai.shared.data.backup.SharedBackupTables
 import com.pennywiseai.shared.data.backup.toSnapshot
@@ -138,17 +139,42 @@ class LoanStoreTest {
 
     @Test
     fun theMigrationBuildsTheSameTablesRoomDoes() = runTest {
-        // What Room created for a fresh install, as SQLite stored it.
+        // Compare SQLite's schema metadata after the original creation and later migrations.
+        // The raw CREATE strings differ when SQLite adds a column with ALTER TABLE.
+        val queries = listOf("shared_loans", "shared_loan_payments", "shared_bill_shares").map { table ->
+            """
+            SELECT 'column:' || name || ':' || type || ':' || "notnull" || ':' || COALESCE(dflt_value, '') || ':' || pk
+              FROM pragma_table_info('$table')
+            UNION ALL
+            SELECT 'foreign key:' || "table" || ':' || "from" || ':' || "to" || ':' || on_update || ':' || on_delete
+              FROM pragma_foreign_key_list('$table')
+            UNION ALL
+            SELECT 'index:' || i.name || ':' || i."unique" || ':' || ix.seqno || ':' || ix.name
+              FROM pragma_index_list('$table') i JOIN pragma_index_info(i.name) ix
+            ORDER BY 1
+            """.trimIndent()
+        }
         val stored = db.useReaderConnection { connection ->
-            connection.usePrepared(
-                "SELECT sql FROM sqlite_master WHERE tbl_name IN ('shared_loans', 'shared_loan_payments') AND sql IS NOT NULL ORDER BY name"
-            ) { statement ->
-                buildList { while (statement.step()) add(statement.getText(0)) }
+            queries.map { sql ->
+                connection.usePrepared(sql) { statement ->
+                    buildList { while (statement.step()) add(statement.getText(0)) }
+                }
             }
         }
-        // SQLite keeps a CREATE as written, minus IF NOT EXISTS.
-        val migrated = SharedDatabase.LOAN_TABLES.map { it.replace("IF NOT EXISTS ", "") }
-        assertEquals(migrated.sorted(), stored.sorted())
+        val migrated = BundledSQLiteDriver().open(":memory:").use { connection ->
+            connection.execSQL("CREATE TABLE shared_transactions(id INTEGER PRIMARY KEY)")
+            connection.execSQL("CREATE TABLE shared_goal_contributions(id INTEGER PRIMARY KEY)")
+            connection.execSQL("CREATE TABLE shared_cards(id INTEGER PRIMARY KEY)")
+            SharedDatabase.MIGRATION_7_8.migrate(connection)
+            SharedDatabase.MIGRATION_12_13.migrate(connection)
+            SharedDatabase.MIGRATION_14_15.migrate(connection)
+            queries.map { sql ->
+                connection.prepare(sql).use { statement ->
+                    buildList { while (statement.step()) add(statement.getText(0)) }
+                }
+            }
+        }
+        assertEquals(migrated, stored)
     }
 
     @Test

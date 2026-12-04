@@ -8,6 +8,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallMade
+import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
@@ -17,7 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.ui.theme.*
@@ -56,7 +61,29 @@ internal fun ActivitySummaryTiles(
             ExtraTotalKind.TRANSFER -> stringResource(R.string.txn_totals_transfer) to colors.transfer
             ExtraTotalKind.INVESTMENT -> stringResource(R.string.txn_totals_invest) to colors.investment
         }
-        SummaryTile(label, CurrencyFormatter.formatCurrency(it.amount, currency), color)
+        // With one account in view, a transfer has a direction there: show what came
+        // in and what went out, rather than one figure adding the two.
+        val split = if (it.transferIn != null && it.transferOut != null) {
+            val inAmount = CurrencyFormatter.formatCurrency(it.transferIn, currency)
+            val outAmount = CurrencyFormatter.formatCurrency(it.transferOut, currency)
+            listOf(
+                SplitFigure(
+                    Icons.AutoMirrored.Filled.CallReceived,
+                    inAmount,
+                    colors.income,
+                    stringResource(R.string.txn_totals_transfer_in, inAmount)
+                ),
+                SplitFigure(
+                    Icons.AutoMirrored.Filled.CallMade,
+                    outAmount,
+                    colors.expense,
+                    stringResource(R.string.txn_totals_transfer_out, outAmount)
+                ),
+            )
+        } else {
+            null
+        }
+        SummaryTile(label, CurrencyFormatter.formatCurrency(it.amount, currency), color, split)
     }
     // A Transfers or Investments filter shows rows Spent / Money in never count,
     // so their own total stands alone rather than beside two zeros (#893).
@@ -104,7 +131,15 @@ internal fun ActivitySummaryTiles(
     }
 }
 
-private data class SummaryTile(val label: String, val amount: String, val color: Color)
+/** A tile's figure, or with [split] the figures shown in its place, each behind its arrow. */
+private data class SummaryTile(
+    val label: String,
+    val amount: String,
+    val color: Color,
+    val split: List<SplitFigure>? = null,
+)
+
+private data class SplitFigure(val icon: ImageVector, val amount: String, val color: Color, val description: String)
 
 /** Rounded on the row's outer edges, near-square where two tiles meet. */
 private fun tileShape(outer: CornerBasedShape, inner: CornerBasedShape, start: Boolean, end: Boolean) = outer.copy(
@@ -132,17 +167,49 @@ private fun SummaryTileView(tile: SummaryTile, shape: CornerBasedShape, modifier
                 maxFontSize = MaterialTheme.typography.labelMedium.fontSize
             )
         )
-        // One line, shrinking to fit, so a long figure never wraps mid-number.
-        Text(
-            text = tile.amount,
-            style = PennyWiseText.amountMedium,
-            color = tile.color,
-            maxLines = 1,
-            autoSize = TextAutoSize.StepBased(
-                minFontSize = PennyWiseText.autoSizeFloor,
-                maxFontSize = PennyWiseText.amountMedium.fontSize
+        val split = tile.split
+        if (split == null) {
+            // One line, shrinking to fit, so a long figure never wraps mid-number.
+            Text(
+                text = tile.amount,
+                style = PennyWiseText.amountMedium,
+                color = tile.color,
+                maxLines = 1,
+                autoSize = TextAutoSize.StepBased(
+                    minFontSize = PennyWiseText.autoSizeFloor,
+                    maxFontSize = PennyWiseText.amountMedium.fontSize
+                )
             )
-        )
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                split.forEach { figure ->
+                    Row(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .clearAndSetSemantics { contentDescription = figure.description },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        Icon(
+                            imageVector = figure.icon,
+                            contentDescription = null,
+                            tint = figure.color,
+                            modifier = Modifier.size(Dimensions.Icon.small)
+                        )
+                        Text(
+                            text = figure.amount,
+                            style = PennyWiseText.amountMedium,
+                            color = figure.color,
+                            maxLines = 1,
+                            autoSize = TextAutoSize.StepBased(
+                                minFontSize = PennyWiseText.autoSizeFloor,
+                                maxFontSize = PennyWiseText.amountMedium.fontSize
+                            )
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -214,7 +281,16 @@ internal fun CurrencyPickerPill(
 
 enum class ExtraTotalKind { CREDIT, TRANSFER, INVESTMENT }
 
-data class ExtraTotal(val kind: ExtraTotalKind, val amount: BigDecimal)
+/**
+ * [transferIn] / [transferOut] are set for a Transfer total with one account in view
+ * ([FilteredTotals.transferIn]): the tile then shows the two instead of [amount].
+ */
+data class ExtraTotal(
+    val kind: ExtraTotalKind,
+    val amount: BigDecimal,
+    val transferIn: BigDecimal? = null,
+    val transferOut: BigDecimal? = null,
+)
 
 /**
  * The extra summary tile. Spent / Money in never include credit-card spend,
@@ -224,7 +300,8 @@ data class ExtraTotal(val kind: ExtraTotalKind, val amount: BigDecimal)
  * shows whenever the shown rows have card spend.
  */
 internal fun extraTotalFor(totals: FilteredTotals, typeFilter: TransactionTypeFilter, selectionMode: Boolean): ExtraTotal? = when {
-    !selectionMode && typeFilter == TransactionTypeFilter.TRANSFER -> ExtraTotal(ExtraTotalKind.TRANSFER, totals.transfer)
+    !selectionMode && typeFilter == TransactionTypeFilter.TRANSFER ->
+        ExtraTotal(ExtraTotalKind.TRANSFER, totals.transfer, totals.transferIn, totals.transferOut)
     !selectionMode && typeFilter == TransactionTypeFilter.INVESTMENT -> ExtraTotal(ExtraTotalKind.INVESTMENT, totals.investment)
     selectionMode || typeFilter == TransactionTypeFilter.CREDIT || totals.credit.signum() != 0 -> ExtraTotal(ExtraTotalKind.CREDIT, totals.credit)
     else -> null

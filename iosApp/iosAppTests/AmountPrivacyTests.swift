@@ -24,6 +24,36 @@ final class AmountPrivacyTests: XCTestCase {
         )
     }
 
+    func testMoneyWordingUsesTheArabicTemplateAndSpeaksTheHiddenAmount() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bundle")
+        let arabic = root.appendingPathComponent("ar.lproj")
+        try FileManager.default.createDirectory(at: arabic, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try """
+        "of %@" = "من %@";
+        "Over by %@" = "تجاوز الحد بمقدار %@";
+        "%@ to go" = "المتبقي %@";
+        """.write(to: arabic.appendingPathComponent("Localizable.strings"), atomically: true, encoding: .utf8)
+        let bundle = try XCTUnwrap(Bundle(url: arabic))
+        let locale = Locale(identifier: "ar_JO")
+
+        let shown = AmountPrivacy.display(minorUnits: 1_235, currency: "JOD", hidden: false)
+        let masked = AmountPrivacy.display(minorUnits: 1_235, currency: "JOD", hidden: true)
+        let target = MoneyText.Wording.ofTotal.localized(shown, bundle: bundle, locale: locale)
+        let over = MoneyText.Wording.overBudget.localized(shown, bundle: bundle, locale: locale)
+        let remaining = MoneyText.Wording.remainingGoal.localized(masked, bundle: bundle, locale: locale)
+        XCTAssertTrue(target.hasPrefix("من "))
+        XCTAssertTrue(target.contains(shown))
+        XCTAssertTrue(over.hasPrefix("تجاوز الحد بمقدار "))
+        XCTAssertTrue(over.contains(shown))
+        XCTAssertTrue(remaining.hasPrefix("المتبقي "))
+        XCTAssertTrue(remaining.contains(AmountPrivacy.mask))
+        XCTAssertFalse(remaining.contains(shown))
+        let spoken = AmountPrivacy.spoken(remaining)
+        XCTAssertTrue(spoken.contains(AmountPrivacy.spokenMask))
+        XCTAssertFalse(spoken.contains(AmountPrivacy.mask))
+    }
+
     func testHiddenUnconvertedLinesLoseTheirSignAndFigure() {
         let total = ConvertedTotal(
             currency: "JOD",
@@ -54,6 +84,20 @@ final class AmountPrivacyTests: XCTestCase {
     func testVoiceOverSaysHiddenRatherThanBullets() {
         XCTAssertEqual(AmountPrivacy.spoken("of ••••"), "of hidden amount")
     }
+
+    #if canImport(FoundationModels)
+    func testLocalHistoryDropsSourceIdsAndCanBeDeleted() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let history = LocalChatHistory(url: directory.appendingPathComponent("latest.json"))
+        try history.write([ChatLine(text: "Synthetic question", isUser: true, sourceIds: [123])])
+        XCTAssertEqual(try history.read().map(\.text), ["Synthetic question"])
+        XCTAssertEqual(try history.read().map(\.sourceIds), [[]])
+        try history.clear()
+        XCTAssertTrue(try history.read().isEmpty)
+        try history.clear()
+    }
+    #endif
 
     func testShortcutOutputsUseTheCurrentPrivacySetting() {
         UserDefaults.standard.set(false, forKey: AmountPrivacy.storageKey)
@@ -92,7 +136,7 @@ final class AmountPrivacyTests: XCTestCase {
             transactionId: 1, merchantName: "Corner Cafe", category: "Food & Dining", amountMinor: 10005,
             currency: "JOD", transactionType: "EXPENSE", occurredAtEpochMillis: 1_700_000_000_000,
             note: nil, bankName: nil, accountLast4: nil, isRefund: false, excludedFromAnalytics: false, splits: [],
-            transferPairId: nil, isTransferIn: false, reimbursementStatus: nil
+            transferPairId: nil, isTransferIn: false, reimbursementStatus: nil, billShareMinor: 0, billRepaymentMinor: 0
         )
         let url = try XCTUnwrap(CsvExporter.generateCSV(from: [item]))
         defer { try? FileManager.default.removeItem(at: url) }

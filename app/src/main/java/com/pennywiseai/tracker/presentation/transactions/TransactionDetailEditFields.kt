@@ -309,7 +309,9 @@ internal fun CurrencyDropdown(
         modifier = modifier
     ) {
         TextField(
-            state = rememberSyncedTextFieldState("${CurrencyFormatter.getCurrencySymbol(selectedCurrency)} $selectedCurrency") { },
+            state = rememberSyncedTextFieldState(
+                CurrencyFormatter.getCurrencySymbol(selectedCurrency).let { if (it == selectedCurrency) it else "$it $selectedCurrency" }
+            ) { },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
                 .fillMaxWidth()

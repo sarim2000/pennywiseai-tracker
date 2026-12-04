@@ -1,4 +1,6 @@
+import PDFKit
 import Shared
+import UIKit
 import XCTest
 @testable import iosApp
 
@@ -71,5 +73,104 @@ final class StatementTextCleanupTests: XCTestCase {
         let parser = try XCTUnwrap(SharedStatementParserFactory.shared.getParser(text: cleaned))
         let amounts = parser.parse(text: cleaned).map(\.amountMinor)
         XCTAssertEqual(amounts, [123, 50_000])
+    }
+
+    func testPennyWiseCSVReadsQuotedNotesAndKeepsExactCurrencyAmounts() throws {
+        let csv = """
+        Date,Time,Merchant,Category,Type,Amount,Currency,Bank,Account,Description
+        2026-09-18,12:00:00,"Test ""Coffee"", Shop",Food,Expense,1.235,JOD,,,"Line one
+        Line two"
+        2026-09-18,12:00:00,Sample Shop,Shopping,Expense,1.235,USD,,,
+        """
+        let table = try StatementSpreadsheet.readCSV(Data(csv.utf8))
+        let result = StatementSpreadsheetRows.exported(table, defaultCurrency: "INR")
+        XCTAssertTrue(table.isPennyWiseExport)
+        XCTAssertEqual(result.invalidRows, [3])
+        let row = try XCTUnwrap(result.rows.first)
+        XCTAssertEqual(row.amountMinor, 1235)
+        XCTAssertEqual(row.currency, "JOD")
+        XCTAssertEqual(row.merchant, #"Test "Coffee", Shop"#)
+        XCTAssertEqual(row.note, "Line one\nLine two")
+        XCTAssertEqual(row.ruleLocalTimestamp, "2026-09-18T12:00")
+    }
+
+    func testExportedAccountsRequireADigitOnlyNumberOrKnownMask() throws {
+        let csv = """
+        Date,Time,Merchant,Category,Type,Amount,Currency,Bank,Account
+        2026-09-18,12:00:00,Fixture one,Food,Expense,1.235,JOD,Fixture Bank,XX1234
+        2026-09-18,12:00:00,Fixture two,Food,Expense,1.235,JOD,Fixture Bank,00005678
+        2026-09-18,12:00:00,Fixture three,Food,Expense,1.235,JOD,Fixture Bank,Unknown1234
+        """
+        let table = try StatementSpreadsheet.readCSV(Data(csv.utf8))
+        let rows = StatementSpreadsheetRows.exported(table, defaultCurrency: "JOD").rows
+        XCTAssertEqual(rows.map(\.accountLast4), ["1234", "5678", nil])
+        XCTAssertTrue(rows.allSatisfy { $0.bankName == "Fixture Bank" })
+    }
+
+    func testMappedCSVReadsSplitAmountsAndRejectsTwoSidedRow() throws {
+        let csv = """
+        Statement for Sample Account
+        Date;Description;Debit;Credit;Balance
+        18/09/2026;Test Market;1,235;;40,005
+        19/09/2026;Sample Store;;4,000;44,005
+        20/09/2026;Invalid;1,00;6,00;20,00
+        """
+        // Header occupies the first record for most exports. The reader also
+        // detects delimiters when a first line contains only statement metadata.
+        let table = try StatementSpreadsheet.readCSV(Data(csv.utf8))
+        var mapping = StatementColumnMapping(rows: table.rows, currency: "JOD")
+        mapping.dateStyle = .dayFirst
+        mapping.decimalComma = true
+        let result = StatementSpreadsheetRows.mapped(table, mapping: mapping, account: nil)
+        XCTAssertEqual(result.invalidRows, [5])
+        XCTAssertEqual(result.rows.map(\.amountMinor), [1235, 4000])
+        XCTAssertEqual(result.rows.map(\.transactionType), [.expense, .income])
+        XCTAssertEqual(result.rows.map(\.ruleLocalTimestamp), ["2026-09-18", "2026-09-19"])
+    }
+
+    func testStatementCalendarProvenanceKeepsCivilTimeOnDSTDays() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let csv = """
+        Date,Time,Merchant,Category,Type,Amount,Currency
+        2026-11-01,01:30:00,Fixture shop,Others,Expense,1.000,JOD
+        2026-11-01,,Date-only shop,Others,Expense,1.000,JOD
+        """
+        let table = try StatementSpreadsheet.readCSV(Data(csv.utf8))
+        let result = StatementSpreadsheetRows.exported(table, defaultCurrency: "JOD", timeZone: zone)
+        XCTAssertEqual(result.rows.map(\.ruleLocalTimestamp), ["2026-11-01T01:30", "2026-11-01"])
+
+        // Excel's 46089 is 2026-03-08, the spring-forward day in New York.
+        let excel = StatementSpreadsheet(rows: [["Date", "Description", "Amount"], ["46089.5", "Fixture shop", "1.000"]], isExcel: true)
+        let mapping = StatementColumnMapping(rows: excel.rows, currency: "JOD")
+        let mapped = StatementSpreadsheetRows.mapped(excel, mapping: mapping, account: nil, timeZone: zone)
+        XCTAssertEqual(mapped.rows.first?.ruleLocalTimestamp, "2026-03-08T12:00")
+    }
+
+    func testPasswordPDFRequiresCorrectPassword() throws {
+        let bounds = CGRect(x: 0, y: 0, width: 300, height: 300)
+        let pdf = UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
+            context.beginPage()
+            ("Synthetic statement" as NSString).draw(at: CGPoint(x: 20, y: 20), withAttributes: [.font: UIFont.systemFont(ofSize: 14)])
+        }
+        let document = try XCTUnwrap(PDFDocument(data: pdf))
+        let encrypted = try XCTUnwrap(document.dataRepresentation(options: [
+            PDFDocumentWriteOption.userPasswordOption: "test-password",
+            PDFDocumentWriteOption.ownerPasswordOption: "test-owner"
+        ]))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("pdf")
+        try encrypted.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        if case .passwordRequired = try StatementImportService.read(url, password: nil) {} else {
+            XCTFail("The protected PDF opened without a password")
+        }
+        if case .passwordRequired = try StatementImportService.read(url, password: "test-wrong") {} else {
+            XCTFail("The protected PDF opened with the wrong password")
+        }
+        if case let .text(text) = try StatementImportService.read(url, password: "test-password") {
+            XCTAssertTrue(text.contains("Synthetic statement"))
+        } else {
+            XCTFail("The correct password did not open the statement")
+        }
     }
 }

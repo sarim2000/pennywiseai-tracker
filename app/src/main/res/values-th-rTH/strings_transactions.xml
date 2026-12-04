@@ -167,6 +167,7 @@
     <!-- Transaction totals card -->
     <string name="txn_totals_credit">ใช้จ่ายผ่านบัตร</string>
     <string name="txn_totals_transfer">โอน</string>
+    <!-- Screen-reader text for the Transfer tile's figures with one account in view; %1$s is the amount -->
     <string name="txn_totals_invest">ลงทุน</string>
     <string name="txn_totals_net">สุทธิ</string>
     <string name="txn_totals_select_currency">เลือกสกุลเงิน</string>

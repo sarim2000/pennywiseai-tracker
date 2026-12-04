@@ -261,6 +261,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                     val scanContext = try {
                         ScanRunContext(
                             merchantCategories = merchantMappingRepository.getAllMappingsAsMap(),
+                            merchantAliases = ruleRepository.getMerchantAliases(),
                             categoryIsIncome = database.categoryDao().getAllCategoriesList().associate { it.name to it.isIncome },
                             rulesByType = TransactionType.entries.associateWith { type ->
                                 ruleRepository.getActiveRulesByType(type)
@@ -423,7 +424,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         │  Saved     : ${stats.saved.get()}
         │  Duplicates: ${stats.duplicates.get()}
         │  Elapsed   : ${elapsedMs}ms
-        │  Speed     : ${"%.1f".format(stats.msgPerSec())} msg/s
+        │  Speed     : ${"%.1f".format(if (elapsedMs > 0) stats.processed.get() * 1000f / elapsedMs else 0f)} msg/s
         └──────────────────────────────────────────────
     """.trimIndent()
 }

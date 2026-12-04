@@ -5,7 +5,9 @@ import androidx.room3.Insert
 import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import androidx.room3.Transaction
+import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTripEntity
+import com.pennywiseai.shared.data.local.entity.SharedTripExclusionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTripMemberEntity
 import com.pennywiseai.shared.domain.trips.InvalidTripException
 import com.pennywiseai.shared.domain.trips.Trips
@@ -51,16 +53,37 @@ abstract class SharedTripDao {
     @Transaction
     internal open suspend fun create(trip: SharedTripEntity): Long {
         tripByUid(trip.uid)?.let { return it.id }
-        Trips.tripProblem(trip.name, trip.startEpochMillis, trip.endEpochMillis)?.let { throw InvalidTripException(it) }
+        validateWindow(trip.id, trip.name, trip.startEpochMillis, trip.endEpochMillis, trip.automaticAssignment)
         return insertTrip(trip.copy(id = 0L, name = trip.name.trim(), note = trip.note?.trim()?.takeIf { it.isNotEmpty() }))
     }
 
     /** Rewrites the trip's own fields. Which rows are in it stays as it is, whatever its dates now say. */
     @Transaction
-    internal open suspend fun update(id: Long, name: String, note: String?, startEpochMillis: Long?, endEpochMillis: Long?, now: Long) {
+    internal open suspend fun update(
+        id: Long,
+        name: String,
+        note: String?,
+        startEpochMillis: Long?,
+        endEpochMillis: Long?,
+        now: Long,
+        automaticAssignment: Boolean = false
+    ) {
         val trip = trip(id) ?: throw InvalidTripException(TRIP_GONE)
-        Trips.tripProblem(name, startEpochMillis, endEpochMillis)?.let { throw InvalidTripException(it) }
-        updateTrip(id, name.trim(), note?.trim()?.takeIf { it.isNotEmpty() }, startEpochMillis, endEpochMillis, maxOf(now, trip.updatedAtEpochMillis))
+        validateWindow(id, name, startEpochMillis, endEpochMillis, automaticAssignment)
+        updateTrip(
+            id, name.trim(), note?.trim()?.takeIf { it.isNotEmpty() },
+            startEpochMillis, endEpochMillis, maxOf(now, trip.updatedAtEpochMillis), automaticAssignment
+        )
+    }
+
+    private suspend fun validateWindow(id: Long, name: String, start: Long?, end: Long?, automaticAssignment: Boolean) {
+        Trips.tripProblem(name, start, end, automaticAssignment)?.let { throw InvalidTripException(it) }
+        if (automaticAssignment && trips().any {
+                it.id != id && it.automaticAssignment && Trips.windowsOverlap(start, end, it.startEpochMillis, it.endEpochMillis)
+            }
+        ) {
+            throw InvalidTripException("An automatic trip already covers one of these days. Change its dates or turn off automatic assignment there.")
+        }
     }
 
     /** Deletes the trip. Its transactions stay as they are, in no trip. Deleting it again changes nothing. */
@@ -77,13 +100,30 @@ abstract class SharedTripDao {
      */
     @Transaction
     internal open suspend fun setTrip(transactionId: Long, tripId: Long?) {
-        val type = liveType(transactionId) ?: throw TransactionGoneException()
+        val row = liveRow(transactionId) ?: throw TransactionGoneException()
+        val previous = tripOf(transactionId)
+        if (previous?.id == tripId) return
+        if (tripId != null) {
+            if (trip(tripId) == null) throw InvalidTripException(TRIP_GONE)
+            if (!Trips.canJoin(row.transactionType)) {
+                throw InvalidTripException("A transfer between your accounts isn't spending, so it can't be in a trip.")
+            }
+        }
+        val key = Trips.exclusionKey(row.id, row.transactionHash)
+        if (previous?.startEpochMillis != null) {
+            putExclusion(
+                SharedTripExclusionEntity(
+                    groupId = previous.id,
+                    transactionKey = key,
+                    transactionId = row.id.takeIf { row.transactionHash.isNullOrBlank() }
+                )
+            )
+        }
         if (tripId == null) {
             deleteMemberOf(transactionId)
             return
         }
-        if (trip(tripId) == null) throw InvalidTripException(TRIP_GONE)
-        if (!Trips.canJoin(type)) throw InvalidTripException("A transfer between your accounts isn't spending, so it can't be in a trip.")
+        deleteExclusion(tripId, key)
         upsertMember(SharedTripMemberEntity(transactionId = transactionId, groupId = tripId))
     }
 
@@ -97,9 +137,12 @@ abstract class SharedTripDao {
         if (trip(tripId) == null) throw InvalidTripException(TRIP_GONE)
         var added = 0
         transactionIds.distinct().forEach { id ->
-            val type = liveType(id) ?: return@forEach
-            if (!Trips.canJoin(type)) return@forEach
-            if (insertMemberIfFree(SharedTripMemberEntity(transactionId = id, groupId = tripId)) != -1L) added++
+            val row = liveRow(id) ?: return@forEach
+            if (!Trips.canJoin(row.transactionType)) return@forEach
+            if (insertMemberIfFree(SharedTripMemberEntity(transactionId = id, groupId = tripId)) != -1L) {
+                deleteExclusion(tripId, Trips.exclusionKey(id, row.transactionHash))
+                added++
+            }
         }
         return added
     }
@@ -117,12 +160,31 @@ abstract class SharedTripDao {
         WHERE id IN (SELECT transaction_id FROM shared_transaction_group_members WHERE group_id = :tripId)
           AND is_deleted = 0 AND reimbursement_status IS NULL
           AND transaction_type IN ('EXPENSE', 'CREDIT') AND transfer_pair_id IS NULL
+          AND NOT EXISTS(SELECT 1 FROM shared_card_statement_payments WHERE transaction_id = shared_transactions.id)
     """
     )
     abstract suspend fun markReimbursable(tripId: Long, now: Long): Int
 
-    @Query("SELECT transaction_type FROM shared_transactions WHERE id = :id AND is_deleted = 0")
-    protected abstract suspend fun liveType(id: Long): String?
+    @Query("SELECT * FROM shared_transactions WHERE id = :id AND is_deleted = 0")
+    protected abstract suspend fun liveRow(id: Long): SharedTransactionEntity?
+
+    @Query(
+        """
+        SELECT t.id FROM shared_transactions t INNER JOIN shared_trip_exclusions e
+        ON (e.transaction_id = t.id OR e.transaction_key = 'hash:' || t.transaction_hash)
+        WHERE e.group_id = :tripId AND t.is_deleted = 0
+        """
+    )
+    abstract suspend fun excludedTransactionIds(tripId: Long): List<Long>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun putExclusion(row: SharedTripExclusionEntity)
+
+    @Query("DELETE FROM shared_trip_exclusions WHERE group_id = :tripId AND transaction_key = :key")
+    protected abstract suspend fun deleteExclusion(tripId: Long, key: String)
+
+    @Query("UPDATE shared_transaction_groups SET automatic_assignment = 0, updated_at_epoch_millis = :now WHERE id = :id")
+    abstract suspend fun stopAutomaticAssignment(id: Long, now: Long): Int
 
     @Query("SELECT * FROM shared_transaction_groups WHERE uid = :uid")
     protected abstract suspend fun tripByUid(uid: String): SharedTripEntity?
@@ -134,11 +196,13 @@ abstract class SharedTripDao {
         """
         UPDATE shared_transaction_groups
         SET name = :name, note = :note, start_epoch_millis = :startEpochMillis, end_epoch_millis = :endEpochMillis,
-            updated_at_epoch_millis = :now
+            updated_at_epoch_millis = :now, automatic_assignment = :automaticAssignment
         WHERE id = :id
     """
     )
-    protected abstract suspend fun updateTrip(id: Long, name: String, note: String?, startEpochMillis: Long?, endEpochMillis: Long?, now: Long)
+    protected abstract suspend fun updateTrip(
+        id: Long, name: String, note: String?, startEpochMillis: Long?, endEpochMillis: Long?, now: Long, automaticAssignment: Boolean
+    )
 
     @Query("DELETE FROM shared_transaction_groups WHERE id = :id")
     protected abstract suspend fun deleteTrip(id: Long)

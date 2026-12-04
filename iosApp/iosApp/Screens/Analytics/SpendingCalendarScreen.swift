@@ -8,6 +8,8 @@ struct SpendingCalendarScreen: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
+    @State private var heatmapCurrency: String?
     private let calendar = Calendar.current
 
     private static let monthTitle: DateFormatter = {
@@ -31,7 +33,20 @@ struct SpendingCalendarScreen: View {
                     grid
                 }
             } footer: {
-                Text("A dot marks a day with spending.")
+                if activeHeatmapCurrency != nil {
+                    Text("Darker days had higher spending in the selected currency.")
+                } else {
+                    Text("A dot marks a day with spending.")
+                }
+            }
+
+            if !amountsHidden, !viewModel.month.heatmapCurrencies.isEmpty {
+                Picker("Heatmap", selection: Binding(get: { activeHeatmapCurrency }, set: { heatmapCurrency = $0 })) {
+                    Text("Off").tag(nil as String?)
+                    ForEach(viewModel.month.heatmapCurrencies, id: \.self) { currency in
+                        Text(verbatim: currency).tag(Optional(currency))
+                    }
+                }
             }
 
             if let day = viewModel.selectedDay {
@@ -89,8 +104,15 @@ struct SpendingCalendarScreen: View {
         Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
     }
 
+    private var activeHeatmapCurrency: String? {
+        guard !amountsHidden, let heatmapCurrency,
+              viewModel.month.heatmapCurrencies.contains(heatmapCurrency) else { return nil }
+        return heatmapCurrency
+    }
+
     private var grid: some View {
-        LazyVGrid(columns: columns, spacing: AppSpacing.xs) {
+        let heatmap = activeHeatmapCurrency.map { viewModel.month.heatmap(for: $0) } ?? [:]
+        return LazyVGrid(columns: columns, spacing: AppSpacing.xs) {
             ForEach(Array(SpendingCalendarMonth.weekdaySymbols(calendar).enumerated()), id: \.offset) { _, symbol in
                 Text(symbol)
                     .font(AppTypography.caption)
@@ -102,7 +124,7 @@ struct SpendingCalendarScreen: View {
                     .accessibilityHidden(true)
             }
             ForEach(viewModel.month.days) { day in
-                dayCell(day)
+                dayCell(day, heat: heatmap[day.id])
             }
         }
         .padding(.vertical, AppSpacing.xs)
@@ -110,9 +132,10 @@ struct SpendingCalendarScreen: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
-    private func dayCell(_ day: SpendingCalendarDay) -> some View {
+    private func dayCell(_ day: SpendingCalendarDay, heat: Double?) -> some View {
         let isSelected = viewModel.selectedDayStart == day.id
         let isToday = calendar.isDateInToday(day.start)
+        let background = heat.map { themeManager.accentColor.opacity(0.10 + $0 * 0.42) } ?? .clear
         return Button {
             viewModel.select(day)
         } label: {
@@ -124,7 +147,7 @@ struct SpendingCalendarScreen: View {
                     .minimumScaleFactor(0.6)
                     .foregroundStyle(isSelected ? themeManager.onAccentColor : (isToday ? themeManager.accentColor : Color.primary))
                     .frame(width: 36, height: 36)
-                    .background(Circle().fill(isSelected ? themeManager.accentColor : Color.clear))
+                    .background(Circle().fill(isSelected ? themeManager.accentColor : background))
                 Circle()
                     .fill(day.hasSpending ? AppColors.expense : Color.clear)
                     .frame(width: 6, height: 6)

@@ -63,13 +63,28 @@ class TripsTest {
     }
 
     @Test
-    fun datesAreBothOrNeitherAndTheLastDayIsNotBeforeTheFirst() {
+    fun aTripMayBeUndatedOrOpenEndedAndTheLastDayIsNotBeforeTheFirst() {
         assertNull(Trips.tripProblem("Test Trip", null, null))
         assertNull(Trips.tripProblem("Test Trip", start, start)) // a one-day trip
         assertNull(Trips.tripProblem("Test Trip", start, start + 3 * day))
         assertEquals("Give the trip a name.", Trips.tripProblem("  ", null, null))
-        assertEquals("Pick both the first and the last day, or neither.", Trips.tripProblem("Test Trip", start, null))
+        assertNull(Trips.tripProblem("Test Trip", start, null, automaticAssignment = true))
+        assertEquals("Pick the first day of the trip.", Trips.tripProblem("Test Trip", null, start))
+        assertEquals("Pick the first day of the trip.", Trips.tripProblem("Test Trip", null, null, automaticAssignment = true))
         assertEquals("The last day can't be before the first.", Trips.tripProblem("Test Trip", start, start - day))
+    }
+
+    @Test
+    fun automaticWindowsAreInclusiveAndOnlyOrdinaryMoneyOutQualifies() {
+        assertTrue(Trips.dayInWindow(start, start, start))
+        assertFalse(Trips.dayInWindow(start, start, start + day))
+        assertTrue(Trips.dayInWindow(start, null, start + day))
+        assertFalse(Trips.windowsOverlap(start, start, start + day, null))
+        assertTrue(Trips.windowsOverlap(start, null, start + day, start + day))
+        assertTrue(Trips.automaticCandidate("EXPENSE", false))
+        assertTrue(Trips.automaticCandidate("CREDIT", false))
+        assertFalse(Trips.automaticCandidate("INCOME", false))
+        assertFalse(Trips.automaticCandidate("EXPENSE", true))
     }
 
     @Test

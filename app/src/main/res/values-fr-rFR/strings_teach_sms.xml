@@ -37,7 +37,6 @@
     <string name="teach_picker_empty">Rien à apprendre pour l\'instant.</string>
     <string name="teach_taught_count">Appris (%1$d)</string>
     <string name="teach_taught_title">Messages appris</string>
-    <string name="teach_taught_body">PennyWise reconnaît ces formats et vous demande avant d\'ajouter. Supprimer un format conserve les transactions qu\'il a ajoutées.</string>
     <string name="teach_delete_template">Retirer</string>
     <string name="notif_taught_text">De %1$s. Ajoutez-le, ou touchez pour vérifier.</string>
 </resources>

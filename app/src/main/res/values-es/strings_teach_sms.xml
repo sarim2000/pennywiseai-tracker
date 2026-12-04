@@ -37,7 +37,6 @@
     <string name="teach_picker_empty">No hay nada que enseñar por ahora.</string>
     <string name="teach_taught_count">Enseñados (%1$d)</string>
     <string name="teach_taught_title">Mensajes enseñados</string>
-    <string name="teach_taught_body">PennyWise lee estos formatos y te pregunta antes de agregar. Quitar uno conserva las transacciones que agregó.</string>
     <string name="teach_delete_template">Quitar</string>
     <string name="notif_taught_text">De %1$s. Agrégalo o toca para revisar.</string>
 </resources>

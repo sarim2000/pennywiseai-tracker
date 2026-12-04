@@ -430,6 +430,32 @@ green but add a warning annotation and list the findings in the job summary.
   Reports go to `<module>/build/reports/kover/`. Generated Hilt and Compose
   classes are included in the totals.
 
+## CI required checks
+
+Branch protection on `main` should require two checks, not the jobs under them:
+
+- **Check** (`test.yml`): passes when no other job in that workflow failed or
+  was cancelled.
+- **iOS Tests result** (`ios-tests.yml`): passes when **iOS Tests** passed, or
+  was skipped because the PR touches no iOS-relevant path. It fails when the
+  tests failed or were cancelled, or the path check itself failed.
+
+`ios-tests.yml` runs on every PR and every push to `main`, with no top-level
+`paths:` filter. GitHub never reports a check for a workflow that a path filter
+skipped, so a required check from one would block unrelated PRs forever.
+Instead, its **iOS changes** job uses `dorny/paths-filter`: on a PR, the macOS
+**iOS Tests** job runs only if the PR touches `core/`, `feature/`,
+`parser-core/`, `shared/`, `iosApp/`, `iosUmbrella/`, `gradle/`,
+`build-logic/`, a root `*.gradle.kts`, `gradle.properties`, `gradlew`,
+`init.sh` or the workflow itself. Pushes to `main` and manual runs always run
+it. When a new module or file starts feeding the iOS build, add it to that
+filter.
+
+Branch protection is a repository setting (Settings → Branches or Rulesets), so
+no PR can change it: a maintainer adds the checks there. GitHub only lists
+checks that have reported recently, so let the workflow run once first.
+**Upgrade Test (API 26)** stays path-filtered and is not required.
+
 ## Performance Considerations
 
 ### Memory Management

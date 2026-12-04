@@ -45,6 +45,11 @@ class DuplicateRemovalBalanceTest {
                 BalanceRowAfter(it.id, it.balance, it.creditLimit, derived)
             }
         }
+        coEvery { getBalancesForTransaction(any()) } answers { rows.filter { it.transactionId == firstArg<Long>() } }
+        coEvery { updateBalanceById(any(), any()) } answers {
+            val i = rows.indexOfFirst { it.id == firstArg<Long>() }
+            rows[i] = rows[i].copy(balance = secondArg())
+        }
         coEvery { getOpeningRow(any(), any()) } answers { forAccount().filter { it.sourceType == "OPENING" }.minByOrNull { it.timestamp } }
         coEvery { getManualCurrentRow(any(), any()) } answers { forAccount().filter { it.sourceType == "MANUAL" }.maxByOrNull { it.timestamp } }
         coEvery { getEarliestBalanceTimestamp(any(), any()) } answers { forAccount().minOfOrNull { it.timestamp } }

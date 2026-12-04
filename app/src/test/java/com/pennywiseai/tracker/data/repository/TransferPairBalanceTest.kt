@@ -41,6 +41,18 @@ class TransferPairBalanceTest {
         }
         coEvery { getOpeningRow(any(), any()) } returns null
         coEvery { countSmsSourcedBalances(any(), any()) } returns 0
+        // Each leg's transaction wrote a row on both accounts; a change moves that row in place.
+        coEvery { getBalancesForTransaction(any()) } answers {
+            balances.map { (account, balance) ->
+                AccountBalanceEntity(
+                    id = account.toLong(), bankName = bank(account), accountLast4 = account, balance = balance,
+                    timestamp = time, transactionId = firstArg(), sourceType = "TRANSACTION"
+                )
+            }
+        }
+        coEvery { updateBalanceById(any(), any()) } answers {
+            balances[firstArg<Long>().toString()] = secondArg()
+        }
         coEvery { insertBalance(any()) } answers {
             val row = firstArg<AccountBalanceEntity>()
             balances[row.accountLast4] = row.balance

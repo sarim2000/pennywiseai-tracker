@@ -51,6 +51,7 @@ class AddViewModelRulesTest {
             val currency = mockk<CurrencyPreferences> { every { baseCurrency } returns flowOf("USD") }
             val ruleRepository = mockk<RuleRepository>()
             coEvery { ruleRepository.getActiveRulesByType(any()) } returns rules
+            coEvery { ruleRepository.getMerchantAliases() } returns emptyMap()
             val smsRepository = mockk<UnrecognizedSmsRepository>()
             coEvery { smsRepository.getById(7L) } returns UnrecognizedSmsEntity(
                 id = 7L, sender = "TESTBK", smsBody = "Paid 12 to TESTCAFE", receivedAt = LocalDateTime.now(),

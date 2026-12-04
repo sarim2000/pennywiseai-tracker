@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.data.repository
 
+import com.pennywiseai.tracker.data.database.dao.MerchantAliasDao
 import com.pennywiseai.tracker.data.database.dao.RuleApplicationDao
 import com.pennywiseai.tracker.data.database.dao.RuleDao
 import com.pennywiseai.tracker.data.database.entity.RuleApplicationEntity
@@ -20,6 +21,7 @@ import javax.inject.Singleton
 @Singleton
 class RuleRepositoryImpl @Inject constructor(
     private val ruleDao: RuleDao,
+    private val merchantAliasDao: MerchantAliasDao,
     private val ruleApplicationDao: RuleApplicationDao,
     private val ruleEngine: RuleEngine
 ) : RuleRepository {
@@ -43,6 +45,9 @@ class RuleRepositoryImpl @Inject constructor(
             .map { entity -> entityToRule(entity) }
             .filter { rule -> isRuleApplicableToTransactionType(rule, type) }
     }
+
+    override suspend fun getMerchantAliases(): Map<String, String> =
+        merchantAliasDao.getAllAliasesList().associate { it.merchantName to it.alias }
 
     override suspend fun getRuleById(ruleId: String): TransactionRule? {
         return ruleDao.getRuleById(ruleId)?.let { entityToRule(it) }

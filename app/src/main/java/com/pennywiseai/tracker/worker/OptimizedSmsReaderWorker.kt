@@ -261,6 +261,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                     val scanContext = try {
                         ScanRunContext(
                             merchantCategories = merchantMappingRepository.getAllMappingsAsMap(),
+                            merchantAliases = ruleRepository.getMerchantAliases(),
                             categoryIsIncome = database.categoryDao().getAllCategoriesList().associate { it.name to it.isIncome },
                             rulesByType = TransactionType.entries.associateWith { type ->
                                 ruleRepository.getActiveRulesByType(type)

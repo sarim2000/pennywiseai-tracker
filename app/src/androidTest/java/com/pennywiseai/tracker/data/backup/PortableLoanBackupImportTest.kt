@@ -51,6 +51,7 @@ class PortableLoanBackupImportTest {
     """.trimIndent()
     private val wire = backupJson.decodeFromString<PennyWiseBackup>(backup)
     private val sourcePayment = wire.database.transactions[1]
+    private val androidBackup = backup.replace("\"device\":\"iPhone\"", "\"device\":\"Test Phone\"")
 
     @After
     fun close() = db.close()
@@ -128,6 +129,36 @@ class PortableLoanBackupImportTest {
             assertNull(row.loanId)
             assertNull(row.lentSharesTotal)
         }
+    }
+
+    @Test
+    fun mergeOfAnAndroidBackupStillLinksRepaymentsAndSharesWhileInserting() = runBlocking {
+        val result = merge(androidBackup)
+        assertEquals(2, result.importedTransactions)
+        assertEquals(0, result.skippedRows)
+        val loan = db.loanDao().getAllLoans().first().single()
+        assertEquals(BigDecimal("2.995"), loan.remainingAmount)
+        val payment = requireNotNull(db.transactionDao().getTransactionByHash("portable-payment"))
+        assertEquals(loan.id, payment.loanId)
+        assertEquals(BigDecimal("3.005"), payment.loanContribution)
+        val bill = requireNotNull(db.transactionDao().getTransactionByHash("portable-bill"))
+        assertEquals(BigDecimal("2.005"), bill.lentSharesTotal)
+    }
+
+    @Test
+    fun mergeOfAnAndroidBackupKeepsItsLoanAndTheLocalPaymentAsBefore() = runBlocking {
+        val edited = sourcePayment.copy(amount = BigDecimal("9.005"))
+        val localId = saveLocalPayment(edited)
+        val result = merge(androidBackup)
+        assertEquals(1, result.importedTransactions)
+        assertEquals(0, result.skippedRows)
+        val loan = db.loanDao().getAllLoans().first().single()
+        assertEquals(BigDecimal("2.995"), loan.remainingAmount)
+        val local = requireNotNull(db.transactionDao().getTransactionById(localId))
+        assertEquals(edited.amount, local.amount)
+        assertNull(local.loanId)
+        val bill = requireNotNull(db.transactionDao().getTransactionByHash("portable-bill"))
+        assertEquals(BigDecimal("2.005"), bill.lentSharesTotal)
     }
 
     private suspend fun saveLocalPayment(payment: TransactionEntity): Long =

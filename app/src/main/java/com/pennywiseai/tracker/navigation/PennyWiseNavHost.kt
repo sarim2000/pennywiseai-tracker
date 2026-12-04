@@ -290,6 +290,7 @@ fun PennyWiseNavHost(
                             onNavigateBack = {
                                 backStack.pop(key)
                             },
+                            offerApplyRuleId = key.offerApplyRuleId,
                             onNavigateToCreateRule = {
                                 backStack.navigate(CreateRule())
                             },
@@ -341,6 +342,10 @@ fun PennyWiseNavHost(
                                     rulesViewModel.createRule(rule)
                                 }
                                 backStack.pop(createRule)
+                                // A new rule changes nothing already saved: have the list offer to apply it.
+                                if (!isEditing && backStack.lastOrNull() is Rules) {
+                                    backStack[backStack.lastIndex] = Rules(offerApplyRuleId = rule.id)
+                                }
                             },
                             existingRule = prefillRule,
                             isEditing = isEditing,

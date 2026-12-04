@@ -9,6 +9,8 @@ interface RuleRepository {
     fun getAllRules(): Flow<List<TransactionRule>>
     suspend fun getActiveRules(): List<TransactionRule>
     suspend fun getActiveRulesByType(type: TransactionType): List<TransactionRule>
+    /** Merchant name to the display alias the user gave it, for rules that match on the shown name. */
+    suspend fun getMerchantAliases(): Map<String, String>
     suspend fun getRuleById(ruleId: String): TransactionRule?
     suspend fun insertRule(rule: TransactionRule)
 

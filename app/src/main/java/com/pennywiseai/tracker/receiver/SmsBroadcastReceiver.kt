@@ -610,7 +610,8 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
         /**
          * #994: an SMS from a sender the user has added a suggestion from is offered
          * right away, in Unrecognized SMS and as an alert that opens Add pre-filled.
-         * It is never saved on its own; the user's Add is the confirmation.
+         * It is never saved on its own; the user's Add is the confirmation, except for a taught
+         * sender the user switched automatic adding on for.
          * A notification from an app the user chose to track ([fromTrackedApp]) is
          * always listed when it reads as a transaction; the alert still waits until
          * the user has added one from that app.
@@ -620,7 +621,13 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             sender: String,
             body: String,
             timestamp: Long,
-            fromTrackedApp: Boolean = false
+            fromTrackedApp: Boolean = false,
+            /**
+             * When this phone got the message. A taught sender's row, template read and automatic add use it
+             * instead of the carrier [timestamp]: a later scan stamps the same SMS with the inbox's receive
+             * time, and the two must agree within the redelivery window or the scan revives a booked message.
+             */
+            receivedAt: Long = timestamp
         ) {
             val entryPoint = EntryPointAccessors.fromApplication(
                 context.applicationContext,
@@ -628,25 +635,35 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             )
             val learned = entryPoint.learnedSendersStore()
             val booker = entryPoint.taughtMessageBooker()
-            fun row() = UnrecognizedSmsEntity(
+            fun row(at: Long = timestamp) = UnrecognizedSmsEntity(
                 sender = sender,
                 smsBody = body,
                 receivedAt = java.time.LocalDateTime.ofInstant(
-                    java.time.Instant.ofEpochMilli(timestamp), java.time.ZoneId.systemDefault()
+                    java.time.Instant.ofEpochMilli(at), java.time.ZoneId.systemDefault()
                 )
             )
             // The user taught this shape (#279). That's their word over any parser's silence,
-            // though it still only offers: nothing is booked until they tap Add.
-            booker.read(sender, body, timestamp)?.let { taught ->
+            // though it still only offers: nothing is booked until they tap Add, unless they
+            // switched automatic adding on for this sender (the same booking, then the usual alert).
+            booker.read(sender, body, receivedAt)?.let { taught ->
                 if (booker.isIgnored(taught)) return
-                val sms = row()
+                // The default SMS app's notification is the same text the SMS path sees: never add from it.
+                val fromSmsApp = fromTrackedApp && sender == android.provider.Telephony.Sms.getDefaultSmsPackage(context)
+                (if (fromSmsApp) null else booker.autoAdd(sender, body, receivedAt))?.let { added ->
+                    val id = added.transactionId
+                    if (added.success && id != null) {
+                        SmsBroadcastReceiver().announceSaved(context, id, added.priceChange, body, receivedAt)
+                    }
+                    return
+                }
+                val sms = row(receivedAt)
                 val id = entryPoint.unrecognizedSmsRepository().insertOrRevive(sms).takeIf { it > 0 } ?: return
                 showSuggestionNotification(context, Suggestion(sms.copy(id = id), taught, null, taught = true))
                 return
             }
             // A taught sender's new format waits in the list with a note, rather than vanishing.
-            if (booker.formatChanged(sender, body, timestamp)) {
-                entryPoint.unrecognizedSmsRepository().insertOrRevive(row())
+            if (booker.formatChanged(sender, body, receivedAt)) {
+                entryPoint.unrecognizedSmsRepository().insertOrRevive(row(receivedAt))
                 return
             }
             // A parser that turned this SMS down (an OTP, a promo) knows the sender better than we do.
@@ -788,7 +805,6 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
         body: String,
         timestamp: Long
     ) {
-        var conscience: Job? = null
         // The SMS check-up's proof that live capture still works, whatever this SMS turns out to be.
         try {
             EntryPointAccessors.fromApplication(context.applicationContext, SmsBroadcastReceiverEntryPoint::class.java)
@@ -802,17 +818,38 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             val result = processor.processAndSaveTransaction(sender, body, timestamp)
             if (!result.success || result.transactionId == null) {
                 Log.d(TAG, "Transaction not saved: ${result.reason}")
-                suggestFromLearnedSender(context, sender, body, timestamp)
+                // The bank-parser path keeps the carrier time; the taught path uses when this phone got it.
+                suggestFromLearnedSender(context, sender, body, timestamp, receivedAt = System.currentTimeMillis())
                 return
             }
-            Log.d(TAG, "Transaction saved with ID: ${result.transactionId}")
+            announceSaved(context, result.transactionId, result.priceChange, body, timestamp)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error processing SMS", e)
+        }
+    }
+
+    /**
+     * What follows a transaction saved from a message: the conscience check, repeat-charge and
+     * price-change offers, the alert, and the balance check. Shared by a bank SMS and a message
+     * added on its own for a taught sender, so both get the same alert.
+     */
+    internal suspend fun announceSaved(
+        context: Context,
+        transactionId: Long,
+        priceChange: SmsTransactionProcessor.PriceChange?,
+        body: String,
+        timestamp: Long
+    ) {
+        var conscience: Job? = null
+        try {
+            Log.d(TAG, "Transaction saved with ID: $transactionId")
 
             val entryPoint = EntryPointAccessors.fromApplication(
                 context.applicationContext,
                 SmsBroadcastReceiverEntryPoint::class.java
             )
             val repository = entryPoint.transactionRepository()
-            val saved = repository.getTransactionById(result.transactionId) ?: return
+            val saved = repository.getTransactionById(transactionId) ?: return
             // Beside the alert, not ahead of it: its history reads mustn't hold the alert up.
             conscience = receiverScope.launch {
                 entryPoint.conscienceManager().onLiveTransaction(saved.id, timestamp)
@@ -834,9 +871,9 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                 .getOrNull()
             // The open app shows the new row itself, but has nowhere to ask "Track
             // as … bill?" or "Update price?", so those still get the alert.
-            if (result.priceChange == null && trackCycle == null && isAppInForeground(context)) return
+            if (priceChange == null && trackCycle == null && isAppInForeground(context)) return
             // Maybe a subscription at a new price: ask, don't apply.
-            val priceLine = result.priceChange?.let { change ->
+            val priceLine = priceChange?.let { change ->
                 context.getString(
                     if (saved.amount > change.previousAmount) R.string.recurring_alert_price_up else R.string.recurring_alert_price_down,
                     context.bidiIsolate(change.subscriptionName),
@@ -850,7 +887,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             }.onFailure { Log.e(TAG, "Couldn't read the trip for the alert", it) }.getOrNull()
             val posted = showTransactionNotification(
                 context, saved, repository, entryPoint.categoryRepository(),
-                priceLine, trackCycle, offerPriceUpdate = result.priceChange != null, trip = trip
+                priceLine, trackCycle, offerPriceUpdate = priceChange != null, trip = trip
             )
             if (trackCycle != null && !posted) {
                 runCatching { entryPoint.recurringSuggestionPreferences().releaseRecurringOffer(offerKey, today) }

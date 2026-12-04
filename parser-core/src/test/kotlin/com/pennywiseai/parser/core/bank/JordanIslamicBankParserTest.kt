@@ -157,7 +157,7 @@ class JordanIslamicBankParserTest {
                     currency = "JOD",
                     type = TransactionType.INCOME,
                     merchant = "Salary",
-                    accountLast4 = null,
+                    expectNullAccountLast4 = true,
                     balance = BigDecimal("812.25")
                 )
             ),

@@ -171,6 +171,7 @@
     <!-- Transaction totals card -->
     <string name="txn_totals_credit">Gasto con tarjeta</string>
     <string name="txn_totals_transfer">Transferencia</string>
+    <!-- Screen-reader text for the Transfer tile's figures with one account in view; %1$s is the amount -->
     <string name="txn_totals_invest">Inversión</string>
     <string name="txn_totals_net">Neto</string>
     <string name="txn_totals_select_currency">Seleccionar moneda</string>

@@ -13,6 +13,10 @@ class HomeViewModel: ObservableObject {
     @Published var subscriptionTotals: [CurrencyTotal] = []
     /// Active subscriptions due in the next 30 days (and overdue ones), per currency.
     @Published var upcomingBills: UpcomingBills?
+    @Published private(set) var safeToSpend: SafeToSpendSnapshot?
+    @Published private(set) var safeToSpendUnavailable = false
+    private var safeToSpendRefresh: Task<Void, Never>?
+    private var safeToSpendObservation: WidgetLedgerObservation?
     @Published var budgetCount: Int = 0
     @Published var accountCount: Int = 0
     /// This month's totals in the display currency; currencies without a
@@ -39,6 +43,42 @@ class HomeViewModel: ObservableObject {
             subscriptions: subs,
             window: SpendingPeriod.days(UpcomingBillsCard.windowDays)
         )
+        refreshSafeToSpend()
+    }
+
+    func observeSafeToSpend(active: Bool) {
+        guard active else {
+            safeToSpendObservation?.cancel()
+            safeToSpendObservation = nil
+            safeToSpendRefresh?.cancel()
+            return
+        }
+        guard safeToSpendObservation == nil, facade.isCurrentProfileScope else { return }
+        safeToSpendObservation = WidgetLedgerChanges.shared.observe(profileId: facade.profileId) { [weak self] in
+            Task { @MainActor in self?.refreshSafeToSpend() }
+        }
+    }
+
+    func refreshSafeToSpend() {
+        guard facade.isCurrentProfileScope, facade.profileId == PennyWiseSharedFacade.companion.shared.profileId else { return }
+        safeToSpendRefresh?.cancel()
+        safeToSpendRefresh = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard let self, !Task.isCancelled else { return }
+            let hidden = HomeAccountPreferences.read(profileId: facade.profileId).hidden.map {
+                SafeToSpendAccountIdentity(bankName: $0.bankName, last4: $0.last4, currency: $0.currency)
+            }
+            do {
+                let result = try await facade.readSafeToSpend(excludedAccounts: hidden)
+                guard !Task.isCancelled, facade.isCurrentProfileScope else { return }
+                safeToSpend = result
+                safeToSpendUnavailable = false
+            } catch {
+                guard !Task.isCancelled, facade.isCurrentProfileScope else { return }
+                safeToSpend = nil
+                safeToSpendUnavailable = true
+            }
+        }
     }
 
     func addTransaction(
@@ -93,11 +133,6 @@ class HomeViewModel: ObservableObject {
         apply(snapshot: snapshot)
     }
 
-    func importStatementText(_ text: String) {
-        let snapshot = facade.importStatementTextAndLoadHome(statementText: text)
-        apply(snapshot: snapshot)
-    }
-
     func addSubscription(merchantName: String, amountMinor: Int64, category: String, currency: String) {
         let snapshot = facade.addSubscriptionAndLoadHome(
             merchantName: merchantName,
@@ -124,7 +159,7 @@ class HomeViewModel: ObservableObject {
         // This month in the device calendar, counted by the shared rule Analytics,
         // budgets and the chat use, so all of them show the same figure.
         let month = facade.getPeriodTotals(period: SpendingPeriod.month())
-        let converter = facade.currencyConverter(baseCurrency: CurrencyManager.shared.displayCurrency)
+        let converter = CurrencyManager.shared.converter(using: facade)
         let totals = converter.totalsOf(period: month)
         monthlyIncome = totals.income
         monthlyExpense = totals.spent

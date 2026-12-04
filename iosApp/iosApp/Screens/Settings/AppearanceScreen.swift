@@ -18,6 +18,10 @@ struct AppearanceScreen: View {
                 accentColorPicker
             }
 
+            Section {
+                NavigationLink("Home Sections") { HomeSectionsScreen() }
+            }
+
             if themeManager.themeMode != "light" {
                 Section {
                     Toggle(isOn: $themeManager.isAmoledDark) {
@@ -102,6 +106,59 @@ struct AppearanceScreen: View {
             }
         }
         .buttonStyle(.plain)
+    }
+}
+
+enum HomeSectionOrder: String, CaseIterable, Identifiable {
+    case spending, safeToSpend, budgets, accounts, subscriptions, upcomingBills, goals, transactions
+
+    static let storageKey = "homeSectionOrder"
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .spending: return "Spending Summary"
+        case .safeToSpend: return "Safe to Spend"
+        case .budgets: return "Budgets"
+        case .accounts: return "Accounts"
+        case .subscriptions: return "Subscriptions"
+        case .upcomingBills: return "Upcoming Bills"
+        case .goals: return "Savings Goals"
+        case .transactions: return "Recent Transactions"
+        }
+    }
+
+    static func sections(from saved: String) -> [Self] {
+        var seen = Set<Self>()
+        let custom = saved.split(separator: ",").compactMap { Self(rawValue: String($0)) }
+        return (custom + allCases).filter { seen.insert($0).inserted }
+    }
+}
+
+private struct HomeSectionsScreen: View {
+    @AppStorage(HomeSectionOrder.storageKey) private var sectionOrder = ""
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(HomeSectionOrder.sections(from: sectionOrder)) { section in
+                    Text(section.title)
+                }
+                .onMove { source, destination in
+                    var order = HomeSectionOrder.sections(from: sectionOrder)
+                    order.move(fromOffsets: source, toOffset: destination)
+                    sectionOrder = order.map(\.rawValue).joined(separator: ",")
+                }
+            } footer: {
+                Text("Empty sections appear once they have data.")
+            }
+            if !sectionOrder.isEmpty {
+                Button("Reset section order") { sectionOrder = "" }
+            }
+        }
+        .navigationTitle("Home Sections")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { EditButton() }
     }
 }
 

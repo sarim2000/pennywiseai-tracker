@@ -60,3 +60,80 @@ final class AiSmsReaderTests: XCTestCase {
         }
     }
 }
+
+final class BankSmsAutomationStatusTests: XCTestCase {
+    private let firstCapture = Date(timeIntervalSince1970: 1_782_864_000)
+    private let secondCapture = Date(timeIntervalSince1970: 1_782_864_500)
+
+    @MainActor
+    func testAttemptFailuresAndRetriesKeepTheLastSuccessfulCapture() throws {
+        let (defaults, suite) = try isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let profile = LocalLedgerProfile.personalID
+
+        BankSmsAutomationStatus.recordAttempt(.saved, profileID: profile, at: firstCapture, defaults: defaults)
+        for (offset, status) in [BankSmsAutomationStatus.retry, .ignored, .queued, .duplicate, .blocked, .review, .balanceUnchanged].enumerated() {
+            let attempt = firstCapture.addingTimeInterval(Double(offset + 1))
+            BankSmsAutomationStatus.recordAttempt(status, profileID: profile, at: attempt, defaults: defaults)
+            XCTAssertEqual(BankSmsAutomationStatus.latestAttempt(profileID: profile, defaults: defaults), .init(date: attempt, status: status))
+            XCTAssertEqual(BankSmsAutomationStatus.latestSuccess(profileID: profile, defaults: defaults), .init(date: firstCapture, status: .saved))
+        }
+        BankSmsAutomationStatus.recordAttempt(.balance, profileID: profile, at: secondCapture, defaults: defaults)
+        BankSmsAutomationStatus.recordAttempt(.saved, profileID: profile, at: firstCapture, defaults: defaults)
+        XCTAssertEqual(BankSmsAutomationStatus.latestSuccess(profileID: profile, defaults: defaults), .init(date: secondCapture, status: .balance))
+        XCTAssertEqual(BankSmsAutomationStatus.latestAttempt(profileID: profile, defaults: defaults), .init(date: secondCapture, status: .balance))
+    }
+
+    @MainActor
+    func testLegacySuccessPersistsAfterFailureAndErasureStaysInItsProfile() throws {
+        let (defaults, suite) = try isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let personal = LocalLedgerProfile.personalID
+        let business = UUID().uuidString.lowercased()
+        let legacy = LocalProfilePreferences.key("bankSmsAutomationStatus", profileId: business)
+        defaults.set(["date": firstCapture, "status": "balance"], forKey: legacy)
+        XCTAssertEqual(BankSmsAutomationStatus.latestSuccess(profileID: business, defaults: defaults), .init(date: firstCapture, status: .balance))
+        XCTAssertNil(BankSmsAutomationStatus.latestSuccess(profileID: personal, defaults: defaults))
+
+        BankSmsAutomationStatus.recordAttempt(.duplicate, profileID: business, at: secondCapture, defaults: defaults)
+        BankSmsAutomationStatus.recordAttempt(.saved, profileID: personal, at: secondCapture, defaults: defaults)
+        XCTAssertEqual(BankSmsAutomationStatus.latestSuccess(profileID: business, defaults: defaults), .init(date: firstCapture, status: .balance))
+        let stored = defaults.dictionary(forKey: LocalProfilePreferences.key("bankSmsAutomationLastSuccess", profileId: business))
+        XCTAssertEqual(Set(stored?.keys.map { $0 } ?? []), Set(["date", "status"]))
+
+        BankSmsAutomationStatus.erase(profileID: business, defaults: defaults)
+        XCTAssertNil(BankSmsAutomationStatus.latestSuccess(profileID: business, defaults: defaults))
+        XCTAssertNil(BankSmsAutomationStatus.latestAttempt(profileID: business, defaults: defaults))
+        XCTAssertEqual(BankSmsAutomationStatus.latestSuccess(profileID: personal, defaults: defaults), .init(date: secondCapture, status: .saved))
+    }
+
+    @MainActor
+    func testDeferredSaveUpdatesSuccessWithoutReplacingTheShortcutAttempt() throws {
+        let (defaults, suite) = try isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let profile = LocalLedgerProfile.personalID
+        BankSmsAutomationStatus.recordAttempt(.queued, profileID: profile, at: firstCapture, defaults: defaults)
+        BankSmsAutomationStatus.recordDeferredSuccess(.duplicate, profileID: profile, at: secondCapture, defaults: defaults)
+        XCTAssertNil(BankSmsAutomationStatus.latestSuccess(profileID: profile, defaults: defaults))
+
+        BankSmsAutomationStatus.recordDeferredSuccess(.saved, profileID: profile, at: secondCapture, defaults: defaults)
+        XCTAssertEqual(BankSmsAutomationStatus.latestAttempt(profileID: profile, defaults: defaults), .init(date: firstCapture, status: .queued))
+        XCTAssertEqual(BankSmsAutomationStatus.latestSuccess(profileID: profile, defaults: defaults), .init(date: secondCapture, status: .saved))
+    }
+
+    @MainActor
+    func testInvalidLegacyAndSuccessRecordsAreIgnored() throws {
+        let (defaults, suite) = try isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let profile = LocalLedgerProfile.personalID
+        defaults.set(["date": "2026-07-01", "status": "saved"], forKey: "bankSmsAutomationStatus")
+        defaults.set(["date": firstCapture, "status": "queued"], forKey: "bankSmsAutomationLastSuccess")
+        XCTAssertNil(BankSmsAutomationStatus.latestAttempt(profileID: profile, defaults: defaults))
+        XCTAssertNil(BankSmsAutomationStatus.latestSuccess(profileID: profile, defaults: defaults))
+    }
+
+    private func isolatedDefaults() throws -> (UserDefaults, String) {
+        let suite = "PennyWise.test.bank-capture.\(UUID().uuidString)"
+        return (try XCTUnwrap(UserDefaults(suiteName: suite)), suite)
+    }
+}

@@ -9,6 +9,7 @@ import com.pennywiseai.shared.data.local.entity.SharedLoanEntity
 import com.pennywiseai.shared.data.local.entity.SharedLoanPaymentEntity
 import com.pennywiseai.shared.domain.loans.InvalidLoanException
 import com.pennywiseai.shared.domain.loans.Loans
+import com.pennywiseai.shared.domain.money.BillShareRules
 
 /**
  * Loans and what was paid back on them. Each write is one transaction that checks the loan still
@@ -66,9 +67,16 @@ abstract class SharedLoanDao {
         val loan = loan(id) ?: throw InvalidLoanException(LOAN_GONE)
         Loans.loanProblem(personName, direction, amountMinor, currency)?.let { throw InvalidLoanException(it) }
         val code = currency.trim().uppercase()
+        val allocated = billShareAmounts(id)
         // Payments are in the loan's currency; re-labelling them would change what they are.
-        if (code != loan.currency && countPayments(id) > 0) {
+        if (code != loan.currency && (countPayments(id) > 0 || allocated.isNotEmpty())) {
             throw InvalidLoanException("This loan has payments in ${loan.currency}, so its currency can't change.")
+        }
+        if (direction != loan.direction && (allocated.isNotEmpty() || payments(id).any { it.transactionId != null })) {
+            throw InvalidLoanException("Unlink this loan’s transaction payments before changing its direction.")
+        }
+        if (!BillShareRules.fitsPrincipal(amountMinor, allocated)) {
+            throw InvalidLoanException("The loan amount can’t be less than its recorded bill shares.")
         }
         updateLoan(
             loan.copy(
@@ -123,7 +131,27 @@ abstract class SharedLoanDao {
     protected abstract suspend fun loanByUid(uid: String): SharedLoanEntity?
 
     @Query("SELECT * FROM shared_loan_payments WHERE uid = :uid")
-    protected abstract suspend fun paymentByUid(uid: String): SharedLoanPaymentEntity?
+    internal abstract suspend fun paymentByUid(uid: String): SharedLoanPaymentEntity?
+
+    @Query("UPDATE shared_loan_payments SET transaction_id = NULL WHERE id = :id")
+    internal abstract suspend fun unlinkPayment(id: Long)
+
+    @Query("UPDATE shared_loans SET amount_minor = :principal, updated_at_epoch_millis = :now WHERE id = :id")
+    internal abstract suspend fun updatePrincipal(id: Long, principal: Long, now: Long)
+
+    @Query("UPDATE shared_loans SET is_archived = :archived, updated_at_epoch_millis = :now WHERE id = :id")
+    internal abstract suspend fun setArchived(id: Long, archived: Boolean, now: Long): Int
+
+    @Query("SELECT amount_minor FROM shared_bill_shares WHERE loan_id = :loanId")
+    protected abstract suspend fun billShareAmounts(loanId: Long): List<Long>
+
+    @Query(
+        """
+        SELECT EXISTS(SELECT 1 FROM shared_bill_shares s INNER JOIN shared_loans l ON l.id = s.loan_id
+        WHERE l.id = :loanId AND l.uid = 'bill:' || s.uid)
+        """
+    )
+    internal abstract suspend fun isBillOriginLoan(loanId: Long): Boolean
 
     @Query("SELECT COUNT(*) FROM shared_loan_payments WHERE loan_id = :loanId")
     protected abstract suspend fun countPayments(loanId: Long): Int

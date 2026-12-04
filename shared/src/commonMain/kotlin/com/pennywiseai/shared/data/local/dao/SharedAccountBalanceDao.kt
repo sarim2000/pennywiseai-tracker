@@ -20,6 +20,23 @@ interface SharedAccountBalanceDao {
     """)
     suspend fun getLatest(bankName: String, accountLast4: String): SharedAccountBalanceEntity?
 
+    @Query(
+        """
+        SELECT * FROM shared_account_balances
+        WHERE bank_name = :bankName AND account_last4 = :accountLast4
+        AND (timestamp_epoch_millis < :beforeTime OR (timestamp_epoch_millis = :beforeTime AND id < :beforeId))
+        ORDER BY timestamp_epoch_millis DESC, id DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun getHistory(
+        bankName: String,
+        accountLast4: String,
+        beforeTime: Long,
+        beforeId: Long,
+        limit: Int
+    ): List<SharedAccountBalanceEntity>
+
     /**
      * One row per account (bank + last four): its latest balance, the newer id winning a tie on
      * time — the same row the ledger treats as the account's — ordered by name.
@@ -47,4 +64,12 @@ interface SharedAccountBalanceDao {
 
     @Query("UPDATE shared_account_balances SET bank_name = :newBankName WHERE bank_name = :oldBankName AND account_last4 = :accountLast4")
     suspend fun renameAccount(oldBankName: String, newBankName: String, accountLast4: String)
+
+    @Query("""
+        UPDATE shared_account_balances SET low_balance_threshold_minor =
+            CASE WHEN currency = :currency COLLATE NOCASE AND is_credit_card = 0 AND
+                UPPER(COALESCE(account_type, '')) NOT IN ('CREDIT', 'LOAN') THEN :threshold ELSE NULL END
+        WHERE bank_name = :bankName AND account_last4 = :accountLast4
+    """)
+    suspend fun setLowBalanceThreshold(bankName: String, accountLast4: String, currency: String, threshold: Long?)
 }

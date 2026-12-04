@@ -4,6 +4,28 @@ import XCTest
 
 /// Typed amounts into stored minor units. Every number is made up.
 final class MoneyEntryTests: XCTestCase {
+    func testCalculatorPreservesPrecedenceExactFractionsAndCurrencyPrecision() throws {
+        XCTAssertEqual(try AmountCalculation.evaluate("12.5+30×2", currency: "USD", locale: Locale(identifier: "en_US")).get(), 7_250)
+        XCTAssertEqual(try AmountCalculation.evaluate("(1÷3)×0.015", currency: "USD", locale: Locale(identifier: "en_US")).get(), 1)
+        XCTAssertEqual(try AmountCalculation.evaluate("1,235 + 2,015", currency: "JOD", locale: Locale(identifier: "de_DE")).get(), 3_250)
+        XCTAssertEqual(try AmountCalculation.evaluate("٢٫٥×٢", currency: "JOD", locale: Locale(identifier: "ar_JO")).get(), 5_000)
+        XCTAssertEqual(try AmountCalculation.evaluate("3/2", currency: "JPY").get(), 200)
+    }
+
+    func testCalculatorRefusesUnfinishedZeroAndUnrepresentableAmounts() {
+        XCTAssertEqual(AmountCalculation.evaluate("1÷0", currency: "USD"), .failure(.divisionByZero))
+        XCTAssertEqual(AmountCalculation.evaluate("(12+", currency: "USD"), .failure(.unfinished))
+        XCTAssertEqual(AmountCalculation.evaluate("1−2", currency: "USD"), .failure(.nonPositive))
+        XCTAssertEqual(AmountCalculation.evaluate("10000000000000000", currency: "USD"), .failure(.outOfRange))
+    }
+    func testManualRatesRejectTruncatedOrAmbiguousInput() {
+        XCTAssertEqual(ExchangeRateFeed.manualMicros("1,2463", locale: Locale(identifier: "de_DE")), 1_246_300)
+        XCTAssertEqual(ExchangeRateFeed.manualMicros("١٫٢٤٦٣", locale: Locale(identifier: "ar_JO")), 1_246_300)
+        XCTAssertNil(ExchangeRateFeed.manualMicros("2.5oops", locale: Locale(identifier: "en_US")))
+        XCTAssertNil(ExchangeRateFeed.manualMicros("0", locale: Locale(identifier: "en_US")))
+        XCTAssertNil(ExchangeRateFeed.manualMicros("0.0000001", locale: Locale(identifier: "en_US")))
+    }
+
     func testTypedAmountsRoundIntoTheCurrencysMinorUnits() {
         // 1.001 × 1000 is 1000.9999… in a Double: truncating stored 1.000.
         XCTAssertEqual(AmountFormatter.minorUnits(1.001, currency: "JOD"), 1001)

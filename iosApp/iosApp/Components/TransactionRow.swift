@@ -9,6 +9,7 @@ struct TransactionRow: View {
     /// The row is one part of a split transaction (a list narrowed to a category shows the part).
     var isSplitPart = false
     @Environment(\.isAmoledActive) private var isAmoled
+    @ObservedObject private var merchantAliases = MerchantAliasStore.shared
 
     private var isSplit: Bool { !item.splits.isEmpty }
 
@@ -41,13 +42,12 @@ struct TransactionRow: View {
                 Circle()
                     .fill(iconInfo.color.opacity(0.15))
                     .frame(width: 42, height: 42)
-                Image(systemName: iconInfo.systemName)
+                CategoryGlyph(category: isSplit ? nil : item.category, fallback: iconInfo)
                     .font(.system(size: 18))
-                    .foregroundColor(iconInfo.color)
             }
 
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                MaskedText(item.merchantName)
+                MaskedText(merchantAliases.displayName(for: item))
                     .font(AppTypography.body)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
@@ -95,5 +95,6 @@ struct TransactionRow: View {
         .background(isCard ? AppColors.surface(isAmoled: isAmoled) : .clear)
         .clipShape(RoundedRectangle(cornerRadius: AppCornerRadius.medium))
         .contentShape(Rectangle())
+        .task { await merchantAliases.loadIfNeeded() }
     }
 }

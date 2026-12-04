@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import com.pennywiseai.parser.core.ParsedAvailableCredit
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.test.ExpectedTransaction
 import com.pennywiseai.parser.core.test.ParserTestCase
@@ -28,7 +29,8 @@ class NationalBankOfEgyptParserTest {
                     merchant = "KASHIERFast",
                     accountLast4 = "1111",
                     creditLimit = BigDecimal("9000.00"),
-                    isFromCard = true
+                    isFromCard = true,
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("9000.00"), "EGP")
                 )
             ),
             ParserTestCase(
@@ -44,7 +46,8 @@ class NationalBankOfEgyptParserTest {
                     merchant = "NBE ATM546",
                     accountLast4 = "2222",
                     balance = BigDecimal("800.00"),
-                    isFromCard = true
+                    isFromCard = true,
+                    expectNullReportedAvailableCredit = true
                 )
             ),
             ParserTestCase(
@@ -59,7 +62,8 @@ class NationalBankOfEgyptParserTest {
                     merchant = "ASWAK FATHALLA",
                     accountLast4 = "3333",
                     creditLimit = BigDecimal("7000.00"),
-                    isFromCard = true
+                    isFromCard = true,
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("7000.00"), "EGP")
                 )
             ),
             ParserTestCase(
@@ -89,6 +93,27 @@ class NationalBankOfEgyptParserTest {
         )
 
         return ParserTestUtils.runTestSuite(parser, cases, handleCases, "NBE Parser")
+    }
+
+    @TestFactory
+    fun `ambiguities in an Arabic credit card observation leave the purchase unchanged`(): List<DynamicTest> {
+        val purchase = "تم خصم 100.50 جم من بطاقة الائتمان رقم 1111 عند TEST SHOP " +
+            "يوم 09-10 الساعة 10:11 المتاح "
+        val expected = ExpectedTransaction(
+            amount = BigDecimal("100.50"), currency = "EGP", type = TransactionType.EXPENSE,
+            merchant = "TEST SHOP", accountLast4 = "1111", expectNullReportedAvailableCredit = true
+        )
+        val samples = listOf(
+            "currency absent" to "9000.00",
+            "different explicit currency" to "9000.00 USD",
+            "incomplete EGP token" to "9000.00 EGPUSD",
+            "competing currency tokens" to "9000.00 EGP USD",
+            "malformed amount" to "90,00.00 جم",
+            "duplicate labels" to "9000.00 جم المتاح 8000.00 جم"
+        )
+        return ParserTestUtils.runTestSuite(NationalBankOfEgyptParser(), samples.map { (name, available) ->
+            ParserTestCase(name, purchase + available, "BanK-AlAhly", expected)
+        })
     }
 
     @TestFactory

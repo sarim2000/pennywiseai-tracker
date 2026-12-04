@@ -7,7 +7,7 @@ final class TransferDraftTests: XCTestCase {
     private func account(_ bank: String, _ last4: String = "", currency: String = "JOD", card: Bool = false) -> SharedAccountItem {
         SharedAccountItem(
             bankName: bank, accountLast4: last4, balanceMinor: 100_000, currency: currency,
-            accountType: card ? "CREDIT" : "SAVINGS", isCreditCard: card, lastUpdatedEpochMillis: 0
+            accountType: card ? "CREDIT" : "SAVINGS", isCreditCard: card, lastUpdatedEpochMillis: 0, lowBalanceThresholdMinor: nil
         )
     }
 

@@ -37,7 +37,6 @@
     <string name="teach_picker_empty">ตอนนี้ไม่มีอะไรให้สอน</string>
     <string name="teach_taught_count">ที่สอนแล้ว (%1$d)</string>
     <string name="teach_taught_title">ข้อความที่สอนแล้ว</string>
-    <string name="teach_taught_body">PennyWise อ่านรูปแบบเหล่านี้และถามคุณก่อนเพิ่ม การลบรูปแบบหนึ่งจะไม่ลบรายการที่มันเพิ่มไว้</string>
     <string name="teach_delete_template">ลบ</string>
     <string name="notif_taught_text">จาก %1$s เพิ่มเลย หรือแตะเพื่อตรวจสอบ</string>
 </resources>

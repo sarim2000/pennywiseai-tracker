@@ -197,7 +197,20 @@ class TransactionDetailStaleSaveTest {
         vm.saveChanges()
         assertTrue(written.isEmpty())
         assertEquals(false, vm.isEditMode.value)
+        assertEquals(false, vm.saveSuccess.value)
+        assertEquals(UiText.Res(R.string.txn_detail_error_gone), vm.errorMessage.value)
         io.mockk.coVerify(exactly = 0) { balances.reflectTransactionEdit(any(), any()) }
+    }
+
+    @Test
+    fun `a split bill's currency change is refused as a split, not a loan`() {
+        val vm = viewModel()
+        vm.enterEditMode()
+        beforeTransaction = { stored = stored.copy(lentSharesTotal = BigDecimal("10")) }
+        vm.updateCurrency("USD")
+        vm.saveChanges()
+        assertTrue(written.isEmpty())
+        assertEquals(UiText.Res(R.string.split_error_currency_locked), vm.errorMessage.value)
     }
 
     @Test

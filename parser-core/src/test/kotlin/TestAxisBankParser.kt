@@ -1,5 +1,7 @@
 package com.pennywiseai.parser.core.bank
 
+import com.pennywiseai.parser.core.ParsedAvailableCredit
+import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.test.ExpectedTransaction
 import com.pennywiseai.parser.core.test.ParserTestCase
 import com.pennywiseai.parser.core.test.ParserTestUtils
@@ -7,6 +9,25 @@ import org.junit.jupiter.api.*
 import java.math.BigDecimal
 
 class AxisBankParserTest {
+    @TestFactory
+    fun `Axis requires an explicit INR availability field in a recognised card spend`(): List<DynamicTest> {
+        val card = "Spent USD 20 using Axis Bank Credit Card no. XX1234 on 01-01-30 10:00:00 IST at TEST SHOP."
+        val expected = ExpectedTransaction(
+            amount = BigDecimal("20"), currency = "USD", type = TransactionType.CREDIT,
+            accountLast4 = "1234", expectNullReportedAvailableCredit = true
+        )
+        val fields = listOf(
+            "bare limit" to "Credit Limit: INR 1,500.00. Not you?",
+            "wrong currency" to "Avl Lmt: USD 1,500.00. Not you?",
+            "ambiguous currency" to "Avl Lmt: INR 1,500.00 USD. Not you?",
+            "unverified grouping" to "Avl Lmt: INR 1,50.00. Not you?",
+            "multiple labeled amounts" to "Avl Limit: INR 1,500.00. Avl Lmt INR 2,000.00."
+        )
+        return ParserTestUtils.runTestSuite(AxisBankParser(), fields.map { (name, field) ->
+            ParserTestCase(name, "$card $field", "AX-AXISBK-S", expected)
+        })
+    }
+
     @TestFactory
     fun `test Axis Bank Parser comprehensive test suite`(): List<DynamicTest> {
         val parser = AxisBankParser()
@@ -35,7 +56,8 @@ Not you? SMS BLOCK 0818 to 919951860002""",
                     merchant = "Swiggy",
                     accountLast4 = "0818",
                     isFromCard = true,
-                    creditLimit = BigDecimal("217162.72")
+                    creditLimit = BigDecimal("217162.72"),
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("217162.72"), "INR")
                 )
             ),
 
@@ -76,7 +98,8 @@ SMS BLOCK 7441 to 919951860002, if not you - Axis Bank""",
                     merchant = "AVENUE",  // cleanMerchantName converts ALL_CAPS -> Proper Case, but single words stay uppercase
                     accountLast4 = "7441",
                     isFromCard = true,
-                    creditLimit = BigDecimal("5120.87")
+                    creditLimit = BigDecimal("5120.87"),
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("5120.87"), "INR")
                 )
             ),
 
@@ -133,7 +156,8 @@ SMS BLOCK 7441 to 919951860002, if not you - Axis Bank""",
                     merchant = "SWIGGY FOOD",
                     accountLast4 = "1234",
                     isFromCard = true,
-                    creditLimit = BigDecimal("50376.49")
+                    creditLimit = BigDecimal("50376.49"),
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("50376.49"), "INR")
                 )
             ),
 
@@ -266,6 +290,5 @@ Not you? SMS BLOCK 6018 to 919951860002""",
 
         val result =
             return ParserTestUtils.runTestSuite(parser, testCases, handleCases, "Axis Bank Parser Tests")
-
     }
 }

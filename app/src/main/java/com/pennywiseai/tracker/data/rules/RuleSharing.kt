@@ -1,10 +1,10 @@
 package com.pennywiseai.tracker.data.rules
 
 import com.pennywiseai.tracker.domain.model.rule.RuleAction
-import com.pennywiseai.tracker.domain.model.rule.isExecutable
 import com.pennywiseai.tracker.domain.model.rule.RuleCondition
-import com.pennywiseai.tracker.domain.model.rule.supportedOperators
 import com.pennywiseai.tracker.domain.model.rule.TransactionRule
+import com.pennywiseai.tracker.domain.model.rule.isExecutable
+import com.pennywiseai.tracker.domain.model.rule.supportedOperators
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -79,7 +79,8 @@ object RuleSharingCodec {
 
     fun encode(rules: List<TransactionRule>): String = json.encodeToString(
         SharedRuleSet(
-            rules = exportable(rules).map { rule ->
+            // Oldest first: an import stamps rules in file order, and the later one wins a tie.
+            rules = exportable(rules).sortedWith(compareBy({ it.createdAt }, { it.id })).map { rule ->
                 SharedRule(
                     name = rule.name,
                     description = rule.description,
@@ -103,7 +104,7 @@ object RuleSharingCodec {
         val duplicatedInFile: Int
     )
 
-    /**
+    /*
      * Parses [text] into the rules it holds, all or nothing.
      *
      * An unusable entry fails the whole file rather than being skipped:
@@ -152,7 +153,10 @@ object RuleSharingCodec {
             "This rules file was made by a newer version of PennyWise."
         }
 
-        val mapped = parsed.rules.map { shared ->
+        // A second apart (the stored precision), so file order is the order they apply in;
+        // counted back from now, so none is dated after a rule the user creates next.
+        val importedAt = System.currentTimeMillis() - (parsed.rules.size - 1) * 1000L
+        val mapped = parsed.rules.mapIndexed { index, shared ->
             TransactionRule(
                 name = shared.name.trim(),
                 description = shared.description?.trim()?.takeIf { it.isNotBlank() },
@@ -160,7 +164,8 @@ object RuleSharingCodec {
                 conditions = shared.conditions,
                 actions = shared.actions,
                 isActive = shared.isActive,
-                isSystemTemplate = false
+                isSystemTemplate = false,
+                createdAt = importedAt + index * 1000L
             )
         }
         val invalid = mapped.count { !it.isFullyValid() }

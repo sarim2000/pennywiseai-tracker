@@ -127,7 +127,10 @@ abstract class SharedGoalDao {
     protected abstract suspend fun goalByUid(uid: String): SharedGoalEntity?
 
     @Query("SELECT * FROM shared_goal_contributions WHERE uid = :uid")
-    protected abstract suspend fun contributionByUid(uid: String): SharedGoalContributionEntity?
+    internal abstract suspend fun contributionByUid(uid: String): SharedGoalContributionEntity?
+
+    @Query("UPDATE shared_goal_contributions SET transaction_id = NULL WHERE id = :id")
+    internal abstract suspend fun unlinkContribution(id: Long)
 
     @Query("SELECT goal_id FROM shared_goal_contributions WHERE id = :id")
     protected abstract suspend fun goalIdOfContribution(id: Long): Long?

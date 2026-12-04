@@ -66,11 +66,12 @@ struct SpendingSummaryCard: View {
     @ViewBuilder
     private var savedColumn: some View {
         if let net {
-            let overspent = net.amountMinor < 0
+            let isNeutral = amountsHidden || net.isTotalUnavailable || !net.unconverted.isEmpty
+            let overspent = !isNeutral && net.amountMinor < 0
             SummaryColumn(
-                label: amountsHidden ? "Net" : overspent ? "Overspent" : "Saved",
+                label: isNeutral ? "Net" : overspent ? "Overspent" : "Saved",
                 total: net,
-                accentColor: amountsHidden ? .secondary : overspent ? AppColors.expense : AppColors.income,
+                accentColor: isNeutral ? .secondary : overspent ? AppColors.expense : AppColors.income,
                 negated: overspent
             )
         }
@@ -78,7 +79,7 @@ struct SpendingSummaryCard: View {
 }
 
 private struct SummaryColumn: View {
-    let label: String
+    let label: LocalizedStringKey
     let total: ConvertedTotal
     let accentColor: Color
     var negated = false

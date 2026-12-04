@@ -1,45 +1,98 @@
 import Foundation
 import PDFKit
-import Shared
+import UniformTypeIdentifiers
 
-/// One statement-import pipeline for every entry point — the Settings picker,
-/// onboarding, and PDFs handed to the app from outside (Files/Mail share →
-/// PennyWise). Previously Settings and Onboarding each carried their own copy
-/// of the extraction + regex + facade sequence.
+struct StatementDocument: Identifiable {
+    let id = UUID()
+    let url: URL
+
+    static let contentTypes: [UTType] = [.pdf, .commaSeparatedText] + [UTType(filenameExtension: "xlsx")].compactMap { $0 }
+
+    static func accepts(_ url: URL) -> Bool {
+        url.isFileURL && ["pdf", "csv", "xlsx"].contains(url.pathExtension.lowercased())
+    }
+}
+
+enum StatementImportError: LocalizedError {
+    case tooLarge
+    case invalidSpreadsheet
+    case message(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .tooLarge: return String(localized: "This statement is too large. Import a shorter date range.")
+        case .invalidSpreadsheet: return String(localized: "This Excel file could not be read. Save it as CSV and try again.")
+        case .message(let text): return text
+        }
+    }
+}
+
+/// Reads from Files and extracts statement content without writing to the ledger.
 enum StatementImportService {
+    enum Input {
+        case text(String)
+        case spreadsheet(StatementSpreadsheet)
+        case passwordRequired
+    }
 
-    /// Extracts text from the PDF at [url] and runs it through the shared
-    /// import pipeline. Returns a user-facing result message.
-    /// Handles security-scoped URLs (needed for files arriving via
-    /// "Open in PennyWise"; harmless for the in-app picker's copies).
-    static func importPDF(at url: URL) -> String {
+    static func read(_ url: URL, password: String?) throws -> Input {
+        let original = try readFile(at: url)
+        switch url.pathExtension.lowercased() {
+        case "pdf":
+            return try readPDF(original, password: password)
+        case "csv":
+            return .spreadsheet(try StatementSpreadsheet.readCSV(original))
+        case "xlsx":
+            return .spreadsheet(try StatementSpreadsheet.readExcel(original))
+        default:
+            throw StatementImportError.message(String(localized: "Choose a PDF, CSV or XLSX file."))
+        }
+    }
+
+    private static func readFile(at url: URL) throws -> Data {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 
-        guard let pdfDocument = PDFDocument(url: url) else {
-            return "Could not open PDF file"
+        var coordinatingError: NSError?
+        let coordinator = NSFileCoordinator()
+        var result: Result<Data, Error>?
+        coordinator.coordinate(readingItemAt: url, options: [], error: &coordinatingError) { readyURL in
+            result = Result {
+                let handle = try FileHandle(forReadingFrom: readyURL)
+                defer { try? handle.close() }
+                var data = Data()
+                while let chunk = try handle.read(upToCount: 256 * 1024), !chunk.isEmpty {
+                    data.append(chunk)
+                    if data.count > 32 * 1024 * 1024 { throw StatementImportError.tooLarge }
+                }
+                return data
+            }
         }
+        guard coordinatingError == nil, let result else {
+            throw StatementImportError.message(String(localized: "Could not open this file."))
+        }
+        return try result.get()
+    }
 
+    private static func readPDF(_ original: Data, password: String?) throws -> Input {
+        guard let pdfDocument = PDFDocument(data: original) else {
+            throw StatementImportError.message(String(localized: "Could not open this PDF."))
+        }
+        if pdfDocument.isLocked {
+            guard let password, pdfDocument.unlock(withPassword: password) else { return .passwordRequired }
+        }
+        guard pdfDocument.pageCount <= 1_000 else { throw StatementImportError.tooLarge }
         var fullText = ""
         for i in 0..<pdfDocument.pageCount {
             if let page = pdfDocument.page(at: i), let pageText = page.string {
                 fullText += pageText + "\n"
+                if fullText.utf8.count > 4 * 1024 * 1024 { throw StatementImportError.tooLarge }
             }
         }
-
         guard !fullText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return "No text found in PDF"
+            throw StatementImportError.message(String(localized: "This PDF has no readable text. Use a bank export instead of a scan."))
         }
-
-        let snapshot = PennyWiseSharedFacade.companion.shared.importStatementTextAndLoadHome(
-            statementText: separatingGluedAmounts(fullText)
-        )
-        if snapshot.lastImportParsed > 0 {
-            return "\(snapshot.lastImportImported) transactions imported, \(snapshot.lastImportSkipped) skipped"
-        } else if let error = snapshot.lastError {
-            return error
-        }
-        return "No transactions found in this statement"
+        return .text(separatingGluedAmounts(fullText))
     }
 
     /// PDFKit concatenates table columns without separators, so the amount

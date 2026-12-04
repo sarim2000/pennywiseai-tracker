@@ -24,7 +24,7 @@ class RoomSharedCategoryRepository(
     }
 
     override suspend fun insertCategory(category: SharedCategory): Long =
-        dao.insert(category.toEntity())
+        dao.appendCustom(category.toEntity())
 
     override suspend fun updateCategory(category: SharedCategory) {
         dao.update(category.toEntity())

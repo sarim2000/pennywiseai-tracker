@@ -5,32 +5,37 @@ import SwiftUI
 struct TripsScreen: View {
     @StateObject private var viewModel = TripsViewModel()
     @State private var showingNewTrip = false
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         List {
             if viewModel.trips.isEmpty {
                 EmptyStateView(
-                    title: "No Trips Yet",
+                    title: "No Trips or Groups Yet",
                     systemImage: "airplane",
-                    message: "Group what you spend on a trip to see what it cost, in each currency you paid in."
+                    message: "Group related transactions, or add dates to track a trip."
                 ) {
-                    Button("Add Trip") { showingNewTrip = true }
+                    Button("Add Trip or Group") { showingNewTrip = true }
                         .buttonStyle(.borderedProminent)
                 }
                 .listRowBackground(Color.clear)
             } else {
+                let active = viewModel.trips.first { TripDraft.isAutomaticActive($0) }
+                if let active {
+                    Section {
+                        tripLink(active)
+                    } header: {
+                        Label("Auto-adding trip spending", systemImage: "sparkles")
+                    }
+                }
                 Section {
-                    ForEach(viewModel.trips) { trip in
-                        NavigationLink {
-                            TripDetailScreen(tripId: trip.id)
-                        } label: {
-                            TripSummaryRow(trip: trip)
-                        }
+                    ForEach(viewModel.trips.filter { $0.id != active?.id }) { trip in
+                        tripLink(trip)
                     }
                 }
             }
         }
-        .navigationTitle("Trips")
+        .navigationTitle("Trips & Groups")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -39,16 +44,25 @@ struct TripsScreen: View {
                 } label: {
                     Image(systemName: "plus")
                 }
-                .accessibilityLabel("Add Trip")
+                .accessibilityLabel("Add Trip or Group")
             }
         }
         // Also on the way back from a trip, which may have changed.
         .onAppear { viewModel.loadTrips() }
+        .onChange(of: phase) { if $0 == .active { viewModel.loadTrips() } }
         .refreshable { viewModel.loadTrips() }
         .sheet(isPresented: $showingNewTrip) {
             NavigationStack {
                 AddEditTripScreen(viewModel: viewModel) { viewModel.loadTrips() }
             }
+        }
+    }
+
+    private func tripLink(_ trip: SharedTripItem) -> some View {
+        NavigationLink {
+            TripDetailScreen(tripId: trip.id)
+        } label: {
+            TripSummaryRow(trip: trip)
         }
     }
 }

@@ -769,4 +769,97 @@ class RuleEngineTest {
 
         assertEquals("Matched", result.category)
     }
+
+    @Test
+    fun `a pattern that does not compile matches nothing`() {
+        val broken = TransactionRule(
+            name = "rule",
+            conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.REGEX_MATCHES, "Coffee(")),
+            actions = listOf(RuleAction(TransactionField.CATEGORY, ActionType.SET, "Travel"))
+        )
+
+        val (result, applications) = engine.evaluateRules(txn(), null, listOf(broken))
+
+        assertEquals("Food", result.category)
+        assertTrue(applications.isEmpty())
+    }
+
+    // --- Display alias and rule order (#1643) ---
+
+    private val aliases = mapOf("Coffee Shop" to "My Cafe")
+
+    private fun merchantRule(op: ConditionOperator, value: String) = rule(
+        RuleCondition(TransactionField.MERCHANT, op, value)
+    )
+
+    private fun fires(rule: TransactionRule, aliasMap: Map<String, String> = aliases) =
+        engine.evaluateRules(txn(), null, listOf(rule.copy(actions = listOf(RuleAction(TransactionField.CATEGORY, ActionType.SET, "Hit")))), aliasMap)
+            .first.category == "Hit"
+
+    @Test
+    fun `a blocking rule written on the alias blocks`() {
+        val block = merchantRule(ConditionOperator.CONTAINS, "cafe")
+            .copy(actions = listOf(RuleAction(TransactionField.CATEGORY, ActionType.BLOCK, "")))
+
+        assertNotNull(engine.shouldBlockTransaction(txn(), null, listOf(block), aliases))
+        assertNull(engine.shouldBlockTransaction(txn(), null, listOf(block)))
+    }
+
+    @Test
+    fun `positive merchant operators match the alias or the raw name`() {
+        assertTrue(fires(merchantRule(ConditionOperator.CONTAINS, "cafe")))
+        assertTrue(fires(merchantRule(ConditionOperator.EQUALS, "My Cafe")))
+        assertTrue(fires(merchantRule(ConditionOperator.STARTS_WITH, "My ")))
+        assertTrue(fires(merchantRule(ConditionOperator.ENDS_WITH, "Cafe")))
+        assertTrue(fires(merchantRule(ConditionOperator.REGEX_MATCHES, "My C.*")))
+        assertTrue(fires(merchantRule(ConditionOperator.IN, "Other, My Cafe")))
+        // The raw name still matches, with or without an alias.
+        assertTrue(fires(merchantRule(ConditionOperator.CONTAINS, "Coffee")))
+        assertTrue(fires(merchantRule(ConditionOperator.CONTAINS, "Coffee"), emptyMap()))
+    }
+
+    @Test
+    fun `no alias leaves a merchant condition on the raw name only`() {
+        assertFalse(fires(merchantRule(ConditionOperator.CONTAINS, "cafe"), emptyMap()))
+        assertFalse(fires(merchantRule(ConditionOperator.CONTAINS, "cafe"), mapOf("Other" to "My Cafe")))
+    }
+
+    @Test
+    fun `negative merchant operators must hold for both names`() {
+        // Raw lacks "cafe" but the alias has it: not a match.
+        assertFalse(fires(merchantRule(ConditionOperator.NOT_CONTAINS, "cafe")))
+        assertFalse(fires(merchantRule(ConditionOperator.NOT_CONTAINS, "Coffee")))
+        assertTrue(fires(merchantRule(ConditionOperator.NOT_CONTAINS, "zzz")))
+        assertFalse(fires(merchantRule(ConditionOperator.NOT_EQUALS, "My Cafe")))
+        assertTrue(fires(merchantRule(ConditionOperator.NOT_EQUALS, "Other")))
+        assertFalse(fires(merchantRule(ConditionOperator.NOT_IN, "My Cafe")))
+        assertTrue(fires(merchantRule(ConditionOperator.NOT_CONTAINS, "cafe"), emptyMap()))
+    }
+
+    @Test
+    fun `a merchant action is not confused by the alias`() {
+        val setMerchant = rule(RuleAction(TransactionField.MERCHANT, ActionType.APPEND, "!"))
+            .copy(conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "cafe")))
+        val (result, _) = engine.evaluateRules(txn(), null, listOf(setMerchant), aliases)
+        assertEquals("Coffee Shop!", result.merchantName)
+    }
+
+    @Test
+    fun `of two equal priority rules the newer one wins whatever the list order`() {
+        fun setting(category: String, createdAt: Long) = TransactionRule(
+            id = category,
+            name = category,
+            conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Coffee")),
+            actions = listOf(RuleAction(TransactionField.CATEGORY, ActionType.SET, category)),
+            createdAt = createdAt
+        )
+        val older = setting("Older", 1_000)
+        val newer = setting("Newer", 2_000)
+        for (order in listOf(listOf(older, newer), listOf(newer, older))) {
+            assertEquals("Newer", engine.evaluateRules(txn(), null, order).first.category)
+        }
+        // A different priority still decides first: the larger number is applied last.
+        val lateButOld = older.copy(priority = 200)
+        assertEquals("Older", engine.evaluateRules(txn(), null, listOf(newer, lateButOld)).first.category)
+    }
 }

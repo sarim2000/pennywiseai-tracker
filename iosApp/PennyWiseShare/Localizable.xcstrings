@@ -1,0 +1,116 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Cancel": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إلغاء"
+          }
+        }
+      }
+    },
+    "Could not save this item for review.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر حفظ هذا العنصر للمراجعة."
+          }
+        }
+      }
+    },
+    "Open PennyWise to review an item and make room in the inbox.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "افتح PennyWise لمراجعة أحد العناصر وإفساح مكان في صندوق الوارد."
+          }
+        }
+      }
+    },
+    "PennyWise": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PennyWise"
+          }
+        }
+      }
+    },
+    "Review in PennyWise": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مراجعة في PennyWise"
+          }
+        }
+      }
+    },
+    "Save for Review": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حفظ للمراجعة"
+          }
+        }
+      }
+    },
+    "Share a bank message, PDF, CSV, Excel file or photo.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شارك رسالة بنكية، أو ملف PDF أو CSV أو Excel، أو صورة."
+          }
+        }
+      }
+    },
+    "The PennyWise inbox is unavailable on this device.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صندوق وارد PennyWise غير متاح على هذا الجهاز."
+          }
+        }
+      }
+    },
+    "The item stays on this device. Open PennyWise to review it.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يبقى العنصر على هذا الجهاز. افتح PennyWise لمراجعته."
+          }
+        }
+      }
+    },
+    "This item is empty.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا العنصر فارغ."
+          }
+        }
+      }
+    },
+    "This item is too large to share.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حجم العنصر أكبر من الحد المسموح للمشاركة."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

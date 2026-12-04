@@ -10,17 +10,58 @@ struct HomeScreen: View {
 
     @ObservedObject private var currencyManager = CurrencyManager.shared
     @ObservedObject private var themeManager = ThemeManager.shared
+    @ObservedObject private var appLock = AppLockManager.shared
     @StateObject private var viewModel = HomeViewModel()
     @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
+    @AppStorage(HomeSectionOrder.storageKey) private var sectionOrder = ""
+    @AppStorage private var homeAccountVisibility: Data?
     @State private var showAddTransaction = false
     @State private var selectedDetail: SharedRecentTransactionItem?
     @State private var appeared = false
     @State private var fabExpanded = false
     @State private var showImportPicker = false
+    @State private var statementDocument: StatementDocument?
     @State private var importResult: String?
     @State private var pendingDelete: SharedRecentTransactionItem?
+    @State private var showingSafeToSpend = false
+    @State private var homeVisible = false
     @Environment(\.isAmoledActive) private var isAmoled
     @Environment(\.scenePhase) private var scenePhase
+
+    init(onSeeAllTransactions: (() -> Void)? = nil) {
+        self.onSeeAllTransactions = onSeeAllTransactions
+        let profileId = PennyWiseSharedFacade.companion.shared.profileId
+        _homeAccountVisibility = AppStorage(LocalProfilePreferences.key(HomeAccountPreferences.storageKey, profileId: profileId))
+    }
+
+    @ViewBuilder
+    private func homeSection(_ section: HomeSectionOrder) -> some View {
+        switch section {
+        case .spending:
+            SpendingSummaryCard(expense: viewModel.monthlyExpense, income: viewModel.monthlyIncome, net: viewModel.monthlyNet)
+        case .safeToSpend:
+            if let snapshot = viewModel.safeToSpend, !snapshot.currencies.isEmpty {
+                HomeSafeToSpendCard(snapshot: snapshot, showBreakdown: { showingSafeToSpend = true })
+            } else if viewModel.safeToSpendUnavailable, !amountsHidden, !viewModel.accounts.isEmpty {
+                Button("Retry loading Safe to Spend") { viewModel.refreshSafeToSpend() }
+                    .font(AppTypography.caption)
+            }
+        case .budgets:
+            if !viewModel.budgets.isEmpty { BudgetCarousel(budgets: viewModel.budgets) }
+        case .accounts:
+            if !viewModel.accounts.isEmpty {
+                ProfileAccountCarousel(accounts: viewModel.accounts, profileId: viewModel.facade.profileId)
+            }
+        case .subscriptions:
+            if viewModel.subscriptionCount > 0 { subscriptionSummaryCard }
+        case .upcomingBills:
+            if let bills = viewModel.upcomingBills, !bills.bills.isEmpty { UpcomingBillsCard(upcoming: bills) }
+        case .goals:
+            if !viewModel.goals.isEmpty { GoalsCard(goals: viewModel.goals) }
+        case .transactions:
+            recentTransactionsSection
+        }
+    }
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -31,54 +72,11 @@ struct HomeScreen: View {
                         .opacity(appeared ? 1 : 0)
                         .offset(y: appeared ? 0 : 10)
 
-                    // Spending Summary Card
-                    SpendingSummaryCard(
-                        expense: viewModel.monthlyExpense,
-                        income: viewModel.monthlyIncome,
-                        net: viewModel.monthlyNet
-                    )
-                    .opacity(appeared ? 1 : 0)
-                    .offset(y: appeared ? 0 : 12)
-
-                    // Budget Carousel
-                    if !viewModel.budgets.isEmpty {
-                        BudgetCarousel(budgets: viewModel.budgets)
+                    ForEach(HomeSectionOrder.sections(from: sectionOrder)) { section in
+                        homeSection(section)
                             .opacity(appeared ? 1 : 0)
                             .offset(y: appeared ? 0 : 14)
                     }
-
-                    // Account Carousel
-                    if !viewModel.accounts.isEmpty {
-                        AccountCarousel(accounts: viewModel.accounts)
-                            .opacity(appeared ? 1 : 0)
-                            .offset(y: appeared ? 0 : 14)
-                    }
-
-                    // Subscription Summary
-                    if viewModel.subscriptionCount > 0 {
-                        subscriptionSummaryCard
-                            .opacity(appeared ? 1 : 0)
-                            .offset(y: appeared ? 0 : 15)
-                    }
-
-                    // Upcoming Bills: only when something is due
-                    if let upcoming = viewModel.upcomingBills, !upcoming.bills.isEmpty {
-                        UpcomingBillsCard(upcoming: upcoming)
-                            .opacity(appeared ? 1 : 0)
-                            .offset(y: appeared ? 0 : 15)
-                    }
-
-                    // Savings Goals: only when an open one exists
-                    if !viewModel.goals.isEmpty {
-                        GoalsCard(goals: viewModel.goals)
-                            .opacity(appeared ? 1 : 0)
-                            .offset(y: appeared ? 0 : 15)
-                    }
-
-                    // Recent Transactions
-                    recentTransactionsSection
-                        .opacity(appeared ? 1 : 0)
-                        .offset(y: appeared ? 0 : 16)
 
                     // Error / Import messages
                     statusMessages
@@ -102,14 +100,38 @@ struct HomeScreen: View {
             }
         }
         .onAppear {
+            homeVisible = true
+            viewModel.observeSafeToSpend(active: scenePhase == .active && !appLock.isLocked)
             viewModel.loadHome()
             withAnimation(.easeOut(duration: 0.5).delay(0.1)) {
                 appeared = true
             }
         }
+        .onDisappear {
+            homeVisible = false
+            if !showingSafeToSpend { viewModel.observeSafeToSpend(active: false) }
+        }
         // Back from the background, possibly on a later day: re-place the bills due.
         .onChange(of: scenePhase) { phase in
+            viewModel.observeSafeToSpend(active: (homeVisible || showingSafeToSpend) && phase == .active && !appLock.isLocked)
             if phase == .active { viewModel.loadHome() }
+        }
+        .onChange(of: appLock.isLocked) { locked in
+            if locked { showingSafeToSpend = false }
+            viewModel.observeSafeToSpend(active: (homeVisible || showingSafeToSpend) && scenePhase == .active && !locked)
+        }
+        .onChange(of: amountsHidden) { if $0 { showingSafeToSpend = false } }
+        .onChange(of: homeAccountVisibility) { _ in viewModel.refreshSafeToSpend() }
+        .sheet(isPresented: $showingSafeToSpend, onDismiss: {
+            if !homeVisible { viewModel.observeSafeToSpend(active: false) }
+        }) {
+            HomeSafeToSpendBreakdown(viewModel: viewModel)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .statementImportDidCommit)) { _ in
+            viewModel.loadHome()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .transactionsDidPost)) { _ in
+            viewModel.loadHome()
         }
         // Midnight passed with the app open: the same.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
@@ -127,10 +149,16 @@ struct HomeScreen: View {
         }
         .fileImporter(
             isPresented: $showImportPicker,
-            allowedContentTypes: [.pdf]
+            allowedContentTypes: StatementDocument.contentTypes
         ) { result in
-            if case .success(let url) = result {
-                importResult = StatementImportService.importPDF(at: url)
+            switch result {
+            case .success(let url): statementDocument = StatementDocument(url: url)
+            case .failure(let error): importResult = error.localizedDescription
+            }
+        }
+        .sheet(item: $statementDocument) { document in
+            StatementImportFlow(document: document) { result in
+                importResult = result
                 viewModel.loadHome()
             }
         }

@@ -803,6 +803,7 @@ class TransactionsViewModel @Inject constructor(
                                 netRefunds = splitShares.forTotals(
                                     refunds.filter { listCurrency == null || it.currency.equals(listCurrency, ignoreCase = true) }
                                 ),
+                                viewedAccountKey = accountKey?.takeIf { it.isNotBlank() },
                             ),
                             splitShares = splitShares
                         )
@@ -1420,7 +1421,10 @@ data class FilteredTotals(
     val transfer: BigDecimal = BigDecimal.ZERO,
     val investment: BigDecimal = BigDecimal.ZERO,
     val netBalance: BigDecimal = BigDecimal.ZERO,
-    val transactionCount: Int = 0
+    val transactionCount: Int = 0,
+    /** Transfers into and out of the one account in view; null with no account filter. */
+    val transferIn: BigDecimal? = null,
+    val transferOut: BigDecimal? = null,
 )
 
 /**

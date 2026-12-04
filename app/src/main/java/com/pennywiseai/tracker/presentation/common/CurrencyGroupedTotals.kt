@@ -42,6 +42,13 @@ data class CurrencyTotals(
      * own leg in [transfer], as Home does for one currency.
      */
     val transferAcrossCurrencies: BigDecimal = transfer,
+    /**
+     * With one account in view: the transfers that arrive in it and the ones that
+     * leave it, by each row's sign in that account's list. Null with no account in
+     * view, where a transfer between two of the user's accounts has no one direction.
+     */
+    val transferIn: BigDecimal? = null,
+    val transferOut: BigDecimal? = null,
 ) {
     /**
      * Net = true cash flow (income − expenses). Credit-card spend, transfers,

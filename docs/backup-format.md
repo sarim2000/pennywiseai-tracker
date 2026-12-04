@@ -20,7 +20,7 @@ versions, and the rules you must follow when you change anything it touches.
 | `data/backup/BackupExporter.kt` | Reads the DB → builds `PennyWiseBackup` → `backupJson.encodeToString`. |
 | `data/backup/BackupImporter.kt` | `backupJson.decodeFromString` → inserts into the DB (MERGE or REPLACE_ALL), remapping foreign keys and skipping bad rows. |
 | `data/backup/BackupReceipts.kt` | Receipt photos: collect (export), path-safety check + restore (import). |
-| `data/database/entity/*.kt` | The Room entities are serialized **directly** (each is `@Serializable`). |
+| `data/database/entity/*.kt` | The Room entities are serialized **directly** (each is `@Serializable`), except `HouseholdEntities.kt`, which never enters the backup (`HouseholdBackupExclusionTest`). |
 | `test/.../backup/BackupModelsTest.kt` | Round-trip + backward/forward compatibility regression tests. |
 | `test/.../backup/BackupSchemaGuardTest.kt` | CI guard: every wrapper-model field has a default. |
 
@@ -378,4 +378,7 @@ device; Android 13+), and FULL-only `tracked_notification_apps` and
   app language is applied last.
 - **Not backed up:** webhook profiles, logs and cursors (headers can hold
   credentials, and a restore would start posting data), AI relay pairing,
-  voice-input language/consent, GPU fallback, widget caches.
+  voice-input language/consent, GPU fallback, widget caches. The `household*`
+  tables (keys, membership log, shared entries, outbox) are never in the backup
+  either (`HouseholdBackupExclusionTest`, docs/household-protocol.md). Unencrypted backups are
+  plaintext. The device has to pair in person after a restore before sharing resumes.

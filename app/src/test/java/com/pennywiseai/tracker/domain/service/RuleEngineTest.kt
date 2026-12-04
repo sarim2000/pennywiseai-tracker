@@ -797,6 +797,15 @@ class RuleEngineTest {
             .first.category == "Hit"
 
     @Test
+    fun `a blocking rule written on the alias blocks`() {
+        val block = merchantRule(ConditionOperator.CONTAINS, "cafe")
+            .copy(actions = listOf(RuleAction(TransactionField.CATEGORY, ActionType.BLOCK, "")))
+
+        assertNotNull(engine.shouldBlockTransaction(txn(), null, listOf(block), aliases))
+        assertNull(engine.shouldBlockTransaction(txn(), null, listOf(block)))
+    }
+
+    @Test
     fun `positive merchant operators match the alias or the raw name`() {
         assertTrue(fires(merchantRule(ConditionOperator.CONTAINS, "cafe")))
         assertTrue(fires(merchantRule(ConditionOperator.EQUALS, "My Cafe")))

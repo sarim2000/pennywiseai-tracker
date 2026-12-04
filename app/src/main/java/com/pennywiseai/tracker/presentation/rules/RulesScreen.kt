@@ -302,6 +302,8 @@ fun RulesScreen(
                             viewModel.deleteRule(rule.id)
                         },
                         onApplyToPast = {
+                            // A sheet closed without its own dismiss (a rotation) leaves its preview behind.
+                            viewModel.clearBatchApplyResult()
                             selectedRuleForBatch = rule
                             showBatchApplyDialog = true
                         },

@@ -363,8 +363,9 @@ class RulesViewModel @Inject constructor(
 
     /** Runs the preview and keeps it for the sheet; true when at least one saved transaction matches. */
     suspend fun previewHasMatches(rule: TransactionRule): Boolean = try {
-        applyRulesToPastTransactionsUseCase.previewRuleApplication(rule)
-            .also { _dryRunResult.value = it }.totalMatched > 0
+        val preview = applyRulesToPastTransactionsUseCase.previewRuleApplication(rule)
+        // Kept only when the sheet will open: a leftover preview would show under another rule.
+        (preview.totalMatched > 0).also { if (it) _dryRunResult.value = preview }
     } catch (e: Exception) {
         false
     }

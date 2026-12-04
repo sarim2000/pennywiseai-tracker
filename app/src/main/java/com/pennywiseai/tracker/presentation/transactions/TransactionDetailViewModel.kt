@@ -1314,6 +1314,8 @@ class TransactionDetailViewModel @Inject constructor(
 
     fun cancelEdit() {
         exitEditMode()
+        // A currency tried in the editor moved the "≈" line; put back the saved row's.
+        _transaction.value?.let { viewModelScope.launch { calculateConvertedAmount(it) } }
     }
 
     /**

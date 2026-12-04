@@ -14,3 +14,13 @@ kotlin {
         freeCompilerArgs.add("-Xexpect-actual-classes")
     }
 }
+
+// The golden tables the common tests check every target against (written on the JVM).
+val goldenDir = file("src/commonTest/golden").absolutePath
+tasks.withType<Test>().configureEach {
+    systemProperty("pennywise.golden.dir", goldenDir)
+}
+tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+    environment("SIMCTL_CHILD_GOLDEN_DIR", goldenDir)
+    environment("SIMCTL_CHILD_DECIMAL_BENCH", System.getenv("DECIMAL_BENCH") ?: "0")
+}

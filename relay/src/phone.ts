@@ -123,6 +123,7 @@ export class Phone extends DurableObject<Env> {
 	}
 
 	reviewedSocketVersion(): ReviewedVersion | null {
+		this.reviewedSession();
 		const version = this.currentSocket()?.deserializeAttachment();
 		return isReviewedVersion(version) ? version : null;
 	}
@@ -152,7 +153,11 @@ export class Phone extends DurableObject<Env> {
 
 	private reviewedSession(): ReviewedSession | null {
 		const session = this.reviewed;
-		return session && this.currentSocket() === session.socket ? session : null;
+		const socket = this.currentSocket();
+		if (session && socket === session.socket) return session;
+		// The object restarted and lost the session's operations: end the socket so the phone stops waiting on it.
+		if (socket && isReviewedVersion(socket.deserializeAttachment())) this.stopReviewedSession();
+		return null;
 	}
 
 	async callTool(name: string, args: unknown): Promise<ToolResult> {

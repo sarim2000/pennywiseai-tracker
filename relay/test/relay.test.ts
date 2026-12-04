@@ -320,6 +320,24 @@ describe("versioned iPhone write review", () => {
 		expect(old.seen.filter((frame) => frame.type === "reviewed_ack")).toHaveLength(0);
 		fresh.ws.close();
 	});
+
+	it("ends a reviewed socket whose session state was lost in a restart", async () => {
+		const { deviceId, auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const phone = await connectReviewedPhone(auth);
+		await runInDurableObject(env.PHONE.getByName(deviceId), (instance) => {
+			const state = instance as unknown as { reviewed: { timer: ReturnType<typeof setTimeout> } | null };
+			clearTimeout(state.reviewed!.timer);
+			state.reviewed = null;
+		});
+		const closed = new Promise<number>((resolve) => phone.ws.addEventListener("close", (event) => resolve(event.code), { once: true }));
+		const stage = await reviewedMcp(token!, "propose_create_category", { name: "Fixture", idempotency_key: crypto.randomUUID() });
+		expect(stage.result?.isError).toBe(true);
+		expect(await closed).toBe(4001);
+		expect(phone.seen.filter((frame) => frame.type === "reviewed_propose")).toHaveLength(0);
+		const direct = await reviewedMcp(token!, "create_category", { name: "Fixture" });
+		expect(direct.result?.isError).toBe(true);
+	});
 });
 
 type ListedTool = { name: string; inputSchema: { properties: Record<string, unknown> } };

@@ -322,14 +322,20 @@ describe("versioned iPhone write review", () => {
 	});
 });
 
-async function reviewedToolNames(token: string): Promise<string[]> {
+type ListedTool = { name: string; inputSchema: { properties: Record<string, unknown> } };
+
+async function reviewedToolList(token: string): Promise<ListedTool[]> {
 	const response = await reviewedEnabledCall("/mcp", {
 		method: "POST",
 		headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
 		body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
 	});
-	const { result } = await response.json() as { result: { tools: { name: string }[] } };
-	return result.tools.map((tool) => tool.name);
+	const { result } = await response.json() as { result: { tools: ListedTool[] } };
+	return result.tools;
+}
+
+async function reviewedToolNames(token: string): Promise<string[]> {
+	return (await reviewedToolList(token)).map((tool) => tool.name);
 }
 
 describe("version 3 reviewed merchant aliases", () => {
@@ -633,6 +639,106 @@ describe("version 6 reviewed merchant categorization and rule changes", () => {
 		] as const;
 		for (const [name, args] of invalid) {
 			expect((await reviewedMcp(token!, `propose_${name}`, { ...args, idempotency_key: crypto.randomUUID() })).error?.code).toBe(-32602);
+		}
+		expect(phone.seen).toHaveLength(1);
+		phone.ws.close();
+	});
+});
+
+describe("version 7 reviewed transaction-type budget buckets", () => {
+	const ordinary = { name: "Investments", limit: "12.050" };
+	const typed = { name: "Investments", match_type: "INVESTMENT", limit: "75.005" };
+	const create = {
+		name: "Fixture Budget", limit: "87.055", currency: "JOD", categories: [ordinary, typed],
+	};
+	const update = { id: "71", categories: [ordinary, { name: typed.name, match_type: typed.match_type }] };
+	const budgetTools = ["propose_create_budget", "propose_update_budget"];
+
+	it("advertises typed buckets only on v7 while preserving the Android and v5/v6 schemas", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const phone = await connectReviewedPhone(auth, 7);
+		const v7 = await reviewedToolList(token!);
+		for (const name of budgetTools) {
+			const categories = v7.find((tool) => tool.name === name)?.inputSchema.properties.categories;
+			expect(categories).toMatchObject({
+				type: "array", maxItems: 50,
+				items: { required: ["name"], additionalProperties: false, properties: { match_type: { enum: ["INVESTMENT"] } } },
+			});
+		}
+		expect(v7.map((tool) => tool.name)).toContain("propose_update_rule");
+
+		for (const version of [5, 6] as const) {
+			const older = await connectReviewedPhone(auth, version);
+			const tools = await reviewedToolList(token!);
+			for (const name of budgetTools) {
+				const categories = tools.find((tool) => tool.name === name)?.inputSchema.properties.categories;
+				const legacy = TOOLS.find((tool) => tool.name === name.slice("propose_".length));
+				expect(categories).toEqual((legacy!.inputSchema.properties as Record<string, unknown>).categories);
+			}
+			expect((await reviewedMcp(token!, budgetTools[0], { ...create, idempotency_key: crypto.randomUUID() })).result?.isError).toBe(true);
+			expect((await reviewedMcp(token!, budgetTools[1], { ...update, idempotency_key: crypto.randomUUID() })).result?.isError).toBe(true);
+			expect(older.seen).toHaveLength(1);
+
+			const ordinaryUpdate = { id: "71", categories: [ordinary] };
+			const response = reviewedMcp(token!, budgetTools[1], { ...ordinaryUpdate, idempotency_key: crypto.randomUUID() });
+			const forwarded = await older.next();
+			expect(forwarded).toMatchObject({ type: "reviewed_propose", version, name: "update_budget", arguments: ordinaryUpdate });
+			const operationId = crypto.randomUUID();
+			older.ws.send(JSON.stringify(staged(forwarded, operationId)));
+			expect(await older.next()).toMatchObject({ type: "reviewed_ack", version, operationId });
+			expect((await response).result?.structuredContent?.status).toBe("pending_confirmation");
+			older.ws.close();
+		}
+		expect(phone.seen).toHaveLength(1);
+	});
+
+	it("stages exact mixed bucket payloads, budget metadata and deletion for phone approval", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const phone = await connectReviewedPhone(auth, 7);
+		const operations = [
+			["create_budget", create],
+			["update_budget", update],
+			["update_budget", { id: "71", name: "Renamed Fixture Budget" }],
+			["delete_budget", { id: "71" }],
+		] as const;
+		expect((await reviewedMcp(token!, "create_budget", create)).result?.isError).toBe(true);
+		for (const [operation, args] of operations) {
+			const idempotencyKey = crypto.randomUUID();
+			const response = reviewedMcp(token!, `propose_${operation}`, { ...args, idempotency_key: idempotencyKey });
+			const proposal = await phone.next();
+			expect(proposal).toMatchObject({
+				type: "reviewed_propose", version: 7, sessionId: phone.sessionId, name: operation,
+				idempotencyKey, grantId: expect.stringMatching(/^[0-9a-f]{32}$/),
+			});
+			expect(proposal.arguments).toEqual(args);
+			const operationId = crypto.randomUUID();
+			phone.ws.send(JSON.stringify(staged(proposal, operationId)));
+			expect(await phone.next()).toMatchObject({ type: "reviewed_ack", version: 7, sessionId: phone.sessionId, id: proposal.id, operationId });
+			expect((await response).result?.structuredContent).toEqual({ operation_id: operationId, status: "pending_confirmation" });
+		}
+		phone.ws.close();
+	});
+
+	it("refuses unsupported or repeated types and malformed typed fields before staging", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const phone = await connectReviewedPhone(auth, 7);
+		for (const categories of [
+			[typed, { ...typed, name: "Other Fixture Name" }],
+			[{ ...typed, match_type: "INCOME" }],
+			[{ ...typed, match_type: "investment" }],
+			[{ ...typed, match_type: null }],
+			[{ ...typed, match_type: "" }],
+			[{ ...typed, match_type: false }],
+			[{ ...typed, name: " " }],
+			[{ ...typed, limit: 75.005 }],
+			[{ ...typed, limit: "1e5" }],
+			[{ ...typed, currency: "USD" }],
+		]) {
+			const refusal = await reviewedMcp(token!, "propose_update_budget", { ...update, categories, idempotency_key: crypto.randomUUID() });
+			expect(refusal.error?.code).toBe(-32602);
 		}
 		expect(phone.seen).toHaveLength(1);
 		phone.ws.close();

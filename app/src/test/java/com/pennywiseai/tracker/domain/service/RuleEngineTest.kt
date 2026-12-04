@@ -769,4 +769,18 @@ class RuleEngineTest {
 
         assertEquals("Matched", result.category)
     }
+
+    @Test
+    fun `a pattern that does not compile matches nothing`() {
+        val broken = TransactionRule(
+            name = "rule",
+            conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.REGEX_MATCHES, "Coffee(")),
+            actions = listOf(RuleAction(TransactionField.CATEGORY, ActionType.SET, "Travel"))
+        )
+
+        val (result, applications) = engine.evaluateRules(txn(), null, listOf(broken))
+
+        assertEquals("Food", result.category)
+        assertTrue(applications.isEmpty())
+    }
 }

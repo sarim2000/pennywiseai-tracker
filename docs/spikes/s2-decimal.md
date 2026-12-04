@@ -40,7 +40,7 @@ core/decimal
   commonTest   DecimalGoldenTest, DecimalScaleTest, DecimalPropertyTest, DecimalBenchmark (opt-in)
                storedformats/        Converters, parseStoredDateTime, BackupSerializers ported to Decimal +
                                      kotlinx-datetime; JavaTimeText (the three java.time formatters);
-                                     StoredFormatsGoldenTest; EpochPolicyTest
+                                     StoredFormatsGoldenTest
                money/                Money + sumByCurrency on Decimal, MoneyTotalsTest
                golden/               decimal.tsv, stored-formats.tsv
   androidHostTest  DecimalGoldenGenerator, jvmoracle/ (app code copied verbatim + StoredFormatsGoldenGenerator)
@@ -75,7 +75,6 @@ runs the app's own converter and serializer code, copied verbatim, because
 | `DecimalScaleTest`: `1.0` vs `1.00`, the JDK's `RoundingMode` table for every mode, `divide` in every mode, the exponent forms (`1E+3`, `1E-7`, `0.000001`, `0E+2`, `123.4500`), round trips | pass | pass |
 | `DecimalPropertyTest`: 20,000 random pairs up to 39 digits (round trips, `a + b - b`, `compareTo` vs `subtract`, `equals` vs scale, `q × b + r = a`) | pass | pass |
 | `StoredFormatsGoldenTest`: 9,839 rows, see `docs/stored-formats.md` | pass | pass |
-| `EpochPolicyTest`: DST gaps and overlaps in New York, London, Lord Howe | pass | pass |
 | `MoneyTotalsTest`: `Money` + `sumByCurrency` on `Decimal` | pass | pass |
 
 The first golden run on iOS had 23 mismatches out of 10,552 rows, all fixed:

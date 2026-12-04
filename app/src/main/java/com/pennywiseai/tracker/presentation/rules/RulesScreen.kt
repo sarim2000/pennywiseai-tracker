@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +63,7 @@ import java.util.Locale
 @Composable
 fun RulesScreen(
     onNavigateBack: () -> Unit,
+    offerApplyRuleId: String? = null,
     onNavigateToCreateRule: () -> Unit,
     onNavigateToEditRule: (String) -> Unit,
     onNavigateToDuplicateRule: (String) -> Unit,
@@ -88,6 +90,22 @@ fun RulesScreen(
 
     var showBatchApplyDialog by remember { mutableStateOf(false) }
     var selectedRuleForBatch by remember { mutableStateOf<TransactionRule?>(null) }
+
+    // A rule just created: open its apply-to-past sheet once, and only if it would change something.
+    var offerHandled by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(offerApplyRuleId, rules) {
+        val rule = rules.firstOrNull { it.id == offerApplyRuleId }
+        if (offerHandled || rule == null) return@LaunchedEffect
+        val preview = if (rule.isActive) viewModel.previewWithMatches(rule) else null
+        // Handled only once the preview is back, so a list change mid-preview runs it again.
+        offerHandled = true
+        // Not over a sheet the user opened meanwhile.
+        if (preview != null && !showBatchApplyDialog) {
+            viewModel.showPreview(preview)
+            selectedRuleForBatch = rule
+            showBatchApplyDialog = true
+        }
+    }
 
     val scrollBehaviorSmall = TopAppBarDefaults.pinnedScrollBehavior()
     val scrollBehaviorLarge = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -288,6 +306,8 @@ fun RulesScreen(
                             viewModel.deleteRule(rule.id)
                         },
                         onApplyToPast = {
+                            // A sheet closed without its own dismiss (a rotation) leaves its preview behind.
+                            viewModel.clearBatchApplyResult()
                             selectedRuleForBatch = rule
                             showBatchApplyDialog = true
                         },

@@ -129,7 +129,8 @@ data object UnrecognizedSms : NavKey
 data object Faq : NavKey
 
 @Serializable
-data object Rules : NavKey
+// offerApplyRuleId: a rule just created, whose "apply to past transactions" sheet the list offers once.
+data class Rules(val offerApplyRuleId: String? = null) : NavKey
 
 @Serializable
 data class CreateRule(val ruleId: String? = null, val duplicateFromId: String? = null) : NavKey

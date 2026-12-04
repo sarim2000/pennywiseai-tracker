@@ -297,7 +297,8 @@ The Kotlin Multiplatform plugins build on each other. Versions are in
 | `pennywise.kmp.base` | Kotlin Multiplatform, JDK 21 toolchain, `iosArm64` + `iosSimulatorArm64` on Mac hosts. `:parser-core` uses it with its own `jvm` and published iOS targets |
 | `pennywise.kmp.library` | + the Android target (compileSdk 37.1, minSdk 26, JVM target 17, host tests) and `kotlin-test` in `commonTest`. Used by `:shared` |
 | `pennywise.kmp.room` | + KSP with the Room compiler for every target, the Room runtime and `room.schemaLocation` = the module's `schemas/`. Used by `:shared` |
-| `pennywise.kmp.compose` | + Compose Multiplatform, the Compose compiler with `:app`'s stability config, the Material 3 Expressive opt-in |
+| `pennywise.kmp.compose-base` | Compose Multiplatform, the Compose compiler with `:app`'s stability config and the Material 3 Expressive opt-in, on whatever targets the module has. `:iosUmbrella` (iOS only) uses it directly |
+| `pennywise.kmp.compose` | `pennywise.kmp.library` + `pennywise.kmp.compose-base` |
 | `pennywise.kmp.feature` | + JetBrains lifecycle (ViewModel, runtime-compose, Navigation 3 ViewModel scoping), Navigation 3 UI and Metro |
 
 The module sets its namespace (`kotlin { android { namespace = "…" } }`) and its

@@ -1,8 +1,9 @@
 package com.pennywiseai.ios
 
 /**
- * The PennyWiseKit framework's entry point for Swift. The iOS shell adds
- * MainViewController and platform registration here.
+ * The PennyWiseKit framework's version marker for Swift. The entry points are
+ * MainViewController and NavChromeBridge (iosMain); platform registration
+ * joins them with core/platform.
  */
 object PennyWiseKit {
     /** Raised when the Swift-facing API changes in a way the app must follow. */

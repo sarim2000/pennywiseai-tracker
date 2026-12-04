@@ -26,7 +26,7 @@ class TaughtSenderAutoAddStoreTest {
         store = TaughtSenderAutoAddStore(context)
     }
 
-    private val sender = "AD-ZQTBNK"
+    private val sender = "ZQTBNK"
 
     @Test
     fun `the third confirmation earns the offer, and not before`() {
@@ -58,11 +58,12 @@ class TaughtSenderAutoAddStoreTest {
     }
 
     @Test
-    fun `one sender under any operator prefix and its own count`() {
-        store.recordConfirmation("VM-ZQTBNK")
-        store.recordConfirmation("zqtbnk")
-        assertEquals(2, store.state(sender).confirmed)
+    fun `a key is used as given, and each key has its own count`() {
+        store.recordConfirmation("ABCDEF")
+        store.recordConfirmation("ABCDEF")
+        assertEquals(2, store.state("ABCDEF").confirmed)
         assertEquals(0, store.state("OTHER").confirmed)
+        assertEquals(LearnedSendersStore.normalize("XX-ABCDEF"), "ABCDEF")
     }
 
     @Test

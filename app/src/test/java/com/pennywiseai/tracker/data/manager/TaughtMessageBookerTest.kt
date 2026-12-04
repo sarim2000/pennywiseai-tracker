@@ -54,6 +54,7 @@ class TaughtMessageBookerTest {
         every { store.forSender(any()) } returns listOf(template)
         every { learned.accountFor(any()) } returns null
         coEvery { cards.getCard(any(), any()) } returns null
+        coEvery { waiting.find(any(), any()) } returns null
     }
 
     @Test
@@ -252,7 +253,7 @@ class TaughtMessageBookerTest {
 
     @Test
     fun `automatic adding on books a message a template reads, without counting as a confirmation`() = runBlocking {
-        every { autoAddStore.onSince(sender) } returns 1_000L
+        every { autoAddStore.onSince("ZQTBNK") } returns 1_000L
         saves(SmsTransactionProcessor.ProcessingResult(true, transactionId = 9))
         val result = booker.autoAdd(sender, later, 5_000L)
         assertEquals(9L, result?.transactionId)
@@ -263,21 +264,21 @@ class TaughtMessageBookerTest {
 
     @Test
     fun `automatic adding leaves a message no template reads as a suggestion`() = runBlocking {
-        every { autoAddStore.onSince(sender) } returns 1_000L
+        every { autoAddStore.onSince("ZQTBNK") } returns 1_000L
         assertNull(booker.autoAdd(sender, "Your parcel has arrived", 5_000L))
         coVerify(exactly = 0) { processor.saveParsedTransaction(any(), any(), any()) }
     }
 
     @Test
     fun `a message older than the switch is not added on its own`() = runBlocking {
-        every { autoAddStore.onSince(sender) } returns 10_000L
+        every { autoAddStore.onSince("ZQTBNK") } returns 10_000L
         assertNull(booker.autoAdd(sender, later, 9_999L))
         coVerify(exactly = 0) { processor.saveParsedTransaction(any(), any(), any()) }
     }
 
     @Test
-    fun `a duplicate, ignored or blocked message is settled and never offered again`() = runBlocking {
-        every { autoAddStore.onSince(sender) } returns 1_000L
+    fun `a duplicate or ignored message is settled and never offered again`() = runBlocking {
+        every { autoAddStore.onSince("ZQTBNK") } returns 1_000L
         saves(SmsTransactionProcessor.ProcessingResult(false, reason = "Account is ignored", intentionallySkipped = true))
         val result = booker.autoAdd(sender, later, 5_000L)
         assertNotNull(result)
@@ -286,8 +287,39 @@ class TaughtMessageBookerTest {
     }
 
     @Test
+    fun `a message the user's blocking rule stops is settled, in the processor's real result shape`() = runBlocking {
+        every { autoAddStore.onSince("ZQTBNK") } returns 1_000L
+        // What SmsTransactionProcessor returns when a rule blocks: not "intentionallySkipped".
+        saves(SmsTransactionProcessor.ProcessingResult(false, reason = "Blocked by rule: Promo", blockedByRule = true))
+        assertNotNull(booker.autoAdd(sender, later, 5_000L))
+        coVerify { waiting.settle(sender, later, any()) }
+    }
+
+    @Test
+    fun `text this sender already sent is never added on its own`() = runBlocking {
+        every { autoAddStore.onSince("ZQTBNK") } returns 1_000L
+        // A waiting, settled or dismissed row alike: a redelivery, a re-post, or text the user dismissed.
+        coEvery { waiting.find(sender, later) } returns UnrecognizedSmsEntity(
+            id = 3, sender = sender, smsBody = later, receivedAt = LocalDateTime.of(2026, 10, 12, 9, 0), isDeleted = true
+        )
+        assertNull(booker.autoAdd(sender, later, 5_000L))
+        coVerify(exactly = 0) { processor.saveParsedTransaction(any(), any(), any()) }
+    }
+
+    @Test
+    fun `the sender key is the same one written by the settings and read by the live path`() = runBlocking {
+        val prefixed = "XX-ABCDEF"
+        every { store.forSender(any()) } returns listOf(template.copy(senderKey = "ABCDEF"))
+        every { autoAddStore.onSince("ABCDEF") } returns 1_000L
+        saves(SmsTransactionProcessor.ProcessingResult(true, transactionId = 9))
+        assertNotNull(booker.autoAdd(prefixed, later, 5_000L))
+        booker.bookMessage(prefixed, later, 5_000L)
+        verify { autoAddStore.recordConfirmation("ABCDEF") }
+    }
+
+    @Test
     fun `a failed automatic save leaves the message to be offered`() = runBlocking {
-        every { autoAddStore.onSince(sender) } returns 1_000L
+        every { autoAddStore.onSince("ZQTBNK") } returns 1_000L
         saves(SmsTransactionProcessor.ProcessingResult(false, reason = "disk full", failed = true))
         assertNull(booker.autoAdd(sender, later, 5_000L))
         coVerify(exactly = 0) { waiting.settle(any(), any(), any()) }
@@ -297,7 +329,7 @@ class TaughtMessageBookerTest {
     fun `only a confirmation that books a new transaction is counted`() = runBlocking {
         saves(SmsTransactionProcessor.ProcessingResult(true, transactionId = 7))
         booker.bookMessage(sender, later, 1L)
-        verify(exactly = 1) { autoAddStore.recordConfirmation(sender) }
+        verify(exactly = 1) { autoAddStore.recordConfirmation("ZQTBNK") }
         saves(SmsTransactionProcessor.ProcessingResult(false, reason = "Duplicate transaction", intentionallySkipped = true))
         booker.bookMessage(sender, later, 1L)
         saves(SmsTransactionProcessor.ProcessingResult(false, reason = "disk full", failed = true))

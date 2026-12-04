@@ -22,7 +22,8 @@ import javax.inject.Singleton
  *
  * Kept apart from [LearnedSendersStore] (which reads its whole file as sender-to-account) and
  * not part of backups: a restored phone starts with every sender off, and the user decides again.
- * One JSON map in preferences, like [TaughtTemplatesStore]; no table, no migration.
+ * Keyed by the sender key a template stores ([LearnedSendersStore.normalize] applied once, by the
+ * caller: normalizing a key again isn't always a no-op). One JSON map in preferences, like [TaughtTemplatesStore]; no table, no migration.
  */
 @Singleton
 class TaughtSenderAutoAddStore @Inject constructor(
@@ -60,25 +61,24 @@ class TaughtSenderAutoAddStore @Inject constructor(
         awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }.distinctUntilChanged()
 
-    fun state(sender: String): State = all()[LearnedSendersStore.normalize(sender)] ?: State()
+    fun state(senderKey: String): State = all()[senderKey] ?: State()
 
-    /** Millis since which messages from [sender] are added automatically, or null while it's off. */
-    fun onSince(sender: String): Long? = state(sender).onSince.takeIf { it > 0L }
+    /** Millis since which messages from [senderKey] are added automatically, or null while it's off. */
+    fun onSince(senderKey: String): Long? = state(senderKey).onSince.takeIf { it > 0L }
 
     /** The user confirmed one more message that a taught template read. */
-    fun recordConfirmation(sender: String) = update(sender) { it.copy(confirmed = it.confirmed + 1) }
+    fun recordConfirmation(senderKey: String) = update(senderKey) { it.copy(confirmed = it.confirmed + 1) }
 
     /** Turning it on also answers the offer, so turning it off later doesn't bring the offer back. */
-    fun turnOn(sender: String, now: Long = System.currentTimeMillis()) =
-        update(sender) { it.copy(onSince = now.coerceAtLeast(1L), offerAnswered = true) }
+    fun turnOn(senderKey: String, now: Long = System.currentTimeMillis()) =
+        update(senderKey) { it.copy(onSince = now.coerceAtLeast(1L), offerAnswered = true) }
 
-    fun turnOff(sender: String) = update(sender) { it.copy(onSince = 0L) }
+    fun turnOff(senderKey: String) = update(senderKey) { it.copy(onSince = 0L) }
 
     /** "Not now": never offered again for this sender; the switch stays available. */
-    fun dismissOffer(sender: String) = update(sender) { it.copy(offerAnswered = true) }
+    fun dismissOffer(senderKey: String) = update(senderKey) { it.copy(offerAnswered = true) }
 
-    private fun update(sender: String, change: (State) -> State) = synchronized(LOCK) {
-        val key = LearnedSendersStore.normalize(sender)
+    private fun update(key: String, change: (State) -> State) = synchronized(LOCK) {
         if (key.isBlank()) return
         val map = all()
         val next = map + (key to change(map[key] ?: State()))

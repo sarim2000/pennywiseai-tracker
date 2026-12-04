@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
@@ -53,6 +54,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -520,8 +522,11 @@ fun TaughtTemplatesSheet(
                     item(key = "auto_add_${sender.key}") {
                         GroupedRow(
                             position = ListItemPosition.from(0, group.size + 1),
-                            modifier = Modifier.animateItem().padding(top = Spacing.sm),
-                            onClick = { onAutoAdd(sender, !sender.autoAdd) }
+                            modifier = Modifier.animateItem().padding(top = Spacing.sm).toggleable(
+                                value = sender.autoAdd,
+                                role = Role.Switch,
+                                onValueChange = { onAutoAdd(sender, it) }
+                            )
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                                 Text(

@@ -641,7 +641,9 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             // switched automatic adding on for this sender (the same booking, then the usual alert).
             booker.read(sender, body, timestamp)?.let { taught ->
                 if (booker.isIgnored(taught)) return
-                booker.autoAdd(sender, body, timestamp)?.let { added ->
+                // The default SMS app's notification is the same text the SMS path sees: never add from it.
+                val fromSmsApp = fromTrackedApp && sender == android.provider.Telephony.Sms.getDefaultSmsPackage(context)
+                (if (fromSmsApp) null else booker.autoAdd(sender, body, timestamp))?.let { added ->
                     val id = added.transactionId
                     if (added.success && id != null) {
                         SmsBroadcastReceiver().announceSaved(context, id, added.priceChange, body, timestamp)

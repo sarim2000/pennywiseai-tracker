@@ -115,17 +115,19 @@ class UnrecognizedSmsViewModel @Inject constructor(
 
     /** Taught senders, one row each, for the switch beside their templates. */
     val taughtSenders: StateFlow<List<TaughtSender>> =
-        combine(taughtTemplatesStore.allFlow, autoAddStore.allFlow) { templates, auto ->
-            templates.groupBy { it.senderKey }.map { (key, group) ->
-                TaughtSender(key, group.first().bankName, auto[key]?.isOn == true)
-            }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        combine(taughtTemplatesStore.allFlow, autoAddStore.allFlow, ::sendersOf)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), sendersOf(taughtTemplatesStore.all(), autoAddStore.all()))
 
     /** Senders whose third confirmed message earned the one-time offer to add theirs automatically. */
     val autoAddOffers: StateFlow<List<TaughtSender>> =
         combine(taughtSenders, autoAddStore.allFlow) { senders, auto ->
             senders.filter { auto[it.key]?.offerPending == true }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private fun sendersOf(templates: List<MessageTemplate>, auto: Map<String, TaughtSenderAutoAddStore.State>) =
+        templates.groupBy { it.senderKey }.map { (key, group) ->
+            TaughtSender(key, group.first().bankName, auto[key]?.isOn == true)
+        }
 
     fun setAutoAdd(sender: TaughtSender, on: Boolean) =
         if (on) autoAddStore.turnOn(sender.key) else autoAddStore.turnOff(sender.key)
@@ -234,7 +236,11 @@ class UnrecognizedSmsViewModel @Inject constructor(
         viewModelScope.launch { notify(taughtMessageBooker.bookWaiting(message.id), saved = R.string.teach_added) }
     }
 
-    fun deleteTemplate(template: MessageTemplate) = taughtTemplatesStore.delete(template.id)
+    /** The last shape of a sender going also switches its automatic adding off; its count and answered offer stay. */
+    fun deleteTemplate(template: MessageTemplate) {
+        taughtTemplatesStore.delete(template.id)
+        if (taughtTemplatesStore.all().none { it.senderKey == template.senderKey }) autoAddStore.turnOff(template.senderKey)
+    }
 
     private suspend fun notify(outcome: TaughtMessageBooker.Outcome, saved: Int) {
         _notices.send(

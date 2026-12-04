@@ -95,7 +95,9 @@ class SmsTransactionProcessor @Inject constructor(
         /** Set when this charge may be a subscription at a new price; nothing changes until the user confirms. */
         val priceChange: PriceChange? = null,
         /** True when saving threw, so nothing was decided about this message and it's worth keeping. */
-        val failed: Boolean = false
+        val failed: Boolean = false,
+        /** True when one of the user's blocking rules stopped it: they don't want it saved, so it isn't offered either. */
+        val blockedByRule: Boolean = false
     )
 
     /** [subscriptionName] bills [previousAmount]; the saved charge carries the new amount and currency. */
@@ -264,7 +266,7 @@ class SmsTransactionProcessor @Inject constructor(
 
             if (blockingRule != null) {
                 Log.d(TAG, "Transaction blocked by rule: ${blockingRule.name}")
-                return ProcessingResult(false, reason = "Blocked by rule: ${blockingRule.name}")
+                return ProcessingResult(false, reason = "Blocked by rule: ${blockingRule.name}", blockedByRule = true)
             }
 
             val (entityWithRules, ruleApplications) = ruleEngine.evaluateRules(

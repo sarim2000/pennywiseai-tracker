@@ -107,16 +107,20 @@ class TaughtMessageBooker @Inject constructor(
      * same save as a confirmed one: duplicates, ignored accounts, blocking and category rules apply.
      *
      * Null means nothing was decided and the caller offers the message as usual: the switch is off,
-     * the message is older than the switch, no template reads it, or saving failed. A result means
-     * the message is dealt with: saved, or skipped on purpose (duplicate, deleted before, ignored,
-     * blocked). Never counts as a confirmation.
+     * the message is older than the switch, text from this sender was seen before, no template reads
+     * it, or saving failed. A result means the message is dealt with: saved, or skipped on purpose
+     * (duplicate, deleted before, ignored account, blocked by one of the user's rules). Never counts as a confirmation.
      */
     suspend fun autoAdd(sender: String, body: String, timestamp: Long): SmsTransactionProcessor.ProcessingResult? {
-        val since = autoAddStore.onSince(sender) ?: return null
+        val since = autoAddStore.onSince(LearnedSendersStore.normalize(sender)) ?: return null
         if (timestamp < since) return null
+        // Any row for this text, waiting, settled or dismissed, means it was seen: a redelivery, a
+        // re-post, or text the user dismissed. Identical text later is also caught, and is offered
+        // as a suggestion rather than risk booking one payment twice.
+        if (attempt { unrecognizedSms.find(sender, body) } != null) return null
         val parsed = read(sender, body, timestamp) ?: return null
         val result = attempt { save(parsed) } ?: return null
-        if (result.failed || (!result.success && !result.intentionallySkipped)) return null
+        if (result.failed || (!result.success && !result.intentionallySkipped && !result.blockedByRule)) return null
         // Saved or settled already; a failure to hide the waiting row mustn't offer it again.
         attempt { settle(parsed) }
         return result
@@ -136,7 +140,7 @@ class TaughtMessageBooker @Inject constructor(
     suspend fun bookMessage(sender: String, body: String, timestamp: Long): Outcome {
         val outcome = attempt { read(sender, body, timestamp)?.let { book(it) } } ?: Outcome.FAILED
         // A message the user confirmed, read by their template, counts toward offering automatic adding.
-        if (outcome == Outcome.SAVED) attempt { autoAddStore.recordConfirmation(sender) }
+        if (outcome == Outcome.SAVED) attempt { autoAddStore.recordConfirmation(LearnedSendersStore.normalize(sender)) }
         if (outcome == Outcome.FAILED) {
             attempt {
                 unrecognizedSms.insertOrRevive(

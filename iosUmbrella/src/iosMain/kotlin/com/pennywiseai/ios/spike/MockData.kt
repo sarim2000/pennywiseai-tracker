@@ -2,6 +2,7 @@
 // from core/data, and formatting from the shared CurrencyFormatter, in M2–M3.
 package com.pennywiseai.ios.spike
 
+import platform.Foundation.NSUserDefaults
 import kotlin.math.abs
 
 internal enum class TxType { Income, Expense, Transfer }
@@ -34,9 +35,18 @@ internal object MockData {
         MockTransaction(12, "Refund Example", "Shopping", 89_900, "INR", TxType.Income, "Sat", "3:22 PM"),
     )
 
-    /** A longer list for the Transactions tab: the same rows repeated with fresh ids. */
-    val longList: List<MockTransaction> = (0 until 5).flatMap { round ->
-        transactions.map { it.copy(id = it.id + round * 100L) }
+    /**
+     * A longer list for the Transactions tab: the same rows repeated with fresh ids. The
+     * `-pwMockRows <n>` launch argument sets its length, for the scroll baseline in
+     * docs/perf-baselines.md; nothing in the UI sets it.
+     */
+    val longList: List<MockTransaction> = run {
+        val rows = NSUserDefaults.standardUserDefaults.integerForKey("pwMockRows").toInt()
+        if (rows > 0) {
+            List(rows) { i -> transactions[i % transactions.size].copy(id = i + 1L) }
+        } else {
+            (0 until 5).flatMap { round -> transactions.map { it.copy(id = it.id + round * 100L) } }
+        }
     }
 
     fun byId(id: Long): MockTransaction? = longList.firstOrNull { it.id == id }

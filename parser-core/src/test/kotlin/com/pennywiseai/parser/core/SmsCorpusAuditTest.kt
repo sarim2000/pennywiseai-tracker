@@ -12,7 +12,7 @@ import java.io.File
  * Skipped unless `SMS_CORPUS_TSV` is set, so normal test runs never touch it.
  *
  * - `SMS_CORPUS_TSV`: input, one message per line, `sender<TAB>epochMillis<TAB>body`,
- *   where the body escapes `\` as `\\` and newlines as `\n` (tabs already replaced).
+ *   where the body escapes `\` as `\\`, newlines as `\n` and carriage returns as `\r` (tabs already replaced).
  * - `SMS_CORPUS_OUT`: output TSV, one line per input line:
  *   `sender, status, parser, type, amount, currency, merchant, account, balance, date, body`.
  *   `status` is `OK`, `NONE` (no parser returned a transaction) or `ERR:<exception>`;
@@ -29,7 +29,13 @@ class SmsCorpusAuditTest {
         while (i < raw.length) {
             val c = raw[i]
             if (c == '\\' && i + 1 < raw.length) {
-                sb.append(if (raw[i + 1] == 'n') '\n' else raw[i + 1])
+                sb.append(
+                    when (raw[i + 1]) {
+                        'n' -> '\n'
+                        'r' -> '\r'
+                        else -> raw[i + 1]
+                    }
+                )
                 i += 2
             } else {
                 sb.append(c)

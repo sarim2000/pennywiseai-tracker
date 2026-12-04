@@ -141,16 +141,18 @@ if [[ -n "$out" ]]; then
     created_out=false
     [[ -d "$out" ]] || { mkdir -p "$out"; created_out=true; }
     work="$(cd "$out" && pwd -P)"
-    if git -C "$work" rev-parse --git-dir >/dev/null 2>&1; then
-        $created_out && rmdir "$work"
-        die "--out $out is inside a git work tree; real SMS must stay out of repos"
-    fi
     if [[ ! -f "$work/$marker" && -n "$(ls -A "$work")" ]]; then
         die "--out $out is not empty; use a new or empty directory"
     fi
 else
     tmp_root="${TMPDIR:-/tmp}"
+    created_out=true
     work="$(mktemp -d "${tmp_root%/}/sms-corpus-audit.XXXXXX")"
+    work="$(cd "$work" && pwd -P)"
+fi
+if git -C "$work" rev-parse --git-dir >/dev/null 2>&1; then
+    $created_out && rmdir "$work"
+    die "$work is inside a git work tree; real SMS must stay out of repos (use --out or TMPDIR elsewhere)"
 fi
 chmod 700 "$work"
 : >"$work/$marker"
@@ -177,6 +179,8 @@ if ((${#senders[@]})); then
             echo "warning: no inbox messages from '$name' (sender names are case-sensitive; see --list)" >&2
             continue
         fi
+        # Skip a sender given twice so its messages are not exported twice.
+        awk -F'\t' -v n="$name" '$2 == n { found = 1 } END { exit !found }' "$work/senders.tsv" && continue
         printf '%s\t%s\n' "$count" "$name" >>"$work/senders.tsv"
     done
 else
@@ -186,7 +190,7 @@ fi
 # --- Export ------------------------------------------------------------------------
 # `content query` prints `Row: N date=<millis>, body=<text>` and a body may span lines,
 # so a record starts at each `Row: N date=` line. Writes sender<TAB>millis<TAB>body with
-# \ -> \\, newline -> \n and tab -> space.
+# \ -> \\, newline -> \n, carriage return -> \r and tab -> space.
 read -r -d '' export_py <<'PY' || true
 import re, sys
 sender = sys.argv[1]
@@ -204,7 +208,7 @@ for line in data.split("\n"):
     elif current is not None:
         current[1].append(line)
 for date, lines in rows:
-    body = "\n".join(lines).replace("\\", "\\\\").replace("\t", " ").replace("\n", "\\n")
+    body = "\n".join(lines).replace("\\", "\\\\").replace("\t", " ").replace("\n", "\\n").replace("\r", "\\r")
     sys.stdout.write(f"{sender}\t{date}\t{body}\n")
 PY
 
@@ -284,7 +288,7 @@ with open(path, encoding="utf-8") as f:
             continue
         if status.startswith("ERR"):
             s["err"] += 1
-        text = re.sub(r"\\(.)", lambda m: " / " if m.group(1) == "n" else m.group(1), body)
+        text = re.sub(r"\\(.)", lambda m: " / " if m.group(1) in "nr" else m.group(1), body)
         if not raw:
             text = re.sub(r"\d+(?:[.,:/-]\d+)*", "#", text)
             text = re.sub(r"\s+", " ", text).strip()

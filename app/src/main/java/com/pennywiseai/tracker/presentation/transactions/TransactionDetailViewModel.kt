@@ -932,11 +932,7 @@ class TransactionDetailViewModel @Inject constructor(
             current?.copy(currency = currency)
         }
         // Recalculate converted amount when currency changes
-        _editableTransaction.value?.let { transaction ->
-            viewModelScope.launch {
-                calculateConvertedAmount(transaction)
-            }
-        }
+        _editableTransaction.value?.let { recalculateConvertedAmount(it) }
     }
 
     // ========== Split Management Methods ==========
@@ -1315,7 +1311,15 @@ class TransactionDetailViewModel @Inject constructor(
     fun cancelEdit() {
         exitEditMode()
         // A currency tried in the editor moved the "≈" line; put back the saved row's.
-        _transaction.value?.let { viewModelScope.launch { calculateConvertedAmount(it) } }
+        _transaction.value?.let { recalculateConvertedAmount(it) }
+    }
+
+    // One lookup at a time, so a slower earlier one can't land over a newer one.
+    private var convertedAmountJob: Job? = null
+
+    private fun recalculateConvertedAmount(transaction: TransactionEntity) {
+        convertedAmountJob?.cancel()
+        convertedAmountJob = viewModelScope.launch { calculateConvertedAmount(transaction) }
     }
 
     /**

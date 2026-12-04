@@ -43,7 +43,8 @@ data class ExpectedTransaction(
     // Assert no reference was extracted — a null `reference` alone isn't checked.
     val expectNullReference: Boolean = false,
     val reportedAvailableCredit: ParsedAvailableCredit? = null,
-    val expectNullReportedAvailableCredit: Boolean = false
+    val expectNullReportedAvailableCredit: Boolean = false,
+    val expectNullBalance: Boolean = false
 )
 
 data class ParserTestCase(
@@ -132,7 +133,9 @@ object ParserTestUtils {
         expected.merchant?.let { if (result.merchant != it) errors.add("Merchant mismatch: expected $it, got ${result.merchant}") }
         expected.reference?.let { if (result.reference != it) errors.add("Reference mismatch: expected $it, got ${result.reference}") }
         expected.accountLast4?.let { if (result.accountLast4 != it) errors.add("Account mismatch: expected $it, got ${result.accountLast4}") }
-        expected.balance?.let { if (result.balance != it) errors.add("Balance mismatch: expected $it, got ${result.balance}") }
+        if ((expected.balance != null || expected.expectNullBalance) && result.balance != expected.balance) {
+            errors.add("Balance mismatch: expected ${expected.balance}, got ${result.balance}")
+        }
         expected.creditLimit?.let { if (result.creditLimit != it) errors.add("Credit limit mismatch: expected $it, got ${result.creditLimit}") }
         if ((expected.reportedAvailableCredit != null || expected.expectNullReportedAvailableCredit) &&
             result.reportedAvailableCredit != expected.reportedAvailableCredit
@@ -183,8 +186,8 @@ object ParserTestUtils {
                 }
             },
             {
-                expected.balance?.let {
-                    assertEquals(it, parsed.balance, "Balance mismatch")
+                if (expected.balance != null || expected.expectNullBalance) {
+                    assertEquals(expected.balance, parsed.balance, "Balance mismatch")
                 }
             },
             {

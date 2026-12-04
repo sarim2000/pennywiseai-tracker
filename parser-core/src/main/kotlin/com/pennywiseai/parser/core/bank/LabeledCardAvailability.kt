@@ -16,12 +16,12 @@ private val indianGroupedAmount = Regex("""[0-9]{1,2}(?:,[0-9]{2})+,[0-9]{3}(?:\
 internal fun labeledCardAvailability(
     message: String,
     label: Regex,
-    expectedCurrency: String
+    expectedCurrency: String?
 ): ParsedAvailableCredit? {
     val field = label.findAll(message).take(2).toList().singleOrNull() ?: return null
     val value = availabilityValue.matchAt(message, field.range.last + 1) ?: return null
     val currency = value.groupValues[1].uppercase()
-    if (currency != expectedCurrency) return null
+    if (expectedCurrency != null && currency != expectedCurrency) return null
     val afterValue = value.range.last + 1
     if (afterValue != message.length && availabilityTrailer.matchAt(message, afterValue) == null) return null
     val raw = value.groupValues[2]

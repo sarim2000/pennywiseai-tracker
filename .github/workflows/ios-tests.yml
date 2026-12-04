@@ -80,6 +80,21 @@ jobs:
           restore-keys: |
             konan-${{ runner.os }}-${{ runner.arch }}-
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      # The app is built with Xcode 27.2 and the iOS 27.2 SDK; a runner image
+      # can carry several Xcodes, and its default may be another one.
+      - name: Select Xcode 27.2
+        run: |
+          set -euo pipefail
+          for app in /Applications/Xcode_27.2.app /Applications/Xcode-27.2.app /Applications/Xcode.app; do
+            developer="$app/Contents/Developer"
+            if [ -x "$developer/usr/bin/xcodebuild" ] && "$developer/usr/bin/xcodebuild" -version | grep -q '^Xcode 27\.2'; then
+              printf 'DEVELOPER_DIR=%s\n' "$developer" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "::error::Xcode 27.2 is not installed on this runner"
+          ls -d /Applications/Xcode*.app
+          exit 1
       - name: Select an available iPhone simulator
         id: simulator
         run: |
@@ -92,17 +107,20 @@ jobs:
               reverse[] | .value[] | select(.name | startswith("iPhone"))][0].udid'
           )"
           echo "device=$device" >> "$GITHUB_OUTPUT"
-      # By task name, so every KMP module (:shared, :parser-core, core/*,
-      # feature/*, :iosUmbrella) compiles for the simulator and runs its iOS tests
-      # without being listed here.
+      # By task name, so every KMP module (:parser-core, core/*, feature/*,
+      # :iosUmbrella) compiles for the simulator and runs its iOS tests without
+      # being listed here. The frozen :shared module is left out.
       - name: Run Kotlin/Native tests
-        run: ./gradlew compileKotlinIosSimulatorArm64 iosSimulatorArm64Test --build-cache --continue
-      - name: Run Swift tests
+        run: ./gradlew compileKotlinIosSimulatorArm64 iosSimulatorArm64Test -x :shared:compileKotlinIosSimulatorArm64 -x :shared:iosSimulatorArm64Test --build-cache --continue
+      # Builds the app with its embedded extensions (the app's build phase
+      # links PennyWiseKit through Gradle) and runs its Swift Testing tests.
+      - name: Build the iOS app and run its Swift tests
         env:
           SIMULATOR: ${{ steps.simulator.outputs.device }}
         run: |
-          xcodebuild test -project iosApp/iosApp.xcodeproj -scheme iosApp \
+          xcodebuild test -project iosApp/PennyWise.xcodeproj -scheme PennyWise \
             -destination "platform=iOS Simulator,id=$SIMULATOR" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/PennyWise-iOS.xcresult" \
             ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -111,7 +129,6 @@ jobs:
           name: ios-test-results
           path: |
             ${{ runner.temp }}/PennyWise-iOS.xcresult
-            shared/build/test-results/iosSimulatorArm64Test
             parser-core/build/test-results/iosSimulatorArm64Test
             core/*/build/test-results/iosSimulatorArm64Test
           retention-days: 7

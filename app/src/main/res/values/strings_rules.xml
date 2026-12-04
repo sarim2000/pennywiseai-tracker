@@ -443,7 +443,7 @@
     <string name="rules_reset">Reset</string>
     <string name="rules_auto_categorization_title">Automatic Categorization</string>
     <string name="rules_auto_categorization_body">Enable rules to automatically categorize your transactions based on patterns</string>
-    <string name="rules_intro">Rules run on every new transaction. They can set a category, rename a merchant, or skip messages you don\'t want saved.</string>
+    <string name="rules_intro">Rules run on transactions PennyWise saves, and fill the category when you add one yourself. They can set a category, rename a merchant, or skip messages you don\'t want saved.</string>
     <string name="rules_new_rule">New rule</string>
     <!-- Tags in front of a rule's two lines: when it matches, then what it does -->
     <string name="rules_clause_when">WHEN</string>

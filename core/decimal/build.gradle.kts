@@ -13,6 +13,13 @@ kotlin {
         // expect class Decimal / enum RoundingMode with JDK typealias actuals.
         freeCompilerArgs.add("-Xexpect-actual-classes")
     }
+
+    sourceSets {
+        commonTest.dependencies {
+            implementation(libs.kotlinx.datetime)
+            implementation(libs.kotlinx.serialization.json)
+        }
+    }
 }
 
 // The golden tables the common tests check every target against (written on the JVM).

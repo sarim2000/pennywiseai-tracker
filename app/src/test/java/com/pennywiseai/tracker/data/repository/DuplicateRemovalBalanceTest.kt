@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.data.repository
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.AccountBalanceDao
 import com.pennywiseai.tracker.data.database.dao.BalanceRowAfter
+import com.pennywiseai.tracker.data.database.dao.BalanceRowAt
 import com.pennywiseai.tracker.data.database.dao.TransactionDao
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
@@ -44,6 +45,20 @@ class DuplicateRemovalBalanceTest {
                     (it.smsSource == null || txns[it.transactionId]?.balanceAfter == null)
                 BalanceRowAfter(it.id, it.balance, it.creditLimit, derived)
             }
+        }
+        coEvery { getOwnBalanceRow(any(), any(), any()) } answers {
+            forAccount(secondArg()).filter { it.transactionId == thirdArg<Long>() }.minByOrNull { it.timestamp }
+        }
+        coEvery { getBalanceRowsAfterPage(any(), any(), any(), any(), any()) } answers {
+            forAccount(secondArg()).filter { it.timestamp > thirdArg<LocalDateTime>() }.sortedBy { it.timestamp }.map {
+                val derived = it.sourceType == "TRANSACTION" &&
+                    (it.smsSource == null || txns[it.transactionId]?.balanceAfter == null)
+                BalanceRowAt(it.id, it.balance, it.creditLimit, derived, it.timestamp)
+            }
+        }
+        coEvery { updateBalanceById(any(), any()) } answers {
+            val i = rows.indexOfFirst { it.id == firstArg<Long>() }
+            rows[i] = rows[i].copy(balance = secondArg())
         }
         coEvery { getOpeningRow(any(), any()) } answers { forAccount().filter { it.sourceType == "OPENING" }.minByOrNull { it.timestamp } }
         coEvery { getManualCurrentRow(any(), any()) } answers { forAccount().filter { it.sourceType == "MANUAL" }.maxByOrNull { it.timestamp } }

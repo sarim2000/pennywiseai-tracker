@@ -172,6 +172,7 @@
     <!-- Transaction totals card -->
     <string name="txn_totals_credit">कार्ड खर्च</string>
     <string name="txn_totals_transfer">स्थानांतरण</string>
+    <!-- Screen-reader text for the Transfer tile's figures with one account in view; %1$s is the amount -->
     <string name="txn_totals_invest">निवेश</string>
     <string name="txn_totals_net">शुद्ध</string>
     <string name="txn_totals_select_currency">मुद्रा चुनें</string>

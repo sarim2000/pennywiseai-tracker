@@ -205,6 +205,9 @@
     <!-- Transaction totals card -->
     <string name="txn_totals_credit">Card spend</string>
     <string name="txn_totals_transfer">Transfer</string>
+    <!-- Screen-reader text for the Transfer tile's figures with one account in view; %1$s is the amount -->
+    <string name="txn_totals_transfer_in">Transfer in %1$s</string>
+    <string name="txn_totals_transfer_out">Transfer out %1$s</string>
     <string name="txn_totals_invest">Invest</string>
     <string name="txn_totals_net">Net</string>
     <string name="txn_totals_select_currency">Select currency</string>

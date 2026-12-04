@@ -241,6 +241,8 @@ class SettingsSearchTest {
             "mascot_playground_title", "settings_notifications_permission_title",
             // Only while the automatic backup passphrase couldn't be unlocked.
             "settings_folder_backup_passphrase_locked_title",
+            // Shown only where a household mailbox is set (debug builds until one is deployed).
+            "household_title",
             // On the hub itself, above the search results' starting point; differs by flavor.
             "support_title",
             // Help links leave the app.

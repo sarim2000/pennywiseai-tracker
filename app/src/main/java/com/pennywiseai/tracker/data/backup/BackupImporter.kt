@@ -10,6 +10,7 @@ import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.*
 import com.pennywiseai.tracker.data.database.entity.builtinKey
 import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.household.HouseholdSync
 import com.pennywiseai.tracker.data.ledger.findUnlinkedTransferPairs
 import com.pennywiseai.tracker.data.ledger.signedAccountSum
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
@@ -44,7 +45,8 @@ class BackupImporter @Inject constructor(
     private val ignoredAccountsStore: IgnoredAccountsStore,
     private val trackedNotificationAppsStore: TrackedNotificationAppsStore,
     private val learnedSendersStore: LearnedSendersStore,
-    private val webhookPreferences: WebhookPreferences
+    private val webhookPreferences: WebhookPreferences,
+    private val householdSync: HouseholdSync
 ) {
 
     /**
@@ -68,6 +70,10 @@ class BackupImporter @Inject constructor(
                 return@withContext ImportResult.Error("Incompatible backup version")
             }
 
+            // An in-place restore reuses transaction ids and must never quietly resume sharing:
+            // stop the household first (it stays stopped even if the import then fails).
+            val householdStopped = strategy == ImportStrategy.REPLACE_ALL && householdSync.stopForRestore()
+
             // Import based on strategy
             var result = try {
                 when (strategy) {
@@ -75,10 +81,10 @@ class BackupImporter @Inject constructor(
                     ImportStrategy.MERGE -> mergeData(backup)
                 }
             } catch (e: android.database.SQLException) {
-                // Only here is "nothing was changed" true: the import transaction rolled back.
-                // Raw SQLite text ("... code 1811") means nothing to the user; the log keeps it.
+                // The personal restore rolled back. Stopping Household was committed separately.
                 Log.e("BackupImporter", "Import failed", e)
-                return@withContext ImportResult.Error("${e.message}", R.string.settings_import_failed_database)
+                val message = if (householdStopped) R.string.settings_import_failed_database_household else R.string.settings_import_failed_database
+                return@withContext ImportResult.Error("${e.message}", message)
             }
             // A backup from before transfer_pair_id can hold pairs marked back then.
             if (result is ImportResult.Success) {

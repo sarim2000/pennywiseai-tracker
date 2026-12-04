@@ -51,7 +51,7 @@ class BackupImporterEncryptedTest {
     private fun seal(bytes: ByteArray) = ByteArrayOutputStream().also {
         BackupCrypto.encrypt(ByteArrayInputStream(bytes), it, passphrase.toCharArray())
     }.toByteArray()
-    private val importer = BackupImporter(context, database, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
+    private val importer = BackupImporter(context, database, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
 
     @Test
     fun encryptedBackupDecodesWithItsPassphrase() {

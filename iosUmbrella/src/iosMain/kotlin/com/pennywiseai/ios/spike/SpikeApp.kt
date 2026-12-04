@@ -76,6 +76,9 @@ internal class SpikeSettings(
     val setThemeMode: (ThemeMode) -> Unit,
     val rtl: Boolean,
     val setRtl: (Boolean) -> Unit,
+    /** Android's "hide Ask" setting: the docked action then takes Ask's slot. */
+    val askVisible: Boolean,
+    val setAskVisible: (Boolean) -> Unit,
     /** Disposes the whole UI and builds it again from saved state (back stacks included). */
     val recreate: () -> Unit,
     val restoreCount: Int,
@@ -87,22 +90,26 @@ internal val LocalSpikeSettings = staticCompositionLocalOf<SpikeSettings> { erro
 internal val LocalBottomBarInset = staticCompositionLocalOf { 0.dp }
 
 /**
- * Launch arguments for scripted checks, e.g. `-pwTheme dark -pwRtl YES`
+ * Launch arguments for scripted checks, e.g. `-pwTheme light|dark|amoled -pwRtl YES -pwHideAsk YES`
  * (UserDefaults' argument domain).
  */
 private fun launchThemeMode(): ThemeMode =
     when (NSUserDefaults.standardUserDefaults.stringForKey("pwTheme")) {
         "light" -> ThemeMode.Light
         "dark" -> ThemeMode.Dark
+        "amoled" -> ThemeMode.Amoled
         else -> ThemeMode.System
     }
 
 private fun launchRtl(): Boolean = NSUserDefaults.standardUserDefaults.boolForKey("pwRtl")
 
+private fun launchAskVisible(): Boolean = !NSUserDefaults.standardUserDefaults.boolForKey("pwHideAsk")
+
 @Composable
 fun SpikeApp(chrome: NavChromeBridge) {
     var themeMode by rememberSaveable { mutableStateOf(launchThemeMode()) }
     var rtl by rememberSaveable { mutableStateOf(launchRtl()) }
+    var askVisible by rememberSaveable { mutableStateOf(launchAskVisible()) }
     var shown by remember { mutableStateOf(true) }
     var restoreCount by remember { mutableIntStateOf(0) }
     val holder = rememberSaveableStateHolder()
@@ -112,6 +119,8 @@ fun SpikeApp(chrome: NavChromeBridge) {
         setThemeMode = { themeMode = it },
         rtl = rtl,
         setRtl = { rtl = it },
+        askVisible = askVisible,
+        setAskVisible = { askVisible = it },
         recreate = { shown = false },
         restoreCount = restoreCount,
     )
@@ -119,13 +128,13 @@ fun SpikeApp(chrome: NavChromeBridge) {
         LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
         LocalSpikeSettings provides settings,
     ) {
-        SpikeTheme(dark = dark) {
+        SpikeTheme(dark = dark, amoled = themeMode == ThemeMode.Amoled) {
             // A Surface, not a background: it also sets the content colour for the dark theme.
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 if (shown) {
                     // Leaving composition saves the shell's state through the
                     // explicit SavedStateConfiguration; coming back restores it.
-                    holder.SaveableStateProvider("shell") { SpikeShell(chrome, dark, rtl) }
+                    holder.SaveableStateProvider("shell") { SpikeShell(chrome, dark, rtl, askVisible) }
                 } else {
                     LaunchedEffect(Unit) {
                         restoreCount++
@@ -148,7 +157,7 @@ private fun NavBackStack<NavKey>.popToRoot() {
 }
 
 @Composable
-private fun SpikeShell(chrome: NavChromeBridge, dark: Boolean, rtl: Boolean) {
+private fun SpikeShell(chrome: NavChromeBridge, dark: Boolean, rtl: Boolean, askVisible: Boolean) {
     val stacks = RootTab.entries.associateWith { tab ->
         key(tab) { rememberNavBackStack(SpikeSavedStateConfiguration, rootKeyOf(tab)) }
     }
@@ -177,7 +186,7 @@ private fun SpikeShell(chrome: NavChromeBridge, dark: Boolean, rtl: Boolean) {
             NavChromeState(
                 tab = if (onRoot) currentTab else null,
                 dockedAction = if (askOpen) null else dockedActionOf(currentTab),
-                askVisible = true,
+                askVisible = askVisible,
                 askSelected = askOpen,
                 primaryArgb = primary,
                 isDark = dark,

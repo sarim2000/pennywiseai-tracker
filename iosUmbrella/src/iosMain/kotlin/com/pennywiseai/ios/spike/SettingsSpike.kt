@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -184,14 +185,15 @@ internal fun SettingsScreen(onBack: () -> Unit) {
 internal fun AppearanceControls(modifier: Modifier = Modifier) {
     val settings = LocalSpikeSettings.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(SpikeSpacing.xs)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(SpikeSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(SpikeSpacing.sm)) {
             ThemeMode.entries.forEach { mode ->
                 ChoiceChip(label = mode.name, selected = settings.themeMode == mode, onClick = { settings.setThemeMode(mode) })
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(SpikeSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(SpikeSpacing.sm)) {
             ChoiceChip(label = "LTR", selected = !settings.rtl, onClick = { settings.setRtl(false) })
             ChoiceChip(label = "RTL", selected = settings.rtl, onClick = { settings.setRtl(true) })
+            ChoiceChip(label = "Ask", selected = settings.askVisible, onClick = { settings.setAskVisible(!settings.askVisible) })
             ChoiceChip(label = "Save + restore UI", selected = false, onClick = settings.recreate)
         }
         if (settings.restoreCount > 0) {

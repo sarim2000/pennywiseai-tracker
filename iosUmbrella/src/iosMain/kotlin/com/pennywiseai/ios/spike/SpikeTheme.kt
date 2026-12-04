@@ -23,7 +23,8 @@ import com.pennywiseai.ios.resources.Res
 import com.pennywiseai.ios.resources.google_sans_flex
 import org.jetbrains.compose.resources.Font
 
-enum class ThemeMode { System, Light, Dark }
+/** [Amoled] is Android's Dark with "AMOLED black" on: pure black surfaces. */
+enum class ThemeMode { System, Light, Dark, Amoled }
 
 internal val BlueOwlLight = lightColorScheme(
     primary = Color(0xFF1565C0),
@@ -87,6 +88,20 @@ internal val BlueOwlDark = darkColorScheme(
     surfaceTint = Color(0xFF90CAF9),
     outlineVariant = Color(0xFF49454F),
     scrim = Color(0xFF000000),
+)
+
+/** Android's withAmoledSurfaces() (core/designsystem Theme.kt): black and near-black surfaces. */
+internal fun ColorScheme.withAmoledSurfaces(): ColorScheme = copy(
+    background = Color(0xFF000000),
+    surface = Color(0xFF1A1A1A),
+    surfaceVariant = Color(0xFF242424),
+    surfaceBright = Color(0xFF2A2A2A),
+    surfaceDim = Color(0xFF0A0A0A),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF141414),
+    surfaceContainer = Color(0xFF1C1C1C),
+    surfaceContainerHigh = Color(0xFF272727),
+    surfaceContainerHighest = Color(0xFF323232),
 )
 
 internal val ColorScheme.income: Color get() = if (isDark) Color(0xFF80CBC4) else Color(0xFF006E61)
@@ -162,13 +177,17 @@ internal val heroAmountStyle: TextStyle
 internal fun resolveDark(mode: ThemeMode): Boolean = when (mode) {
     ThemeMode.System -> isSystemInDarkTheme()
     ThemeMode.Light -> false
-    ThemeMode.Dark -> true
+    ThemeMode.Dark, ThemeMode.Amoled -> true
 }
 
 @Composable
-internal fun SpikeTheme(dark: Boolean, content: @Composable () -> Unit) {
+internal fun SpikeTheme(dark: Boolean, amoled: Boolean, content: @Composable () -> Unit) {
     MaterialExpressiveTheme(
-        colorScheme = if (dark) BlueOwlDark else BlueOwlLight,
+        colorScheme = when {
+            !dark -> BlueOwlLight
+            amoled -> BlueOwlDark.withAmoledSurfaces()
+            else -> BlueOwlDark
+        },
         typography = spikeTypography(dark),
         motionScheme = MotionScheme.expressive(),
         content = content,

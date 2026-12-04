@@ -274,11 +274,19 @@ internal fun TabHeader(title: String, onOpenSettings: () -> Unit, modifier: Modi
         modifier = modifier.fillMaxWidth().padding(vertical = SpikeSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.weight(1f).semantics { heading() },
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.semantics { heading() },
+            )
+            // Placeholder content until the real features land (M6–M8).
+            Text(
+                text = "Preview · sample data",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         ProfileAvatar(onClick = onOpenSettings)
     }
 }

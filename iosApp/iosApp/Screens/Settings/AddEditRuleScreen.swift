@@ -1,205 +1,275 @@
 import Shared
 import SwiftUI
 
+struct RuleEditorCondition: Identifiable, Codable {
+    enum Field: String, CaseIterable, Codable {
+        case merchant = "MERCHANT"
+        case bank = "BANK_NAME"
+        case category = "CATEGORY"
+        case type = "TYPE"
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .merchant: return "Merchant"
+            case .bank: return "Bank"
+            case .category: return "Category"
+            case .type: return "Transaction type"
+            }
+        }
+
+        var operators: [Comparison] {
+            switch self {
+            case .type: return [.equals, .notEquals]
+            default: return [.contains, .equals, .startsWith]
+            }
+        }
+    }
+
+    enum Comparison: String, Codable {
+        case contains = "CONTAINS"
+        case equals = "EQUALS"
+        case notEquals = "NOT_EQUALS"
+        case startsWith = "STARTS_WITH"
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .contains: return "Contains"
+            case .equals: return "Equals"
+            case .notEquals: return "Does not equal"
+            case .startsWith: return "Starts with"
+            }
+        }
+    }
+
+    enum Join: String, Codable {
+        case and = "AND"
+        case or = "OR"
+    }
+
+    var id = UUID()
+    var field: Field = .merchant
+    var comparison: Comparison = .contains
+    var value = ""
+    var logicalOperator: Join = .and
+
+    enum CodingKeys: String, CodingKey {
+        case field, comparison = "operator", value, logicalOperator
+    }
+
+    init(value: String = "") {
+        self.value = value
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        field = try container.decode(Field.self, forKey: .field)
+        comparison = try container.decode(Comparison.self, forKey: .comparison)
+        value = try container.decode(String.self, forKey: .value)
+        logicalOperator = try container.decodeIfPresent(Join.self, forKey: .logicalOperator) ?? .and
+    }
+
+    static func read(_ json: String) -> [Self]? {
+        let data = Data(json.utf8)
+        if let conditions = try? JSONDecoder().decode([Self].self, from: data), !conditions.isEmpty { return conditions }
+        guard let legacy = try? JSONSerialization.jsonObject(with: data) as? [String: String],
+              legacy["type"] == "merchant_contains", let value = legacy["value"] else { return nil }
+        return [Self(value: value)]
+    }
+}
+
+struct RuleEditorAction: Codable {
+    let field: String
+    let actionType: String
+    let value: String
+
+    init(field: String, value: String) {
+        self.field = field
+        self.actionType = "SET"
+        self.value = value
+    }
+
+    static func read(_ json: String) -> [Self]? {
+        let data = Data(json.utf8)
+        if let actions = try? JSONDecoder().decode([Self].self, from: data),
+           actions.allSatisfy({ $0.actionType == "SET" && ["CATEGORY", "TYPE"].contains($0.field) }) {
+            return actions
+        }
+        guard let dict = try? JSONSerialization.jsonObject(with: data) as? [String: String] else { return nil }
+        return [dict["category"].map { Self(field: "CATEGORY", value: $0) },
+                dict["transactionType"].map { Self(field: "TYPE", value: $0) }].compactMap { $0 }
+    }
+}
+
 struct AddEditRuleScreen: View {
     @ObservedObject var viewModel: RulesViewModel
     var editingRule: SharedRuleItem?
     var onSave: () -> Void
 
     @Environment(\.dismiss) private var dismiss
-
     @State private var ruleName = ""
-    @State private var keyword = ""
-    @State private var selectedCategory: String?
-    @State private var selectedType = "EXPENSE"
+    @State private var conditions = [RuleEditorCondition()]
+    @State private var selectedCategory = ""
+    @State private var selectedType = ""
     @State private var isEnabled = true
+    @State private var error: LocalizedStringKey?
+    @State private var unsupportedRule = false
 
     private let transactionTypes = ["EXPENSE", "INCOME", "INVESTMENT", "CREDIT", "TRANSFER"]
 
-    private var isEditing: Bool { editingRule != nil }
-
     var body: some View {
         Form {
-            ruleInfoSection
-            matchSection
-            actionSection
-            if isEditing {
-                enabledSection
+            if unsupportedRule {
+                Section {
+                    Text("This rule uses a condition or action this version can't edit.")
+                }
+            } else {
+                Section("Rule Info") {
+                    TextField("Rule name", text: $ruleName)
+                    if editingRule != nil { Toggle("Rule Enabled", isOn: $isEnabled) }
+                }
+                matchSection
+                Section("Assign To") {
+                    Picker("Category", selection: $selectedCategory) {
+                        Text("Keep current").tag("")
+                        ForEach(viewModel.categories, id: \.self) { Text($0).tag($0) }
+                        if !selectedCategory.isEmpty && !viewModel.categories.contains(selectedCategory) {
+                            Text(selectedCategory).tag(selectedCategory)
+                        }
+                    }
+                    typePicker("Transaction Type", selection: $selectedType, keepCurrent: true)
+                }
             }
+            if let error { Section { Text(error).foregroundStyle(.red) } }
         }
-        .navigationTitle(isEditing ? "Edit Rule" : "New Rule")
+        .navigationTitle(editingRule == nil ? "New Rule" : "Edit Rule")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button(isEditing ? "Save" : "Create") { save() }
-                    .disabled(!isValid)
+                Button("Save", action: save).disabled(!isValid)
             }
         }
         .onAppear {
             viewModel.loadCategories()
-            if let rule = editingRule {
-                ruleName = rule.name
-                isEnabled = rule.isEnabled
-                loadFromJson(rule: rule)
-            }
-        }
-    }
-
-    // MARK: - Sections
-
-    private var ruleInfoSection: some View {
-        Section("Rule Info") {
-            TextField("Rule name", text: $ruleName)
+            loadRule()
         }
     }
 
     private var matchSection: some View {
         Section {
-            TextField("Keyword (e.g. Amazon, Netflix)", text: $keyword)
-        } header: {
-            Text("Match Condition")
-        } footer: {
-            Text("Transactions with merchant names containing this keyword will be matched.")
-        }
-    }
-
-    private var actionSection: some View {
-        Section("Assign To") {
-            categoryPicker
-            typePicker
-        }
-    }
-
-    private var categoryPicker: some View {
-        Group {
-            if viewModel.categories.isEmpty {
-                Text("Loading categories...")
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(viewModel.categories, id: \.self) { category in
-                    Button {
-                        if selectedCategory == category {
-                            selectedCategory = nil
-                        } else {
-                            selectedCategory = category
-                        }
-                    } label: {
-                        HStack {
-                            Circle()
-                                .fill(AppColors.categoryColor(for: category))
-                                .frame(width: 10, height: 10)
-                            Text(category)
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            if selectedCategory == category {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(ThemeManager.shared.accentColor)
-                            }
+            ForEach($conditions) { $condition in
+                VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                    if condition.id != conditions.first?.id {
+                        Picker("Combine", selection: $condition.logicalOperator) {
+                            Text("And").tag(RuleEditorCondition.Join.and)
+                            Text("Or").tag(RuleEditorCondition.Join.or)
                         }
                     }
-                    // A primary label, so a selectable row doesn't read as a link.
-                    .tint(.primary)
+                    Picker("Field", selection: $condition.field) {
+                        ForEach(RuleEditorCondition.Field.allCases, id: \.self) { field in
+                            Text(field.title).tag(field)
+                        }
+                    }
+                    .onChange(of: condition.field) { field in
+                        condition.comparison = field.operators[0]
+                        condition.value = field == .type ? "EXPENSE" : ""
+                    }
+                    Picker("Comparison", selection: $condition.comparison) {
+                        ForEach(condition.field.operators, id: \.self) { comparison in
+                            Text(comparison.title).tag(comparison)
+                        }
+                    }
+                    if condition.field == .type {
+                        typePicker("Match type", selection: $condition.value, keepCurrent: false)
+                    } else {
+                        TextField("Match value", text: $condition.value)
+                    }
+                    if conditions.count > 1 {
+                        Button("Remove condition", role: .destructive) {
+                            let id = condition.id
+                            conditions.removeAll { $0.id == id }
+                        }
+                        .buttonStyle(.borderless)
+                    }
                 }
             }
+            Button {
+                conditions.append(RuleEditorCondition())
+            } label: {
+                Label("Add condition", systemImage: "plus")
+            }
+            .disabled(conditions.count >= 12)
+        } header: {
+            Text("Match Conditions")
+        } footer: {
+            Text("Conditions are evaluated from top to bottom, using the And or Or you choose.")
         }
     }
 
-    private var typePicker: some View {
-        Picker("Transaction Type", selection: $selectedType) {
+    private func typePicker(_ title: LocalizedStringKey, selection: Binding<String>, keepCurrent: Bool) -> some View {
+        Picker(title, selection: selection) {
+            if keepCurrent { Text("Keep current").tag("") }
             ForEach(transactionTypes, id: \.self) { type in
-                Label {
-                    Text(type.capitalized)
-                } icon: {
-                    Image(systemName: AppColors.transactionIcon(for: type))
-                        .foregroundStyle(AppColors.transactionColor(for: type))
-                }
-                .tag(type)
+                Text(type.capitalized).tag(type)
             }
+            let other = selection.wrappedValue
+            if !other.isEmpty && !transactionTypes.contains(other) { Text(other.capitalized).tag(other) }
         }
     }
-
-    private var enabledSection: some View {
-        Section {
-            Toggle("Rule Enabled", isOn: $isEnabled)
-        }
-    }
-
-    // MARK: - Helpers
 
     private var isValid: Bool {
-        !ruleName.trimmingCharacters(in: .whitespaces).isEmpty &&
-        !keyword.trimmingCharacters(in: .whitespaces).isEmpty
+        !unsupportedRule && !ruleName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        conditions.allSatisfy { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } &&
+        (!selectedCategory.isEmpty || !selectedType.isEmpty)
     }
 
     private func save() {
-        let conditionsJson = buildConditionsJson()
-        let actionsJson = buildActionsJson()
-
+        let cleaned = conditions.map { condition in
+            var copy = condition
+            copy.value = condition.value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return copy
+        }
+        let actions = [selectedCategory.isEmpty ? nil : RuleEditorAction(field: "CATEGORY", value: selectedCategory),
+                       selectedType.isEmpty ? nil : RuleEditorAction(field: "TYPE", value: selectedType)].compactMap { $0 }
+        let encoder = JSONEncoder()
+        guard let conditionsData = try? encoder.encode(cleaned),
+              let actionsData = try? encoder.encode(actions) else {
+            error = "Couldn't encode this rule."
+            return
+        }
+        let name = ruleName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let conditionsJson = String(decoding: conditionsData, as: UTF8.self)
+        let actionsJson = String(decoding: actionsData, as: UTF8.self)
+        let saved: Bool
         if let existing = editingRule {
-            _ = viewModel.updateRule(
-                id: existing.id,
-                name: ruleName.trimmingCharacters(in: .whitespaces),
-                conditionsJson: conditionsJson,
-                actionsJson: actionsJson,
-                isEnabled: isEnabled,
-                priority: existing.priority
+            saved = viewModel.updateRule(
+                id: existing.id, name: name, conditionsJson: conditionsJson, actionsJson: actionsJson,
+                isEnabled: isEnabled, priority: existing.priority
             )
         } else {
-            _ = viewModel.createRule(
-                name: ruleName.trimmingCharacters(in: .whitespaces),
-                conditionsJson: conditionsJson,
-                actionsJson: actionsJson,
-                priority: 0
-            )
+            saved = viewModel.createRule(name: name, conditionsJson: conditionsJson, actionsJson: actionsJson, priority: 0)
+        }
+        guard saved else {
+            error = "Couldn't save this rule."
+            return
         }
         onSave()
         dismiss()
     }
 
-    private func buildConditionsJson() -> String {
-        let dict: [String: Any] = [
-            "type": "merchant_contains",
-            "value": keyword.trimmingCharacters(in: .whitespaces)
-        ]
-        guard let data = try? JSONSerialization.data(withJSONObject: dict),
-              let json = String(data: data, encoding: .utf8) else {
-            return "{}"
+    private func loadRule() {
+        guard let rule = editingRule else { return }
+        ruleName = rule.name
+        isEnabled = rule.isEnabled
+        guard let decodedConditions = RuleEditorCondition.read(rule.conditionsJson),
+              let decodedActions = RuleEditorAction.read(rule.actionsJson) else {
+            unsupportedRule = true
+            return
         }
-        return json
-    }
-
-    private func buildActionsJson() -> String {
-        var dict: [String: Any] = [
-            "transactionType": selectedType
-        ]
-        if let cat = selectedCategory {
-            dict["category"] = cat
-        }
-        guard let data = try? JSONSerialization.data(withJSONObject: dict),
-              let json = String(data: data, encoding: .utf8) else {
-            return "{}"
-        }
-        return json
-    }
-
-    private func loadFromJson(rule: SharedRuleItem) {
-        if let data = rule.conditionsJson.data(using: .utf8),
-           let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let value = dict["value"] as? String {
-            keyword = value
-        }
-
-        if let data = rule.actionsJson.data(using: .utf8),
-           let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            if let cat = dict["category"] as? String {
-                selectedCategory = cat
-            }
-            if let type = dict["transactionType"] as? String {
-                selectedType = type
-            }
-        }
+        conditions = decodedConditions
+        selectedCategory = decodedActions.last(where: { $0.field == "CATEGORY" })?.value ?? ""
+        selectedType = decodedActions.last(where: { $0.field == "TYPE" })?.value ?? ""
     }
 }

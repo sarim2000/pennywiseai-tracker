@@ -7,7 +7,9 @@ import com.pennywiseai.shared.data.statement.SliceSharedStatementParser
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 // A synthetic slice statement (layout only; every name, number and reference is made up).
 private val STATEMENT = """
@@ -29,7 +31,26 @@ private val STATEMENT = """
 
 class ImportStatementUseCaseTest {
     private val transactions = FakeTransactions()
-    private val useCase = ImportStatementUseCase(transactions, FakeAccounts())
+    private val useCase = ImportStatementUseCase(
+        transactions,
+        ruleRepository = null,
+        merchantMappingRepository = null,
+        references = { reference -> transactions.rows.filter { it.reference == reference } },
+        write = { candidates, _ ->
+            var inserted = 0
+            for (candidate in candidates) {
+                val row = candidate.transaction
+                if (transactions.getByHash(checkNotNull(row.transactionHash)) != null) continue
+                if (candidate.trustedReference != null && transactions.rows.any {
+                        it.reference == candidate.trustedReference && candidate.matchesReference(it)
+                    }
+                ) continue
+                transactions.insert(row)
+                inserted++
+            }
+            inserted
+        }
+    )
 
     @Test
     fun aSameDayRowInAnotherCurrencyIsNotADuplicate() = runTest {
@@ -44,7 +65,9 @@ class ImportStatementUseCaseTest {
             )
         )
 
-        val result = assertIs<SharedStatementImportResult.Success>(useCase.importFromText(STATEMENT))
+        val preview = useCase.previewText(STATEMENT)
+        assertEquals(1, transactions.rows.size)
+        val result = assertIs<SharedStatementImportResult.Success>(useCase.commit(preview, listOf(0)))
 
         assertEquals(1, result.imported)
         assertEquals(0, result.skippedDuplicates)
@@ -52,19 +75,127 @@ class ImportStatementUseCaseTest {
     }
 
     @Test
-    fun aSameDayRowInTheSameCurrencyStillIsADuplicate() = runTest {
+    fun sameAmountForAnotherMerchantIsNotADuplicate() = runTest {
         val row = SliceSharedStatementParser().parse(STATEMENT).single()
         transactions.insert(
             SharedTransaction(
-                amountMinor = 1_235L, merchantName = "Other Shop", category = "Shopping",
+                amountMinor = 1_235L, merchantName = "Different Shop", category = "Shopping",
                 transactionType = SharedTransactionType.EXPENSE, occurredAtEpochMillis = row.timestampEpochMillis,
                 currency = "INR"
             )
         )
 
-        val result = assertIs<SharedStatementImportResult.Success>(useCase.importFromText(STATEMENT))
+        val preview = useCase.previewText(STATEMENT)
+        assertFalse(preview.rows.single().isDuplicate)
+        assertFalse(preview.rows.single().isPossibleDuplicate)
+        val result = assertIs<SharedStatementImportResult.Success>(useCase.commit(preview, listOf(0)))
 
-        assertEquals(0, result.imported)
-        assertEquals(1, result.skippedDuplicates)
+        assertEquals(1, result.imported)
+        assertEquals(0, result.skippedDuplicates)
+    }
+
+    @Test
+    fun preservesIdenticalPurchasesAndReusingTheSamePreviewIsIdempotent() = runTest {
+        val row = SliceSharedStatementParser().parse(STATEMENT).single().copy(reference = null)
+        val preview = useCase.previewRows(listOf(row, row), invalidRows = 0)
+        assertTrue(transactions.rows.isEmpty())
+        val result = assertIs<SharedStatementImportResult.Success>(useCase.commit(preview, listOf(0, 1)))
+        assertEquals(2, result.imported)
+
+        val retry = assertIs<SharedStatementImportResult.Success>(useCase.commit(preview, listOf(0, 1)))
+        assertEquals(0, retry.imported)
+        assertEquals(2, retry.skippedDuplicates)
+        assertTrue(useCase.previewRows(listOf(row, row), invalidRows = 0).rows.all { it.isDuplicate })
+    }
+
+    @Test
+    fun onlySelectedRowsAreSaved() = runTest {
+        val row = SliceSharedStatementParser().parse(STATEMENT).single()
+        val other = row.copy(merchant = "Test Market", reference = "999900000001")
+        val preview = useCase.previewRows(listOf(row, other), invalidRows = 0)
+        assertIs<SharedStatementImportResult.Error>(useCase.commit(preview, emptyList()))
+        assertTrue(transactions.rows.isEmpty())
+        useCase.commit(preview, listOf(1))
+        assertEquals("Test Market", transactions.rows.single().merchantName)
+    }
+
+    @Test
+    fun googlePayKeepsEachRowsDateAndReceivingAccount() = runTest {
+        val preview = useCase.previewText(
+            """
+            Google Pay
+            01 Sep,
+            2025
+            03:02 PM
+            Received from Sample Store
+            UPI Transaction ID: 999900000001
+            Paid to Example Bank 1234
+            ₹12.00
+            02 Sep, 2025 Paid to Test Market ₹12.00
+            03:05 PM UPI Transaction ID: 999900000002
+            Paid by Example Bank 1234
+            """.trimIndent()
+        )
+        assertEquals(listOf("Sample Store", "Test Market"), preview.rows.map { it.merchantName })
+        assertEquals(listOf("INCOME", "EXPENSE"), preview.rows.map { it.transactionType })
+        assertEquals(listOf("Example Bank", "Example Bank"), preview.rows.map { it.bankName })
+        assertEquals(86_580_000L, preview.rows[1].occurredAtEpochMillis - preview.rows[0].occurredAtEpochMillis)
+    }
+
+    @Test
+    fun paytmResolvesDatesAcrossNewYearAndSkipsMandates() = runTest {
+        val preview = useCase.previewText(
+            """
+            Paytm Statement for
+            18 JUL'25 - 17 JUL'26
+            17 Jul
+            8:24 PM
+            Money sent to Example Shop
+            UPI Ref No: 999900000002
+            Example Bank - 1234
+            - Rs.220
+            29 Dec
+            9:30 AM
+            Received from Sample Shop
+            UPI Ref No: 999900000003
+            Example Bank - 1234
+            + Rs.50.00
+            30 Jun
+            2:28 AM
+            Money unblocked for Sample IPO
+            UPI Ref No: 999900000004
+            Example Bank - 1234
+            Rs.50.00
+            """.trimIndent()
+        )
+        assertEquals(listOf(22_000L, 5_000L), preview.rows.map { it.amountMinor })
+        assertEquals(listOf("EXPENSE", "INCOME"), preview.rows.map { it.transactionType })
+        assertTrue(preview.rows[0].occurredAtEpochMillis > preview.rows[1].occurredAtEpochMillis)
+        assertEquals(0, preview.invalidRows)
+    }
+
+    @Test
+    fun iciciUsesBalanceToTellCreditsFromDebits() = runTest {
+        val preview = useCase.previewText(
+            """
+            ICICI Bank
+            Account No: 999900001234
+            DATE
+            PARTICULARS
+            DEPOSITS
+            WITHDRAWALS
+            BALANCE
+            B/F: 100.00
+            UPI/TEST STORE/999900000001
+            01-06-2026
+            25.00
+            75.00
+            02-06-2026 UPI/SAMPLE SHOP/999900000002 5.00 80.00
+            """.trimIndent()
+        )
+        assertEquals(listOf(2_500L, 500L), preview.rows.map { it.amountMinor })
+        assertEquals(listOf(7_500L, 8_000L), preview.rows.map { it.balanceAfterMinor })
+        assertEquals(listOf("EXPENSE", "INCOME"), preview.rows.map { it.transactionType })
+        assertEquals(0, preview.invalidRows)
     }
 }

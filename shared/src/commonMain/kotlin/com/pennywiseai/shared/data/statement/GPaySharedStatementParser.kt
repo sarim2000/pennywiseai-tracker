@@ -3,75 +3,117 @@ package com.pennywiseai.shared.data.statement
 import com.pennywiseai.shared.data.model.SharedTransactionType
 
 class GPaySharedStatementParser : SharedStatementParser {
-    companion object {
-        private val keywords = listOf("gpay", "google pay")
-        // Anchored amount pattern: requires ₹/Rs prefix, captures exactly one number
-        // with (?!\d) lookahead to prevent matching across concatenated PDF columns
-        private val amountPattern = Regex("""(?:₹|Rs\.?\s*)([\d,]+(?:\.\d{1,2})?)(?!\d)""")
-        private val upiPattern = Regex("""UPI\s+[Tt]ransaction\s+ID\s*[:\-]?\s*(\d+)""")
-        private val paidToPattern = Regex("""Paid\s+to\s+(.+?)(?:\n|$)""")
-        private val receivedFromPattern = Regex("""Received\s+from\s+(.+?)(?:\n|$)""")
-        private val paidByPattern = Regex("""Paid\s+by\s+(.+?)(?:\n|$)""")
-        private val accountLast4Pattern = Regex("""[Xx*]+(\d{4})""")
-        private val bankNameSeparatorPattern = Regex("""[•\-–]""")
-        // Max reasonable transaction amount: ₹1 crore = 10,000,000.00 = 1_000_000_000 paise
-        private const val MAX_AMOUNT_MINOR = 1_000_000_000L
-    }
+    private val anchor = Regex("""^(Paid\s+to|Received\s+from)\s+(.+)$""", RegexOption.IGNORE_CASE)
+    private val reference = Regex("""UPI\s+Transaction\s+ID\s*[:\-]?\s*(\d+)""", RegexOption.IGNORE_CASE)
+    private val account = Regex("""^Paid\s+(?:by|to)\s+(.*?)\s*[Xx*]*(\d{4})$""", RegexOption.IGNORE_CASE)
+    private val date = Regex("""^(\d{1,2})\s+([A-Za-z]{3}),?(?:\s+(20\d{2}))?(?:\s+(.+))?$""")
+    private val year = Regex("""^(20\d{2})$""")
+    private val clock = Regex("""^(\d{1,2}):(\d{2})\s*([AaPp][Mm])(?:\s+(.+))?$""")
+    private val amount = Regex("""(?:₹|Rs\.?)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*$""")
 
     override fun canHandle(text: String): Boolean {
         val lower = text.lowercase()
-        return keywords.any { it in lower } && lower.contains("upi transaction id")
+        return ("gpay" in lower || "google pay" in lower) && "upi transaction id" in lower
     }
 
-    override fun parse(text: String): List<SharedParsedStatementTransaction> {
-        return splitBlocks(text).mapNotNull { parseBlock(it) }
-    }
+    override fun parse(text: String): List<SharedParsedStatementTransaction> = split(text).mapNotNull(::parseRow)
 
-    private fun splitBlocks(text: String): List<String> {
-        val blocks = mutableListOf<String>()
-        var current = StringBuilder()
-        var inBlock = false
-        text.lines().forEach { line ->
-            val trimmed = line.trimStart()
-            if (trimmed.startsWith("Paid to", true) || trimmed.startsWith("Received from", true)) {
-                if (inBlock && current.isNotEmpty()) {
-                    blocks.add(current.toString())
-                    current = StringBuilder()
-                }
-                inBlock = true
+    override fun recognizedRows(text: String, parsedCount: Int): Int = split(text).size
+
+    private data class Block(
+        val date: List<String>?,
+        var year: String?,
+        var clock: List<String>?,
+        val lines: MutableList<String> = mutableListOf()
+    )
+
+    private fun split(text: String): List<Block> {
+        val rows = mutableListOf<Block>()
+        var current: Block? = null
+        var pendingDate: List<String>? = null
+        var pendingYear: String? = null
+        var pendingClock: List<String>? = null
+        var awaitingAccount = false
+
+        fun start(line: String) {
+            val amountPart = amount.find(line)
+            val merchantPart = if (amountPart == null) line else line.take(amountPart.range.first).trimEnd()
+            val block = Block(pendingDate, pendingYear, pendingClock, mutableListOf(merchantPart))
+            amountPart?.let { block.lines.add(it.value) }
+            current = block
+            rows.add(block)
+            pendingDate = null
+            pendingYear = null
+            pendingClock = null
+            awaitingAccount = false
+        }
+
+        for (raw in text.lineSequence()) {
+            var line = raw.replace(SPACE, " ").trim()
+            if (line.isEmpty()) continue
+            val day = date.matchEntire(line)?.groupValues
+            if (day != null && day[2].lowercase() in STATEMENT_MONTHS) {
+                pendingDate = day
+                pendingYear = day[3].ifBlank { null }
+                line = day[4]
+                if (line.isEmpty()) continue
+            } else if (pendingDate != null && year.matches(line)) {
+                pendingYear = line
+                continue
             }
-            if (inBlock) current.appendLine(line)
+
+            clock.matchEntire(line)?.groupValues?.let { time ->
+                when {
+                    pendingDate != null -> pendingClock = time
+                    current?.clock == null -> current?.clock = time
+                }
+                line = time[4]
+            }
+            if (line.isEmpty()) continue
+            if (pendingDate == null && awaitingAccount && account.matches(line)) {
+                current?.lines?.add(line)
+                awaitingAccount = false
+            } else if (anchor.matches(line)) {
+                start(line)
+            } else if (pendingDate == null) {
+                current?.let {
+                    it.lines.add(line)
+                    if (reference.containsMatchIn(line)) awaitingAccount = true
+                }
+            }
         }
-        if (current.isNotEmpty()) blocks.add(current.toString())
-        return blocks
+        return rows
     }
 
-    private fun parseBlock(block: String): SharedParsedStatementTransaction? {
-        val amountMinor = amountPattern.find(block)?.groupValues?.getOrNull(1)?.let(::amountToMinor) ?: return null
-        if (amountMinor <= 0 || amountMinor > MAX_AMOUNT_MINOR) return null
-        val type = when {
-            block.trimStart().startsWith("Paid to", true) -> SharedTransactionType.EXPENSE
-            block.trimStart().startsWith("Received from", true) -> SharedTransactionType.INCOME
-            else -> return null
-        }
-        val merchant = if (type == SharedTransactionType.EXPENSE) {
-            paidToPattern.find(block)?.groupValues?.getOrNull(1)?.trim()
-        } else {
-            receivedFromPattern.find(block)?.groupValues?.getOrNull(1)?.trim()
-        }
-        val reference = upiPattern.find(block)?.groupValues?.getOrNull(1)
-        val paidByText = paidByPattern.find(block)?.groupValues?.getOrNull(1).orEmpty()
-        val accountLast4 = accountLast4Pattern.find(paidByText)?.groupValues?.getOrNull(1)
-        val bankName = paidByText.replace(accountLast4Pattern, "").replace(bankNameSeparatorPattern, "").trim().ifEmpty { "UPI (GPay)" }
+    private fun parseRow(row: Block): SharedParsedStatementTransaction? {
+        val date = row.date ?: return null
+        val year = row.year?.toIntOrNull() ?: return null
+        val day = date[1].toIntOrNull() ?: return null
+        val month = STATEMENT_MONTHS[date[2].lowercase()] ?: return null
+        val hour = row.clock?.let { twelveHour(it[1].toInt(), it[3]) ?: return null } ?: 12
+        val minute = row.clock?.get(2)?.toInt() ?: 0
+        val timestamp = checkedIstDate(year, month, day, hour, minute) ?: return null
+        val merchant = anchor.matchEntire(row.lines.first()) ?: return null
+        val amount = row.lines.firstNotNullOfOrNull { line ->
+            amount.matchEntire(line)?.groupValues?.get(1)?.let(::amountToMinor)
+        } ?: return null
+        if (amount !in 1..1_000_000_000L) return null
+        val accountMatch = row.lines.drop(1).firstNotNullOfOrNull(account::matchEntire)
         return SharedParsedStatementTransaction(
-            amountMinor = amountMinor,
-            transactionType = type,
-            merchant = merchant,
-            reference = reference,
-            accountLast4 = accountLast4,
-            bankName = bankName,
-            timestampEpochMillis = fallbackTimestamp(),
-            rawText = block.trim()
+            amountMinor = amount,
+            transactionType = if (merchant.groupValues[1].startsWith("Paid", true)) SharedTransactionType.EXPENSE else SharedTransactionType.INCOME,
+            merchant = merchant.groupValues[2].trim(),
+            reference = row.lines.firstNotNullOfOrNull { reference.find(it)?.groupValues?.get(1) },
+            accountLast4 = accountMatch?.groupValues?.get(2),
+            bankName = accountMatch?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() } ?: "UPI (GPay)",
+            timestampEpochMillis = timestamp,
+            rawText = row.lines.joinToString("\n"),
+            // The old reader timestamped every GPay transaction at the time of import.
+            usesLegacyPdfHash = false
         )
+    }
+
+    private companion object {
+        val SPACE = Regex("""[\u00A0\u202F\u2007\t]""")
     }
 }

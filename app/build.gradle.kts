@@ -19,7 +19,10 @@ val localProperties = Properties().apply {
 
 android {
     namespace = "com.pennywiseai.tracker"
-    compileSdk = 37
+    // 37.1: Compose Multiplatform 1.13 needs it (docs/kmp-dependency-matrix.md).
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     buildFeatures {
         buildConfig = true

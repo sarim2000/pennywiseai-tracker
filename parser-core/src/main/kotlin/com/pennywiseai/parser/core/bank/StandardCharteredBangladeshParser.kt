@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import com.pennywiseai.parser.core.ParsedAvailableCredit
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -58,7 +59,8 @@ class StandardCharteredBangladeshParser : BankParser() {
                 accountLast4 = suffix, balance = balance,
                 creditLimit = availableCredit,
                 smsBody = smsBody, sender = sender, timestamp = timestamp,
-                bankName = getBankName(), isFromCard = card, currency = getCurrency()
+                bankName = getBankName(), isFromCard = card, currency = getCurrency(),
+                reportedAvailableCredit = if (card) availableCredit?.let { ParsedAvailableCredit(it, getCurrency()) } else null
             )
         }
 

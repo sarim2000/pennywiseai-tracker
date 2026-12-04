@@ -56,7 +56,7 @@ Path prefixes: `A/` = `app/src/main/java/com/pennywiseai/tracker/`, `I/` = `iosA
 | "What was this?" reclassification | Yes | No | Port to common | None | `A/presentation/transactions/WhatWasThis.kt` |
 | Mascot, celebrations, spotlight tutorial, What's New | Yes | No | Port to common | None | `A/ui/components/mascot/`, `A/ui/components/SpotlightTutorial.kt`, `A/ui/components/WhatsNew.kt` |
 | **Profiles** | | | | | |
-| Local profile storage | One database, Long IDs, "All profiles" filter, account-inherited profiles | One file per profile | Platform-specific storage behind a common `LedgerScope` | None | [ADR-0010](adr/0010-ios-profiles-are-one-canonical-database-file-each.md). `A/domain/model/ProfileFilters.kt`, `I/App/LocalProfiles.swift` |
+| Local profile storage | One database, Long IDs, "All profiles" filter, account-inherited profiles | One file per profile | Platform-specific storage behind a common `LedgerScope` | None | [ADR-0010](adr/0010-one-database-with-profile-rows-on-both-platforms.md). `A/domain/model/ProfileFilters.kt`, `I/App/LocalProfiles.swift` |
 | Confirmed, resumable profile erasure | No (profile delete only) | Yes | Platform-only (iOS file model) | None | `A/data/repository/ProfileRepository.kt`, `I/App/LocalProfiles.swift` |
 | Shortcut destination profile | n/a | Yes | Platform-only (Shortcuts) | None (catalog in DataStore) | `I/App/LocalProfiles.swift` |
 | **AI and integrations** | | | | | |

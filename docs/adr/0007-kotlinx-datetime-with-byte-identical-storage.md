@@ -11,9 +11,9 @@ About 250 Android files use `java.time`, which doesn't exist on Kotlin/Native. D
 - The reader also accepts older stored forms: `T` or space separated, with or without seconds and fractions (`parseStoredDateTime`), and treats `0000-00-00` as null.
 - Some DAO SQL writes date-times itself with `strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime')`, for example the category rename in `CategoryDao`, so millisecond forms are also in real databases.
 
-String comparison of these values drives range queries (`DateQueryWindow`), ordering and backups. The legacy iOS store keeps epoch milliseconds instead.
+String comparison of these values drives range queries (`DateQueryWindow`), ordering and backups.
 
-We use `kotlinx-datetime` in commonMain behind a small `AppDates` compatibility layer in `core/common`. The common TypeConverters must write exactly the bytes today's `Converters` write and read every form today's reader accepts. The oracle is today's `Converters` output, recorded in `docs/stored-formats.md` (spike S2), not `toString()`. The same document sets the policy for turning legacy iOS epoch milliseconds into civil date-times during the one-time iOS migration.
+We use `kotlinx-datetime` in commonMain behind a small `AppDates` compatibility layer in `core/common`. The common TypeConverters must write exactly the bytes today's `Converters` write and read every form today's reader accepts. The oracle is today's `Converters` output, recorded in `docs/stored-formats.md` (spike S2), not `toString()`. iOS uses the same converters on a fresh database, so the legacy iOS store's epoch milliseconds never need converting.
 
 ## Rejected alternatives
 
@@ -24,5 +24,5 @@ We use `kotlinx-datetime` in commonMain behind a small `AppDates` compatibility 
 ## Consequences
 
 - The date port is test-gated before any converter moves. Write: for 10k random values, the stored bytes equal today's formatter output. Read: every historical form parses to the same value. Range membership: `DateQueryWindow` queries select the same rows before and after. DST gap and overlap days in at least three time zones. Backup JSON date forms round-trip.
-- The catalog pins `kotlinx-datetime` 0.7.1 for `shared`, and `:app` can resolve a different version transitively. One version is chosen and pinned in the KMP dependency matrix before the port starts.
+- The catalog pins `kotlinx-datetime` 0.7.1 for `shared`, and `:app` resolves `0.8.0-0.6.x-compat` transitively. The toolchain upgrade moves everything to 0.8.0 and pins it in the KMP dependency matrix before the port starts ([ADR-0013](0013-latest-stable-toolchain.md)).
 - Code that needs a clock or time zone gets it from a `TimeProvider` in `core/common`, so tests can fix both.

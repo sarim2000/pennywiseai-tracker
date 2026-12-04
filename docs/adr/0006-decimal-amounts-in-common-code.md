@@ -12,7 +12,7 @@ We add a `core/decimal` module with `expect class Decimal`. On Android and the J
 - `setScale` and `divide` under every `RoundingMode`
 - `toString()`, including exponent forms such as `1E+3`, because `toString()` is what the database and backups store
 
-Spike S2 chooses between wrapping `com.ionspin.kotlin:bignum` and growing the parser-core shim into a full implementation, and runs Android's real `Converters`, `BackupModels` serializers, `CurrencyFormatterTest` and `MoneyTotals` tests on both JVM and Native. Storage stays TEXT. `MinorUnits` stays as the bridge for code that reads or writes minor units, such as the readers for legacy iOS stores and backups.
+Spike S2 chooses between wrapping `com.ionspin.kotlin:bignum` and growing the parser-core shim into a full implementation, and runs Android's real `Converters`, `BackupModels` serializers, `CurrencyFormatterTest` and `MoneyTotals` tests on both JVM and Native. Storage stays TEXT. `MinorUnits` stays as the bridge for minor-unit APIs.
 
 ## Rejected alternatives
 
@@ -25,4 +25,4 @@ Spike S2 chooses between wrapping `com.ionspin.kotlin:bignum` and growing the pa
 - Android code keeps compiling unchanged: `Decimal` is `BigDecimal` there. Common code uses only the `expect` operators and extension functions `core/decimal` declares (`plus`, `minus`, `times`, `compareTo`, `setScale`, `stripTrailingZeros`, `toPlainString`, `RoundingMode`).
 - The AGENTS.md money rules don't change: amounts stay currency-tagged, and `sumByCurrency` stays the only way to total a possibly mixed list.
 - The parser-core shim is replaced by `core/decimal`, which removes its precision limit.
-- Migrating legacy iOS amounts depends on the scale each source schema version used. `docs/stored-formats.md` (spike S2) records those scales, and the migrator reads it from there, never from today's ISO table.
+- No legacy iOS amounts are converted: the iOS app has no users, and it starts with a fresh database ([ADR-0005](0005-android-schema-is-canonical.md)).

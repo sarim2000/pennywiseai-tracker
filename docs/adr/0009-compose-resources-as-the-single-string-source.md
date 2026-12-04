@@ -11,7 +11,7 @@ We use Compose Multiplatform resources: `core/resources/src/commonMain/composeRe
 Two surfaces keep their own files:
 
 - **Android-only surfaces** (notifications posted by workers, Glance widgets, tiles, manifest labels, notification channels) keep a small set in `app/src/main/res`. A test checks the two sets don't share keys.
-- **iOS-native surfaces** (App Intents and Siri phrases, WidgetKit, the Share extension, Info.plist permission text) get their `.xcstrings` generated from the common source by a script, one catalog per target. Shortcut intent identifiers and today's phrase content are kept.
+- **iOS-native surfaces** (App Intents and Siri phrases, WidgetKit, the Share extension, Info.plist permission text) get their `.xcstrings` generated from the common source by a script, one catalog per target. The Shortcuts are redesigned from Android's feature set, so their phrases are new keys too.
 
 ## Rejected alternatives
 
@@ -23,5 +23,5 @@ Two surfaces keep their own files:
 
 - The converter must translate Android format syntax (positional `%2$02d`, `%%`), escapes (`\'`, `\"`, `\n`, `\@`), CDATA and markup, and plurals. Compose resources don't style markup, so styled strings become `AnnotatedString` builders.
 - Tests check rendered output, not just files: [`StringPlaceholderParityTest`](../../app/src/test/java/com/pennywiseai/tracker/resources/StringPlaceholderParityTest.kt) moves to common and checks the converted syntax. Golden tests cover Arabic plural categories, the `ar-rSA` → `ar` fallback, bidi isolation of amounts and names, and escapes. iOS checks per-app language selection and that resources are present in the archived app, not just debug builds.
-- iOS keys that mean the same as an Android key reuse the Android key. iOS-only flows get new keys. Arabic iOS translations go into the Crowdin translation memory, so none are lost.
+- The legacy iOS strings aren't carried over: Android's strings are the source, and new keys are added only for iOS-only flows (Shortcuts setup, Foundation Models availability). The legacy Arabic iOS translations go into the Crowdin translation memory as suggestions, so none are lost.
 - Each feature PR updates `crowdin.yml` and the source-path triggers in `.github/workflows/crowdin.yml` for the files it moves.

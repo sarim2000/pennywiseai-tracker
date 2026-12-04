@@ -314,8 +314,7 @@ export function categoryProposal(raw: unknown): ReviewedProposal | null {
 	if (!value || Object.keys(value).some((key) => !["name", "is_income", "idempotency_key"].includes(key))) return null;
 	const { name, is_income } = value;
 	const idempotencyKey = uuid(value.idempotency_key);
-	if (!idempotencyKey || typeof name !== "string" || name.length > 100 || !name.trim() ||
-		/[\u0000-\u001f\u007f-\u009f]/.test(name) || (is_income !== undefined && typeof is_income !== "boolean")) return null;
+	if (!idempotencyKey || !aliasText(name, false) || (is_income !== undefined && typeof is_income !== "boolean")) return null;
 	return { idempotencyKey, name: "create_category", arguments: { name, ...(is_income === undefined ? {} : { is_income }) } };
 }
 
@@ -504,7 +503,7 @@ function calendarDate(value: unknown): boolean {
 
 function aliasText(value: unknown, allowEmpty: boolean): value is string {
 	return typeof value === "string" && value.length <= 100 &&
-		((allowEmpty && value === "") || value.trim().length > 0) && !/[\u0000-\u001f\u007f-\u009f\uD800-\uDFFF]/u.test(value);
+		((allowEmpty && value === "") || value.trim().length > 0) && !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\uD800-\uDFFF]/u.test(value);
 }
 
 export function statusOperation(raw: unknown): string | null {

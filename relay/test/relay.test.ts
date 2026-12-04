@@ -264,6 +264,9 @@ describe("versioned iPhone write review", () => {
 			{ name: "x".repeat(101), idempotency_key: crypto.randomUUID() },
 			{ name: "Fixture", idempotency_key: crypto.randomUUID(), grantId: "a".repeat(32) },
 			{ name: "Fixture", idempotency_key: crypto.randomUUID(), is_income: 1 },
+			{ name: "Fixture\uD800", idempotency_key: crypto.randomUUID() },
+			{ name: "\u202EerutxiF", idempotency_key: crypto.randomUUID() },
+			{ name: "Fixture \u2066Food\u2069", idempotency_key: crypto.randomUUID() },
 		]) expect((await reviewedMcp(token!, "propose_create_category", args)).error?.code).toBe(-32602);
 		expect(phone.seen).toHaveLength(1);
 		phone.ws.close();
@@ -648,6 +651,7 @@ describe("version 6 reviewed merchant categorization and rule changes", () => {
 			["create_rule", { ...rule, conditions: [{ field: "NARRATION", operator: "EQUALS", value: "Fixture" }] }],
 			["create_rule", { ...rule, conditions: [{ field: "TYPE", operator: "STARTS_WITH", value: "EXPENSE" }] }],
 			["create_rule", { ...rule, conditions: [{ field: "TYPE", operator: "EQUALS", value: "INVALID" }] }],
+			["create_rule", { ...rule, conditions: [{ field: "MERCHANT", operator: "CONTAINS", value: "\u202EerutxiF" }] }],
 			["create_rule", { ...rule, actions: [{ field: "TYPE", actionType: "SET", value: "INCOME" }], apply_to_past: "all" }],
 			["create_rule", { ...rule, actions: [...actions, ...actions] }],
 			["create_rule", { ...rule, actions: [{ field: "CATEGORY", actionType: "BLOCK", value: "" }] }],

@@ -391,10 +391,10 @@ Liv	Purchase of AED 5.50 with Debit Card ending 1234 at CAFE NERO, Dubai. Avl Ba
 Liv	Purchase of AED 150.00 with Debit Card ending 5678 at DUBAI MALL PARKING. Avl Balance is AED 2,500.00.	EXPENSE|150.00|DUBAI MALL PARKING|5678|2500.00|Liv Bank|AED|null|true|c44e7dbfc7f3150353ecc261b69ce2fa
 Liv	AED 1,000.00 has been credited to account 095XXX71XXXO1. Current balance is AED 5,000.00.	INCOME|1000.00|Account Credit|5711|5000.00|Liv Bank|AED|null|false|f1fe45acbefd66597eee27b9517e5306
 Liv	Purchase of AED 5,999.99 with Debit Card ending 9999 at ELECTRONICS STORE, Abu Dhabi. Avl Balance is AED 10,000.00.	EXPENSE|5999.99|ELECTRONICS STORE|9999|10000.00|Liv Bank|AED|null|true|76b64018139d1038e7b2ea679f12ec62
-Liv	Purchase of USD 75.00 with Debit Card ending 4878 at AMAZON.COM. Avl Balance is AED 4,100.00.	EXPENSE|75.00|AMAZON.COM|4878|4100.00|Liv Bank|USD|null|true|6a7fffaae9f76c37d23028bf619c43d2
-Liv	Purchase of EUR 50.00 with Debit Card ending 1234 at BOOKING.COM. Avl Balance is AED 3,800.00.	EXPENSE|50.00|BOOKING.COM|1234|3800.00|Liv Bank|EUR|null|true|094cdf8c6bfd893b064e0f88ed425773
-Liv	Purchase of GBP 100.00 with Debit Card ending 5678 at MARKS AND SPENCER. Avl Balance is AED 3,200.00.	EXPENSE|100.00|MARKS AND SPENCER|5678|3200.00|Liv Bank|GBP|null|true|4f7a9d425e289735556e20d37a34e73a
-Liv	USD 200.00 has been credited to account 095XXX71XXXO1. Current balance is AED 6,000.00.	INCOME|200.00|Account Credit|5711|6000.00|Liv Bank|USD|null|false|f01cc62f00279156731b6334611733a0
+Liv	Purchase of USD 75.00 with Debit Card ending 4878 at AMAZON.COM. Avl Balance is AED 4,100.00.	EXPENSE|75.00|AMAZON.COM|4878|4100.00|Liv Bank|USD|AED|true|6a7fffaae9f76c37d23028bf619c43d2
+Liv	Purchase of EUR 50.00 with Debit Card ending 1234 at BOOKING.COM. Avl Balance is AED 3,800.00.	EXPENSE|50.00|BOOKING.COM|1234|3800.00|Liv Bank|EUR|AED|true|094cdf8c6bfd893b064e0f88ed425773
+Liv	Purchase of GBP 100.00 with Debit Card ending 5678 at MARKS AND SPENCER. Avl Balance is AED 3,200.00.	EXPENSE|100.00|MARKS AND SPENCER|5678|3200.00|Liv Bank|GBP|AED|true|4f7a9d425e289735556e20d37a34e73a
+Liv	USD 200.00 has been credited to account 095XXX71XXXO1. Current balance is AED 6,000.00.	INCOME|200.00|Account Credit|5711|6000.00|Liv Bank|USD|AED|false|f01cc62f00279156731b6334611733a0
 Liv	Your Liv Bank OTP is 123456. Valid for 5 minutes. Do not share with anyone.	NONE
 Liv	Enjoy exclusive offers with Liv Bank! Download our app today for amazing rewards.	NONE
 Liv	Your purchase of AED 500.00 has failed due to insufficient balance. Please top up your account.	NONE

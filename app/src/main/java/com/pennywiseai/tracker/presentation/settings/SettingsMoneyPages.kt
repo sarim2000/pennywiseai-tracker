@@ -15,11 +15,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.household.HouseholdMailbox
 import com.pennywiseai.tracker.domain.loan.UpiRequest
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.navigation.BottomNavItem
 import com.pennywiseai.tracker.navigation.BudgetGroups
 import com.pennywiseai.tracker.navigation.ExchangeRates
+import com.pennywiseai.tracker.navigation.Household
 import com.pennywiseai.tracker.navigation.LearnedCategories
 import com.pennywiseai.tracker.navigation.Loans
 import com.pennywiseai.tracker.navigation.RecurringTransactions
@@ -188,7 +190,9 @@ internal fun PlanningPage(
     val planHidden = BottomNavItem.Plan.route in hiddenTabs
     var showBudgetCycleSheet by remember { mutableStateOf(false) }
     // Budgets and bills are the Plan tab. Show those links only when the tab is hidden.
-    val rowCount = 5 + if (planHidden) 2 else 0
+    // Household needs a mailbox, which only debug builds have until one is deployed.
+    val householdShown = HouseholdMailbox.DEFAULT_URL.isNotEmpty()
+    val rowCount = 5 + (if (planHidden) 2 else 0) + (if (householdShown) 1 else 0)
     var row = 0
 
     SettingsGroup {
@@ -229,6 +233,15 @@ internal fun PlanningPage(
             onClick = { onNavigate(RecurringTransactions) },
             position = ListItemPosition.from(row++, rowCount)
         )
+        if (householdShown) {
+            SettingsNavItem(
+                icon = Icons.Default.Groups,
+                title = stringResource(R.string.household_title),
+                subtitle = stringResource(R.string.household_settings_subtitle),
+                onClick = { onNavigate(Household) },
+                position = ListItemPosition.from(row++, rowCount)
+            )
+        }
         SettingsNavItem(
             icon = Icons.Default.SwapHoriz,
             title = stringResource(R.string.settings_loans_title),

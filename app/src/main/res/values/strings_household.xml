@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Household: pairing two phones and choosing what each shares (docs/household-protocol.md). -->
+<resources>
+    <string name="household_title">Household</string>
+    <string name="household_settings_subtitle">Share chosen spending with your partner</string>
+    <string name="household_back">Back</string>
+
+    <!-- Start -->
+    <string name="household_intro_title">Share spending with your partner</string>
+    <string name="household_intro_body">One picture of your shared money, while your own spending stays yours. You choose what\'s shared, account by account. It\'s end-to-end encrypted.</string>
+    <string name="household_create">Create a household</string>
+    <string name="household_join">Join a household</string>
+    <string name="household_in_person">Pair with both phones in front of you.</string>
+
+    <!-- Create and join forms -->
+    <string name="household_name_label">Household name</string>
+    <string name="household_name_default">Our household</string>
+    <string name="household_display_name_label">Your name</string>
+    <string name="household_display_name_hint">Shown to your partner</string>
+    <string name="household_time_zone_label">Household time zone</string>
+    <string name="household_time_zone_hint">Household months start at midnight here</string>
+    <string name="household_show_code">Show pairing code</string>
+    <string name="household_cancel">Cancel</string>
+
+    <!-- QR exchange -->
+    <string name="household_invite_title">Let your partner scan this</string>
+    <string name="household_invite_body">On their phone: Settings → Planning → Household → Join a household.</string>
+    <string name="household_reply_title">Let your partner scan this</string>
+    <string name="household_reply_body">Then check that both phones show the same code below.</string>
+    <string name="household_qr_description">Pairing code</string>
+    <string name="household_expires_in">Expires in %1$d:%2$02d</string>
+    <string name="household_expired">This code expired.</string>
+    <string name="household_new_code">New code</string>
+    <string name="household_scan_partner">Scan partner\'s code</string>
+    <string name="household_scan_prompt">Scan the code on your partner\'s phone</string>
+    <string name="household_copy_code">Copy code</string>
+    <string name="household_code_copied">Code copied</string>
+    <string name="household_enter_code">Enter code instead</string>
+    <string name="household_paste_label">Partner\'s code</string>
+    <string name="household_continue">Continue</string>
+
+    <!-- 6-digit check -->
+    <string name="household_compare_title">Check the code</string>
+    <string name="household_compare_body">Both phones must show this same code. If they don\'t, someone else\'s code was scanned.</string>
+    <string name="household_codes_match">Codes match</string>
+    <string name="household_codes_differ">They don\'t match</string>
+
+    <!-- Waiting, leaving, ended -->
+    <string name="household_waiting_title">Finishing pairing…</string>
+    <string name="household_waiting_body">Keep both phones online. This takes a few seconds once your partner confirms.</string>
+    <string name="household_leaving_title">Leaving…</string>
+    <string name="household_leaving_body">Nothing more of yours is shared. Your partner\'s phone is told the next time this phone is online.</string>
+    <string name="household_ended_left">You left the household.</string>
+    <string name="household_ended_partner">The household has ended. Your partner left, or this phone was replaced.</string>
+    <string name="household_ended_restore">Sharing stopped because a backup was restored on this phone.</string>
+    <string name="household_ended_identity">Sharing stopped because this phone\'s household keys changed (a new phone or a reset).</string>
+    <string name="household_ended_fork">Sharing stopped because the phones saw different household histories.</string>
+    <string name="household_ended_body">What was already shared stays on this phone until you remove it. To share again, remove the household and pair again in person.</string>
+    <string name="household_remove">Remove from this phone</string>
+    <string name="household_remove_confirm_title">Remove household?</string>
+    <string name="household_remove_confirm_body">This deletes the household and everything shared in it from this phone. Your own transactions aren\'t touched.</string>
+
+    <!-- Active -->
+    <string name="household_with_partner">You and %1$s</string>
+    <string name="household_partner_fallback">your partner</string>
+    <string name="household_time_zone_value">Time zone: %1$s</string>
+    <string name="household_last_synced">Last synced %1$s</string>
+    <string name="household_not_synced">Not synced yet</string>
+
+    <string name="household_your_sharing">What you share</string>
+    <string name="household_your_sharing_body">Only you see these settings. Your partner chooses their own.</string>
+    <string name="household_mode_selected">Selected accounts</string>
+    <string name="household_mode_one_pot">One pot</string>
+    <string name="household_mode_selected_body">Only the accounts you turn on below.</string>
+    <string name="household_mode_one_pot_body">Every account is turned on. A new account starts off until you turn it on.</string>
+    <string name="household_no_accounts">No accounts with spending yet.</string>
+    <string name="household_cash_account">Cash and manual entries</string>
+    <string name="household_delay_now">Now</string>
+    <string name="household_delay_15">15 min</string>
+    <string name="household_delay_ask">Ask me</string>
+    <string name="household_delay_now_body">Your partner sees it within seconds. There\'s no chance to hold one back.</string>
+    <string name="household_delay_15_body">Sent after 15 minutes: time to keep a gift or a private purchase to yourself.</string>
+    <string name="household_delay_ask_body">Nothing is sent until you choose to share it.</string>
+    <string name="household_delay_tip">Tip: a joint or household account → Now. A personal card → Ask me.</string>
+
+    <string name="household_pause">Pause sharing</string>
+    <string name="household_pause_body">Stops at once. Your partner isn\'t told.</string>
+    <string name="household_paused">Paused. Nothing of yours is shared until you resume.</string>
+    <string name="household_leave">Leave household</string>
+    <string name="household_leave_body">Works offline. Nobody has to approve it.</string>
+    <string name="household_leave_confirm_title">Leave the household?</string>
+    <string name="household_leave_confirm_body">Nothing more of yours is shared from now. What your partner already received stays with them: shared data can\'t be recalled.</string>
+
+    <!-- Consent and preview, shown before anything shares more -->
+    <string name="household_consent_title_account">Share %1$s with your partner?</string>
+    <string name="household_consent_title_all">Share every account with your partner?</string>
+    <string name="household_consent_title_resume">Resume sharing with your partner?</string>
+    <string name="household_consent_fields">For each expense, your partner sees:</string>
+    <string name="household_consent_field_amount">Amount and currency</string>
+    <string name="household_consent_field_merchant">Merchant, with long numbers hidden</string>
+    <string name="household_consent_field_time">Date and time</string>
+    <string name="household_consent_never">Never: balances, account numbers, SMS text, notes, income or transfers.</string>
+    <string name="household_consent_from_now">Only spending from now on. Nothing from before is shared.</string>
+    <string name="household_consent_recall">Shared data can\'t be recalled. Turning sharing off or leaving stops what\'s next; your partner keeps what they already received.</string>
+    <string name="household_preview_title">How your spending will look to your partner</string>
+    <string name="household_preview_empty">No recent spending here to show as an example.</string>
+    <string name="household_consent_confirm">Share</string>
+    <string name="household_reauth_title">Confirm it\'s you</string>
+    <string name="household_reauth_subtitle">To share more with your household</string>
+
+    <!-- Errors -->
+    <string name="household_error_network">Couldn\'t reach the household server. Check the connection and try again.</string>
+    <string name="household_error_not_a_code">That isn\'t a household pairing code from your partner\'s phone.</string>
+    <string name="household_error_wrong_invite">That code is from another pairing. Ask your partner to scan your current code.</string>
+    <string name="household_error_expired">This code expired. Start again with a new one.</string>
+    <string name="household_error_bad_signature">That code doesn\'t check out. Start the pairing again.</string>
+    <string name="household_error_auth">Couldn\'t confirm it\'s you. Nothing changed.</string>
+</resources>

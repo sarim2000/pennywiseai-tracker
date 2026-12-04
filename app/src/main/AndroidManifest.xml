@@ -386,6 +386,12 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/add_transaction_widget_info" />
         </receiver>
+        <!-- Household pairing's QR scanner (zxing-android-embedded): follow the phone's orientation. -->
+        <activity
+            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:screenOrientation="fullSensor"
+            tools:replace="screenOrientation" />
+
     </application>
 
 </manifest>

@@ -1,6 +1,6 @@
 import { TOOLS, textResult, type ToolResult } from "./tools";
 
-export type ReviewedVersion = 2 | 3 | 4 | 5;
+export type ReviewedVersion = 2 | 3 | 4 | 5 | 6;
 export const REVIEWED_HEADER = "X-PennyWise-Reviewed-Writes";
 export const PROPOSE_CATEGORY = "propose_create_category";
 export const PROPOSE_ALIASES = "propose_set_merchant_aliases";
@@ -8,6 +8,8 @@ export const PROPOSE_TRANSACTIONS = "propose_update_transactions";
 export const CHANGE_STATUS = "get_change_status";
 const planningActions = ["create_budget", "update_budget", "delete_budget", "create_goal", "update_goal", "delete_goal"] as const;
 type PlanningAction = typeof planningActions[number];
+const classificationActions = ["categorize_merchants", "create_rule", "update_rule", "delete_rule"] as const;
+type ClassificationAction = typeof classificationActions[number];
 
 const uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const grantPattern = /^[0-9a-f]{32}$/;
@@ -21,7 +23,7 @@ export type ReviewedProposal =
 	| { idempotencyKey: string; name: "create_category"; arguments: CategoryArguments }
 	| { idempotencyKey: string; name: "set_merchant_aliases"; arguments: MerchantAliasArguments }
 	| { idempotencyKey: string; name: "update_transactions"; arguments: { updates: TransactionEdit[] } }
-	| { idempotencyKey: string; name: PlanningAction; arguments: Record<string, unknown> };
+	| { idempotencyKey: string; name: PlanningAction | ClassificationAction; arguments: Record<string, unknown> };
 
 const REVIEWED_TOOLS = [
 	{
@@ -110,7 +112,7 @@ const REVIEWED_TOOLS = [
 ] as const;
 
 export function isReviewedVersion(value: unknown): value is ReviewedVersion {
-	return value === 2 || value === 3 || value === 4 || value === 5;
+	return value === 2 || value === 3 || value === 4 || value === 5 || value === 6;
 }
 
 export function requestedReviewedVersion(value: string | null): ReviewedVersion | null {
@@ -121,14 +123,21 @@ export function requestedReviewedVersion(value: string | null): ReviewedVersion 
 export function reviewedTools(version: ReviewedVersion) {
 	const base = REVIEWED_TOOLS.filter(({ name }) =>
 		(name !== PROPOSE_ALIASES || version >= 3) && (name !== PROPOSE_TRANSACTIONS || version >= 4));
-	return version < 5 ? base : [...base.slice(0, -1), ...planningReviewTools(), base[base.length - 1]];
+	if (version < 5) return base;
+	return [
+		...base.slice(0, -1),
+		...planningReviewTools(),
+		...(version >= 6 ? classificationReviewTools : []),
+		base[base.length - 1],
+	];
 }
 
 export function supportsReviewedProposal(version: ReviewedVersion, proposal: ReviewedProposal): boolean {
 	return proposal.name === "create_category" ||
 		(proposal.name === "set_merchant_aliases" && version >= 3) ||
 		(proposal.name === "update_transactions" && version >= 4) ||
-		(isPlanningAction(proposal.name) && version >= 5);
+		(isPlanningAction(proposal.name) && version >= 5) ||
+		(isClassificationAction(proposal.name) && version >= 6);
 }
 
 function isPlanningAction(name: string): name is PlanningAction {
@@ -139,6 +148,81 @@ export function planningActionForTool(name: string): PlanningAction | null {
 	const action = name.startsWith("propose_") ? name.slice("propose_".length) : "";
 	return isPlanningAction(action) ? action : null;
 }
+
+function isClassificationAction(name: string): name is ClassificationAction {
+	return (classificationActions as readonly string[]).includes(name);
+}
+
+export function classificationActionForTool(name: string): ClassificationAction | null {
+	const action = name.startsWith("propose_") ? name.slice("propose_".length) : "";
+	return isClassificationAction(action) ? action : null;
+}
+
+const ruleTypes = ["EXPENSE", "INCOME", "INVESTMENT", "CREDIT", "TRANSFER"];
+const textRuleFields = ["MERCHANT", "BANK_NAME", "CATEGORY"];
+const textRuleComparisons = ["CONTAINS", "EQUALS", "STARTS_WITH"];
+const typeRuleComparisons = ["EQUALS", "NOT_EQUALS"];
+const textField = { type: "string", minLength: 1, maxLength: 100 };
+const stringEnum = (values: readonly string[]) => ({ type: "string", enum: values });
+const strictObject = (properties: Record<string, unknown>, required: string[]) => ({
+	type: "object", properties, required, additionalProperties: false,
+});
+const approvalKey = { type: "string", format: "uuid" };
+const historicalModes = ["none", "uncategorized", "all"];
+const ruleDefinition = {
+	name: textField,
+	priority: { type: "integer", minimum: -2147483648, maximum: 2147483647, default: 100 },
+	conditions: {
+		type: "array", minItems: 1, maxItems: 20,
+		items: strictObject({
+			field: stringEnum([...textRuleFields, "TYPE"]),
+			operator: stringEnum([...new Set([...textRuleComparisons, ...typeRuleComparisons])]),
+			value: textField,
+			logicalOperator: { ...stringEnum(["AND", "OR"]), default: "AND" },
+		}, ["field", "operator", "value"]),
+	},
+	actions: {
+		type: "array", minItems: 1, maxItems: 2,
+		items: strictObject({
+			field: stringEnum(["CATEGORY", "TYPE"]),
+			actionType: stringEnum(["SET"]),
+			value: textField,
+		}, ["field", "actionType", "value"]),
+	},
+	apply_to_past: { ...stringEnum(historicalModes), default: "none" },
+};
+const classificationDescriptions: Record<ClassificationAction, string> = {
+	categorize_merchants: "Propose up to 20 saved merchant categories and move compatible past transactions from the named source category, which defaults to Others. Use original merchant names and existing categories.",
+	create_rule: "Propose a smart rule for new bank captures. For merchant, bank or category use CONTAINS, EQUALS or STARTS_WITH. For TYPE use EQUALS or NOT_EQUALS and one of EXPENSE, INCOME, INVESTMENT, CREDIT or TRANSFER. Supported actions set a category or a transaction type. To also apply to past transactions, use uncategorized or all with a category-only rule.",
+	update_rule: "Propose changes to an existing rule by the ID from list_rules. Sending conditions or actions replaces that list. Past application is optional for category-only rules.",
+	delete_rule: "Propose removing an existing user rule and its rule history by the ID from list_rules. Past classification changes stay in the ledger.",
+};
+const classificationSchemas: Record<ClassificationAction, ReturnType<typeof strictObject> & { minProperties?: number }> = {
+	categorize_merchants: strictObject({
+		mappings: {
+			type: "array", minItems: 1, maxItems: 20,
+			items: strictObject({ merchant: textField, category: textField, from_category: textField }, ["merchant", "category"]),
+		},
+		idempotency_key: approvalKey,
+	}, ["mappings", "idempotency_key"]),
+	create_rule: strictObject({ ...ruleDefinition, idempotency_key: approvalKey },
+		["name", "conditions", "actions", "idempotency_key"]),
+	update_rule: {
+		...strictObject({ id: textField, ...ruleDefinition, idempotency_key: approvalKey }, ["id", "idempotency_key"]),
+		minProperties: 3,
+	},
+	delete_rule: strictObject({ id: textField, idempotency_key: approvalKey }, ["id", "idempotency_key"]),
+};
+const classificationReviewTools = TOOLS.flatMap((tool) => {
+	if (!isClassificationAction(tool.name)) return [];
+	return [{
+		name: `propose_${tool.name}`,
+		title: `Propose: ${tool.title}`,
+		description: classificationDescriptions[tool.name] + " Only local confirmation in PennyWise on the iPhone can apply a proposal. Keep the same idempotency key for retries.",
+		inputSchema: classificationSchemas[tool.name],
+		annotations: { ...tool.annotations, idempotentHint: true },
+	}];
+});
 
 const planningDescriptions: Record<PlanningAction, string> = {
 	create_budget: "Propose a spending budget. Give a name and a plain decimal limit. An optional currency is the ISO code to use for the new budget; otherwise the phone uses its current display currency. Category limits use the same currency.",
@@ -279,6 +363,67 @@ export function planningProposal(action: PlanningAction, raw: unknown): Reviewed
 	if (action.startsWith("update_") && Object.keys(args).length < 2) return null;
 	if (!Object.entries(args).every(([key, field]) => validPlanningField(key, field))) return null;
 	return { idempotencyKey, name: action, arguments: args };
+}
+
+export function classificationProposal(action: ClassificationAction, raw: unknown): ReviewedProposal | null {
+	const value = record(raw);
+	if (!value) return null;
+	const { idempotency_key, ...args } = value;
+	const idempotencyKey = uuid(idempotency_key);
+	const schema = classificationSchemas[action];
+	if (!idempotencyKey || !schema.required.every((key) => key in value) ||
+		Object.keys(args).some((key) => !Object.hasOwn(schema.properties, key)) ||
+		(schema.minProperties && Object.keys(value).length < schema.minProperties)) return null;
+	if (!Object.entries(args).every(([key, field]) => validClassificationField(key, field))) return null;
+	if ((args.apply_to_past === "all" || args.apply_to_past === "uncategorized") &&
+		Array.isArray(args.actions) && args.actions.some((row) => row.field !== "CATEGORY")) return null;
+	return { idempotencyKey, name: action, arguments: args };
+}
+
+function validClassificationField(key: string, value: unknown): boolean {
+	switch (key) {
+		case "id":
+		case "name": return aliasText(value, false);
+		case "priority": return integerInRange(value, -2147483648, 2147483647);
+		case "apply_to_past": return oneOf(value, historicalModes);
+		case "conditions": return Array.isArray(value) && value.length >= 1 && value.length <= 20 && value.every(validRuleCondition);
+		case "actions": {
+			if (!Array.isArray(value) || value.length < 1 || value.length > 2 || !value.every(validRuleAction)) return false;
+			return new Set(value.map((action) => action.field)).size === value.length;
+		}
+		case "mappings": {
+			if (!Array.isArray(value) || value.length < 1 || value.length > 20 || !value.every(validMerchantCategory)) return false;
+			return new Set(value.map((mapping) => mapping.merchant.trim())).size === value.length;
+		}
+		default: return false;
+	}
+}
+
+function oneOf(value: unknown, choices: readonly string[]): boolean {
+	return typeof value === "string" && choices.includes(value);
+}
+
+function validRuleCondition(raw: unknown): boolean {
+	const row = record(raw);
+	if (!row || !Object.keys(row).every((key) => ["field", "operator", "value", "logicalOperator"].includes(key)) ||
+		!aliasText(row.value, false) || ("logicalOperator" in row && !oneOf(row.logicalOperator, ["AND", "OR"]))) return false;
+	return row.field === "TYPE" ?
+		oneOf(row.operator, typeRuleComparisons) && oneOf(row.value, ruleTypes) :
+		oneOf(row.field, textRuleFields) && oneOf(row.operator, textRuleComparisons);
+}
+
+function validRuleAction(raw: unknown): boolean {
+	const row = record(raw);
+	return row !== null && Object.keys(row).every((key) => ["field", "actionType", "value"].includes(key)) &&
+		row.actionType === "SET" &&
+		((row.field === "CATEGORY" && aliasText(row.value, false)) || (row.field === "TYPE" && oneOf(row.value, ruleTypes)));
+}
+
+function validMerchantCategory(raw: unknown): boolean {
+	const row = record(raw);
+	return row !== null && Object.keys(row).every((key) => ["merchant", "category", "from_category"].includes(key)) &&
+		aliasText(row.merchant, false) && aliasText(row.category, false) &&
+		(!("from_category" in row) || aliasText(row.from_category, false));
 }
 
 function validPlanningField(key: string, value: unknown): boolean {

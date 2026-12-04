@@ -2,6 +2,7 @@ import { createExecutionContext, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import relay from "../src/index";
+import type { ReviewedVersion } from "../src/reviewed";
 import { TOOLS, hideNoteConditions, refuseDryRun, refuseHiddenConditions, requireAppliedToPast, requireFilterEcho } from "../src/tools";
 
 const BASE = "https://relay.test";
@@ -122,7 +123,7 @@ type ReviewedPacket = {
 	idempotencyKey?: string; arguments?: unknown; operationId?: string;
 };
 
-async function connectReviewedPhone(auth: Record<string, string>, version: 2 | 3 | 4 | 5 = 2) {
+async function connectReviewedPhone(auth: Record<string, string>, version: ReviewedVersion = 2) {
 	const result = await reviewedEnabledCall("/device/connect", {
 		headers: { ...auth, Upgrade: "websocket", "X-PennyWise-Reviewed-Writes": String(version) },
 	});
@@ -557,6 +558,78 @@ describe("version 5 reviewed budget and goal changes", () => {
 			["update_goal", { id: "7", already_saved: "0" }],
 			["update_goal", { id: "7" }],
 			["delete_goal", { id: "7", confirm: true }],
+		] as const;
+		for (const [name, args] of invalid) {
+			expect((await reviewedMcp(token!, `propose_${name}`, { ...args, idempotency_key: crypto.randomUUID() })).error?.code).toBe(-32602);
+		}
+		expect(phone.seen).toHaveLength(1);
+		phone.ws.close();
+	});
+});
+
+describe("version 6 reviewed merchant categorization and rule changes", () => {
+	const conditions = [
+		{ field: "MERCHANT", operator: "STARTS_WITH", value: "Fixture Market" },
+		{ field: "BANK_NAME", operator: "EQUALS", value: "Fixture Bank", logicalOperator: "OR" },
+	];
+	const actions = [{ field: "CATEGORY", actionType: "SET", value: "Groceries" }];
+	const examples = [
+		["categorize_merchants", { mappings: [{ merchant: "Fixture Market", category: "Groceries", from_category: "Shopping" }] }],
+		["create_rule", { name: "Fixture rule", priority: 2, conditions, actions, apply_to_past: "uncategorized" }],
+		["update_rule", { id: "rule_fixture", name: "Revised fixture rule", priority: 3 }],
+		["delete_rule", { id: "rule_fixture" }],
+	] as const;
+
+	it("keeps v5 compatibility and stages v6 operations without calling a legacy write", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const older = await connectReviewedPhone(auth, 5);
+		const before = await reviewedToolNames(token!);
+		expect(before).toContain("propose_create_budget");
+		for (const [name, args] of examples) {
+			expect(before).not.toContain(`propose_${name}`);
+			expect((await reviewedMcp(token!, `propose_${name}`, { ...args, idempotency_key: crypto.randomUUID() })).result?.isError).toBe(true);
+		}
+		expect(older.seen).toHaveLength(1);
+		const phone = await connectReviewedPhone(auth, 6);
+		const after = await reviewedToolNames(token!);
+		expect(after).toContain("propose_create_budget");
+		for (const [name, args] of examples) {
+			expect(after).toContain(`propose_${name}`);
+			expect(after).not.toContain(name);
+			expect((await reviewedMcp(token!, name, args)).result?.isError).toBe(true);
+			const future = reviewedMcp(token!, `propose_${name}`, { ...args, idempotency_key: crypto.randomUUID() });
+			const proposal = await phone.next();
+			expect(proposal).toMatchObject({ type: "reviewed_propose", version: 6, name, arguments: args });
+			const operationId = crypto.randomUUID();
+			phone.ws.send(JSON.stringify(staged(proposal, operationId)));
+			expect(await phone.next()).toMatchObject({ type: "reviewed_ack", version: 6, operationId });
+			expect((await future).result?.structuredContent).toEqual({ operation_id: operationId, status: "pending_confirmation" });
+		}
+		phone.ws.close();
+	});
+
+	it("rejects private fields, invalid rule shapes and ambiguous merchant requests", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const phone = await connectReviewedPhone(auth, 6);
+		const rule = { name: "Fixture rule", conditions, actions };
+		const mapping = { merchant: "Fixture Market", category: "Groceries" };
+		const invalid = [
+			["categorize_merchants", { mappings: [mapping, { ...mapping, merchant: " Fixture Market" }] }],
+			["categorize_merchants", { mappings: [{ ...mapping, from_category: "" }] }],
+			["categorize_merchants", { mappings: [{ ...mapping, transaction_ids: ["1"] }] }],
+			["create_rule", { ...rule, description: "Unsupported field" }],
+			["create_rule", { ...rule, conditions: [{ field: "SMS_TEXT", operator: "CONTAINS", value: "Fixture" }] }],
+			["create_rule", { ...rule, conditions: [{ field: "NARRATION", operator: "EQUALS", value: "Fixture" }] }],
+			["create_rule", { ...rule, conditions: [{ field: "TYPE", operator: "STARTS_WITH", value: "EXPENSE" }] }],
+			["create_rule", { ...rule, conditions: [{ field: "TYPE", operator: "EQUALS", value: "INVALID" }] }],
+			["create_rule", { ...rule, actions: [{ field: "TYPE", actionType: "SET", value: "INCOME" }], apply_to_past: "all" }],
+			["create_rule", { ...rule, actions: [...actions, ...actions] }],
+			["create_rule", { ...rule, actions: [{ field: "CATEGORY", actionType: "BLOCK", value: "" }] }],
+			["update_rule", { id: "rule_fixture" }],
+			["update_rule", { id: "rule_fixture", priority: 2147483648 }],
+			["delete_rule", { id: "rule_fixture", confirm: true }],
 		] as const;
 		for (const [name, args] of invalid) {
 			expect((await reviewedMcp(token!, `propose_${name}`, { ...args, idempotency_key: crypto.randomUUID() })).error?.code).toBe(-32602);

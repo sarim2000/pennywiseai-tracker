@@ -3,7 +3,8 @@ import { authorizePage, messagePage } from "./pages";
 import { TOOLS, TOOL_NAMES, refuseDryRun, hideNoteConditions, refuseHiddenConditions, requireAppliedToPast, requireFilterEcho } from "./tools";
 import {
 	CHANGE_STATUS, PROPOSE_ALIASES, PROPOSE_CATEGORY, PROPOSE_TRANSACTIONS, REVIEWED_HEADER,
-	categoryProposal, merchantAliasProposal, planningActionForTool, planningProposal, record, requestedReviewedVersion, reviewedEnabled, reviewedTools, reviewedUnavailable, statusOperation,
+	categoryProposal, classificationActionForTool, classificationProposal, merchantAliasProposal, planningActionForTool, planningProposal,
+	record, requestedReviewedVersion, reviewedEnabled, reviewedTools, reviewedUnavailable, statusOperation,
 	transactionEditProposal, verifiedBinding,
 } from "./reviewed";
 
@@ -88,7 +89,9 @@ const mcpHandler = {
 				const name = String(params.name ?? "");
 				const phone = env.PHONE.getByName(deviceId);
 				const planning = planningActionForTool(name);
-				if (name === PROPOSE_CATEGORY || name === PROPOSE_ALIASES || name === PROPOSE_TRANSACTIONS || name === CHANGE_STATUS || planning) {
+				const classification = classificationActionForTool(name);
+				if (name === PROPOSE_CATEGORY || name === PROPOSE_ALIASES || name === PROPOSE_TRANSACTIONS ||
+					name === CHANGE_STATUS || planning || classification) {
 					const grantId = reviewedEnabled(env) ? await reviewedGrant(ctx.props, env) : null;
 					if (!grantId) return rpcResult(id, reviewedUnavailable());
 					if (name === PROPOSE_CATEGORY) {
@@ -109,6 +112,11 @@ const mcpHandler = {
 					if (planning) {
 						const proposal = planningProposal(planning, params.arguments);
 						if (!proposal) return rpcError(id, -32602, "Give valid budget or goal fields and a UUID idempotency key.");
+						return rpcResult(id, await phone.proposeReviewed(grantId, proposal));
+					}
+					if (classification) {
+						const proposal = classificationProposal(classification, params.arguments);
+						if (!proposal) return rpcError(id, -32602, "Give supported merchant category or rule fields and a UUID idempotency key.");
 						return rpcResult(id, await phone.proposeReviewed(grantId, proposal));
 					}
 					const operationId = statusOperation(params.arguments);

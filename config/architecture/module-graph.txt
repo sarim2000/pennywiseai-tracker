@@ -1,0 +1,24 @@
+# The Gradle module graph: every project-to-project dependency, one
+# ":from -> :to" per line. ModuleGraphRatchetTest reads the build scripts of the
+# modules settings.gradle.kts includes (project(":…"), projects.…, a test
+# module's targetProjectPath) plus what each module's pennywise.* convention
+# plugins add, and fails when this file and the scripts disagree in either
+# direction.
+#
+# Updating it:
+# - A new dependency fails the test. Check it points the right way (the module
+#   READMEs and docs/architecture.md, "Module Structure"), add the line, and say
+#   why in the PR. feature/* modules never depend on each other.
+# - A removed dependency fails the test too. Delete its line.
+
+:app -> :baselineprofile
+:app -> :core:designsystem
+:app -> :feature:exchangerates
+:app -> :feature:learnedcategories
+:app -> :parser-core
+:app -> :shared
+:baselineprofile -> :app
+:feature:exchangerates -> :core:designsystem
+:feature:learnedcategories -> :core:designsystem
+:iosUmbrella -> :core:common
+:shared -> :parser-core

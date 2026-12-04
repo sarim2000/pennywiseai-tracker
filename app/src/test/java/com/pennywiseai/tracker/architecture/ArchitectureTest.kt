@@ -26,6 +26,10 @@ import java.io.File
  * package stays empty in every source set, and `ui.viewmodel` keeps only the
  * app-wide ViewModels. A feature's screens and ViewModels live in
  * `presentation/<feature>`.
+ *
+ * The rules at the end cover the Kotlin Multiplatform modules under `core/` and
+ * `feature/`: no Android, JVM or `R` imports in commonMain, no feature importing
+ * another, no feature code in `core/ui` and no Compose in `core/domain`.
  */
 class ArchitectureTest {
 
@@ -157,6 +161,49 @@ class ArchitectureTest {
         )
     }
 
+    // Kotlin Multiplatform modules: every core/* and feature/* module built with a
+    // pennywise.kmp.* plugin. Their commonMain compiles for iOS too. These rules have
+    // no allowlist, and a module with no Kotlin yet passes them.
+
+    @Test
+    fun `KMP commonMain has no Android, JVM or R imports`() = checkKmp(
+        name = "commonMain",
+        appliesTo = { it.sourceSet == "commonMain" },
+        hint = "commonMain also compiles for iOS. Put platform code behind an expect/actual or a core/platform interface",
+    ) { _, import -> COMMON_MAIN_FORBIDDEN.any { import.isWithin(it) } || "R" in import.split('.') }
+
+    @Test
+    fun `KMP feature modules do not import another feature`() = checkKmp(
+        name = "feature/*",
+        appliesTo = { it.module.startsWith("feature/") },
+        hint = "Move what two features share to a core module, or navigate through core/navigation",
+    ) { file, import -> import.isWithin(FEATURE) && !import.isWithin("$FEATURE.${file.module.substringAfter('/')}") }
+
+    @Test
+    fun `core ui does not import features`() = checkKmp(
+        name = "core/ui",
+        appliesTo = { it.module == "core/ui" },
+        hint = "core/ui components take plain parameters; a component one feature uses lives in that feature",
+    ) { _, import -> import.isWithin(FEATURE) || import.isWithin("$APP.presentation") }
+
+    @Test
+    fun `core domain has no Compose`() = checkKmp(
+        name = "core/domain",
+        appliesTo = { it.module == "core/domain" },
+        hint = "Use cases and business math stay UI-free; map to UI state in the feature's ViewModel",
+    ) { _, import -> COMPOSE.any { import.isWithin(it) } }
+
+    @Test
+    fun `KMP modules are discovered`() {
+        assertTrue(
+            "core/common isn't seen as a KMP module. Did KMP_MODULES stop reading the plugins in build.gradle.kts?",
+            "core/common" in KMP_MODULES,
+        )
+        assertTrue("core/designsystem is Android-only and must not count as a KMP module.", "core/designsystem" !in KMP_MODULES)
+    }
+
+    private class KmpFile(val module: String, val sourceSet: String, val repoPath: String, val imports: List<String>)
+
     private class Rule(
         val name: String,
         val appliesTo: (KoFileDeclaration) -> Boolean,
@@ -220,6 +267,61 @@ class ArchitectureTest {
         fun checkAll(rules: List<Rule>) {
             val report = rules.joinToString("") { it.report() }
             assertTrue(report, report.isEmpty())
+        }
+
+        const val FEATURE = "com.pennywiseai.feature"
+
+        /** JVM and Android APIs. `core/decimal`'s JVM and Android actuals aren't commonMain, so they may use java.math. */
+        val COMMON_MAIN_FORBIDDEN = listOf("android", "java", "javax")
+
+        val COMPOSE = listOf("androidx.compose", "org.jetbrains.compose")
+
+        fun checkKmp(
+            name: String,
+            appliesTo: (KmpFile) -> Boolean,
+            hint: String,
+            isForbidden: (KmpFile, String) -> Boolean,
+        ) {
+            val violations = kmpFiles.filter(appliesTo)
+                .associate { file -> file.repoPath to file.imports.filter { isForbidden(file, it) } }
+                .filterValues { it.isNotEmpty() }
+            assertTrue(
+                "$name: forbidden imports. $hint:\n" +
+                    violations.entries.joinToString("\n") { (path, imports) ->
+                        "  $path\n" + imports.joinToString("\n") { "    import $it" }
+                    },
+                violations.isEmpty(),
+            )
+        }
+
+        /** `core/<name>` and `feature/<name>` modules that apply a `pennywise.kmp.*` plugin. */
+        val KMP_MODULES: List<String> by lazy {
+            val root = if (File("settings.gradle.kts").isFile) File(".") else File("..")
+            listOf("core", "feature").flatMap { group ->
+                File(root, group).listFiles().orEmpty()
+                    .filter { File(it, "build.gradle.kts").takeIf(File::isFile)?.readText()?.contains("id(\"pennywise.kmp.") == true }
+                    .map { "$group/${it.name}" }
+            }.sorted()
+        }
+
+        /** Production Kotlin in every KMP module's source sets (`commonMain`, `androidMain`, `iosMain`, …; not tests). */
+        val kmpFiles: List<KmpFile> by lazy {
+            val root = if (File("settings.gradle.kts").isFile) File(".") else File("..")
+            KMP_MODULES.flatMap { module ->
+                File(root, "$module/src").listFiles().orEmpty()
+                    .filter { it.isDirectory && !it.name.endsWith("Test") }
+                    .filter { dir -> dir.walkTopDown().any { it.isFile && it.extension == "kt" } }
+                    .flatMap { dir ->
+                        Konsist.scopeFromDirectory("$module/src/${dir.name}").files.map { file ->
+                            KmpFile(
+                                module = module,
+                                sourceSet = dir.name,
+                                repoPath = file.repoPath,
+                                imports = file.imports.map { if (it.isWildcard) "${it.name}.*" else it.name },
+                            )
+                        }
+                    }
+            }
         }
 
         /** Whether a repo path is in [pkg] or below it, e.g. `ui.components` (and `ui.components.cards`). */

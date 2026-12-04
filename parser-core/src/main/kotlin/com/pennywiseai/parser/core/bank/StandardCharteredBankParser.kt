@@ -35,7 +35,16 @@ class StandardCharteredBankParser : BankParser() {
             smsBody.contains("USD", ignoreCase = true) -> "USD"
             else -> parsed.currency
         }
-        return parsed.copy(currency = currency)
+        val card = PAKISTAN_CARD_NUMBER.find(smsBody)?.groupValues?.get(1)
+        val availability = if (
+            currency == "PKR" && parsed.type == TransactionType.CREDIT && parsed.isFromCard && card != null && card == parsed.accountLast4
+        ) {
+            val messageWithSpacedCurrency = ATTACHED_PKR_LIMIT.replace(PAKISTAN_SIGN_OFF.replace(smsBody, ""), "$1 ")
+            labeledCardAvailability(messageWithSpacedCurrency, PAKISTAN_AVAILABLE_LIMIT, "PKR")
+        } else {
+            null
+        }
+        return parsed.copy(currency = currency, reportedAvailableCredit = availability)
     }
 
     override fun extractAmount(message: String): BigDecimal? {
@@ -336,16 +345,6 @@ class StandardCharteredBankParser : BankParser() {
             }
         }
 
-        // Pakistan: "Avail Limit PKR 18062.81"
-        val availLimitPattern = Regex(
-            """Avail Limit\s*PKR\s*([0-9,]+(?:\.\d{2})?)""",
-            RegexOption.IGNORE_CASE
-        )
-        availLimitPattern.find(message)?.let { match ->
-            val balanceStr = match.groupValues[1].replace(",", "")
-            return balanceStr.toBigDecimalOrNull()
-        }
-
         return super.extractBalance(message)
     }
 
@@ -370,5 +369,12 @@ class StandardCharteredBankParser : BankParser() {
         }
 
         return super.isTransactionMessage(message)
+    }
+
+    private companion object {
+        val PAKISTAN_CARD_NUMBER = Regex("""\busing\s+credit\s+card\s+no\.?\s+([0-9]{4})(?!\d)""", RegexOption.IGNORE_CASE)
+        val PAKISTAN_AVAILABLE_LIMIT = Regex("""\bAvail\s+Limit\b""", RegexOption.IGNORE_CASE)
+        val ATTACHED_PKR_LIMIT = Regex("""(\bAvail\s+Limit\s+PKR)(?=[0-9])""", RegexOption.IGNORE_CASE)
+        val PAKISTAN_SIGN_OFF = Regex("""\s+SCBPL\s*$""", RegexOption.IGNORE_CASE)
     }
 }

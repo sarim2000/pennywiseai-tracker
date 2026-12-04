@@ -153,8 +153,9 @@ object RuleSharingCodec {
             "This rules file was made by a newer version of PennyWise."
         }
 
-        // A second apart (the stored precision), so file order is the order they apply in.
-        val importedAt = System.currentTimeMillis()
+        // A second apart (the stored precision), so file order is the order they apply in;
+        // counted back from now, so none is dated after a rule the user creates next.
+        val importedAt = System.currentTimeMillis() - (parsed.rules.size - 1) * 1000L
         val mapped = parsed.rules.mapIndexed { index, shared ->
             TransactionRule(
                 name = shared.name.trim(),

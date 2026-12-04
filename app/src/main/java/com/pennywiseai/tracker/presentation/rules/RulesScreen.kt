@@ -96,8 +96,12 @@ fun RulesScreen(
     LaunchedEffect(offerApplyRuleId, rules) {
         val rule = rules.firstOrNull { it.id == offerApplyRuleId }
         if (offerHandled || rule == null) return@LaunchedEffect
+        val preview = if (rule.isActive) viewModel.previewWithMatches(rule) else null
+        // Handled only once the preview is back, so a list change mid-preview runs it again.
         offerHandled = true
-        if (rule.isActive && viewModel.previewHasMatches(rule)) {
+        // Not over a sheet the user opened meanwhile.
+        if (preview != null && !showBatchApplyDialog) {
+            viewModel.showPreview(preview)
             selectedRuleForBatch = rule
             showBatchApplyDialog = true
         }

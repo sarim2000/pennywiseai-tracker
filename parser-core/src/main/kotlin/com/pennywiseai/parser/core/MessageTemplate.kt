@@ -35,8 +35,10 @@ enum class AmountFormat { DOT_DECIMAL, COMMA_DECIMAL }
  * generated expressions did.
  *
  * ponytail: a number that changes the meaning ("status 00" vs "status 51") looks like any
- * other number, so a template only ever drafts a transaction for the user to confirm.
- * Unattended booking needs more than the shape, such as confirmed-history evidence.
+ * other number, so a template drafts a transaction for the user to confirm. The one
+ * exception is a sender the user explicitly switched automatic adding on for (offered after
+ * three confirmed messages); even then only live messages that arrive after the switch are added.
+ * Unattended booking beyond that needs more than the shape, such as confirmed-history evidence.
  */
 data class MessageTemplate(
     val id: String,

@@ -428,6 +428,50 @@ class SmsScanPipelineTest {
         assertEquals(16, second.saved.get())
     }
 
+    /** A stage that ends without cancelling the scan leaves the others waiting; time out well before scanTest. */
+    private suspend fun failureOf(scan: suspend () -> Unit) =
+        runCatching { withTimeout(5_000L) { scan() } }.exceptionOrNull()
+
+    @Test
+    fun `a parse that cancels itself fails the scan instead of hanging it`() = scanTest {
+        // More than the result buffer, so the saver waiting on the missing index stops the parsers.
+        val inbox = (1..2_000).map(::hdfcDebit)
+
+        val failure = failureOf {
+            h.pipeline(ListSmsSource(inbox), classify = { sms ->
+                if (sms.id == inbox.first().id) throw CancellationException("parse cancelled")
+                ParseResult.Discard(sms)
+            }).run(0L, ProcessingStats(total = inbox.size))
+        }
+
+        assertEquals("parse cancelled", failure?.message)
+    }
+
+    @Test
+    fun `a save that cancels itself fails the scan instead of hanging it`() = scanTest {
+        val inbox = (1..2_000).map(::hdfcDebit)
+        h.store.beforeInsert = { throw CancellationException("save cancelled") }
+
+        val failure = failureOf { h.pipeline(ListSmsSource(inbox)).run(0L, ProcessingStats(total = inbox.size)) }
+
+        assertEquals("save cancelled", failure?.message)
+    }
+
+    @Test
+    fun `a read that cancels itself fails the scan instead of passing for a finished one`() = scanTest {
+        val read = (1..5).map(::hdfcDebit)
+        val cancelledRead = object : SmsMessageSource {
+            override suspend fun streamTo(feed: SendChannel<ScannedSms>, scanStartMillis: Long, onUnreadable: () -> Unit) {
+                read.forEach { feed.send(it) }
+                throw CancellationException("read cancelled")
+            }
+        }
+
+        val failure = failureOf { h.pipeline(cancelledRead).run(0L, ProcessingStats(total = 10)) }
+
+        assertEquals("returning would move the cursor past the unread messages", "read cancelled", failure?.message)
+    }
+
     @Test
     fun `the feed stays bounded while saving is blocked`() = scanTest {
         val inbox = (1..5000).map(::hdfcDebit)

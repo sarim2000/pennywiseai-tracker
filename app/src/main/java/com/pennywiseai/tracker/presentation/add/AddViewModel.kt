@@ -11,6 +11,7 @@ import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
@@ -28,6 +29,8 @@ import com.pennywiseai.tracker.data.repository.MerchantMappingRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.data.repository.UnrecognizedSmsRepository
+import com.pennywiseai.tracker.domain.repository.RuleRepository
+import com.pennywiseai.tracker.domain.service.RuleEngine
 import com.pennywiseai.tracker.domain.usecase.AddSubscriptionUseCase
 import com.pennywiseai.tracker.domain.usecase.AddTransactionUseCase
 import com.pennywiseai.tracker.presentation.subscriptions.billTrackedMoment
@@ -67,6 +70,8 @@ class AddViewModel @Inject constructor(
     private val learnedSendersStore: LearnedSendersStore,
     private val profilePreferences: UserPreferencesRepository,
     private val mascotMoments: MascotMoments,
+    private val ruleRepository: RuleRepository,
+    private val ruleEngine: RuleEngine,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -115,6 +120,10 @@ class AddViewModel @Inject constructor(
     // Tracks the in-flight merchant→category lookup so a newer merchant/type
     // change supersedes a slower earlier one instead of landing stale. (#678)
     private var merchantSuggestionJob: Job? = null
+
+    // True once the user picked a category in this form (or it came prefilled with a real
+    // one): the user's rules then leave it alone. A type change resets the category too.
+    private var categoryChosen = false
 
     // What was last typed into the merchant field; cleared once a suggestion is picked.
     private val merchantQuery = MutableStateFlow("")
@@ -330,7 +339,10 @@ class AddViewModel @Inject constructor(
                     notes = draftNote ?: it.notes
                 )
             }
+            categoryChosen = sourceTransactionId != null ||
+                (draftCategory != null && draftCategory !in DEFAULT_CATEGORY_PLACEHOLDERS)
             selectAccount(draftBankName, draftAccountLast4)
+            refreshCategory()
         }
     }
 
@@ -370,9 +382,11 @@ class AddViewModel @Inject constructor(
                 amountError = validateAmount(validAmount)
             )
         }
+        refreshCategory()
     }
 
     fun updateTransactionType(type: TransactionType) {
+        categoryChosen = false
         _transactionUiState.update { currentState ->
             currentState.copy(
                 transactionType = type,
@@ -390,6 +404,7 @@ class AddViewModel @Inject constructor(
                 toAccount = if (type == TransactionType.TRANSFER) currentState.toAccount else null
             )
         }
+        refreshCategory()
     }
 
     fun updateTransactionMerchant(merchant: String) {
@@ -400,27 +415,65 @@ class AddViewModel @Inject constructor(
                 merchantError = validateMerchant(merchant)
             )
         }
-        // Suggest the category previously learned for this merchant (#678) — the
-        // same mapping SMS parsing already applies. Only fills in when the user
-        // hasn't chosen a specific category yet (still a per-type default), so an
-        // explicit choice is never overridden.
-        merchantSuggestionJob?.cancel() // supersede any slower in-flight lookup
-        val name = merchant.trim()
-        if (name.isEmpty()) return
-        val typeAtRequest = _transactionUiState.value.transactionType
+        refreshCategory()
+    }
+
+    /**
+     * Fills the category from what the form says so far: the merchant's learned category
+     * (#678, only over a per-type default), then the user's rules, which have the last
+     * word as on the SMS path. A category the user chose is never touched. Only the
+     * category is taken from a rule; blocking, renames, tags and moves are not applied.
+     * One job at a time: a newer change supersedes a slower earlier one.
+     */
+    private fun refreshCategory() {
+        merchantSuggestionJob?.cancel()
+        val requested = _transactionUiState.value
+        val name = requested.merchant.trim()
         merchantSuggestionJob = viewModelScope.launch {
-            val mapped = merchantMappingRepository.getCategoryForMerchant(name) ?: return@launch
-            _transactionUiState.update { currentState ->
-                // Only fill when the form is still in the state we looked up for:
-                // same merchant, same type (a type change resets the category to a
-                // placeholder), and no category the user has since chosen.
-                if (currentState.merchant.trim() == name &&
-                    currentState.transactionType == typeAtRequest &&
-                    currentState.category in DEFAULT_CATEGORY_PLACEHOLDERS
+            if (name.isNotEmpty()) {
+                val mapped = merchantMappingRepository.getCategoryForMerchant(name)
+                if (mapped != null) {
+                    _transactionUiState.update { current ->
+                        // Only fill when the form is still in the state we looked up for.
+                        if (current.merchant.trim() == name &&
+                            current.transactionType == requested.transactionType &&
+                            current.category in DEFAULT_CATEGORY_PLACEHOLDERS
+                        ) {
+                            current.copy(category = mapped, categoryError = validateCategory(mapped))
+                        } else {
+                            current
+                        }
+                    }
+                }
+            }
+            delay(RULES_DEBOUNCE_MS)
+            val state = _transactionUiState.value
+            val amount = state.amount.toBigDecimalOrNull()?.takeIf { it.signum() > 0 } ?: return@launch
+            if (categoryChosen || state.merchant.isBlank()) return@launch
+            val sms = unrecognizedSmsId?.let { unrecognizedSmsRepository.getById(it) }
+            val draft = TransactionEntity(
+                amount = amount,
+                merchantName = state.merchant.trim(),
+                category = state.category,
+                transactionType = state.transactionType,
+                dateTime = state.date,
+                smsBody = sms?.smsBody,
+                bankName = state.selectedAccount?.bankName ?: draftBankName,
+                smsSender = sms?.sender,
+                transactionHash = "",
+                currency = state.currency
+            )
+            val rules = ruleRepository.getActiveRulesByType(state.transactionType)
+            val ruled = ruleEngine.evaluateRules(draft, sms?.smsBody, rules).first.category
+            if (ruled == state.category) return@launch
+            _transactionUiState.update { current ->
+                // Still the form we evaluated, and the user hasn't picked a category meanwhile.
+                if (!categoryChosen && current.merchant == state.merchant && current.amount == state.amount &&
+                    current.transactionType == state.transactionType
                 ) {
-                    currentState.copy(category = mapped, categoryError = validateCategory(mapped))
+                    current.copy(category = ruled, categoryError = validateCategory(ruled))
                 } else {
-                    currentState
+                    current
                 }
             }
         }
@@ -433,6 +486,7 @@ class AddViewModel @Inject constructor(
     }
 
     fun updateTransactionCategory(category: String) {
+        categoryChosen = true
         _transactionUiState.update { currentState ->
             currentState.copy(
                 category = category,
@@ -921,6 +975,8 @@ class AddViewModel @Inject constructor(
 }
 
 /** What the form says when a save didn't land. */
+private const val RULES_DEBOUNCE_MS = 300L
+
 private fun SaveOutcome.message(failed: Int): UiText = when (this) {
     SaveOutcome.Refused -> UiText.Res(R.string.add_error_duplicate)
     is SaveOutcome.Failed -> error.message?.let { UiText.Plain(it) } ?: UiText.Res(failed)

@@ -621,7 +621,13 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             sender: String,
             body: String,
             timestamp: Long,
-            fromTrackedApp: Boolean = false
+            fromTrackedApp: Boolean = false,
+            /**
+             * When this phone got the message. A taught sender's row, template read and automatic add use it
+             * instead of the carrier [timestamp]: a later scan stamps the same SMS with the inbox's receive
+             * time, and the two must agree within the redelivery window or the scan revives a booked message.
+             */
+            receivedAt: Long = timestamp
         ) {
             val entryPoint = EntryPointAccessors.fromApplication(
                 context.applicationContext,
@@ -629,35 +635,35 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             )
             val learned = entryPoint.learnedSendersStore()
             val booker = entryPoint.taughtMessageBooker()
-            fun row() = UnrecognizedSmsEntity(
+            fun row(at: Long = timestamp) = UnrecognizedSmsEntity(
                 sender = sender,
                 smsBody = body,
                 receivedAt = java.time.LocalDateTime.ofInstant(
-                    java.time.Instant.ofEpochMilli(timestamp), java.time.ZoneId.systemDefault()
+                    java.time.Instant.ofEpochMilli(at), java.time.ZoneId.systemDefault()
                 )
             )
             // The user taught this shape (#279). That's their word over any parser's silence,
             // though it still only offers: nothing is booked until they tap Add, unless they
             // switched automatic adding on for this sender (the same booking, then the usual alert).
-            booker.read(sender, body, timestamp)?.let { taught ->
+            booker.read(sender, body, receivedAt)?.let { taught ->
                 if (booker.isIgnored(taught)) return
                 // The default SMS app's notification is the same text the SMS path sees: never add from it.
                 val fromSmsApp = fromTrackedApp && sender == android.provider.Telephony.Sms.getDefaultSmsPackage(context)
-                (if (fromSmsApp) null else booker.autoAdd(sender, body, timestamp))?.let { added ->
+                (if (fromSmsApp) null else booker.autoAdd(sender, body, receivedAt))?.let { added ->
                     val id = added.transactionId
                     if (added.success && id != null) {
-                        SmsBroadcastReceiver().announceSaved(context, id, added.priceChange, body, timestamp)
+                        SmsBroadcastReceiver().announceSaved(context, id, added.priceChange, body, receivedAt)
                     }
                     return
                 }
-                val sms = row()
+                val sms = row(receivedAt)
                 val id = entryPoint.unrecognizedSmsRepository().insertOrRevive(sms).takeIf { it > 0 } ?: return
                 showSuggestionNotification(context, Suggestion(sms.copy(id = id), taught, null, taught = true))
                 return
             }
             // A taught sender's new format waits in the list with a note, rather than vanishing.
-            if (booker.formatChanged(sender, body, timestamp)) {
-                entryPoint.unrecognizedSmsRepository().insertOrRevive(row())
+            if (booker.formatChanged(sender, body, receivedAt)) {
+                entryPoint.unrecognizedSmsRepository().insertOrRevive(row(receivedAt))
                 return
             }
             // A parser that turned this SMS down (an OTP, a promo) knows the sender better than we do.
@@ -812,7 +818,8 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             val result = processor.processAndSaveTransaction(sender, body, timestamp)
             if (!result.success || result.transactionId == null) {
                 Log.d(TAG, "Transaction not saved: ${result.reason}")
-                suggestFromLearnedSender(context, sender, body, timestamp)
+                // The bank-parser path keeps the carrier time; the taught path uses when this phone got it.
+                suggestFromLearnedSender(context, sender, body, timestamp, receivedAt = System.currentTimeMillis())
                 return
             }
             announceSaved(context, result.transactionId, result.priceChange, body, timestamp)

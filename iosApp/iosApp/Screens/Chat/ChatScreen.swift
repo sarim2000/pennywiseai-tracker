@@ -5,14 +5,20 @@ import SwiftUI
 @available(iOS 26.0, *)
 struct ChatScreen: View {
     @StateObject private var viewModel = ChatViewModel()
+    @StateObject private var dictation = ChatDictation()
     @State private var input = ""
+    @State private var inputBeforeDictation = ""
+    @State private var sourceTransactions: AnalyticsDrillDown?
+    @State private var sourcesUnavailable = false
     @FocusState private var inputFocused: Bool
     @Environment(\.isAmoledActive) private var isAmoled
+    @Environment(\.scenePhase) private var scenePhase
 
     private static let examples = [
         "Coffee 120 at Starbucks",
         "How much did I spend on food this month?",
-        "Delete the tea from today",
+        "Compare my spending this month and last month",
+        "Which bills are due next?",
     ]
 
     var body: some View {
@@ -25,6 +31,23 @@ struct ChatScreen: View {
                         }
                         ForEach(viewModel.lines) { line in
                             bubble(line.text, isUser: line.isUser)
+                            if !line.sourceIds.isEmpty {
+                                Button {
+                                    let rows = viewModel.sources(for: line)
+                                    if rows.isEmpty {
+                                        sourcesUnavailable = true
+                                    } else {
+                                        sourceTransactions = AnalyticsDrillDown(
+                                            title: String(localized: "Source transactions"),
+                                            transactions: rows
+                                        )
+                                    }
+                                } label: {
+                                    Label("View source transactions", systemImage: "list.bullet.rectangle")
+                                        .font(AppTypography.caption)
+                                }
+                                .padding(.horizontal, AppSpacing.md)
+                            }
                         }
                         if let streaming = viewModel.streaming {
                             if streaming.isEmpty {
@@ -57,6 +80,30 @@ struct ChatScreen: View {
         .background(AppColors.background(isAmoled: isAmoled))
         .navigationTitle("PennyWise AI")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $sourceTransactions) { drill in
+            AnalyticsDrillDownSheet(drill: drill)
+        }
+        .alert("These transactions are no longer available", isPresented: $sourcesUnavailable) {
+            Button("OK", role: .cancel) {}
+        }
+        .alert("Dictation", isPresented: Binding(
+            get: { dictation.error != nil },
+            set: { if !$0 { dictation.error = nil } }
+        )) {
+            Button("OK", role: .cancel) { dictation.error = nil }
+        } message: {
+            if let error = dictation.error { Text(error) }
+        }
+        .onChange(of: dictation.transcript) { _, text in
+            if !text.isEmpty {
+                let base = inputBeforeDictation.trimmingCharacters(in: .whitespaces)
+                input = base.isEmpty ? text : "\(base) \(text)"
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { dictation.stop() }
+        }
+        .onDisappear { dictation.stop() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -136,13 +183,28 @@ struct ChatScreen: View {
                 .background(AppColors.surface(isAmoled: isAmoled),
                             in: RoundedRectangle(cornerRadius: AppCornerRadius.xl))
                 .onSubmit { send(input) }
+                .disabled(dictation.isRecording || dictation.isStarting)
+            Button {
+                if dictation.isRecording || dictation.isStarting {
+                    dictation.stop()
+                } else {
+                    inputFocused = false
+                    inputBeforeDictation = input
+                    Task { await dictation.start() }
+                }
+            } label: {
+                Image(systemName: dictation.isRecording || dictation.isStarting ? "stop.circle.fill" : "mic.circle")
+                    .font(.system(size: 28))
+            }
+            .disabled(viewModel.isBusy)
+            .accessibilityLabel(dictation.isRecording || dictation.isStarting ? "Stop Dictation" : "Dictate")
             Button {
                 send(input)
             } label: {
                 Image(systemName: "arrow.up.circle.fill")
                     .font(.system(size: 32))
             }
-            .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty || viewModel.isBusy)
+            .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty || viewModel.isBusy || dictation.isStarting || dictation.isRecording)
             .accessibilityLabel("Send")
         }
         .padding(.horizontal, AppSpacing.md)
@@ -151,7 +213,7 @@ struct ChatScreen: View {
     }
 
     private func send(_ text: String) {
-        guard !viewModel.isBusy else { return } // keep the typed text until it can go
+        guard !viewModel.isBusy, !dictation.isStarting, !dictation.isRecording else { return }
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-PennyAIDemo") {
             demoSend(text)

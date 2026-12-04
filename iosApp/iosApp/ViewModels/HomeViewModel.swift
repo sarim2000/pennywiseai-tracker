@@ -93,11 +93,6 @@ class HomeViewModel: ObservableObject {
         apply(snapshot: snapshot)
     }
 
-    func importStatementText(_ text: String) {
-        let snapshot = facade.importStatementTextAndLoadHome(statementText: text)
-        apply(snapshot: snapshot)
-    }
-
     func addSubscription(merchantName: String, amountMinor: Int64, category: String, currency: String) {
         let snapshot = facade.addSubscriptionAndLoadHome(
             merchantName: merchantName,
@@ -124,7 +119,7 @@ class HomeViewModel: ObservableObject {
         // This month in the device calendar, counted by the shared rule Analytics,
         // budgets and the chat use, so all of them show the same figure.
         let month = facade.getPeriodTotals(period: SpendingPeriod.month())
-        let converter = facade.currencyConverter(baseCurrency: CurrencyManager.shared.displayCurrency)
+        let converter = CurrencyManager.shared.converter(using: facade)
         let totals = converter.totalsOf(period: month)
         monthlyIncome = totals.income
         monthlyExpense = totals.spent

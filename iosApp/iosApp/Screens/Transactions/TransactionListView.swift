@@ -643,7 +643,7 @@ struct TransactionListView: View {
 
     private func reloadTransactions() {
         transactions = facade.getAllTransactions()
-        converter = facade.currencyConverter(baseCurrency: CurrencyManager.shared.displayCurrency)
+        converter = CurrencyManager.shared.converter(using: facade)
         let snapshot = facade.initializeAndLoadHome()
         let snapshotCategories = snapshot.categories
         categories = snapshotCategories.isEmpty ? ["Others"] : snapshotCategories

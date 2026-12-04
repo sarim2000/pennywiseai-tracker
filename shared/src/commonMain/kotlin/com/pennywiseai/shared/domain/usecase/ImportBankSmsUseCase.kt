@@ -31,6 +31,14 @@ sealed class BankSmsImportResult {
     data class Unparsed(val bankName: String, val reviewable: Boolean = false) : BankSmsImportResult()
 }
 
+data class BankSmsPreview(
+    val bankName: String,
+    val transactionType: String,
+    val amountMinor: Long?,
+    val currency: String,
+    val merchantName: String?
+)
+
 /**
  * Saves one bank SMS handed over by iOS Shortcuts — the iOS twin of Android's
  * `SmsTransactionProcessor`: parse with parser-core, dedupe on the same
@@ -94,7 +102,10 @@ class ImportBankSmsUseCase(
         val defaultCategory = parsed.merchant?.let { SharedCategoryMapping.determineCategory(it, type.name) } ?: "Others"
         val mappedCategory = merchantMappingRepository.getByMerchant(merchant)?.category
             ?.takeIf { mappingFits(it, type) }
-        val rule = SharedRuleEvaluator.firstMatch(ruleRepository.observeRules().first(), merchant)
+        val rule = SharedRuleEvaluator.firstMatch(
+            ruleRepository.observeRules().first(),
+            SharedRuleEvaluator.Subject(merchant, parsed.bankName, mappedCategory ?: defaultCategory, type.name)
+        )
         val finalType = rule?.transactionType?.let { raw -> SharedTransactionType.entries.firstOrNull { it.name == raw } } ?: type
 
         // The bridge and the AI validator already cap the digits; a figure that still can't be
@@ -167,6 +178,18 @@ class ImportBankSmsUseCase(
     }
 
     companion object {
+        /** The same bank parser used for import, without opening or changing the ledger. */
+        fun preview(sender: String?, body: String, receivedAt: Long): BankSmsPreview? {
+            val parsed = (parseBankSms(sender, body, receivedAt) as? BankParseAttempt.Parsed)?.sms ?: return null
+            return BankSmsPreview(
+                bankName = parsed.bankName,
+                transactionType = parsed.type,
+                amountMinor = if (parsed.type == "BALANCE_UPDATE") null else toMinor(parsed.amount, parsed.currency),
+                currency = parsed.currency,
+                merchantName = parsed.merchant?.let(::normalizeMerchantName)
+            )
+        }
+
         /** Android's AccountBalanceEntity.WALLET_ACCOUNT_MARKER: a mobile wallet is one account. */
         const val WALLET_ACCOUNT = "WALLET"
 

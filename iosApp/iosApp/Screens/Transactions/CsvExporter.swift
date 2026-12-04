@@ -6,9 +6,11 @@ struct CsvExporter {
 
     static func generateCSV(from transactions: [SharedRecentTransactionItem]) -> URL? {
         let dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
         dateFormatter.dateFormat = "yyyy-MM-dd"
 
         let timeFormatter = DateFormatter()
+        timeFormatter.locale = Locale(identifier: "en_US_POSIX")
         timeFormatter.dateFormat = "HH:mm:ss"
 
         let fileFormatter = DateFormatter()

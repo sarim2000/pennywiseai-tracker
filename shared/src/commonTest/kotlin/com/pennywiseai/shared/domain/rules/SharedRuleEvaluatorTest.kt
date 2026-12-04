@@ -106,4 +106,34 @@ class SharedRuleEvaluatorTest {
             )
         )
     }
+
+    @Test
+    fun android_compound_conditions_are_evaluated_left_to_right() {
+        val compound = rule(conditionsJson = """
+            [
+              {"field":"MERCHANT","operator":"CONTAINS","value":"market"},
+              {"field":"BANK_NAME","operator":"EQUALS","value":"Sample Bank","logicalOperator":"OR"},
+              {"field":"TYPE","operator":"EQUALS","value":"EXPENSE","logicalOperator":"AND"}
+            ]
+        """.trimIndent()).copy(actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Groceries"}]""")
+        val buy = SharedRuleEvaluator.Subject("Sample Market", "Other Bank", "Others", "EXPENSE")
+        assertEquals("Groceries", SharedRuleEvaluator.firstMatch(listOf(compound), buy)?.category)
+        assertNull(SharedRuleEvaluator.firstMatch(listOf(compound), buy.copy(type = "INCOME")))
+        assertEquals("Groceries", SharedRuleEvaluator.firstMatch(listOf(compound), buy.copy(merchant = "Shop", bank = "Sample Bank"))?.category)
+    }
+
+    @Test
+    fun unsupported_condition_or_action_cannot_apply_a_partial_rule() {
+        val compound = rule(conditionsJson = """
+            [
+              {"field":"MERCHANT","operator":"CONTAINS","value":"market"},
+              {"field":"SMS_TEXT","operator":"CONTAINS","value":"sample","logicalOperator":"OR"}
+            ]
+        """.trimIndent())
+        assertNull(SharedRuleEvaluator.firstMatch(listOf(compound), "Sample Market"))
+        val unknownAction = rule(keyword = "market").copy(
+            actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Groceries"},{"field":"TAGS","actionType":"ADD_TAG","value":"sample"}]"""
+        )
+        assertNull(SharedRuleEvaluator.firstMatch(listOf(unknownAction), "Sample Market"))
+    }
 }

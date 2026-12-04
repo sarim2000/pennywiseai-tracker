@@ -4,13 +4,31 @@ import SwiftUI
 extension SharedSubscriptionItem: @retroactive Identifiable {}
 
 struct SubscriptionsScreen: View {
-    @ObservedObject private var currencyManager = CurrencyManager.shared
     @StateObject private var viewModel = SubscriptionsViewModel()
     @State private var showAddSubscription = false
     @State private var editingSubscription: SharedSubscriptionItem?
+    @State private var completingBill: SharedSubscriptionItem?
+    @AppStorage(SubscriptionReminders.storageKey) private var remindersEnabled = false
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var requestingReminders = false
+    @State private var permissionDenied = false
 
     var body: some View {
         List {
+            Section {
+                NavigationLink {
+                    BillCalendarScreen(subscriptions: viewModel.subscriptions)
+                } label: {
+                    Label("Bill Calendar", systemImage: "calendar")
+                }
+                Toggle(isOn: Binding(get: { remindersEnabled }, set: setReminderEnabled)) {
+                    Label("Due-date Reminders", systemImage: "bell")
+                }
+                .disabled(requestingReminders)
+            } footer: {
+                Text("Reminders for bills with a due date appear at 9 AM and leave out amounts and merchant names.")
+            }
+
             if viewModel.subscriptions.isEmpty {
                 emptyState
             } else {
@@ -34,6 +52,14 @@ struct SubscriptionsScreen: View {
         .onAppear {
             viewModel.loadSubscriptions()
         }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { viewModel.loadSubscriptions() }
+        }
+        .alert("Notifications Are Off", isPresented: $permissionDenied) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Allow PennyWise notifications in Settings to use due-date reminders.")
+        }
         .sheet(isPresented: $showAddSubscription) {
             NavigationStack {
                 AddEditSubscriptionScreen(
@@ -50,6 +76,24 @@ struct SubscriptionsScreen: View {
                     onSave: { viewModel.loadSubscriptions() }
                 )
             }
+        }
+        .sheet(item: $completingBill) { subscription in
+            BillPaymentSheet(subscription: subscription, onSave: viewModel.loadSubscriptions)
+        }
+    }
+
+    private func setReminderEnabled(_ enabled: Bool) {
+        guard enabled else {
+            remindersEnabled = false
+            SubscriptionReminders.refresh(subscriptions: viewModel.subscriptions)
+            return
+        }
+        requestingReminders = true
+        Task {
+            remindersEnabled = await SubscriptionReminders.requestPermission()
+            permissionDenied = !remindersEnabled
+            requestingReminders = false
+            SubscriptionReminders.refresh(subscriptions: viewModel.subscriptions)
         }
     }
 
@@ -74,7 +118,16 @@ struct SubscriptionsScreen: View {
                         Label("Delete", systemImage: "trash")
                     }
                 }
-                .swipeActions(edge: .leading) {
+                .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                    if subscription.nextPaymentEpochMillis != nil,
+                       MoneyTotals.shared.isActiveSubscription(state: subscription.state) {
+                        Button {
+                            completingBill = subscription
+                        } label: {
+                            Label("Mark Paid", systemImage: "checkmark.circle")
+                        }
+                        .tint(.green)
+                    }
                     Button {
                         editingSubscription = subscription
                     } label: {
@@ -106,6 +159,151 @@ struct SubscriptionsScreen: View {
             .padding(.vertical, AppSpacing.xl)
             .listRowBackground(Color.clear)
         }
+    }
+}
+
+private struct BillPaymentSheet: View {
+    let subscription: SharedSubscriptionItem
+    let onSave: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var nextDate: Date
+    @State private var scheduleNext = true
+    @State private var logExpense = false
+    @State private var saving = false
+    @State private var failed = false
+
+    init(subscription: SharedSubscriptionItem, onSave: @escaping () -> Void) {
+        self.subscription = subscription
+        self.onSave = onSave
+        let due = Date(epochMillis: subscription.nextPaymentEpochMillis?.int64Value ?? Date().epochMillis)
+        let calendar = Calendar.current
+        let next = calendar.date(byAdding: .month, value: 1, to: due) ?? due
+        _nextDate = State(initialValue: calendar.startOfDay(for: next))
+    }
+
+    private var firstAllowedDate: Date {
+        let due = Date(epochMillis: subscription.nextPaymentEpochMillis?.int64Value ?? Date().epochMillis)
+        return SpendingPeriod.day(containing: due).end
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                LabeledContent {
+                    MoneyText(minorUnits: subscription.amountMinor, currency: subscription.currency)
+                } label: {
+                    MaskedText(subscription.merchantName)
+                }
+                Section {
+                    Toggle("Schedule Next Bill", isOn: $scheduleNext)
+                    if scheduleNext {
+                        DatePicker("Next Due", selection: $nextDate, in: firstAllowedDate..., displayedComponents: .date)
+                    }
+                }
+                Section {
+                    Toggle("Also Log an Expense", isOn: $logExpense)
+                } footer: {
+                    Text("Leave this off if this payment is already in Transactions.")
+                }
+            }
+            .navigationTitle("Mark Bill Paid")
+            .navigationBarTitleDisplayMode(.inline)
+            .interactiveDismissDisabled(saving)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .disabled(saving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Confirm") { complete() }
+                        .disabled(saving)
+                }
+            }
+            .alert("Couldn’t update the bill", isPresented: $failed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("If the subscription changed, reopen it and try again.")
+            }
+        }
+    }
+
+    private func complete() {
+        let next = scheduleNext ? Calendar.current.startOfDay(for: nextDate) : nil
+        let recordExpense = logExpense
+        saving = true
+        Task {
+            let success = try? await BillPayments.shared.complete(
+                subscription: subscription,
+                nextDueEpochMillis: next.map { KotlinLong(value: $0.epochMillis) },
+                logExpense: recordExpense
+            )
+            saving = false
+            if success?.boolValue == true {
+                onSave()
+                dismiss()
+            } else {
+                failed = true
+            }
+        }
+    }
+}
+
+private struct BillCalendarScreen: View {
+    let subscriptions: [SharedSubscriptionItem]
+    @State private var month = Date()
+
+    var body: some View {
+        let period = SpendingPeriod.month(containing: month)
+        let upcoming = UpcomingBills.companion.from(subscriptions: subscriptions, window: period)
+        let days = Dictionary(grouping: upcoming.bills.filter { $0.dueEpochMillis >= period.startEpochMillis }) {
+            Calendar.current.startOfDay(for: Date(epochMillis: $0.dueEpochMillis))
+        }
+        List {
+            HStack {
+                Button {
+                    changeMonth(by: -1)
+                } label: {
+                    Image(systemName: "chevron.backward")
+                }
+                .accessibilityLabel("Previous month")
+                Spacer()
+                Text(month.formatted(.dateTime.month(.wide).year()))
+                    .font(AppTypography.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button {
+                    changeMonth(by: 1)
+                } label: {
+                    Image(systemName: "chevron.forward")
+                }
+                .accessibilityLabel("Next month")
+            }
+            .buttonStyle(.borderless)
+
+            if days.isEmpty {
+                Text("No bills are scheduled this month.")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(days.keys.sorted(), id: \.self) { day in
+                    Section(day.formatted(date: .complete, time: .omitted)) {
+                        ForEach(days[day] ?? [], id: \.subscriptionId) { bill in
+                            HStack {
+                                MaskedText(bill.merchantName)
+                                Spacer()
+                                MoneyText(minorUnits: bill.amountMinor, currency: bill.currency)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Bill Calendar")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func changeMonth(by value: Int) {
+        let firstDay = SpendingPeriod.month(containing: month).start
+        month = Calendar.current.date(byAdding: .month, value: value, to: firstDay) ?? month
     }
 }
 

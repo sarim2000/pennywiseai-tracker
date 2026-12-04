@@ -24,6 +24,40 @@ struct BudgetItem: Identifiable {
     var remainingMinor: Int64 {
         max(0, limitMinor - spentMinor)
     }
+
+    func period(now: Date = Date(), calendar: Calendar = .current) -> SpendingPeriod {
+        guard startEpochMillis > 0, endEpochMillis > startEpochMillis, endEpochMillis != .max else {
+            return .month(containing: now, calendar: calendar)
+        }
+        return SpendingPeriod(startEpochMillis: startEpochMillis, endEpochMillis: endEpochMillis)
+    }
+}
+
+struct BudgetSpendPace {
+    let remainingDays: Int
+    let allowanceMinor: Int64
+    let projectedMinor: Int64
+
+    /// Days come from the calendar so a clock change doesn't drop a day from a budget.
+    /// The last day still has an allowance; past and future windows have no running pace.
+    init?(budget: BudgetItem, spentToDate: Int64, today: Date, calendar: Calendar) {
+        let span = budget.period(now: today, calendar: calendar)
+        guard span.contains(epochMillis: today.epochMillis) else { return nil }
+        func midday(_ date: Date) -> Date {
+            calendar.date(bySettingHour: 12, minute: 0, second: 0, of: date) ?? date
+        }
+        let endDay = midday(span.end.addingTimeInterval(-1))
+        let totalDays = max(1, (calendar.dateComponents([.day], from: midday(span.start), to: endDay).day ?? 0) + 1)
+        let remaining = max(1, (calendar.dateComponents([.day], from: midday(today), to: endDay).day ?? 0) + 1)
+        let elapsed = max(1, totalDays - remaining + 1)
+        let spent = max(0, spentToDate)
+        remainingDays = remaining
+        allowanceMinor = max(0, budget.limitMinor - spent) / Int64(remaining)
+        var scaled = Decimal(spent) * Decimal(totalDays) / Decimal(elapsed)
+        var integral = Decimal()
+        NSDecimalRound(&integral, &scaled, 0, .down)
+        projectedMinor = integral >= Decimal(Int64.max) ? .max : NSDecimalNumber(decimal: integral).int64Value
+    }
 }
 
 struct BudgetCategoryBreakdown: Identifiable {
@@ -44,6 +78,7 @@ class BudgetViewModel: ObservableObject {
 
     @Published var budgets: [BudgetItem] = []
     @Published var selectedBudget: BudgetItem?
+    @Published private(set) var spendPace: BudgetSpendPace?
     @Published var categories: [String] = []
 
     func loadBudgets() {
@@ -52,9 +87,33 @@ class BudgetViewModel: ObservableObject {
     }
 
     func loadBudgetDetail(id: Int64) {
-        if let shared = facade.getBudgetDetail(budgetId: id) {
-            selectedBudget = mapBudget(shared)
+        let budget = facade.getBudgetDetail(budgetId: id).map(mapBudget)
+        selectedBudget = budget
+        guard let budget else {
+            spendPace = nil
+            return
         }
+        let now = Date()
+        let calendar = Calendar.current
+        let span = budget.period(now: now, calendar: calendar)
+        guard span.contains(epochMillis: now.epochMillis) else {
+            spendPace = nil
+            return
+        }
+        let elapsed = SpendingPeriod(
+            startEpochMillis: span.startEpochMillis,
+            endEpochMillis: min(SpendingPeriod.day(containing: now, calendar: calendar).endEpochMillis, span.endEpochMillis)
+        )
+        let categories = Set(budget.categoryBreakdowns.map(\.categoryName))
+        let rows = PeriodSpending.shared.categoryRows(rows: facade.getPeriodTotals(period: elapsed).spendRows).filter {
+            $0.currency == budget.currency && (categories.isEmpty || categories.contains($0.category))
+        }
+        let spent = Dictionary(grouping: rows, by: \.category).values.reduce(Int64(0)) { total, entries in
+            let categorySpent = entries.compactMap { PeriodSpending.shared.spendMinor(row: $0, includeCardSpend: false)?.int64Value }
+                .reduce(Int64(0), +)
+            return total + max(0, categorySpent)
+        }
+        spendPace = BudgetSpendPace(budget: budget, spentToDate: spent, today: now, calendar: calendar)
     }
 
     func loadCategories() {

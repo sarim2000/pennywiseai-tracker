@@ -66,6 +66,7 @@ there). Scope it to what you touched:
 | KMP modules (`shared`, `core/*`, `iosUmbrella`) | `./init.sh kmp` (host tests; on macOS also the iOS simulator compile) |
 | Everything | `./init.sh` (default; includes `kmp` on macOS) |
 | Runtime / UI | plus an on-device check (use the **emulator-verify** skill) |
+| iOS runtime / UI (`iosApp`, `iosUmbrella`) | plus a simulator check (use the **simulator-verify** skill) |
 | DB migration | plus the old-Android update check in `docs/database-migrations.md` |
 
 `init.sh` sets `JAVA_HOME` to a JDK 21 (it tries `JAVA_HOME`, macOS `java_home`,
@@ -116,7 +117,8 @@ replaces `.git/hooks`, so move any existing hooks there first).
 **Skills** (in `.agents/skills/`, shared by every agent; `.claude/skills/` only
 forwards to them): `backup-maintainer` (any persistence change) ·
 `parser-author` (write/fix a parser end-to-end) · `parser-triage` (assess a
-fresh `[BANK]` issue) · `emulator-verify` (on-device check).
+fresh `[BANK]` issue) · `emulator-verify` (on-device check) ·
+`simulator-verify` (iOS simulator check).
 
 ## Scope & commits
 - Stay on the task and match the surrounding code. Report unrelated problems

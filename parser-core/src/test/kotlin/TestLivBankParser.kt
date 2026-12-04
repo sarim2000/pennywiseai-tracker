@@ -144,6 +144,7 @@ class LivBankParserTest {
                     merchant = "AMAZON.COM",
                     accountLast4 = "4878",
                     balance = BigDecimal("4100.00"),
+                    accountCurrency = "AED",
                     isFromCard = true
                 )
             ),

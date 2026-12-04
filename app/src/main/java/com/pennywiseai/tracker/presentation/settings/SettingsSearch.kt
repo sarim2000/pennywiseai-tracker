@@ -128,7 +128,7 @@ internal fun settingsSearchIndex(sdkInt: Int = Build.VERSION.SDK_INT): List<Sett
         page(title, subtitle, icon, SettingsPage(section), *rows)
 
     page(R.string.manage_accounts_title, null, Icons.Default.AccountBalance, ManageAccounts)
-    page(R.string.rules_title, null, Icons.AutoMirrored.Filled.Rule, Rules)
+    page(R.string.rules_title, null, Icons.AutoMirrored.Filled.Rule, Rules())
     page(R.string.categories_title, null, Icons.Default.Category, Categories)
     page(R.string.import_statement_title, R.string.settings_tile_import_subtitle, Icons.Default.UploadFile, ImportStatement)
 

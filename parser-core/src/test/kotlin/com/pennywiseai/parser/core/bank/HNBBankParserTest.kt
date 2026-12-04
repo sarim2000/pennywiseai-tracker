@@ -98,6 +98,20 @@ class HNBBankParserTest {
                 )
             ),
             ParserTestCase(
+                name = "Balance without decimals or currency stops at the delimiter",
+                message = "HNB SMS ALERT:INTERNET, Account:0123***4567,Location:Demo Online Store, US,Amount(Approx.):12.50 USD,Av.Bal:79394,Date:16.11.26,Time:17:39, Hot Line:0112462462",
+                sender = "HNB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("12.50"),
+                    currency = "USD",
+                    type = TransactionType.EXPENSE,
+                    merchant = "Demo Online Store",
+                    accountLast4 = "4567",
+                    balance = BigDecimal("79394"),
+                    accountCurrency = "LKR"
+                )
+            ),
+            ParserTestCase(
                 name = "ATM withdrawal e-receipt: stated amount only, fee not added",
                 message = "HNB ATM Withdrawal e-Receipt\nAmt(Approx.):  1000.00 LKR\nA/C: 0123***4567\nTxn Fee: 5.00LKR\nLocation: HNB DEMO BRANCH 01, LKA\nTerm ID: 001234\nDate: 15.11.26 Time:14:29\nTxn No: 1234567890\nAvl Bal: 91518.75 LKR\nHotline:94112462462",
                 sender = "HNB",

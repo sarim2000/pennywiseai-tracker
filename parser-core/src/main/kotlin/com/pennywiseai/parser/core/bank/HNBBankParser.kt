@@ -46,14 +46,15 @@ class HNBBankParser : BankParser() {
         return sender.uppercase().replace(SENDER_SEPARATOR, "") == "HNB"
     }
 
-    private val amountValue = """[0-9][0-9,]*(?:\.\d+)?"""
+    // A comma counts only between digits, so "79394,Date" stops before the delimiter.
+    private val amountValue = """[0-9](?:[0-9]|,(?=[0-9]))*(?:\.\d+)?"""
 
     // "[ \t]*" (not "\s*") before the currency so a missing code never swallows the next line.
     private val cardPattern = Regex(
         """HNB\s+SMS\s+ALERT\s*:\s*(?:PURCHASE|INTERNET)\s*,\s*(?:Debit\s+)?Account\s*:\s*(?<acct>[0-9*Xx]*\d{4})\s*,""" +
             """\s*Location\s*:\s*(?<loc>.+?)(?:\s*,\s*[A-Za-z]{2,3})?\s*,\s*""" +
             """Amount\(Approx\.\)\s*:\s*(?<amount>$amountValue)[ \t]*(?<cur>[A-Za-z]{3})?[ \t]*,""" +
-            """\s*Av\.?\s*Bal\s*:\s*(?<bal>$amountValue)[ \t]*(?<balcur>[A-Z]{3})?""",
+            """\s*Av\.?\s*Bal\s*:\s*(?<bal>$amountValue)[ \t]*(?:(?<balcur>[A-Z]{3})\b)?""",
         RegexOption.IGNORE_CASE
     )
 
@@ -66,7 +67,7 @@ class HNBBankParser : BankParser() {
 
     private val atmAccount = Regex("""A/C\s*:\s*(?<acct>[0-9*Xx]*\d{4})""", RegexOption.IGNORE_CASE)
 
-    private val atmBalance = Regex("""Avl\s*Bal\s*:\s*(?<bal>$amountValue)[ \t]*(?<balcur>[A-Za-z]{3})?""", RegexOption.IGNORE_CASE)
+    private val atmBalance = Regex("""Avl\s*Bal\s*:\s*(?<bal>$amountValue)[ \t]*(?:(?<balcur>[A-Za-z]{3})\b)?""", RegexOption.IGNORE_CASE)
 
     private val atmReference = Regex("""Txn\s*No\s*:\s*(?<ref>[A-Za-z0-9]+)""", RegexOption.IGNORE_CASE)
 

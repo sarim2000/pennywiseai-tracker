@@ -41,6 +41,7 @@ open class AccountBalanceRepository @Inject constructor(
     companion object {
         const val SOURCE_OPENING = "OPENING"
         const val SOURCE_MANUAL = "MANUAL"
+        private const val WALK_PAGE = 100
     }
 
     private val rearmJobs = java.util.concurrent.ConcurrentHashMap.newKeySet<Job>()
@@ -128,16 +129,23 @@ open class AccountBalanceRepository @Inject constructor(
     ) {
         if (delta.signum() == 0 && (limits == null || limits.first.sameAs(limits.second))) return
         var (oldLimit, newLimit) = limits ?: (null to null)
-        for (later in accountBalanceDao.getBalanceRowsAfter(bankName, accountLast4, at, rebuildStartedAt)) {
-            if (!later.derived) break
-            if (limits == null) {
-                accountBalanceDao.updateBalanceById(later.id, later.balance + delta)
-                continue
+        var after = at
+        // A page at a time, so the walk reads only the rows up to the first anchor.
+        while (true) {
+            val page = accountBalanceDao.getBalanceRowsAfterPage(bankName, accountLast4, after, rebuildStartedAt, WALK_PAGE)
+            for (later in page) {
+                if (!later.derived) return
+                if (limits == null) {
+                    accountBalanceDao.updateBalanceById(later.id, later.balance + delta)
+                    continue
+                }
+                val limit = if (later.creditLimit.sameAs(oldLimit)) newLimit else later.creditLimit?.plus(delta)
+                accountBalanceDao.updateBalanceAndLimitById(later.id, later.balance + delta, limit)
+                oldLimit = later.creditLimit
+                newLimit = limit
             }
-            val limit = if (later.creditLimit.sameAs(oldLimit)) newLimit else later.creditLimit?.plus(delta)
-            accountBalanceDao.updateBalanceAndLimitById(later.id, later.balance + delta, limit)
-            oldLimit = later.creditLimit
-            newLimit = limit
+            if (page.size < WALK_PAGE) return
+            after = page.last().timestamp
         }
     }
 
@@ -460,13 +468,14 @@ open class AccountBalanceRepository @Inject constructor(
             if (origKey != null && origKey == updKey) {
                 val (bank, acct) = origKey
                 if (!isManualAccount(bank, acct)) {
-                    val own = ownBalanceRow(bank, acct, updated!!.id, updated.currency)
+                    val own = ownBalanceRow(bank, acct, updated!!.id)
                     if (own != null) {
-                        val net = BalanceCalculator.signedBalanceEffect(
-                            own.isLiability, updated.ledgerType(), updated.amount
-                        ) - BalanceCalculator.signedBalanceEffect(
-                            own.isLiability, original!!.ledgerType(), original.amount
-                        )
+                        // Each side in its own currency: never one amount minus the other's.
+                        val net = effectOn(own, updated) {
+                            BalanceCalculator.signedBalanceEffect(own.isLiability, updated.ledgerType(), updated.amount)
+                        } - effectOn(own, original!!) {
+                            BalanceCalculator.signedBalanceEffect(own.isLiability, original.ledgerType(), original.amount)
+                        }
                         shiftRowAndDerivedAfter(own, net)
                     }
                 }
@@ -693,7 +702,8 @@ open class AccountBalanceRepository @Inject constructor(
         if (bank == null || acct == null || isManualAccount(bank, acct)) return true
         if (dup.balanceAfter != null) return false
         val history = accountBalanceDao.getBalanceHistoryForAccount(bank, acct)
-        val own = history.filter { it.transactionId == dup.id }.maxByOrNull { it.timestamp } ?: return false
+        // The oldest own row, as [ownBalanceRow] picks it: the walk of a delete starts there.
+        val own = history.filter { it.transactionId == dup.id }.minByOrNull { it.timestamp } ?: return false
         // A later row can share the duplicate's timestamp.
         val later = history.filter {
             it.timestamp > own.timestamp || (it.timestamp == own.timestamp && it.id > own.id)
@@ -776,9 +786,9 @@ open class AccountBalanceRepository @Inject constructor(
     ) {
         val (bank, acct) = key
         if (isManualAccount(bank, acct)) return
-        val own = ownBalanceRow(bank, acct, txn.id, txn.currency)
+        val own = ownBalanceRow(bank, acct, txn.id)
         if (own != null) {
-            var effect = BalanceCalculator.signedBalanceEffect(own.isLiability, type, amount)
+            var effect = effectOn(own, txn) { BalanceCalculator.signedBalanceEffect(own.isLiability, type, amount) }
             if (revert) effect = effect.negate()
             shiftRowAndDerivedAfter(own, effect)
             return
@@ -794,31 +804,37 @@ open class AccountBalanceRepository @Inject constructor(
     /**
      * The row that carries [transactionId]'s effect on an account: its oldest balance
      * row there, or null if it never reached this account's rows (then nothing of it
-     * is in the balance to take back). A row an SMS wrote in another currency than the
-     * account's carried no effect (see [BalanceCalculator.balanceAfter]), so it counts
-     * as none.
+     * is in the balance to take back). Found whatever the transaction's currency now
+     * is: an edit may have changed it since the row was written.
      */
-    private suspend fun ownBalanceRow(
-        bankName: String,
-        accountLast4: String,
-        transactionId: Long,
-        currency: String
-    ): AccountBalanceEntity? =
-        accountBalanceDao.getBalancesForTransaction(transactionId)
-            .filter { it.bankName == bankName && it.accountLast4 == accountLast4 }
-            .minByOrNull { it.timestamp }
-            ?.takeUnless { it.smsSource != null && it.currency != currency }
+    private suspend fun ownBalanceRow(bankName: String, accountLast4: String, transactionId: Long): AccountBalanceEntity? =
+        accountBalanceDao.getOwnBalanceRow(bankName, accountLast4, transactionId)
+
+    /**
+     * What [txn] did to [own]'s account, taken from [effect]: nothing for a row the
+     * bank stated the balance of (the bank's figure wins, so it is never rewritten),
+     * and nothing for an SMS in another currency than the account's (see
+     * [BalanceCalculator.balanceAfter]: it kept the balance, never summing across
+     * currencies).
+     */
+    private fun effectOn(own: AccountBalanceEntity, txn: TransactionEntity, effect: () -> BigDecimal): BigDecimal =
+        if (own.smsSource != null && (txn.balanceAfter != null || txn.currency != own.currency)) BigDecimal.ZERO else effect()
 
     /**
      * Moves [row] and the derived rows after it by [delta], up to the next bank-stated
-     * balance, so a bank-stated balance after the change is never touched. A card's or
-     * loan's limit belongs to the account, not to the transaction, so it stays as it is
-     * on every row (the available, limit minus owed, follows the owed).
+     * balance, so a bank-stated balance after the change is never touched. On a card
+     * or loan, [row]'s own limit stays (it belongs to the account), and later rows
+     * follow it as a back-dated insert does (see [shiftDerivedRowsAfter]): one that
+     * copied the limit keeps it, one whose limit came from a stated available moves
+     * with the owed, so deleting what an insert added returns every row.
      */
     private suspend fun shiftRowAndDerivedAfter(row: AccountBalanceEntity, delta: BigDecimal) {
         if (delta.signum() == 0) return
         accountBalanceDao.updateBalanceById(row.id, row.balance + delta)
-        shiftDerivedRowsAfter(row.bankName, row.accountLast4, row.timestamp, delta, null)
+        shiftDerivedRowsAfter(
+            row.bankName, row.accountLast4, row.timestamp, delta, null,
+            limits = if (row.isLiability) row.creditLimit to row.creditLimit else null
+        )
     }
 
     /**
@@ -847,9 +863,9 @@ open class AccountBalanceRepository @Inject constructor(
             recomputeManualBalance(latest.bankName, latest.accountLast4)
             return
         }
-        val own = ownBalanceRow(latest.bankName, latest.accountLast4, txn.id, txn.currency)
+        val own = ownBalanceRow(latest.bankName, latest.accountLast4, txn.id)
         if (own != null) {
-            var effect = BalanceCalculator.transferLegEffect(own.isLiability, incoming, amount)
+            var effect = effectOn(own, txn) { BalanceCalculator.transferLegEffect(own.isLiability, incoming, amount) }
             if (revert) effect = effect.negate()
             shiftRowAndDerivedAfter(own, effect)
             return
@@ -1230,6 +1246,7 @@ private fun balanceRelevantChange(original: TransactionEntity, updated: Transact
         original.accountNumber != updated.accountNumber ||
         original.transactionType != updated.transactionType ||
         original.amount.compareTo(updated.amount) != 0 ||
+        original.currency != updated.currency ||
         original.fromBankName != updated.fromBankName ||
         original.toBankName != updated.toBankName ||
         original.fromAccount != updated.fromAccount ||

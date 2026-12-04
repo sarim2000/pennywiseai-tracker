@@ -82,7 +82,9 @@ class TransactionDetailPairedAmountEditTest {
             1L
         }
         // The row each leg's transaction wrote: an edit moves it in place.
-        coEvery { getBalancesForTransaction(any()) } answers { latest.values.filter { it.transactionId == firstArg<Long>() } }
+        coEvery { getOwnBalanceRow(any(), any(), any()) } answers {
+            latest[secondArg()]?.takeIf { it.transactionId == thirdArg<Long>() }
+        }
         coEvery { updateBalanceById(any(), any()) } answers {
             val entry = latest.entries.first { it.value.id == firstArg<Long>() }
             latest[entry.key] = entry.value.copy(balance = secondArg())

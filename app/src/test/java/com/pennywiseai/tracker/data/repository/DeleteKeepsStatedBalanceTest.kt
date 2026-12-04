@@ -2,7 +2,7 @@ package com.pennywiseai.tracker.data.repository
 
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.AccountBalanceDao
-import com.pennywiseai.tracker.data.database.dao.BalanceRowAfter
+import com.pennywiseai.tracker.data.database.dao.BalanceRowAt
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
@@ -31,6 +31,7 @@ class DeleteKeepsStatedBalanceTest {
     private val rows = mutableListOf<AccountBalanceEntity>()
     private val stated = mutableMapOf<Long, Boolean>() // transaction id -> SMS stated a balance
     private var nextId = 1L
+    private var pages = 0
 
     private val dao = Proxy.newProxyInstance(
         AccountBalanceDao::class.java.classLoader, arrayOf(AccountBalanceDao::class.java)
@@ -48,14 +49,19 @@ class DeleteKeepsStatedBalanceTest {
             "countSmsSourcedBalances" -> rows.count { account(it) && it.smsSource != null }
             "getBalanceAtOrBefore" -> rows.filter { account(it) && it.timestamp <= args[2] as LocalDateTime }
                 .maxByOrNull { it.timestamp }
-            "getBalanceRowsAfter" -> rows.filter { account(it) && it.timestamp > args[2] as LocalDateTime }
+            "getBalanceRowsAfterPage" -> rows.filter { account(it) && it.timestamp > args[2] as LocalDateTime }
                 .sortedBy { it.timestamp }
                 .map {
                     val derived = it.sourceType == "TRANSACTION" &&
                         (it.smsSource == null || stated[it.transactionId] == false)
-                    BalanceRowAfter(it.id, it.balance, it.creditLimit, derived)
-                }
-            "getBalancesForTransaction" -> rows.filter { it.transactionId == args[0] }
+                    BalanceRowAt(it.id, it.balance, it.creditLimit, derived, it.timestamp)
+                }.take(args[4] as Int).also { pages++ }
+            "getOwnBalanceRow" -> rows.filter { account(it) && it.transactionId == args[2] }.minByOrNull { it.timestamp }
+            "updateBalanceAndLimitById" -> {
+                val i = rows.indexOfFirst { it.id == args[0] }
+                rows[i] = rows[i].copy(balance = args[1] as BigDecimal, creditLimit = args[2] as BigDecimal?)
+                Unit
+            }
             "updateBalanceById" -> {
                 val i = rows.indexOfFirst { it.id == args[0] }
                 rows[i] = rows[i].copy(balance = args[1] as BigDecimal)
@@ -82,6 +88,7 @@ class DeleteKeepsStatedBalanceTest {
     private fun at(h: Int) = LocalDateTime.of(2026, 1, 1, h, 0)
 
     private val types = mutableMapOf<Long, Pair<TransactionType, String>>()
+    private val currencies = mutableMapOf<Long, String>()
 
     private fun reset() {
         rows.clear(); stated.clear(); nextId = 1
@@ -89,18 +96,22 @@ class DeleteKeepsStatedBalanceTest {
 
     private fun sms(
         id: Long, h: Int, type: TransactionType, amount: String, statedBalance: String? = null,
-        card: Boolean = false, limit: String? = null, bank: String = BANK, acct: String = ACCT
+        card: Boolean = false, limit: String? = null, bank: String = BANK, acct: String = ACCT,
+        loan: Boolean = false, available: String? = null, currency: String = "INR", time: LocalDateTime = at(h)
     ) = runBlocking {
         stated[id] = statedBalance != null
         types[id] = type to amount
-        repo.insertSmsTransactionBalance(bank, acct, at(h)) { before ->
+        currencies[id] = currency
+        repo.insertSmsTransactionBalance(bank, acct, time) { before ->
+            val balance = BalanceCalculator.balanceAfter(
+                statedBalance?.let(::BigDecimal), card || loan, type, BigDecimal(amount), currency, "INR", before
+            )
             AccountBalanceEntity(
-                bankName = bank, accountLast4 = acct, timestamp = at(h), transactionId = id,
-                smsSource = "test sms $id", sourceType = "TRANSACTION", isCreditCard = card,
-                balance = BalanceCalculator.balanceAfter(
-                    statedBalance?.let(::BigDecimal), card, type, BigDecimal(amount), "INR", "INR", before
-                ),
-                creditLimit = limit?.let(::BigDecimal)
+                bankName = bank, accountLast4 = acct, timestamp = time, transactionId = id,
+                smsSource = "test sms $id", sourceType = "TRANSACTION", isCreditCard = card, balance = balance,
+                accountType = if (loan) AccountBalanceEntity.LOAN_TYPE else "SAVINGS",
+                // As both SMS paths do (#486): a stated available + owed, else the limit given.
+                creditLimit = available?.let { BigDecimal(it) + balance } ?: limit?.let(::BigDecimal)
             )
         }
     }
@@ -108,7 +119,10 @@ class DeleteKeepsStatedBalanceTest {
     private fun txn(id: Long, amount: String? = null) = TransactionEntity(
         id = id, amount = BigDecimal(amount ?: types.getValue(id).second),
         merchantName = "m", category = "c", transactionType = types.getValue(id).first,
-        dateTime = at(0), transactionHash = "h$id", bankName = BANK, accountNumber = ACCT
+        dateTime = at(0), transactionHash = "h$id", bankName = BANK, accountNumber = ACCT,
+        currency = currencies[id] ?: "INR",
+        // An SMS that stated the balance saved it with the transaction.
+        balanceAfter = if (stated[id] == true) BigDecimal.ONE else null
     )
 
     private fun delete(id: Long) = runBlocking { repo.applyDeleteBalanceShift(txn(id)) }
@@ -294,6 +308,104 @@ class DeleteKeepsStatedBalanceTest {
         runBlocking { repo.applyDeleteBalanceShift(txn(2).copy(currency = "USD")) }
         assertEquals(listOf(9 to "1000.00", 10 to "1000.00"), history())
     }
+
+    @Test
+    fun `a transaction whose SMS stated the balance is never rewritten by a delete, edit or restore`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+        sms(2, 10, TransactionType.EXPENSE, "100.00", statedBalance = "900.00")
+        sms(3, 11, TransactionType.EXPENSE, "50.00")
+        val before = history()
+        assertEquals(listOf(9 to "1000.00", 10 to "900.00", 11 to "850.00"), before)
+
+        delete(2)
+        assertEquals(before, history())
+        restore(2)
+        assertEquals(before, history())
+        edit(2, "130.00")
+        assertEquals(before, history())
+    }
+
+    @Test
+    fun `deleting a back-dated card spend returns the later row's owed and limit`() {
+        backDatedRoundTrip(loan = false)
+    }
+
+    @Test
+    fun `deleting a back-dated loan spend returns the later row's owed and limit`() {
+        backDatedRoundTrip(loan = true)
+    }
+
+    private fun backDatedRoundTrip(loan: Boolean) {
+        val card = !loan
+        sms(1, 9, TransactionType.CREDIT, "100.00", statedBalance = "100.00", card = card, loan = loan, limit = "10000.00")
+        // The bank states available 9600 with owed 150, so the limit is 9750: it differs from the row before.
+        sms(2, 11, TransactionType.CREDIT, "50.00", card = card, loan = loan, available = "9600.00")
+        fun figures() = rows.filter { it.transactionId != 3L }.sortedBy { it.timestamp }.map { it.balance to it.creditLimit }
+        val before = figures()
+        assertEquals(listOf(BigDecimal("100.00") to BigDecimal("10000.00"), BigDecimal("150.00") to BigDecimal("9750.00")), before)
+
+        sms(3, 10, TransactionType.CREDIT, "200.00", card = card, loan = loan, limit = "10000.00") // back-dated
+        val later = { rows.first { it.transactionId == 2L }.let { it.balance to it.creditLimit } }
+        assertEquals(BigDecimal("350.00") to BigDecimal("9950.00"), later())
+
+        delete(3)
+        assertEquals(before, figures())
+        assertEquals(BigDecimal("9600.00"), later().second!! - later().first) // the bank's available is kept
+
+        restore(3)
+        assertEquals(BigDecimal("350.00") to BigDecimal("9950.00"), later())
+    }
+
+    @Test
+    fun `an INR spend edited to USD gives the INR amount back and a later delete moves nothing`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+        sms(2, 10, TransactionType.EXPENSE, "500.00")
+        assertEquals(BigDecimal("500.00"), latest().balance)
+
+        val inr = txn(2)
+        val usd = txn(2, amount = "6.00").copy(currency = "USD")
+        runBlocking { repo.reflectTransactionEdit(inr, usd) }
+        assertEquals(BigDecimal("1000.00"), latest().balance)
+
+        runBlocking { repo.applyDeleteBalanceShift(usd) }
+        assertEquals(BigDecimal("1000.00"), latest().balance)
+    }
+
+    @Test
+    fun `a USD spend edited to INR applies at the edit and a later delete returns to the start`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+        sms(2, 10, TransactionType.EXPENSE, "10.00", currency = "USD")
+        assertEquals(BigDecimal("1000.00"), latest().balance)
+
+        val usd = txn(2)
+        val inr = txn(2).copy(currency = "INR")
+        runBlocking { repo.reflectTransactionEdit(usd, inr) }
+        assertEquals(BigDecimal("990.00"), latest().balance)
+
+        runBlocking { repo.applyDeleteBalanceShift(inr) }
+        assertEquals(BigDecimal("1000.00"), latest().balance)
+    }
+
+    @Test
+    fun `a delete walks past one page of derived rows and stops at the anchor beyond it`() {
+        val start = at(0)
+        sms(1, 0, TransactionType.EXPENSE, "1.00", statedBalance = "100000.00", time = start)
+        for (n in 2L..151L) sms(n, 0, TransactionType.EXPENSE, "10.00", time = start.plusMinutes(n))
+        sms(152, 0, TransactionType.EXPENSE, "10.00", statedBalance = "50000.00", time = start.plusMinutes(152))
+        sms(153, 0, TransactionType.EXPENSE, "10.00", time = start.plusMinutes(153))
+        val before = rows.sortedBy { it.timestamp }.map { it.balance }
+        pages = 0
+
+        delete(2)
+
+        val after = rows.sortedBy { it.timestamp }.map { it.balance }
+        assertEquals(before[0], after[0])
+        for (i in 1..150) assertEquals(before[i] + BigDecimal("10.00"), after[i]) // own row and the 149 after it
+        assertEquals(before.drop(151), after.drop(151)) // anchor and what follows it untouched
+        assertEquals(2, pages) // 100 rows, then 51 ending at the anchor: not every later row at once
+    }
+
+    private fun latest() = rows.filter { it.bankName == BANK && it.accountLast4 == ACCT }.maxBy { it.timestamp }
 
     private companion object {
         const val BANK = "Test Bank"

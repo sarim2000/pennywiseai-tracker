@@ -662,7 +662,9 @@ class BackupImporter @Inject constructor(
 
             // Import other entities with duplicate checking
             importCardsWithMerge(backup.database.cards) { skippedRows++ }
-            importAccountBalancesWithMerge(backup.database.accountBalances, { resolveProfileId(it) }) { skippedRows++ }
+            importAccountBalancesWithMerge(
+                backup.database.accountBalances, { resolveProfileId(it) }, oldToNewTransactionIdMap
+            ) { skippedRows++ }
             importSubscriptionsWithMerge(backup.database.subscriptions) { skippedRows++ }
             importRecurringTransactionsWithMerge(backup.database.recurringTransactions, { resolveProfileId(it) }) { skippedRows++ }
             importMerchantMappingsWithMerge(backup.database.merchantMappings) { skippedRows++ }
@@ -830,13 +832,14 @@ class BackupImporter @Inject constructor(
     private suspend fun importAccountBalancesWithMerge(
         balances: List<AccountBalanceEntity>,
         resolveProfileId: (Long?) -> Long?,
+        oldToNewTransactionIdMap: Map<Long, Long>,
         onSkip: () -> Unit
     ) {
         // For balances, we'll import all as they represent historical data
         balances.insertEachCounting(onSkip) { balance ->
             val mappedProfileId = resolveProfileId(balance.profileId)
                 ?: ProfileEntity.PERSONAL_ID
-            val newBalance = balance.copy(id = 0, profileId = mappedProfileId)
+            val newBalance = balance.remappedForMerge(mappedProfileId, oldToNewTransactionIdMap)
             database.accountBalanceDao().insertBalance(newBalance)
         }
     }
@@ -1273,3 +1276,17 @@ internal fun PennyWiseBackup.withCurrencyRebasedOpenings(): PennyWiseBackup {
 
 /** The schema whose manual balances count only rows in the account's currency (MIGRATION_73_74). */
 private const val CURRENCY_FILTERED_SCHEMA = 74
+
+/**
+ * A backed-up balance row as a merge inserts it: a new id, the local profile, and the
+ * transaction link through the old-to-local map. A link whose transaction didn't restore
+ * is dropped, never kept as the backup's id, which may be another local transaction's.
+ */
+internal fun AccountBalanceEntity.remappedForMerge(
+    profileId: Long,
+    oldToNewTransactionIdMap: Map<Long, Long>
+): AccountBalanceEntity = copy(
+    id = 0,
+    profileId = profileId,
+    transactionId = transactionId?.let { oldToNewTransactionIdMap[it] }
+)

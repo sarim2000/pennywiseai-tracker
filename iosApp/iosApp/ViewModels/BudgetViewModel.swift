@@ -15,9 +15,16 @@ struct BudgetItem: Identifiable {
     var endEpochMillis: Int64 = 0
     /// From shared, so Home and the budget screens round the same way.
     var percentUsed: Int = 0
+    var baseLimitMinor: Int64?
+    var rolloverMinor: Int64 = 0
+    var repeatAnchor: Int?
+    var rolloverEnabled = false
+    var weekendRegion = ""
+
+    var configuredLimitMinor: Int64 { baseLimitMinor ?? limitMinor }
 
     var progress: Double {
-        guard limitMinor > 0 else { return 0 }
+        guard limitMinor > 0 else { return rolloverMinor < 0 ? 1 : 0 }
         return Double(spentMinor) / Double(limitMinor)
     }
 
@@ -60,12 +67,37 @@ struct BudgetSpendPace {
     }
 }
 
+struct BudgetBucket: Identifiable {
+    enum ID: Hashable {
+        case category(String)
+        case transactionType(String)
+    }
+
+    static let investments = BudgetBucket(categoryName: "Investments", matchType: "INVESTMENT")
+
+    let categoryName: String
+    var matchType: String? = nil
+
+    var id: ID {
+        matchType.map(ID.transactionType) ?? .category(categoryName)
+    }
+
+    var isInvestment: Bool { matchType == "INVESTMENT" }
+
+    func sharedLimit(_ amountMinor: Int64) -> SharedBudgetCategoryBreakdown {
+        SharedBudgetCategoryBreakdown(categoryName: categoryName, limitMinor: amountMinor, spentMinor: 0, matchType: matchType)
+    }
+}
+
 struct BudgetCategoryBreakdown: Identifiable {
-    var id: String { categoryName }
+    var id: BudgetBucket.ID { bucket.id }
+    var bucket: BudgetBucket { BudgetBucket(categoryName: categoryName, matchType: matchType) }
+
     let categoryName: String
     let limitMinor: Int64
     let spentMinor: Int64
     var percentUsed: Int = 0
+    var matchType: String? = nil
 
     var progress: Double {
         guard limitMinor > 0 else { return 0 }
@@ -73,6 +105,7 @@ struct BudgetCategoryBreakdown: Identifiable {
     }
 }
 
+@MainActor
 class BudgetViewModel: ObservableObject {
     private let facade = PennyWiseSharedFacade.companion.shared
 
@@ -80,6 +113,15 @@ class BudgetViewModel: ObservableObject {
     @Published var selectedBudget: BudgetItem?
     @Published private(set) var spendPace: BudgetSpendPace?
     @Published var categories: [String] = []
+    @Published private(set) var categoryTree = CategoryTree()
+
+    func history(for id: Int64) async -> [BudgetItem] {
+        let facade = self.facade
+        let items = await Task.detached {
+            facade.getBudgetHistory(budgetId: id)
+        }.value
+        return items.map(mapBudget)
+    }
 
     func loadBudgets() {
         let shared = facade.getAllBudgets()
@@ -104,20 +146,14 @@ class BudgetViewModel: ObservableObject {
             startEpochMillis: span.startEpochMillis,
             endEpochMillis: min(SpendingPeriod.day(containing: now, calendar: calendar).endEpochMillis, span.endEpochMillis)
         )
-        let categories = Set(budget.categoryBreakdowns.map(\.categoryName))
-        let rows = PeriodSpending.shared.categoryRows(rows: facade.getPeriodTotals(period: elapsed).spendRows).filter {
-            $0.currency == budget.currency && (categories.isEmpty || categories.contains($0.category))
+        spendPace = facade.getBudgetSpending(budgetId: id, period: elapsed).flatMap { spent in
+            BudgetSpendPace(budget: budget, spentToDate: spent.int64Value, today: now, calendar: calendar)
         }
-        let spent = Dictionary(grouping: rows, by: \.category).values.reduce(Int64(0)) { total, entries in
-            let categorySpent = entries.compactMap { PeriodSpending.shared.spendMinor(row: $0, includeCardSpend: false)?.int64Value }
-                .reduce(Int64(0), +)
-            return total + max(0, categorySpent)
-        }
-        spendPace = BudgetSpendPace(budget: budget, spentToDate: spent, today: now, calendar: calendar)
     }
 
     func loadCategories() {
-        categories = facade.getAllCategories().map { $0.name }
+        categoryTree = CategoryTree(facade.getAllCategories())
+        categories = categoryTree.ordered.map(\.name)
     }
 
     func createBudget(
@@ -128,15 +164,12 @@ class BudgetViewModel: ObservableObject {
         endEpochMillis: Int64,
         groupType: String,
         currency: String,
-        categoryLimits: [(String, Int64)]
+        categoryLimits: [(BudgetBucket, Int64)],
+        repeatAnchor: Int?,
+        rolloverEnabled: Bool,
+        weekendRegion: String
     ) -> Bool {
-        let breakdowns = categoryLimits.map { pair in
-            SharedBudgetCategoryBreakdown(
-                categoryName: pair.0,
-                limitMinor: pair.1,
-                spentMinor: 0
-            )
-        }
+        let breakdowns = categoryLimits.map { bucket, amount in bucket.sharedLimit(amount) }
         let result = facade.createBudget(
             name: name,
             limitMinor: limitMinor,
@@ -145,7 +178,10 @@ class BudgetViewModel: ObservableObject {
             endEpochMillis: endEpochMillis,
             groupType: groupType,
             currency: currency,
-            categoryLimits: breakdowns
+            categoryLimits: breakdowns,
+            repeatAnchor: repeatAnchor.map { KotlinInt(value: Int32($0)) },
+            rolloverEnabled: rolloverEnabled,
+            weekendRegion: weekendRegion
         )
         if result > 0 {
             loadBudgets()
@@ -163,15 +199,12 @@ class BudgetViewModel: ObservableObject {
         endEpochMillis: Int64,
         groupType: String,
         currency: String,
-        categoryLimits: [(String, Int64)]
+        categoryLimits: [(BudgetBucket, Int64)],
+        repeatAnchor: Int?,
+        rolloverEnabled: Bool,
+        weekendRegion: String
     ) -> Bool {
-        let breakdowns = categoryLimits.map { pair in
-            SharedBudgetCategoryBreakdown(
-                categoryName: pair.0,
-                limitMinor: pair.1,
-                spentMinor: 0
-            )
-        }
+        let breakdowns = categoryLimits.map { bucket, amount in bucket.sharedLimit(amount) }
         let success = facade.updateBudget(
             id: id,
             name: name,
@@ -181,7 +214,10 @@ class BudgetViewModel: ObservableObject {
             endEpochMillis: endEpochMillis,
             groupType: groupType,
             currency: currency,
-            categoryLimits: breakdowns
+            categoryLimits: breakdowns,
+            repeatAnchor: repeatAnchor.map { KotlinInt(value: Int32($0)) },
+            rolloverEnabled: rolloverEnabled,
+            weekendRegion: weekendRegion
         )
         if success {
             loadBudgets()
@@ -212,12 +248,18 @@ class BudgetViewModel: ObservableObject {
                     categoryName: cat.categoryName,
                     limitMinor: cat.limitMinor,
                     spentMinor: cat.spentMinor,
-                    percentUsed: Int(cat.percentUsed)
+                    percentUsed: Int(cat.percentUsed),
+                    matchType: cat.matchType
                 )
             },
             startEpochMillis: shared.startEpochMillis,
             endEpochMillis: shared.endEpochMillis,
-            percentUsed: Int(shared.percentUsed)
+            percentUsed: Int(shared.percentUsed),
+            baseLimitMinor: shared.baseLimitMinor,
+            rolloverMinor: shared.rolloverMinor,
+            repeatAnchor: shared.repeatAnchor.map { Int($0.int32Value) },
+            rolloverEnabled: shared.rolloverEnabled,
+            weekendRegion: shared.weekendRegion
         )
     }
 }

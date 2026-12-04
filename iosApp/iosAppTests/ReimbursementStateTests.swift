@@ -9,7 +9,7 @@ final class ReimbursementStateTests: XCTestCase {
             transactionId: 1, merchantName: "Test Hotel", category: "Travel", amountMinor: 10_005,
             currency: "JOD", transactionType: type, occurredAtEpochMillis: 1_781_481_600_000, note: nil,
             bankName: nil, accountLast4: nil, isRefund: false, excludedFromAnalytics: false, splits: [],
-            transferPairId: pairId, isTransferIn: false, reimbursementStatus: status
+            transferPairId: pairId, isTransferIn: false, reimbursementStatus: status, billShareMinor: 0, billRepaymentMinor: 0
         )
     }
 

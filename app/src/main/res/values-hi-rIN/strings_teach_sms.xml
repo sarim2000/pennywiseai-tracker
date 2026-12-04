@@ -37,7 +37,6 @@
     <string name="teach_picker_empty">अभी सिखाने के लिए कुछ नहीं है।</string>
     <string name="teach_taught_count">सिखाए गए (%1$d)</string>
     <string name="teach_taught_title">सिखाए गए मैसेज</string>
-    <string name="teach_taught_body">PennyWise इन पैटर्न को पढ़ता है और जोड़ने से पहले आपसे पूछता है। किसी को हटाने पर उसके जोड़े गए लेन-देन बने रहते हैं।</string>
     <string name="teach_delete_template">हटाएँ</string>
     <string name="notif_taught_text">%1$s से। इसे जोड़ें, या देखने के लिए टैप करें।</string>
 </resources>

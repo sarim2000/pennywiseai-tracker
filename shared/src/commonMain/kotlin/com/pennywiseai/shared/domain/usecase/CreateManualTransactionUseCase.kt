@@ -6,6 +6,8 @@ import com.pennywiseai.shared.data.local.dao.UnrecognizedSmsGoneException
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.repository.SharedTransactionRepository
 import com.pennywiseai.shared.data.util.currentTimeMillis
+import com.pennywiseai.shared.domain.rules.RuleCalendarTime
+import kotlinx.datetime.TimeZone
 
 class CreateManualTransactionUseCase(
     private val transactionRepository: SharedTransactionRepository
@@ -47,7 +49,10 @@ class CreateManualTransactionUseCase(
                     accountLast4 = accountLast4,
                     transactionHash = smsHash,
                     createdAtEpochMillis = now,
-                    updatedAtEpochMillis = now
+                    updatedAtEpochMillis = now,
+                    ruleLocalTimestamp = RuleCalendarTime.fromEpoch(
+                        occurredAt, TimeZone.currentSystemDefault(), hasClock = input.occurredAtEpochMillis != null
+                    )?.encode()
                 ),
                 opensAccount = true,
                 resolvesUnrecognizedSmsId = resolvesUnrecognizedSmsId

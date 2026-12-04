@@ -7,6 +7,7 @@ import com.pennywiseai.shared.data.model.SharedCategory
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.shared.data.model.SharedTransactionType
+import com.pennywiseai.shared.domain.money.LinkedMovements
 
 internal fun SharedTransactionEntity.toDomain(): SharedTransaction =
     SharedTransaction(
@@ -30,13 +31,17 @@ internal fun SharedTransactionEntity.toDomain(): SharedTransaction =
         excludedFromAnalytics = excludedFromAnalytics,
         transferPairId = transferPairId,
         isTransferIn = isTransferIn,
-        reimbursementStatus = reimbursementStatus
+        reimbursementStatus = reimbursementStatus,
+        ruleLocalTimestamp = ruleLocalTimestamp
     )
 
 /** A deleted row has no parts: its figures are gone with it. */
 internal fun SharedTransactionWithSplits.toDomain(): SharedTransaction =
     transaction.toDomain().copy(
-        splits = if (transaction.isDeleted) emptyList() else splits.sortedBy { it.id }.map { SharedTransactionSplit(it.category, it.amountMinor) }
+        splits = if (transaction.isDeleted) emptyList() else splits.sortedBy { it.id }.map { SharedTransactionSplit(it.category, it.amountMinor) },
+        billShareMinor = if (transaction.isDeleted || billShareAmounts.isEmpty()) 0 else
+            transaction.amountMinor - LinkedMovements.availableMinor(transaction.amountMinor, billShareAmounts),
+        billRepaymentMinor = if (transaction.isDeleted) 0 else billRepaymentMinor
     )
 
 internal fun SharedTransaction.toEntity(): SharedTransactionEntity =
@@ -61,7 +66,8 @@ internal fun SharedTransaction.toEntity(): SharedTransactionEntity =
         excludedFromAnalytics = excludedFromAnalytics,
         transferPairId = transferPairId,
         isTransferIn = isTransferIn,
-        reimbursementStatus = reimbursementStatus
+        reimbursementStatus = reimbursementStatus,
+        ruleLocalTimestamp = ruleLocalTimestamp
     )
 
 internal fun SharedCategoryEntity.toDomain(): SharedCategory =
@@ -73,7 +79,8 @@ internal fun SharedCategoryEntity.toDomain(): SharedCategory =
         isIncome = isIncome,
         displayOrder = displayOrder,
         createdAtEpochMillis = createdAtEpochMillis,
-        updatedAtEpochMillis = updatedAtEpochMillis
+        updatedAtEpochMillis = updatedAtEpochMillis,
+        parentId = parentId
     )
 
 internal fun SharedCategory.toEntity(): SharedCategoryEntity =
@@ -85,5 +92,6 @@ internal fun SharedCategory.toEntity(): SharedCategoryEntity =
         isIncome = isIncome,
         displayOrder = displayOrder,
         createdAtEpochMillis = createdAtEpochMillis,
-        updatedAtEpochMillis = updatedAtEpochMillis
+        updatedAtEpochMillis = updatedAtEpochMillis,
+        parentId = parentId
     )

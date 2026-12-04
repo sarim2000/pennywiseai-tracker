@@ -115,7 +115,7 @@ final class UnrecognizedSmsTests: XCTestCase {
 
     private let account = SharedAccountItem(
         bankName: "Test Bank", accountLast4: "0001", balanceMinor: 100_000, currency: "JOD",
-        accountType: "SAVINGS", isCreditCard: false, lastUpdatedEpochMillis: 0
+        accountType: "SAVINGS", isCreditCard: false, lastUpdatedEpochMillis: 0, lowBalanceThresholdMinor: nil
     )
 
     func testTheAddStartsFromWhateverWasRead() {
@@ -144,7 +144,7 @@ final class UnrecognizedSmsTests: XCTestCase {
     func testATextWithoutALastFourMatchesTheBanksOwnAccount() {
         let bankOnly = SharedAccountItem(
             bankName: "Test Bank", accountLast4: "", balanceMinor: 0, currency: "JOD",
-            accountType: "SAVINGS", isCreditCard: false, lastUpdatedEpochMillis: 0
+            accountType: "SAVINGS", isCreditCard: false, lastUpdatedEpochMillis: 0, lowBalanceThresholdMinor: nil
         )
         let draft = UnrecognizedSmsDraft(item(), types: ["EXPENSE"], categories: ["Others"], accounts: [account, bankOnly])
         XCTAssertEqual(draft.account, bankOnly)

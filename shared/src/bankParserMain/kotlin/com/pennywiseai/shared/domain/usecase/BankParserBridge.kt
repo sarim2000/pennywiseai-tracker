@@ -1,6 +1,13 @@
 package com.pennywiseai.shared.domain.usecase
 
+import com.pennywiseai.parser.core.AmountFormat
 import com.pennywiseai.parser.core.GenericTransactionExtractor
+import com.pennywiseai.parser.core.MessageTemplate
+import com.pennywiseai.parser.core.MessageTemplates
+import com.pennywiseai.parser.core.TeachSelection
+import com.pennywiseai.parser.core.TemplateField
+import com.pennywiseai.parser.core.TemplatePart
+import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.bank.BankParser
 import com.pennywiseai.parser.core.bank.BankParserFactory
 import com.pennywiseai.shared.domain.money.MinorUnits
@@ -10,6 +17,78 @@ import java.math.RoundingMode
 // java.math is the JDK on Android and parser-core's stand-in on iOS.
 
 private val BODY_WORD = Regex("[A-Za-z][A-Za-z0-9]{2,}")
+
+internal actual fun taughtAmountOptions(body: String): List<TaughtSmsSelection> =
+    if (body.length > 2_000) emptyList() else MessageTemplates.tappableSpans(body)
+        .filter { it.isNumber }
+        .map { TaughtSmsSelection(it.range.first, it.range.last + 1, body.substring(it.range)) }
+
+internal actual fun buildTaughtSmsShape(
+    id: String,
+    senderKey: String,
+    body: String,
+    amount: TaughtSmsSelection,
+    merchant: String?,
+    account: String?,
+    type: String,
+    currency: String,
+    bank: String,
+    amountFormat: String?
+): TaughtSmsShape? {
+    fun selection(raw: String): IntRange? {
+        val text = raw.trim()
+        val start = body.indexOf(text)
+        if (text.isEmpty() || start < 0 || start != body.lastIndexOf(text)) return null
+        return start until start + text.length
+    }
+
+    val kind = TransactionType.entries.firstOrNull { it.name == type } ?: return null
+    val format = amountFormat?.let { name -> AmountFormat.entries.firstOrNull { it.name == name } ?: return null }
+    val merchantRange = merchant?.takeIf { it.isNotBlank() }?.let { selection(it) ?: return null }
+    val accountRange = account?.takeIf { it.isNotBlank() }?.let { selection(it) ?: return null }
+    val template = MessageTemplates.build(
+        id, senderKey, body, TeachSelection(amount.start until amount.endExclusive, merchantRange, accountRange),
+        kind, currency, bank, format
+    ) ?: return null
+    return TaughtSmsShape(
+        id = template.id, senderKey = template.senderKey, parts = template.parts.map { TaughtSmsPart(it.field.name, it.text) },
+        type = template.type.name, currency = template.currency, bankName = template.bankName,
+        amountFormat = template.amountFormat?.name, fixedMerchant = template.fixedMerchant
+    )
+}
+
+internal actual fun matchTaughtSms(
+    shapes: List<TaughtSmsShape>, sender: String, body: String, receivedAt: Long
+): ParsedBankSms? {
+    val readings = shapes.mapNotNull { shape ->
+        val type = TransactionType.entries.firstOrNull { it.name == shape.type } ?: return@mapNotNull null
+        val template = MessageTemplate(
+            shape.id, shape.senderKey, shape.parts.map { TemplatePart(TemplateField.valueOf(it.field), it.text) },
+            type, shape.currency, shape.bankName, shape.amountFormat?.let(AmountFormat::valueOf), shape.fixedMerchant
+        )
+        val parsed = MessageTemplates.match(template, body, sender, receivedAt) ?: return@mapNotNull null
+        val digits = MinorUnits.digits(parsed.currency)
+        val plain = parsed.amount.toPlainString()
+        if (plain.substringAfter('.', "").drop(digits).any { it != '0' } ||
+            ImportBankSmsUseCase.toMinor(plain, parsed.currency)?.let { it > 0 } != true
+        ) return@mapNotNull null
+        ParsedBankSms(
+            amount = parsed.amount.setScale(digits, RoundingMode.HALF_UP).toPlainString(),
+            type = parsed.type.name,
+            merchant = parsed.merchant,
+            reference = null,
+            accountLast4 = parsed.accountLast4,
+            balance = null,
+            bankName = parsed.bankName,
+            transactionHash = AiSmsValidator.aiTransactionHash(body),
+            isFromCard = type.name == "CREDIT",
+            currency = parsed.currency,
+            accountCurrency = null,
+            isMobileWallet = false
+        )
+    }.distinct()
+    return readings.singleOrNull()
+}
 
 internal actual fun parseBankSms(sender: String?, body: String, receivedAt: Long): BankParseAttempt {
     // On iOS the "sender" is a constant typed into the Shortcut, not who texted: a Message
@@ -111,7 +190,10 @@ private fun toParsedBankSms(
         isFromCard = parsed.isFromCard,
         currency = parsed.currency,
         accountCurrency = parsed.accountCurrency,
-        isMobileWallet = parsed.isMobileWallet
+        isMobileWallet = parsed.isMobileWallet,
+        reportedAvailableCredit = parsed.reportedAvailableCredit?.let {
+            ParsedBankAvailableCredit(it.amount.toPlainString(), it.currency)
+        }
     )
 }
 

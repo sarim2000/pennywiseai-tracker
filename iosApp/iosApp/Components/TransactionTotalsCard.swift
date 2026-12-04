@@ -40,7 +40,7 @@ struct TransactionTotalsCard: View {
 
 private struct TotalColumn: View {
     let icon: String
-    let label: String
+    let label: LocalizedStringKey
     let total: ConvertedTotal
     let color: Color
     var prefix: String = ""

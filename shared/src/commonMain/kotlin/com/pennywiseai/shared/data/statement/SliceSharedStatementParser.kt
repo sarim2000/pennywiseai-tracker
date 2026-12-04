@@ -136,6 +136,7 @@ class SliceSharedStatementParser : SharedStatementParser {
         if (details.isEmpty()) return null
 
         val (type, merchant) = classify(details, isDebit)
+        val timestamp = checkedIstDate(year, month, day) ?: return null
 
         return SharedParsedStatementTransaction(
             amountMinor = amountMinor,
@@ -144,9 +145,10 @@ class SliceSharedStatementParser : SharedStatementParser {
             reference = reference,
             accountLast4 = accountLast4,
             bankName = BANK_NAME,
-            timestampEpochMillis = checkedIstDate(year, month, day) ?: return null,
+            timestampEpochMillis = timestamp,
             rawText = block,
-            balanceAfterMinor = amountToMinor(tail.groupValues[4])
+            balanceAfterMinor = amountToMinor(tail.groupValues[4]),
+            ruleLocalTimestamp = statementRuleTime(timestamp, hasClock = false)
         )
     }
 

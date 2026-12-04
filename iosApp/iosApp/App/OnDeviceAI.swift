@@ -15,7 +15,9 @@ enum OnDeviceAI {
         case unsupported
     }
 
-    private static let turnOn = "Turn on Apple Intelligence in Settings › Apple Intelligence & Siri to chat with PennyWise AI and read bank texts no parser knows."
+    private static let turnOn = String(localized:
+        "Turn on Apple Intelligence in Settings › Apple Intelligence & Siri to chat with PennyWise AI and read bank texts no parser knows."
+    )
 
     static var status: Status {
         #if DEBUG
@@ -34,7 +36,9 @@ enum OnDeviceAI {
             case .unavailable(.appleIntelligenceNotEnabled):
                 return .needsSetup(turnOn)
             case .unavailable(.modelNotReady):
-                return .needsSetup("Apple Intelligence is still getting ready. PennyWise AI turns on once the model has downloaded.")
+                return .needsSetup(String(localized:
+                    "Apple Intelligence is still getting ready. PennyWise AI turns on once the model has downloaded."
+                ))
             default:
                 return .unsupported
             }
@@ -115,60 +119,104 @@ enum PendingAiSms {
     }
 
     private static let lock = NSLock()
-    private static var draining = false
+    private static var draining: Set<String> = []
 
     static var fileURL: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return dir.appendingPathComponent("pending-ai-sms.json")
+        fileURL(profileID: PennyWiseSharedFacade.companion.shared.profileId)
+    }
+
+    static func fileURL(profileID: String) -> URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        if profileID == LocalLedgerProfile.personalID {
+            return support.appendingPathComponent("pending-ai-sms.json")
+        }
+        return support.appendingPathComponent("LedgerProfiles").appendingPathComponent(profileID)
+            .appendingPathComponent("pending-ai-sms.json")
     }
 
     /// False when the message wasn't stored (queue full or unwritable): the caller
     /// must not promise it will be read later.
     @discardableResult
-    static func enqueue(sender: String?, body: String, receivedAtEpochMillis: Int64) -> Bool {
-        lock.withLock {
-            var queue = load()
+    static func enqueue(
+        sender: String?, body: String, receivedAtEpochMillis: Int64,
+        facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared
+    ) -> Bool {
+        let profileID = facade.profileId
+        let url = fileURL(profileID: profileID)
+        return lock.withLock {
+            guard facade.isCurrentProfileScope, !LocalProfilePreferences.isErasePending(profileID) else { return false }
+            var queue = load(at: url)
             guard queue.count < 50 else { return false }
             queue.append(Entry(sender: sender, body: body, receivedAt: receivedAtEpochMillis))
-            return save(queue)
+            return save(queue, at: url)
         }
     }
 
-    static var count: Int { lock.withLock { load().count } }
+    static var count: Int {
+        let url = fileURL
+        return lock.withLock { load(at: url).count }
+    }
 
     /// Runs on app open. A message the model still can't read is dropped, not retried forever,
     /// unless it's a bank's text that BankSmsImport holds for review: that one leaves only once
     /// it's held or saved, so a failed hand-off or save keeps it for the next open. Each drain
     /// tries every entry once, so one that keeps failing never holds up the ones behind it.
-    static func processAll() async {
-        guard OnDeviceAI.isAvailable else { return }
-        // One drain at a time (app open fires both .task and the scene-phase change).
-        let started = lock.withLock { () -> Bool in
-            if draining { return false }
-            draining = true
-            return true
+    static func processAllProfiles() async {
+        for profile in LocalProfilePreferences.catalog().profiles {
+            guard !Task.isCancelled else { return }
+            let facade = PennyWiseSharedFacade.companion.facadeForProfile(profileId: profile.id)
+            await processAll(facade: facade)
         }
+    }
+
+    static func processAll(facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared) async {
+        guard OnDeviceAI.isAvailable, facade.isCurrentProfileScope else { return }
+        let profileID = facade.profileId
+        let url = fileURL(profileID: profileID)
+        // One drain at a time (app open fires both .task and the scene-phase change).
+        let started = lock.withLock { draining.insert(profileID).inserted }
         guard started else { return }
-        defer { lock.withLock { draining = false } }
-        for entry in lock.withLock({ load() }) {
-            let outcome = await BankSmsImport.run(sender: entry.sender, body: entry.body, receivedAt: entry.receivedAt, allowQueue: false)
-            if outcome.keepForRetry { continue }
-            let removed = lock.withLock { save(load().filter { $0.id != entry.id }) }
-            await BankSmsImport.notify(outcome)
+        defer { _ = lock.withLock { draining.remove(profileID) } }
+        for entry in lock.withLock({ load(at: url) }) {
+            guard !Task.isCancelled, facade.isCurrentProfileScope else { return }
+            let outcome = await BankSmsImport.run(
+                sender: entry.sender, body: entry.body, receivedAt: entry.receivedAt, allowQueue: false, facade: facade
+            )
+            if outcome.keepForRetry || !facade.isCurrentProfileScope { continue }
+            let removed = lock.withLock {
+                guard facade.isCurrentProfileScope, !LocalProfilePreferences.isErasePending(profileID) else { return false }
+                return save(load(at: url).filter { $0.id != entry.id }, at: url)
+            }
+            await MainActor.run {
+                guard facade.isCurrentProfileScope, !LocalProfilePreferences.isErasePending(profileID) else { return }
+                BankSmsAutomationStatus.recordDeferredSuccess(outcome.automationStatus, profileID: profileID)
+            }
+            await BankSmsImport.notify(outcome, facade: facade)
             // If the entry can't be removed (disk full), stop: retrying it in a loop helps nobody.
             guard removed else { return }
         }
     }
 
+    static func eraseProfileState(_ profileID: String) throws {
+        let url = fileURL(profileID: profileID)
+        try lock.withLock {
+            do {
+                try FileManager.default.removeItem(at: url)
+            } catch let error as CocoaError where error.code == .fileNoSuchFile {
+                return
+            }
+        }
+    }
+
     // Callers hold the lock.
-    private static func load() -> [Entry] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
+    private static func load(at url: URL) -> [Entry] {
+        guard let data = try? Data(contentsOf: url) else { return [] }
         return (try? JSONDecoder().decode([Entry].self, from: data)) ?? []
     }
 
     /// False when the queue couldn't be written.
     @discardableResult
-    private static func save(_ queue: [Entry]) -> Bool {
+    private static func save(_ queue: [Entry], at fileURL: URL) -> Bool {
         var url = fileURL
         do {
             if queue.isEmpty {

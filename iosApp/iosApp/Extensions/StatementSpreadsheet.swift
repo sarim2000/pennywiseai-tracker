@@ -16,7 +16,7 @@ struct StatementSpreadsheet {
 
     static func readCSV(_ data: Data) throws -> Self {
         guard var text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16) else {
-            throw StatementImportError.message("Save the CSV in UTF-8 and try again.")
+            throw StatementImportError.message(String(localized: "Save the CSV in UTF-8 and try again."))
         }
         if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
         let delimiter = csvDelimiter(in: text)
@@ -55,18 +55,18 @@ struct StatementSpreadsheet {
             } else if char == "\"", field.isEmpty, !quoteEnded {
                 quoted = true
             } else if quoteEnded {
-                throw StatementImportError.message("A quoted CSV field could not be read.")
+                throw StatementImportError.message(String(localized: "A quoted CSV field could not be read."))
             } else {
                 field.append(char)
             }
         }
-        guard !quoted else { throw StatementImportError.message("A quoted CSV field is incomplete.") }
+        guard !quoted else { throw StatementImportError.message(String(localized: "A quoted CSV field is incomplete.")) }
         if !field.isEmpty || !row.isEmpty || quoteEnded {
             try finishField()
             guard rows.count < maximumRows else { throw StatementImportError.tooLarge }
             rows.append(row)
         }
-        guard !rows.isEmpty else { throw StatementImportError.message("This file has no rows.") }
+        guard !rows.isEmpty else { throw StatementImportError.message(String(localized: "This file has no rows.")) }
         return Self(rows: rows, isExcel: false)
     }
 
@@ -106,11 +106,11 @@ struct StatementSpreadsheet {
         let archive = try StatementZip(data)
         let workbook = try ExcelXML(data: archive.read("xl/workbook.xml"), part: .workbook)
         guard !workbook.uses1904Dates else {
-            throw StatementImportError.message("This workbook uses 1904 dates. Save it as CSV and try again.")
+            throw StatementImportError.message(String(localized: "This workbook uses 1904 dates. Save it as CSV and try again."))
         }
         let relationships = try ExcelXML(data: archive.read("xl/_rels/workbook.xml.rels"), part: .relationships)
         guard let relationship = workbook.firstSheet, let sheetPath = relationships.sheetPaths[relationship] else {
-            throw StatementImportError.message("This workbook has no readable worksheet.")
+            throw StatementImportError.message(String(localized: "This workbook has no readable worksheet."))
         }
         let strings: [String]
         if archive.contains("xl/sharedStrings.xml") {
@@ -119,7 +119,7 @@ struct StatementSpreadsheet {
             strings = []
         }
         let rows = try ExcelXML(data: archive.read(sheetPath), part: .worksheet(strings)).rows
-        guard !rows.isEmpty else { throw StatementImportError.message("The first worksheet has no rows.") }
+        guard !rows.isEmpty else { throw StatementImportError.message(String(localized: "The first worksheet has no rows.")) }
         return Self(rows: rows, isExcel: true)
     }
 }
@@ -129,6 +129,14 @@ struct StatementColumnMapping {
         case iso = "Year-month-day"
         case dayFirst = "Day-month-year"
         case monthFirst = "Month-day-year"
+
+        var title: String {
+            switch self {
+            case .iso: return String(localized: "Year-month-day")
+            case .dayFirst: return String(localized: "Day-month-year")
+            case .monthFirst: return String(localized: "Month-day-year")
+            }
+        }
     }
 
     enum Role: String, CaseIterable, Identifiable {
@@ -136,6 +144,19 @@ struct StatementColumnMapping {
         case debit = "Debit", credit = "Credit", balance = "Balance", reference = "Reference"
 
         var id: Self { self }
+
+        var title: String {
+            switch self {
+            case .date: return String(localized: "Date")
+            case .description: return String(localized: "Description")
+            case .amount: return String(localized: "Amount")
+            case .direction: return String(localized: "Type")
+            case .debit: return String(localized: "Debit (money out)")
+            case .credit: return String(localized: "Credit (money in)")
+            case .balance: return String(localized: "Balance")
+            case .reference: return String(localized: "Reference")
+            }
+        }
 
         var headings: [String] {
             switch self {
@@ -193,9 +214,9 @@ enum StatementSpreadsheetRows {
         var invalidRows: [Int] = []
     }
 
-    static func exported(_ table: StatementSpreadsheet, defaultCurrency: String) -> Parsed {
+    static func exported(_ table: StatementSpreadsheet, defaultCurrency: String, timeZone: TimeZone = .current) -> Parsed {
         let headers = table.rows[0].map(StatementColumnMapping.normalized)
-        let parseDate = StatementDateParser(style: .iso)
+        let parseDate = StatementDateParser(style: .iso, timeZone: timeZone)
         var result = Parsed()
         for (index, row) in table.rows.enumerated().dropFirst() where !row.allSatisfy({ $0.clean == nil }) {
             let source = index + 1
@@ -210,7 +231,7 @@ enum StatementSpreadsheetRows {
             result.rows.append(makeRow(
                 source: source, date: date, amount: amount, currency: currency, type: type,
                 merchant: cell("merchant"), note: cell("description"), category: cell("category"),
-                bank: cell("bank"), last4: cell("account").map { String($0.suffix(4)) },
+                bank: cell("bank"), last4: cell("account").flatMap(exportedAccountSuffix),
                 reference: cell("reference"),
                 balance: cell("balance after").flatMap { exactMinor($0, currency: currency) },
                 preservesCategory: true
@@ -219,8 +240,10 @@ enum StatementSpreadsheetRows {
         return result
     }
 
-    static func mapped(_ table: StatementSpreadsheet, mapping: StatementColumnMapping, account: SharedAccountItem?) -> Parsed {
-        let parseDate = StatementDateParser(style: mapping.dateStyle)
+    static func mapped(
+        _ table: StatementSpreadsheet, mapping: StatementColumnMapping, account: SharedAccountItem?, timeZone: TimeZone = .current
+    ) -> Parsed {
+        let parseDate = StatementDateParser(style: mapping.dateStyle, timeZone: timeZone)
         let currency = account?.currency ?? mapping.currency
         let locale = Locale(identifier: mapping.decimalComma ? "de_DE" : "en_US")
         var result = Parsed()
@@ -272,18 +295,24 @@ enum StatementSpreadsheetRows {
     }
 
     private static func makeRow(
-        source: Int, date: Date, amount: Int64, currency: String, type: SharedTransactionType,
+        source: Int, date: StatementDateParser.ParsedDate, amount: Int64, currency: String, type: SharedTransactionType,
         merchant: String?, note: String?, category: String?, bank: String?, last4: String?,
         reference: String?, balance: Int64?, preservesCategory: Bool
     ) -> SharedParsedStatementTransaction {
         SharedParsedStatementTransaction(
             amountMinor: amount, transactionType: type, merchant: merchant,
             reference: reference, accountLast4: last4, bankName: bank,
-            timestampEpochMillis: date.epochMillis, rawText: "", currency: currency,
+            timestampEpochMillis: date.timestamp.epochMillis, rawText: "", currency: currency,
             category: category, note: note, balanceAfterMinor: balance.map { KotlinLong(value: $0) },
             sourceRow: KotlinInt(value: Int32(source)), usesLegacyPdfHash: false,
-            preserveClassification: preservesCategory
+            preserveClassification: preservesCategory, ruleLocalTimestamp: date.ruleLocalTimestamp
         )
+    }
+
+    private static func exportedAccountSuffix(_ value: String) -> String? {
+        // A description ending in four digits is not an account number or masked suffix.
+        guard value.range(of: #"^(?:[0-9]{4,}|[Xx*•]+[ -]?[0-9]{4})$"#, options: .regularExpression) != nil else { return nil }
+        return String(value.suffix(4))
     }
 
     private static func transactionType(_ value: String, bankDirection: Bool = false) -> SharedTransactionType? {
@@ -314,15 +343,20 @@ enum StatementSpreadsheetRows {
 }
 
 private struct StatementDateParser {
+    struct ParsedDate {
+        let timestamp: Date
+        let ruleLocalTimestamp: String
+    }
+
     let style: StatementColumnMapping.DateStyle
     let calendar: Calendar
     let formatters: [DateFormatter]
     let dateOnly: [DateFormatter]
 
-    init(style: StatementColumnMapping.DateStyle) {
+    init(style: StatementColumnMapping.DateStyle, timeZone: TimeZone) {
         self.style = style
         var dayCalendar = Calendar(identifier: .gregorian)
-        dayCalendar.timeZone = .current
+        dayCalendar.timeZone = timeZone
         calendar = dayCalendar
         let layouts: [String]
         switch style {
@@ -345,19 +379,39 @@ private struct StatementDateParser {
         }
     }
 
-    func date(_ value: String, time: String?, excel: Bool) -> Date? {
+    func date(_ value: String, time: String?, excel: Bool) -> ParsedDate? {
         if excel, let serial = Double(value), serial >= 1, serial < 80_000 {
             let day = Int(serial)
             // Excel's day 60 never existed. Earlier serials have only one adjustment.
             guard day != 60,
                   let base = calendar.date(from: DateComponents(year: 1899, month: 12, day: day < 60 ? 31 : 30)),
                   let civil = calendar.date(byAdding: .day, value: day, to: base) else { return nil }
-            return calendar.date(byAdding: .second, value: Int((serial - Double(day)) * 86_400), to: civil)
+            let fraction = serial - Double(day)
+            let seconds = Int(fraction * 86_400)
+            guard let timestamp = calendar.date(byAdding: .second, value: seconds, to: civil) else { return nil }
+            // The serial's clock is civil time even when that day has a DST transition.
+            let sourceFraction = Decimal(string: value, locale: Locale(identifier: "en_US_POSIX")).map { $0 - Decimal(day) }
+                ?? Decimal(fraction)
+            let minute = min(1_439, NSDecimalNumber(decimal: sourceFraction * 1_440).intValue)
+            let ruleTime = ruleTimestamp(for: civil, minuteOfDay: sourceFraction > 0 ? minute : nil)
+            return ParsedDate(timestamp: timestamp, ruleLocalTimestamp: ruleTime)
         }
         let combined = time.map { "\(value) \($0)" } ?? value
-        if let timestamp = formatters.lazy.compactMap({ $0.date(from: combined) }).first { return timestamp }
-        guard time == nil else { return nil }
-        return dateOnly.lazy.compactMap { $0.date(from: value) }.first
+        if let timestamp = formatters.lazy.compactMap({ $0.date(from: combined) }).first {
+            let clock = calendar.dateComponents([.hour, .minute], from: timestamp)
+            let minute = (clock.hour ?? 0) * 60 + (clock.minute ?? 0)
+            return ParsedDate(timestamp: timestamp, ruleLocalTimestamp: ruleTimestamp(for: timestamp, minuteOfDay: minute))
+        }
+        guard time == nil, let timestamp = dateOnly.lazy.compactMap({ $0.date(from: value) }).first else { return nil }
+        return ParsedDate(timestamp: timestamp, ruleLocalTimestamp: ruleTimestamp(for: timestamp, minuteOfDay: nil))
+    }
+
+    private func ruleTimestamp(for date: Date, minuteOfDay: Int?) -> String {
+        let components = calendar.dateComponents([.year, .month, .day], from: date)
+        let locale = Locale(identifier: "en_US_POSIX")
+        let day = String(format: "%04d-%02d-%02d", locale: locale, components.year ?? 0, components.month ?? 0, components.day ?? 0)
+        guard let minuteOfDay else { return day }
+        return day + String(format: "T%02d:%02d", locale: locale, minuteOfDay / 60, minuteOfDay % 60)
     }
 }
 

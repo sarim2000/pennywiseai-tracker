@@ -2,6 +2,7 @@ package com.pennywiseai.shared.domain.usecase
 
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
+import com.pennywiseai.shared.data.repository.SharedCategoryRepository
 import com.pennywiseai.shared.data.repository.SharedMerchantMappingRepository
 import com.pennywiseai.shared.data.repository.SharedRuleRepository
 import com.pennywiseai.shared.data.repository.SharedTransactionRepository
@@ -12,15 +13,22 @@ import com.pennywiseai.shared.data.statement.SharedStatementImportResult
 import com.pennywiseai.shared.data.statement.SharedStatementParserFactory
 import com.pennywiseai.shared.data.statement.SharedStatementPreview
 import com.pennywiseai.shared.data.statement.SharedStatementPreviewRow
+import com.pennywiseai.shared.data.statement.StatementRulesChanged
 import com.pennywiseai.shared.data.util.currentTimeMillis
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
+import com.pennywiseai.shared.domain.merchants.MerchantClassifier
+import com.pennywiseai.shared.domain.rules.RuleAccountIdentity
+import com.pennywiseai.shared.domain.rules.RuleCalendarTime
+import com.pennywiseai.shared.domain.rules.RuleTextEvidence
 import com.pennywiseai.shared.domain.rules.SharedRuleEvaluator
 import kotlinx.coroutines.flow.first
+import kotlinx.datetime.TimeZone
 
 internal class ImportStatementUseCase(
     private val transactionRepository: SharedTransactionRepository,
     private val ruleRepository: SharedRuleRepository?,
     private val merchantMappingRepository: SharedMerchantMappingRepository?,
+    private val categoryRepository: SharedCategoryRepository?,
     private val references: suspend (String) -> List<SharedTransaction>,
     private val write: suspend (List<SharedStatementCandidate>, Long) -> Int
 ) {
@@ -38,10 +46,12 @@ internal class ImportStatementUseCase(
         invalidRows: Int
     ): SharedStatementPreview {
         val rules = ruleRepository?.observeRules()?.first().orEmpty()
+        val categoryKinds = categoryRepository?.observeCategories()?.first().orEmpty().associate { it.name to it.isIncome }
         val prepared = mutableListOf<SharedStatementPreviewRow>()
         val occurrences = mutableMapOf<String, Int>()
         val documentReferences = mutableMapOf<String, MutableList<SharedTransaction>>()
         val now = currentTimeMillis()
+        val zone = TimeZone.currentSystemDefault()
 
         for (parsed in rows.filter { it.amountMinor > 0 }) {
             val currency = parsed.currency.uppercase()
@@ -57,15 +67,16 @@ internal class ImportStatementUseCase(
             // An exported category is the user's existing choice. For a statement,
             // use the learned mapping first and then the user's active rules.
             val originalCategory = parsed.category ?: merchantMappingRepository?.getByMerchant(merchant)?.category
+                ?.takeIf { MerchantClassifier.canApply(merchant, categoryKinds[it], parsed.transactionType.name) }
                 ?: SharedCategoryMapping.determineCategory(merchant, parsed.transactionType.name)
-            val adjustment = if (parsed.preserveClassification) {
-                null
-            } else {
-                SharedRuleEvaluator.firstMatch(
-                    rules,
-                    SharedRuleEvaluator.Subject(merchant, parsed.bankName, originalCategory, parsed.transactionType.name)
-                )
-            }
+            val ruleLocalTimestamp = RuleCalendarTime.storedOrDate(parsed.ruleLocalTimestamp, parsed.timestampEpochMillis, zone)
+            val subject = SharedRuleEvaluator.Subject(
+                merchant, parsed.bankName, originalCategory, parsed.transactionType.name, parsed.amountMinor, currency, ruleLocalTimestamp,
+                accountKey = RuleAccountIdentity.ledgerKey(parsed.bankName, parsed.accountLast4)
+            )
+            val text = RuleTextEvidence.localNote(parsed.note)
+            val blocked = SharedRuleEvaluator.blocksBankCapture(rules, subject, text)
+            val adjustment = if (blocked || parsed.preserveClassification) null else SharedRuleEvaluator.firstMatch(rules, subject, text)
             val type = adjustment?.transactionType?.let { raw -> SharedTransactionType.entries.firstOrNull { it.name == raw } }
                 ?: parsed.transactionType
             val category = adjustment?.category ?: originalCategory
@@ -84,9 +95,19 @@ internal class ImportStatementUseCase(
                 accountLast4 = parsed.accountLast4,
                 balanceAfterMinor = parsed.balanceAfterMinor,
                 createdAtEpochMillis = now,
-                updatedAtEpochMillis = now
+                updatedAtEpochMillis = now,
+                ruleLocalTimestamp = ruleLocalTimestamp
             )
-            val candidate = SharedStatementCandidate(transaction, legacyHash, parsed.transactionType.name, reference)
+            val candidate = SharedStatementCandidate(
+                transaction, legacyHash, parsed.transactionType.name, reference, adjustment?.application(subject, transaction),
+                ruleSubject = subject, blockedAtPreview = blocked
+            )
+            if (blocked) {
+                // Keep the source occurrence and position. A blocked row cannot reserve a reference
+                // that would hide a later eligible row in the same document.
+                prepared += SharedStatementPreviewRow(prepared.size, candidate, false, false, parsed.sourceRow)
+                continue
+            }
             val existingReferences = if (reference == null) emptyList() else references(reference)
             val confirmed = transactionRepository.getByHash(checkNotNull(transaction.transactionHash)) != null ||
                 (legacyHash != null && transactionRepository.getByHash(legacyHash) != null) ||
@@ -116,10 +137,14 @@ internal class ImportStatementUseCase(
 
     suspend fun commit(preview: SharedStatementPreview, selectedIndices: List<Int>): SharedStatementImportResult {
         val selected = selectedIndices.toHashSet()
-        val candidates = preview.rows.filter { it.index in selected && !it.isDuplicate }.map { it.candidate }
+        val candidates = preview.rows.filter { it.index in selected && !it.isDuplicate && !it.isBlocked }.map { it.candidate }
         if (candidates.isEmpty()) return SharedStatementImportResult.Error("Select a transaction to import.")
-        val imported = write(candidates, currentTimeMillis())
-        return SharedStatementImportResult.Success(imported, candidates.size - imported, candidates.size)
+        return try {
+            val imported = write(candidates, currentTimeMillis())
+            SharedStatementImportResult.Success(imported, candidates.size - imported, candidates.size)
+        } catch (changed: StatementRulesChanged) {
+            SharedStatementImportResult.RulesChanged(preview.withBlockedRows(changed.blocked))
+        }
     }
 
     private fun fingerprint(parsed: SharedParsedStatementTransaction, currency: String, merchant: String): String {

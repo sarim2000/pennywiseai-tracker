@@ -2,12 +2,21 @@ package com.pennywiseai.shared.data.local.entity
 
 import androidx.room3.ColumnInfo
 import androidx.room3.Entity
+import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 
 @Entity(
     tableName = "shared_categories",
-    indices = [Index(value = ["name"], unique = true)]
+    indices = [Index(value = ["name"], unique = true), Index("parent_id")],
+    foreignKeys = [
+        ForeignKey(
+            entity = SharedCategoryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["parent_id"],
+            onDelete = ForeignKey.SET_NULL
+        )
+    ]
 )
 data class SharedCategoryEntity(
     @PrimaryKey(autoGenerate = true)
@@ -26,5 +35,7 @@ data class SharedCategoryEntity(
     @ColumnInfo(name = "created_at_epoch_millis")
     val createdAtEpochMillis: Long,
     @ColumnInfo(name = "updated_at_epoch_millis")
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    @ColumnInfo(name = "parent_id", defaultValue = "NULL")
+    val parentId: Long? = null
 )

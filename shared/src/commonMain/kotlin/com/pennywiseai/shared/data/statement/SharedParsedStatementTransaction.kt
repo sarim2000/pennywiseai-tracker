@@ -17,5 +17,7 @@ data class SharedParsedStatementTransaction(
     val balanceAfterMinor: Long? = null,
     val sourceRow: Int? = null,
     val usesLegacyPdfHash: Boolean = true,
-    val preserveClassification: Boolean = false
+    val preserveClassification: Boolean = false,
+    /** ISO date, optionally with the wall-clock minute interpreted by this file's reader. */
+    val ruleLocalTimestamp: String? = null
 )

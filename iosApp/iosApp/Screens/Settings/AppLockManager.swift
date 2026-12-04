@@ -106,7 +106,7 @@ final class AppLockManager: ObservableObject {
         }
         context.evaluatePolicy(
             .deviceOwnerAuthentication,
-            localizedReason: "Unlock PennyWise to access your financial data"
+            localizedReason: String(localized: "Unlock PennyWise to access your financial data")
         ) { [weak self] success, _ in
             DispatchQueue.main.async {
                 if success {

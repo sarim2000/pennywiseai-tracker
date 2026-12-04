@@ -79,7 +79,7 @@ struct SpendingSummaryCard: View {
 }
 
 private struct SummaryColumn: View {
-    let label: String
+    let label: LocalizedStringKey
     let total: ConvertedTotal
     let accentColor: Color
     var negated = false

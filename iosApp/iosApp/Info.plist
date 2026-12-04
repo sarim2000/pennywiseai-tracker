@@ -42,6 +42,12 @@
     <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
+    <key>PennyWiseWebhookDeliveryEnabled</key>
+    <string>$(PENNYWISE_WEBHOOK_DELIVERY_ENABLED)</string>
+    <key>PennyWiseAIRelayEnabled</key>
+    <string>$(PENNYWISE_AI_RELAY_ENABLED)</string>
+    <key>PennyWiseAIReviewedWritesEnabled</key>
+    <string>$(PENNYWISE_AI_REVIEWED_WRITES_ENABLED)</string>
     <key>CFBundleDisplayName</key>
     <string>PennyWise</string>
     <key>CFBundleName</key>

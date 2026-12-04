@@ -60,6 +60,14 @@ class SharedTextTransactionTest {
     }
 
     @Test
+    fun `an afternoon time and a spaced short year are read`() {
+        val pm = SharedTextTransaction.read("₹40 debited from your account xx1234.\nDate: 03-Nov-2026 02:05 PM\nTo  Test Shop")!!
+        assertEquals(LocalDateTime.of(2026, 11, 3, 14, 5), pm.dateTime)
+        val spaced = SharedTextTransaction.read("Rs.450.00 debited from A/c XX1234 on 02 Nov 26 at 12:10 am to Cafe Test.")!!
+        assertEquals(LocalDateTime.of(2026, 11, 2, 0, 10), spaced.dateTime)
+    }
+
+    @Test
     fun `a value on the line under its label is read`() {
         val d = SharedTextTransaction.read(
             "Hi Name,\n₹18 debited from your account xx1234 via UPI.\nTransaction date\n02-NOV-26\nTo\nTest Merchant\nRRN\n100000000001"

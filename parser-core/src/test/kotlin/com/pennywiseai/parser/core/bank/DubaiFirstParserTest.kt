@@ -22,6 +22,7 @@ class DubaiFirstParserTest {
             "unexpected availability currency" to foreignSpend.replace("Balance: AED", "Balance: JOD"),
             "malformed precision" to foreignSpend.replace("8900.00", "8900.001"),
             "second currency adjacent to availability" to "$foreignSpend USD",
+            "second currency attached to availability" to "${foreignSpend}USD",
             "multiple availability fields" to "$foreignSpend\nAvailable Balance: AED 1000.00",
             "bare credit limit is not availability" to foreignSpend.replace("Available Balance:", "Credit Limit:")
         )

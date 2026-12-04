@@ -64,7 +64,7 @@ class DubaiFirstParser : UAEBankParser() {
         val AVAILABLE = Regex("""Available\s+Balance:\s*([A-Z]{3})\s*$NUM""", RegexOption.IGNORE_CASE)
         val AVAILABLE_LABEL = Regex("""Available\s+Balance:""", RegexOption.IGNORE_CASE)
         val AVAILABLE_AED = Regex(
-            """Available\s+Balance:\s*AED\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.\d{1,2})?)(?![\d,]|\.\d|\s+[A-Z]{3}\b)""",
+            """Available\s+Balance:\s*AED\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.\d{1,2})?)(?![\d,\p{L}]|\.\d|\s+[A-Z]{3}\b)""",
             RegexOption.IGNORE_CASE
         )
         val REFUND = Regex("""\b(?:refund|reversal|reversed)\b""", RegexOption.IGNORE_CASE)

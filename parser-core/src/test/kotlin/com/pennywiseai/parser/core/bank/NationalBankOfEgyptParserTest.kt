@@ -108,6 +108,8 @@ class NationalBankOfEgyptParserTest {
             "different explicit currency" to "9000.00 USD",
             "incomplete EGP token" to "9000.00 EGPUSD",
             "competing currency tokens" to "9000.00 EGP USD",
+            "competing currency after a separator" to "9000.00 EGP/USD",
+            "competing currency after a spaced dash" to "9000.00 جم - USD",
             "malformed amount" to "90,00.00 جم",
             "duplicate labels" to "9000.00 جم المتاح 8000.00 جم"
         )

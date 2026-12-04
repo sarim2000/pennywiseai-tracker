@@ -96,7 +96,7 @@ class NationalBankOfEgyptParser : BankParser() {
 
     private companion object {
         val AVAILABLE_LABEL = Regex("المتاح")
-        val EGP_SUFFIX = Regex("""\s*(?:جم|EGP)(?![\p{L}\p{N}]|\s+(?:[A-Z]{3}|جم)(?![\p{L}\p{N}]))""")
+        val EGP_SUFFIX = Regex("""\s*(?:جم|EGP)(?![\p{L}\p{N}]|[\s\p{P}]*(?:[A-Z]{3}|جم)(?![\p{L}\p{N}]))""")
         val CREDIT_MONEY = Regex("""(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?""")
         val SENDER_SEPARATOR = Regex("""[\s\-_]""")
     }

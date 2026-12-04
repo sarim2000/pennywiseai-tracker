@@ -19,10 +19,10 @@ object UpiQr {
     private const val SIZE_PX = 768
 
     /** Black on white whatever the app theme: scanners need the contrast. */
-    fun encode(text: String, sizePx: Int = SIZE_PX): Bitmap {
+    fun encode(text: String, sizePx: Int = SIZE_PX, margin: Int = 2): Bitmap {
         val matrix = QRCodeWriter().encode(
             text, BarcodeFormat.QR_CODE, sizePx, sizePx,
-            mapOf(EncodeHintType.CHARACTER_SET to "UTF-8", EncodeHintType.MARGIN to 2)
+            mapOf(EncodeHintType.CHARACTER_SET to "UTF-8", EncodeHintType.MARGIN to margin)
         )
         val pixels = IntArray(matrix.width * matrix.height) { i ->
             if (matrix[i % matrix.width, i / matrix.width]) Color.BLACK else Color.WHITE

@@ -199,6 +199,9 @@ data object Webhooks : NavKey
 @Serializable
 data object AiAccess : NavKey
 
+@Serializable
+data object Household : NavKey
+
 /** The conscience's own screen, in a language that has its lines. Opens inside the tab. */
 @Serializable
 data object Conscience : NavKey

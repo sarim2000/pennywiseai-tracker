@@ -98,6 +98,8 @@ The gate reads thresholds by device model (`Build.MODEL`), so it only ever appli
 device it was calibrated on; any other device or emulator is reported, never gated. To add
 a device, run the report a few times and set each limit above the slowest run.
 
+The iOS-vs-Android baselines for the KMP move, and their scripts, are in [perf-baselines.md](perf-baselines.md).
+
 CI (`.github/workflows/perf-report.yml`) is report-only, never a required check:
 - **APK Size**, weekly and on demand (Actions → Performance Report → Run workflow, on
   any branch): builds the unsigned standard release and writes arm64 and universal APK

@@ -63,6 +63,7 @@ class UnrecognizedSmsViewModelTest {
                 trackedAppsStore = mockk(relaxed = true),
                 taughtTemplatesStore = templates,
                 taughtMessageBooker = booker,
+                autoAddStore = mockk(relaxed = true),
                 smsInboxReader = mockk(relaxed = true),
                 mascotMoments = mascotMoments,
             )

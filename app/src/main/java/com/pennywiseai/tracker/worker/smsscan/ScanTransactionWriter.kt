@@ -518,7 +518,12 @@ internal class ScanTransactionWriter(
     // ─── Unrecognized SMS batch ────────────────────────────────────────────────
 
     /** Files [batch] under Unrecognized SMS and empties it; returns how many couldn't be stored. */
-    suspend fun flushUnrecognizedBatch(batch: ArrayList<ScannedSms>, isTaught: (ScannedSms) -> Boolean): Int {
+    suspend fun flushUnrecognizedBatch(
+        batch: ArrayList<ScannedSms>,
+        isTaught: (ScannedSms) -> Boolean,
+        /** True when the message was added or settled on its own, for a sender the user switched automatic adding on for. */
+        autoAdd: suspend (ScannedSms) -> Boolean = { false }
+    ): Int {
         fun ScannedSms.toRow() = UnrecognizedSmsEntity(
             sender     = sender,
             smsBody    = body,
@@ -541,7 +546,7 @@ internal class ScanTransactionWriter(
                 val booked = transactionRepository.getAnyBySmsAround(
                     sms.body, sms.sender, sms.timestamp.toLocalDateTime(), UnrecognizedSmsRepository.REDELIVERY_WINDOW
                 )
-                if (booked == null) unrecognizedSmsRepository.insertOrRevive(sms.toRow())
+                if (booked == null && !autoAdd(sms)) unrecognizedSmsRepository.insertOrRevive(sms.toRow())
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Error storing a taught unrecognized SMS: ${e.message}")

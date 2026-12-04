@@ -74,7 +74,8 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
     private val ruleEngine: RuleEngine,
     private val tagRepository: TagRepository,
     private val generateIncomeAutopayUseCase: com.pennywiseai.tracker.domain.usecase.GenerateIncomeAutopayUseCase,
-    taughtTemplatesStore: com.pennywiseai.tracker.data.preferences.TaughtTemplatesStore
+    taughtTemplatesStore: com.pennywiseai.tracker.data.preferences.TaughtTemplatesStore,
+    private val taughtMessageBooker: com.pennywiseai.tracker.data.manager.TaughtMessageBooker
 ) : CoroutineWorker(appContext, workerParams) {
     private val bankAccountMerges = BankAccountMergeStore(appContext)
     private val taughtTemplates = lazy {
@@ -311,6 +312,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                         source = source,
                         classify = classifier::classify,
                         isTaught = classifier::matchesTaughtTemplate,
+                        autoAdd = { sms -> taughtMessageBooker.autoAdd(sms.sender, sms.body, sms.timestamp) != null },
                         writer = writer,
                         parserConcurrency = parserConcurrency,
                         onProgress = { reportProgress(it) },

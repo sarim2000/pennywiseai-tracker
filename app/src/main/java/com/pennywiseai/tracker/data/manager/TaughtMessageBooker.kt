@@ -7,6 +7,7 @@ import com.pennywiseai.parser.core.bank.BankParserFactory
 import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
+import com.pennywiseai.tracker.data.preferences.TaughtSenderAutoAddStore
 import com.pennywiseai.tracker.data.preferences.TaughtTemplatesStore
 import com.pennywiseai.tracker.data.repository.CardRepository
 import com.pennywiseai.tracker.data.repository.UnrecognizedSmsRepository
@@ -31,7 +32,8 @@ class TaughtMessageBooker @Inject constructor(
     private val learnedSenders: LearnedSendersStore,
     private val unrecognizedSms: UnrecognizedSmsRepository,
     private val cards: CardRepository,
-    private val ignoredAccounts: IgnoredAccountsStore
+    private val ignoredAccounts: IgnoredAccountsStore,
+    private val autoAddStore: TaughtSenderAutoAddStore
 ) {
     enum class Outcome {
         /** A new transaction. */
@@ -75,9 +77,16 @@ class TaughtMessageBooker @Inject constructor(
      * so "the same time" is a window, checked under the save lock.
      */
     suspend fun book(parsed: ParsedTransaction): Outcome {
+        val result = save(parsed)
+        if (result.failed) return Outcome.FAILED
+        settle(parsed)
+        return if (result.success) Outcome.SAVED else Outcome.SETTLED
+    }
+
+    private suspend fun save(parsed: ParsedTransaction): SmsTransactionProcessor.ProcessingResult {
         // Digits of a card the app knows move its linked account, and ignoring that account covers them.
         val isCard = parsed.accountLast4?.let { cards.getCard(parsed.bankName, it) } != null
-        val result = processor.saveParsedTransaction(
+        return processor.saveParsedTransaction(
             parsed.copy(
                 transactionHash = "$HASH_PREFIX${parsed.generateTransactionId()}_${parsed.timestamp}",
                 isFromCard = isCard
@@ -85,13 +94,32 @@ class TaughtMessageBooker @Inject constructor(
             parsed.smsBody,
             sameEventWindow = UnrecognizedSmsRepository.REDELIVERY_WINDOW
         )
-        if (result.failed) return Outcome.FAILED
-        unrecognizedSms.settle(
-            parsed.sender,
-            parsed.smsBody,
-            LocalDateTime.ofInstant(Instant.ofEpochMilli(parsed.timestamp), ZoneId.systemDefault())
-        )
-        return if (result.success) Outcome.SAVED else Outcome.SETTLED
+    }
+
+    private suspend fun settle(parsed: ParsedTransaction) = unrecognizedSms.settle(
+        parsed.sender,
+        parsed.smsBody,
+        LocalDateTime.ofInstant(Instant.ofEpochMilli(parsed.timestamp), ZoneId.systemDefault())
+    )
+
+    /**
+     * Adds a message on its own, for a sender the user switched automatic adding on for, through the
+     * same save as a confirmed one: duplicates, ignored accounts, blocking and category rules apply.
+     *
+     * Null means nothing was decided and the caller offers the message as usual: the switch is off,
+     * the message is older than the switch, no template reads it, or saving failed. A result means
+     * the message is dealt with: saved, or skipped on purpose (duplicate, deleted before, ignored,
+     * blocked). Never counts as a confirmation.
+     */
+    suspend fun autoAdd(sender: String, body: String, timestamp: Long): SmsTransactionProcessor.ProcessingResult? {
+        val since = autoAddStore.onSince(sender) ?: return null
+        if (timestamp < since) return null
+        val parsed = read(sender, body, timestamp) ?: return null
+        val result = attempt { save(parsed) } ?: return null
+        if (result.failed || (!result.success && !result.intentionallySkipped)) return null
+        // Saved or settled already; a failure to hide the waiting row mustn't offer it again.
+        attempt { settle(parsed) }
+        return result
     }
 
     /** Books a waiting message. */
@@ -107,6 +135,8 @@ class TaughtMessageBooker @Inject constructor(
      */
     suspend fun bookMessage(sender: String, body: String, timestamp: Long): Outcome {
         val outcome = attempt { read(sender, body, timestamp)?.let { book(it) } } ?: Outcome.FAILED
+        // A message the user confirmed, read by their template, counts toward offering automatic adding.
+        if (outcome == Outcome.SAVED) attempt { autoAddStore.recordConfirmation(sender) }
         if (outcome == Outcome.FAILED) {
             attempt {
                 unrecognizedSms.insertOrRevive(

@@ -37,7 +37,12 @@
     <string name="teach_picker_empty">Nothing to teach right now.</string>
     <string name="teach_taught_count">Taught (%1$d)</string>
     <string name="teach_taught_title">Taught messages</string>
-    <string name="teach_taught_body">PennyWise reads these shapes and asks you before adding. Removing one keeps the transactions it added.</string>
+    <string name="teach_auto_add_offer">Add messages like this from %1$s automatically?</string>
+    <string name="teach_auto_add_switch">Add %1$s messages automatically</string>
+    <string name="teach_auto_add_support">Only messages that arrive from now on, and only ones a taught shape reads. Anything else still waits for you to tap Add.</string>
+    <string name="teach_auto_add_turn_on">Turn on</string>
+    <string name="teach_auto_add_not_now">Not now</string>
+    <string name="teach_taught_body">PennyWise reads these shapes and asks you before adding, unless you turn on automatic adding for a sender. Removing one keeps the transactions it added.</string>
     <string name="teach_delete_template">Remove</string>
     <string name="notif_taught_text">From %1$s. Add it, or tap to review.</string>
 </resources>

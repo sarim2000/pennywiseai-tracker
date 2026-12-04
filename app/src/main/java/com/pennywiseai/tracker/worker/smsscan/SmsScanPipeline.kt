@@ -26,6 +26,7 @@ internal class SmsScanPipeline(
     private val source: SmsMessageSource,
     private val classify: (ScannedSms) -> ParseResult,
     private val isTaught: (ScannedSms) -> Boolean,
+    private val autoAdd: suspend (ScannedSms) -> Boolean = { false },
     private val writer: ScanTransactionWriter,
     private val parserConcurrency: Int,
     private val onProgress: suspend (ProcessingStats) -> Unit,
@@ -203,7 +204,7 @@ internal class SmsScanPipeline(
 
     /** What couldn't be filed moves from unrecognised to failed, so the cursor stays put. */
     private suspend fun flushUnrecognized(batch: ArrayList<ScannedSms>, stats: ProcessingStats) {
-        val lost = writer.flushUnrecognizedBatch(batch, isTaught)
+        val lost = writer.flushUnrecognizedBatch(batch, isTaught, autoAdd)
         if (lost > 0) {
             stats.unrecognised.addAndGet(-lost)
             stats.failed.addAndGet(lost)

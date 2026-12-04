@@ -37,6 +37,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
@@ -494,6 +495,8 @@ private fun InboxRow(
 @Composable
 fun TaughtTemplatesSheet(
     templates: List<MessageTemplate>,
+    senders: List<UnrecognizedSmsViewModel.TaughtSender>,
+    onAutoAdd: (UnrecognizedSmsViewModel.TaughtSender, Boolean) -> Unit,
     onDelete: (MessageTemplate) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -512,24 +515,47 @@ fun TaughtTemplatesSheet(
                 verticalArrangement = Arrangement.spacedBy(Spacing.Layout.groupedListGap),
                 contentPadding = PaddingValues(bottom = Spacing.md)
             ) {
-                itemsIndexed(templates, key = { _, template -> template.id }) { index, template ->
-                    GroupedRow(
-                        position = ListItemPosition.from(index, templates.size),
-                        modifier = Modifier.animateItem(),
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                            Text(
-                                template.bankName,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                shapeText(template),
-                                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content)
-                            )
+                senders.forEach { sender ->
+                    val group = templates.filter { it.senderKey == sender.key }
+                    item(key = "auto_add_${sender.key}") {
+                        GroupedRow(
+                            position = ListItemPosition.from(0, group.size + 1),
+                            modifier = Modifier.animateItem().padding(top = Spacing.sm),
+                            onClick = { onAutoAdd(sender, !sender.autoAdd) }
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                Text(
+                                    stringResource(R.string.teach_auto_add_switch, sender.name),
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    stringResource(R.string.teach_auto_add_support),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(checked = sender.autoAdd, onCheckedChange = null)
                         }
-                        IconButton(onClick = { onDelete(template) }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.teach_delete_template))
+                    }
+                    itemsIndexed(group, key = { _, template -> template.id }) { index, template ->
+                        GroupedRow(
+                            position = ListItemPosition.from(index + 1, group.size + 1),
+                            modifier = Modifier.animateItem(),
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                Text(
+                                    template.bankName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    shapeText(template),
+                                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content)
+                                )
+                            }
+                            IconButton(onClick = { onDelete(template) }, shapes = IconButtonDefaults.shapes()) {
+                                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.teach_delete_template))
+                            }
                         }
                     }
                 }

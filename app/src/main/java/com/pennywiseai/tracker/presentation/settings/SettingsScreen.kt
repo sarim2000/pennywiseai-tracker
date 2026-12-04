@@ -600,7 +600,7 @@ private fun SettingsShortcutTiles(state: SettingsHubState, onNavigate: (NavKey) 
             badge = MaterialShapes.Clover4Leaf.toShape(),
             container = colors.tertiaryContainer,
             content = colors.onTertiaryContainer,
-            target = Rules,
+            target = Rules(),
         ),
         ShortcutTile(
             title = stringResource(R.string.categories_title),

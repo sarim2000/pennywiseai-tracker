@@ -30,7 +30,6 @@ M3.3:
 | Piece | Where | Runs in |
 |---|---|---|
 | `DatabaseFileIdentityTest`: v75 file → app builder → by-path builder → app builder | `app/src/test/.../data/database/` | `./init.sh app` |
-| `IosProfileFileIsolationTest`: the profile-model (D11) fixture | `app/src/test/.../data/database/` | `./init.sh app` |
 | Compile probe: the whole database package copied into `commonMain` | `spikes/room-common` | `-Ppennywise.spikes=true` only |
 | `DriverBehaviour`: seeding, nested transactions, read isolation, connection settings | `spikes/room-common/src/commonTest` | JVM host, iOS simulator, Android device |
 | `CommonConvertersTest`: a common `Converters` writes the app's stored TEXT | `spikes/room-common/src/commonTest` | JVM host, iOS simulator |
@@ -123,8 +122,8 @@ pool and nests with `SAVEPOINT`. `RoomCompat.withTransaction` already warns agai
 inside a transaction. The table shows what breaking that rule costs on each platform.
 
 `datetime('now')` in the seed writes UTC in the space form (`2026-12-04 19:05:58`).
-`LocalDateTime.now()` defaults write local time. That mix predates this spike, but the D5
-epoch/civil-time note should mention it.
+`LocalDateTime.now()` defaults write local time. That mix predates this spike;
+`docs/stored-formats.md` (S2) should record it.
 
 ### Identity (`DatabaseFileIdentityTest`, JVM, bundled SQLite)
 
@@ -142,25 +141,6 @@ epoch/civil-time note should mention it.
 - Limit: `AndroidSQLiteDriver` needs a device, so both builders here use the bundled SQLite. The
   test pins the builder, the path and the schema, not the engine. `FullUpgradeTest` on the API 26
   AVD covers the engine.
-
-### Profile model (`IosProfileFileIsolationTest`, for D11)
-
-The fixture has two profiles, Personal and Travel, that overlap on transaction row ID 1 and hash
-`sms-0001`, category `Trips` (plus every seeded category), tag `work`, card
-`Example Bank`/`1234` and the `USD→INR` rate. The global unique keys in v75 are
-`transactions.transaction_hash`, `categories.name`, `tags.name`, `cards(bank_name, card_last4)`
-and `exchange_rates(from_currency, to_currency)`, plus row IDs. `merchant_mappings` (primary key
-`merchant_name`) is another global key the fixture doesn't cover. Only `transactions`,
-`account_balances`, `recurring_transactions` and the webhook tables have a `profile_id`.
-
-- **One file per profile:** every insert succeeds, and each file returns only its own
-  merchant, card nickname, rate and `profile_id`.
-- **Merged into one file:** Travel's transaction, category and tag are **dropped silently**
-  (`IGNORE` → -1). Travel's card and rate **delete Personal's** (`REPLACE`). A plain `INSERT` of
-  each overlapping row is rejected.
-- **Pending erasure:** deleting Travel's file and its sidecars leaves Personal's file and rows
-  untouched. Travel reopens empty.
-- **Shortcut to a non-active profile:** the write lands only in the destination's file.
 
 ## Blockers (issue checklist)
 
@@ -235,9 +215,7 @@ and `exchange_rates(from_currency, to_currency)`, plus row IDs. `merchant_mappin
   (M3.3). iOS has no reflection to find `PennyWiseDatabase_Impl`. Room generates the actuals
   (verified on both targets).
 - [ ] **11. Move `DatabaseCallback` out of `di/DatabaseModule.kt`** (M3.2). It is already common
-  code: the spike lifts it verbatim and it seeds correctly on all four drivers. For the iOS
-  file-per-profile model, it seeds profiles 1 "Personal" and 2 "Business" into every file. The
-  profile-model ADR should say which profile row a profile's file gets (M3.3/M5).
+  code: the spike lifts it verbatim and it seeds correctly on all four drivers.
 - [ ] **12. One place for the builder options** (M3.3). Extract the shared configuration (the
   migrations and the callback) so that the Android factory (`Context`, `DATABASE_NAME`,
   `AndroidSQLiteDriver`) and the iOS factory (absolute path, `BundledSQLiteDriver`) can't drift.
@@ -246,9 +224,9 @@ and `exchange_rates(from_currency, to_currency)`, plus row IDs. `merchant_mappin
   (`data/backup/BackupImporter.kt:78`, `:224`; when backup moves). On Android the first is a
   typealias of the second; on iOS only the first exists. Related: in JVM unit tests the
   android.jar stub drops SQLite's error text, so tests can't assert on the message.
-- [ ] **14. Room's `.lck` sidecar** (M3.3, M5). Room 3 keeps `<name>.lck` next to the database.
-  Profile erasure, "delete database" and any folder copy must handle `-wal`, `-shm` and `.lck`
-  together. (Seen on the JVM with both builders; not checked on device.)
+- [ ] **14. Room's `.lck` sidecar** (M3.3). Room 3 keeps `<name>.lck` next to the database.
+  Erasing or deleting the database, backups and any folder copy must handle `-wal`, `-shm` and
+  `.lck` together. (Seen on the JVM with both builders; not checked on device.)
 - [ ] **15. `androidDeviceTest` doesn't see `commonTest`** with the Android KMP library plugin
   (M3.3). Share the sources by `srcDir`, as the spike does, or move the device tests.
 - [ ] **16. Keep the package `com.pennywiseai.tracker.data.database`** for `PennyWiseDatabase`

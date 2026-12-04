@@ -21,6 +21,7 @@ import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.manager.TaughtMessageBooker
 import com.pennywiseai.tracker.data.notification.BankNotificationConfig
 import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
+import com.pennywiseai.tracker.data.preferences.TaughtSenderAutoAddStore
 import com.pennywiseai.tracker.data.preferences.TaughtTemplatesStore
 import com.pennywiseai.tracker.data.preferences.TrackedNotificationAppsStore
 import com.pennywiseai.tracker.data.repository.SmsInboxReader
@@ -46,6 +47,7 @@ class UnrecognizedSmsViewModel @Inject constructor(
     private val trackedAppsStore: TrackedNotificationAppsStore,
     private val taughtTemplatesStore: TaughtTemplatesStore,
     private val taughtMessageBooker: TaughtMessageBooker,
+    private val autoAddStore: TaughtSenderAutoAddStore,
     private val smsInboxReader: SmsInboxReader,
     private val mascotMoments: MascotMoments
 ) : ViewModel() {
@@ -107,6 +109,30 @@ class UnrecognizedSmsViewModel @Inject constructor(
 
     val taughtTemplates: StateFlow<List<MessageTemplate>> = taughtTemplatesStore.allFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** A taught sender with its name and whether automatic adding is on. */
+    data class TaughtSender(val key: String, val name: String, val autoAdd: Boolean)
+
+    /** Taught senders, one row each, for the switch beside their templates. */
+    val taughtSenders: StateFlow<List<TaughtSender>> =
+        combine(taughtTemplatesStore.allFlow, autoAddStore.allFlow, ::sendersOf)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), sendersOf(taughtTemplatesStore.all(), autoAddStore.all()))
+
+    /** Senders whose third confirmed message earned the one-time offer to add theirs automatically. */
+    val autoAddOffers: StateFlow<List<TaughtSender>> =
+        combine(taughtSenders, autoAddStore.allFlow) { senders, auto ->
+            senders.filter { auto[it.key]?.offerPending == true }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private fun sendersOf(templates: List<MessageTemplate>, auto: Map<String, TaughtSenderAutoAddStore.State>) =
+        templates.groupBy { it.senderKey }.map { (key, group) ->
+            TaughtSender(key, group.first().bankName, auto[key]?.isOn == true)
+        }
+
+    fun setAutoAdd(sender: TaughtSender, on: Boolean) =
+        if (on) autoAddStore.turnOn(sender.key) else autoAddStore.turnOff(sender.key)
+
+    fun dismissAutoAddOffer(sender: TaughtSender) = autoAddStore.dismissOffer(sender.key)
 
     private val _teach = MutableStateFlow<TeachState?>(null)
     val teach: StateFlow<TeachState?> = _teach.asStateFlow()
@@ -210,7 +236,11 @@ class UnrecognizedSmsViewModel @Inject constructor(
         viewModelScope.launch { notify(taughtMessageBooker.bookWaiting(message.id), saved = R.string.teach_added) }
     }
 
-    fun deleteTemplate(template: MessageTemplate) = taughtTemplatesStore.delete(template.id)
+    /** The last shape of a sender going also switches its automatic adding off; its count and answered offer stay. */
+    fun deleteTemplate(template: MessageTemplate) {
+        taughtTemplatesStore.delete(template.id)
+        if (taughtTemplatesStore.all().none { it.senderKey == template.senderKey }) autoAddStore.turnOff(template.senderKey)
+    }
 
     private suspend fun notify(outcome: TaughtMessageBooker.Outcome, saved: Int) {
         _notices.send(

@@ -63,6 +63,7 @@ class UnrecognizedSmsViewModelTest {
                 trackedAppsStore = mockk(relaxed = true),
                 taughtTemplatesStore = templates,
                 taughtMessageBooker = booker,
+                autoAddStore = mockk(relaxed = true),
                 smsInboxReader = mockk(relaxed = true),
                 mascotMoments = mascotMoments,
             )
@@ -93,5 +94,37 @@ class UnrecognizedSmsViewModelTest {
         assertEquals(emptyList<MascotMoment>(), moments(TaughtMessageBooker.Outcome.SAVED) { addTaught(message) })
         // Silent because it's a save, not because nothing was booked.
         coVerify(exactly = 1) { booker.bookWaiting(message.id) }
+    }
+
+    @Test
+    fun `removing a sender's last template switches its automatic adding off, a remaining one keeps it`() {
+        fun template(id: String) = com.pennywiseai.parser.core.MessageTemplate(
+            id = id, senderKey = "ZQTBNK",
+            parts = listOf(com.pennywiseai.parser.core.TemplatePart(com.pennywiseai.parser.core.TemplateField.AMOUNT, "")),
+            type = com.pennywiseai.parser.core.TransactionType.EXPENSE, currency = "SAR", bankName = "Zqt Bank"
+        )
+        val first = template("a")
+        val second = template("b")
+        val remaining = mutableListOf(first, second)
+        val templates = mockk<TaughtTemplatesStore>(relaxed = true) {
+            every { all() } answers { remaining.toList() }
+            every { delete(any()) } answers { remaining.removeAll { it.id == firstArg<String>() } }
+        }
+        val auto = mockk<com.pennywiseai.tracker.data.preferences.TaughtSenderAutoAddStore>(relaxed = true)
+        val viewModel = UnrecognizedSmsViewModel(
+            context = mockk(relaxed = true),
+            unrecognizedSmsRepository = mockk(relaxed = true),
+            learnedSendersStore = mockk(relaxed = true),
+            trackedAppsStore = mockk(relaxed = true),
+            taughtTemplatesStore = templates,
+            taughtMessageBooker = booker,
+            autoAddStore = auto,
+            smsInboxReader = mockk(relaxed = true),
+            mascotMoments = MascotMoments(AppForegroundState { true }),
+        )
+        viewModel.deleteTemplate(first)
+        io.mockk.verify(exactly = 0) { auto.turnOff(any()) }
+        viewModel.deleteTemplate(second)
+        io.mockk.verify(exactly = 1) { auto.turnOff("ZQTBNK") }
     }
 }

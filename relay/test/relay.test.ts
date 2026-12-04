@@ -122,9 +122,9 @@ type ReviewedPacket = {
 	idempotencyKey?: string; arguments?: unknown; operationId?: string;
 };
 
-async function connectReviewedPhone(auth: Record<string, string>) {
+async function connectReviewedPhone(auth: Record<string, string>, version: 2 | 3 = 2) {
 	const result = await reviewedEnabledCall("/device/connect", {
-		headers: { ...auth, Upgrade: "websocket", "X-PennyWise-Reviewed-Writes": "2" },
+		headers: { ...auth, Upgrade: "websocket", "X-PennyWise-Reviewed-Writes": String(version) },
 	});
 	expect(result.status).toBe(101);
 	const ws = result.webSocket!;
@@ -141,12 +141,12 @@ async function connectReviewedPhone(auth: Record<string, string>) {
 	ws.accept();
 	const next = () => frames.length ? Promise.resolve(frames.shift()!) : new Promise<ReviewedPacket>((resolve) => waiting.push(resolve));
 	const ready = await next();
-	expect(ready).toMatchObject({ type: "reviewed_ready", version: 2, sessionId: expect.any(String) });
-	return { ws, seen, next, sessionId: ready.sessionId };
+	expect(ready).toMatchObject({ type: "reviewed_ready", version, sessionId: expect.any(String) });
+	return { ws, seen, next, sessionId: ready.sessionId, version };
 }
 
 const staged = (proposal: ReviewedPacket, operationId: string, status = "pending_confirmation") => ({
-	type: "reviewed_staged", version: 2, id: proposal.id, sessionId: proposal.sessionId, operationId, status,
+	type: "reviewed_staged", version: proposal.version, id: proposal.id, sessionId: proposal.sessionId, operationId, status,
 });
 
 describe("versioned iPhone write review", () => {
@@ -318,6 +318,138 @@ describe("versioned iPhone write review", () => {
 		expect((await stage).result?.isError).toBe(true);
 		expect(old.seen.filter((frame) => frame.type === "reviewed_ack")).toHaveLength(0);
 		fresh.ws.close();
+	});
+});
+
+async function reviewedToolNames(token: string): Promise<string[]> {
+	const response = await reviewedEnabledCall("/mcp", {
+		method: "POST",
+		headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+		body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+	});
+	const { result } = await response.json() as { result: { tools: { name: string }[] } };
+	return result.tools.map((tool) => tool.name);
+}
+
+describe("version 3 reviewed merchant aliases", () => {
+	it("offers aliases only on a v3 phone and keeps the v2 roster and stage path category-only", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const v2 = await connectReviewedPhone(auth);
+		const names = await reviewedToolNames(token!);
+		expect(names).toContain("propose_create_category");
+		expect(names).toContain("get_change_status");
+		expect(names).not.toContain("propose_set_merchant_aliases");
+		expect((await reviewedMcp(token!, "propose_set_merchant_aliases", {
+			aliases: [{ merchant: "Fixture Merchant", alias: "Fixture Alias" }], idempotency_key: crypto.randomUUID(),
+		})).result?.isError).toBe(true);
+		expect(v2.seen).toHaveLength(1);
+
+		const v3 = await connectReviewedPhone(auth, 3);
+		const upgraded = await reviewedToolNames(token!);
+		expect(upgraded).toEqual([...names.slice(0, -1), "propose_set_merchant_aliases", "get_change_status"]);
+		expect(upgraded).not.toContain("set_merchant_aliases");
+		expect((await reviewedMcp(token!, "set_merchant_aliases", {
+			aliases: [{ merchant: "Fixture Merchant", alias: "Fixture Alias" }],
+		})).result?.isError).toBe(true);
+		expect(v3.seen).toHaveLength(1);
+		v3.ws.close();
+	});
+
+	it("forwards complete v3 batches under a live grant and acknowledges one operation only", async () => {
+		const { auth } = await registerDevice();
+		const grant = await signIn(await pair(auth), "Fixture Review Connector");
+		const other = await signIn(await pair(auth), "Fixture Other Connector");
+		const phone = await connectReviewedPhone(auth, 3);
+		const key = crypto.randomUUID();
+		const aliases = [{ merchant: "Fixture Café", alias: "Fixture Bakery" }, { merchant: "Fixture Vendor", alias: "" }];
+		const requested = reviewedMcp(grant.token!, "propose_set_merchant_aliases", { aliases, idempotency_key: key });
+		const call = await phone.next();
+		expect(call).toMatchObject({
+			type: "reviewed_propose", version: 3, sessionId: phone.sessionId,
+			idempotencyKey: key, name: "set_merchant_aliases", arguments: { aliases },
+		});
+		const operationId = crypto.randomUUID();
+		phone.ws.send(JSON.stringify({ ...staged(call, crypto.randomUUID()), version: 2 }));
+		phone.ws.send(JSON.stringify(staged(call, operationId)));
+		expect(await phone.next()).toMatchObject({
+			type: "reviewed_ack", version: 3, sessionId: phone.sessionId, id: call.id, operationId,
+		});
+		expect(await requested).toMatchObject({ result: { structuredContent: { operation_id: operationId, status: "pending_confirmation" } } });
+
+		expect((await reviewedMcp(other.token!, "get_change_status", { operation_id: operationId })).result?.isError).toBe(true);
+		expect((await reviewedMcp(grant.token!, "propose_create_category", { name: "Fixture Category", idempotency_key: key })).result?.isError).toBe(true);
+		expect(phone.seen.filter((packet) => packet.type === "reviewed_propose")).toHaveLength(1);
+
+		const status = reviewedMcp(grant.token!, "get_change_status", { operation_id: operationId });
+		const query = await phone.next();
+		expect(query).toMatchObject({ type: "reviewed_status", version: 3, sessionId: phone.sessionId, grantId: call.grantId, operationId });
+		phone.ws.send(JSON.stringify({
+			type: "reviewed_status_result", version: 2, sessionId: phone.sessionId, id: query.id, operationId, status: "refused",
+		}));
+		phone.ws.send(JSON.stringify({
+			type: "reviewed_status_result", version: 3, sessionId: phone.sessionId, id: query.id, operationId, status: "applied",
+		}));
+		expect(await status).toMatchObject({ result: { structuredContent: { operation_id: operationId, status: "applied" } } });
+
+		const repeated = reviewedMcp(grant.token!, "propose_set_merchant_aliases", { aliases, idempotency_key: key });
+		const replay = await phone.next();
+		expect(replay.idempotencyKey).toBe(key);
+		phone.ws.send(JSON.stringify(staged(replay, operationId, "applied")));
+		expect(await repeated).toMatchObject({ result: { structuredContent: { operation_id: operationId, status: "applied" } } });
+		expect(phone.seen.filter((packet) => packet.type === "reviewed_ack")).toHaveLength(1);
+		phone.ws.close();
+	});
+
+	it("checks batch bounds, exact row fields and UTF-16 text before forwarding", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const phone = await connectReviewedPhone(auth, 3);
+		const complete = { merchant: "Fixture Vendor", alias: "Fixture Alias" };
+		for (const aliases of [
+			[], Array.from({ length: 21 }, () => complete), complete, [null], [{ merchant: "Fixture" }],
+			[{ ...complete, merchant: "   " }], [{ ...complete, alias: "   " }],
+			[{ ...complete, alias: null }], [{ ...complete, alias: false }],
+			[{ ...complete, alias: "😀".repeat(51) }], [{ ...complete, merchant: "😀".repeat(51) }],
+			[{ ...complete, alias: "Fixture\nLine" }], [{ ...complete, private_note: "Fixture extra field" }],
+		]) {
+			const result = await reviewedMcp(token!, "propose_set_merchant_aliases", { aliases, idempotency_key: crypto.randomUUID() });
+			expect(result.error?.code).toBe(-32602);
+		}
+		expect((await reviewedMcp(token!, "propose_set_merchant_aliases", {
+			aliases: [complete], idempotency_key: "not an opaque UUID",
+		})).error?.code).toBe(-32602);
+		expect(phone.seen).toHaveLength(1);
+
+		const aliases = Array.from({ length: 20 }, (_, i) => ({ merchant: `Fixture ${i}`, alias: i === 0 ? "😀".repeat(50) : "" }));
+		const boundary = reviewedMcp(token!, "propose_set_merchant_aliases", { aliases, idempotency_key: crypto.randomUUID() });
+		const call = await phone.next();
+		expect(call.arguments).toEqual({ aliases });
+		phone.ws.send(JSON.stringify(staged(call, crypto.randomUUID(), "refused")));
+		expect(await boundary).toMatchObject({ result: { structuredContent: { status: "refused" } } });
+		phone.ws.close();
+	});
+
+	it("fences pending aliases if the phone explicitly reconnects in category-only v2 mode", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const v3 = await connectReviewedPhone(auth, 3);
+		const aliases = [{ merchant: "Fixture Merchant", alias: "" }];
+		const key = crypto.randomUUID();
+		const pending = reviewedMcp(token!, "propose_set_merchant_aliases", { aliases, idempotency_key: key });
+		await v3.next();
+		const v2 = await connectReviewedPhone(auth, 2);
+		expect(v2.sessionId).not.toBe(v3.sessionId);
+		expect((await pending).result?.isError).toBe(true);
+		expect(v3.seen.filter((packet) => packet.type === "reviewed_ack")).toHaveLength(0);
+		expect((await reviewedMcp(token!, "propose_set_merchant_aliases", { aliases, idempotency_key: key })).result?.isError).toBe(true);
+		expect(v2.seen).toHaveLength(1);
+		const category = reviewedMcp(token!, "propose_create_category", { name: "Fixture Category", idempotency_key: key });
+		const call = await v2.next();
+		expect(call).toMatchObject({ type: "reviewed_propose", version: 2, name: "create_category" });
+		v2.ws.send(JSON.stringify(staged(call, crypto.randomUUID(), "refused")));
+		expect(await category).toMatchObject({ result: { structuredContent: { status: "refused" } } });
+		v2.ws.close();
 	});
 });
 

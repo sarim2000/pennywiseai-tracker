@@ -1,8 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { NOT_CONNECTED, TOOLS, textResult, type ToolResult } from "./tools";
 import {
-	REVIEWED_HEADER, REVIEWED_VERSION, record, reviewedResult, reviewedUnavailable, reviewStatus, uuid,
-	type CategoryProposal, type ReviewStatus,
+	REVIEWED_HEADER, isReviewedVersion, record, requestedReviewedVersion, reviewedResult, reviewedUnavailable, reviewStatus, uuid,
+	type ReviewedProposal, type ReviewedVersion, type ReviewStatus,
 } from "./reviewed";
 
 const CALL_TIMEOUT_MS = 15_000;
@@ -10,14 +10,15 @@ const CALL_TIMEOUT_MS = 15_000;
 const STALE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
 type Pending = { socket: WebSocket; resolve: (r: ToolResult) => void; timer: ReturnType<typeof setTimeout> };
-type ReviewedSession = { socket: WebSocket; id: string; timer: ReturnType<typeof setTimeout> };
+type ReviewedSession = { socket: WebSocket; id: string; version: ReviewedVersion; timer: ReturnType<typeof setTimeout> };
 type ReviewedRequest =
-	| { kind: "propose"; grantId: string; key: string }
+	| { kind: "propose"; grantId: string; key: string; name: ReviewedProposal["name"] }
 	| { kind: "status"; grantId: string; operationId: string };
 type ReviewedPending = Pending & { sessionId: string; request: ReviewedRequest; deadline: number };
 type ReviewedOperation = {
 	grantId: string;
 	key: string;
+	name: ReviewedProposal["name"];
 	acknowledged: boolean;
 	terminal?: ReviewStatus;
 };
@@ -103,16 +104,16 @@ export class Phone extends DurableObject<Env> {
 			if (old.readyState < WebSocket.CLOSING) old.close(4000, "replaced by a newer connection");
 		}
 		const { 0: client, 1: server } = new WebSocketPair();
-		const reviewed = request.headers.get(REVIEWED_HEADER) === String(REVIEWED_VERSION);
+		const version = requestedReviewedVersion(request.headers.get(REVIEWED_HEADER));
 		this.ctx.acceptWebSocket(server);
-		if (reviewed) {
+		if (version !== null) {
 			const id = crypto.randomUUID();
 			// Attachment blocks legacy writes even if the runtime loses volatile review state.
-			server.serializeAttachment(REVIEWED_VERSION);
+			server.serializeAttachment(version);
 			const timer = setTimeout(() => this.stopReviewedSession(), MAX_REVIEWED_SESSION_MS);
-			this.reviewed = { id, socket: server, timer };
+			this.reviewed = { id, socket: server, version, timer };
 			try {
-				server.send(JSON.stringify({ type: "reviewed_ready", version: REVIEWED_VERSION, sessionId: id }));
+				server.send(JSON.stringify({ type: "reviewed_ready", version, sessionId: id }));
 			} catch {
 				this.stopReviewedSession();
 				return new Response("Unable to start reviewed session", { status: 503 });
@@ -121,8 +122,9 @@ export class Phone extends DurableObject<Env> {
 		return new Response(null, { status: 101, webSocket: client });
 	}
 
-	hasReviewedSocket(): boolean {
-		return this.currentSocket()?.deserializeAttachment() === REVIEWED_VERSION;
+	reviewedSocketVersion(): ReviewedVersion | null {
+		const version = this.currentSocket()?.deserializeAttachment();
+		return isReviewedVersion(version) ? version : null;
 	}
 
 	stopReviewedSession(): void {
@@ -138,7 +140,7 @@ export class Phone extends DurableObject<Env> {
 		this.operationsByKey.clear();
 		// Also close a reviewed socket left behind by a cold runtime, if any.
 		for (const socket of this.ctx.getWebSockets()) {
-			if (socket.deserializeAttachment() === REVIEWED_VERSION && socket.readyState < WebSocket.CLOSING) {
+			if (isReviewedVersion(socket.deserializeAttachment()) && socket.readyState < WebSocket.CLOSING) {
 				socket.close(4001, "reviewed session ended");
 			}
 		}
@@ -156,7 +158,7 @@ export class Phone extends DurableObject<Env> {
 	async callTool(name: string, args: unknown): Promise<ToolResult> {
 		const ws = this.currentSocket();
 		if (!ws) return textResult(NOT_CONNECTED, true);
-		if (ws.deserializeAttachment() === REVIEWED_VERSION && legacyWrites.has(name)) {
+		if (isReviewedVersion(ws.deserializeAttachment()) && legacyWrites.has(name)) {
 			return textResult("This iPhone session requires reviewed change proposals.", true);
 		}
 		const id = crypto.randomUUID();
@@ -176,18 +178,22 @@ export class Phone extends DurableObject<Env> {
 		});
 	}
 
-	async proposeCategory(grantId: string, proposal: CategoryProposal): Promise<ToolResult> {
+	async proposeReviewed(grantId: string, proposal: ReviewedProposal): Promise<ToolResult> {
 		const session = this.reviewedSession();
-		if (!session) return reviewedUnavailable();
+		if (!session || (proposal.name === "set_merchant_aliases" && session.version !== 3)) return reviewedUnavailable();
 		const key = grantId + ":" + proposal.idempotencyKey;
+		const operationId = this.operationsByKey.get(key);
+		if (operationId !== undefined && this.reviewedOperations.get(operationId)?.name !== proposal.name) {
+			return textResult("This idempotency key already belongs to another proposal.", true);
+		}
 		if ([...this.reviewedPending.values()].some(({ request }) => request.kind === "propose" && request.key === key)) {
 			return textResult("This proposal is already being staged. Retry with the same key.", true);
 		}
 		if (!this.operationsByKey.has(key) && this.reviewedOperations.size >= MAX_REVIEWED_OPERATIONS) {
 			return textResult("This reviewed session reached its proposal limit.", true);
 		}
-		return this.sendReviewed(session, { kind: "propose", grantId, key }, {
-			type: "reviewed_propose", grantId, idempotencyKey: proposal.idempotencyKey, name: "create_category",
+		return this.sendReviewed(session, { kind: "propose", grantId, key, name: proposal.name }, {
+			type: "reviewed_propose", grantId, idempotencyKey: proposal.idempotencyKey, name: proposal.name,
 			arguments: proposal.arguments,
 		});
 	}
@@ -215,7 +221,7 @@ export class Phone extends DurableObject<Env> {
 			}, CALL_TIMEOUT_MS);
 			this.reviewedPending.set(id, { socket: session.socket, sessionId: session.id, request, resolve, timer, deadline: Date.now() + CALL_TIMEOUT_MS });
 			try {
-				session.socket.send(JSON.stringify({ ...message, id, version: REVIEWED_VERSION, sessionId: session.id }));
+				session.socket.send(JSON.stringify({ ...message, id, version: session.version, sessionId: session.id }));
 			} catch {
 				clearTimeout(timer);
 				this.reviewedPending.delete(id);
@@ -250,7 +256,7 @@ export class Phone extends DurableObject<Env> {
 		const session = this.reviewedSession();
 		const pending = this.reviewedPending.get(id);
 		if (!session || !pending || pending.socket !== socket || session.socket !== socket ||
-			pending.sessionId !== session.id || msg.sessionId !== session.id || msg.version !== REVIEWED_VERSION) return;
+			pending.sessionId !== session.id || msg.sessionId !== session.id || msg.version !== session.version) return;
 		const expectedType = pending.request.kind === "propose" ? "reviewed_staged" : "reviewed_status_result";
 		if (msg.type !== expectedType) return;
 		clearTimeout(pending.timer);
@@ -279,7 +285,7 @@ export class Phone extends DurableObject<Env> {
 		const earlierId = this.operationsByKey.get(request.key);
 		const earlier = this.reviewedOperations.get(operationId);
 		if ((earlierId !== undefined && earlierId !== operationId) ||
-			(earlier && (earlier.grantId !== request.grantId || earlier.key !== request.key))) {
+			(earlier && (earlier.grantId !== request.grantId || earlier.key !== request.key || earlier.name !== request.name))) {
 			pending.resolve(textResult("This idempotency key already belongs to another proposal.", true));
 			return;
 		}
@@ -295,7 +301,7 @@ export class Phone extends DurableObject<Env> {
 		}
 		if (status === "pending_confirmation") {
 			try {
-				socket.send(JSON.stringify({ type: "reviewed_ack", version: REVIEWED_VERSION, sessionId: session.id, id, operationId }));
+				socket.send(JSON.stringify({ type: "reviewed_ack", version: session.version, sessionId: session.id, id, operationId }));
 			} catch {
 				this.stopReviewedSession();
 				pending.resolve(reviewedUnavailable());
@@ -303,7 +309,7 @@ export class Phone extends DurableObject<Env> {
 			}
 		}
 		this.reviewedOperations.set(operationId, {
-			grantId: request.grantId, key: request.key, acknowledged: status === "pending_confirmation",
+			grantId: request.grantId, key: request.key, name: request.name, acknowledged: status === "pending_confirmation",
 			...(status === "refused" ? { terminal: status } : {}),
 		});
 		this.operationsByKey.set(request.key, operationId);

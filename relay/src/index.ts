@@ -2,8 +2,8 @@ import { AuthorizationError, CimdFetchError, OAuthProvider, type OAuthHelpers } 
 import { authorizePage, messagePage } from "./pages";
 import { TOOLS, TOOL_NAMES, refuseDryRun, hideNoteConditions, refuseHiddenConditions, requireAppliedToPast, requireFilterEcho } from "./tools";
 import {
-	CHANGE_STATUS, PROPOSE_CATEGORY, REVIEWED_HEADER, REVIEWED_TOOLS, REVIEWED_VERSION,
-	categoryProposal, record, reviewedEnabled, reviewedUnavailable, statusOperation, verifiedBinding,
+	CHANGE_STATUS, PROPOSE_ALIASES, PROPOSE_CATEGORY, REVIEWED_HEADER,
+	categoryProposal, merchantAliasProposal, record, requestedReviewedVersion, reviewedEnabled, reviewedTools, reviewedUnavailable, statusOperation, verifiedBinding,
 } from "./reviewed";
 
 export { Phone } from "./phone";
@@ -77,21 +77,27 @@ const mcpHandler = {
 				return rpcResult(id, {});
 			case "tools/list": {
 				const phone = env.PHONE.getByName(deviceId);
-				if (!await phone.hasReviewedSocket()) return rpcResult(id, { tools: TOOLS });
+				const version = await phone.reviewedSocketVersion();
+				if (version === null) return rpcResult(id, { tools: TOOLS });
 				const readable = TOOLS.filter((tool) => tool.annotations.readOnlyHint);
 				const reviewed = reviewedEnabled(env) && await reviewedGrant(ctx.props, env);
-				return rpcResult(id, { tools: reviewed ? [...readable, ...REVIEWED_TOOLS] : readable });
+				return rpcResult(id, { tools: reviewed ? [...readable, ...reviewedTools(version)] : readable });
 			}
 			case "tools/call": {
 				const name = String(params.name ?? "");
 				const phone = env.PHONE.getByName(deviceId);
-				if (name === PROPOSE_CATEGORY || name === CHANGE_STATUS) {
+				if (name === PROPOSE_CATEGORY || name === PROPOSE_ALIASES || name === CHANGE_STATUS) {
 					const grantId = reviewedEnabled(env) ? await reviewedGrant(ctx.props, env) : null;
 					if (!grantId) return rpcResult(id, reviewedUnavailable());
 					if (name === PROPOSE_CATEGORY) {
 						const proposal = categoryProposal(params.arguments);
 						if (!proposal) return rpcError(id, -32602, "Give a category name and a UUID idempotency key.");
-						return rpcResult(id, await phone.proposeCategory(grantId, proposal));
+						return rpcResult(id, await phone.proposeReviewed(grantId, proposal));
+					}
+					if (name === PROPOSE_ALIASES) {
+						const proposal = merchantAliasProposal(params.arguments);
+						if (!proposal) return rpcError(id, -32602, "Give 1 to 20 merchant aliases and a UUID idempotency key.");
+						return rpcResult(id, await phone.proposeReviewed(grantId, proposal));
 					}
 					const operationId = statusOperation(params.arguments);
 					if (!operationId) return rpcError(id, -32602, "Give the UUID returned for this proposal.");
@@ -140,7 +146,7 @@ const defaultHandler = {
 			}
 			if (path === "/device/connect") {
 				const reviewedVersion = request.headers.get(REVIEWED_HEADER);
-				if (reviewedVersion !== null && (reviewedVersion !== String(REVIEWED_VERSION) || !reviewedEnabled(env))) {
+				if (reviewedVersion !== null && (requestedReviewedVersion(reviewedVersion) === null || !reviewedEnabled(env))) {
 					return json({ error: "reviewed_writes_unavailable" }, 403);
 				}
 				return phone.fetch(request);

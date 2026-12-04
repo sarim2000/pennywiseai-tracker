@@ -834,4 +834,23 @@ class RuleEngineTest {
         val (result, _) = engine.evaluateRules(txn(), null, listOf(setMerchant), aliases)
         assertEquals("Coffee Shop!", result.merchantName)
     }
+
+    @Test
+    fun `of two equal priority rules the newer one wins whatever the list order`() {
+        fun setting(category: String, createdAt: Long) = TransactionRule(
+            id = category,
+            name = category,
+            conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Coffee")),
+            actions = listOf(RuleAction(TransactionField.CATEGORY, ActionType.SET, category)),
+            createdAt = createdAt
+        )
+        val older = setting("Older", 1_000)
+        val newer = setting("Newer", 2_000)
+        for (order in listOf(listOf(older, newer), listOf(newer, older))) {
+            assertEquals("Newer", engine.evaluateRules(txn(), null, order).first.category)
+        }
+        // A different priority still decides first: the larger number is applied last.
+        val lateButOld = older.copy(priority = 200)
+        assertEquals("Older", engine.evaluateRules(txn(), null, listOf(newer, lateButOld)).first.category)
+    }
 }

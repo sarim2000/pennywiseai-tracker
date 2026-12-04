@@ -37,7 +37,7 @@ class RuleEngine @Inject constructor() {
     ): Pair<TransactionEntity, List<RuleApplication>> {
         val sortedRules = rules
             .filter { it.isActive }
-            .sortedBy { it.priority }
+            .sortedWith(APPLY_ORDER)
 
         var modifiedTransaction = transaction
         val applications = mutableListOf<RuleApplication>()
@@ -80,7 +80,7 @@ class RuleEngine @Inject constructor() {
             .filter { rule ->
                 rule.actions.any { action -> action.actionType == ActionType.BLOCK }
             }
-            .sortedBy { it.priority }
+            .sortedWith(APPLY_ORDER)
 
         // Return the first rule that matches the conditions
         for (rule in blockingRules) {
@@ -432,6 +432,9 @@ class RuleEngine @Inject constructor() {
     }
 
     private companion object {
+        /** Oldest first, so of equal-priority rules the newest is applied last and wins a field both set. */
+        val APPLY_ORDER = compareBy<TransactionRule>({ it.priority }, { it.createdAt }, { it.id })
+
         val NEGATIVE_OPERATORS = setOf(
             ConditionOperator.NOT_CONTAINS, ConditionOperator.NOT_EQUALS, ConditionOperator.NOT_IN
         )

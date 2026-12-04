@@ -2,83 +2,87 @@
 
 Every user-facing feature that one app has and the other lacks, with a decision for the unified KMP codebase ([ADR-0004](adr/0004-one-kmp-codebase-with-compose-multiplatform.md)). Built from the source on `main` at `e676ea77b`: the Android app, the iOS SwiftUI app and its `shared` KMP module, and [ios-parity-roadmap.md](ios-parity-roadmap.md). Android's database is at v75 (`app/schemas/`), the iOS `SharedDatabase` at v22.
 
-Decisions:
+The iOS app has no users, so this audit decides what the new iOS app has, not what it must keep. Nothing is migrated from the legacy app.
+
+Decisions for iOS-only features:
 
 - **Port to common**: one implementation in commonMain, and both apps get the feature.
-- **Platform-only**: stays on one platform behind `PlatformCapabilities`, so shared screens hide it elsewhere.
-- **Drop**: not carried into the unified app.
+- **Keep as iOS platform integration**: Swift that calls common code, behind `PlatformCapabilities`. It works around an iOS limit or uses an Apple-only surface (M9).
+- **Drop**: not carried into the unified app. This is the default, since no iOS user depends on anything. Where Android has its own version of the feature, iOS gets Android's version with the rest of the common code.
 
-Schema impact is measured against Android's canonical schema ([ADR-0005](adr/0005-android-schema-is-canonical.md)). "None" means the data already fits Android's tables or lives in preferences or files.
+Android features missing on iOS come to iOS with the common code, unless they need an Android-only API. Schema impact is measured against Android's canonical schema ([ADR-0005](adr/0005-android-schema-is-canonical.md)).
 
 Path prefixes: `A/` = `app/src/main/java/com/pennywiseai/tracker/`, `I/` = `iosApp/iosApp/`, `S/` = `shared/src/commonMain/kotlin/com/pennywiseai/shared/`.
 
-## Delta table
+## Decided by the maintainer (2026-12-04)
 
-| Feature | Android | iOS | Decision | Schema impact | Notes / evidence |
-|---|---|---|---|---|---|
-| **Capture** | | | | | |
-| SMS inbox scan and SMS receiver | Yes | No | Platform-only | None | No public iOS API reads the Messages inbox. `A/worker/OptimizedSmsReaderWorker.kt`, `A/receiver/SmsBroadcastReceiver.kt` |
-| Notification listener capture | Yes | No | Platform-only | None. `bank_notifications` stays empty in iOS files | `A/receiver/BankNotificationListenerService.kt` |
-| Bank message Shortcut (Message automation) with setup checkup | No | Yes | Platform-only | None | Intent identifiers stay frozen. `I/App/PennyWiseIntents.swift`, `I/Screens/Settings/BankSmsSetupScreen.swift` |
-| SMS Checkup and background-access pages | Yes | No | Platform-only | None | `A/presentation/settings/SmsCheckupScreen.kt`, `A/presentation/settings/BackgroundAccessScreen.kt` |
-| Learned senders (auto-add from taught senders) | Yes | No | Platform-only | None (preferences) | Depends on SMS sender IDs. `A/data/preferences/LearnedSendersStore.kt` |
-| Paste a bank message | Partial: shared text opens Add | Yes | Port to common | None | Into the common SMS pipeline. `A/presentation/add/SharedTextTransaction.kt`, `I/Screens/Settings/BankSmsSetupScreen.swift` |
-| Share extension inbox (text, files, photos) | No | Yes | Platform-only (review flow common) | None (App Group inbox) | `iosApp/PennyWiseShare/ShareViewController.swift`, `I/App/ShareInbox.swift` |
-| Vision OCR draft from a photo | No | Yes | Platform-only (`ImageText`) | None | `I/App/SharedImportReview.swift` |
-| On-device AI reading of unparsed messages, with a pending queue | No | Yes (Foundation Models) | Platform-only (`LlmService`); the pipeline step is common | None. The queue stays in files and moves in the iOS migration | `I/App/OnDeviceAI.swift` |
-| Parser report with a redacted example | No (generic GitHub issue link) | Yes | Port to common | None | `I/Screens/Settings/ParserReportScreen.swift` |
-| Quick category picker from the capture notification | Yes | No | Platform-only | None | `A/receiver/QuickCategoryPickerActivity.kt` |
-| Contact names for UPI payees | Yes | No | Platform-only (`Contacts` capability) | None | `A/data/contacts/ContactsResolver.kt` |
-| **Accounts, cards, FX** | | | | | |
-| Card statement payments (link a debit to a statement, review, unlink) | Partial: bill amount on the account, payments inferred from later credits | Yes | Port to common | **New table** `card_statement_payments` | Android keeps the bill on `account_balances` (`card_bill_amount`, `card_bill_as_of`), so key payments to the credit account (`bank_name`, `account_last4`, `currency`) and statement date, not to a card row. `A/domain/spending/CardBill.kt`, `S/data/local/entity/SharedCardStatementPaymentEntity.kt`, `I/Screens/Accounts/CardStatementPaymentsScreen.swift` |
-| Bank-reported available credit | No: computed as limit − outstanding | Yes (latest value per card) | Port to common | **New columns** on `cards`: `reported_available_credit` (decimal TEXT), `reported_available_credit_at` (date-time TEXT), both nullable | `A/domain/spending/CardTotals.kt`, `S/data/local/entity/SharedCardEntity.kt`, `I/Screens/Accounts/CardStatementScreen.swift` |
-| Review a legacy card-credit value from the pasted original message | No | Yes | Port to common (with reported credit) | None beyond the row above | `I/Screens/Accounts/CardStatementScreen.swift` |
-| Manual FX rates | Yes (`is_custom_rate`) | Yes | Port to common | None | One rate per pair on both. `A/data/database/entity/ExchangeRateEntity.kt`, `S/data/backup/SharedBackupManualRates.kt` |
-| Civil-date evidence for smart-rule date conditions | Not needed | Yes (`rule_local_timestamp`) | Drop the column | None | iOS stores epoch millis, so it keeps the source's civil time apart. Android's `transactions.date_time` is already civil TEXT; the migrator writes the evidence into `date_time`. `S/data/local/entity/SharedTransactionEntity.kt` |
-| Account capture aliases after a merge | Yes (SharedPreferences `account_prefs`, in backups) | Yes (Room table) | Port to common | None if kept in preferences (`core/datastore`, per profile on iOS) | Key shapes differ: Android maps bank + currency + short suffix → full suffix; iOS maps source bank/last four/currency → target. Open: preferences vs a Room table. `A/data/preferences/BankAccountMergeStore.kt`, `S/data/local/entity/SharedAccountCaptureAliasEntity.kt` |
-| ATM withdrawals routed to a Cash account | Yes | No | Port to common | None | `A/data/ledger/AtmCashRouting.kt` |
-| Balance discrepancy detection | Yes | No | Port to common | None | `A/domain/usecase/DetectBalanceDiscrepancyUseCase.kt` |
-| **Planning** | | | | | |
-| Investment budget buckets | Yes (`budget_categories.match_type`) | Yes | Port to common | None | `A/data/database/entity/BudgetCategoryEntity.kt`, `I/ViewModels/BudgetViewModel.swift` |
-| Last-working-day budget cycles | Yes (one app-wide weekend country) | Yes (`weekend_region` per budget) | Port to common (Android model) | None | The migrator takes each profile's first non-empty region. `A/data/preferences/WeekendCountryStore.kt`, `S/data/local/entity/SharedBudgetEntity.kt` |
-| Trip automation windows | Yes: always joins in-window spending, exclusions, backfill | Yes, with an on/off switch per trip | Port to common | **New column** `transaction_groups.automatic_assignment` INTEGER NOT NULL DEFAULT 1, only if the iOS opt-out is kept | Default 1 keeps existing Android trips auto-joining. `A/data/trip/Trips.kt`, `A/data/database/entity/TripExclusionEntity.kt`, `S/data/local/entity/SharedTripEntity.kt` |
-| Trip "still on it?" check | Yes | No | Port to common | None | `A/worker/TripNudgeChecker.kt` |
-| Loan repayments not linked to a transaction | No: repayments are transactions with `loan_id`, plus `loans.remaining_amount` | Yes (`shared_loan_payments.transaction_id` nullable) | Port to common (Android model) | None expected: unlinked amounts fold into `remaining_amount`. Verify `loan_shares` needs no `occurred_at` | `A/data/database/entity/LoanEntity.kt`, `S/data/local/entity/SharedLoanEntity.kt`, `S/data/local/entity/SharedBillShareEntity.kt` |
-| Recurring income generated as transactions | Yes | No: income schedules feed the forecast only | Port to common (Android behaviour, confirmed by a golden test) | None | `A/domain/usecase/GenerateIncomeAutopayUseCase.kt` |
-| **Rules** | | | | | |
-| Rule history screen | Partial: every application is recorded, the UI shows only a count | Yes | Port to common | None (`rule_applications` exists) | `A/data/database/entity/RuleApplicationEntity.kt`, `A/presentation/rules/RulesScreen.kt`, `I/Screens/Settings/RulesScreen.swift` |
-| Learned (saved) merchant categories screen | Yes | No screen; written only by AI Access review and restore | Port to common | None | `feature/learnedcategories`, `S/domain/review/ReviewedMerchantCategories.kt` |
-| **Insights and notifications** | | | | | |
-| Spending nudges (weekly pattern reminder) | No (closest: conscience notifications) | Yes | Port to common | None (preferences) | `I/Screens/Analytics/SpendingInsightNudges.swift` |
-| Conscience notifications | Yes | No | Port to common | None | `A/data/manager/ConscienceNotifier.kt`, `A/presentation/settings/ConscienceScreen.kt` |
-| Ledger summary reminders (daily, weekly) | Yes (workers) | Yes (scheduled local notifications) | Port to common; delivery via `Scheduler`/`Notifications` | None | `A/worker/DailySummaryWorker.kt`, `A/worker/WeeklySummaryWorker.kt`, `I/App/LedgerSummaryReminders.swift` |
-| Weekly guess game | Yes | No | Port to common | None | `A/presentation/home/WeeklyGuess.kt` |
-| "What was this?" reclassification | Yes | No | Port to common | None | `A/presentation/transactions/WhatWasThis.kt` |
-| Mascot, celebrations, spotlight tutorial, What's New | Yes | No | Port to common | None | `A/ui/components/mascot/`, `A/ui/components/SpotlightTutorial.kt`, `A/ui/components/WhatsNew.kt` |
-| **Profiles** | | | | | |
-| Local profile storage | One database, Long IDs, "All profiles" filter, account-inherited profiles | One file per profile | Platform-specific storage behind a common `LedgerScope` | None | [ADR-0010](adr/0010-one-database-with-profile-rows-on-both-platforms.md). `A/domain/model/ProfileFilters.kt`, `I/App/LocalProfiles.swift` |
-| Confirmed, resumable profile erasure | No (profile delete only) | Yes | Platform-only (iOS file model) | None | `A/data/repository/ProfileRepository.kt`, `I/App/LocalProfiles.swift` |
-| Shortcut destination profile | n/a | Yes | Platform-only (Shortcuts) | None (catalog in DataStore) | `I/App/LocalProfiles.swift` |
-| **AI and integrations** | | | | | |
-| AI Access reviewed writes (approve on the phone, replay-safe) | Partial: one "allow changes" switch, writes apply directly | Yes | Port to common; Android gains the approval step | None (session state) | `A/aiaccess/AiWriteAccess.kt`, `I/App/AIRelayReviewedSession.swift`, `I/Screens/Settings/AIRelayScreen.swift` |
-| AI session Quick Settings tile | Yes | No | Platform-only | None | `A/aiaccess/AiSessionTileService.kt` |
-| On-device chat model | LiteRT-LM (Qwen) | Foundation Models (iOS 26+) | Platform-only (`LlmService`); chat UI and tools common | None | `A/data/service/LlmServiceImpl.kt`, `I/App/OnDeviceAI.swift` |
-| Chat history | Always kept (`chat_messages`) | Opt-in, in a file | Port to common on `chat_messages`, keep the opt-in setting | None | `I/Screens/Chat/ChatViewModel.swift` |
-| Webhooks | Yes (Room tables) | Yes (development builds; stored outside Room) | Port to common | None (Android webhook tables, per iOS file) | `A/data/database/entity/WebhookEntities.kt`, `I/App/WebhookDelivery.swift` |
-| Pro: Play Billing, license keys | Yes | No | Platform-only (`Entitlements`); iOS policy is open question Q3 | None | `A/billing/`, `A/core/entitlement/FreeTierLimits.kt` |
-| In-app updates and reviews | Yes | No | Platform-only | None | `app/src/standard/` |
-| **Backup** | | | | | |
-| Folder backups | Yes (SAF folder, encryption, receipts) | Yes (Files bookmark, Keychain passphrase) | Port to common; folder access is platform | None | `A/worker/ScheduledFolderBackupWorker.kt`, `I/App/FolderBackup.swift` |
-| Native iOS backup restore (versions 1–22) | No | Yes | Port to common as a legacy reader, so Android can restore old iPhone backups too | None | `I/Screens/Settings/ExportImportManager.swift` |
-| "Android Ledger" export from iOS | n/a | Yes | Drop after cutover: iOS writes the canonical backup | None | `I/Screens/Settings/ExportImportManager.swift` |
-| **Widgets and shell** | | | | | |
-| Widget kinds: category pie, tracking checkup, single goal | Yes | No | Platform-only (WidgetKit kinds added later from the common snapshot builder) | None | `A/widget/`, `iosApp/PennyWiseWidgets/` |
-| Quick Add in Control Center | No (Quick Settings tile instead) | Yes | Platform-only | None | `I/App/QuickAddControlIntent.swift`, `A/tile/QuickAddTileService.kt` |
-| Widget privacy | Hide amounts while locked | Details opt-in, cleared when amounts are hidden, App Lock is on or the profile switches | Port to common (one rule set in the snapshot builder) | None | `A/data/preferences/PrivacyPreferences.kt`, `I/App/WidgetSnapshotPublisher.swift` |
-| Shake to hide amounts | Yes | No | Port to common (shake detection is platform) | None | `A/ui/ShakeToHideAmounts.kt` |
-| Appearance: fonts, 13 palettes, nav styles, hidden tabs | Yes | Partial: theme mode, accent, AMOLED | Port to common; Material You stays Android-only | None | `A/presentation/settings/AppearanceScreen.kt`, `I/Screens/Settings/AppearanceScreen.swift` |
-| Settings search | Yes | No | Port to common | None | `A/presentation/settings/SettingsSearch.kt` |
-| In-app language choice | System per-app setting (14 languages) | iOS Settings per-app language (2 languages) | Platform-only | None | `A/utils/AppLanguage.kt` |
+| iOS feature | Decision | Notes / evidence |
+|---|---|---|
+| Card statement payments (manually linking a debit to a statement) | **Port in Android's form, no schema change** | Android counts a transfer to the card toward its bill (`A/domain/spending/CardBill.kt`), but a bill paid from a bank account and recorded as an ordinary expense never counts. The common code asks on a bank debit that looks like a card bill payment ("Is this a payment for card …?"), and accepting turns it into a transfer to that card. The prompt is new on both platforms; Android has no such prompt today. The iOS link table (`S/data/local/entity/SharedCardStatementPaymentEntity.kt`) and `I/Screens/Accounts/CardStatementPaymentsScreen.swift` are dropped |
+| Share extension: PDF, CSV and XLSX files | **Port** | Android's share target accepts `text/plain` only (`app/src/main/AndroidManifest.xml`). Add these types to the share intent filter and route them to the existing statement import. `iosApp/PennyWiseShare/ShareViewController.swift` |
+| Share extension: images read with Vision OCR | **Keep on iOS; decide for Android later** | An `ImageText` platform service. Vision runs on the device and needs no extra library. Android has no OCR, and ML Kit is a Google dependency the `fdroid` flavor can't ship. `I/App/SharedImportReview.swift` |
+| AI Access reviewed writes (approve each change on the phone) | **Port, after the two items above** | Android has one global write switch (`A/aiaccess/AiWriteAccess.kt`) and applies writes directly. `I/App/AIRelayReviewedSession.swift` |
+| Trip "Automatically Add Spending" toggle and "Stop Automatic Assignment" | **Drop** | Android's model stays: a trip with dates adds new spending on its own, and stopping ends the trip now (`A/data/trip/Trips.kt`). Android also has the 14-day reminder, notification actions and the summary card |
+| Overlapping trips | **Drop** | One running trip at a time, as on Android (`resolveTripSave` in `A/data/trip/Trips.kt`) |
+| Fixing card credit from a pasted bank message | **Drop** | It repairs rows from an old iOS parser bug that Android never stored. `S/domain/cards/CardCreditCorrection.kt` |
+| Separate ledger per profile | **Drop** | Android's single-database model on both platforms ([ADR-0010](adr/0010-one-database-with-profile-rows-on-both-platforms.md)). The iOS resumable per-file erasure and the Shortcut destination profile go with it. `I/App/LocalProfiles.swift` |
+| Weekly spending-pattern notification (`SpendingInsightNudges`) | **Drop** | Conscience notifications already cover spending spikes (`A/data/manager/ConscienceNotifier.kt`). `I/Screens/Analytics/SpendingInsightNudges.swift` |
+| AI reading unrecognized bank SMS and saving it automatically | **Drop** | Saving an unreviewed AI-read transaction is risky. Android suggests through a notification and the Teach flow (`A/presentation/unrecognized/`). `I/App/OnDeviceAI.swift` |
+| Bank SMS Shortcut intent, Siri "Log expense", lock-screen widgets, Control Center control | **Keep as iOS platform integrations (M9)** | They work around iOS limits or use Apple-only surfaces. They are redesigned from Android's feature set, not kept compatible. `I/App/PennyWiseIntents.swift`, `I/App/QuickAddControlIntent.swift`, `iosApp/PennyWiseWidgets/` |
+| Daily and weekly summaries, folder backups, bill shares, investment budget buckets, manual exchange rates | **Use Android's version** | Android already has them: `A/worker/DailySummaryWorker.kt` / `A/worker/WeeklySummaryWorker.kt`, `A/backup/folder/`, `A/presentation/split/`, the Investments group in `A/data/repository/BudgetGroupRepository.kt`, `isCustomRate` in `A/data/database/entity/ExchangeRateEntity.kt` |
+
+## Still open: recommendation, awaiting maintainer
+
+| iOS feature | Android today | Recommendation (awaiting maintainer) |
+|---|---|---|
+| **Reported available credit observations**: the latest bank-reported available credit per card, with its time, kept apart from limit and outstanding (`shared_cards.reported_available_credit_minor` and `…_at_epoch_millis` in `S/data/local/entity/SharedCardEntity.kt`, shown in `I/Screens/Accounts/CardStatementScreen.swift`) | Already captured, in a different shape. The SMS's available limit (`ParsedTransaction.creditLimit`) is stored on the new `account_balances` row as the total limit, available + outstanding (#486, in `A/worker/smsscan/ScanTransactionWriter.kt` and `A/data/manager/SmsTransactionProcessor.kt`). Available credit is shown as limit − balance (`BalanceCalculator.availableCredit` in `A/data/ledger/BalanceCalculator.kt`, used by `A/presentation/accounts/AccountDetailScreen.kt` and `ManageAccountsDialogs.kt`), which equals the bank's own figure on the row its SMS reported. Later rows carry the limit along with the balance (#1621, `A/data/repository/AccountBalanceRepository.kt`), and `A/domain/spending/CardTotals.kt` totals it per currency. The parsers that fill iOS's stricter `reportedAvailableCredit` also fill `creditLimit` from the same message (for example `DubaiFirstParser`, `NationalBankOfEgyptParser`) | **Drop; use Android's version.** Android already shows the bank's figure, with a dated history in the balance rows. A second stored "available" figure could disagree with limit − balance on the same screen. No schema change. Follow-up for the `:shared` removal (M5): `ParsedTransaction.reportedAvailableCredit` in parser-core is read only by `shared/src/bankParserMain/.../BankParserBridge.kt`, so it becomes unused there and can be removed in a parser-core PR |
+| **Account capture aliases**: after a confirmed merge, any captured bank + last digits + currency redirects to the merge target, even another bank (`S/data/local/entity/SharedAccountCaptureAliasEntity.kt`, a Room table) | Has the same feature for the case that occurs in practice. `A/data/preferences/BankAccountMergeStore.kt` maps bank + currency + a 2–3-digit masked suffix to the account's full 4-digit suffix (#1139, #873), written only when the user confirms a merge that `duplicatePairs` suggests in `A/presentation/accounts/ManageAccountsScreen.kt`. Captures resolve through it in the SMS processor and the inbox scan. Stored in SharedPreferences `account_prefs` under `bank_account_merges`, and backed up as `bank_account_merges` in `A/data/backup/BackupModels.kt` (full-privacy exports only) | **Drop; use Android's version.** Android's narrower rule is deliberate: it only ever redirects a masked suffix to a full one in the same bank and currency, so a merge can't silently reroute another account's captures. No schema change. The store moves with the preferences in M3.5. It's SharedPreferences today, not DataStore, so M3.5 must give it a common home and keep the key and backup field |
+| **Rule history**: the 50 most recent rule applications, for all rules or one rule, with what each changed (`RuleHistoryScreen` in `I/Screens/Settings/RulesScreen.swift`) | Records the same data and shows only a count. Every application is written to `rule_applications` (rule ID and name, transaction ID, `fields_modified` JSON, `applied_at`; `A/data/database/entity/RuleApplicationEntity.kt`) and backed up as `rule_applications`. The only UI read is `RuleApplicationDao.getApplicationCountForRule`, the "Used N times" line on each rule card (`A/presentation/rules/RulesScreen.kt`, `R.plurals.rules_used_times`). `getAllApplications` is used only by backup export | **Port to common, in wave B with the rules screens.** Tapping "Used N times" opens that rule's recent applications. It answers "why did this transaction change?" on both platforms from data Android already stores. No schema change: a limited DAO query, with the profile taken from each row's transaction because `rule_applications` has no `profile_id`. It's a visible Android addition, so it needs the maintainer's approval. Dropping it costs nothing if not wanted |
+
+## Other iOS-only features and iOS variants
+
+Not in the maintainer's table, so the default applies.
+
+| Feature | Decision | Notes / evidence |
+|---|---|---|
+| Paste a bank message | Port to common | Android opens Add from shared text (`A/presentation/add/SharedTextTransaction.kt`). Both feed the common SMS pipeline |
+| Share extension inbox for text | Keep as iOS platform integration (review flow common) | An App Group inbox the host app reviews in the common `importer` feature (M9.4). `I/App/ShareInbox.swift` |
+| On-device chat model | Keep as iOS platform integration (`LlmService`) | Foundation Models adapter (M9.2); chat UI and tools are common. `I/App/OnDeviceAI.swift`, `A/data/service/LlmServiceImpl.kt` |
+| Parser report with a redacted example | Drop; use Android's version | Android reports an SMS from the unrecognized list and transaction detail (`A/utils/SmsReportUrlBuilder.kt`). `I/Screens/Settings/ParserReportScreen.swift` |
+| Civil-date evidence for smart-rule date conditions (`rule_local_timestamp`) | Drop | Android's `transactions.date_time` is already civil TEXT. `S/data/local/entity/SharedTransactionEntity.kt` |
+| Weekend region per budget (last-working-day cycles) | Drop; use Android's version | Android has one app-wide weekend country (`A/data/preferences/WeekendCountryStore.kt`). `S/data/local/entity/SharedBudgetEntity.kt` |
+| Loan repayments not linked to a transaction | Drop; use Android's version | Android records repayments as transactions with `loan_id`, plus `loans.remaining_amount`. `A/data/database/entity/LoanEntity.kt`, `S/data/local/entity/SharedLoanEntity.kt` |
+| Opt-in chat history kept in a file | Drop; use Android's version | Android keeps chat in `chat_messages`. `I/Screens/Chat/ChatViewModel.swift` |
+| Widget privacy: details opt-in, cleared on amount hiding, App Lock or profile switch | Drop; use Android's version | One rule set in the common widget snapshot builder: amounts hidden, App Lock and the profile in use (M9.3). `A/data/preferences/PrivacyPreferences.kt`, `I/App/WidgetSnapshotPublisher.swift` |
+| Webhooks stored outside Room (development builds) | Drop; use Android's version | Android's webhook tables. `A/data/database/entity/WebhookEntities.kt`, `I/App/WebhookDelivery.swift` |
+| Native iOS backup restore (versions 1–22) and the "Android Ledger" export | Drop | iOS reads and writes Android's backup format. With no users, no legacy reader is needed. `I/Screens/Settings/ExportImportManager.swift` |
+| In-app language via iOS Settings | Keep as iOS platform integration | Per-app language in iOS Settings, now with every Crowdin locale. `A/utils/AppLanguage.kt` |
+
+## Android features iOS gains
+
+| Feature | On iOS | Notes / evidence |
+|---|---|---|
+| SMS inbox scan and SMS receiver | No: Android platform | No public iOS API reads the Messages inbox. `A/worker/OptimizedSmsReaderWorker.kt`, `A/receiver/SmsBroadcastReceiver.kt` |
+| Notification listener capture | No: Android platform | `A/receiver/BankNotificationListenerService.kt`. `bank_notifications` stays empty on iOS |
+| SMS Checkup and background-access pages | No: Android platform | `A/presentation/settings/SmsCheckupScreen.kt`, `A/presentation/settings/BackgroundAccessScreen.kt` |
+| Learned senders (auto-add from taught senders) | No: Android platform | Depends on SMS sender IDs. `A/data/preferences/LearnedSendersStore.kt` |
+| Quick category picker from the capture notification | No: Android platform | `A/receiver/QuickCategoryPickerActivity.kt` |
+| Contact names for UPI payees | No: Android platform (a `Contacts` capability could add it later) | `A/data/contacts/ContactsResolver.kt` |
+| AI session Quick Settings tile, in-app updates and reviews | No: Android platform | `A/aiaccess/AiSessionTileService.kt`, `app/src/standard/` |
+| Pro: Play Billing, license keys | No: nothing is Pro on iPhone | iOS is always entitled, like the `fdroid` flavor, with no Pro UI. `A/billing/`, `A/core/entitlement/FreeTierLimits.kt` |
+| Appearance: fonts, Blue Owl, Rosé Pine accents, 13 palettes, AMOLED, nav styles, hidden tabs | Yes, minus Dynamic (Material You) | Blue Owl is the default on iOS. `A/presentation/settings/AppearanceScreen.kt` |
+| Widget kinds: category pie, tracking checkup, single goal, and the rest of Android's set | Yes, in WidgetKit (M9.3) | From the common snapshot builder. `A/widget/` |
+| ATM withdrawals routed to a Cash account | Yes | `A/data/ledger/AtmCashRouting.kt` |
+| Balance discrepancy detection | Yes | `A/domain/usecase/DetectBalanceDiscrepancyUseCase.kt` |
+| Trip "still on it?" check | Yes | `A/worker/TripNudgeChecker.kt` |
+| Recurring income generated as transactions | Yes | `A/domain/usecase/GenerateIncomeAutopayUseCase.kt` |
+| Learned (saved) merchant categories screen | Yes | `feature/learnedcategories` |
+| Conscience notifications | Yes | `A/data/manager/ConscienceNotifier.kt`, `A/presentation/settings/ConscienceScreen.kt` |
+| Weekly guess game, "What was this?" reclassification | Yes | `A/presentation/home/WeeklyGuess.kt`, `A/presentation/transactions/WhatWasThis.kt` |
+| Mascot, celebrations, spotlight tutorial, What's New | Yes | `A/ui/components/mascot/`, `A/ui/components/SpotlightTutorial.kt`, `A/ui/components/WhatsNew.kt` |
+| Shake to hide amounts | Yes (shake detection is platform) | `A/ui/ShakeToHideAmounts.kt` |
+| Settings search | Yes | `A/presentation/settings/SettingsSearch.kt` |
+| Profiles: one database, "All profiles" filter, account-inherited profiles | Yes | [ADR-0010](adr/0010-one-database-with-profile-rows-on-both-platforms.md). `A/domain/model/ProfileFilters.kt` |
 
 ## On both, behaviour to reconcile
 
@@ -88,10 +92,11 @@ Also on both with no delta: category hierarchy and icons, tags, splits, receipts
 
 ## Schema superset for M3.4
 
-From the rows marked "Port to common" that need canonical schema changes. Each is a separate additive Android migration with Kotlin defaults, matching `BackupModels` fields with defaults, a `BackupSchemaGuardTest` update and the API 26 update check ([database-migrations.md](database-migrations.md), [backup-format.md](backup-format.md)).
+**Empty.** No decided port needs a canonical schema change: card statement payments become transfers to the card, the Share extension types and reviewed AI writes need no columns, and every other iOS feature is dropped or replaced by Android's version. The three recommendations above need none either.
 
-1. **`card_statement_payments`** (new table): the payment transaction, an optional counterpart transaction (the card-side receipt), the credit account key (`bank_name`, `account_last4`, `currency`), the statement date, and the amount as decimal TEXT. Source: `shared_card_statement_payments`.
-2. **`cards.reported_available_credit`** and **`cards.reported_available_credit_at`** (new nullable columns). Source: `shared_cards.reported_available_credit_minor` and `reported_available_credit_at_epoch_millis`. parser-core results must carry the reported value for Android capture to fill them.
-3. **`transaction_groups.automatic_assignment`** (new column, NOT NULL DEFAULT 1), only if the per-trip opt-out is kept. Source: `shared_transaction_groups.automatic_assignment`.
+That changes only if the maintainer overrides a recommendation:
 
-Checked and not needed: manual FX rates (`exchange_rates.is_custom_rate` exists), civil-date rule evidence (`transactions.date_time` is civil), investment buckets (`budget_categories.match_type` exists), rule history (`rule_applications` exists), account capture aliases (preferences, unless the maintainer prefers a table), unlinked loan payments (folded into `loans.remaining_amount`, to be confirmed when the migrator maps `shared_loan_payments`).
+- Porting reported available credit as iOS stores it would add nullable `cards.reported_available_credit` (decimal TEXT) and `cards.reported_available_credit_at` (date-time TEXT).
+- Porting account capture aliases as a Room table would add one table keyed by source bank, last digits and currency.
+
+Each would be a separate additive Android migration with Kotlin defaults, matching `BackupModels` fields with defaults, a `BackupSchemaGuardTest` update and the API 26 update check ([database-migrations.md](database-migrations.md), [backup-format.md](backup-format.md)).

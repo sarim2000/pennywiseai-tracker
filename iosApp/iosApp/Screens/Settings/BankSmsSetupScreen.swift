@@ -306,3 +306,82 @@ struct PasteBankSmsScreen: View {
         feedback = nil
     }
 }
+
+private struct PasteBankSmsScreen: View {
+    @State private var message = ""
+    @State private var sender = ""
+    @State private var preview: BankSmsPreview?
+    @State private var receivedAt: Int64 = 0
+    @State private var feedback: String?
+    @State private var saving = false
+
+    private var bodyText: String { message.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var senderHint: String? {
+        let trimmed = sender.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    var body: some View {
+        Form {
+            Section("Bank message") {
+                TextEditor(text: $message)
+                    .frame(minHeight: 120)
+                    .accessibilityLabel("Message text")
+                TextField("Sender ID (optional)", text: $sender)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.characters)
+                Button("Preview message", action: read)
+                    .disabled(bodyText.isEmpty || saving)
+            }
+            if let preview {
+                Section("Preview") {
+                    LabeledContent("Bank", value: preview.bankName)
+                    if let name = preview.merchantName {
+                        LabeledContent("Merchant") { MaskedText(name) }
+                    }
+                    if let amount = preview.amountMinor {
+                        LabeledContent("Amount") {
+                            AmountText(amountMinor: amount.int64Value, currency: preview.currency)
+                        }
+                    } else {
+                        Text("Balance update")
+                    }
+                    Button(preview.amountMinor == nil ? "Update balance" : "Save transaction") {
+                        Task { await save() }
+                    }
+                    .disabled(saving)
+                }
+            }
+            if let feedback {
+                Section { MaskedText(feedback) }
+            }
+        }
+        .navigationTitle("Paste bank message")
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: message) { _ in clearPreview() }
+        .onChange(of: sender) { _ in clearPreview() }
+        .disabled(saving)
+    }
+
+    private func read() {
+        let at = Date().epochMillis
+        let result = ImportBankSmsUseCase.companion.preview(sender: senderHint, body: bodyText, receivedAt: at)
+        receivedAt = at
+        preview = result
+        feedback = result == nil ? String(localized: "No supported bank transaction was found. Check the message or add it manually.") : nil
+    }
+
+    @MainActor private func save() async {
+        guard preview != nil, !saving else { return }
+        saving = true
+        defer { saving = false }
+        let outcome = await BankSmsImport.run(sender: senderHint, body: bodyText, receivedAt: receivedAt, allowQueue: false, holdUnread: false)
+        if outcome.automationStatus != .retry { preview = nil }
+        feedback = outcome.dialog
+    }
+
+    private func clearPreview() {
+        preview = nil
+        feedback = nil
+    }
+}

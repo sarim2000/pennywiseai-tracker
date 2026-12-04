@@ -385,6 +385,8 @@ class AnalyticsViewModel: ObservableObject {
 
     var currentPeriod: SpendingPeriod { customPeriod ?? selectedPeriod.period }
 
+    var currentPeriod: SpendingPeriod { customPeriod ?? selectedPeriod.period }
+
     func loadAnalytics() {
         isLoading = true
         let period = currentPeriod
@@ -399,6 +401,7 @@ class AnalyticsViewModel: ObservableObject {
         originalSpent = originalSpendingTotals(totals.spendRows)
         let filtered = totals.rows.filter { selectedTypeFilter.includes($0) }
         periodTransactions = filtered
+        updateGroups()
 
         let converter = CurrencyManager.shared.converter(using: facade)
         let previousSpendMinor = previousWindowSpend(start: period.start, elapsedEnd: elapsedEnd, converter: converter)

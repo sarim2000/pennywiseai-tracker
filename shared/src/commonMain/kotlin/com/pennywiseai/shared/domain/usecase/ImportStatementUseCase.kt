@@ -145,6 +145,8 @@ internal class ImportStatementUseCase(
         } catch (changed: StatementRulesChanged) {
             SharedStatementImportResult.RulesChanged(preview.withBlockedRows(changed.blocked))
         }
+
+        return SharedStatementPreview(prepared, invalidRows = invalidRows + rows.size - prepared.size)
     }
 
     private fun fingerprint(parsed: SharedParsedStatementTransaction, currency: String, merchant: String): String {

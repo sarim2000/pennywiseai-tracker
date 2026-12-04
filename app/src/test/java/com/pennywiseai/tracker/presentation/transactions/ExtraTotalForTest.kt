@@ -1,8 +1,8 @@
 package com.pennywiseai.tracker.presentation.transactions
 
+import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import org.junit.Test
 import java.math.BigDecimal
 
@@ -52,5 +52,14 @@ class ExtraTotalForTest {
     fun creditFilter_showsTileEvenWhenTotalIsZero() {
         // e.g. every card spend in the list is excluded from analytics.
         assertEquals(ExtraTotal(ExtraTotalKind.CREDIT, BigDecimal.ZERO), extraTotalFor(noCredit, TransactionTypeFilter.CREDIT, false))
+    }
+
+    @Test
+    fun transferFilterWithAnAccountInView_carriesInAndOut() {
+        val oneAccount = totals.copy(transferIn = BigDecimal("210"), transferOut = BigDecimal("30"))
+        assertEquals(
+            ExtraTotal(ExtraTotalKind.TRANSFER, BigDecimal("400"), BigDecimal("210"), BigDecimal("30")),
+            extraTotalFor(oneAccount, TransactionTypeFilter.TRANSFER, false)
+        )
     }
 }

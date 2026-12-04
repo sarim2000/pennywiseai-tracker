@@ -659,6 +659,9 @@ struct SettingsScreen: View {
         .sheet(item: $statementDocument) { document in
             StatementImportFlow(document: document) { statementImportResult = $0 }
         }
+        .sheet(item: $statementDocument) { document in
+            StatementImportFlow(document: document) { statementImportResult = $0 }
+        }
         .alert("Import Result", isPresented: Binding(
             get: { statementImportResult != nil },
             set: { if !$0 { statementImportResult = nil } }

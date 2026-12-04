@@ -514,6 +514,16 @@ struct AddEditRuleScreen: View {
                     Text("SMS text is available only while importing the original bank message.")
                 }
             }
+            Button {
+                conditions.append(RuleEditorCondition())
+            } label: {
+                Label("Add condition", systemImage: "plus")
+            }
+            .disabled(conditions.count >= 12)
+        } header: {
+            Text("Match Conditions")
+        } footer: {
+            Text("Conditions are evaluated from top to bottom, using the And or Or you choose.")
         }
     }
 
@@ -606,5 +616,8 @@ struct AddEditRuleScreen: View {
             guard action.isTagAction, let operation = RuleTagActionDraft.Operation(rawValue: action.actionType) else { return nil }
             return RuleTagActionDraft(operation: operation, name: action.value)
         }
+        conditions = decodedConditions
+        selectedCategory = decodedActions.last(where: { $0.field == "CATEGORY" })?.value ?? ""
+        selectedType = decodedActions.last(where: { $0.field == "TYPE" })?.value ?? ""
     }
 }

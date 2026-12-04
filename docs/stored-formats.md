@@ -105,67 +105,7 @@ values (`DateQueryWindow.kt:5-14`).
 | `Int`, `Long` | INTEGER | |
 | `String` | TEXT | |
 
-## 2. Legacy iOS store (`SharedDatabase`): minor units
-
-The legacy iOS app stores every amount as a `Long` in minor units (`*_minor` columns)
-and every timestamp as epoch milliseconds (`*_epoch_millis`), so it has no
-TEXT forms. One file per profile (`pennywise_shared.db`, `pennywise_profile_<uuid>.db`).
-The scale depends on the schema version the row was written under:
-
-| Schema version | BHD, JOD, KWD, LYD, OMR, TND | Every other currency, incl. zero-decimal JPY, KRW and IQD | Evidence |
-|---|---|---|---|
-| 2 (first shipped schema) | value × 100: rounded to 2 places, the third decimal lost | value × 100 | `SharedDatabaseFactory.ios.kt:21` ("born at version 2"); `MinorUnits.kt` KDoc ("as it always was"); commit 7f75ef986 (#1224) |
-| 3 and later (current: 22) | value × 1000 | value × 100 | `MinorUnits.kt:21-26` |
-
-The v2 → v3 migration (`SharedDatabase.kt:129-151`) multiplies the three-decimal rows
-by 10, matching the currency case-insensitively (`UPPER(currency)`), in:
-`shared_transactions.amount_minor` and `.balance_after_minor`,
-`shared_account_balances.balance_minor`, `shared_cards.last_balance_minor`,
-`shared_budgets.limit_minor`, `shared_subscriptions.amount_minor`, and the child tables
-through their parent's currency (`shared_transaction_splits.amount_minor`,
-`shared_budget_categories.budget_amount_minor`). Two exceptions keep the v2 scale:
-
-- `shared_category_budget_limits` has no currency column and was left as is.
-- Rows outside ±`Long.MAX_VALUE / 10` (only a misparse makes one) weren't scaled.
-
-Columns added at v3 or later (goals, loans, statement payments, opening balances…) were
-at the v3 scale from the start. So a reader of a v3+ file uses `MinorUnits.factor`
-everywhere except `shared_category_budget_limits` in a file that was once v2. A reader
-of a v2 file uses × 100 throughout. `MinorUnits.toPlain` (`MinorUnits.kt:66`) turns minor
-units into the plain decimal string that `BigDecimal(String)` reads.
-
-iOS backup files have their own version: v1 holds every amount × 100, v2 and later hold
-three-decimal currencies × 1000, and a v1 amount is scaled × 10 on import
-(`ExportImportManager.swift:838`).
-
-## 3. Epoch milliseconds → Android civil date-times (proposed)
-
-**Status: proposed.** It applies only if legacy iOS data is ever migrated into the
-Android schema. `EpochPolicyTest` (core/decimal commonTest) pins the kotlinx-datetime
-behaviour below on Android and iOS.
-
-1. **One zone per migration.** Use the device's current `TimeZone` when the migration
-   runs. Convert each `*_epoch_millis` with
-   `Instant.fromEpochMilliseconds(ms).toLocalDateTime(zone)` and write it with the
-   ISO_LOCAL_DATE_TIME rules above (`…:15.12`, seconds always). Record the zone ID with
-   the migration so it can be audited or redone.
-2. **Date-only columns** (budget periods, due dates, which the legacy app stores as the
-   start of a day in the device's zone, e.g. `SharedBackupManualRates.kt:108`) become `toLocalDateTime(zone).date`, written as
-   ISO_LOCAL_DATE. If the user changed zones since writing a row, its day can shift; the
-   epoch value can't tell.
-3. **DST gaps** need no handling. Epoch → civil is a total function, and no instant lands
-   in a gap (New York 2026-03-08: 01:59:59.999 is followed by 03:00:00; Lord Howe's
-   30-minute gap works the same way).
-4. **DST overlaps** repeat civil times: 01:30 EDT and 01:30 EST on 2026-11-01 both
-   become `2026-11-01T01:30:00`. Inside the repeated hour, civil order can disagree with
-   instant order. Accept that, as Android does for rows it records today. When
-   `date_time` ties, keep the legacy row-id order.
-5. **Going back** (civil → instant, e.g. an export to the legacy format) uses
-   `toInstant(zone)`. A time in a gap moves forward by the gap's length (02:30 → 03:30
-   EDT), and an overlapped time takes the earlier offset (EDT). This is what java.time's
-   `ZonedDateTime.of` does by default.
-
-## 4. Backup JSON (`BackupModels.kt`, `backupJson`)
+## 2. Backup JSON (`BackupModels.kt`, `backupJson`)
 
 | Type | JSON | Read | Code |
 |---|---|---|---|

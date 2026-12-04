@@ -10,8 +10,7 @@ struct DocumentPicker: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
         let picker = UIDocumentPickerViewController(
-            // Android saves backups as .pennywisebackup: let them be picked so the import
-            // can say why it won't read them instead of greying them out.
+            // Android exports plaintext and encrypted backups as .pennywisebackup.
             forOpeningContentTypes: [UTType.json, UTType(filenameExtension: "pennywisebackup", conformingTo: .data)]
                 .compactMap { $0 },
             asCopy: true

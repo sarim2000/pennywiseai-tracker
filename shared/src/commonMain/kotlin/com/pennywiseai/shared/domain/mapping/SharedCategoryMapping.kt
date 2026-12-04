@@ -231,7 +231,23 @@ object SharedCategoryMapping {
         "cake",
         "falafel",
         "kunafa",
-        "knafeh"
+        "knafeh",
+        // Card descriptors cut "restaurant" to "REST" and "coffee" to "COFFE";
+        // both match as whole words only. "qahwa" is Arabic for coffee.
+        "rest",
+        "coffe",
+        "qahwa",
+        "snack",
+        "shawerma",
+        "tandoori",
+        "donut",
+        "donuts",
+        "roastery",
+        "roasters",
+        "crispy chicken",
+        "fried chicken",
+        "golden meal",
+        "al hanayen"
     )
 
     private val GROCERY = setOf(
@@ -325,7 +341,14 @@ object SharedCategoryMapping {
         "safeway",
         "sameh mall",
         "military consumer",
-        "civil consumer"
+        "civil consumer",
+        // "SUPERM" is "supermarket" cut at 25 characters; "aswaq" (markets) and
+        // "alban and ajban" (milk and cheese) name Jordanian grocers and dairies.
+        "superm",
+        "aswaq",
+        "alban and ajban",
+        "c.town",
+        "c-town"
     )
 
     private val TRANSPORT = setOf(
@@ -389,6 +412,7 @@ object SharedCategoryMapping {
         "dmart",
         "medical",
         "pharmacy",
+        "pharma",
         "chemist",
         "clinic",
         "hospital",
@@ -403,6 +427,7 @@ object SharedCategoryMapping {
         "readymade",
         "footwear",
         "stationery",
+        "electronics",
         "paypal",
         "gmg consumer",
         "bloomingdales",
@@ -496,6 +521,8 @@ object SharedCategoryMapping {
         "openai",
         "cursor",
         "cursor usage",
+        "ebay",
+        "smartbuy",
         "docg pte ltd",
         "blu intelligent solutions",
         "gajeto-23",
@@ -554,7 +581,12 @@ object SharedCategoryMapping {
         "ceypetco",
         "mobitel",
         "slt",
-        "dialog axiata"
+        "dialog axiata",
+        // Jordan: electricity and water companies, and the national bill-payment network.
+        "jepco",
+        "ideco",
+        "miyahuna",
+        "efawateercom"
     )
 
     private val ENTERTAINMENT = setOf(
@@ -576,7 +608,8 @@ object SharedCategoryMapping {
         "scope entertainment",
         "scope cinemas",
         "cinemas",
-        "telegram premium"
+        "telegram premium",
+        "anghami"
     )
 
     private val HEALTHCARE = setOf(
@@ -603,7 +636,10 @@ object SharedCategoryMapping {
         "union chemists",
         // Kept in step with SHOPPING_EXCLUDE — a merchant we pull out of
         // Shopping for being clinical has to land somewhere (#678).
-        "chemist", "chemists", "diagnostic", "diagnostics"
+        "chemist", "chemists", "diagnostic", "diagnostics",
+        // Jordan. "PHARMA" and "HOSPITA" are the 25-character cuts of
+        // pharmacy and hospital ("JORDAN UNIVERSITY HOSPITA" was Education).
+        "pharma", "hospita", "biolab", "medlabs", "iherb"
     )
 
     private val INVESTMENT = setOf(
@@ -655,7 +691,9 @@ object SharedCategoryMapping {
         "mandarin oriental spa",
         "o.c.c.black amber sath",
         "o.c.c.public co.,ltd",
-        "phetsathorn"
+        "phetsathorn",
+        "dryclean",
+        "dry clean"
     )
 
     private val EDUCATION = setOf(

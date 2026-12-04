@@ -172,6 +172,7 @@
     <!-- Transaction totals card -->
     <string name="txn_totals_credit">Matumizi ya kadi</string>
     <string name="txn_totals_transfer">Uhamisho</string>
+    <!-- Screen-reader text for the Transfer tile's figures with one account in view; %1$s is the amount -->
     <string name="txn_totals_invest">Uwekezaji</string>
     <string name="txn_totals_net">Halisi</string>
     <string name="txn_totals_select_currency">Chagua sarafu</string>

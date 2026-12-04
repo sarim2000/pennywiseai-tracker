@@ -181,6 +181,7 @@
     <!-- Transaction totals card -->
     <string name="txn_totals_credit">Выдаткі па картцы</string>
     <string name="txn_totals_transfer">Перавод</string>
+    <!-- Screen-reader text for the Transfer tile's figures with one account in view; %1$s is the amount -->
     <string name="txn_totals_invest">Інвест.</string>
     <string name="txn_totals_net">Вынік</string>
     <string name="txn_totals_select_currency">Выберыце валюту</string>

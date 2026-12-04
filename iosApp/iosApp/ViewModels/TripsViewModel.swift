@@ -7,7 +7,7 @@ extension SharedTripItem: @retroactive Identifiable {}
 /// how it counts or a balance. Every write returns nil when saved, or the reason it wasn't.
 @MainActor
 final class TripsViewModel: ObservableObject {
-    private let facade = PennyWiseSharedFacade.companion.shared
+    let facade = PennyWiseSharedFacade.companion.shared
 
     @Published var trips: [SharedTripItem] = []
     /// The trip a detail screen shows, and its transactions, newest first.
@@ -28,11 +28,18 @@ final class TripsViewModel: ObservableObject {
         let note = draft.note.trimmingCharacters(in: .whitespacesAndNewlines)
         let days = draft.days
         let start = days.map { KotlinLong(value: $0.first) }
-        let end = days.map { KotlinLong(value: $0.last) }
+        let end = days?.last.map { KotlinLong(value: $0) }
+        let automatic = draft.hasDates && draft.automaticAssignment
         if let editing {
-            return facade.updateTrip(id: editing.id, name: name, note: note.isEmpty ? nil : note, startEpochMillis: start, endEpochMillis: end)
+            return facade.updateTrip(
+                id: editing.id, name: name, note: note.isEmpty ? nil : note,
+                startEpochMillis: start, endEpochMillis: end, automaticAssignment: automatic
+            )
         }
-        return facade.createTrip(uid: uid, name: name, note: note.isEmpty ? nil : note, startEpochMillis: start, endEpochMillis: end)
+        return facade.createTrip(
+            uid: uid, name: name, note: note.isEmpty ? nil : note,
+            startEpochMillis: start, endEpochMillis: end, automaticAssignment: automatic
+        )
     }
 
     func delete(_ trip: SharedTripItem) -> String? {
@@ -46,10 +53,23 @@ final class TripsViewModel: ObservableObject {
         return result
     }
 
-    /// The rows the trip's dates suggest, that aren't in a trip yet. Empty when it has no dates.
-    func candidates(for trip: SharedTripItem) -> [SharedRecentTransactionItem] {
-        guard let period = TripDraft.period(of: trip) else { return [] }
-        return facade.getTripCandidates(period: period)
+    /// Every ungrouped row for an undated group, or the trip's own date range.
+    func candidates(for trip: SharedTripItem) async -> TripCandidates {
+        let period = TripDraft.period(of: trip) ?? SpendingPeriod(startEpochMillis: .min, endEpochMillis: .max)
+        let facade = facade
+        return await Task.detached {
+            TripCandidates(
+                rows: facade.getTripCandidates(period: period),
+                suggest: trip.startEpochMillis != nil,
+                exclusions: Set(facade.getTripExcludedTransactionIds(tripId: trip.id).map(\.int64Value))
+            )
+        }.value
+    }
+
+    func stopAutomaticAssignment(tripId: Int64) -> String? {
+        let result = facade.stopAutomaticTripAssignment(id: tripId)
+        loadTrip(id: tripId)
+        return result
     }
 
     /// Marks the trip's money out that isn't marked yet as waiting to be paid back, in one write.

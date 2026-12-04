@@ -9,11 +9,13 @@ class AccountsViewModel: ObservableObject {
     /// One net figure per currency; card outstanding is subtracted (it's debt).
     @Published var totals: [CurrencyTotal] = []
     @Published var detailTransactions: [SharedRecentTransactionItem] = []
+    @Published private(set) var homePreferences = HomeAccountPreferences()
 
     func loadAccounts() {
         accounts = facade.getAllAccounts()
         cards = facade.getAllCards()
         totals = MoneyTotals.shared.accountTotals(accounts: accounts)
+        homePreferences = HomeAccountPreferences.read(profileId: facade.profileId)
     }
 
     func loadAccountTransactions(bankName: String, accountLast4: String) {
@@ -41,35 +43,41 @@ class AccountsViewModel: ObservableObject {
         return success
     }
 
-    func renameAccount(oldBankName: String, newBankName: String, accountLast4: String) -> Bool {
-        let success = facade.renameAccount(oldBankName: oldBankName, newBankName: newBankName, accountLast4: accountLast4)
-        if success { loadAccounts() }
-        return success
-    }
-
     func deleteAccount(bankName: String, accountLast4: String) {
-        _ = facade.deleteAccount(bankName: bankName, accountLast4: accountLast4)
+        let deleted = accounts.first { $0.bankName == bankName && $0.accountLast4 == accountLast4 }
+        if facade.deleteAccount(bankName: bankName, accountLast4: accountLast4), let deleted {
+            let identity = HomeAccountPreferences.Identity(deleted)
+            homePreferences.hidden.remove(identity)
+            if homePreferences.main == identity { homePreferences.main = nil }
+            HomeAccountPreferences.write(homePreferences, profileId: facade.profileId)
+        }
         loadAccounts()
-    }
-
-    func createCard(
-        cardLast4: String,
-        cardType: String,
-        bankName: String,
-        accountLast4: String?
-    ) -> Bool {
-        let success = facade.createCard(
-            cardLast4: cardLast4,
-            cardType: cardType,
-            bankName: bankName,
-            accountLast4: accountLast4
-        )
-        if success { loadAccounts() }
-        return success
     }
 
     func deleteCard(cardId: Int64) {
         _ = facade.deleteCard(cardId: cardId)
         loadAccounts()
+    }
+
+    func toggleHomeVisibility(_ account: SharedAccountItem) {
+        homePreferences.toggleHidden(account)
+        HomeAccountPreferences.write(homePreferences, profileId: facade.profileId)
+    }
+
+    func toggleMainAccount(_ account: SharedAccountItem) {
+        homePreferences.toggleMain(account)
+        HomeAccountPreferences.write(homePreferences, profileId: facade.profileId)
+    }
+
+    func moveHomePreferences(
+        from account: SharedAccountItem, to bankName: String, last4: String, currency: String, carryHidden: Bool
+    ) {
+        homePreferences = HomeAccountPreferences.read(profileId: facade.profileId)
+        homePreferences.move(
+            HomeAccountPreferences.Identity(account),
+            to: HomeAccountPreferences.Identity(bankName: bankName, last4: last4, currency: currency),
+            carryHidden: carryHidden
+        )
+        HomeAccountPreferences.write(homePreferences, profileId: facade.profileId)
     }
 }

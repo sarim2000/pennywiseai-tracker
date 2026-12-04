@@ -7,13 +7,17 @@ struct TransactionDetailView: View {
     var onUpdate: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var merchantAliases = MerchantAliasStore.shared
     @State private var transaction: SharedRecentTransactionItem?
     @State private var showDeleteConfirmation = false
+    @State private var deleting = false
     @State private var errorMessage: String?
     @State private var showSplitSheet = false
     @State private var showTagSheet = false
     @State private var tags: [String] = []
     @State private var showTripSheet = false
+    @State private var showMerchantAliasEditor = false
+    @State private var showCardCreditReview = false
     /// The trip the row is in, if any.
     @State private var trip: SharedTripRef?
     /// Set when this row is one side of a transfer between the user's accounts.
@@ -91,6 +95,19 @@ struct TransactionDetailView: View {
                 onUpdate?()
             }
         }
+        .sheet(isPresented: $showMerchantAliasEditor) {
+            if let txn = transaction {
+                MerchantAliasEditor(merchant: txn.merchantName)
+            }
+        }
+        .sheet(isPresented: $showCardCreditReview) {
+            if let txn = transaction, let bank = txn.bankName, let last4 = txn.accountLast4 {
+                CardCreditCorrectionSheet(facade: facade, bankName: bank, last4: last4, transactionId: txn.transactionId) { _ in
+                    loadTransaction()
+                    onUpdate?()
+                }
+            }
+        }
         .onAppear { loadTransaction() }
     }
 
@@ -125,7 +142,17 @@ struct TransactionDetailView: View {
             }
 
             Section("Details") {
-                detailRow("Merchant", txn.merchantName, icon: "storefront", masksAmounts: true)
+                detailRow("Merchant", merchantAliases.displayName(for: txn), icon: "storefront", masksAmounts: true)
+                if txn.transactionType != "TRANSFER", !txn.merchantName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    if merchantAliases.alias(for: txn.merchantName) != nil {
+                        detailRow("Original Merchant", txn.merchantName, icon: "text.quote", masksAmounts: true)
+                    }
+                    Button {
+                        showMerchantAliasEditor = true
+                    } label: {
+                        Label("Edit Merchant Display Name", systemImage: "pencil")
+                    }
+                }
                 // A split row's categories are its parts, listed below.
                 if txn.splits.isEmpty {
                     detailRow("Category", txn.category, icon: "tag")
@@ -136,10 +163,19 @@ struct TransactionDetailView: View {
                     detailRow("To", Self.label(transfer.toBankName, transfer.toAccountLast4), icon: "arrow.down.left")
                 } else {
                     if let bank = txn.bankName, !bank.isEmpty {
-                        detailRow("Bank", bank, icon: "building.columns")
+                        detailRow("Bank", bank, icon: "building.columns", logoBank: bank)
                     }
                     if let account = txn.accountLast4, !account.isEmpty {
                         detailRow("Account", "••\(account)", icon: "creditcard")
+                    }
+                }
+                if let bank = txn.bankName, let last4 = txn.accountLast4, last4.utf8.count == 4,
+                   ["Emirates Islamic", "Standard Chartered Bank", "State Bank of India"].contains(bank),
+                   txn.transactionType == "EXPENSE" || txn.transactionType == "CREDIT" {
+                    Button {
+                        showCardCreditReview = true
+                    } label: {
+                        Label("Review Card Credit", systemImage: "text.magnifyingglass")
                     }
                 }
                 if let note = txn.note, !note.isEmpty {
@@ -148,6 +184,8 @@ struct TransactionDetailView: View {
                 }
             }
 
+            TransactionReceiptSection(transactionID: txn.transactionId, facade: facade)
+
             tagSection
 
             // A transfer isn't spending, so it can't be in a trip.
@@ -155,7 +193,15 @@ struct TransactionDetailView: View {
                 tripSection
             }
 
-            splitSection(txn)
+            if txn.billShareMinor == 0 {
+                splitSection(txn)
+            }
+            if txn.transactionType == "EXPENSE", txn.amountMinor > 0, txn.splits.isEmpty {
+                BillShareSection(context: .transaction(txn), facade: facade) {
+                    loadTransaction()
+                    onUpdate?()
+                }
+            }
 
             // Money out someone pays back. A transfer is neither.
             if transfer == nil, ReimbursementState.isOffered(for: txn) {
@@ -177,6 +223,7 @@ struct TransactionDetailView: View {
                         Spacer()
                     }
                 }
+                .disabled(deleting)
             }
         }
     }
@@ -189,9 +236,7 @@ struct TransactionDetailView: View {
             Section("Split") {
                 ForEach(txn.splits, id: \.category) { part in
                     HStack(spacing: AppSpacing.sm) {
-                        let icon = AppColors.categoryIcon(for: part.category)
-                        Image(systemName: icon.systemName)
-                            .foregroundStyle(icon.color)
+                        CategoryGlyph(category: part.category, fallback: AppColors.categoryIcon(for: part.category))
                             .frame(width: 24)
                         Text(part.category)
                         Spacer()
@@ -341,11 +386,21 @@ struct TransactionDetailView: View {
     }
 
     @ViewBuilder
-    private func detailRow(_ label: String, _ value: String, icon: String, masksAmounts: Bool = false) -> some View {
+    private func detailRow(
+        _ label: String, _ value: String, icon: String, masksAmounts: Bool = false, logoBank: String? = nil
+    ) -> some View {
         HStack {
-            Label(label, systemImage: icon)
-                .foregroundStyle(.secondary)
-                .frame(width: 120, alignment: .leading)
+            Label {
+                Text(label)
+            } icon: {
+                if let logoBank {
+                    BankLogo(bankName: logoBank, fallback: icon, size: 18)
+                } else {
+                    Image(systemName: icon)
+                }
+            }
+            .foregroundStyle(.secondary)
+            .frame(width: 120, alignment: .leading)
             Spacer()
             Group {
                 if masksAmounts { MaskedText(value) } else { Text(value) }
@@ -378,9 +433,21 @@ struct TransactionDetailView: View {
     }
 
     private func deleteTransaction() {
-        _ = facade.deleteTransaction(transactionId: transactionId)
-        onUpdate?()
-        dismiss()
+        guard !deleting else { return }
+        deleting = true
+        Task {
+            defer { deleting = false }
+            do {
+                let result = try await facade.bulkEditTransactions(
+                    transactionIds: [KotlinLong(value: transactionId)], action: .delete_, category: nil
+                )
+                await TransactionReceiptStore.forLedger(facade).removeDeleted(result.deletedTransactionIds.map(\.int64Value))
+                onUpdate?()
+                dismiss()
+            } catch {
+                errorMessage = String(localized: "Couldn't delete this transaction. Please try again.")
+            }
+        }
     }
 
 }

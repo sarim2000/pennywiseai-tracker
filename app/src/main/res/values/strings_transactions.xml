@@ -47,6 +47,7 @@
     <string name="txn_detail_error_loan_type_locked">This transaction is part of a loan. Remove it from the loan before switching it between income and spending.</string>
     <string name="txn_detail_error_loan_currency_locked">This transaction is part of a loan. Remove it from the loan before changing its currency.</string>
     <string name="txn_detail_error_tag_rule">Saved, but couldn\'t create the tag rule: %1$s</string>
+    <string name="txn_detail_error_gone">This transaction no longer exists, so nothing was saved.</string>
     <string name="txn_detail_error_save">Failed to save changes: %1$s</string>
     <string name="txn_detail_error_delete">Failed to delete transaction</string>
     <string name="txn_detail_error_create_loan">Failed to create loan: %1$s</string>
@@ -204,6 +205,9 @@
     <!-- Transaction totals card -->
     <string name="txn_totals_credit">Card spend</string>
     <string name="txn_totals_transfer">Transfer</string>
+    <!-- Screen-reader text for the Transfer tile's figures with one account in view; %1$s is the amount -->
+    <string name="txn_totals_transfer_in">Transfer in %1$s</string>
+    <string name="txn_totals_transfer_out">Transfer out %1$s</string>
     <string name="txn_totals_invest">Invest</string>
     <string name="txn_totals_net">Net</string>
     <string name="txn_totals_select_currency">Select currency</string>

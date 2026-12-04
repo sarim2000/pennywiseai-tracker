@@ -37,7 +37,6 @@
     <string name="teach_picker_empty">Teď není co učit.</string>
     <string name="teach_taught_count">Naučené (%1$d)</string>
     <string name="teach_taught_title">Naučené zprávy</string>
-    <string name="teach_taught_body">PennyWise tyto vzory čte a před přidáním se vás zeptá. Odebráním vzoru zůstanou transakce, které přidal.</string>
     <string name="teach_delete_template">Odebrat</string>
     <string name="notif_taught_text">Od %1$s. Přidejte ji, nebo klepnutím zkontrolujte.</string>
 </resources>

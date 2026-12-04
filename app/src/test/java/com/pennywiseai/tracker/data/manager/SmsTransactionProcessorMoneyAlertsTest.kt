@@ -113,6 +113,7 @@ class SmsTransactionProcessorMoneyAlertsTest {
         coEvery { cards.getCard(any(), any()) } returns null
         coEvery { mappings.getCategoryForMerchant(any()) } returns null
         coEvery { rules.getActiveRulesByType(any()) } returns emptyList()
+        coEvery { rules.getMerchantAliases() } returns emptyMap()
         coEvery { subscriptions.matchTransactionToSubscription(any()) } returns null
         coEvery { subscriptions.priceChangedSubscriptionFor(any()) } returns null
         coEvery { balances.isManualAccount(any(), any()) } returns false

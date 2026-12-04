@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import com.pennywiseai.parser.core.ParsedAvailableCredit
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 
@@ -31,6 +32,10 @@ class DubaiFirstParser : UAEBankParser() {
         val available = AVAILABLE.find(smsBody)
         // Refund wording only counts in the heading (before the card line), never in the merchant.
         val refund = REFUND.containsMatchIn(smsBody.substring(0, card.range.first))
+        val reportedCredit = if (refund || AVAILABLE_LABEL.findAll(smsBody).take(2).count() != 1) null else {
+            AVAILABLE_AED.find(smsBody)?.groupValues?.get(1)?.replace(",", "")?.toBigDecimalOrNull()
+                ?.let { ParsedAvailableCredit(it, "AED") }
+        }
         return ParsedTransaction(
             amount = value,
             type = if (refund) TransactionType.INCOME else TransactionType.CREDIT,
@@ -46,7 +51,8 @@ class DubaiFirstParser : UAEBankParser() {
             isFromCard = true,
             currency = currency,
             // A foreign-currency spend still reports the limit in AED.
-            accountCurrency = available?.groupValues?.get(1)?.uppercase()?.takeIf { it != currency }
+            accountCurrency = available?.groupValues?.get(1)?.uppercase()?.takeIf { it != currency },
+            reportedAvailableCredit = reportedCredit
         )
     }
 
@@ -56,6 +62,11 @@ class DubaiFirstParser : UAEBankParser() {
         val CARD = Regex("""Card\s+ending\s+with:\s*(\d{4})""", RegexOption.IGNORE_CASE)
         val MERCHANT = Regex("""\bAt:\s*(.+?)\s*(?=\n|\bDate:|\bAvailable\s+Balance:|$)""", RegexOption.IGNORE_CASE)
         val AVAILABLE = Regex("""Available\s+Balance:\s*([A-Z]{3})\s*$NUM""", RegexOption.IGNORE_CASE)
+        val AVAILABLE_LABEL = Regex("""Available\s+Balance:""", RegexOption.IGNORE_CASE)
+        val AVAILABLE_AED = Regex(
+            """Available\s+Balance:\s*AED\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.\d{1,2})?)(?![\d,]|\.\d|\s+[A-Z]{3}\b)""",
+            RegexOption.IGNORE_CASE
+        )
         val REFUND = Regex("""\b(?:refund|reversal|reversed)\b""", RegexOption.IGNORE_CASE)
         val SENDER_SEPARATOR = Regex("""[\s_-]""")
     }

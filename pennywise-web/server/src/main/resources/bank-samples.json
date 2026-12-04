@@ -1179,14 +1179,14 @@
     },
     "Standard Chartered Bank": {
       "sender": "9220",
-      "message": "Dear Client, PKR 1,958.98 have been paid at FOOD PANDA KARACHI PAK on 23-03-26 using Credit Card no 0141. Avail Limit PKR5174.79. SCBPL",
+      "message": "Dear Client, a transaction of PKR 50,000.00 has been completed on Iban. ****9901 to ****4101 on 2025-12-21 20:30:21 through SC Raast Online Banking. Transaction ID:PK-019-000000-000000000-000000-000",
       "currency": "PKR",
-      "amount": "1958.98",
-      "type": "CREDIT",
-      "merchant": "FOOD PANDA KARACHI PAK",
-      "accountLast4": "0141",
-      "reference": null,
-      "balance": "5174.79"
+      "amount": "50000.00",
+      "type": "TRANSFER",
+      "merchant": "Transfer to 4101",
+      "accountLast4": "9901",
+      "reference": "PK-019-000000-000000000-000000-000",
+      "balance": null
     },
     "Standard Chartered Bank (Bangladesh)": {
       "sender": "StanChartBD",

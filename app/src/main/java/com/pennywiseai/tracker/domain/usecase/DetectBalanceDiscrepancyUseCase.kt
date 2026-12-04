@@ -6,7 +6,6 @@ import com.pennywiseai.tracker.data.ledger.BalanceDiscrepancy
 import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
-import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
 /**
@@ -41,7 +40,9 @@ class DetectBalanceDiscrepancyUseCase @Inject constructor(
             .any { it.accountLast4 == last4 && it.bankName != bank }
         // Same account, same currency (never sum across currencies), strictly after
         // the snapshot and up to the reporting transaction.
-        val window = transactionRepository.getTransactionsBetweenDates(previous.timestamp, at).first()
+        // The query already narrows to this account's rows and transfers naming it (#1477);
+        // the filters below stay as the exact rules.
+        val window = transactionRepository.getAccountBalanceWindow(previous.timestamp, at, tx.currency, bank, last4)
             .filter { it.currency == tx.currency && it.dateTime > previous.timestamp && it.dateTime <= at }
             // A marked pair's other row names this account too, but only moves its own.
             .filter { !it.isPairedTransferLeg || (it.bankName == bank && it.accountNumber == last4) }

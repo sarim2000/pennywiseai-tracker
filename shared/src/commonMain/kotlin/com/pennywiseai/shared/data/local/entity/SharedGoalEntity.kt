@@ -47,9 +47,15 @@ data class SharedGoalEntity(
             parentColumns = ["id"],
             childColumns = ["goal_id"],
             onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = SharedTransactionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["transaction_id"],
+            onDelete = ForeignKey.SET_NULL
         )
     ],
-    indices = [Index(value = ["goal_id"]), Index(value = ["uid"], unique = true)]
+    indices = [Index(value = ["goal_id"]), Index(value = ["uid"], unique = true), Index(value = ["transaction_id"])]
 )
 data class SharedGoalContributionEntity(
     @PrimaryKey(autoGenerate = true)
@@ -65,5 +71,8 @@ data class SharedGoalContributionEntity(
     @ColumnInfo(name = "note")
     val note: String? = null,
     @ColumnInfo(name = "created_at_epoch_millis")
-    val createdAtEpochMillis: Long
+    val createdAtEpochMillis: Long,
+    /** The ledger entry that funded this share. Keeping the contribution can outlive the entry. */
+    @ColumnInfo(name = "transaction_id", defaultValue = "NULL")
+    val transactionId: Long? = null
 )

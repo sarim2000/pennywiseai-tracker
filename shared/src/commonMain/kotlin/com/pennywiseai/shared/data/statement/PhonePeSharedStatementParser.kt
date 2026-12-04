@@ -36,6 +36,8 @@ class PhonePeSharedStatementParser : SharedStatementParser {
         return blocks.mapNotNull { parseBlock(it) }
     }
 
+    override fun recognizedRows(text: String, parsedCount: Int): Int = splitBlocks(text).size
+
     private fun splitBlocks(text: String): List<String> {
         // Split on date patterns that start each transaction in PhonePe PDFs.
         // Each transaction begins with a date like "Mar 02, 2026".
@@ -84,7 +86,7 @@ class PhonePeSharedStatementParser : SharedStatementParser {
             upper.contains("CREDIT") || upper.contains("RECEIVED FROM") -> SharedTransactionType.INCOME
             else -> return null
         }
-        val timestamp = extractTimestamp(block) ?: fallbackTimestamp()
+        val (timestamp, hasClock) = extractTimestamp(block) ?: return null
         val accountLast4 = accountPattern.find(block)?.groupValues?.getOrNull(1)
         return SharedParsedStatementTransaction(
             amountMinor = amountMinor,
@@ -94,15 +96,17 @@ class PhonePeSharedStatementParser : SharedStatementParser {
             accountLast4 = accountLast4,
             bankName = "UPI (PhonePe)",
             timestampEpochMillis = timestamp,
-            rawText = block.trim()
+            rawText = block.trim(),
+            ruleLocalTimestamp = statementRuleTime(timestamp, hasClock)
         )
     }
 
-    private fun extractTimestamp(block: String): Long? {
+    private fun extractTimestamp(block: String): Pair<Long, Boolean>? {
         val match = datePattern.find(block) ?: return null
         val dateStr = match.groupValues[1].trim()
         val timeStr = match.groupValues.getOrNull(2)?.trim()
-        return parseDateTime(dateStr, timeStr)
+        val timestamp = parseDateTime(dateStr, timeStr) ?: return null
+        return timestamp to !timeStr.isNullOrBlank()
     }
 
     private fun parseDateTime(dateStr: String, timeStr: String?): Long? {
@@ -146,6 +150,6 @@ class PhonePeSharedStatementParser : SharedStatementParser {
         }
 
         // Convert to epoch millis (UTC-based, IST = UTC+5:30)
-        return istDateToEpochMillis(year, month, day, hour, minute)
+        return checkedIstDate(year, month, day, hour, minute)
     }
 }

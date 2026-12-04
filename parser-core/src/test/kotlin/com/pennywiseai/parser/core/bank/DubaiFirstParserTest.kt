@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import com.pennywiseai.parser.core.ParsedAvailableCredit
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.test.ExpectedTransaction
 import com.pennywiseai.parser.core.test.ParserTestCase
@@ -10,6 +11,24 @@ import org.junit.jupiter.api.TestFactory
 import java.math.BigDecimal
 
 class DubaiFirstParserTest {
+
+    @TestFactory
+    fun `ambiguous or malformed availability does not change the purchase`(): List<DynamicTest> {
+        val expected = ExpectedTransaction(
+            amount = BigDecimal("20.00"), currency = "USD", type = TransactionType.CREDIT,
+            accountLast4 = "1111", expectNullReportedAvailableCredit = true
+        )
+        val samples = listOf(
+            "unexpected availability currency" to foreignSpend.replace("Balance: AED", "Balance: JOD"),
+            "malformed precision" to foreignSpend.replace("8900.00", "8900.001"),
+            "second currency adjacent to availability" to "$foreignSpend USD",
+            "multiple availability fields" to "$foreignSpend\nAvailable Balance: AED 1000.00",
+            "bare credit limit is not availability" to foreignSpend.replace("Available Balance:", "Credit Limit:")
+        )
+        return ParserTestUtils.runTestSuite(DubaiFirstParser(), samples.map { (name, message) ->
+            ParserTestCase(name, message, "DubaiFirst", expected)
+        })
+    }
 
     @TestFactory
     fun `dubai first card notifications`(): List<DynamicTest> {
@@ -26,7 +45,8 @@ class DubaiFirstParserTest {
                     accountLast4 = "1111",
                     creditLimit = BigDecimal("10247.04"),
                     isFromCard = true,
-                    expectNullAccountCurrency = true
+                    expectNullAccountCurrency = true,
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("10247.04"), "AED")
                 )
             ),
             ParserTestCase(
@@ -65,7 +85,8 @@ class DubaiFirstParserTest {
                     type = TransactionType.CREDIT,
                     merchant = "TEST ONLINE",
                     creditLimit = BigDecimal("8900.00"),
-                    accountCurrency = "AED"
+                    accountCurrency = "AED",
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("8900.00"), "AED")
                 )
             ),
             ParserTestCase(
@@ -76,7 +97,8 @@ class DubaiFirstParserTest {
                     amount = BigDecimal("58"),
                     currency = "AED",
                     type = TransactionType.INCOME,
-                    merchant = "TEST BURGERS-AL NAHDA"
+                    merchant = "TEST BURGERS-AL NAHDA",
+                    expectNullReportedAvailableCredit = true
                 )
             ),
             ParserTestCase(

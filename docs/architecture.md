@@ -141,11 +141,20 @@ app/
 └── build.gradle.kts             # Flavors: standard, fdroid
 core/designsystem/               # PennyWiseTheme, ui.theme tokens, fonts, LocalBlurEffects,
 │                                #   overscroll effect, appearance enums (same packages as before the move)
+│                                #   Android-only for now; becomes Compose Multiplatform later
+core/                            # Kotlin Multiplatform (Android + iOS), empty until code moves in;
+│                                #   each module's README.md says what belongs there
+├── common/ decimal/ model/      # Helpers, the Decimal amount type, plain models (Money, Currency)
+├── database/ datastore/         # Room KMP database, DataStore preferences
+├── data/ domain/                # Repositories, use cases and business math
+├── backup/ network/ platform/   # Backup format + crypto, Ktor clients, platform interfaces
+└── resources/ ui/ navigation/   # Compose resources (strings), shared components, NavKeys
 feature/exchangerates/           # Exchange-rates screen + ViewModel (package presentation.exchangerates)
 feature/learnedcategories/       # Learned-categories screen + ViewModel (package presentation.settings)
-build-logic/                     # Convention plugins: pennywise.android.compose-library / .feature
+build-logic/                     # Convention plugins: pennywise.android.* and pennywise.kmp.*
 parser-core/                     # Bank SMS parsers (Kotlin Multiplatform)
-shared/                          # KMP code shared with iOS
+shared/                          # KMP code shared with the current iOS app ("Shared" framework)
+iosUmbrella/                     # "PennyWiseKit" framework: the iOS entry points of the KMP modules
 iosApp/                          # Swift iOS app
 pennywise-web/                   # Web deployment (Cloudflare Worker + server/)
 ```
@@ -195,6 +204,29 @@ graph as a whole.
    has no Android API. A new module is split off only when its package has no
    back-edges into `:app`. It depends on other modules with `implementation`, and
    uses `api` only for a contract that is actually public.
+
+### Kotlin Multiplatform modules
+
+The `core/*` modules other than `:core:designsystem` are Kotlin Multiplatform
+(`android`, plus `iosArm64` and `iosSimulatorArm64` on Mac hosts), built with the
+`pennywise.kmp.*` plugins ([`build-logic`](#build-logic)) in package
+`com.pennywiseai.core.<name>`. They start empty; code moves in one mechanical,
+behaviour-preserving PR at a time. Each README.md lists what belongs in the
+module and what it may depend on.
+
+- **Feature modules** are created one at a time with `pennywise.kmp.feature`, as
+  `feature/<name>` in package `com.pennywiseai.feature.<name>`, when that
+  feature's screens move to shared code. The plugin wires in `:core:ui`.
+  `:core:designsystem` joins once it is Compose Multiplatform. The two existing
+  feature modules stay Android libraries until then.
+- **iOS** links `:iosUmbrella`'s `PennyWiseKit` framework. The current iOS app
+  still links `:shared`'s `Shared`, and both build from the same checkout.
+- **Guards:** `ArchitectureTest` keeps commonMain free of `android.*`, `java.*`,
+  `javax.*` and `R` imports, stops a feature importing another feature, keeps
+  feature code out of `:core:ui` and Compose out of `:core:domain`.
+  `ModuleGraphRatchetTest` compares the Gradle module graph with
+  `config/architecture/module-graph.txt` and rejects any feature-to-feature edge.
+- **Verify** with `./init.sh kmp` (included in `./init.sh` on macOS).
 
 ### `:core:designsystem`
 

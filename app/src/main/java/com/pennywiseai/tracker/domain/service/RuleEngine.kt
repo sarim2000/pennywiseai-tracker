@@ -159,7 +159,9 @@ class RuleEngine @Inject constructor() {
             ConditionOperator.NOT_IN -> !condition.value.split(",").map { it.trim() }
                 .any { fieldValue.equals(it, ignoreCase = true) }
             ConditionOperator.REGEX_MATCHES ->
-                fieldValue.matches(regexCache.getOrPut(condition.value) { Regex(condition.value) })
+                // A pattern that doesn't compile matches nothing, rather than failing the caller.
+                runCatching { fieldValue.matches(regexCache.getOrPut(condition.value) { Regex(condition.value) }) }
+                    .getOrDefault(false)
             ConditionOperator.IS_EMPTY -> fieldValue.isBlank()
             ConditionOperator.IS_NOT_EMPTY -> fieldValue.isNotBlank()
         }

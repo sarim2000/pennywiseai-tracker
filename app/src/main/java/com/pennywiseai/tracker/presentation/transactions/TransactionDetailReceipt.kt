@@ -109,6 +109,7 @@ internal fun TransactionReceipt(
     towardGoals: @Composable () -> Unit = {},
     splitWith: @Composable () -> Unit = {},
     reimbursement: @Composable () -> Unit = {},
+    household: @Composable () -> Unit = {},
     whatWasThis: @Composable () -> Unit = {},
     onCategoryClick: () -> Unit = {},
     onEditClick: () -> Unit = {},
@@ -174,6 +175,8 @@ internal fun TransactionReceipt(
         splitWith()
 
         reimbursement()
+
+        household()
 
         // ── Split Breakdown ──
         if (hasSplits && splits.isNotEmpty()) {

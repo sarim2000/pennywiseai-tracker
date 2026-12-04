@@ -14,6 +14,7 @@ import com.pennywiseai.tracker.data.database.dao.CategoryDao
 import com.pennywiseai.tracker.data.database.dao.ChatDao
 import com.pennywiseai.tracker.data.database.dao.ExchangeRateDao
 import com.pennywiseai.tracker.data.database.dao.GoalDao
+import com.pennywiseai.tracker.data.database.dao.HouseholdDao
 import com.pennywiseai.tracker.data.database.dao.LoanDao
 import com.pennywiseai.tracker.data.database.dao.MerchantAliasDao
 import com.pennywiseai.tracker.data.database.dao.MerchantMappingDao
@@ -43,6 +44,20 @@ import com.pennywiseai.tracker.data.database.entity.ChatMessage
 import com.pennywiseai.tracker.data.database.entity.ExchangeRateEntity
 import com.pennywiseai.tracker.data.database.entity.GoalContributionEntity
 import com.pennywiseai.tracker.data.database.entity.GoalEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdAccountShareEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdBillEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdBudgetEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdCategoryMapEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdChoiceEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdEntryEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdEventEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdGoalEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdInboxEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdMemberEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdMembershipLogEntity
+import com.pennywiseai.tracker.data.database.entity.HouseholdOutboxEntity
 import com.pennywiseai.tracker.data.database.entity.LoanEntity
 import com.pennywiseai.tracker.data.database.entity.LoanShareEntity
 import com.pennywiseai.tracker.data.database.entity.MerchantAliasEntity
@@ -71,7 +86,7 @@ import com.pennywiseai.tracker.data.database.entity.WebhookProfileEntity
  * that needs to record the version it was exported against. Bump this in lock-
  * step with any schema change.
  */
-const val SCHEMA_VERSION = 74
+const val SCHEMA_VERSION = 80
 
 /**
  * The PennyWise Room database.
@@ -84,7 +99,7 @@ const val SCHEMA_VERSION = 74
  * @property autoMigrations List of automatic migrations between versions.
  */
 @Database(
-    entities = [TransactionEntity::class, SubscriptionEntity::class, ChatMessage::class, MerchantMappingEntity::class, MerchantAliasEntity::class, CategoryEntity::class, AccountBalanceEntity::class, UnrecognizedSmsEntity::class, CardEntity::class, RuleEntity::class, RuleApplicationEntity::class, ExchangeRateEntity::class, BudgetEntity::class, BudgetCategoryEntity::class, BudgetMonthSnapshotEntity::class, BudgetCategoryMonthSnapshotEntity::class, TransactionSplitEntity::class, BankNotificationEntity::class, LoanEntity::class, TransactionGroupEntity::class, ProfileEntity::class, TagEntity::class, TransactionTagCrossRef::class, RecurringTransactionEntity::class, WebhookProfileEntity::class, WebhookLogEntity::class, WebhookCursorEntity::class, WebhookDeliveredTransactionEntity::class, GoalEntity::class, GoalContributionEntity::class, LoanShareEntity::class, TripExclusionEntity::class],
+    entities = [TransactionEntity::class, SubscriptionEntity::class, ChatMessage::class, MerchantMappingEntity::class, MerchantAliasEntity::class, CategoryEntity::class, AccountBalanceEntity::class, UnrecognizedSmsEntity::class, CardEntity::class, RuleEntity::class, RuleApplicationEntity::class, ExchangeRateEntity::class, BudgetEntity::class, BudgetCategoryEntity::class, BudgetMonthSnapshotEntity::class, BudgetCategoryMonthSnapshotEntity::class, TransactionSplitEntity::class, BankNotificationEntity::class, LoanEntity::class, TransactionGroupEntity::class, ProfileEntity::class, TagEntity::class, TransactionTagCrossRef::class, RecurringTransactionEntity::class, WebhookProfileEntity::class, WebhookLogEntity::class, WebhookCursorEntity::class, WebhookDeliveredTransactionEntity::class, GoalEntity::class, GoalContributionEntity::class, LoanShareEntity::class, TripExclusionEntity::class, HouseholdEntity::class, HouseholdMemberEntity::class, HouseholdMembershipLogEntity::class, HouseholdEntryEntity::class, HouseholdCategoryEntity::class, HouseholdOutboxEntity::class, HouseholdInboxEntity::class, HouseholdAccountShareEntity::class, HouseholdBudgetEntity::class, HouseholdChoiceEntity::class, HouseholdCategoryMapEntity::class, HouseholdBillEntity::class, HouseholdEventEntity::class, HouseholdGoalEntity::class],
     version = SCHEMA_VERSION,
     exportSchema = true,
     autoMigrations = [
@@ -145,7 +160,23 @@ const val SCHEMA_VERSION = 74
         AutoMigration(from = 66, to = 67),
         // 72→73 adds transaction_groups.trip_start / trip_end and the trip_exclusions
         // table (#1463) — purely additive (ADD COLUMN + CREATE TABLE).
-        AutoMigration(from = 72, to = 73)
+        AutoMigration(from = 72, to = 73),
+        // 74→75 adds the household tables (household*, docs/household-protocol.md):
+        // purely additive CREATE TABLEs.
+        AutoMigration(from = 74, to = 75),
+        // 75→76 adds household sync state columns and household_account_share (M2):
+        // purely additive ADD COLUMNs and a CREATE TABLE.
+        AutoMigration(from = 75, to = 76),
+        // 76→77 adds household_budget, household_choice, household_category_map and
+        // household_entry.manual (M2 Household screen): CREATE TABLEs and an ADD COLUMN.
+        AutoMigration(from = 76, to = 77),
+        // 77→78 adds household_bill and household_event (M3 shared bills): CREATE TABLEs only.
+        AutoMigration(from = 77, to = 78),
+        // 78→79 adds household.default_split and household_entry.edited_at (M4 settle-up): ADD COLUMNs only.
+        AutoMigration(from = 78, to = 79),
+        // 79→80 adds household_goal and household_event.original_amount / original_currency (M5 shared goals):
+        // a CREATE TABLE and ADD COLUMNs.
+        AutoMigration(from = 79, to = 80)
         // 67→68 adds transactions.transfer_pair_id and links existing pairs: manual.
         // 68→69 adds the card bill columns to account_balances: manual.
         // 69→70 adds the rollover setting to budgets: manual.
@@ -181,6 +212,7 @@ abstract class PennyWiseDatabase : RoomDatabase() {
     abstract fun webhookDeliveredTransactionDao(): WebhookDeliveredTransactionDao
     abstract fun webhookCursorDao(): WebhookCursorDao
     abstract fun goalDao(): GoalDao
+    abstract fun householdDao(): HouseholdDao
 
     companion object {
         const val DATABASE_NAME = "pennywise_database"

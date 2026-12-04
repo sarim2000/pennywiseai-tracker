@@ -256,12 +256,14 @@ class SmsTransactionProcessor @Inject constructor(
 
             // Apply rule engine to the transaction
             val activeRules = ruleRepository.getActiveRulesByType(entityWithMapping.transactionType)
+            val merchantAliases = ruleRepository.getMerchantAliases()
 
             // Check if this transaction should be blocked
             val blockingRule = ruleEngine.shouldBlockTransaction(
                 entityWithMapping,
                 smsBody,
-                activeRules
+                activeRules,
+                merchantAliases
             )
 
             if (blockingRule != null) {
@@ -272,7 +274,8 @@ class SmsTransactionProcessor @Inject constructor(
             val (entityWithRules, ruleApplications) = ruleEngine.evaluateRules(
                 entityWithMapping,
                 smsBody,
-                activeRules
+                activeRules,
+                merchantAliases
             )
 
             if (ruleApplications.isNotEmpty()) {

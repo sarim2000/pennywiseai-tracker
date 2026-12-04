@@ -467,7 +467,7 @@ class AddViewModel @Inject constructor(
                 currency = state.currency
             )
             val rules = ruleRepository.getActiveRulesByType(state.transactionType)
-            val ruled = ruleEngine.evaluateRules(draft, body, rules).first.category
+            val ruled = ruleEngine.evaluateRules(draft, body, rules, ruleRepository.getMerchantAliases()).first.category
             if (ruled == state.category) return@launch
             _transactionUiState.update { current ->
                 // Still the form we evaluated, and the user hasn't picked a category meanwhile.

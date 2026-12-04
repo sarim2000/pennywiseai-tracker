@@ -32,17 +32,18 @@ class RuleEngine @Inject constructor() {
     fun evaluateRules(
         transaction: TransactionEntity,
         smsText: String?,
-        rules: List<TransactionRule>
+        rules: List<TransactionRule>,
+        merchantAliases: Map<String, String> = emptyMap()
     ): Pair<TransactionEntity, List<RuleApplication>> {
         val sortedRules = rules
             .filter { it.isActive }
-            .sortedBy { it.priority }
+            .sortedWith(APPLY_ORDER)
 
         var modifiedTransaction = transaction
         val applications = mutableListOf<RuleApplication>()
 
         for (rule in sortedRules) {
-            if (evaluateConditions(modifiedTransaction, smsText, rule.conditions)) {
+            if (evaluateConditions(modifiedTransaction, smsText, rule.conditions, merchantAliases)) {
                 val (newTransaction, fieldMods) = applyActions(modifiedTransaction, rule.actions)
 
                 if (fieldMods.isNotEmpty()) {
@@ -70,7 +71,8 @@ class RuleEngine @Inject constructor() {
     fun shouldBlockTransaction(
         transaction: TransactionEntity,
         smsText: String?,
-        rules: List<TransactionRule>
+        rules: List<TransactionRule>,
+        merchantAliases: Map<String, String> = emptyMap()
     ): TransactionRule? {
         // Filter for rules that have a BLOCK action
         val blockingRules = rules
@@ -78,11 +80,11 @@ class RuleEngine @Inject constructor() {
             .filter { rule ->
                 rule.actions.any { action -> action.actionType == ActionType.BLOCK }
             }
-            .sortedBy { it.priority }
+            .sortedWith(APPLY_ORDER)
 
         // Return the first rule that matches the conditions
         for (rule in blockingRules) {
-            if (evaluateConditions(transaction, smsText, rule.conditions)) {
+            if (evaluateConditions(transaction, smsText, rule.conditions, merchantAliases)) {
                 return rule
             }
         }
@@ -93,7 +95,8 @@ class RuleEngine @Inject constructor() {
     private fun evaluateConditions(
         transaction: TransactionEntity,
         smsText: String?,
-        conditions: List<RuleCondition>
+        conditions: List<RuleCondition>,
+        merchantAliases: Map<String, String>
     ): Boolean {
         if (conditions.isEmpty()) return false
 
@@ -101,10 +104,10 @@ class RuleEngine @Inject constructor() {
         // combines with the running result so far. Evaluation is left-to-right with no
         // precedence — "A AND B OR C" reads as "(A AND B) OR C" — which matches the
         // most common user intent of "either these together, or that".
-        var result = evaluateCondition(transaction, smsText, conditions.first())
+        var result = evaluateCondition(transaction, smsText, conditions.first(), merchantAliases)
         for (i in 1 until conditions.size) {
             val condition = conditions[i]
-            val condResult = evaluateCondition(transaction, smsText, condition)
+            val condResult = evaluateCondition(transaction, smsText, condition, merchantAliases)
             result = when (condition.logicalOperator) {
                 LogicalOperator.AND -> result && condResult
                 LogicalOperator.OR -> result || condResult
@@ -116,7 +119,8 @@ class RuleEngine @Inject constructor() {
     private fun evaluateCondition(
         transaction: TransactionEntity,
         smsText: String?,
-        savedCondition: RuleCondition
+        savedCondition: RuleCondition,
+        merchantAliases: Map<String, String>
     ): Boolean {
         // No SMS (a file import, a manual entry): an SMS-text condition can't hold,
         // not even a negative one, or "SMS text doesn't contain X" would block every row.
@@ -128,7 +132,20 @@ class RuleEngine @Inject constructor() {
             savedCondition.copy(value = savedCondition.value.toLatinDigits())
         } else savedCondition
         val fieldValue = getFieldValue(transaction, smsText, condition.field)
+        val matchesRaw = matches(fieldValue, condition)
 
+        // A merchant is also known by the name the user gave it. The condition may hold for
+        // either name, or for a negative operator, for both ("not contains X" mustn't start
+        // matching because one of the two names lacks X).
+        val alias = if (condition.field == TransactionField.MERCHANT && condition.operator in ALIAS_OPERATORS) {
+            merchantAliases[fieldValue]?.takeIf { it.isNotBlank() && it != fieldValue }
+        } else null
+        if (alias == null) return matchesRaw
+        val matchesAlias = matches(alias, condition)
+        return if (condition.operator in NEGATIVE_OPERATORS) matchesRaw && matchesAlias else matchesRaw || matchesAlias
+    }
+
+    private fun matches(fieldValue: String, condition: RuleCondition): Boolean {
         // AMOUNT is compared as a number, not as text. The field value is
         // BigDecimal.toString(), so "100" or "100.0" would never string-match an
         // amount stored as 100.00 — the editor offers "=" for amounts, so those
@@ -415,6 +432,16 @@ class RuleEngine @Inject constructor() {
     }
 
     private companion object {
+        /** Oldest first, so of equal-priority rules the newest is applied last and wins a field both set. */
+        val APPLY_ORDER = compareBy<TransactionRule>({ it.priority }, { it.createdAt }, { it.id })
+
+        val NEGATIVE_OPERATORS = setOf(
+            ConditionOperator.NOT_CONTAINS, ConditionOperator.NOT_EQUALS, ConditionOperator.NOT_IN
+        )
+        val ALIAS_OPERATORS = NEGATIVE_OPERATORS + setOf(
+            ConditionOperator.CONTAINS, ConditionOperator.EQUALS, ConditionOperator.STARTS_WITH,
+            ConditionOperator.ENDS_WITH, ConditionOperator.REGEX_MATCHES, ConditionOperator.IN
+        )
         val TIME_FIELDS = setOf(
             TransactionField.TRANSACTION_HOUR,
             TransactionField.TRANSACTION_TIME,

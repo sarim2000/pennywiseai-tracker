@@ -26,14 +26,13 @@ import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
-import com.pennywiseai.tracker.domain.model.filterTrackedByProfile
 import com.pennywiseai.tracker.domain.usecase.DeleteTransactionUseCase
 import com.pennywiseai.tracker.domain.usecase.RestoreTransactionUseCase
 import com.pennywiseai.tracker.presentation.common.AccountOption
 import com.pennywiseai.tracker.presentation.common.CurrencyGroupedTotals
 import com.pennywiseai.tracker.presentation.common.TimePeriod
 import com.pennywiseai.tracker.presentation.common.accountOptions
-import com.pennywiseai.tracker.presentation.common.filterTransactionsByAccount
+import com.pennywiseai.tracker.presentation.common.filterTrackedTransactionsByAccount
 import com.pennywiseai.tracker.presentation.common.getCycleAwareDateRange
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.utils.CurrencyUtils
@@ -751,9 +750,12 @@ class TransactionsViewModel @Inject constructor(
                 val (allTransactions, splitShares, allRefunds) = filterPeriod(data, query, category, categories, typeFilter)
                 // Apply profile, account, then tag filters
                 fun scoped(rows: List<TransactionEntity>) = filterByTag(
-                    filterTransactionsByAccount(
-                        filterTrackedByProfile(rows, profileId, _ignoredAccountKeys.value, _profileAccountKeys.value),
-                        accountKey
+                    filterTrackedTransactionsByAccount(
+                        rows,
+                        accountKey,
+                        profileId,
+                        _ignoredAccountKeys.value,
+                        _profileAccountKeys.value
                     ),
                     tag,
                     transactionTagsMap.value,
@@ -806,6 +808,7 @@ class TransactionsViewModel @Inject constructor(
                         netRefunds = splitShares.forTotals(
                             refunds.filter { listCurrency == null || it.currency.equals(listCurrency, ignoreCase = true) }
                         ),
+                        viewedAccountKey = accountKey?.takeIf { it.isNotBlank() },
                     ),
                     splitShares = splitShares,
                     request = data.request,
@@ -1387,7 +1390,10 @@ data class FilteredTotals(
     val transfer: BigDecimal = BigDecimal.ZERO,
     val investment: BigDecimal = BigDecimal.ZERO,
     val netBalance: BigDecimal = BigDecimal.ZERO,
-    val transactionCount: Int = 0
+    val transactionCount: Int = 0,
+    /** Transfers into and out of the one account in view; null with no account filter. */
+    val transferIn: BigDecimal? = null,
+    val transferOut: BigDecimal? = null,
 )
 
 /**

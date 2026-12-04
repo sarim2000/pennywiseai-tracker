@@ -61,12 +61,18 @@ class ICICIBankParser : BaseIndianBankParser() {
             extractMerchant(smsBody, sender)
         }
 
+        val account = transferAccounts?.first ?: extractAccountLast4(smsBody)
+        val card = CARD_SPEND.find(smsBody)?.groupValues?.get(1) ?: CARD_DEBIT.find(smsBody)?.groupValues?.get(1)
+        val reportedCredit = if (type == TransactionType.CREDIT && amount > BigDecimal.ZERO && card != null && card == account) {
+            labeledCardAvailability(smsBody, AVAILABLE_CREDIT_LABEL, "INR")
+        } else null
+
         return ParsedTransaction(
             amount = amount,
             type = type,
             merchant = merchant,
             reference = extractReference(smsBody),
-            accountLast4 = transferAccounts?.first ?: extractAccountLast4(smsBody),
+            accountLast4 = account,
             balance = extractBalance(smsBody),
             creditLimit = availableLimit,
             smsBody = smsBody,
@@ -78,7 +84,8 @@ class ICICIBankParser : BaseIndianBankParser() {
             // ICICI cards and accounts are kept in INR; a foreign spend doesn't change that.
             accountCurrency = if (currency != "INR") "INR" else null,
             fromAccount = transferAccounts?.first,
-            toAccount = transferAccounts?.second
+            toAccount = transferAccounts?.second,
+            reportedAvailableCredit = reportedCredit
         )
     }
 
@@ -631,6 +638,16 @@ class ICICIBankParser : BaseIndianBankParser() {
     }
 
     private companion object {
+        const val SPEND_AMOUNT = """(?:[0-9,]+(?:\.\d{1,2})?|\.\d{1,2})"""
+        val CARD_SPEND = Regex(
+            """^\s*[A-Z]{3}\s+$SPEND_AMOUNT\s+spent\s+using\s+ICICI\s+Bank\s+Card\s+[X*]*([0-9]{4})(?!\d)""",
+            RegexOption.IGNORE_CASE
+        )
+        val CARD_DEBIT = Regex(
+            """^\s*Dear\s+Customer,\s*[A-Z]{3}\s+$SPEND_AMOUNT\s+is\s+debited\s+on\s+ICICI\s+Bank\s+Credit\s+Card\s+[X*]*([0-9]{4})(?!\d)""",
+            RegexOption.IGNORE_CASE
+        )
+        val AVAILABLE_CREDIT_LABEL = Regex("""\b(?:Avl|Available)\s+Limit\s*:""", RegexOption.IGNORE_CASE)
         val MONTH_ABBREVIATION = Regex("^(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)$")
     }
 }

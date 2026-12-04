@@ -133,13 +133,18 @@ class CIBEgyptParser : BankParser() {
 
         // CIB supports international transactions, so extract currency from message
         val currency = extractCurrency(smsBody) ?: getCurrency()
+        val account = extractAccountLast4(smsBody)
+        val card = ENGLISH_CARD_CHARGE.find(smsBody)?.groupValues?.get(1)
+        val reportedCredit = if (type == TransactionType.EXPENSE && amount > BigDecimal.ZERO && card != null && card == account) {
+            labeledCardAvailability(smsBody, AVAILABLE_CREDIT_LABEL, "EGP")
+        } else null
 
         return ParsedTransaction(
             amount = amount,
             type = type,
             merchant = extractMerchant(smsBody, sender),
             reference = extractReference(smsBody),
-            accountLast4 = extractAccountLast4(smsBody),
+            accountLast4 = account,
             balance = extractBalance(smsBody),
             creditLimit = extractAvailableLimit(smsBody),
             smsBody = smsBody,
@@ -147,7 +152,8 @@ class CIBEgyptParser : BankParser() {
             timestamp = timestamp,
             bankName = getBankName(),
             isFromCard = detectIsCard(smsBody),
-            currency = currency
+            currency = currency,
+            reportedAvailableCredit = reportedCredit
         )
     }
 
@@ -311,6 +317,11 @@ class CIBEgyptParser : BankParser() {
     }
 
     private companion object {
+        val ENGLISH_CARD_CHARGE = Regex(
+            """^\s*Your\s+credit\s+card\s+ending\s+with\s*#\s*([0-9]{4})\s+was\s+charged\s+for\b""",
+            RegexOption.IGNORE_CASE
+        )
+        val AVAILABLE_CREDIT_LABEL = Regex("""\bCard\s+available\s+limit\s+is\b""", RegexOption.IGNORE_CASE)
         const val AMT = """(?<amt>[\d,]+(?:\.\d+)?)"""
         // "تم" must start a word, optionally with the conjunction "و" attached ("وتم خصم"):
         // "لم يتم خصم" / "لم يتم تنفيذ" ("was not debited/executed") contain "تم ..." inside

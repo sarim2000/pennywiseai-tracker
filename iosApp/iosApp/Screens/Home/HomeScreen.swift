@@ -12,15 +12,37 @@ struct HomeScreen: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     @StateObject private var viewModel = HomeViewModel()
     @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
+    @AppStorage(HomeSectionOrder.storageKey) private var sectionOrder = ""
     @State private var showAddTransaction = false
     @State private var selectedDetail: SharedRecentTransactionItem?
     @State private var appeared = false
     @State private var fabExpanded = false
     @State private var showImportPicker = false
+    @State private var statementDocument: StatementDocument?
     @State private var importResult: String?
     @State private var pendingDelete: SharedRecentTransactionItem?
     @Environment(\.isAmoledActive) private var isAmoled
     @Environment(\.scenePhase) private var scenePhase
+
+    @ViewBuilder
+    private func homeSection(_ section: HomeSectionOrder) -> some View {
+        switch section {
+        case .spending:
+            SpendingSummaryCard(expense: viewModel.monthlyExpense, income: viewModel.monthlyIncome, net: viewModel.monthlyNet)
+        case .budgets:
+            if !viewModel.budgets.isEmpty { BudgetCarousel(budgets: viewModel.budgets) }
+        case .accounts:
+            if !viewModel.accounts.isEmpty { AccountCarousel(accounts: viewModel.accounts) }
+        case .subscriptions:
+            if viewModel.subscriptionCount > 0 { subscriptionSummaryCard }
+        case .upcomingBills:
+            if let bills = viewModel.upcomingBills, !bills.bills.isEmpty { UpcomingBillsCard(upcoming: bills) }
+        case .goals:
+            if !viewModel.goals.isEmpty { GoalsCard(goals: viewModel.goals) }
+        case .transactions:
+            recentTransactionsSection
+        }
+    }
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -31,54 +53,11 @@ struct HomeScreen: View {
                         .opacity(appeared ? 1 : 0)
                         .offset(y: appeared ? 0 : 10)
 
-                    // Spending Summary Card
-                    SpendingSummaryCard(
-                        expense: viewModel.monthlyExpense,
-                        income: viewModel.monthlyIncome,
-                        net: viewModel.monthlyNet
-                    )
-                    .opacity(appeared ? 1 : 0)
-                    .offset(y: appeared ? 0 : 12)
-
-                    // Budget Carousel
-                    if !viewModel.budgets.isEmpty {
-                        BudgetCarousel(budgets: viewModel.budgets)
+                    ForEach(HomeSectionOrder.sections(from: sectionOrder)) { section in
+                        homeSection(section)
                             .opacity(appeared ? 1 : 0)
                             .offset(y: appeared ? 0 : 14)
                     }
-
-                    // Account Carousel
-                    if !viewModel.accounts.isEmpty {
-                        AccountCarousel(accounts: viewModel.accounts)
-                            .opacity(appeared ? 1 : 0)
-                            .offset(y: appeared ? 0 : 14)
-                    }
-
-                    // Subscription Summary
-                    if viewModel.subscriptionCount > 0 {
-                        subscriptionSummaryCard
-                            .opacity(appeared ? 1 : 0)
-                            .offset(y: appeared ? 0 : 15)
-                    }
-
-                    // Upcoming Bills: only when something is due
-                    if let upcoming = viewModel.upcomingBills, !upcoming.bills.isEmpty {
-                        UpcomingBillsCard(upcoming: upcoming)
-                            .opacity(appeared ? 1 : 0)
-                            .offset(y: appeared ? 0 : 15)
-                    }
-
-                    // Savings Goals: only when an open one exists
-                    if !viewModel.goals.isEmpty {
-                        GoalsCard(goals: viewModel.goals)
-                            .opacity(appeared ? 1 : 0)
-                            .offset(y: appeared ? 0 : 15)
-                    }
-
-                    // Recent Transactions
-                    recentTransactionsSection
-                        .opacity(appeared ? 1 : 0)
-                        .offset(y: appeared ? 0 : 16)
 
                     // Error / Import messages
                     statusMessages
@@ -111,6 +90,9 @@ struct HomeScreen: View {
         .onChange(of: scenePhase) { phase in
             if phase == .active { viewModel.loadHome() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .statementImportDidCommit)) { _ in
+            viewModel.loadHome()
+        }
         // Midnight passed with the app open: the same.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             viewModel.loadHome()
@@ -127,10 +109,16 @@ struct HomeScreen: View {
         }
         .fileImporter(
             isPresented: $showImportPicker,
-            allowedContentTypes: [.pdf]
+            allowedContentTypes: StatementDocument.contentTypes
         ) { result in
-            if case .success(let url) = result {
-                importResult = StatementImportService.importPDF(at: url)
+            switch result {
+            case .success(let url): statementDocument = StatementDocument(url: url)
+            case .failure(let error): importResult = error.localizedDescription
+            }
+        }
+        .sheet(item: $statementDocument) { document in
+            StatementImportFlow(document: document) { result in
+                importResult = result
                 viewModel.loadHome()
             }
         }

@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import com.pennywiseai.parser.core.ParsedAvailableCredit
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.test.ExpectedTransaction
 import com.pennywiseai.parser.core.test.ParserTestCase
@@ -41,7 +42,8 @@ class StandardCharteredBangladeshParserTest {
                 ParserTestCase(name = "POS purchase", sender = "StanChartBD", message = purchase(),
                     expected = ExpectedTransaction(amount = BigDecimal("1234.50"), type = TransactionType.CREDIT,
                         merchant = "DEMO ELECTRONICS DHAKA BD", currency = "BDT",
-                        accountLast4 = "1234", isFromCard = true)),
+                        accountLast4 = "1234", isFromCard = true,
+                        reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("50000.00"), "BDT"))),
                 ParserTestCase(
                     name = "POS merchant with DISCOUNT in name", sender = "StanChartBD",
                     message = "BDT 1234.50 transaction was made on card ending 1234 at DISCOUNT STORE DHAKA BD on 18-Sep-26. Available credit: BDT 50,000.00. Enquiries:12345",
@@ -76,10 +78,12 @@ class StandardCharteredBangladeshParserTest {
                     sender = "StanChartBD", message = payment(), shouldParse = false),
                 ParserTestCase(name = "credit card finance charge", sender = "StanChartBD", message = charge(),
                     expected = ExpectedTransaction(amount = BigDecimal("347.89"), type = TransactionType.CREDIT,
-                        merchant = "Finance Charges", currency = "BDT", accountLast4 = "1234", isFromCard = true)),
+                        merchant = "Finance Charges", currency = "BDT", accountLast4 = "1234", isFromCard = true,
+                        reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("49654.44"), "BDT"))),
                 ParserTestCase(name = "account deposit", sender = "StanChartBD", message = account("155,000.00", "deposited to", "1,111,017.74"),
                     expected = ExpectedTransaction(amount = BigDecimal("155000.00"), type = TransactionType.INCOME,
-                        currency = "BDT", accountLast4 = "5678", balance = BigDecimal("1111017.74"), isFromCard = false)),
+                        currency = "BDT", accountLast4 = "5678", balance = BigDecimal("1111017.74"), isFromCard = false,
+                        expectNullReportedAvailableCredit = true)),
                 ParserTestCase(name = "account debit", sender = "StanChartBD", message = account("45,002.52", "debited from", "1,111,057.22"),
                     expected = ExpectedTransaction(amount = BigDecimal("45002.52"), type = TransactionType.EXPENSE,
                         currency = "BDT", accountLast4 = "5678", balance = BigDecimal("1111057.22"), isFromCard = false)),
@@ -94,6 +98,12 @@ class StandardCharteredBangladeshParserTest {
                     shouldParse = false),
                 ParserTestCase(name = "reject malformed purchase amount", sender = "StanChartBD", message = purchase("1,23,45.00"), shouldParse = false),
                 ParserTestCase(name = "reject zero purchase", sender = "StanChartBD", message = purchase("0.00"), shouldParse = false),
+                ParserTestCase(name = "malformed available credit leaves the purchase unchanged", sender = "StanChartBD",
+                    message = purchase(credit = "50,00.00"),
+                    expected = ExpectedTransaction(amount = BigDecimal("1234.50"), type = TransactionType.CREDIT,
+                        currency = "BDT", accountLast4 = "1234", expectNullReportedAvailableCredit = true)),
+                ParserTestCase(name = "availability in a non-BDT currency is outside the verified template", sender = "StanChartBD",
+                    message = purchase().replace("credit: BDT", "credit: USD"), shouldParse = false),
                 ParserTestCase(name = "reject other bank sender", sender = "SCBANK", message = purchase(), shouldParse = false)
             ),
             handleCases = listOf("StanChartBD" to true, "stanchartbd" to true, "VM-StanChartBD-S" to true,

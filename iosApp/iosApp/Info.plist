@@ -8,7 +8,7 @@
     <array>
         <dict>
             <key>CFBundleTypeName</key>
-            <string>Bank Statement PDF</string>
+            <string>Bank Statement</string>
             <key>CFBundleTypeRole</key>
             <string>Viewer</string>
             <key>LSHandlerRank</key>
@@ -16,6 +16,8 @@
             <key>LSItemContentTypes</key>
             <array>
                 <string>com.adobe.pdf</string>
+                <string>public.comma-separated-values-text</string>
+                <string>org.openxmlformats.spreadsheetml.sheet</string>
             </array>
         </dict>
     </array>
@@ -72,6 +74,10 @@
     </dict>
     <key>NSFaceIDUsageDescription</key>
     <string>PennyWise uses Face ID to protect your financial data</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>PennyWise uses the microphone when you choose to dictate a message.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>PennyWise transcribes dictated messages on your device when offline recognition is available.</string>
     <key>UILaunchScreen</key>
     <dict/>
 </dict>

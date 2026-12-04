@@ -8,6 +8,8 @@ enum AppTab: String, CaseIterable {
     case chat = "Chat"
     case settings = "Settings"
 
+    var title: LocalizedStringKey { LocalizedStringKey(rawValue) }
+
     var icon: String {
         switch self {
         case .home: "house.fill"
@@ -56,7 +58,7 @@ struct MainTabView: View {
                             .navigationTitle("PennyWise")
                     }
                     .tabItem {
-                        Label(AppTab.home.rawValue, systemImage: AppTab.home.icon)
+                        Label(AppTab.home.title, systemImage: AppTab.home.icon)
                     }
                     .tag(AppTab.home)
 
@@ -64,7 +66,7 @@ struct MainTabView: View {
                         TransactionListView(facade: PennyWiseSharedFacade.companion.shared)
                     }
                     .tabItem {
-                        Label(AppTab.transactions.rawValue, systemImage: AppTab.transactions.icon)
+                        Label(AppTab.transactions.title, systemImage: AppTab.transactions.icon)
                     }
                     .tag(AppTab.transactions)
 
@@ -72,7 +74,7 @@ struct MainTabView: View {
                         AnalyticsScreen()
                     }
                     .tabItem {
-                        Label(AppTab.analytics.rawValue, systemImage: AppTab.analytics.icon)
+                        Label(AppTab.analytics.title, systemImage: AppTab.analytics.icon)
                     }
                     .tag(AppTab.analytics)
 
@@ -82,7 +84,7 @@ struct MainTabView: View {
                             ChatScreen()
                         }
                         .tabItem {
-                            Label(AppTab.chat.rawValue, systemImage: AppTab.chat.icon)
+                            Label(AppTab.chat.title, systemImage: AppTab.chat.icon)
                         }
                         .tag(AppTab.chat)
                     }
@@ -92,7 +94,7 @@ struct MainTabView: View {
                         SettingsScreen()
                     }
                     .tabItem {
-                        Label(AppTab.settings.rawValue, systemImage: AppTab.settings.icon)
+                        Label(AppTab.settings.title, systemImage: AppTab.settings.icon)
                     }
                     .tag(AppTab.settings)
                 }

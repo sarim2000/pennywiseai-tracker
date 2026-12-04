@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import com.pennywiseai.parser.core.ParsedAvailableCredit
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -47,7 +48,13 @@ class NationalBankOfEgyptParser : BankParser() {
     override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
         cardPattern.find(smsBody)?.let { m ->
             val isCreditCard = m.groupValues[2].startsWith("الائتمان")
-            val available = amount(m.groupValues[5])
+            val availableField = checkNotNull(m.groups[5])
+            val available = amount(availableField.value)
+            val reportedCredit = available?.takeIf {
+                isCreditCard && CREDIT_MONEY.matches(availableField.value) &&
+                    EGP_SUFFIX.matchAt(smsBody, availableField.range.last + 1) != null &&
+                    AVAILABLE_LABEL.findAll(smsBody).take(2).count() == 1
+            }?.let { ParsedAvailableCredit(it, "EGP") }
             return ParsedTransaction(
                 amount = amount(m.groupValues[1]) ?: return null,
                 type = TransactionType.EXPENSE,
@@ -61,7 +68,8 @@ class NationalBankOfEgyptParser : BankParser() {
                 timestamp = timestamp,
                 bankName = getBankName(),
                 isFromCard = true,
-                currency = getCurrency()
+                currency = getCurrency(),
+                reportedAvailableCredit = reportedCredit
             )
         }
 
@@ -87,6 +95,9 @@ class NationalBankOfEgyptParser : BankParser() {
     private fun amount(raw: String): BigDecimal? = raw.replace(",", "").toBigDecimalOrNull()
 
     private companion object {
+        val AVAILABLE_LABEL = Regex("المتاح")
+        val EGP_SUFFIX = Regex("""\s*(?:جم|EGP)(?![\p{L}\p{N}]|\s+(?:[A-Z]{3}|جم)(?![\p{L}\p{N}]))""")
+        val CREDIT_MONEY = Regex("""(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?""")
         val SENDER_SEPARATOR = Regex("""[\s\-_]""")
     }
 }

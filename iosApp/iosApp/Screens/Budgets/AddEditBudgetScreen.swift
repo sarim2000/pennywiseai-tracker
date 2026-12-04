@@ -14,6 +14,11 @@ struct AddEditBudgetScreen: View {
     @State private var groupType = "LIMIT"
     @State private var selectedCategories: Set<String> = []
     @State private var categoryAmounts: [String: String] = [:]
+    @State private var originalLimit: AmountFormatter.ExistingEntry?
+    @State private var originalCategoryLimits: [String: AmountFormatter.ExistingEntry] = [:]
+    @State private var startDate = Date()
+    @State private var endDate = Date()
+    @State private var saveError = false
 
     private var isEditing: Bool { editingBudget != nil }
     /// An edited budget keeps its own currency: re-reading its limit in the display
@@ -45,14 +50,25 @@ struct AddEditBudgetScreen: View {
             viewModel.loadCategories()
             if let budget = editingBudget {
                 name = budget.name
-                totalLimitText = String(budget.limitMinor / MinorUnits.shared.factor(currency: budgetCurrency))
-                periodType = budget.periodType
+                let limit = AmountFormatter.ExistingEntry(minorUnits: budget.limitMinor, currency: budgetCurrency)
+                originalLimit = limit
+                totalLimitText = limit.text
+                periodType = budget.periodType.lowercased()
                 groupType = budget.groupType
+                if budget.startEpochMillis > 0, budget.endEpochMillis > budget.startEpochMillis, budget.endEpochMillis != .max {
+                    startDate = Date(epochMillis: budget.startEpochMillis)
+                    endDate = Date(epochMillis: budget.endEpochMillis).addingTimeInterval(-1)
+                }
                 for cat in budget.categoryBreakdowns {
                     selectedCategories.insert(cat.categoryName)
-                    categoryAmounts[cat.categoryName] = String(cat.limitMinor / MinorUnits.shared.factor(currency: budgetCurrency))
+                    let limit = AmountFormatter.ExistingEntry(minorUnits: cat.limitMinor, currency: budgetCurrency)
+                    originalCategoryLimits[cat.categoryName] = limit
+                    categoryAmounts[cat.categoryName] = limit.text
                 }
             }
+        }
+        .alert("Couldn’t save the budget", isPresented: $saveError) {
+            Button("OK", role: .cancel) {}
         }
     }
 
@@ -65,10 +81,11 @@ struct AddEditBudgetScreen: View {
                 Text(budgetCurrency)
                     .foregroundStyle(.secondary)
                 TextField("Total Limit", text: $totalLimitText)
-                    .keyboardType(.numberPad)
+                    .keyboardType(.decimalPad)
             }
-            if limitMinor(totalLimitText) == nil {
-                Text(AmountFormatter.invalidAmountMessage)
+            if totalLimitMinor == nil,
+               let problem = AmountFormatter.entryProblem(field: totalLimitText, currency: budgetCurrency) {
+                Text(problem)
                     .font(.footnote)
                     .foregroundStyle(.red)
             }
@@ -85,8 +102,16 @@ struct AddEditBudgetScreen: View {
             Picker("Period", selection: $periodType) {
                 Text("Monthly").tag("monthly")
                 Text("Weekly").tag("weekly")
+                Text("One-time").tag("custom")
             }
             .pickerStyle(.segmented)
+            if periodType == "custom" {
+                DatePicker("From", selection: $startDate, displayedComponents: .date)
+                    .onChange(of: startDate) { start in
+                        if Calendar.current.startOfDay(for: start) > endDate { endDate = start }
+                    }
+                DatePicker("Through", selection: $endDate, in: Calendar.current.startOfDay(for: startDate)..., displayedComponents: .date)
+            }
         }
     }
 
@@ -135,7 +160,7 @@ struct AddEditBudgetScreen: View {
                             .font(AppTypography.caption)
                             .foregroundStyle(.secondary)
                         TextField("Amount", text: binding(for: category))
-                            .keyboardType(.numberPad)
+                            .keyboardType(.decimalPad)
                             .frame(width: 80)
                             .multilineTextAlignment(.trailing)
                     }
@@ -153,24 +178,30 @@ struct AddEditBudgetScreen: View {
 
     private var isValid: Bool {
         !name.trimmingCharacters(in: .whitespaces).isEmpty &&
-        (limitMinor(totalLimitText) ?? 0) > 0 &&
+        (totalLimitMinor ?? 0) > 0 &&
         !categoryLimitsInvalid
     }
 
-    /// Nil when the text can't be stored as a limit: Save stays off, never a substitute 0
-    /// (an empty category field is 0, which shares the total out evenly).
-    private func limitMinor(_ text: String) -> Int64? {
-        AmountFormatter.minorUnits(wholeUnits: text, currency: budgetCurrency)
+    private var totalLimitMinor: Int64? {
+        originalLimit?.unchangedMinorUnits(field: totalLimitText, currency: budgetCurrency)
+            ?? AmountFormatter.minorUnits(field: totalLimitText, currency: budgetCurrency)
+    }
+
+    private func categoryLimitMinor(for category: String) -> Int64? {
+        let text = categoryAmounts[category] ?? ""
+        return originalCategoryLimits[category]?.unchangedMinorUnits(field: text, currency: budgetCurrency)
+            ?? AmountFormatter.minorUnits(field: text, currency: budgetCurrency)
     }
 
     private var categoryLimitsInvalid: Bool {
-        selectedCategories.contains { limitMinor(categoryAmounts[$0] ?? "") == nil }
+        selectedCategories.contains { categoryLimitMinor(for: $0) == nil }
     }
 
     private func toggleCategory(_ category: String) {
         if selectedCategories.contains(category) {
             selectedCategories.remove(category)
             categoryAmounts.removeValue(forKey: category)
+            originalCategoryLimits.removeValue(forKey: category)
         } else {
             selectedCategories.insert(category)
         }
@@ -184,43 +215,61 @@ struct AddEditBudgetScreen: View {
     }
 
     private func saveBudget() {
-        guard isValid, let totalMinor = limitMinor(totalLimitText) else { return }
-
-        // The same month Home and Analytics total, so a budget never reaches into the next one.
-        let month = SpendingPeriod.month()
-        let startMillis = month.startEpochMillis
-        let endMillis = month.endEpochMillis
+        guard isValid, let totalMinor = totalLimitMinor else { return }
+        let period = budgetPeriod
 
         var catLimits: [(String, Int64)] = []
-        for cat in selectedCategories.sorted() {
-            guard let amount = limitMinor(categoryAmounts[cat] ?? "") else { return }
-            catLimits.append(amount > 0 ? (cat, amount) : (cat, totalMinor / Int64(max(1, selectedCategories.count))))
+        let quantum = CurrencyFormatter.zeroDecimalCurrencies.contains(budgetCurrency)
+            ? MinorUnits.shared.factor(currency: budgetCurrency) : 1
+        let count = Int64(max(1, selectedCategories.count))
+        let units = totalMinor / quantum
+        for (index, cat) in selectedCategories.sorted().enumerated() {
+            guard let amount = categoryLimitMinor(for: cat) else { return }
+            let proportionalLimit = (units / count + (Int64(index) < units % count ? 1 : 0)) * quantum
+            let explicitLimit = !(categoryAmounts[cat] ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+            catLimits.append((cat, explicitLimit ? amount : proportionalLimit))
         }
 
+        let saved: Bool
         if let existing = editingBudget {
-            _ = viewModel.updateBudget(
+            saved = viewModel.updateBudget(
                 id: existing.id,
                 name: name.trimmingCharacters(in: .whitespaces),
                 limitMinor: totalMinor,
                 periodType: periodType,
-                startEpochMillis: startMillis,
-                endEpochMillis: endMillis,
+                startEpochMillis: period.startEpochMillis,
+                endEpochMillis: period.endEpochMillis,
                 groupType: groupType,
                 currency: budgetCurrency,
                 categoryLimits: catLimits
             )
         } else {
-            _ = viewModel.createBudget(
+            saved = viewModel.createBudget(
                 name: name.trimmingCharacters(in: .whitespaces),
                 limitMinor: totalMinor,
                 periodType: periodType,
-                startEpochMillis: startMillis,
-                endEpochMillis: endMillis,
+                startEpochMillis: period.startEpochMillis,
+                endEpochMillis: period.endEpochMillis,
                 groupType: groupType,
                 currency: budgetCurrency,
                 categoryLimits: catLimits
             )
         }
+        guard saved else {
+            saveError = true
+            return
+        }
         dismiss()
+    }
+
+    private var budgetPeriod: SpendingPeriod {
+        if periodType == "custom" { return .days(from: startDate, through: endDate) }
+        if let existing = editingBudget, existing.periodType.lowercased() == periodType {
+            return SpendingPeriod(startEpochMillis: existing.startEpochMillis, endEpochMillis: existing.endEpochMillis)
+        }
+        if periodType == "weekly", let week = Calendar.current.dateInterval(of: .weekOfYear, for: Date()) {
+            return SpendingPeriod(startEpochMillis: week.start.epochMillis, endEpochMillis: week.end.epochMillis)
+        }
+        return .month()
     }
 }

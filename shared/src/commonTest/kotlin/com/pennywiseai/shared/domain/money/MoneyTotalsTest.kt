@@ -93,6 +93,16 @@ class MoneyTotalsTest {
     }
 
     @Test
+    fun converter_keeps_original_currency_when_converted_sum_exceeds_storage() {
+        val converter = CurrencyConverter.fromRates("INR", listOf(Triple("USD", "INR", 900_000_000_000L)))
+        val first = txn(6_000_000_000_000L, "USD")
+        assertEquals(5_400_000_000_000_000_000L, converter.convert(first.amountMinor, first.currency))
+        val total = converter.totalOf(listOf(first, first))
+        assertTrue(total.isTotalUnavailable)
+        assertEquals(listOf(CurrencyTotal("USD", 12_000_000_000_000L)), total.unconverted)
+    }
+
+    @Test
     fun converter_totalMatchesSumOfConvertedRows() {
         // Each $0.01 converts to 0.835 -> 0.84; the total is the sum of the rows
         // the charts plot (1.68), not round(0.02 x 83.5) = 1.67.

@@ -86,7 +86,7 @@ private struct BudgetRowView: View {
                 VStack(alignment: .leading, spacing: AppSpacing.xs) {
                     Text(budget.name)
                         .font(AppTypography.headline)
-                    Text(budgetPeriodNote(periodType: budget.periodType, startEpochMillis: budget.startEpochMillis, endEpochMillis: budget.endEpochMillis) ?? budget.periodType.capitalized)
+                    Text(budgetPeriodNote(periodType: budget.periodType, startEpochMillis: budget.startEpochMillis, endEpochMillis: budget.endEpochMillis) ?? budgetPeriodTitle(budget.periodType))
                         .font(AppTypography.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -169,4 +169,13 @@ func budgetPeriodNote(periodType: String, startEpochMillis: Int64, endEpochMilli
 
 func budgetColor(for ratio: Double) -> Color {
     AppColors.budgetColor(for: ratio)
+}
+
+func budgetPeriodTitle(_ periodType: String) -> String {
+    switch periodType.lowercased() {
+    case "monthly": return String(localized: "Monthly")
+    case "weekly": return String(localized: "Weekly")
+    case "custom": return String(localized: "One-time")
+    default: return periodType.capitalized
+    }
 }

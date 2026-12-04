@@ -2,6 +2,9 @@ package com.pennywiseai.parser.core
 
 import java.math.BigDecimal
 
+/** An explicit bank-reported available-credit amount, independent of debt, limits and deposits. */
+data class ParsedAvailableCredit(val amount: BigDecimal, val currency: String)
+
 data class ParsedTransaction(
     val amount: BigDecimal,
     val type: TransactionType,
@@ -28,7 +31,8 @@ data class ParsedTransaction(
     // transaction's: a USD spend on an INR credit card. Null means "same as
     // [currency]" — the common case, and the right answer for a foreign-currency
     // account whose SMS reports its balance in that currency (#888).
-    val accountCurrency: String? = null
+    val accountCurrency: String? = null,
+    val reportedAvailableCredit: ParsedAvailableCredit? = null
 ) {
     fun generateTransactionId(): String {
         val normalizedAmount = amount.setScale(2, java.math.RoundingMode.HALF_UP)
@@ -40,5 +44,3 @@ data class ParsedTransaction(
         return md5Hex(data)
     }
 }
-
-

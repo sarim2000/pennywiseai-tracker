@@ -4,6 +4,7 @@ import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.pennywiseai.shared.data.local.SharedDatabase
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
+import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.local.entity.SharedSubscriptionEntity
 import com.pennywiseai.shared.data.local.entity.SharedTransactionEntity
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
@@ -116,7 +117,7 @@ class SharedBackupRestoreTest {
     }
 
     @Test
-    fun subscriptionsAndCardsAreNotPartOfARestore() = runTest {
+    fun olderBackupsLeaveSubscriptionsAndCardsAlone() = runTest {
         db.subscriptionDao().upsert(
             SharedSubscriptionEntity(merchantName = "Test Stream", amountMinor = 4_990, currency = "JOD", createdAtEpochMillis = 0, updatedAtEpochMillis = 0)
         )
@@ -128,6 +129,66 @@ class SharedBackupRestoreTest {
 
         assertEquals(1, db.subscriptionDao().observeAll().first().size)
         assertEquals(1, db.cardDao().observeAll().first().size)
+    }
+
+    @Test
+    fun subscriptionsRulesAndCardsRoundTripAndAnEmptyCollectionClearsIt() = runTest {
+        val extras = SharedBackupExtras(
+            subscriptions = listOf(
+                SharedSubscriptionEntity(merchantName = "Test Stream", amountMinor = 4_990, currency = "JOD", createdAtEpochMillis = 0, updatedAtEpochMillis = 0)
+            ),
+            rules = listOf(
+                SharedRuleEntity(
+                    id = "synthetic-rule",
+                    name = "Test Rule",
+                    priority = 1,
+                    conditionsJson = """{"type":"merchant_contains","value":"Test Shop"}""",
+                    actionsJson = """{"category":"Food"}""",
+                    isActive = true,
+                    isSystemTemplate = false,
+                    createdAtEpochMillis = june1,
+                    updatedAtEpochMillis = july1
+                )
+            ),
+            cards = listOf(SharedCardEntity(cardLast4 = "0002", bankName = "Test Bank", currency = "JOD", createdAtEpochMillis = 0, updatedAtEpochMillis = 0))
+        )
+
+        dao.replace(snapshot().copy(extras = extras).toTables(july1))
+        assertEquals(extras, dao.read().toSnapshot().extras)
+
+        dao.replace(snapshot().copy(extras = SharedBackupExtras(subscriptions = emptyList())).toTables(july1))
+        assertEquals(extras.copy(subscriptions = emptyList()), dao.read().toSnapshot().extras)
+    }
+
+    @Test
+    fun aMergeKeepsLocalRowsAndRollsBackIfADerivedBalanceCannotBeStored() = runTest {
+        val original = snapshot().let { initial ->
+            initial.copy(
+                accounts = initial.accounts.map { it.copy(openingBalanceMinor = 0, balanceMinor = Long.MIN_VALUE) }
+            )
+        }
+        dao.replace(original.toTables(july1))
+        val before = dao.read().toSnapshot()
+        val incoming = snapshot(transactions = listOf(tx("Duplicate", "hash-1"), tx("New", "new-hash")))
+            .copy(categories = listOf(SharedBackupCategory("New Category", "#336699", false, false, 0)))
+
+        assertFailsWith<IllegalStateException> { dao.mergeAndroid(incoming.toTables(july1)) }
+        assertEquals(before, dao.read().toSnapshot())
+    }
+
+    @Test
+    fun deletedRowsPreventReimportAndLocalAnnotationsArePreserved() = runTest {
+        dao.replace(snapshot().toTables(july1))
+        val removed = dao.read().transactions.single { it.transactionHash == "hash-1" }
+        db.ledgerDao().softDelete(removed.id, july1)
+        val incoming = snapshot(transactions = listOf(tx("Resurrected", "hash-1"), tx("Overwrite", "hash-2"), tx("Fresh", "hash-3")))
+
+        val first = dao.mergeAndroid(incoming.toTables(july1))
+        val second = dao.mergeAndroid(incoming.toTables(july1))
+
+        assertEquals(1, first.transactions)
+        assertEquals(0, second.transactions)
+        assertEquals(setOf("Test Shop", "Fresh"), dao.read().transactions.map { it.merchantName }.toSet())
     }
 
     @Test

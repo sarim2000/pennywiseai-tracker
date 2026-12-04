@@ -452,20 +452,22 @@ class AddViewModel @Inject constructor(
             // A transfer has no category to fill.
             if (categoryChosen || state.merchant.isBlank() || state.transactionType == TransactionType.TRANSFER) return@launch
             val sms = unrecognizedSmsId?.let { unrecognizedSmsRepository.getById(it) }
+            // Shared text stands in for the message, so "SMS Text" rules read it too.
+            val body = sms?.smsBody ?: sharedText
             val draft = TransactionEntity(
                 amount = amount,
                 merchantName = state.merchant.trim(),
                 category = state.category,
                 transactionType = state.transactionType,
                 dateTime = state.date,
-                smsBody = sms?.smsBody,
+                smsBody = body,
                 bankName = state.selectedAccount?.bankName ?: draftBankName,
                 smsSender = sms?.sender,
                 transactionHash = "",
                 currency = state.currency
             )
             val rules = ruleRepository.getActiveRulesByType(state.transactionType)
-            val ruled = ruleEngine.evaluateRules(draft, sms?.smsBody, rules).first.category
+            val ruled = ruleEngine.evaluateRules(draft, body, rules).first.category
             if (ruled == state.category) return@launch
             _transactionUiState.update { current ->
                 // Still the form we evaluated, and the user hasn't picked a category meanwhile.

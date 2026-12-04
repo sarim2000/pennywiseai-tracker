@@ -12,7 +12,7 @@ matters: don't turn on Metro's `includeHilt()` in a module that still runs Hilt'
 processor. The [wiring pattern](#wiring-pattern-for-the-m8-pilot) below is what
 the first pilot feature should copy.
 
-The spike code is on the `spike/m0-4-metro` branch. It is evidence, not for merge.
+The spike code is on the `spike/m0-4-metro` branch of the haithamassoli/pennywiseai-tracker fork. It is evidence, not for merge.
 
 ## Versions
 

@@ -22,7 +22,8 @@ internal class ImportRules(
     private val merchantCategories: Map<String, String>,
     private val categoryIsIncome: Map<String, Boolean>,
     private val rules: List<TransactionRule>,
-    private val ruleEngine: RuleEngine
+    private val ruleEngine: RuleEngine,
+    private val merchantAliases: Map<String, String> = emptyMap()
 ) {
     sealed interface Outcome {
         /** A block rule matched: the row isn't added. */
@@ -36,9 +37,9 @@ internal class ImportRules(
             ?.takeIf { categorize && mappingFits(categoryIsIncome[it], entity.transactionType) }
             ?.let { entity.copy(category = it) }
             ?: entity
-        if (ruleEngine.shouldBlockTransaction(mapped, null, rules) != null) return Outcome.Blocked
+        if (ruleEngine.shouldBlockTransaction(mapped, null, rules, merchantAliases) != null) return Outcome.Blocked
         if (!categorize) return Outcome.Kept(mapped, emptyList())
-        val (ruled, applications) = ruleEngine.evaluateRules(mapped, null, rules)
+        val (ruled, applications) = ruleEngine.evaluateRules(mapped, null, rules, merchantAliases)
         return Outcome.Kept(ruled, applications)
     }
 
@@ -59,7 +60,8 @@ class ImportRulesSource @Inject constructor(
         merchantCategories = merchantMappingRepository.getAllMappingsAsMap(),
         categoryIsIncome = categoryDao.getAllCategoriesList().associate { it.name to it.isIncome },
         rules = ruleRepository.getActiveRules(),
-        ruleEngine = ruleEngine
+        ruleEngine = ruleEngine,
+        merchantAliases = ruleRepository.getMerchantAliases()
     )
 
     /** Saves [applications] against the added row [transactionId], tag actions included. */

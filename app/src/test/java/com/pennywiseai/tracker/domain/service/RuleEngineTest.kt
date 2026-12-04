@@ -783,4 +783,55 @@ class RuleEngineTest {
         assertEquals("Food", result.category)
         assertTrue(applications.isEmpty())
     }
+
+    // --- Display alias and rule order (#1643) ---
+
+    private val aliases = mapOf("Coffee Shop" to "My Cafe")
+
+    private fun merchantRule(op: ConditionOperator, value: String) = rule(
+        RuleCondition(TransactionField.MERCHANT, op, value)
+    )
+
+    private fun fires(rule: TransactionRule, aliasMap: Map<String, String> = aliases) =
+        engine.evaluateRules(txn(), null, listOf(rule.copy(actions = listOf(RuleAction(TransactionField.CATEGORY, ActionType.SET, "Hit")))), aliasMap)
+            .first.category == "Hit"
+
+    @Test
+    fun `positive merchant operators match the alias or the raw name`() {
+        assertTrue(fires(merchantRule(ConditionOperator.CONTAINS, "cafe")))
+        assertTrue(fires(merchantRule(ConditionOperator.EQUALS, "My Cafe")))
+        assertTrue(fires(merchantRule(ConditionOperator.STARTS_WITH, "My ")))
+        assertTrue(fires(merchantRule(ConditionOperator.ENDS_WITH, "Cafe")))
+        assertTrue(fires(merchantRule(ConditionOperator.REGEX_MATCHES, "My C.*")))
+        assertTrue(fires(merchantRule(ConditionOperator.IN, "Other, My Cafe")))
+        // The raw name still matches, with or without an alias.
+        assertTrue(fires(merchantRule(ConditionOperator.CONTAINS, "Coffee")))
+        assertTrue(fires(merchantRule(ConditionOperator.CONTAINS, "Coffee"), emptyMap()))
+    }
+
+    @Test
+    fun `no alias leaves a merchant condition on the raw name only`() {
+        assertFalse(fires(merchantRule(ConditionOperator.CONTAINS, "cafe"), emptyMap()))
+        assertFalse(fires(merchantRule(ConditionOperator.CONTAINS, "cafe"), mapOf("Other" to "My Cafe")))
+    }
+
+    @Test
+    fun `negative merchant operators must hold for both names`() {
+        // Raw lacks "cafe" but the alias has it: not a match.
+        assertFalse(fires(merchantRule(ConditionOperator.NOT_CONTAINS, "cafe")))
+        assertFalse(fires(merchantRule(ConditionOperator.NOT_CONTAINS, "Coffee")))
+        assertTrue(fires(merchantRule(ConditionOperator.NOT_CONTAINS, "zzz")))
+        assertFalse(fires(merchantRule(ConditionOperator.NOT_EQUALS, "My Cafe")))
+        assertTrue(fires(merchantRule(ConditionOperator.NOT_EQUALS, "Other")))
+        assertFalse(fires(merchantRule(ConditionOperator.NOT_IN, "My Cafe")))
+        assertTrue(fires(merchantRule(ConditionOperator.NOT_CONTAINS, "cafe"), emptyMap()))
+    }
+
+    @Test
+    fun `a merchant action is not confused by the alias`() {
+        val setMerchant = rule(RuleAction(TransactionField.MERCHANT, ActionType.APPEND, "!"))
+            .copy(conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "cafe")))
+        val (result, _) = engine.evaluateRules(txn(), null, listOf(setMerchant), aliases)
+        assertEquals("Coffee Shop!", result.merchantName)
+    }
 }

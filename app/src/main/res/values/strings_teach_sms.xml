@@ -39,6 +39,7 @@
     <string name="teach_taught_title">Taught messages</string>
     <string name="teach_auto_add_offer">Add messages like this from %1$s automatically?</string>
     <string name="teach_auto_add_switch">Add %1$s messages automatically</string>
+    <string name="teach_auto_add_offer_support">Only new messages that a taught shape reads. You can switch it off under Taught.</string>
     <string name="teach_auto_add_support">Only new messages that a taught shape reads. A message with the exact same text as an earlier one still waits for you to tap Add.</string>
     <string name="teach_auto_add_turn_on">Turn on</string>
     <string name="teach_auto_add_not_now">Not now</string>

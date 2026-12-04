@@ -230,7 +230,7 @@ fun UnrecognizedSmsScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = stringResource(R.string.teach_auto_add_support),
+                            text = stringResource(R.string.teach_auto_add_offer_support),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

@@ -276,7 +276,23 @@ class AddViewModel @Inject constructor(
             // If launched via "Duplicate", prefill the transaction form from the
             // source. Done after the default currency so the source's currency wins.
             sourceTransactionId?.let { prefillFromTransaction(it) }
-            sharedText?.let { text ->
+            // A whole transaction read from the text (a copied bank email or SMS) fills the
+            // form; nothing read falls back to the amount-only guess below. Reviewed, never saved.
+            val read = sharedText?.let { SharedTextTransaction.read(it) }
+            if (sharedText != null && read != null) {
+                if (read.type != TransactionType.EXPENSE) updateTransactionType(read.type)
+                _transactionUiState.update {
+                    it.copy(
+                        amount = read.amount.toPlainString(),
+                        currency = read.currency,
+                        merchant = read.merchant ?: it.merchant,
+                        date = read.dateTime ?: it.date,
+                        notes = sharedText
+                    )
+                }
+                // Only an account whose last 4 digits match exactly one existing account in this currency.
+                selectAccount(null, read.last4)
+            } else sharedText?.let { text ->
                 val guess = SharedTextAmount.extract(text)
                 _transactionUiState.update {
                     // Only prefill an amount in the form's own currency: "$12" shared

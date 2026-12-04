@@ -17,7 +17,8 @@ import java.math.BigDecimal
  *
  * [viewedAccountKey] is the one account the list is filtered to, if any: its transfers
  * are then also split into [CurrencyTotals.transferIn] / [CurrencyTotals.transferOut]
- * by the sign each row shows in that account's list ([TransferRows.transferSign]).
+ * by the sign each row shows in that account's list ([TransferRows.transferSign]), for a
+ * currency whose every transfer has a sign; otherwise they stay null (single figure).
  */
 internal fun calculateCurrencyGroupedTotals(
     transactions: List<TransactionEntity>,
@@ -72,11 +73,14 @@ internal fun calculateCurrencyGroupedTotals(
         val transfer = transfers
             .countingTransferPairsOnce { it }
             .sumOf { it.amount }
-        // An account's list shows each of its transfers once, signed "+" or "-"; a row
-        // with the account on both sides has no sign and counts in neither.
-        fun transfersSigned(sign: String) = viewedAccountKey?.let { key ->
-            transfers.filter { TransferRows.transferSign(it, key) == sign }.sumOf { it.amount }
-        }
+        // With one account in view its list shows each transfer once, signed "+" or "-".
+        // Split only when every listed transfer has a sign: a row with no direction (a
+        // parsed SMS, or the account on both sides) would otherwise count in neither half,
+        // so that currency keeps the single [transfer] figure. No transfers: single zero.
+        val signs = viewedAccountKey?.let { key -> transfers.map { TransferRows.transferSign(it, key) } }
+        val split = signs != null && signs.isNotEmpty() && signs.none { it.isEmpty() }
+        fun transfersSigned(sign: String) =
+            if (split) transfers.filter { TransferRows.transferSign(it, viewedAccountKey!!) == sign }.sumOf { it.amount } else null
 
         val investment = currencyTransactions
             .filter { it.transactionType == TransactionType.INVESTMENT }
@@ -137,15 +141,21 @@ internal suspend fun resolveFilteredTotals(
         var credit = BigDecimal.ZERO
         var transfer = BigDecimal.ZERO
         var investment = BigDecimal.ZERO
-        var transferIn: BigDecimal? = null
-        var transferOut: BigDecimal? = null
+        var transferIn = BigDecimal.ZERO
+        var transferOut = BigDecimal.ZERO
+        // Split only if some currency is split and none has transfers it can't sign.
+        var anySplit = false
+        var anyUnsplit = false
         var count = 0
         for ((cur, totals) in groupedTotals.totalsByCurrency) {
-            // Null stays null (no account in view); an unconvertible bucket adds nothing.
-            val inBucket = totals.transferIn?.let { if (cur == currency) it else convertOrNull(it, cur, currency) ?: BigDecimal.ZERO }
-            val outBucket = totals.transferOut?.let { if (cur == currency) it else convertOrNull(it, cur, currency) ?: BigDecimal.ZERO }
-            if (inBucket != null) transferIn = (transferIn ?: BigDecimal.ZERO) + inBucket
-            if (outBucket != null) transferOut = (transferOut ?: BigDecimal.ZERO) + outBucket
+            if (totals.transferIn != null && totals.transferOut != null) {
+                anySplit = true
+                // An unconvertible bucket adds nothing, as for the other figures.
+                transferIn += if (cur == currency) totals.transferIn else convertOrNull(totals.transferIn, cur, currency) ?: BigDecimal.ZERO
+                transferOut += if (cur == currency) totals.transferOut else convertOrNull(totals.transferOut, cur, currency) ?: BigDecimal.ZERO
+            } else if (totals.transfer.signum() != 0) {
+                anyUnsplit = true
+            }
             if (cur == currency) {
                 income += totals.income
                 expenses += totals.expenses
@@ -170,7 +180,8 @@ internal suspend fun resolveFilteredTotals(
         // the user-visible math. Those channels live on the home Cash-Flow
         // card as deliberately separate categories.
         val netBalance = income - expenses
-        FilteredTotals(income, expenses, credit, transfer, investment, netBalance, count, transferIn, transferOut)
+        FilteredTotals(income, expenses, credit, transfer, investment, netBalance, count,
+            transferIn.takeIf { anySplit && !anyUnsplit }, transferOut.takeIf { anySplit && !anyUnsplit })
     } else {
         val currencyTotals = groupedTotals.getTotalsForCurrency(currency)
         FilteredTotals(

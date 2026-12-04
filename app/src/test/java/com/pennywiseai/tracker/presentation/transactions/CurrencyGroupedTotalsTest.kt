@@ -125,12 +125,43 @@ class CurrencyGroupedTotalsTest {
         assertSame("180", usd.transfer)
     }
 
+    /** A parsed SMS transfer: filed under the account, no from/to. */
+    private fun unsigned(amount: String) = tx(amount, TransactionType.TRANSFER)
+
+    private fun usd(vararg rows: com.pennywiseai.tracker.data.database.entity.TransactionEntity) =
+        calculateCurrencyGroupedTotals(rows.toList(), viewedAccountKey = viewed).totalsByCurrency.getValue("USD")
+
     @Test
-    fun aTransferWithTheAccountOnBothSidesCountsInNeither() {
-        val rows = listOf(transfer("7", "1002", "1002"), transfer("100", "1001", "1002"))
-        val usd = calculateCurrencyGroupedTotals(rows, viewedAccountKey = viewed).totalsByCurrency.getValue("USD")
-        assertSame("100", usd.transferIn)
-        assertSame("0", usd.transferOut)
+    fun allSignedSplitsAndInPlusOutIsTheSingleFigure() {
+        val t = usd(transfer("100", "1001", "1002"), transfer("30", "1002", "3003"))
+        assertSame("100", t.transferIn)
+        assertSame("30", t.transferOut)
+        assertSame("130", t.transfer)
+    }
+
+    @Test
+    fun oneUnsignedAmongSignedKeepsTheSingleFigure() {
+        val t = usd(transfer("100", "1001", "1002"), transfer("30", "1002", "3003"), unsigned("5000"))
+        assertEquals(null, t.transferIn)
+        assertEquals(null, t.transferOut)
+        assertSame("5130", t.transfer)
+    }
+
+    @Test
+    fun aTransferWithTheAccountOnBothSidesKeepsTheSingleFigure() {
+        val t = usd(transfer("7", "1002", "1002"), transfer("100", "1001", "1002"))
+        assertEquals(null, t.transferIn)
+        assertEquals(null, t.transferOut)
+        assertSame("107", t.transfer)
+    }
+
+    @Test
+    fun aCurrencySplitsOnItsOwnWhileAnotherStaysSingle() {
+        val rows = listOf(transfer("100", "1001", "1002"), unsigned("500").copy(currency = "INR"))
+        val totals = calculateCurrencyGroupedTotals(rows, viewedAccountKey = viewed).totalsByCurrency
+        assertSame("100", totals.getValue("USD").transferIn)
+        assertEquals(null, totals.getValue("INR").transferIn)
+        assertSame("500", totals.getValue("INR").transfer)
     }
 
     @Test
@@ -141,10 +172,12 @@ class CurrencyGroupedTotalsTest {
     }
 
     @Test
-    fun anAccountInViewWithNoTransfersReadsZeroEachWay() {
-        val usd = calculateCurrencyGroupedTotals(listOf(tx("10")), viewedAccountKey = viewed).totalsByCurrency.getValue("USD")
-        assertSame("0", usd.transferIn)
-        assertSame("0", usd.transferOut)
+    fun anAccountInViewWithNoTransfersShowsTheSingleZero() {
+        // Deliberate: nothing to split, so the plain Transfer figure (zero) shows.
+        val t = usd(tx("10"))
+        assertEquals(null, t.transferIn)
+        assertEquals(null, t.transferOut)
+        assertSame("0", t.transfer)
     }
 
     @Test

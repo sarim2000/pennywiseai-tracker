@@ -204,4 +204,29 @@ class ResolveFilteredTotalsTest {
         assertEquals(null, totals.transferIn)
         assertEquals(null, totals.transferOut)
     }
+
+    @Test
+    fun `unified is the single figure when a currency with transfers is unsplit`() = runTest {
+        val unsplit = bucket("INR").let { it.first to it.second.copy(transfer = BigDecimal("500"), transferAcrossCurrencies = BigDecimal("500")) }
+        val totals = resolveFilteredTotals(
+            grouped(withDirection(bucket("USD"), "10", "4"), unsplit),
+            "USD",
+            isUnified = true,
+            rates("INR" to "0.01"),
+        )
+        assertEquals(null, totals.transferIn)
+        assertEquals(null, totals.transferOut)
+    }
+
+    @Test
+    fun `unified ignores a currency with no transfers`() = runTest {
+        val totals = resolveFilteredTotals(
+            grouped(withDirection(bucket("USD"), "10", "4"), bucket("INR")),
+            "USD",
+            isUnified = true,
+            rates("INR" to "0.01"),
+        )
+        assertSame("10", totals.transferIn!!)
+        assertSame("4", totals.transferOut!!)
+    }
 }

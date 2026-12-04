@@ -54,6 +54,8 @@ import com.pennywiseai.tracker.domain.loan.LoanOverflow
 import com.pennywiseai.tracker.presentation.goals.AddToGoalSheet
 import com.pennywiseai.tracker.presentation.goals.TowardGoalsSection
 import com.pennywiseai.tracker.presentation.goals.TransactionGoalsViewModel
+import com.pennywiseai.tracker.presentation.household.HouseholdTransactionSection
+import com.pennywiseai.tracker.presentation.household.HouseholdTransactionViewModel
 import com.pennywiseai.tracker.presentation.split.SplitBillSheet
 import com.pennywiseai.tracker.presentation.split.SplitBillViewModel
 import com.pennywiseai.tracker.presentation.split.SplitSection
@@ -93,7 +95,8 @@ fun TransactionDetailScreen(
     viewModel: TransactionDetailViewModel = hiltViewModel(),
     goalsViewModel: TransactionGoalsViewModel = hiltViewModel(),
     splitViewModel: SplitBillViewModel = hiltViewModel(),
-    reimbursementViewModel: TransactionReimbursementViewModel = hiltViewModel()
+    reimbursementViewModel: TransactionReimbursementViewModel = hiltViewModel(),
+    householdViewModel: HouseholdTransactionViewModel = hiltViewModel()
 ) {
     val transaction by viewModel.transaction.collectAsStateWithLifecycle()
     val isEditMode by viewModel.isEditMode.collectAsStateWithLifecycle()
@@ -148,6 +151,7 @@ fun TransactionDetailScreen(
     LaunchedEffect(Unit) { splitViewModel.changed.collect { viewModel.loadTransaction(transactionId) } }
     // Reimbursable (#1389): same reload after a change.
     LaunchedEffect(transaction) { reimbursementViewModel.setTransaction(transaction) }
+    LaunchedEffect(transaction) { householdViewModel.setTransaction(transaction) }
     LaunchedEffect(Unit) { reimbursementViewModel.changed.collect { viewModel.loadTransaction(transactionId) } }
     var showPaidBackBy by rememberSaveable { mutableStateOf(false) }
     fun closeAddToGoal() { showAddToGoal = false; goalsViewModel.closeSheet() }
@@ -424,6 +428,7 @@ fun TransactionDetailScreen(
                         )
                     }
                 },
+                household = { HouseholdTransactionSection(householdViewModel) },
                 onCategoryClick = {
                     // A split row's categories live in the editor's split section.
                     // Unknown yet (still loading): do nothing rather than guess.
@@ -736,6 +741,7 @@ private fun TransactionDetailContent(
     towardGoals: @Composable () -> Unit,
     splitWith: @Composable () -> Unit,
     reimbursement: @Composable () -> Unit,
+    household: @Composable () -> Unit,
     whatWasThis: @Composable () -> Unit,
     onCategoryClick: () -> Unit,
     hasClassificationAction: Boolean,
@@ -793,6 +799,7 @@ private fun TransactionDetailContent(
                 towardGoals = towardGoals,
                 splitWith = splitWith,
                 reimbursement = reimbursement,
+                household = household,
                 whatWasThis = whatWasThis,
                 onCategoryClick = onCategoryClick,
                 onEditClick = { viewModel.enterEditMode() },

@@ -51,6 +51,7 @@ class AccountBalanceRepositoryAccountTypeTest {
         override fun webhookLogDao(): WebhookLogDao = error("unused")
         override fun webhookCursorDao(): WebhookCursorDao = error("unused")
         override fun goalDao(): com.pennywiseai.tracker.data.database.dao.GoalDao = error("unused")
+        override fun householdDao(): com.pennywiseai.tracker.data.database.dao.HouseholdDao = error("unused")
         override fun webhookDeliveredTransactionDao(): WebhookDeliveredTransactionDao = error("unused")
         override suspend fun clearAllTables() = Unit
     }

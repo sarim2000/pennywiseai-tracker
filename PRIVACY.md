@@ -27,6 +27,7 @@ PennyWise AI is built with privacy as the core principle. We believe your financ
 - All data is stored in a local SQLite database on your device
 - Database is protected by Android's app sandboxing
 - Data is only accessible to PennyWise AI app
+- If you use Household (optional, see below), what your partner shares with you is stored in the same database, in separate tables. It never mixes into your own totals, budgets, analytics or AI, and it isn't included in backups
 
 ### Data Deletion
 - Uninstalling the app completely removes all data
@@ -61,6 +62,7 @@ PennyWise AI is built with privacy as the core principle. We believe your financ
 - **Model Download**: One-time download of the ~1.5GB Qwen 2.5 model from a public Cloudflare R2 bucket, verified against a SHA-256 checksum before use
 - **Exchange Rates**: Multi-currency features fetch current rates from open.er-api.com; only the currency code is sent
 - **Parse Reports**: The "report a parsing problem" action opens pennywise.zynth.dev with the SMS text and sender ID pre-filled. The link also carries an encrypted device identifier — your Android device ID plus a timestamp, RSA-encrypted on-device before it leaves. Opening the page sends these details to the server right away to generate a parsed preview; submitting the report itself remains a separate user action
+- **Household (optional, off by default)**: Only after you pair with your partner in person, the expenses you choose to share and your household's budgets travel end-to-end encrypted through a household mailbox (see "Household" below)
 - **AI Access (optional, off by default)**: Only while you have started an AI session, answers to a connected AI app's questions travel from your phone through PennyWise's relay (see "Connected AI Apps" below)
 - **Online voice (optional)**: Only for voice languages marked online, and only after you agreed for that speech service, your speech goes to your phone's default speech service (see Microphone above). PennyWise itself receives nothing
 - **App Updates**: Google Play Store variant uses Play Services for app updates (F-Droid variant does not)
@@ -71,7 +73,7 @@ No location or camera permission is requested.
 ## Third-Party Services
 
 PennyWise AI does **NOT** use:
-- ❌ Cloud storage, backup, or sync of your transaction data
+- ❌ Cloud storage or backup of your transaction data, or sync of anything you haven't chosen to share. The optional Household feature syncs only what you share with your partner, end-to-end encrypted (see "Household" below)
 - ❌ Analytics services (Google Analytics, Firebase, etc.)
 - ❌ Crash reporting services
 - ❌ Advertising networks
@@ -100,6 +102,17 @@ You can connect Claude, ChatGPT or another app that supports MCP so it can answe
 - **What it never gets**: SMS text, full account numbers, UPI or reference numbers, notes, receipts, loans or your settings. It cannot change anything unless you turn on Let AI apps make changes, and never deletes transactions.
 - **The AI provider** (for example Anthropic or OpenAI) receives the answers it reads, under its own privacy policy.
 - **Control**: stop the session any time from the notification, disconnect one app or all of them in Settings → Connect Claude / ChatGPT. Disconnecting all also deletes your phone's ID from the relay.
+
+## Household (optional)
+
+Household lets two people see one picture of their shared spending while each keeps their own private. It is off until you pair two phones in person.
+
+- **You choose what's shared, on your own phone.** Account by account (all off at first), with a delay for each: now, after 15 minutes, or only when you tap Share. An account's sharing starts from the moment you turn it on: nothing older is sent on its own. You can mark any single transaction Mine or Ours, and marking an older one Ours sends that one transaction. Your partner can't see or change these settings.
+- **What your partner sees for each shared expense**: amount and currency, merchant (with long numbers such as references and card numbers hidden), category, and date and time. They also see the household's budgets, its category names, the household name and time zone, and the display name you chose.
+- **What is never shared**: balances, account numbers, SMS text, notes, receipts, income, transfers and investments, your settings, and any expense you keep as Mine.
+- **How it travels**: each phone encrypts and signs what it shares with keys that never leave the two phones. It goes through a household mailbox (a Cloudflare Worker, PennyWise's or one you host yourself) that holds the encrypted batches until your partner's phone has fetched them, and never serves them after 45 days. The mailbox can't read them. It sees a random household ID, a stable ID for each phone derived from that phone's household key, the current key generation, when and how much encrypted data each phone sends, and IP addresses. Its request logs are turned off.
+- **Notifications** about the household never show an amount, a merchant or your partner's name.
+- **Control**: pause or leave at any time, offline and without your partner's approval. What was already shared can't be recalled from your partner's phone. Removing the household deletes everything it showed from your phone.
 
 ## Data Export
 
@@ -134,7 +147,7 @@ For privacy concerns or questions:
 
 ## Summary
 
-**Your financial data lives on your phone.** Transactions, balances, budgets, and chat history all sit in a local database inside the app sandbox, and uninstalling removes everything. PennyWise has no analytics or cloud-sync backend; the outbound requests listed under Internet Permission are the complete list.
+**Your financial data lives on your phone.** Transactions, balances, budgets, and chat history all sit in a local database inside the app sandbox, and uninstalling removes everything. PennyWise has no analytics backend, and the only sync is the optional, end-to-end encrypted Household mailbox for what you choose to share with your partner; the outbound requests listed under Internet Permission are the complete list.
 
 ---
 

@@ -449,7 +449,8 @@ class AddViewModel @Inject constructor(
             delay(RULES_DEBOUNCE_MS)
             val state = _transactionUiState.value
             val amount = state.amount.toBigDecimalOrNull()?.takeIf { it.signum() > 0 } ?: return@launch
-            if (categoryChosen || state.merchant.isBlank()) return@launch
+            // A transfer has no category to fill.
+            if (categoryChosen || state.merchant.isBlank() || state.transactionType == TransactionType.TRANSFER) return@launch
             val sms = unrecognizedSmsId?.let { unrecognizedSmsRepository.getById(it) }
             val draft = TransactionEntity(
                 amount = amount,
@@ -974,9 +975,9 @@ class AddViewModel @Inject constructor(
     }
 }
 
-/** What the form says when a save didn't land. */
 private const val RULES_DEBOUNCE_MS = 300L
 
+/** What the form says when a save didn't land. */
 private fun SaveOutcome.message(failed: Int): UiText = when (this) {
     SaveOutcome.Refused -> UiText.Res(R.string.add_error_duplicate)
     is SaveOutcome.Failed -> error.message?.let { UiText.Plain(it) } ?: UiText.Res(failed)

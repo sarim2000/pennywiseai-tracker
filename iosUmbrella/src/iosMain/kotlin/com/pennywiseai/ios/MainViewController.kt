@@ -1,6 +1,7 @@
 package com.pennywiseai.ios
 
 import androidx.compose.ui.window.ComposeUIViewController
+import com.pennywiseai.ios.spike.SpikeApp
 import platform.UIKit.UIViewController
 
 /**
@@ -10,6 +11,5 @@ import platform.UIKit.UIViewController
  */
 @Suppress("ktlint:standard:function-naming")
 fun MainViewController(chrome: NavChromeBridge): UIViewController = ComposeUIViewController {
-    // The UI joins in the next change; chrome keeps its defaults until then.
-    chrome.state
+    SpikeApp(chrome)
 }

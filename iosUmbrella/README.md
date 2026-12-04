@@ -1,9 +1,9 @@
 # :iosUmbrella
 
 Builds `PennyWiseKit`, the static framework the iOS app links to reach the
-Kotlin Multiplatform modules. It holds the iOS entry points (the Compose root
-view controller and platform registration, added with the iOS shell) and
-exports what Swift needs.
+Kotlin Multiplatform modules. It holds the iOS entry points and exports what
+Swift needs. It is the iOS composition root, so it renders Compose
+Multiplatform UI (`pennywise.kmp.compose-base`).
 
 - **Belongs here:** iOS entry points and the `export(...)` list.
 - **Doesn't belong here:** feature, data or UI code (it lives in `core/*` and
@@ -16,8 +16,25 @@ exports what Swift needs.
 - **Package:** `com.pennywiseai.ios`
 - **Owner:** maintainers
 
-iOS targets only (`pennywise.kmp.base`), so `settings.gradle.kts` includes it
-on macOS only. The legacy app still links `:shared`'s `Shared` framework; both build
-from the same checkout.
+## Entry points
+
+| Kotlin | Swift | What |
+|---|---|---|
+| `MainViewController(chrome)` | `MainViewControllerKt.MainViewController(chrome:)` | The whole shared UI in one `UIViewController` |
+| `NavChromeBridge` | `NavChromeBridge()` | The native tab bar's contract: Compose publishes `NavChromeState` (root tab or none, docked action, Ask, theme `primary` ARGB and dark flag, layout direction, modal up); Swift reports `selectTab(index:)`, `onAsk()`, `onDockedAction()` and `setBottomBarInset(points:)` |
+| `NavChromeBridge.observe(onChange:)` | returns `Cancellable` | Main-thread delivery of the current state and every change, until `cancel()` |
+
+`iosApp/PennyWiseNext/Shell/RootViewController.swift` is the one caller.
+
+## Spike code
+
+`com.pennywiseai.ios.spike` is spike S1's UI (`docs/spikes/s1-ios-shell.md`):
+a simplified copy of Android's Home skeleton and the rendering checks, on
+synthetic data. It is replaced by `core/designsystem`, `core/ui`,
+`core/navigation` and the feature modules in M6–M8; don't build on it.
 
     ./gradlew :iosUmbrella:linkDebugFrameworkIosSimulatorArm64
+
+iOS targets only, so `settings.gradle.kts` includes it on macOS only. The
+legacy app still links `:shared`'s `Shared` framework; both build from the
+same checkout.

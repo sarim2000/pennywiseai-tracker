@@ -8,6 +8,12 @@ Empty for now. It will hold `Decimal`, the amount type of common code: `expect c
 - **Package:** `com.pennywiseai.core.decimal`
 - **Owner:** maintainers
 
+The common tests check the iOS actual against golden tables the real JDK writes
+(`src/commonTest/golden/`, regenerated with `GOLDEN_REGEN=1`). They also check
+ports of the app's converters and backup serializers against the formats in
+`docs/stored-formats.md`. `docs/spikes/s2-decimal.md` records why the iOS side is
+written in-house.
+
 Built with `pennywise.kmp.library` (`build-logic`, see `docs/architecture.md`). Its
 `commonMain` compiles for Android and iOS, so it imports no `android.*`,
 `java.*`, `javax.*` or `R` (`ArchitectureTest`), and a new project

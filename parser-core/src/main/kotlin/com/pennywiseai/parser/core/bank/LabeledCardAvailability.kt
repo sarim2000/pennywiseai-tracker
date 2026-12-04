@@ -24,7 +24,11 @@ internal fun labeledCardAvailability(
     if (expectedCurrency != null && currency != expectedCurrency) return null
     val afterValue = value.range.last + 1
     if (afterValue != message.length && availabilityTrailer.matchAt(message, afterValue) == null) return null
-    val raw = value.groupValues[2]
+    return groupedCardAvailability(value.groupValues[2], currency)
+}
+
+/** The currency has already been read from an explicit availability field. */
+internal fun groupedCardAvailability(raw: String, currency: String): ParsedAvailableCredit? {
     if (!standardAmount.matches(raw) && !(currency == "INR" && indianGroupedAmount.matches(raw))) return null
     return raw.replace(",", "").toBigDecimalOrNull()?.let { ParsedAvailableCredit(it, currency) }
 }

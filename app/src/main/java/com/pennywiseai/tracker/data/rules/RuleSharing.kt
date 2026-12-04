@@ -79,7 +79,8 @@ object RuleSharingCodec {
 
     fun encode(rules: List<TransactionRule>): String = json.encodeToString(
         SharedRuleSet(
-            rules = exportable(rules).map { rule ->
+            // Oldest first: an import stamps rules in file order, and the later one wins a tie.
+            rules = exportable(rules).sortedWith(compareBy({ it.createdAt }, { it.id })).map { rule ->
                 SharedRule(
                     name = rule.name,
                     description = rule.description,

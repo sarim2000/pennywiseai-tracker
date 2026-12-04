@@ -1,6 +1,6 @@
 # KMP pilot slice: Categories
 
-The first feature to go through the whole KMP path (database, repository, ViewModel, Compose screen, strings, backup, switch, iOS entry point) before any wide move ([ADR-0004](adr/0004-one-kmp-codebase-with-compose-multiplatform.md)). The pick is **Categories**: the list, the edit sheet, the icon and colour picker, and the one-level hierarchy, opened from Settings.
+The first feature to go through the whole KMP path (database, repository, ViewModel, Compose screen, strings, backup, switch, iOS entry point) before any wide move ([ADR-0004](adr/0004-one-kmp-codebase-with-compose-multiplatform.md)). This is plan task M0.9; the slice itself is built in M3.4b. The pick is **Categories**: the list, the edit sheet, the icon and colour picker, and the one-level hierarchy, opened from Settings.
 
 ## What moves
 
@@ -24,7 +24,7 @@ The first feature to go through the whole KMP path (database, repository, ViewMo
 | Localized strings | Yes | 40 keys used by the screen, ViewModel and sheet live in `app/src/main/res/values/strings_analytics.xml` (`categories_*`, `category_edit_*`), not in a categories file. The icon picker uses `strings_category_icons.xml`, and built-in category names come from `strings_categories.xml`. All three have 13 translations. |
 | A sheet with fields | Yes | `CategoryEditDialog`: name field, income/expense choice, parent dropdown, icon and colour. |
 | A switch | **No** | The categories UI has none. Income/expense is a `ConnectedChoiceRow`, and hide/unhide is an eye `IconButton` on each row. See below. |
-| An iOS entry point | Yes | Legacy iOS opens `CategoriesScreen` from Settings → Data Management (`iosApp/iosApp/Screens/Settings/SettingsScreen.swift`, with `CategoriesScreen.swift` and `AddEditCategoryScreen.swift` beside it). In "PennyWise Next", the umbrella framework registers the `Categories` route and a Settings row opens it. |
+| An iOS entry point | Yes | Legacy iOS opens `CategoriesScreen` from Settings → Data Management (`iosApp/iosApp/Screens/Settings/SettingsScreen.swift`, with `CategoriesScreen.swift` and `AddEditCategoryScreen.swift` beside it). In the iOS app rebuilt in place ([ADR-0012](adr/0012-rebuild-the-ios-app-in-place.md)), the umbrella framework registers the `Categories` route and a Settings row opens it. |
 
 ### The switch
 
@@ -44,4 +44,4 @@ Legacy iOS uses a `Toggle` for "Income category" in `AddEditCategoryScreen.swift
 - **Components from `ui/components`**: `PennyWiseFormSheet`, `ConnectedChoiceRow` (`ConnectedToggleGroup.kt`), `RoundedField`, `CustomTitleTopAppBar`, `CategoryAvatar`, `CategoryChip`, `cards/PennyWiseCardV2` and `cards/SectionHeaderV2`, plus the theme tokens.
 - **Strings.** The converter must move keys out of `strings_analytics.xml` rather than move whole files, or split that file first, keeping the Crowdin translations.
 
-The slice is done when the screen runs from commonMain on Android with no visible change (apart from the switch, if option 1 is approved), a backup round-trip keeps every category field, and a signed "Next" build opens the same screen from Settings in light and dark, English and Arabic.
+The slice is done when the screen runs from commonMain on Android with no visible change (apart from the switch, if option 1 is approved), a backup round-trip keeps every category field, and a signed build of the rebuilt iOS app opens the same screen from Settings in light and dark, English and Arabic.

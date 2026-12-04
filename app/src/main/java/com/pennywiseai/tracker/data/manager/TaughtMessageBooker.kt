@@ -117,7 +117,8 @@ class TaughtMessageBooker @Inject constructor(
         // Any row for this text, waiting, settled or dismissed, means it was seen: a redelivery, a
         // re-post, or text the user dismissed. Identical text later is also caught, and is offered
         // as a suggestion rather than risk booking one payment twice.
-        if (attempt { unrecognizedSms.find(sender, body) } != null) return null
+        // A lookup that fails counts as seen: nothing is added on its own without knowing.
+        if (attempt { unrecognizedSms.find(sender, body) == null } != true) return null
         val parsed = read(sender, body, timestamp) ?: return null
         val result = attempt { save(parsed) } ?: return null
         if (result.failed || (!result.success && !result.intentionallySkipped && !result.blockedByRule)) return null

@@ -301,6 +301,36 @@ class TransactionListFiltersTest {
         assertEquals(listOf(2L), ids(filterTrackedTransactionsByAccount(rows, null, null, setOf(ignoredKey), emptyMap())))
     }
 
+    @Test
+    fun `a wallet's own rows are judged like the unfiltered list, not by the other-side rule`() {
+        val wallet = "eMola_WALLET"
+        val rows = listOf(tx(1, bank = "eMola", last4 = null))
+        val profiles = mapOf(3L to setOf(wallet))
+        // Unfiltered, a row with no account number counts as Personal (hidden under Business).
+        assertEquals(ids(filterTrackedByProfile(rows, 3, emptySet(), profiles)), ids(filterTrackedTransactionsByAccount(rows, wallet, 3, emptySet(), profiles)))
+        assertEquals(ids(filterTrackedByProfile(rows, ProfileEntity.PERSONAL_ID, emptySet(), profiles)), ids(filterTrackedTransactionsByAccount(rows, wallet, ProfileEntity.PERSONAL_ID, emptySet(), profiles)))
+    }
+
+    @Test
+    fun `an own row the profile drops does not hide the transfer`() {
+        val savings = "Test Bank_5678"
+        val income = tx(1, type = TransactionType.INCOME, last4 = "5678", profileId = 3)
+        val rows = listOf(income, transfer(2, from = "1234", to = "5678"))
+        assertEquals(listOf(2L), ids(filterTrackedTransactionsByAccount(rows, savings, ProfileEntity.PERSONAL_ID, emptySet(), emptyMap())))
+        // In the profile that tracks the income, the income still hides the transfer.
+        assertEquals(listOf(1L), ids(filterTrackedTransactionsByAccount(rows, savings, 3, emptySet(), emptyMap())))
+    }
+
+    @Test
+    fun `with no account filter the result is the tracked rows`() {
+        val rows = listOf(transfer(1, from = "0000", to = "1234"), tx(2), tx(3, profileId = 3))
+        val profiles = mapOf(3L to setOf(target))
+        assertEquals(
+            filterTrackedByProfile(rows, 3, setOf(ignoredKey), profiles),
+            filterTrackedTransactionsByAccount(rows, "", 3, setOf(ignoredKey), profiles),
+        )
+    }
+
     // ─── Tag ─────────────────────────────────────────────────────────────────
 
     private val tagged = mapOf(1L to listOf("Home", "Work Trip"), 2L to listOf("Work"))

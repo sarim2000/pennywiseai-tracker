@@ -132,12 +132,15 @@ fun filterTransactionsByAccount(
 ): List<TransactionEntity> {
     if (accountKey.isNullOrBlank()) return transactions
     return transactions.filter { tx ->
-        val wallet = tx.bankName != null && tx.accountNumber == null &&
-            "${tx.bankName}_${AccountBalanceEntity.WALLET_ACCOUNT_MARKER}" == accountKey
-        "${tx.bankName}_${tx.accountNumber}" == accountKey ||
-            wallet ||
-            TransferRows.isListedUnder(tx, accountKey, transactions)
+        isFiledUnder(tx, accountKey) || TransferRows.isListedUnder(tx, accountKey, transactions)
     }
+}
+
+/** Whether [tx] is filed under the account [accountKey] itself, a wallet's rows (no account number) included. */
+private fun isFiledUnder(tx: TransactionEntity, accountKey: String): Boolean {
+    val wallet = tx.bankName != null && tx.accountNumber == null &&
+        "${tx.bankName}_${AccountBalanceEntity.WALLET_ACCOUNT_MARKER}" == accountKey
+    return "${tx.bankName}_${tx.accountNumber}" == accountKey || wallet
 }
 
 /**
@@ -163,11 +166,17 @@ fun filterTrackedTransactionsByAccount(
     val accountProfile = profileAccountKeys.entries.firstOrNull { (_, keys) -> accountKey in keys }?.key
         ?: ProfileEntity.PERSONAL_ID
     val accountIgnored = accountKey in ignoredAccountKeys
-    return filterTransactionsByAccount(transactions, accountKey).filter { tx ->
-        if ("${tx.bankName}_${tx.accountNumber}" == accountKey) {
+    // "The account already has its own row" only counts rows this profile tracks: a row the
+    // filter drops must not hide the transfer too.
+    val ownTracked = transactions.filter {
+        isFiledUnder(it, accountKey) && it.isTracked(profileId, ignoredAccountKeys, profileAccountKeys)
+    }
+    return transactions.filter { tx ->
+        if (isFiledUnder(tx, accountKey)) {
             tx.isTracked(profileId, ignoredAccountKeys, profileAccountKeys)
         } else {
-            !accountIgnored && (profileId == null || (tx.profileId ?: accountProfile) == profileId)
+            TransferRows.isListedUnder(tx, accountKey, ownTracked) &&
+                !accountIgnored && (profileId == null || (tx.profileId ?: accountProfile) == profileId)
         }
     }
 }

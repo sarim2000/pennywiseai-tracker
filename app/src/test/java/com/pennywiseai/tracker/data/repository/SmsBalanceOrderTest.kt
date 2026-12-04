@@ -2,7 +2,7 @@ package com.pennywiseai.tracker.data.repository
 
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.AccountBalanceDao
-import com.pennywiseai.tracker.data.database.dao.BalanceRowAfter
+import com.pennywiseai.tracker.data.database.dao.BalanceRowAt
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.withTransaction
@@ -47,15 +47,15 @@ class SmsBalanceOrderTest {
             "getLatestBalance" -> rows.filter(::account).maxByOrNull { it.timestamp }
             "getBalanceAtOrBefore" -> rows.filter { account(it) && it.timestamp <= args[2] as LocalDateTime }
                 .maxByOrNull { it.timestamp }
-            "getBalanceRowsAfter" -> rows.filter { account(it) && it.timestamp > args[2] as LocalDateTime }
+            "getBalanceRowsAfterPage" -> rows.filter { account(it) && it.timestamp > args[2] as LocalDateTime }
                 .sortedBy { it.timestamp }
                 .map {
                     val frozenBefore = args[3] as LocalDateTime?
                     val derived = it.sourceType == "TRANSACTION" &&
                         ((it.smsSource == null && (frozenBefore == null || it.createdAt >= frozenBefore)) ||
                             (it.smsSource != null && stated[it.transactionId] == false))
-                    BalanceRowAfter(it.id, it.balance, it.creditLimit, derived)
-                }
+                    BalanceRowAt(it.id, it.balance, it.creditLimit, derived, it.timestamp)
+                }.take(args[4] as Int)
             "getBalancesForTransaction" -> rows.filter { it.transactionId == args[0] }
             "deleteBalanceById" -> rows.removeAll { it.id == args[0] }.let { }
             "updateBalanceById" -> {

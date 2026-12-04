@@ -1,5 +1,5 @@
 {
-  "totalBanks": 182,
+  "totalBanks": 183,
   "totalCountries": 27,
   "countries": [
     {
@@ -83,6 +83,14 @@
       "banks": ["Bankino", "Mellat Bank", "Melli Bank", "Parsian Bank", "Pasargad Bank", "blu Bank"]
     },
     {
+      "country": "Sri Lanka",
+      "flag": "🇱🇰",
+      "currency": "LKR",
+      "symbol": "Rs",
+      "bankCount": 6,
+      "banks": ["Commercial Bank of Ceylon", "Hatton National Bank", "National Development Bank", "National Savings Bank", "Nations Trust Bank", "Sampath Bank"]
+    },
+    {
       "country": "Bangladesh",
       "flag": "🇧🇩",
       "currency": "BDT",
@@ -105,14 +113,6 @@
       "symbol": "JD",
       "bankCount": 5,
       "banks": ["Bank al Etihad", "Islamic International Arab Bank", "Jordan Islamic Bank", "Orange Money", "Safwa Islamic Bank"]
-    },
-    {
-      "country": "Sri Lanka",
-      "flag": "🇱🇰",
-      "currency": "LKR",
-      "symbol": "Rs",
-      "bankCount": 5,
-      "banks": ["Commercial Bank of Ceylon", "National Development Bank", "National Savings Bank", "Nations Trust Bank", "Sampath Bank"]
     },
     {
       "country": "Mozambique",

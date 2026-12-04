@@ -594,6 +594,17 @@
       "reference": "CHASH00007392391",
       "balance": "15000.50"
     },
+    "Hatton National Bank": {
+      "sender": "HNB",
+      "message": "HNB SMS ALERT: PURCHASE, Debit account:0123***4567,Location:DEMO JEWELLERS - CCC, LK,Amount(Approx.):3000.00 LKR,Av.Bal:85472.75 LKR,Date:15.11.26,Time:15:43, Hot Line:0112462462",
+      "currency": "LKR",
+      "amount": "3000.00",
+      "type": "EXPENSE",
+      "merchant": "DEMO JEWELLERS - CCC",
+      "accountLast4": "4567",
+      "reference": null,
+      "balance": "85472.75"
+    },
     "Huntington Bank": {
       "sender": "Huntington Bank",
       "message": "Huntington Heads Up. We processed a debit card withdrawal: $1,250.00 at BEST BUY. Acct CK5678 has a $3,500.75 bal (11/15/25 10:00 AM ET).",

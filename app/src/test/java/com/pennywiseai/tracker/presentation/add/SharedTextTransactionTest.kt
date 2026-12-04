@@ -56,6 +56,16 @@ class SharedTextTransactionTest {
         assertEquals(BigDecimal("450.00"), d.amount)
         assertEquals(TransactionType.EXPENSE, d.type)
         assertNotNull(d.merchant)
+        assertEquals(LocalDateTime.of(2026, 12, 2, 0, 0), d.dateTime)
+    }
+
+    @Test
+    fun `a value on the line under its label is read`() {
+        val d = SharedTextTransaction.read(
+            "Hi Name,\n₹18 debited from your account xx1234 via UPI.\nTransaction date\n02-NOV-26\nTo\nTest Merchant\nRRN\n100000000001"
+        )!!
+        assertEquals("Test Merchant", d.merchant)
+        assertEquals(LocalDateTime.of(2026, 11, 2, 0, 0), d.dateTime)
     }
 
     @Test

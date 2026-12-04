@@ -6,7 +6,7 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
 import java.util.Locale
 
 /**
@@ -25,13 +25,19 @@ object SharedTextTransaction {
         val last4: String?
     )
 
-    private val LABEL = Regex("""^[ \t]*(to|from)[ \t]{2,}(\S.*?)[ \t]*$""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+    private val LABEL = Regex("""^[ \t]*(to|from)(?:[ \t]{2,}|[ \t]*\r?\n[ \t]*)(\S.*?)[ \t]*$""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
     private val DATE_LABEL = Regex(
-        """^[ \t]*(?:transaction[ \t]+)?date(?:[ \t]*:[ \t]*|[ \t]{2,})(\d{1,2}[-/ ](?:\d{1,2}|[A-Za-z]{3})[-/ ]\d{2,4})(?:,?[ \t]+(\d{1,2}:\d{2}(?::\d{2})?))?""",
+        """^[ \t]*(?:transaction[ \t]+)?date(?:[ \t]*:[ \t]*|[ \t]{2,}|[ \t]*\r?\n[ \t]*)(\d{1,2}[-/ ](?:\d{1,2}|[A-Za-z]{3})[-/ ]\d{2,4})(?:,?[ \t]+(\d{1,2}:\d{2}(?::\d{2})?))?""",
         setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)
     )
+
+    // An SMS states its date inside the sentence: "... on 01-Dec-26 ...".
+    private val ON_DATE = Regex(
+        """\bon[ \t]+(\d{1,2}[-/ ](?:\d{1,2}|[A-Za-z]{3})[-/ ]\d{2,4})(?:,?[ \t]+(?:at[ \t]+)?(\d{1,2}:\d{2}(?::\d{2})?))?""",
+        RegexOption.IGNORE_CASE
+    )
     private val DATE_FORMATS = listOf("d-MMM-yy", "d-MMM-yyyy", "d MMM yyyy", "d/M/yyyy", "d-M-yyyy", "d/M/yy", "d-M-yy")
-        .map { DateTimeFormatter.ofPattern(it, Locale.ENGLISH) }
+        .map { DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(it).toFormatter(Locale.ENGLISH) }
 
     fun read(text: String): Draft? {
         val folded = LABEL.replace(text) { "${it.groupValues[1].lowercase()} ${it.groupValues[2]}." }
@@ -42,7 +48,7 @@ object SharedTextTransaction {
     }
 
     private fun dateOf(text: String): LocalDateTime? {
-        val m = DATE_LABEL.find(text) ?: return null
+        val m = DATE_LABEL.find(text) ?: ON_DATE.find(text) ?: return null
         val raw = m.groupValues[1]
         val date = DATE_FORMATS.firstNotNullOfOrNull { runCatching { LocalDate.parse(raw, it) }.getOrNull() } ?: return null
         val time = m.groupValues[2].takeIf { it.isNotEmpty() }

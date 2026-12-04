@@ -192,21 +192,6 @@ data class SharedBalanceCheckpoint(
     val timestampEpochMillis: Long
 )
 
-data class SharedRateQuote(
-    val currency: String,
-    val rateMicros: Long,
-    val updatedAtEpochMillis: Long,
-    val expiresAtEpochMillis: Long,
-    val isManual: Boolean
-)
-
-data class SharedBalanceCheckpoint(
-    val id: Long,
-    val balanceMinor: Long,
-    val currency: String,
-    val timestampEpochMillis: Long
-)
-
 data class SharedCardItem(
     val id: Long,
     val cardLast4: String,

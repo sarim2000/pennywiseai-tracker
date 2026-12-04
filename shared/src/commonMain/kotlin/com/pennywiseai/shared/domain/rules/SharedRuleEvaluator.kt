@@ -147,13 +147,6 @@ object SharedRuleEvaluator {
         return action.category?.takeIf { action.transactionType == null && !action.editsTags && it != subject.category }
     }
 
-    data class Subject(
-        val merchant: String,
-        val bank: String? = null,
-        val category: String? = null,
-        val type: String? = null
-    )
-
     /**
      * Returns the adjustment from the first matching active rule, or null.
      * Rules are tried in ascending [SharedRuleEntity.priority] order (then by

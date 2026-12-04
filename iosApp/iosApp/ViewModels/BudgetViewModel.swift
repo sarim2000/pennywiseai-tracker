@@ -149,27 +149,6 @@ class BudgetViewModel: ObservableObject {
         spendPace = facade.getBudgetSpending(budgetId: id, period: elapsed).flatMap { spent in
             BudgetSpendPace(budget: budget, spentToDate: spent.int64Value, today: now, calendar: calendar)
         }
-        let now = Date()
-        let calendar = Calendar.current
-        let span = budget.period(now: now, calendar: calendar)
-        guard span.contains(epochMillis: now.epochMillis) else {
-            spendPace = nil
-            return
-        }
-        let elapsed = SpendingPeriod(
-            startEpochMillis: span.startEpochMillis,
-            endEpochMillis: min(SpendingPeriod.day(containing: now, calendar: calendar).endEpochMillis, span.endEpochMillis)
-        )
-        let categories = Set(budget.categoryBreakdowns.map(\.categoryName))
-        let rows = PeriodSpending.shared.categoryRows(rows: facade.getPeriodTotals(period: elapsed).spendRows).filter {
-            $0.currency == budget.currency && (categories.isEmpty || categories.contains($0.category))
-        }
-        let spent = Dictionary(grouping: rows, by: \.category).values.reduce(Int64(0)) { total, entries in
-            let categorySpent = entries.compactMap { PeriodSpending.shared.spendMinor(row: $0, includeCardSpend: false)?.int64Value }
-                .reduce(Int64(0), +)
-            return total + max(0, categorySpent)
-        }
-        spendPace = BudgetSpendPace(budget: budget, spentToDate: spent, today: now, calendar: calendar)
     }
 
     func loadCategories() {

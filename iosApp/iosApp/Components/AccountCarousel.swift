@@ -37,8 +37,7 @@ private struct AccountCarouselCard: View {
     }
 
     private var accountTypeLabel: String {
-        if account.isCreditCard { return "Credit" }
-        return account.accountType?.capitalized ?? "Savings"
+        AccountDisplayLabels.type(account.isCreditCard ? "CREDIT" : (account.accountType ?? "SAVINGS"))
     }
 
     var body: some View {

@@ -4,6 +4,17 @@ import SwiftUI
 struct StatementImportFlow: View {
     let document: StatementDocument
     let onImported: (String) -> Void
+    private let onCommitted: (() -> Void)?
+
+    init(
+        document: StatementDocument, facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared,
+        onCommitted: (() -> Void)? = nil, onImported: @escaping (String) -> Void
+    ) {
+        self.document = document
+        self.facade = facade
+        self.onImported = onImported
+        self.onCommitted = onCommitted
+    }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -23,7 +34,7 @@ struct StatementImportFlow: View {
     @State private var pendingBalance: SharedStatementBalanceCheck?
     @State private var error: String?
 
-    private let facade = PennyWiseSharedFacade.companion.shared
+    private let facade: PennyWiseSharedFacade
 
     private enum Phase { case loading, password, mapping, preview, finished, failed }
 
@@ -42,7 +53,7 @@ struct StatementImportFlow: View {
                 case .finished:
                     balanceReview
                 case .failed:
-                    Text(error ?? "Could not read this statement.")
+                    Text(error ?? String(localized: "Could not read this statement."))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(AppSpacing.lg)
@@ -53,11 +64,14 @@ struct StatementImportFlow: View {
                     Rectangle().fill(.ultraThickMaterial).ignoresSafeArea()
                 }
             }
-            .navigationTitle("Import Statement")
+            .navigationTitle(phase == .preview ? "Preview" : "Import Statement")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(phase == .finished ? "Done" : "Cancel", role: .cancel) { dismiss() }
+                    Button(phase == .finished ? "Done" : "Cancel", role: .cancel) {
+                        dismiss()
+                        if phase == .finished { onImported(importSummary) }
+                    }
                         .disabled(saving || appLock.isLocked)
                 }
                 if phase == .preview, spreadsheet != nil {
@@ -81,7 +95,7 @@ struct StatementImportFlow: View {
             ), titleVisibility: .visible, presenting: pendingBalance) { check in
                 Button("Update Balance") { Task { await applyBalance(check) } }
             } message: { check in
-                MaskedText("Use the reported balance for \(balanceAccountTitle(check)).")
+                MaskedText(String(localized: "Use the reported balance for \(balanceAccountTitle(check))."))
             }
         }
         .interactiveDismissDisabled(saving)
@@ -134,7 +148,7 @@ struct StatementImportFlow: View {
                     if !spreadsheet.isExcel || mapping.columns[.date] != nil {
                         Picker("Date order", selection: $mapping.dateStyle) {
                             ForEach(StatementColumnMapping.DateStyle.allCases, id: \.self) { style in
-                                Text(style.rawValue).tag(style)
+                                Text(style.title).tag(style)
                             }
                         }
                     }
@@ -231,7 +245,7 @@ struct StatementImportFlow: View {
         let header = spreadsheet.rows[mapping.headerIndex]
         let rows = spreadsheet.rows.dropFirst(mapping.headerIndex).prefix(12)
         let count = rows.map(\.count).max() ?? header.count
-        return Picker(role.rawValue, selection: Binding(
+        return Picker(role.title, selection: Binding(
             get: { mapping.columns[role] ?? -1 },
             set: { mapping.columns[role] = $0 == -1 ? nil : $0 }
         )) {
@@ -274,9 +288,11 @@ struct StatementImportFlow: View {
     private func previewList(_ preview: SharedStatementPreview) -> some View {
         let duplicates = preview.rows.filter(\.isDuplicate).count
         let possible = preview.rows.filter(\.isPossibleDuplicate).count
+        let blocked = preview.rows.filter(\.isBlocked).count
         return List {
             Section {
                 LabeledContent("Selected", value: selected.count.formatted())
+                if blocked > 0 { LabeledContent("Blocked by rules", value: blocked.formatted()) }
                 if duplicates > 0 { LabeledContent("Already imported", value: duplicates.formatted()) }
                 if possible > 0 {
                     LabeledContent("Possible duplicates", value: possible.formatted())
@@ -293,7 +309,7 @@ struct StatementImportFlow: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                if let issue = preview.issue { Text(issue).foregroundStyle(.secondary) }
+                if let issue = preview.issue { Text(statementIssue(issue)).foregroundStyle(.secondary) }
                 if preview.rows.isEmpty && preview.issue == nil {
                     Text("There are no transactions to import. Check the date, type and amount columns.")
                         .foregroundStyle(.secondary)
@@ -315,7 +331,7 @@ struct StatementImportFlow: View {
                         } else {
                             Button("Select New") { selectNew(preview) }
                                 .font(.caption)
-                                .disabled(saving || preview.rows.allSatisfy { $0.isDuplicate || $0.isPossibleDuplicate })
+                                .disabled(saving || preview.rows.allSatisfy { $0.isDuplicate || $0.isPossibleDuplicate || $0.isBlocked })
                         }
                     }
                 }
@@ -344,12 +360,13 @@ struct StatementImportFlow: View {
     private func previewRow(_ row: SharedStatementPreviewRow) -> some View {
         let index = Int(row.index)
         let isSelected = selected.contains(index)
+        let unavailable = row.isDuplicate || row.isBlocked
         return Button {
             if isSelected { selected.remove(index) } else { selected.insert(index) }
         } label: {
             HStack(alignment: .top, spacing: AppSpacing.sm) {
-                Image(systemName: row.isDuplicate ? "checkmark.circle" : isSelected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(row.isDuplicate ? Color.secondary : Color.accentColor)
+                Image(systemName: row.isBlocked ? "nosign" : row.isDuplicate ? "checkmark.circle" : isSelected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(unavailable ? Color.secondary : Color.accentColor)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: AppSpacing.xs) {
                     MaskedText(row.merchantName)
@@ -360,7 +377,20 @@ struct StatementImportFlow: View {
                     MaskedText(row.category)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    if row.isDuplicate || row.isPossibleDuplicate {
+                    if !row.isDuplicate && !row.addedTags.isEmpty {
+                        Label {
+                            MaskedText(row.addedTags.joined(separator: " · "))
+                        } icon: {
+                            Image(systemName: "tag")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
+                    if row.isBlocked {
+                        Text("Skipped by a smart rule")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if row.isDuplicate || row.isPossibleDuplicate {
                         Text(row.isDuplicate ? "Already imported" : "Possible duplicate")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -369,11 +399,11 @@ struct StatementImportFlow: View {
                 Spacer()
                 VStack(alignment: .trailing, spacing: AppSpacing.xs) {
                     MoneyText(minorUnits: row.amountMinor, currency: row.currency)
-                    Text(row.transactionType.capitalized)
+                    Text(statementTransactionType(row.transactionType))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     if let balance = row.balanceAfterMinor {
-                        MoneyText(minorUnits: balance.int64Value, currency: row.currency, prefix: "Balance ")
+                        MoneyText(minorUnits: balance.int64Value, currency: row.currency, prefix: String(localized: "Balance "))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -384,11 +414,34 @@ struct StatementImportFlow: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .disabled(row.isDuplicate || saving)
+        .disabled(unavailable || saving)
+    }
+
+    private func statementTransactionType(_ type: String) -> String {
+        switch type {
+        case "EXPENSE": return String(localized: "Expense")
+        case "INCOME": return String(localized: "Income")
+        case "TRANSFER": return String(localized: "Transfer")
+        case "CREDIT": return String(localized: "Credit")
+        case "INVESTMENT": return String(localized: "Investment")
+        default: return type.capitalized
+        }
+    }
+
+    private func statementIssue(_ message: String) -> String {
+        switch message {
+        case "Unsupported PDF statement layout.":
+            return String(localized: "Unsupported PDF statement layout.")
+        case "No readable transactions found in the statement.":
+            return String(localized: "No readable transactions found in the statement.")
+        case "Select a transaction to import.":
+            return String(localized: "Select a transaction to import.")
+        default: return message
+        }
     }
 
     private func selectNew(_ preview: SharedStatementPreview) {
-        selected = Set(preview.rows.filter { !$0.isDuplicate && !$0.isPossibleDuplicate }.map { Int($0.index) })
+        selected = Set(preview.rows.filter { !$0.isDuplicate && !$0.isPossibleDuplicate && !$0.isBlocked }.map { Int($0.index) })
     }
 
     private func show(_ pending: SharedStatementPreview) {
@@ -416,9 +469,8 @@ struct StatementImportFlow: View {
             case .spreadsheet(let table):
                 spreadsheet = table
                 mapping = StatementColumnMapping(rows: table.rows, currency: CurrencyManager.shared.displayCurrency)
-                accounts = await Task.detached {
-                    PennyWiseSharedFacade.companion.shared.getAllAccounts()
-                }.value
+                let ledger = facade
+                accounts = await Task.detached { ledger.getAllAccounts() }.value
                 try Task.checkCancellation()
                 if table.isPennyWiseExport {
                     await previewTable(table)
@@ -429,7 +481,7 @@ struct StatementImportFlow: View {
         } catch is CancellationError {
             return
         } catch {
-            self.error = (error as? StatementImportError)?.errorDescription ?? "Could not read this statement."
+            self.error = (error as? StatementImportError)?.errorDescription ?? String(localized: "Could not read this statement.")
             phase = .failed
         }
     }
@@ -453,7 +505,7 @@ struct StatementImportFlow: View {
             return
         } catch {
             phase = .mapping
-            self.error = "Could not prepare the transaction preview. Try again."
+            self.error = String(localized: "Could not prepare the transaction preview. Try again.")
         }
     }
 
@@ -468,11 +520,15 @@ struct StatementImportFlow: View {
                 selectedIndices: selected.sorted().map { KotlinInt(value: Int32($0)) }
             )
             if let success = result as? SharedStatementImportResult.Success {
+                onCommitted?()
                 let count = Int(success.imported)
                 let skipped = Int(success.skippedDuplicates)
+                let imported = count == 1
+                    ? String(localized: "One transaction imported.")
+                    : String(localized: "\(count) transactions imported.")
                 let summary = skipped == 0
-                    ? "\(count) transactions imported."
-                    : "\(count) transactions imported. \(skipped) were already saved."
+                    ? imported
+                    : imported + " " + String(localized: "\(skipped) already saved.")
                 if count > 0 { NotificationCenter.default.post(name: .statementImportDidCommit, object: nil) }
                 balanceChecks = (try? await facade.statementBalanceChecks(preview: pending)) ?? []
                 if balanceChecks.isEmpty {
@@ -482,13 +538,18 @@ struct StatementImportFlow: View {
                     importSummary = summary
                     phase = .finished
                 }
+            } else if let changed = result as? SharedStatementImportResult.RulesChanged {
+                preview = changed.preview
+                let eligible = changed.preview.rows.filter { !$0.isDuplicate && !$0.isBlocked }.map { Int($0.index) }
+                selected.formIntersection(eligible)
+                error = String(localized: "Some selected rows are now blocked by a smart rule. Review your selection and import again.")
             } else if let failure = result as? SharedStatementImportResult.Error {
-                error = failure.message
+                error = statementIssue(failure.message)
             } else {
-                error = "Could not save the selected transactions."
+                error = String(localized: "Could not save the selected transactions.")
             }
         } catch {
-            self.error = "Could not save the selected transactions. Try again."
+            self.error = String(localized: "Could not save the selected transactions. Try again.")
         }
     }
 
@@ -501,11 +562,11 @@ struct StatementImportFlow: View {
             if try await facade.applyStatementBalance(check: check).boolValue {
                 NotificationCenter.default.post(name: .statementImportDidCommit, object: nil)
             } else {
-                error = "The account changed. Check the recorded balance again."
+                error = String(localized: "This balance can’t be applied now. Review the updated balances.")
             }
             balanceChecks = try await facade.statementBalanceChecks(preview: preview)
         } catch {
-            self.error = "Could not update the account balance."
+            self.error = String(localized: "Could not update the account balance.")
         }
     }
 }

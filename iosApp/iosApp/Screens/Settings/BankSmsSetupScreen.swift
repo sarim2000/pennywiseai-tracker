@@ -9,7 +9,9 @@ struct BankSmsSetupScreen: View {
     @State private var testResult: String?
     @State private var notificationStatus: UNAuthorizationStatus = .authorized
     @State private var copied: String?
-    @State private var lastRun = BankSmsAutomationStatus.latest()
+    @State private var lastAttempt: BankSmsAutomationStatus.Record?
+    @State private var lastSuccess: BankSmsAutomationStatus.Record?
+    private let facade = PennyWiseSharedFacade.companion.shared
 
     // Most-used Indian banks first. `phrase` appears in the bank's transaction texts (checked
     // against parser-core's sample SMS); `id` is what the parser matches as the sender (canHandle).
@@ -39,20 +41,29 @@ struct BankSmsSetupScreen: View {
             }
 
             Section {
-                if let (date, status) = lastRun {
-                    LabeledContent("Last shortcut run") {
-                        Text(date, format: .dateTime.month().day().hour().minute())
+                if let lastSuccess {
+                    LabeledContent("Last successful bank capture") {
+                        Text(lastSuccess.date, format: .dateTime.month().day().hour().minute())
                     }
-                    LabeledContent("Result") { Text(status.title) }
-                } else {
+                    LabeledContent("Successful result") { Text(lastSuccess.status.title) }
+                } else if lastAttempt != nil {
+                    Text("No successful bank capture yet")
+                        .foregroundStyle(.secondary)
+                }
+                if let lastAttempt {
+                    LabeledContent("Last shortcut run") {
+                        Text(lastAttempt.date, format: .dateTime.month().day().hour().minute())
+                    }
+                    LabeledContent("Result") { Text(lastAttempt.status.title) }
+                } else if lastSuccess == nil {
                     Text("Waiting for your first shortcut run")
                         .foregroundStyle(.secondary)
                 }
-                NavigationLink("Paste a bank message") { PasteBankSmsScreen() }
+                NavigationLink("Paste a bank message") { PasteBankSmsScreen(facade: facade) }
             } header: {
                 Text("Tracking status")
             } footer: {
-                Text("This status shows when PennyWise last received a message from Shortcuts.")
+                Text("This status is for this profile. Set the shortcut destination in Local Profiles.")
             }
 
             Section {
@@ -116,6 +127,9 @@ struct BankSmsSetupScreen: View {
         .navigationTitle("Auto-add bank SMS")
         .navigationBarTitleDisplayMode(.inline)
         .task { await refreshStatus() }
+        .onReceive(NotificationCenter.default.publisher(for: BankSmsAutomationStatus.didChange)) { _ in
+            refreshTrackingStatus()
+        }
         // Back from the Settings app, where a denied permission gets switched on.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             Task { await refreshStatus() }
@@ -165,18 +179,42 @@ struct BankSmsSetupScreen: View {
 
     @MainActor
     private func refreshStatus() async {
-        lastRun = BankSmsAutomationStatus.latest()
+        refreshTrackingStatus()
         notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+
+    @MainActor private func refreshTrackingStatus() {
+        lastAttempt = BankSmsAutomationStatus.latestAttempt(profileID: facade.profileId)
+        lastSuccess = BankSmsAutomationStatus.latestSuccess(profileID: facade.profileId)
     }
 }
 
-private struct PasteBankSmsScreen: View {
-    @State private var message = ""
-    @State private var sender = ""
+struct PasteBankSmsScreen: View {
+    let onResolved: (() -> Void)?
+    private let facade: PennyWiseSharedFacade
+    private let messageReceivedAt: Int64?
+    @State private var message: String
+    @State private var sender: String
     @State private var preview: BankSmsPreview?
+    @State private var taughtPreview = false
     @State private var receivedAt: Int64 = 0
     @State private var feedback: String?
     @State private var saving = false
+    @FocusState private var field: Field?
+
+    private enum Field: Hashable { case message, sender }
+
+    init(
+        initialMessage: String = "", initialSender: String = "", messageReceivedAt: Int64? = nil,
+        facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared,
+        onResolved: (() -> Void)? = nil
+    ) {
+        self.facade = facade
+        self.onResolved = onResolved
+        self.messageReceivedAt = messageReceivedAt
+        _message = State(initialValue: initialMessage)
+        _sender = State(initialValue: initialSender)
+    }
 
     private var bodyText: String { message.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var senderHint: String? {
@@ -190,9 +228,11 @@ private struct PasteBankSmsScreen: View {
                 TextEditor(text: $message)
                     .frame(minHeight: 120)
                     .accessibilityLabel("Message text")
+                    .focused($field, equals: .message)
                 TextField("Sender ID (optional)", text: $sender)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.characters)
+                    .focused($field, equals: .sender)
                 Button("Preview message", action: read)
                     .disabled(bodyText.isEmpty || saving)
             }
@@ -208,6 +248,10 @@ private struct PasteBankSmsScreen: View {
                         }
                     } else {
                         Text("Balance update")
+                    }
+                    if taughtPreview {
+                        Text("Read using your bank message template. Check the amount and payee before saving.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     Button(preview.amountMinor == nil ? "Update balance" : "Save transaction") {
                         Task { await save() }
@@ -227,8 +271,14 @@ private struct PasteBankSmsScreen: View {
     }
 
     private func read() {
-        let at = Date().epochMillis
-        let result = ImportBankSmsUseCase.companion.preview(sender: senderHint, body: bodyText, receivedAt: at)
+        field = nil
+        let at = messageReceivedAt ?? Date().epochMillis
+        let supported = ImportBankSmsUseCase.companion.preview(sender: senderHint, body: bodyText, receivedAt: at)
+        let taught = supported == nil ? TaughtBankSms.shared.preview(
+            catalog: TaughtBankSmsPreferences.raw(profileId: facade.profileId), sender: senderHint, body: bodyText, receivedAt: at
+        ) : nil
+        let result = supported ?? taught
+        taughtPreview = taught != nil
         receivedAt = at
         preview = result
         feedback = result == nil ? String(localized: "No supported bank transaction was found. Check the message or add it manually.") : nil
@@ -238,13 +288,21 @@ private struct PasteBankSmsScreen: View {
         guard preview != nil, !saving else { return }
         saving = true
         defer { saving = false }
-        let outcome = await BankSmsImport.run(sender: senderHint, body: bodyText, receivedAt: receivedAt, allowQueue: false, holdUnread: false)
+        let outcome = await BankSmsImport.run(
+            sender: senderHint, body: bodyText, receivedAt: receivedAt, allowQueue: false, holdUnread: false, facade: facade,
+            confirmTaught: taughtPreview
+        )
         if outcome.automationStatus != .retry { preview = nil }
         feedback = outcome.dialog
+        switch outcome.automationStatus {
+        case .saved, .duplicate, .balance, .balanceUnchanged: onResolved?()
+        default: break
+        }
     }
 
     private func clearPreview() {
         preview = nil
+        taughtPreview = false
         feedback = nil
     }
 }

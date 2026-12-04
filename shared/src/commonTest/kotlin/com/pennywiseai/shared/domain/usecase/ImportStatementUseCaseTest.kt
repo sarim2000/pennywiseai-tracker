@@ -1,5 +1,6 @@
 package com.pennywiseai.shared.domain.usecase
 
+import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
 import com.pennywiseai.shared.data.model.SharedTransaction
 import com.pennywiseai.shared.data.model.SharedTransactionType
 import com.pennywiseai.shared.data.statement.SharedStatementImportResult
@@ -35,6 +36,7 @@ class ImportStatementUseCaseTest {
         transactions,
         ruleRepository = null,
         merchantMappingRepository = null,
+        categoryRepository = null,
         references = { reference -> transactions.rows.filter { it.reference == reference } },
         write = { candidates, _ ->
             var inserted = 0
@@ -55,6 +57,7 @@ class ImportStatementUseCaseTest {
     @Test
     fun aSameDayRowInAnotherCurrencyIsNotADuplicate() = runTest {
         val row = SliceSharedStatementParser().parse(STATEMENT).single()
+        assertEquals("2026-01-04", row.ruleLocalTimestamp)
         assertEquals(1_235L, row.amountMinor) // INR 12.35
         // JOD 1.235 stores the same integer on the same day; it isn't the same money.
         transactions.insert(
@@ -72,6 +75,150 @@ class ImportStatementUseCaseTest {
         assertEquals(1, result.imported)
         assertEquals(0, result.skippedDuplicates)
         assertEquals("INR", transactions.rows.last().currency)
+    }
+
+    @Test
+    fun uncategorizedStatementRowsApplyLearningOnlyToTheSameKind() = runTest {
+        val mappings = FakeMappings()
+        val row = SliceSharedStatementParser().parse(STATEMENT).single()
+        mappings.rows[checkNotNull(row.merchant)] = "Salary"
+        val classified = ImportStatementUseCase(
+            transactions, ruleRepository = null, merchantMappingRepository = mappings,
+            categoryRepository = FakeCategories(), references = { emptyList() }, write = { _, _ -> 0 }
+        )
+        val rows = listOf(
+            row.copy(category = null),
+            row.copy(transactionType = SharedTransactionType.INCOME, category = null, reference = null),
+            row.copy(transactionType = SharedTransactionType.INCOME, category = "Others", preserveClassification = true, reference = null)
+        )
+        val result = classified.previewRows(rows, invalidRows = 0)
+        assertTrue(result.rows[0].category != "Salary")
+        assertEquals("Salary", result.rows[1].category)
+        assertEquals("Others", result.rows[2].category)
+    }
+
+    @Test
+    fun amountRuleClassifiesStatementRowsSeparatelyInTheirStoredCurrency() = runTest {
+        val rules = FakeRules()
+        rules.rows += SharedRuleEntity(
+            id = "fixture-amount-rule", name = "Fixture amount rule", priority = 0,
+            conditionsJson = """[{"field":"AMOUNT","operator":"LESS_THAN","value":"12.3499"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Fixture Amount Match"}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 0, updatedAtEpochMillis = 0
+        )
+        val classified = ImportStatementUseCase(
+            transactions, ruleRepository = rules, merchantMappingRepository = null,
+            categoryRepository = null, references = { emptyList() }, write = { _, _ -> 0 }
+        )
+        val row = SliceSharedStatementParser().parse(STATEMENT).single()
+        assertEquals(1_235L, row.amountMinor)
+        val result = classified.previewRows(
+            listOf(
+                row.copy(category = "Fixture Existing"),
+                row.copy(currency = "JOD", category = "Fixture Existing"),
+                row.copy(currency = "JOD", category = "Fixture Exported", preserveClassification = true)
+            ),
+            invalidRows = 0
+        )
+        assertEquals(listOf("Fixture Existing", "Fixture Amount Match", "Fixture Exported"), result.rows.map { it.category })
+        assertEquals(listOf("INR", "JOD", "JOD"), result.rows.map { it.currency })
+        assertTrue(result.rows.all { it.amountMinor == 1_235L })
+    }
+
+    @Test
+    fun statementRulesMatchTheDescriptionButNeverTreatTheRawRowAsAnSms() = runTest {
+        val rules = FakeRules()
+        val smsBlock = SharedRuleEntity(
+            id = "fixture-sms-block", name = "Fixture SMS block", priority = 0,
+            conditionsJson = """[{"field":"SMS_TEXT","operator":"CONTAINS","value":"Fixture raw row"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"BLOCK","value":""}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+        )
+        rules.rows += smsBlock
+        rules.rows += smsBlock.copy(
+            id = "fixture-note-rule",
+            conditionsJson = """[{"field":"NARRATION","operator":"CONTAINS","value":"fixture description"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Fixture Description Match"}]"""
+        )
+        val reviewed = ImportStatementUseCase(
+            transactions, rules, merchantMappingRepository = null, categoryRepository = null,
+            references = { emptyList() }, write = { _, _ -> 0 }
+        )
+        val row = SliceSharedStatementParser().parse(STATEMENT).single().copy(
+            category = "Others", note = "Fixture description", rawText = "Fixture raw row"
+        )
+        val result = reviewed.previewRows(listOf(row, row.copy(note = "A different note")), invalidRows = 0)
+        assertEquals(listOf("Fixture Description Match", "Others"), result.rows.map { it.category })
+        assertTrue(result.rows.none { it.isBlocked })
+    }
+
+    @Test
+    fun aRuleBlocksExplicitCategoriesWithoutChangingSourceIdentityOrHidingAnEligibleRow() = runTest {
+        val rules = FakeRules()
+        rules.rows += SharedRuleEntity(
+            id = "fixture-block", name = "Fixture block", priority = 100,
+            conditionsJson = """[{"field":"CATEGORY","operator":"EQUALS","value":"Fixture blocked"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"BLOCK","value":""}]""",
+            isActive = false, isSystemTemplate = false, createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+        )
+        val reviewed = ImportStatementUseCase(
+            transactions, rules, merchantMappingRepository = null, categoryRepository = null,
+            references = { reference -> transactions.rows.filter { it.reference == reference } },
+            write = { candidates, _ ->
+                candidates.forEach { transactions.insert(it.transaction) }
+                candidates.size
+            }
+        )
+        val row = SliceSharedStatementParser().parse(STATEMENT).single().copy(currency = "JOD", preserveClassification = true)
+        val rows = listOf(
+            row.copy(category = "Fixture blocked", sourceRow = 12),
+            row.copy(category = "Fixture kept", sourceRow = 13)
+        )
+        val withoutBlock = reviewed.previewRows(rows, invalidRows = 1)
+        assertTrue(withoutBlock.rows.last().isDuplicate)
+        rules.rows[0] = rules.rows[0].copy(isActive = true)
+        val preview = reviewed.previewRows(rows, invalidRows = 1)
+        val blocked = preview.rows.first()
+        assertTrue(blocked.isBlocked)
+        assertEquals("Fixture blocked", blocked.category)
+        assertEquals(12, blocked.sourceRow)
+        assertEquals(row.amountMinor, blocked.amountMinor)
+        assertEquals(row.currency, blocked.currency)
+        assertEquals(row.reference, blocked.candidate.transaction.reference)
+        assertEquals(1, preview.invalidRows)
+        assertFalse(preview.rows.last().isDuplicate)
+        assertFalse(preview.rows.last().isPossibleDuplicate)
+        assertEquals(withoutBlock.rows.map { it.candidate.transaction.transactionHash }, preview.rows.map { it.candidate.transaction.transactionHash })
+        assertIs<SharedStatementImportResult.Error>(reviewed.commit(preview, listOf(0)))
+        assertTrue(transactions.rows.isEmpty())
+
+        // An old blocked selection stays blocked even after the rule has been disabled.
+        rules.rows[0] = rules.rows[0].copy(isActive = false)
+        val result = assertIs<SharedStatementImportResult.Success>(reviewed.commit(preview, listOf(0, 1)))
+        assertEquals(1, result.imported)
+        assertEquals("Fixture kept", transactions.rows.single().category)
+    }
+
+    @Test
+    fun amountBlockUsesTheSourceCurrencyEvenForAnExplicitCategory() = runTest {
+        val rules = FakeRules()
+        rules.rows += SharedRuleEntity(
+            id = "fixture-amount-block", name = "Fixture amount block", priority = 0,
+            conditionsJson = """[{"field":"AMOUNT","operator":"LESS_THAN","value":"12.3499"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"BLOCK","value":""}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 0, updatedAtEpochMillis = 0
+        )
+        val reviewed = ImportStatementUseCase(
+            transactions, rules, merchantMappingRepository = null, categoryRepository = null,
+            references = { emptyList() }, write = { _, _ -> 0 }
+        )
+        val row = SliceSharedStatementParser().parse(STATEMENT).single().copy(
+            category = "Fixture Exported", preserveClassification = true, reference = null
+        )
+        val preview = reviewed.previewRows(listOf(row, row.copy(currency = "JOD")), invalidRows = 0)
+        assertEquals(listOf("INR", "JOD"), preview.rows.map { it.currency })
+        assertEquals(listOf(false, true), preview.rows.map { it.isBlocked })
+        assertEquals(listOf("Fixture Exported", "Fixture Exported"), preview.rows.map { it.category })
     }
 
     @Test
@@ -140,6 +287,7 @@ class ImportStatementUseCaseTest {
         assertEquals(listOf("INCOME", "EXPENSE"), preview.rows.map { it.transactionType })
         assertEquals(listOf("Example Bank", "Example Bank"), preview.rows.map { it.bankName })
         assertEquals(86_580_000L, preview.rows[1].occurredAtEpochMillis - preview.rows[0].occurredAtEpochMillis)
+        assertEquals(listOf("2025-09-01T15:02", "2025-09-02T15:05"), preview.rows.map { it.candidate.ruleSubject.ruleLocalTimestamp })
     }
 
     @Test
@@ -171,6 +319,7 @@ class ImportStatementUseCaseTest {
         assertEquals(listOf(22_000L, 5_000L), preview.rows.map { it.amountMinor })
         assertEquals(listOf("EXPENSE", "INCOME"), preview.rows.map { it.transactionType })
         assertTrue(preview.rows[0].occurredAtEpochMillis > preview.rows[1].occurredAtEpochMillis)
+        assertEquals(listOf("2026-07-17T20:24", "2025-12-29T09:30"), preview.rows.map { it.candidate.ruleSubject.ruleLocalTimestamp })
         assertEquals(0, preview.invalidRows)
     }
 

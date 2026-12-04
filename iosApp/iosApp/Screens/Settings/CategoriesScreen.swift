@@ -21,13 +21,20 @@ struct CategoriesScreen: View {
     private var customCategories: [SharedCategoryItem] {
         viewModel.categories.filter { !$0.isSystem }
     }
+    private var tree: CategoryTree { CategoryTree(viewModel.categories) }
 
     var body: some View {
         List {
             if !systemCategories.isEmpty {
                 Section {
                     ForEach(systemCategories) { category in
-                        CategoryRow(category: category)
+                        CategoryRow(category: category, parent: tree.parents[category.name])
+                            .swipeActions(edge: .leading) {
+                                Button { editingCategory = category } label: {
+                                    Label("Change Icon", systemImage: "face.smiling")
+                                }
+                                .tint(.orange)
+                            }
                     }
                 } header: {
                     Text("System Categories")
@@ -43,7 +50,7 @@ struct CategoriesScreen: View {
                         .listRowBackground(Color.clear)
                 } else {
                     ForEach(customCategories) { category in
-                        CategoryRow(category: category)
+                        CategoryRow(category: category, parent: tree.parents[category.name])
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                 Button(role: .destructive) {
                                     _ = viewModel.deleteCategory(id: category.id)
@@ -60,6 +67,11 @@ struct CategoriesScreen: View {
                                 .tint(.orange)
                             }
                     }
+                    .onMove { offsets, target in
+                        var ordered = customCategories
+                        ordered.move(fromOffsets: offsets, toOffset: target)
+                        viewModel.reorderCustomCategories(ordered)
+                    }
                 }
             } header: {
                 Text("Custom Categories")
@@ -68,7 +80,8 @@ struct CategoriesScreen: View {
         .navigationTitle("Categories")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if customCategories.count > 1 { EditButton() }
                 Button {
                     showAddCategory = true
                 } label: {
@@ -78,6 +91,14 @@ struct CategoriesScreen: View {
         }
         .onAppear {
             viewModel.loadCategories()
+        }
+        .alert("Categories", isPresented: Binding(
+            get: { viewModel.errorMessage != nil },
+            set: { if !$0 { viewModel.errorMessage = nil } }
+        )) {
+            Button("OK") { viewModel.errorMessage = nil }
+        } message: {
+            Text(viewModel.errorMessage ?? "")
         }
         .sheet(isPresented: $showAddCategory) {
             NavigationStack {
@@ -103,17 +124,32 @@ struct CategoriesScreen: View {
 
 private struct CategoryRow: View {
     let category: SharedCategoryItem
+    let parent: String?
+    @ObservedObject private var iconStore = CategoryIconStore.shared
 
     var body: some View {
         HStack(spacing: AppSpacing.md) {
-            Circle()
-                // System categories use the app's adaptive palette (the old
-                // seed stored Transportation as pure black, invisible in dark).
-                .fill(category.isSystem ? AppColors.categoryColor(for: category.name) : Color(hex: AppColors.parseHex(category.colorHex)))
-                .frame(width: 12, height: 12)
+            Group {
+                if let emoji = iconStore.icons[category.name] {
+                    Text(emoji)
+                } else {
+                    Circle()
+                        .fill(category.isSystem ? AppColors.categoryColor(for: category.name) : Color(hex: AppColors.parseHex(category.colorHex)))
+                        .frame(width: 12, height: 12)
+                }
+            }
+            .frame(width: 24)
+            .accessibilityHidden(true)
 
-            Text(category.name)
-                .font(AppTypography.body)
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                Text(category.name)
+                    .font(AppTypography.body)
+                if let parent {
+                    Text("Subcategory of \(parent)")
+                        .font(AppTypography.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
 
             Spacer()
 

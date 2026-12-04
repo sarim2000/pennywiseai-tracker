@@ -32,7 +32,7 @@ data class UpcomingBills(
          * stored amount: no later payments are guessed.
          */
         fun from(subscriptions: List<SharedSubscriptionItem>, window: SpendingPeriod): UpcomingBills {
-            val active = subscriptions.filter { MoneyTotals.isActiveSubscription(it.state) }
+            val active = subscriptions.filter { it.direction == "EXPENSE" && MoneyTotals.isActiveSubscription(it.state) }
             val bills = active
                 .mapNotNull { sub ->
                     val due = sub.nextPaymentEpochMillis ?: return@mapNotNull null

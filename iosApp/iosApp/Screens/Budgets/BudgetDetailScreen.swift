@@ -5,6 +5,7 @@ struct BudgetDetailScreen: View {
     @ObservedObject var viewModel: BudgetViewModel
     @State private var showingEditSheet = false
     @State private var showingDeleteAlert = false
+    @State private var showingHistory = false
     @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
     @Environment(\.dismiss) private var dismiss
 
@@ -41,6 +42,9 @@ struct BudgetDetailScreen: View {
                 AddEditBudgetScreen(viewModel: viewModel, editingBudget: viewModel.selectedBudget)
             }
         }
+        .sheet(isPresented: $showingHistory) {
+            BudgetHistoryScreen(budgetId: budgetId, viewModel: viewModel)
+        }
         .alert("Delete Budget?", isPresented: $showingDeleteAlert) {
             Button("Cancel", role: .cancel) { }
             Button("Delete", role: .destructive) {
@@ -69,6 +73,15 @@ struct BudgetDetailScreen: View {
                 if let pace = viewModel.spendPace {
                     dailyAllowanceCard(budget, pace: pace)
                 }
+                if budget.repeatAnchor != nil {
+                    Button {
+                        showingHistory = true
+                    } label: {
+                        Label("Budget History", systemImage: "calendar.badge.clock")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                }
             }
             .padding(AppSpacing.md)
         }
@@ -83,7 +96,7 @@ struct BudgetDetailScreen: View {
                 MoneyText(minorUnits: budget.spentMinor, currency: budget.currency)
                     .font(AppTypography.amountLarge)
                     .foregroundStyle(tint(for: budget.progress))
-                MoneyText(minorUnits: budget.limitMinor, currency: budget.currency, prefix: "of ")
+                MoneyText(minorUnits: budget.limitMinor, currency: budget.currency, wording: .ofTotal)
                     .font(AppTypography.body)
                     .foregroundStyle(.secondary)
             }
@@ -102,6 +115,23 @@ struct BudgetDetailScreen: View {
                     .foregroundStyle(tint(for: budget.progress))
                     .hiddenWhileAmountsHidden()
             }
+            if budget.startEpochMillis > 0, budget.endEpochMillis != .max, budget.endEpochMillis > budget.startEpochMillis {
+                Text(budgetWindowLabel(budget))
+                    .font(AppTypography.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if budget.rolloverEnabled {
+                Divider()
+                HStack {
+                    Text("Rollover")
+                        .font(AppTypography.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    MoneyText(minorUnits: budget.rolloverMinor, currency: budget.currency)
+                        .font(AppTypography.amountSmall)
+                }
+            }
         }
         .padding(AppSpacing.md)
         .background(.regularMaterial)
@@ -110,7 +140,8 @@ struct BudgetDetailScreen: View {
 
     private func categoryBreakdownSection(_ budget: BudgetItem) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            Text("Category Breakdown")
+            Text(budget.categoryBreakdowns.contains { $0.bucket.isInvestment }
+                 ? LocalizedStringKey("Budget Breakdown") : LocalizedStringKey("Category Breakdown"))
                 .font(AppTypography.headline)
                 .padding(.horizontal, AppSpacing.xs)
 
@@ -123,12 +154,9 @@ struct BudgetDetailScreen: View {
     private func categoryRow(_ cat: BudgetCategoryBreakdown, currency: String) -> some View {
         VStack(spacing: AppSpacing.sm) {
             HStack {
-                Circle()
-                    .fill(AppColors.categoryColor(for: cat.categoryName))
-                    .frame(width: 10, height: 10)
-                Text(cat.categoryName)
+                BudgetBucketLabel(bucket: cat.bucket, categoryTitle: cat.categoryName)
                     .font(AppTypography.body)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 MoneyText(minorUnits: cat.spentMinor, currency: currency)
                     .font(AppTypography.amountSmall)
@@ -194,4 +222,73 @@ struct BudgetDetailScreen: View {
         .clipShape(RoundedRectangle(cornerRadius: AppCornerRadius.large))
     }
 
+}
+
+private struct BudgetHistoryScreen: View {
+    let budgetId: Int64
+    @ObservedObject var viewModel: BudgetViewModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var history: [BudgetItem]?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let history {
+                    if history.isEmpty {
+                        Text("No completed periods are available.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Section {
+                            ForEach(history, id: \.startEpochMillis) { budget in
+                                VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                                    Text(budgetWindowLabel(budget))
+                                        .font(AppTypography.headline)
+                                    LabeledContent("Spent") {
+                                        MoneyText(minorUnits: budget.spentMinor, currency: budget.currency)
+                                    }
+                                    LabeledContent("Limit") {
+                                        MoneyText(minorUnits: budget.limitMinor, currency: budget.currency)
+                                    }
+                                    if budget.rolloverEnabled {
+                                        LabeledContent("Rollover") {
+                                            MoneyText(minorUnits: budget.rolloverMinor, currency: budget.currency)
+                                        }
+                                    }
+                                    if budget.categoryBreakdowns.contains(where: { $0.bucket.isInvestment }) {
+                                        DisclosureGroup("Budget Breakdown") {
+                                            ForEach(budget.categoryBreakdowns) { bucket in
+                                                LabeledContent {
+                                                    MoneyText(minorUnits: bucket.spentMinor, currency: budget.currency)
+                                                } label: {
+                                                    BudgetBucketLabel(bucket: bucket.bucket, categoryTitle: bucket.categoryName)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } footer: {
+                            Text("Completed periods are calculated from your transactions using the current budget settings.")
+                        }
+                    }
+                } else {
+                    ProgressView()
+                }
+            }
+            .navigationTitle("Budget History")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .task { history = await viewModel.history(for: budgetId) }
+        }
+    }
+}
+
+private func budgetWindowLabel(_ budget: BudgetItem) -> String {
+    let start = Date(epochMillis: budget.startEpochMillis)
+    let last = Date(epochMillis: budget.endEpochMillis).addingTimeInterval(-1)
+    return "\(start.formatted(date: .abbreviated, time: .omitted)) – \(last.formatted(date: .abbreviated, time: .omitted))"
 }

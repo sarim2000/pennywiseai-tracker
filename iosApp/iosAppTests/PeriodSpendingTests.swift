@@ -1,10 +1,135 @@
 import Shared
+import SwiftUI
 import XCTest
 @testable import iosApp
 
 /// One spending rule behind Home, Analytics, budgets and the chat. Every merchant and amount
 /// here is made up, and the rows sit in January 2001 so they never touch a real month.
 final class PeriodSpendingTests: XCTestCase {
+    @MainActor
+    func testDonutGroupsOnlyTheRemainingPositiveCategoriesWithoutOverflow() {
+        let first = ["Others", "Food", "Fuel", "Transport", "Travel", "Bills", "Health"]
+        let remaining = ["Subscriptions", "Books"]
+        let amounts = (first + remaining).map {
+            CategoryBreakdownItem(name: $0, totalMinor: Int64.max, count: 1, percentage: 10, color: .gray)
+        }
+        let refund = CategoryBreakdownItem(name: "Refunds", totalMinor: -100, count: 1, percentage: 0, color: .gray)
+        let slices = CategoryPieChart.slices(for: amounts + [refund])
+        XCTAssertEqual(slices.prefix(7).flatMap(\.names), first)
+        XCTAssertEqual(slices.last?.names, remaining)
+        XCTAssertEqual(slices.last?.amount, Decimal(Int64.max) * 2)
+    }
+
+    @MainActor
+    func testTagDonutUsesSignedDisplayCurrencyRowsAndScopedDrillDown() {
+        let rows = [
+            row("EXPENSE", 1_000, id: 1, billShare: 300),
+            row("INCOME", 200, refund: true, id: 2),
+            row("EXPENSE", 400, id: 3, currency: "USD"),
+            row("EXPENSE", 200, id: 4, currency: "EUR"),
+            row("CREDIT", 500, id: 5),
+            row("INCOME", 600, id: 6, billRepayment: 100),
+            row("EXPENSE", excluded: true, id: 7),
+            row("TRANSFER", id: 8)
+        ]
+        let tags = [Int64(1): ["Trip", "Trip"], 2: ["Trip"], 3: ["Trip"], 4: ["Trip", "Other"], 5: ["Trip"], 6: ["Pay"]]
+
+        func chart(_ filter: AnalyticsTypeFilter) -> AnalyticsTagBreakdown {
+            let matching = rows.filter(filter.includes)
+            let converted = AnalyticsViewModel.chartRows(matching, filter: filter) { amount, currency in
+                switch currency {
+                case "JOD": return amount
+                case "USD": return amount / 2
+                default: return nil
+                }
+            }
+            return AnalyticsTagBreakdown(
+                rows: converted,
+                tagsByTransaction: tags.filter { id, _ in matching.contains { $0.transactionId == id } },
+                currency: "JOD",
+                hasUnconvertedRows: converted.count < matching.count
+            )
+        }
+
+        let expense = chart(.expense)
+        XCTAssertTrue(expense.listHasOverlap)
+        XCTAssertFalse(expense.chartHasOverlap)
+        XCTAssertTrue(expense.hasUnconvertedRows)
+        XCTAssertEqual(TagPieChart.slices(for: expense).map(\.displayMinor), [700])
+        XCTAssertEqual(expense.transactions(in: [.named("Trip")]).map(\.transactionId), [1, 2, 3])
+        XCTAssertEqual(TagPieChart.slices(for: chart(.spending)).map(\.displayMinor), [1_200])
+        let income = chart(.income)
+        XCTAssertEqual(TagPieChart.slices(for: income).map(\.displayMinor), [500])
+        XCTAssertEqual(income.transactions(in: [.named("Pay")]).map(\.transactionId), [6])
+    }
+
+    @MainActor
+    func testTagDonutFallsBackToSignedRowsWhenTagsOverlapOrRefundsMakeANegativeGroup() {
+        let expense = row("EXPENSE", id: 1)
+        let refund = row("INCOME", 500, refund: true, id: 2)
+        let overlapping = AnalyticsTagBreakdown(
+            rows: [(expense, 1_000), (expense, 1_000)],
+            tagsByTransaction: [1: ["Work", "Personal", "Work"]],
+            currency: "JOD",
+            hasUnconvertedRows: false
+        )
+        XCTAssertTrue(overlapping.chartHasOverlap)
+        XCTAssertEqual(overlapping.groups.map(\.amount), [1_000, 1_000])
+        XCTAssertEqual(overlapping.transactions(in: [.named("Work"), .named("Personal")]).map(\.transactionId), [1])
+        XCTAssertTrue(TagPieChart.slices(for: overlapping).isEmpty)
+
+        let negative = AnalyticsTagBreakdown(
+            rows: [(expense, 1_000), (refund, -500)],
+            tagsByTransaction: [1: ["Work"], 2: ["Personal"]],
+            currency: "JOD",
+            hasUnconvertedRows: false
+        )
+        XCTAssertFalse(negative.chartHasOverlap)
+        XCTAssertTrue(negative.hasNegativeGroup)
+        XCTAssertEqual(negative.groups.map(\.amount), [1_000, -500])
+        XCTAssertTrue(TagPieChart.slices(for: negative).isEmpty)
+    }
+
+    @MainActor
+    func testTagDonutKeepsTheUntaggedBucketDistinctAndGroupsOverflowByIdentity() throws {
+        let buckets = (1...7).map { AnalyticsTagBucket.named("Tag \($0)") }
+        let literalUntagged = String(localized: "Untagged")
+        let rows = (1...9).map { row("EXPENSE", Int64.max, id: Int64($0)) }
+        let tags = Dictionary(uniqueKeysWithValues: (buckets.map(\.title) + [literalUntagged]).enumerated().map {
+            (Int64($0.offset + 1), [$0.element])
+        })
+        let breakdown = AnalyticsTagBreakdown(
+            rows: rows.map { ($0, Int64.max) },
+            tagsByTransaction: tags,
+            currency: "JOD",
+            hasUnconvertedRows: false
+        )
+        let slices = TagPieChart.slices(for: breakdown)
+        let other = try XCTUnwrap(slices.last)
+        XCTAssertEqual(slices.count, 8)
+        XCTAssertEqual(other.names.count, 2)
+        XCTAssertEqual(other.amount, Decimal(Int64.max) * 2)
+        XCTAssertNil(other.displayMinor)
+        XCTAssertEqual(breakdown.transactions(in: Set(other.names)).count, 2)
+        XCTAssertEqual(breakdown.transactions(in: [.named(literalUntagged)]).map(\.transactionId), [8])
+        XCTAssertEqual(breakdown.transactions(in: [.untagged]).map(\.transactionId), [9])
+    }
+
+    func testMonthEndOutlookSubtractsBillsThenAppliesTightestSameCurrencyCap() {
+        let outlook = CashOutlook.estimate(
+            balances: [CurrencyTotal(currency: "JOD", amountMinor: 20_000), CurrencyTotal(currency: "USD", amountMinor: 5_000)],
+            commitments: [CurrencyTotal(currency: "JOD", amountMinor: 7_000), CurrencyTotal(currency: "USD", amountMinor: 8_001)],
+            caps: [CurrencyTotal(currency: "JOD", amountMinor: 14_000), CurrencyTotal(currency: "JOD", amountMinor: 10_000)],
+            spending: [CurrencyTotal(currency: "JOD", amountMinor: 2_505)],
+            monthDays: 30, elapsedDays: 10
+        )
+        XCTAssertEqual(outlook.rows.map(\.currency), ["JOD", "USD"])
+        XCTAssertEqual(outlook.rows.map(\.available), [10_000, -3_001])
+        XCTAssertEqual(outlook.rows.first?.projected, 7_515)
+        XCTAssertNil(outlook.rows.last?.budgetCap)
+        XCTAssertNil(outlook.rows.last?.projected)
+    }
+
     private let facade = PennyWiseSharedFacade.companion.shared
     private let merchantPrefix = "P7 Test "
 
@@ -82,12 +207,29 @@ final class PeriodSpendingTests: XCTestCase {
         }
     }
 
+    func testTrackingThresholdsAndAnInterruptedStreak() throws {
+        let cal = calendar("UTC")
+        func day(_ month: Int) throws -> Date {
+            try XCTUnwrap(cal.date(from: DateComponents(year: 2026, month: month, day: 1)))
+        }
+        let recurring = try [day(1), day(2), day(3)]
+        let achievements = TrackingAchievement.calculate(
+            recorded: recurring + Array(repeating: try day(1), count: 97),
+            goalDates: try [day(1), day(2), day(3)],
+            today: try day(6),
+            calendar: cal
+        )
+        XCTAssertEqual(achievements.map(\.tier), [1, 1, 2])
+        XCTAssertEqual(achievements.map(\.progress), [100, 0, 3])
+        XCTAssertEqual(achievements.map(\.nextThreshold), [500, 6, 5])
+    }
+
     func testReviewShowsCurrenciesThatOnlyHadSpendingInThePriorPeriod() {
         let usd = SharedRecentTransactionItem(
             transactionId: 2, merchantName: "Review fixture", category: "Others", amountMinor: 2_000,
             currency: "USD", transactionType: "EXPENSE", occurredAtEpochMillis: 0,
             note: nil, bankName: nil, accountLast4: nil, isRefund: false, excludedFromAnalytics: false,
-            splits: [], transferPairId: nil, isTransferIn: false, reimbursementStatus: nil
+            splits: [], transferPairId: nil, isTransferIn: false, reimbursementStatus: nil, billShareMinor: 0, billRepaymentMinor: 0
         )
         let current = PeriodSpending.shared.totals(rows: [row("EXPENSE", 800)])
         let previous = PeriodSpending.shared.totals(rows: [row("EXPENSE", 1_000), usd])
@@ -103,7 +245,7 @@ final class PeriodSpendingTests: XCTestCase {
                 transactionId: id, merchantName: merchantPrefix + "Group", category: "Others", amountMinor: amount,
                 currency: currency, transactionType: refund ? "INCOME" : "EXPENSE", occurredAtEpochMillis: 0,
                 note: nil, bankName: nil, accountLast4: nil, isRefund: refund, excludedFromAnalytics: false,
-                splits: [], transferPairId: nil, isTransferIn: false, reimbursementStatus: nil
+                splits: [], transferPairId: nil, isTransferIn: false, reimbursementStatus: nil, billShareMinor: 0, billRepaymentMinor: 0
             )
         }
         let groups = AnalyticsGrouping.tag.breakdown(
@@ -136,13 +278,15 @@ final class PeriodSpendingTests: XCTestCase {
 
     private func row(
         _ type: String, _ minor: Int64 = 1_000, refund: Bool = false, excluded: Bool = false,
-        splits: [SharedTransactionSplit] = []
+        splits: [SharedTransactionSplit] = [], id: Int64 = 0, currency: String = "JOD",
+        billShare: Int64 = 0, billRepayment: Int64 = 0
     ) -> SharedRecentTransactionItem {
         SharedRecentTransactionItem(
-            transactionId: 0, merchantName: merchantPrefix + "Row", category: "Others", amountMinor: minor,
-            currency: "JOD", transactionType: type, occurredAtEpochMillis: 0, note: nil, bankName: nil,
+            transactionId: id, merchantName: merchantPrefix + "Row", category: "Others", amountMinor: minor,
+            currency: currency, transactionType: type, occurredAtEpochMillis: 0, note: nil, bankName: nil,
             accountLast4: nil, isRefund: refund, excludedFromAnalytics: excluded, splits: splits,
-            transferPairId: nil, isTransferIn: false, reimbursementStatus: nil
+            transferPairId: nil, isTransferIn: false, reimbursementStatus: nil,
+            billShareMinor: billShare, billRepaymentMinor: billRepayment
         )
     }
 
@@ -156,6 +300,23 @@ final class PeriodSpendingTests: XCTestCase {
         XCTAssertEqual(parts.compactMap { AnalyticsTypeFilter.expense.signedMinor($0) }, [3_001, 7_004])
         // The row itself is counted once wherever totals are taken.
         XCTAssertEqual(AnalyticsTypeFilter.expense.signedMinor(split), 10_005)
+    }
+
+    func testCategoryGroupingRollsBothSplitChildrenIntoOneParent() throws {
+        let split = row("EXPENSE", 10_005, splits: [
+            SharedTransactionSplit(category: "Test Groceries", amountMinor: 3_001),
+            SharedTransactionSplit(category: "Test Cafe", amountMinor: 7_004)
+        ])
+        let groups = AnalyticsGrouping.category.breakdown(
+            rows: [split],
+            filter: .expense,
+            categoryParents: ["Test Groceries": "Test Food", "Test Cafe": "Test Food"]
+        )
+        XCTAssertEqual(groups.count, 1)
+        let parent = try XCTUnwrap(groups.first)
+        XCTAssertEqual(parent.title, "Test Food")
+        XCTAssertEqual(parent.totals, [CurrencyTotal(currency: "JOD", amountMinor: 10_005)])
+        XCTAssertEqual(Set(parent.transactions.map(\.category)), ["Test Groceries", "Test Cafe"])
     }
 
     func testASplitRowsConvertedAmountIsSharedOutSoTheSlicesAddUpToIt() {
@@ -249,7 +410,8 @@ final class PeriodSpendingTests: XCTestCase {
         let budgetId = facade.createBudget(
             name: merchantPrefix + "Budget", limitMinor: 100_000, periodType: "MONTHLY",
             startEpochMillis: month.startEpochMillis, endEpochMillis: month.endEpochMillis,
-            groupType: "LIMIT", currency: "JOD", categoryLimits: [SharedBudgetCategoryBreakdown(categoryName: "Shopping", limitMinor: 60_000, spentMinor: 0)]
+            groupType: "LIMIT", currency: "JOD", categoryLimits: [SharedBudgetCategoryBreakdown(categoryName: "Shopping", limitMinor: 60_000, spentMinor: 0, matchType: nil)],
+            repeatAnchor: nil, rolloverEnabled: false, weekendRegion: ""
         )
         XCTAssertEqual(facade.getBudgetDetail(budgetId: budgetId)?.spentMinor, 30_005)
 
@@ -284,8 +446,9 @@ final class PeriodSpendingTests: XCTestCase {
             startEpochMillis: month.startEpochMillis, endEpochMillis: month.endEpochMillis,
             groupType: "LIMIT", currency: "JOD",
             categoryLimits: ["Food & Dining", "Travel"].map {
-                SharedBudgetCategoryBreakdown(categoryName: $0, limitMinor: 100_000, spentMinor: 0)
-            }
+                SharedBudgetCategoryBreakdown(categoryName: $0, limitMinor: 100_000, spentMinor: 0, matchType: nil)
+            },
+            repeatAnchor: nil, rolloverEnabled: false, weekendRegion: ""
         )
         let budget = try XCTUnwrap(facade.getBudgetDetail(budgetId: budgetId))
         // Travel's refund beats its spend, so Travel used 0; it doesn't reach into Food.
@@ -296,9 +459,68 @@ final class PeriodSpendingTests: XCTestCase {
         let everyCategoryId = facade.createBudget(
             name: merchantPrefix + "Every Category", limitMinor: 200_000, periodType: "MONTHLY",
             startEpochMillis: month.startEpochMillis, endEpochMillis: month.endEpochMillis,
-            groupType: "LIMIT", currency: "JOD", categoryLimits: []
+            groupType: "LIMIT", currency: "JOD", categoryLimits: [],
+            repeatAnchor: nil, rolloverEnabled: false, weekendRegion: ""
         )
         XCTAssertEqual(facade.getBudgetDetail(budgetId: everyCategoryId)?.spentMinor, 100_000)
+    }
+
+    func testInvestmentBucketIdentitySurvivesAnImportedLabelAndANameCollision() {
+        let literal = BudgetBucket(categoryName: "Investments")
+        let imported = BudgetBucket(categoryName: "استثمارات", matchType: "INVESTMENT")
+        XCTAssertNotEqual(literal.id, BudgetBucket.investments.id)
+        XCTAssertEqual(imported.id, BudgetBucket.investments.id)
+        XCTAssertEqual(imported.sharedLimit(12_345).categoryName, "استثمارات")
+        XCTAssertEqual(imported.sharedLimit(12_345).matchType, "INVESTMENT")
+        XCTAssertNil(literal.sharedLimit(10_005).matchType)
+    }
+
+    func testInvestmentBucketAndSameNamedCategoryUseDistinctSharedTotalsInDetailPaceAndHistory() throws {
+        let calendar = calendar(TimeZone.current.identifier)
+        let current = SpendingPeriod.month(containing: Date(), calendar: calendar)
+        let dayBefore = current.start.addingTimeInterval(-1)
+        let previous = SpendingPeriod.month(containing: dayBefore, calendar: calendar)
+        let firstDay = current.start.addingTimeInterval(3_600)
+        let laterDay = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: firstDay))
+        let previousDay = previous.start.addingTimeInterval(3_600)
+
+        func add(_ name: String, _ minor: Int64, type: String, category: String, at date: Date, currency: String = "KWD") {
+            _ = facade.addTransactionAndLoadHome(
+                merchantName: merchantPrefix + name, category: category, amountMinor: minor, note: nil,
+                currency: currency, transactionType: type, occurredAtEpochMillis: date.epochMillis,
+                bankName: nil, accountLast4: nil
+            )
+        }
+        add("Virtual Investment", 12_345, type: "INVESTMENT", category: "Other", at: firstDay)
+        add("Investment With Same Category", 1_001, type: "INVESTMENT", category: "Investments", at: firstDay)
+        add("Literal Investment Expense", 5_005, type: "EXPENSE", category: "Investments", at: firstDay)
+        add("Expense Outside Scope", 99_000, type: "EXPENSE", category: "Other", at: firstDay)
+        add("Investment Currency Outside Scope", 25_500, type: "INVESTMENT", category: "Other", at: firstDay, currency: "USD")
+        add("Subsequent Investment", 2_000, type: "INVESTMENT", category: "Other", at: laterDay)
+        add("Completed Period Investment", 4_005, type: "INVESTMENT", category: "Other", at: previousDay)
+        add("Completed Period Literal", 3_001, type: "EXPENSE", category: "Investments", at: previousDay)
+
+        let budgetId = facade.createBudget(
+            name: merchantPrefix + "Investment Scope", limitMinor: 100_000, periodType: "monthly",
+            startEpochMillis: current.startEpochMillis, endEpochMillis: current.endEpochMillis,
+            groupType: "LIMIT", currency: "KWD",
+            categoryLimits: [BudgetBucket(categoryName: "Investments").sharedLimit(35_000),
+                             BudgetBucket.investments.sharedLimit(65_000)],
+            repeatAnchor: KotlinInt(value: 1), rolloverEnabled: false, weekendRegion: ""
+        )
+        XCTAssertGreaterThan(budgetId, 0)
+        let budget = try XCTUnwrap(facade.getBudgetDetail(budgetId: budgetId))
+        XCTAssertEqual(budget.categoryBreakdowns.count, 2)
+        XCTAssertEqual(budget.categoryBreakdowns.first { $0.matchType == nil }?.spentMinor, 5_005)
+        XCTAssertEqual(budget.categoryBreakdowns.first { $0.matchType == "INVESTMENT" }?.spentMinor, 15_346)
+        XCTAssertEqual(budget.spentMinor, 20_351)
+        let day = SpendingPeriod.day(containing: firstDay, calendar: calendar)
+        XCTAssertEqual(facade.getBudgetSpending(budgetId: budgetId, period: day)?.int64Value, 18_351)
+        let completed = try XCTUnwrap(facade.getBudgetHistory(budgetId: budgetId).first {
+            $0.startEpochMillis == previous.startEpochMillis
+        })
+        XCTAssertEqual(completed.spentMinor, 7_006)
+        XCTAssertEqual(completed.categoryBreakdowns.first { $0.matchType == "INVESTMENT" }?.spentMinor, 4_005)
     }
 
     func testTheListFiltersARefundUnderExpenseNotIncome() {
@@ -343,7 +565,8 @@ final class PeriodSpendingTests: XCTestCase {
         let budgetId = facade.createBudget(
             name: merchantPrefix + "Budget", limitMinor: 100_000, periodType: "MONTHLY",
             startEpochMillis: month.startEpochMillis, endEpochMillis: month.endEpochMillis,
-            groupType: "LIMIT", currency: "JOD", categoryLimits: []
+            groupType: "LIMIT", currency: "JOD", categoryLimits: [],
+            repeatAnchor: nil, rolloverEnabled: false, weekendRegion: ""
         )
         XCTAssertEqual(facade.getBudgetDetail(budgetId: budgetId)?.spentMinor, 12_005)
 

@@ -2,6 +2,7 @@ package com.pennywiseai.shared.domain.usecase
 
 import com.pennywiseai.shared.data.local.dao.DuplicateSmsTransactionException
 import com.pennywiseai.shared.data.local.entity.SharedAccountBalanceEntity
+import com.pennywiseai.shared.data.local.entity.SharedAccountCaptureAliasEntity
 import com.pennywiseai.shared.data.local.entity.SharedCardEntity
 import com.pennywiseai.shared.data.local.entity.SharedMerchantMappingEntity
 import com.pennywiseai.shared.data.local.entity.SharedRuleEntity
@@ -17,6 +18,8 @@ import com.pennywiseai.shared.data.repository.SharedTransactionRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -62,6 +65,213 @@ class ImportBankSmsUseCaseTest {
         assertEquals(RECEIVED_AT, saved.occurredAtEpochMillis)
         assertEquals(listOf(saved), transactions.rows)
         assertEquals(emptyList(), accounts.balances) // no balance in the SMS, no made-up 0 balance
+    }
+
+    @Test
+    fun accountRulesSeeTheRoutedPairWithoutChangingBankNamePredicates() = runTest {
+        rules.rows += SharedRuleEntity(
+            id = "fixture-account-rule", name = "Fixture account", priority = 1,
+            conditionsJson = """[{"field":"ACCOUNT","operator":"EQUALS","value":"Fixture Bank||0987"},
+                {"field":"BANK_NAME","operator":"EQUALS","value":"HDFC Bank"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Groceries"}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+        )
+        val routed = ImportBankSmsUseCase(
+            transactions, accounts, mappings, rules, FakeCategories(),
+            captureAlias = { bank, last4, currency ->
+                SharedAccountCaptureAliasEntity(bank.lowercase(), last4, currency, "Fixture Bank", "0987")
+            }
+        )
+        val saved = assertIs<BankSmsImportResult.Saved>(routed.execute("AX-HDFCBK-S", HDFC_UPI, RECEIVED_AT)).transaction
+        assertEquals("Groceries", saved.category)
+        assertEquals("Fixture Bank", saved.bankName)
+        assertEquals("0987", saved.accountLast4)
+    }
+
+    @Test
+    fun aiDerivedAccountIdentityDoesNotTriggerANegatedBlockRule() = runTest {
+        rules.rows += SharedRuleEntity(
+            id = "fixture-account-block", name = "Fixture account block", priority = 1,
+            conditionsJson = """[{"field":"ACCOUNT","operator":"NOT_EQUALS","value":"Other Bank||5678"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"BLOCK","value":""}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+        )
+        val reading = AiSmsReading(
+            amount = "10.00", currency = "JOD", type = "expense", merchant = "Fixture shop",
+            accountLast4 = "1234", bankName = "Fixture Bank", isBankTransaction = true
+        )
+        val result = useCase.executeAiReading(
+            "Fixture account 1234 paid JOD 10.00 at Fixture shop.", RECEIVED_AT, reading, knownBank = null
+        )
+        val saved = assertIs<BankSmsImportResult.Saved>(result).transaction
+        assertEquals("1234", saved.accountLast4)
+        assertEquals("Fixture Bank", saved.bankName)
+    }
+
+    @Test
+    fun aiValidatedSmsMatchesItsOriginalBodyRatherThanItsGeneratedNote() = runTest {
+        rules.rows += SharedRuleEntity(
+            id = "fixture-ai-marker", name = "Fixture note rule", priority = 0,
+            conditionsJson = """[{"field":"NARRATION","operator":"STARTS_WITH","value":"Read by AI"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"BLOCK","value":""}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+        )
+        rules.rows += rules.rows.single().copy(
+            id = "fixture-sms-rule",
+            conditionsJson = """[{"field":"SMS_TEXT","operator":"CONTAINS","value":"fixture account"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Fixture Category"}]"""
+        )
+        val reading = AiSmsReading(true, "10.00", "JOD", "expense", "Fixture shop", "1234", "Fixture Bank")
+        val result = useCase.executeAiReading(
+            "Fixture account 1234 paid JOD 10.00 at Fixture shop.", RECEIVED_AT, reading, knownBank = null
+        )
+        val saved = assertIs<BankSmsImportResult.Saved>(result).transaction
+        assertEquals("Fixture Category", saved.category)
+        assertEquals(AiSmsValidator.AI_NOTE, saved.note)
+    }
+
+    @Test
+    fun ignoredAccountSkipsBothTransactionAndReportedBalance() = runTest {
+        val ignored = listOf(IgnoredSmsAccount(bankName = "hdfc bank", accountLast4 = "9999"))
+        val outcome = useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT, ignored)
+
+        assertEquals(BankSmsImportResult.IgnoredAccount, outcome)
+        assertEquals(emptyList(), transactions.rows)
+        assertEquals(emptyList(), accounts.balances)
+        assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_UPI, RECEIVED_AT, ignored))
+    }
+
+    @Test
+    fun aReportedBalanceAlertsWhenItCrossesTheAccountThreshold() = runTest {
+        accounts.balances += SharedAccountBalanceEntity(
+            bankName = "HDFC Bank", accountLast4 = "9999", timestampEpochMillis = RECEIVED_AT - 1,
+            balanceMinor = 900_000, currency = "INR", createdAtEpochMillis = 0, lowBalanceThresholdMinor = 825_050
+        )
+        val crossing = assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT))
+        assertEquals(true, crossing.crossedLowBalance)
+        assertEquals(825_050L, accounts.balances.last().lowBalanceThresholdMinor)
+        assertEquals(BankSmsImportResult.Duplicate, useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT + 1))
+    }
+
+    @Test
+    fun aDelayedBalanceDoesNotTriggerALowBalanceAlert() = runTest {
+        accounts.balances += SharedAccountBalanceEntity(
+            bankName = "HDFC Bank", accountLast4 = "9999", timestampEpochMillis = RECEIVED_AT + 1,
+            balanceMinor = 900_000, currency = "INR", createdAtEpochMillis = 0, lowBalanceThresholdMinor = 825_050
+        )
+        val delayed = assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT))
+        assertEquals(false, delayed.crossedLowBalance)
+        assertEquals(825_050L, accounts.balances.last().lowBalanceThresholdMinor)
+    }
+
+    @Test
+    fun aBalanceOnlyReportMustChangeTheCurrentBalanceToCountAsAnUpdate() = runTest {
+        fun federalBalance(amount: String) = "Your available balance for a/c no(s) SBA0001 is INR $amount . - Federal Bank"
+        val first = federalBalance("15000.50")
+        fun latestAmount() = accounts.balances.maxBy { it.timestampEpochMillis }.balanceMinor
+
+        assertEquals(BankSmsImportResult.BalanceOnly, useCase.execute("VM-FEDBNK-S", first, RECEIVED_AT))
+        assertEquals(BankSmsImportResult.BalanceUnchanged, useCase.execute("VM-FEDBNK-S", first, RECEIVED_AT + 1))
+        assertEquals(1_500_050L, latestAmount())
+        assertEquals(BankSmsImportResult.BalanceOnly, useCase.execute("VM-FEDBNK-S", federalBalance("17000.75"), RECEIVED_AT + 2))
+        assertEquals(BankSmsImportResult.BalanceUnchanged, useCase.execute("VM-FEDBNK-S", first, RECEIVED_AT - 1))
+        assertEquals(1_700_075L, latestAmount())
+        assertEquals(4, accounts.balances.size) // Known older balance reports remain in account history.
+        assertEquals(emptyList(), transactions.rows)
+    }
+
+    @Test
+    fun aDifferentCurrencyBalanceDoesNotReplaceTheKnownAccountBalance() = runTest {
+        accounts.balances += balanceRow(balanceMinor = 900_000).copy(
+            accountLast4 = "9999", currency = "JOD", lowBalanceThresholdMinor = 850_000
+        )
+        val debit = assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT))
+        assertEquals("INR", debit.transaction.currency)
+        assertEquals(false, debit.crossedLowBalance)
+        assertEquals(900_000L, accounts.balances.single().balanceMinor)
+        assertEquals("JOD", accounts.balances.single().currency)
+    }
+
+    @Test
+    fun crossingUsesTheBalanceFromBeforeTheLedgerWrite() = runTest {
+        val before = balanceRow(balanceMinor = 425_000L).copy(
+            bankName = "Liv Bank", accountLast4 = "0000", currency = "AED", lowBalanceThresholdMinor = 420_000
+        )
+        accounts.balances += before
+        val withDerivedBalance = ImportBankSmsUseCase(
+            transactions, accounts, mappings, rules, FakeCategories(), captureAlias = { _, _, _ -> null },
+            write = { transaction, body, _, _ ->
+                val id = transactions.insert(transaction, sourceSmsBody = body)
+                accounts.balances += before.copy(balanceMinor = 417_500, timestampEpochMillis = RECEIVED_AT)
+                id
+            }
+        )
+        val body = "Purchase of AED 75.00 with Debit Card ending 0000 at TEST STORE. Avl Balance is AED 4,100.00."
+        val result = assertIs<BankSmsImportResult.Saved>(withDerivedBalance.execute("Liv", body, RECEIVED_AT))
+        assertEquals(true, result.crossedLowBalance)
+        assertEquals(410_000L, accounts.balances.last().balanceMinor)
+    }
+
+    @Test
+    fun anExplicitCaptureRouteRespectsBothExclusionsAndPreservesDeduplication() = runTest {
+        val routed = ImportBankSmsUseCase(transactions, accounts, mappings, rules, FakeCategories()) { bank, last4, currency ->
+            assertEquals("HDFC Bank", bank)
+            assertEquals("9999", last4)
+            assertEquals("INR", currency)
+            SharedAccountCaptureAliasEntity("hdfc bank", last4, currency, "Test Destination", "0001")
+        }
+        for (excluded in listOf(IgnoredSmsAccount("HDFC Bank", "9999"), IgnoredSmsAccount("Test Destination", "0001"))) {
+            assertEquals(
+                BankSmsImportResult.IgnoredAccount,
+                routed.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT, listOf(excluded))
+            )
+        }
+        assertEquals(emptyList(), transactions.rows)
+        assertEquals(emptyList(), accounts.balances)
+        val result = assertIs<BankSmsImportResult.Saved>(routed.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT))
+        assertEquals("Test Destination", result.transaction.bankName)
+        assertEquals("0001", result.transaction.accountLast4)
+        assertEquals("INR", result.transaction.currency)
+        assertEquals("Test Destination", accounts.balances.single().bankName)
+        assertEquals("0001", accounts.balances.single().accountLast4)
+        assertEquals(
+            BankSmsImportResult.Duplicate,
+            useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT)
+        )
+    }
+
+    @Test
+    fun aSupportedBlockingRuleSkipsTheTransactionAndBalanceBeforeOrdinaryActions() = runTest {
+        val condition = """[{"field":"BANK_NAME","operator":"CONTAINS","value":"HDFC","logicalOperator":"AND"}]"""
+        rules.rows += SharedRuleEntity(
+            id = "rewrite", name = "Test category rule", priority = 0, conditionsJson = condition,
+            actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Salary"}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+        )
+        rules.rows += SharedRuleEntity(
+            id = "block", name = "Test capture block", priority = 100, conditionsJson = condition,
+            actionsJson = """[{"field":"CATEGORY","actionType":"BLOCK","value":""}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+        )
+        assertEquals(
+            BankSmsImportResult.BlockedByRule,
+            useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT)
+        )
+        assertEquals(emptyList(), transactions.rows)
+        assertEquals(emptyList(), accounts.balances)
+
+        rules.rows[1] = rules.rows[1].copy(
+            conditionsJson = """[{"field":"SMS_TEXT","operator":"STARTS_WITH","value":"update!"}]"""
+        )
+        assertEquals(BankSmsImportResult.BlockedByRule, useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT))
+        assertEquals(emptyList(), accounts.balances)
+
+        // An unsupported comparison cannot turn a capture rule into a partial block.
+        rules.rows[1] = rules.rows[1].copy(
+            conditionsJson = """[{"field":"SMS_TEXT","operator":"NOT_EQUALS","value":"Fixture"}]"""
+        )
+        assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_NEFT_WITH_BALANCE, RECEIVED_AT))
+        assertEquals(1, accounts.balances.size)
     }
 
     @Test
@@ -292,6 +502,28 @@ class ImportBankSmsUseCaseTest {
         assertEquals(listOf(99_00L), accounts.balances.map { it.balanceMinor })
     }
 
+    @OptIn(kotlin.time.ExperimentalTime::class)
+    @Test
+    fun bankMessageSuppliesAStoredDateButDoesNotMatchAnInferredClock() = runTest {
+        val date = kotlin.time.Instant.fromEpochMilliseconds(RECEIVED_AT).toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
+        rules.rows += SharedRuleEntity(
+            id = "fixture-clock-block", name = "Fixture clock block", priority = 1,
+            conditionsJson = """[{"field":"TRANSACTION_TIME","operator":"GREATER_THAN_OR_EQUAL","value":"00:00"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"BLOCK","value":""}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+        )
+        rules.rows += SharedRuleEntity(
+            id = "fixture-date", name = "Fixture date", priority = 2,
+            conditionsJson = """[{"field":"TRANSACTION_DATE","operator":"EQUALS","value":"$date"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"SET","value":"Groceries"}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 2, updatedAtEpochMillis = 2
+        )
+        val saved = assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_UPI, RECEIVED_AT)).transaction
+        assertEquals(date, saved.ruleLocalTimestamp)
+        assertEquals(RECEIVED_AT, saved.occurredAtEpochMillis)
+        assertEquals("Groceries", saved.category)
+    }
+
     @Test
     fun aMerchantMappingOverridesTheDefaultCategory() = runTest {
         mappings.rows["Swiggy"] = "Groceries"
@@ -308,6 +540,34 @@ class ImportBankSmsUseCaseTest {
         val saved = assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_UPI, RECEIVED_AT))
 
         assertEquals("Food & Dining", saved.transaction.category)
+    }
+
+    @Test
+    fun aRemovedLearnedCategoryDoesNotComeBackThroughCapture() = runTest {
+        mappings.rows["Swiggy"] = "Former Category"
+
+        val saved = assertIs<BankSmsImportResult.Saved>(useCase.execute("AX-HDFCBK-S", HDFC_UPI, RECEIVED_AT))
+
+        assertEquals("Food & Dining", saved.transaction.category)
+    }
+
+    @Test
+    fun amountRuleCanBlockAnSmsBeforeAnyLedgerWrite() = runTest {
+        rules.rows += SharedRuleEntity(
+            id = "fixture-amount-block", name = "Fixture amount block", priority = 0,
+            conditionsJson = """[{"field":"AMOUNT","operator":"LESS_THAN","value":"450.001"}]""",
+            actionsJson = """[{"field":"CATEGORY","actionType":"BLOCK","value":""}]""",
+            isActive = true, isSystemTemplate = false, createdAtEpochMillis = 0, updatedAtEpochMillis = 0
+        )
+        val inr = useCase.execute("AX-HDFCBK-S", HDFC_UPI, RECEIVED_AT)
+        assertEquals(BankSmsImportResult.BlockedByRule, inr)
+        assertEquals(emptyList(), transactions.rows)
+        assertEquals(emptyList(), accounts.balances)
+        val message = "A Trx using Card XXXX0000 from TEST STORE for JOD 450.002 " +
+            "on 20-Jun-2026 at 14:21 GMT+3. Available balance is JOD 999.125."
+        val jod = assertIs<BankSmsImportResult.Saved>(useCase.execute("ArabBank", message, RECEIVED_AT))
+        assertEquals(450_002L, jod.transaction.amountMinor)
+        assertEquals("JOD", jod.transaction.currency)
     }
 
     @Test

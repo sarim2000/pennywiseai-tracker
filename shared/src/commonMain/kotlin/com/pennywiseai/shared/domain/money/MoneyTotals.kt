@@ -94,7 +94,9 @@ class CurrencyConverter(val baseCurrency: String, private val ratesToBase: Map<S
     /** [period]'s sides each converted on their own, and net taken from the two (one rounding each). */
     fun totalsOf(period: PeriodTotals): ConvertedPeriodTotals {
         val spent = spendTotalOf(period.spendRows)
-        val income = totalOf(period.incomeRows)
+        val income = sumConverted(period.incomeRows.mapNotNull { row ->
+            PeriodSpending.incomeMinor(row)?.let { row.currency to it }
+        })
         return ConvertedPeriodTotals(spent, income, net(income, spent))
     }
 
@@ -192,6 +194,9 @@ object MoneyTotals {
     /** Each currency's total of [transactions]. */
     fun transactionTotals(transactions: List<SharedRecentTransactionItem>): List<CurrencyTotal> =
         byCurrency(transactions.map { it.currency to it.amountMinor })
+
+    fun incomeTotals(transactions: List<SharedRecentTransactionItem>): List<CurrencyTotal> =
+        byCurrency(transactions.mapNotNull { row -> PeriodSpending.incomeMinor(row)?.let { row.currency to it } })
 
     /** Each currency's spend of [transactions], a refund counting negative ([PeriodSpending.spendMinor]). */
     fun spendTotals(transactions: List<SharedRecentTransactionItem>, includeCardSpend: Boolean = false): List<CurrencyTotal> =

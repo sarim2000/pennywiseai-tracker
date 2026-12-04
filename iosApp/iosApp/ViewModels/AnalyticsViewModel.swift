@@ -60,7 +60,7 @@ enum AnalyticsTypeFilter: String, CaseIterable {
         case .expense: return rule.spendMinor(row: row, includeCardSpend: false)?.int64Value
         // Expense + card spend, like Android's Spending view.
         case .spending: return rule.spendMinor(row: row, includeCardSpend: true)?.int64Value
-        case .income: return rule.countsAsIncome(row: row) ? row.amountMinor : nil
+        case .income: return rule.incomeMinor(row: row)?.int64Value
         }
     }
 
@@ -84,25 +84,28 @@ enum AnalyticsGrouping: String, CaseIterable, Identifiable {
         rows: [SharedRecentTransactionItem],
         filter: AnalyticsTypeFilter,
         tagsByTransaction: [Int64: [String]] = [:],
+        categoryParents: [String: String] = [:],
         calendar: Calendar = .current
     ) -> [AnalyticsGroup] {
         enum Key: Hashable {
             case named(String)
             case account(String, String?)
+            case tag(AnalyticsTagBucket)
             case weekday(Int)
             case unassigned
         }
 
         func keys(for row: SharedRecentTransactionItem) -> [Key] {
             switch self {
-            case .category: return [.named(row.category.isEmpty ? String(localized: "Others") : row.category)]
+            case .category:
+                let category = row.category.isEmpty ? String(localized: "Others") : row.category
+                return [.named(categoryParents[category] ?? category)]
             case .merchant: return [.named(row.merchantName)]
             case .account:
                 guard let bank = row.bankName, !bank.isEmpty else { return [.unassigned] }
                 return [.account(bank, row.accountLast4)]
             case .tag:
-                let tags = tagsByTransaction[row.transactionId] ?? []
-                return tags.isEmpty ? [.unassigned] : Set(tags).map(Key.named)
+                return AnalyticsTagBucket.buckets(for: tagsByTransaction[row.transactionId]).map(Key.tag)
             case .weekday:
                 return [.weekday(calendar.component(.weekday, from: Date(epochMillis: row.occurredAtEpochMillis)))]
             }
@@ -127,12 +130,15 @@ enum AnalyticsGrouping: String, CaseIterable, Identifiable {
             case .account(let bank, let number):
                 title = number.map { "\(bank) •\($0)" } ?? bank
                 keyDescription = "account-\(bank.count)-\(bank)-\(number ?? "")"
+            case .tag(let bucket):
+                title = bucket.title
+                keyDescription = bucket.groupID
             case .weekday(let day):
                 title = calendar.standaloneWeekdaySymbols[day - 1]
                 let index = (day - calendar.firstWeekday + 7) % 7
                 keyDescription = "day-\(index)"
             case .unassigned:
-                title = self == .tag ? String(localized: "Untagged") : String(localized: "No account")
+                title = String(localized: "No account")
                 keyDescription = "unassigned"
             }
             let byCurrency = Dictionary(grouping: rows, by: { $0.currency.uppercased() })
@@ -159,6 +165,81 @@ struct AnalyticsGroup: Identifiable {
     let totals: [CurrencyTotal]
     let transactions: [SharedRecentTransactionItem]
     let unavailableCurrencies: [String]
+}
+
+enum AnalyticsTagBucket: Hashable {
+    case named(String)
+    case untagged
+
+    static func buckets(for tags: [String]?) -> Set<Self> {
+        guard let tags, !tags.isEmpty else { return [.untagged] }
+        return Set(tags.map(Self.named))
+    }
+
+    var title: String {
+        switch self {
+        case .named(let name): return name
+        case .untagged: return String(localized: "Untagged")
+        }
+    }
+
+    var groupID: String {
+        switch self {
+        case .named(let name): return "named-\(name)"
+        case .untagged: return "unassigned"
+        }
+    }
+}
+
+typealias AnalyticsChartRow = (txn: SharedRecentTransactionItem, minor: Int64)
+
+struct AnalyticsTagBreakdown {
+    struct Group {
+        let bucket: AnalyticsTagBucket
+        let amount: Decimal
+    }
+
+    let currency: String
+    let groups: [Group]
+    let listHasOverlap: Bool
+    let chartHasOverlap: Bool
+    let hasUnconvertedRows: Bool
+    private let chartedRows: [(transaction: SharedRecentTransactionItem, buckets: Set<AnalyticsTagBucket>)]
+
+    var hasNegativeGroup: Bool { groups.contains { $0.amount < .zero } }
+    var canShowDonut: Bool { !chartHasOverlap && !hasNegativeGroup && groups.contains { $0.amount > .zero } }
+
+    init(
+        rows: [AnalyticsChartRow],
+        tagsByTransaction: [Int64: [String]],
+        currency: String,
+        hasUnconvertedRows: Bool
+    ) {
+        self.currency = currency
+        self.hasUnconvertedRows = hasUnconvertedRows
+        listHasOverlap = tagsByTransaction.values.contains { Set($0).count > 1 }
+
+        var amounts: [AnalyticsTagBucket: Decimal] = [:]
+        var seen: Set<Int64> = []
+        var charted: [(transaction: SharedRecentTransactionItem, buckets: Set<AnalyticsTagBucket>)] = []
+        for (row, minor) in rows where seen.insert(row.transactionId).inserted {
+            let buckets = AnalyticsTagBucket.buckets(for: tagsByTransaction[row.transactionId])
+            charted.append((row, buckets))
+            for bucket in buckets {
+                amounts[bucket, default: .zero] += Decimal(minor)
+            }
+        }
+        chartedRows = charted
+        chartHasOverlap = charted.contains { $0.buckets.count > 1 }
+        groups = amounts.map { Group(bucket: $0.key, amount: $0.value) }.sorted { lhs, rhs in
+            if lhs.amount != rhs.amount { return lhs.amount > rhs.amount }
+            return lhs.bucket.groupID < rhs.bucket.groupID
+        }
+    }
+
+    func transactions(in buckets: Set<AnalyticsTagBucket>) -> [SharedRecentTransactionItem] {
+        chartedRows.compactMap { $0.buckets.isDisjoint(with: buckets) ? nil : $0.transaction }
+    }
 }
 
 private func analyticsMinor(_ value: Decimal) -> Int64? {
@@ -241,9 +322,10 @@ struct CategoryBreakdownItem: Identifiable {
 }
 
 struct DailySpendingItem: Identifiable {
-    let id = UUID()
     let date: Date
     let totalMinor: Int64
+    let hasTransactions: Bool
+    var id: Date { date }
 }
 
 struct MerchantRankingItem: Identifiable {
@@ -284,6 +366,8 @@ class AnalyticsViewModel: ObservableObject {
     @Published private(set) var customPeriod: SpendingPeriod?
     @Published private(set) var selectedGrouping: AnalyticsGrouping = .category
     @Published private(set) var groupedTransactions: [AnalyticsGroup] = []
+    @Published private(set) var tagBreakdown: AnalyticsTagBreakdown?
+    @Published private(set) var originalSpent: [CurrencyTotal] = []
     @Published var isLoading = false
 
     @Published var summary: AnalyticsSummaryData?
@@ -294,6 +378,10 @@ class AnalyticsViewModel: ObservableObject {
     /// The period's transactions after the type-filter chip — kept so category
     /// and merchant rows can drill through to their underlying transactions.
     @Published var periodTransactions: [SharedRecentTransactionItem] = []
+    private var categoryParents: [String: String] = [:]
+    private var chartedRows: [AnalyticsChartRow] = []
+    private var chartCurrency = ""
+    private var chartTransactions: [SharedRecentTransactionItem] { chartedRows.map(\.txn) }
 
     var currentPeriod: SpendingPeriod { customPeriod ?? selectedPeriod.period }
 
@@ -307,9 +395,10 @@ class AnalyticsViewModel: ObservableObject {
         // One fetch: the summary always needs both sides (income vs spend),
         // the lists then apply the chip in memory.
         let totals = facade.getPeriodTotals(period: period)
+        categoryParents = CategoryHierarchy.shared.parents(categories: facade.getAllCategories())
+        originalSpent = originalSpendingTotals(totals.spendRows)
         let filtered = totals.rows.filter { selectedTypeFilter.includes($0) }
         periodTransactions = filtered
-        updateGroups()
 
         let converter = CurrencyManager.shared.converter(using: facade)
         let previousSpendMinor = previousWindowSpend(start: period.start, elapsedEnd: elapsedEnd, converter: converter)
@@ -321,6 +410,7 @@ class AnalyticsViewModel: ObservableObject {
             elapsedEnd: elapsedEnd,
             previousSpendMinor: previousSpendMinor
         )
+        updateGroups()
         isLoading = false
     }
 
@@ -341,11 +431,29 @@ class AnalyticsViewModel: ObservableObject {
     /// A split row shows as its part in this category, the amount the category's figure counts.
     func transactions(inCategory category: String) -> [SharedRecentTransactionItem] {
         PeriodSpending.shared.categoryRows(rows: periodTransactions)
-            .filter { ($0.category.isEmpty ? "Others" : $0.category) == category }
+            .filter { row in
+                let name = row.category.isEmpty ? "Others" : row.category
+                return name == category || categoryParents[name] == category
+            }
     }
 
     func transactions(forMerchant merchant: String) -> [SharedRecentTransactionItem] {
         periodTransactions.filter { $0.merchantName == merchant }
+    }
+
+    func transactions(forChartBucket date: Date, calendar: Calendar = .current) -> [SharedRecentTransactionItem] {
+        guard let interval = calendar.dateInterval(of: chartBucket, for: date) else { return [] }
+        return chartTransactions.filter {
+            let timestamp = Date(epochMillis: $0.occurredAtEpochMillis)
+            return timestamp >= interval.start && timestamp < interval.end
+        }
+    }
+
+    func transactions(forChartCategories categories: Set<String>) -> [SharedRecentTransactionItem] {
+        PeriodSpending.shared.categoryRows(rows: chartTransactions).filter { row in
+            let name = row.category.isEmpty ? "Others" : row.category
+            return categories.contains(categoryParents[name] ?? name)
+        }
     }
 
     func selectPeriod(_ period: AnalyticsPeriod) {
@@ -381,17 +489,37 @@ class AnalyticsViewModel: ObservableObject {
                     }
                 }
             }
+            tagBreakdown = AnalyticsTagBreakdown(
+                rows: chartedRows,
+                tagsByTransaction: tagsByTransaction,
+                currency: chartCurrency,
+                hasUnconvertedRows: chartedRows.count < periodTransactions.count
+            )
+        } else {
+            tagBreakdown = nil
         }
         groupedTransactions = selectedGrouping.breakdown(
             rows: periodTransactions,
             filter: selectedTypeFilter,
-            tagsByTransaction: tagsByTransaction
+            tagsByTransaction: tagsByTransaction,
+            categoryParents: categoryParents
         )
     }
 
     /// Distinct slice colours, by rank (category colours collide: three greens).
     /// One per pie slice; the rest share the grey of the pie's "Others" slice.
-    private static let slicePalette: [Color] = [.blue, .orange, .green, .pink, .purple, .teal, .yellow]
+    static let slicePalette: [Color] = [.blue, .orange, .green, .pink, .purple, .teal, .yellow]
+
+    nonisolated static func chartRows(
+        _ rows: [SharedRecentTransactionItem],
+        filter: AnalyticsTypeFilter,
+        convert: (Int64, String) -> Int64?
+    ) -> [AnalyticsChartRow] {
+        rows.compactMap { row in
+            guard let signed = filter.signedMinor(row), let converted = convert(signed, row.currency) else { return nil }
+            return (row, converted)
+        }
+    }
 
     /// `txn`'s figure in each category it counts in: the whole of `convertedMinor` in its own
     /// category, or, when it's split, `convertedMinor` shared out in proportion to the parts.
@@ -467,20 +595,24 @@ class AnalyticsViewModel: ObservableObject {
         // currency. Amounts with no stored rate are left out of the charts
         // (they still show as their own lines on the summary).
         // Signed: a refund takes its amount off its category, day and merchant.
-        let filter = selectedTypeFilter
-        let charted: [(txn: SharedRecentTransactionItem, minor: Int64)] = transactions.compactMap { txn in
-            guard let signed = filter.signedMinor(txn) else { return nil }
-            return converter.convert(amountMinor: signed, currency: txn.currency).map { (txn, $0.int64Value) }
+        let charted = Self.chartRows(transactions, filter: selectedTypeFilter) { minor, currency in
+            converter.convert(amountMinor: minor, currency: currency)?.int64Value
         }
+        chartedRows = charted
+        chartCurrency = converter.baseCurrency
 
         // Category breakdown (follows the chip selection). A split row counts each part in its
         // own category, shared out of the row's one converted amount, so the slices add up to
         // the same figure as the summary and the trends.
         var categoryTotals: [String: (total: Decimal, count: Int)] = [:]
         for (txn, minor) in charted {
-            for (cat, share) in Self.categoryShares(of: txn, convertedMinor: minor) {
-                let existing = categoryTotals[cat] ?? (total: 0, count: 0)
-                categoryTotals[cat] = (total: existing.total + Decimal(share), count: existing.count + 1)
+            var shares: [String: Decimal] = [:]
+            for (category, share) in Self.categoryShares(of: txn, convertedMinor: minor) {
+                shares[categoryParents[category] ?? category, default: .zero] += Decimal(share)
+            }
+            for (category, share) in shares {
+                let existing = categoryTotals[category] ?? (total: 0, count: 0)
+                categoryTotals[category] = (total: existing.total + share, count: existing.count + 1)
             }
         }
 
@@ -545,7 +677,8 @@ class AnalyticsViewModel: ObservableObject {
         while current <= effectiveEnd {
             dailyItems.append(DailySpendingItem(
                 date: current,
-                totalMinor: bucketTotals[current] ?? 0
+                totalMinor: bucketTotals[current] ?? 0,
+                hasTransactions: bucketTotals[current] != nil
             ))
             guard let next = calendar.date(byAdding: bucket, value: 1, to: current) else { break }
             // Back to the bucket's start: a range that starts at a skipped midnight (01:00)

@@ -27,5 +27,13 @@ data class SharedBudgetEntity(
     @ColumnInfo(name = "created_at_epoch_millis")
     val createdAtEpochMillis: Long,
     @ColumnInfo(name = "updated_at_epoch_millis")
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    /** ISO weekday for weekly, 1–31 or -1 for monthly, null for a fixed window. */
+    @ColumnInfo(name = "repeat_anchor", defaultValue = "NULL")
+    val repeatAnchor: Int? = null,
+    /** The first period has no carry. Null keeps rollover off. */
+    @ColumnInfo(name = "rollover_since_epoch_millis", defaultValue = "NULL")
+    val rolloverSinceEpochMillis: Long? = null,
+    @ColumnInfo(name = "weekend_region", defaultValue = "''")
+    val weekendRegion: String = ""
 )

@@ -36,5 +36,10 @@ data class SharedAccountBalanceEntity(
      * SMS snapshots and every row stored before v4, which nothing re-derives.
      */
     @ColumnInfo(name = "opening_balance_minor")
-    val openingBalanceMinor: Long? = null
+    val openingBalanceMinor: Long? = null,
+    @ColumnInfo(name = "low_balance_threshold_minor", defaultValue = "NULL")
+    val lowBalanceThresholdMinor: Long? = null
 )
+
+internal fun accountSupportsLowBalanceAlert(isCreditCard: Boolean, accountType: String?): Boolean =
+    !isCreditCard && !accountType.equals("CREDIT", true) && !accountType.equals("LOAN", true)

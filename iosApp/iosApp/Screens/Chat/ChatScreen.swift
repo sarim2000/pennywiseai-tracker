@@ -10,6 +10,7 @@ struct ChatScreen: View {
     @State private var inputBeforeDictation = ""
     @State private var sourceTransactions: AnalyticsDrillDown?
     @State private var sourcesUnavailable = false
+    @State private var confirmingClear = false
     @FocusState private var inputFocused: Bool
     @Environment(\.isAmoledActive) private var isAmoled
     @Environment(\.scenePhase) private var scenePhase
@@ -86,6 +87,10 @@ struct ChatScreen: View {
         .alert("These transactions are no longer available", isPresented: $sourcesUnavailable) {
             Button("OK", role: .cancel) {}
         }
+        .confirmationDialog("Start a new chat?", isPresented: $confirmingClear, titleVisibility: .visible) {
+            Button("Clear this conversation", role: .destructive) { viewModel.clear() }
+            Button("Cancel", role: .cancel) {}
+        }
         .alert("Dictation", isPresented: Binding(
             get: { dictation.error != nil },
             set: { if !$0 { dictation.error = nil } }
@@ -106,12 +111,21 @@ struct ChatScreen: View {
         .onDisappear { dictation.stop() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    viewModel.clear()
+                Menu {
+                    Toggle("Keep chat history on this iPhone", isOn: Binding(
+                        get: { viewModel.remembersChat }, set: viewModel.setRemembersChat
+                    ))
+                    Button("New chat", systemImage: "square.and.pencil") {
+                        if viewModel.remembersChat && !viewModel.lines.isEmpty {
+                            confirmingClear = true
+                        } else {
+                            viewModel.clear()
+                        }
+                    }
+                    .disabled(viewModel.isBusy || (viewModel.lines.isEmpty && viewModel.error == nil))
                 } label: {
-                    Label("New chat", systemImage: "square.and.pencil")
+                    Label("Chat options", systemImage: "ellipsis.circle")
                 }
-                .disabled(viewModel.isBusy || (viewModel.lines.isEmpty && viewModel.error == nil))
             }
         }
     }

@@ -7,11 +7,9 @@ import androidx.room3.Index
 import androidx.room3.PrimaryKey
 
 /**
- * A trip: a named group of transactions with its own spending figure. Which rows are in it is
- * only ever what the user put there ([SharedTripMemberEntity]). Its dates are optional, and only
- * suggest rows to add: changing them never adds or removes one. [startEpochMillis] and
- * [endEpochMillis] are its first and last days, both included, as midnight UTC of each date: a
- * trip crosses time zones, and its days must read the same wherever the phone is.
+ * A named group of transactions with its own spending figure. A user may enable automatic
+ * assignment for newly recorded expenses while the trip is active. Dates also suggest past
+ * entries for explicit review. First and last days are stored as UTC midnight for each date.
  * [uid] stays the same through a backup, and makes a repeated save add nothing.
  */
 @Entity(tableName = "shared_transaction_groups", indices = [Index(value = ["uid"], unique = true)])
@@ -31,7 +29,9 @@ data class SharedTripEntity(
     @ColumnInfo(name = "created_at_epoch_millis")
     val createdAtEpochMillis: Long,
     @ColumnInfo(name = "updated_at_epoch_millis")
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    @ColumnInfo(name = "automatic_assignment", defaultValue = "0")
+    val automaticAssignment: Boolean = false
 )
 
 /**
@@ -71,4 +71,33 @@ data class SharedTripMemberUid(
     val transactionId: Long,
     @ColumnInfo(name = "uid")
     val uid: String
+)
+
+/** A removed or moved transaction stays excluded until explicitly put back in this trip. */
+@Entity(
+    tableName = "shared_trip_exclusions",
+    primaryKeys = ["group_id", "transaction_key"],
+    foreignKeys = [
+        ForeignKey(
+            entity = SharedTripEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["group_id"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = SharedTransactionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["transaction_id"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["transaction_id"])]
+)
+data class SharedTripExclusionEntity(
+    @ColumnInfo(name = "group_id")
+    val groupId: Long = 0,
+    @ColumnInfo(name = "transaction_key")
+    val transactionKey: String = "",
+    @ColumnInfo(name = "transaction_id")
+    val transactionId: Long? = null
 )

@@ -3,10 +3,8 @@ import SwiftUI
 
 struct AddEditAccountScreen: View {
     @ObservedObject var viewModel: AccountsViewModel
-    var editBankName: String?
-    var editAccountLast4: String?
     var editAccount: SharedAccountItem?
-    var onSave: () -> Void
+    var onSave: (String) -> Void
     @Environment(\.dismiss) private var dismiss
 
     @State private var bankName = ""
@@ -16,8 +14,10 @@ struct AddEditAccountScreen: View {
     @State private var balanceText = ""
     @State private var originalBalance: AmountFormatter.ExistingEntry?
     @State private var currency = CurrencyManager.shared.displayCurrency
+    @State private var saveError: String?
+    @State private var saving = false
 
-    private let accountTypes = ["SAVINGS", "CURRENT", "CREDIT"]
+    private let accountTypes = ["SAVINGS", "CURRENT", "CASH", "CREDIT"]
     private let currencies = CurrencyPickerScreen.currencies.map(\.code)
 
     private var isEditing: Bool { editAccount != nil }
@@ -32,13 +32,14 @@ struct AddEditAccountScreen: View {
                     .keyboardType(.numberPad)
                     .disabled(isEditing)
                     .onChange(of: accountLast4) { newValue in
-                        let filtered = String(newValue.filter(\.isNumber).prefix(4))
-                        if filtered != newValue { accountLast4 = filtered }
+                        guard !isEditing else { return }
+                        let digits = AccountSuffixInput.canonical(newValue)
+                        if digits != newValue { accountLast4 = digits }
                     }
 
                 Picker("Account Type", selection: $accountType) {
                     ForEach(accountTypes, id: \.self) { type in
-                        Text(type.capitalized).tag(type)
+                        Text(AccountDisplayLabels.type(type)).tag(type)
                     }
                 }
             }
@@ -70,14 +71,22 @@ struct AddEditAccountScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { dismiss() }
+                Button("Cancel") { dismiss() }.disabled(saving)
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") {
-                    saveAccount()
+                    Task { await saveAccount() }
                 }
-                .disabled(!isFormValid)
+                .disabled(!isFormValid || saving)
             }
+        }
+        .interactiveDismissDisabled(saving)
+        .alert("Couldn’t save account", isPresented: Binding(
+            get: { saveError != nil }, set: { if !$0 { saveError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            if let saveError { Text(saveError) }
         }
         .onAppear {
             if let account = editAccount {
@@ -95,7 +104,7 @@ struct AddEditAccountScreen: View {
 
     private var isFormValid: Bool {
         !bankName.trimmingCharacters(in: .whitespaces).isEmpty &&
-        accountLast4.count == 4 &&
+        (isEditing ? accountLast4 : AccountSuffixInput.canonical(accountLast4)).count == 4 &&
         balanceMinor != nil
     }
 
@@ -107,24 +116,52 @@ struct AddEditAccountScreen: View {
             ?? AmountFormatter.minorUnits(field: balanceText, currency: currency)
     }
 
-    private func saveAccount() {
+    private func saveAccount() async {
         let trimmedName = bankName.trimmingCharacters(in: .whitespaces)
-        guard let balanceMinor else { return }
-        if isEditing && trimmedName != originalBankName {
-            _ = viewModel.renameAccount(
-                oldBankName: originalBankName,
-                newBankName: trimmedName,
-                accountLast4: accountLast4
-            )
+        let last4 = isEditing ? accountLast4 : AccountSuffixInput.canonical(accountLast4)
+        guard !saving, last4.count == 4, let balanceMinor else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            if isEditing {
+                try await viewModel.facade.editAccount(
+                    oldBankName: originalBankName, newBankName: trimmedName, accountLast4: accountLast4,
+                    accountType: accountType, balanceMinor: balanceMinor, currency: currency
+                )
+                BankMessagePreferences.preserveIgnoreAfterRename(
+                    from: originalBankName, to: trimmedName, last4: accountLast4, profileID: viewModel.facade.profileId
+                )
+                if let editAccount {
+                    viewModel.moveHomePreferences(
+                        from: editAccount, to: trimmedName, last4: accountLast4, currency: currency, carryHidden: true
+                    )
+                }
+            } else if viewModel.accounts.contains(where: { $0.bankName == trimmedName && $0.accountLast4 == last4 }) {
+                saveError = String(localized: "An account with those details already exists.")
+                return
+            } else if !viewModel.createAccount(
+                bankName: trimmedName, accountLast4: last4, accountType: accountType,
+                balanceMinor: balanceMinor, currency: currency
+            ) {
+                saveError = String(localized: "Check the account details and try again.")
+                return
+            }
+            onSave(trimmedName)
+            dismiss()
+        } catch {
+            saveError = error.localizedDescription
         }
-        _ = viewModel.createAccount(
-            bankName: trimmedName,
-            accountLast4: accountLast4,
-            accountType: accountType,
-            balanceMinor: balanceMinor,
-            currency: currency
-        )
-        onSave()
-        dismiss()
+    }
+}
+
+/// Account and card identifiers use ASCII digits so they match bank message suffixes.
+enum AccountSuffixInput {
+    static func canonical(_ input: String) -> String {
+        let digits = input.compactMap { character -> Int? in
+            guard character.unicodeScalars.count == 1, let scalar = character.unicodeScalars.first,
+                  scalar.properties.numericType == .decimal, let value = scalar.properties.numericValue else { return nil }
+            return Int(value)
+        }
+        return digits.prefix(4).map(String.init).joined()
     }
 }

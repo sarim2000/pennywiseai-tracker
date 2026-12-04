@@ -1,7 +1,7 @@
 package com.pennywiseai.shared.data.util
 
-import kotlinx.cinterop.ExperimentalForeignApi
-import platform.posix.time
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 
-@OptIn(ExperimentalForeignApi::class)
-actual fun currentTimeMillis(): Long = time(null).toLong() * 1000L
+@OptIn(ExperimentalTime::class)
+actual fun currentTimeMillis(): Long = Clock.System.now().toEpochMilliseconds()

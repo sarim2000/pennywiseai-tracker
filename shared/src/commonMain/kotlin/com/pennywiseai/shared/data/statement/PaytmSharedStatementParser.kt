@@ -88,7 +88,8 @@ class PaytmSharedStatementParser : SharedStatementParser {
             bankName = accountMatch?.groupValues?.get(1)?.trim() ?: "Paytm",
             timestampEpochMillis = timestamp,
             rawText = block.lines.joinToString("\n"),
-            usesLegacyPdfHash = false
+            usesLegacyPdfHash = false,
+            ruleLocalTimestamp = statementRuleTime(timestamp, hasClock = true)
         )
     }
 

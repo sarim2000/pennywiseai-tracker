@@ -102,6 +102,209 @@ one file format and every v1.x app can read it (older apps ignore the key):
 - A transaction whose `receiptPath` file is missing shows "Receipt photo not
   included in this backup" on its detail screen.
 
+### iPhone receipt files
+
+The iPhone app stores one receipt per transaction in its private Application
+Support directory. Photos are resized and saved as JPEG without location or
+camera metadata. The app accepts unlocked PDFs up to 5 MiB and 300 pages. The receipt can
+only be opened while amounts are visible. Removing an attachment leaves the
+transaction intact.
+
+Native iPhone v12 backups can carry a `receipts` array with `transactionIndex`
+and base64 `data`. The index refers to the zero-based position in the file's
+transaction list. Room row IDs and filenames never appear in the archive.
+Exports include at most 5 MiB per receipt and 50 MiB of receipts total and
+report any omitted files. The share copy uses iOS file protection and is
+removed from temporary storage when sharing finishes.
+
+The import preview validates the attachment content and its unique, in-range
+transaction index before writing anything. After the ledger commits, the app
+uses the new transaction IDs in insertion order to restore files and remove
+attachments for the rows replaced. A failed ledger transaction leaves the
+current receipt files intact. A filesystem error after a successful ledger
+restore is reported separately. An older iPhone backup has no receipt bytes
+to restore.
+
+Android merge accepts JPEG and PDF receipts linked to an imported or existing
+live transaction. The original Android path is used only as an archive
+reference. PennyWise writes into its private receipt store under the matching
+iPhone row ID. JPEGs are normalized to remove camera metadata, and PDF and
+file-size limits also apply during Android import. The preview reports
+unmatched or invalid attachments. Re-importing an archive can fill a missing
+attachment, while an existing attachment remains on the device. Portable
+Android export embeds supported receipts with stable source-specific paths.
+Android Merge can import these files for new transactions. A conflicting Android
+transaction with the same hash keeps its existing record and receipt path.
+
+### Importing Android profiles on iPhone
+
+Open the destination ledger in PennyWise on iPhone, then choose **Import
+Backup**. If the file contains multiple populated Android profiles, the
+iPhone asks you to choose one before previewing or writing any records. The
+preview identifies the source and the destination. To migrate another
+profile, open its destination ledger and import the same backup again.
+
+The reader uses the Android `database.profiles` catalog (`id`, `name`,
+`sortOrder`) and the entity field `profileId`. A legacy transaction without
+an owner uses the latest matching bank and account checkpoint, then falls
+back to Personal when no checkpoint identifies a profile. Subscriptions
+use the same account match. Legacy checkpoints and recurring templates
+default to Personal. Conflicting ownership and masked accounts that cannot
+be matched are reported and skipped.
+
+The merge keeps links and receipts for the selected rows. Cross-profile
+transfer legs stay in their respective profiles, and account balance
+details from other profiles are omitted. Each profile includes categories,
+tags, splits, trips and goal links needed by its records. **Include shared
+items** also lets the backup contribute global budgets, categories, merchant
+display names, unlinked planning records and supported preferences such as
+taught bank templates. The preview lists skipped and unsupported records.
+Re-importing the same source profile preserves matching transactions and
+can fill a missing attachment.
+
+### Merchant display names on iPhone
+
+Native iPhone v13 backups include an optional `extras.merchantAliases`
+collection. Each record carries `merchantName`, `alias`, and
+`updatedAtEpochMillis`. The app matches a whole merchant name after trimming
+outer whitespace and comparing case-insensitively. The same match applies to
+existing and future manual, bank-message, and statement transactions.
+
+Alias edits affect transaction and merchant report labels in the app and
+transaction search. Stored merchant names, amount calculation, classification
+rules and duplicate checks use the original data. CSV exports, portable
+Android ledger exports, downloadable reports, widgets and automation
+notifications keep original merchant names.
+
+Restoring a v13 alias collection replaces the current collection. Older
+iPhone backups leave it unchanged. When merging an Android backup, an alias
+already on the iPhone wins. Portable Android ledger exports report omitted
+alias records. Use a native iPhone backup to preserve them.
+
+### Saved merchant categories on iPhone
+
+Native iPhone backups can include `extras.merchantMappings` with the original
+merchant name, category and creation and update timestamps. Older backups
+without the collection keep the iPhone’s saved categories. An explicitly
+empty collection clears them during a native restore.
+
+Portable Android v1.3 backups carry these records in `database.merchant_mappings`.
+When merging on iPhone, an existing saved category wins for a matching
+merchant. Multi-profile imports without **Include shared items** keep
+mappings for the merchants present in the selected profile and include their
+target categories. A mapping applies to future eligible captures. Restoring
+it leaves the categories of existing transactions as stored in the archive.
+
+### iPhone folder backups
+
+Choose a folder in Files, then save the folder backup settings. **Back Up Now**
+writes a new native iPhone archive there. If you enable the daily option, a due
+backup runs when you next open and unlock PennyWise. Folder backups use
+encryption by default and keep the passphrase in this device’s Keychain.
+Receipt inclusion is optional. Every successful run writes a new file atomically,
+so previous backups stay available. Your Files provider may sync the files you save there.
+
+If Files access expires or is revoked, choose the folder again. Forgetting the
+folder removes the saved bookmark and its Keychain entry from PennyWise. Keep
+the passphrase to restore existing encrypted archives. [Apple directory access](https://developer.apple.com/documentation/uikit/providing-access-to-directories)
+
+Native iPhone archives store custom category order on the category rows. Emoji
+overrides are optional preferences keyed by category name. Restore validates
+each override as a single emoji grapheme. An older archive without that
+preference keeps the iPhone’s current overrides.
+
+Native iPhone v14 archives store a subcategory’s parent by name in
+`categories[].parentName`. Earlier iPhone backups restore flat categories.
+On Android imports, PennyWise resolves each `parentId` against the archive
+before writing the new iPhone category IDs. An existing local category
+keeps its parent on merge. Android exports remap each supported link to
+the portable file’s category IDs.
+
+Native iPhone v15 archives keep credit limits, statement day, payment due day,
+and the latest entered statement’s date and amount in the card’s currency.
+They also keep the active profile’s main account and Home visibility
+selections. Android stores card settings on its balance checkpoints. Portable
+export writes settings only where it has a matching credit-card checkpoint.
+
+Native iPhone v16 archives keep account capture routes in
+`extras.accountCaptureAliases`. A route belongs to the profile that created
+it and names a source bank, numeric account suffix and currency, with its
+live destination account. PennyWise validates both ends before restoring.
+Replacing the ledger with an older archive clears its prior routes. Android
+portable backups do not transfer these iPhone routes.
+
+Native iPhone v17 archives store a bank-reported available credit amount
+and capture time on the card. The amount uses the card's currency. Native
+archives can restore it alongside the user's entered limit and statement
+schedule. Restore drops observations dated after the restore time. Older iPhone
+archives have no observation. Android portable
+exports report the omission of this observation.
+
+Native iPhone v18 archives keep `direction` on income subscription schedules.
+An omitted direction identifies a regular expense subscription. Income
+schedules preserve their dates and status and supply Payday Projection without
+posting transactions. Android imports keep income schedules. Android portable
+exports store active income schedules as hidden and report this change so
+Android's autopay cannot post missed deposits after restore.
+
+Native iPhone v19 archives keep the optional `lowBalanceThresholdMinor` in
+the account’s own currency. Older archives leave the alert off. An Android
+checkpoint carries the equivalent `lowBalanceThreshold` as a decimal amount.
+The iPhone restores supported values on deposit accounts, without sending a
+notification during restore. A bank-reported balance must cross the threshold
+from above using the same currency and a current checkpoint to trigger a notice.
+
+Native iPhone v20 archives keep `extras.cardStatementPayments`. Each payment links
+to the card by bank and last four digits and to its debit and optional matching
+card receipt by zero-based transaction positions. Restore checks the currency,
+amount and links before remapping them to the restored ledger rows. An older
+archive restores no statement payment links. Android portable exports keep the
+transactions and report the omitted links.
+
+## Investment budget buckets on iPhone
+
+Native iPhone v21 archives preserve an investment bucket's transaction type
+along with its name and limit. Ordinary category budgets from earlier archives
+retain category-based matching. An ordinary category and a transaction-type
+bucket can have the same name and independent limits.
+
+Android archives can carry `matchType: "INVESTMENT"` on a budget category.
+The iPhone import preview counts transaction-type buckets it cannot represent.
+If no bucket remains for a budget scoped to specific buckets, the import
+skips that budget to avoid broadening its scope. Portable export assigns a
+distinct wire label when Android requires unique names within a budget.
+If an iPhone reads that portable export, it restores the original matching name.
+
+## Transaction calendar evidence for iPhone rules
+
+Native iPhone transactions can carry an optional `ruleLocalTimestamp`, either
+an ISO civil date or that date followed by a known local hour and minute.
+Restores keep the value independently of the ledger timestamp and device
+time zone. Older archives omit it. Those rows can match rules on the ledger
+date without inventing a transaction clock. Portable Android exports retain
+the existing transaction timestamp.
+
+## Manual exchange rates and portable trip exclusions
+
+iPhone v22 backups store the profile’s manual exchange rates by directed currency pair.
+The rate is an exact integer in millionths of the destination unit for one source unit.
+A native restore replaces the manual rates when the section is present, including
+clearing them for an empty list. Older backups leave the profile’s manual rates in place.
+Other cached rates remain unless a restored manual rate takes that same pair.
+
+Android Ledger export and Android-to-iPhone import preserve explicit custom rates
+with up to six meaningful decimal places. Merge keeps an existing pair on the
+destination. Market caches and custom rates that cannot be represented exactly
+are counted in the Android import preview. Android requires a dated rate expiry.
+The iPhone’s non-expiring manual rates use a far-future expiry in the Android
+archive, and the iPhone recognizes its own archive’s no-expiry marker.
+
+A portable trip exclusion carries the exported trip ID and the same hash written
+on the excluded transaction. For a hashless iPhone row it uses that row’s stable
+portable hash. The export counts exclusions with missing or ambiguous trips or
+transactions, and contradictions with explicit trip membership. Android may
+also skip an exclusion if its destination group cannot remain a trip.
+
 ## Savings goals (#914)
 
 Two tables, both in `DatabaseSnapshot` with defaulted lists, plus defaulted
@@ -163,6 +366,15 @@ decode to no shares; older apps ignore them.
 - **MERGE:** a matched local loan wins as it is, like a local goal with the
   same uid. That makes a repeat merge a no-op, and the unique
   `(transaction_id, loan_id)` index backs this up.
+- **Portable iPhone export and Android MERGE:** the v1.3 wire shape uses
+  existing `loan_shares`, `loanId`, and `loanContribution` fields. An open loan
+  is exported when Android can reconstruct its remaining amount from complete
+  repayment evidence. The current Android importer can attach a repayment to
+  a compatible unallocated local transaction matched by stable hash, with the
+  same currency, type, amount, and profile scope. It preserves the underlying
+  transactions when conflicts force it to skip a portable loan. A settled loan
+  with incomplete evidence can retain its recorded settlement without partial
+  loan or share links. The iPhone portable preview reports those omissions.
 - `upi_id` fills in a missing one and never replaces one set on this device.
 
 ## Reimbursable expenses (#1389)

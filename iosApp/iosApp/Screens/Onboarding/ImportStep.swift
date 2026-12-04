@@ -29,9 +29,9 @@ struct ImportStep: View {
 
             if let result = viewModel.importResult {
                 HStack(spacing: AppSpacing.sm) {
-                    Image(systemName: result.contains("imported") ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundColor(result.contains("imported") ? .green : .orange)
-                    Text(result)
+                    Image(systemName: result.didImport ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundColor(result.didImport ? .green : .orange)
+                    Text(result.message)
                         .font(AppTypography.body)
                         .foregroundColor(.secondary)
                 }
@@ -63,11 +63,11 @@ struct ImportStep: View {
         .fileImporter(isPresented: $showingPicker, allowedContentTypes: StatementDocument.contentTypes) { result in
             switch result {
             case .success(let url): document = StatementDocument(url: url)
-            case .failure: viewModel.importResult = "Could not open this file."
+            case .failure: viewModel.importResult = .fileUnavailable
             }
         }
         .sheet(item: $document) { document in
-            StatementImportFlow(document: document) { viewModel.importResult = $0 }
+            StatementImportFlow(document: document) { viewModel.importResult = .imported($0) }
         }
     }
 }

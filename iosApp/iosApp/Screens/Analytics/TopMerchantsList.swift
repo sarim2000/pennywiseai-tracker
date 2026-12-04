@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TopMerchantsList: View {
     @ObservedObject private var currencyManager = CurrencyManager.shared
+    @ObservedObject private var merchantAliases = MerchantAliasStore.shared
     let merchants: [MerchantRankingItem]
     /// Drill-through to the merchant's transactions (Android parity).
     var onSelect: ((MerchantRankingItem) -> Void)? = nil
@@ -26,6 +27,7 @@ struct TopMerchantsList: View {
         .padding(AppSpacing.md)
         .background(AppColors.surface(isAmoled: isAmoled))
         .clipShape(RoundedRectangle(cornerRadius: AppCornerRadius.medium))
+        .task { await merchantAliases.loadIfNeeded() }
     }
 
     private func merchantRow(_ merchant: MerchantRankingItem, rank: Int) -> some View {
@@ -45,7 +47,7 @@ struct TopMerchantsList: View {
                 .frame(width: 20)
 
             VStack(alignment: .leading, spacing: 2) {
-                MaskedText(merchant.name)
+                MaskedText(merchantAliases.displayName(for: merchant.name))
                     .font(AppTypography.body)
                     .lineLimit(1)
                 Text("\(merchant.count) \(merchant.count == 1 ? "transaction" : "transactions")")

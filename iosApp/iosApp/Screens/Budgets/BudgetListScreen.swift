@@ -111,12 +111,12 @@ private struct BudgetRowView: View {
                 Spacer()
                 // "•••• over" would still say the budget is blown.
                 if budget.spentMinor > budget.limitMinor && !amountsHidden {
-                    MoneyText(minorUnits: budget.spentMinor - budget.limitMinor, currency: budget.currency, suffix: " over")
+                    MoneyText(minorUnits: budget.spentMinor - budget.limitMinor, currency: budget.currency, wording: .overBudget)
                         .font(AppTypography.caption)
                         .fontWeight(.semibold)
                         .foregroundStyle(AppColors.budgetDanger)
                 }
-                MoneyText(minorUnits: budget.limitMinor, currency: budget.currency, prefix: "of ")
+                MoneyText(minorUnits: budget.limitMinor, currency: budget.currency, wording: .ofTotal)
                     .font(AppTypography.caption)
                     .foregroundStyle(.secondary)
             }
@@ -164,7 +164,8 @@ func budgetPeriodNote(periodType: String, startEpochMillis: Int64, endEpochMilli
     guard now >= start, now < end else { return nil }
     let daysLeft = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: end)).day ?? 0
     let monthName = start.formatted(.dateTime.month(.wide))
-    return daysLeft <= 1 ? "\(monthName) \u{00B7} last day" : "\(monthName) \u{00B7} \(daysLeft) days left"
+    if daysLeft <= 1 { return String(localized: "\(monthName) · last day") }
+    return String(localized: "\(monthName) · \(daysLeft) days left")
 }
 
 func budgetColor(for ratio: Double) -> Color {

@@ -123,6 +123,8 @@ extension CurrencyPickerScreen {
 }
 
 struct ExchangeRatesScreen: View {
+    private let facade = PennyWiseSharedFacade.companion.shared
+
     @ObservedObject private var currencies = CurrencyManager.shared
     @State private var rates: [SharedRateQuote] = []
     @State private var loading = false
@@ -175,7 +177,7 @@ struct ExchangeRatesScreen: View {
                 ManualExchangeRateForm(base: currencies.displayCurrency, initialRate: rates.first { $0.currency == editingCurrency }) { currency, rate in
                     let base = currencies.displayCurrency
                     let saved = await Task.detached(priority: .userInitiated) {
-                        PennyWiseSharedFacade.companion.shared.saveManualExchangeRate(baseCurrency: base, currency: currency, rateMicros: rate)
+                        facade.saveManualExchangeRate(baseCurrency: base, currency: currency, rateMicros: rate)
                     }.value
                     if saved { await load() }
                     return saved
@@ -192,7 +194,7 @@ struct ExchangeRatesScreen: View {
     private func load() async {
         let base = currencies.displayCurrency
         let quotes = await Task.detached(priority: .userInitiated) {
-            PennyWiseSharedFacade.companion.shared.exchangeRates(baseCurrency: base)
+            facade.exchangeRates(baseCurrency: base)
         }.value
         if base == currencies.displayCurrency { rates = quotes }
     }
@@ -204,7 +206,7 @@ struct ExchangeRatesScreen: View {
         do {
             let quotes = try await ExchangeRateFeed.load(base: base)
             let saved = await Task.detached(priority: .userInitiated) {
-                PennyWiseSharedFacade.companion.shared.saveMarketExchangeRates(baseCurrency: base, quotes: quotes)
+                facade.saveMarketExchangeRates(baseCurrency: base, quotes: quotes)
             }.value
             if !saved { throw ExchangeRateFeed.InvalidResponse() }
             await load()
@@ -216,7 +218,7 @@ struct ExchangeRatesScreen: View {
     private func remove(_ currency: String) async {
         let base = currencies.displayCurrency
         let removed = await Task.detached(priority: .userInitiated) {
-            PennyWiseSharedFacade.companion.shared.removeManualExchangeRate(baseCurrency: base, currency: currency)
+            facade.removeManualExchangeRate(baseCurrency: base, currency: currency)
         }.value
         if removed { await load() }
         else { problem = String(localized: "Couldn't remove the manual rate.") }

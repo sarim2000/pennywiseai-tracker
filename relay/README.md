@@ -30,3 +30,9 @@ All but registration need `Authorization: Device <deviceId>.<secret>`.
 | `GET /device/connect` | WebSocket for an AI session. Receives `{type:"call",id,name,arguments}`, answers `{type:"result",id,result}`; `ping` → `pong` |
 | `GET /device/connections` · `DELETE /device/connections/:id` | List or revoke AI connections |
 | `DELETE /device` | Reset: revoke every connection and forget the phone |
+
+## iPhone reviewed category creation
+
+Set `PENNYWISE_REVIEWED_WRITES=YES` on the relay to accept an iPhone's explicit version 2 session request. The setting defaults to off. Existing Android sessions use the original protocol. In an iPhone reviewed session, recent OAuth grants add `propose_create_category` and `get_change_status` to the read tools. Clients can refresh `tools/list` after the phone starts the session.
+
+The connector sends a UUID idempotency key with each distinct proposal. The phone stages the proposal and the relay acknowledges it on the same socket before PennyWise displays the approval. The connector can query the returned operation ID with its original grant. The relay keeps operation IDs in memory for the live session. The phone applies one locally approved change after checking the current ledger. The connector can retrieve the outcome while that reviewed session is active.

@@ -1,6 +1,7 @@
-import { runInDurableObject } from "cloudflare:test";
+import { createExecutionContext, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import relay from "../src/index";
 import { TOOLS, hideNoteConditions, refuseDryRun, refuseHiddenConditions, requireAppliedToPast, requireFilterEcho } from "../src/tools";
 
 const BASE = "https://relay.test";
@@ -96,6 +97,229 @@ const mcp = (token: string, body: unknown) =>
 
 const pair = async (auth: Record<string, string>) =>
 	((await (await call("/device/pair", { method: "POST", headers: auth })).json()) as { code: string }).code;
+
+const reviewedEnabledCall = (path: string, init: RequestInit = {}) =>
+	relay.fetch(
+		new Request(BASE + path, { redirect: "manual", ...init }),
+		{ ...env, PENNYWISE_REVIEWED_WRITES: "YES" } as Env,
+		createExecutionContext(),
+	);
+
+async function reviewedMcp(token: string, name: string, args: unknown) {
+	const response = await reviewedEnabledCall("/mcp", {
+		method: "POST",
+		headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+		body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+	});
+	return await response.json() as {
+		result?: { isError?: boolean; structuredContent?: { operation_id: string; status: string } };
+		error?: { code: number };
+	};
+}
+
+type ReviewedPacket = {
+	type: string; version: number; sessionId: string; id: string; grantId?: string; name?: string;
+	idempotencyKey?: string; arguments?: unknown; operationId?: string;
+};
+
+async function connectReviewedPhone(auth: Record<string, string>) {
+	const result = await reviewedEnabledCall("/device/connect", {
+		headers: { ...auth, Upgrade: "websocket", "X-PennyWise-Reviewed-Writes": "2" },
+	});
+	expect(result.status).toBe(101);
+	const ws = result.webSocket!;
+	const seen: ReviewedPacket[] = [];
+	const frames: ReviewedPacket[] = [];
+	const waiting: Array<(frame: ReviewedPacket) => void> = [];
+	ws.addEventListener("message", (event) => {
+		const packet = JSON.parse(event.data as string) as ReviewedPacket;
+		seen.push(packet);
+		const listener = waiting.shift();
+		if (listener) listener(packet);
+		else frames.push(packet);
+	});
+	ws.accept();
+	const next = () => frames.length ? Promise.resolve(frames.shift()!) : new Promise<ReviewedPacket>((resolve) => waiting.push(resolve));
+	const ready = await next();
+	expect(ready).toMatchObject({ type: "reviewed_ready", version: 2, sessionId: expect.any(String) });
+	return { ws, seen, next, sessionId: ready.sessionId };
+}
+
+const staged = (proposal: ReviewedPacket, operationId: string, status = "pending_confirmation") => ({
+	type: "reviewed_staged", version: 2, id: proposal.id, sessionId: proposal.sessionId, operationId, status,
+});
+
+describe("versioned iPhone write review", () => {
+	it("defaults off and keeps legacy Android tool calls unchanged", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const legacy = await connectPhone(auth);
+		const noUpgrade = await call("/device/connect", {
+			headers: { ...auth, Upgrade: "websocket", "X-PennyWise-Reviewed-Writes": "2" },
+		});
+		expect(noUpgrade.status).toBe(403);
+		const refused = await reviewedMcp(token!, "propose_create_category", {
+			name: "Test Category", idempotency_key: crypto.randomUUID(),
+		});
+		expect(refused.result?.isError).toBe(true);
+		expect(legacy.calls).toHaveLength(0);
+		const old = await mcp(token!, {
+			jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "create_category", arguments: { name: "Test Category" } },
+		});
+		expect(await old.json()).toMatchObject({ result: { content: [{ type: "text", text: "answered create_category" }] } });
+		expect(legacy.calls).toHaveLength(1);
+		legacy.ws.close();
+	});
+
+	it("accepts a stage only on its own socket and acknowledges an operation once on replay", async () => {
+		const { deviceId, auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const phone = await connectReviewedPhone(auth);
+		const available = await reviewedEnabledCall("/mcp", {
+			method: "POST",
+			headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+			body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+		});
+		const { result: { tools } } = await available.json() as { result: { tools: { name: string }[] } };
+		expect(tools.map((tool) => tool.name)).toEqual([
+			...TOOLS.filter((tool) => tool.annotations.readOnlyHint).map((tool) => tool.name),
+			"propose_create_category", "get_change_status",
+		]);
+		const direct = await reviewedMcp(token!, "create_category", { name: "Keep for local approval" });
+		expect(direct.result?.isError).toBe(true);
+		const key = crypto.randomUUID();
+		const args = { name: "Fixture Category", is_income: true, idempotency_key: key.toUpperCase() };
+		const first = reviewedMcp(token!, "propose_create_category", args);
+		const proposed = await phone.next();
+		expect(proposed).toMatchObject({
+			type: "reviewed_propose", version: 2, sessionId: phone.sessionId, grantId: expect.stringMatching(/^[0-9a-f]{32}$/),
+			name: "create_category", idempotencyKey: key, arguments: { name: "Fixture Category", is_income: true },
+		});
+		const operation = crypto.randomUUID();
+		const response = staged(proposed, operation);
+		await runInDurableObject(env.PHONE.getByName(deviceId), (instance) => {
+			const other = new WebSocketPair()[1];
+			return instance.webSocketMessage(other, JSON.stringify(response));
+		});
+		expect(phone.seen.filter((frame) => frame.type === "reviewed_ack")).toHaveLength(0);
+		phone.ws.send(JSON.stringify(response));
+		expect(await phone.next()).toMatchObject({
+			type: "reviewed_ack", version: 2, sessionId: phone.sessionId, id: proposed.id, operationId: operation,
+		});
+		expect(await first).toMatchObject({ result: { structuredContent: { operation_id: operation, status: "pending_confirmation" } } });
+
+		const replay = reviewedMcp(token!, "propose_create_category", args);
+		const repeated = await phone.next();
+		expect(repeated.id).not.toBe(proposed.id);
+		expect(repeated.idempotencyKey).toBe(key);
+		phone.ws.send(JSON.stringify(staged(repeated, operation)));
+		expect(await replay).toMatchObject({ result: { structuredContent: { operation_id: operation } } });
+		expect(phone.seen.filter((frame) => frame.type === "reviewed_ack")).toHaveLength(1);
+
+		const collision = reviewedMcp(token!, "propose_create_category", { ...args, name: "Another Fixture Category" });
+		const changed = await phone.next();
+		phone.ws.send(JSON.stringify(staged(changed, crypto.randomUUID(), "refused")));
+		expect((await collision).result?.isError).toBe(true);
+		expect(phone.seen.filter((frame) => frame.type === "reviewed_ack")).toHaveLength(1);
+		phone.ws.close();
+	});
+
+	it("only routes operation status to the grant that staged it", async () => {
+		const { auth } = await registerDevice();
+		const firstGrant = await signIn(await pair(auth), "Fixture First Connector");
+		const otherGrant = await signIn(await pair(auth), "Fixture Other Connector");
+		const phone = await connectReviewedPhone(auth);
+		const operationId = crypto.randomUUID();
+		const proposal = reviewedMcp(firstGrant.token!, "propose_create_category", { name: "Fixture Category", idempotency_key: crypto.randomUUID() });
+		const call = await phone.next();
+		phone.ws.send(JSON.stringify(staged(call, operationId)));
+		await phone.next();
+		await proposal;
+
+		const unseen = await reviewedMcp(otherGrant.token!, "get_change_status", { operation_id: operationId });
+		expect(unseen.result?.isError).toBe(true);
+		expect(unseen.result?.structuredContent).toBeUndefined();
+		expect(phone.seen.filter((frame) => frame.type === "reviewed_status")).toHaveLength(0);
+
+		const status = reviewedMcp(firstGrant.token!, "get_change_status", { operation_id: operationId });
+		const query = await phone.next();
+		expect(query).toMatchObject({ type: "reviewed_status", sessionId: phone.sessionId, grantId: call.grantId, operationId });
+		phone.ws.send(JSON.stringify({
+			type: "reviewed_status_result", version: 2, id: query.id, sessionId: phone.sessionId, operationId, status: "applied",
+		}));
+		expect(await status).toMatchObject({ result: { structuredContent: { operation_id: operationId, status: "applied" } } });
+		expect(await reviewedMcp(firstGrant.token!, "get_change_status", { operation_id: operationId }))
+			.toMatchObject({ result: { structuredContent: { status: "applied" } } });
+		expect(phone.seen.filter((frame) => frame.type === "reviewed_status")).toHaveLength(1);
+		phone.ws.close();
+	});
+
+	it("rejects unbounded tokens and spoofed caller data before forwarding", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const phone = await connectReviewedPhone(auth);
+		for (const args of [
+			{ name: "Fixture", idempotency_key: "text is not a UUID" },
+			{ name: "x".repeat(101), idempotency_key: crypto.randomUUID() },
+			{ name: "Fixture", idempotency_key: crypto.randomUUID(), grantId: "a".repeat(32) },
+			{ name: "Fixture", idempotency_key: crypto.randomUUID(), is_income: 1 },
+		]) expect((await reviewedMcp(token!, "propose_create_category", args)).error?.code).toBe(-32602);
+		expect(phone.seen).toHaveLength(1);
+		phone.ws.close();
+	});
+
+	it("fences the session if the stage acknowledgement cannot be sent", async () => {
+		const { deviceId, auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const phone = await connectReviewedPhone(auth);
+		const stage = reviewedMcp(token!, "propose_create_category", { name: "Fixture", idempotency_key: crypto.randomUUID() });
+		const proposal = await phone.next();
+		const operationId = crypto.randomUUID();
+		await runInDurableObject(env.PHONE.getByName(deviceId), async (instance, state) => {
+			const socket = state.getWebSockets()[0];
+			Object.defineProperty(socket, "send", {
+				configurable: true,
+				value: () => { throw new Error("Fixture disconnected transport"); },
+			});
+			try {
+				await instance.webSocketMessage(socket, JSON.stringify(staged(proposal, operationId)));
+			} finally {
+				Reflect.deleteProperty(socket, "send");
+			}
+		});
+		expect((await stage).result?.isError).toBe(true);
+		expect(phone.seen.filter((frame) => frame.type === "reviewed_ack")).toHaveLength(0);
+		expect((await reviewedMcp(token!, "get_change_status", { operation_id: operationId })).result?.isError).toBe(true);
+	});
+
+	it("revoking a connector fences its pending reviewed proposal", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth), "Fixture Revoked Connector");
+		const phone = await connectReviewedPhone(auth);
+		const stage = reviewedMcp(token!, "propose_create_category", { name: "Fixture", idempotency_key: crypto.randomUUID() });
+		await phone.next();
+		const listed = await call("/device/connections", { headers: auth });
+		const { connections } = await listed.json() as { connections: { id: string }[] };
+		const closed = new Promise<number>((resolve) => phone.ws.addEventListener("close", (event) => resolve(event.code), { once: true }));
+		expect((await call(`/device/connections/${connections[0].id}`, { method: "DELETE", headers: auth })).status).toBe(204);
+		expect((await stage).result?.isError).toBe(true);
+		expect(await closed).toBe(4001);
+		expect(phone.seen.filter((frame) => frame.type === "reviewed_ack")).toHaveLength(0);
+	});
+
+	it("fences a pending stage when a replacement phone socket connects", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth));
+		const old = await connectReviewedPhone(auth);
+		const stage = reviewedMcp(token!, "propose_create_category", { name: "Fixture", idempotency_key: crypto.randomUUID() });
+		await old.next();
+		const fresh = await connectReviewedPhone(auth);
+		expect(fresh.sessionId).not.toBe(old.sessionId);
+		expect((await stage).result?.isError).toBe(true);
+		expect(old.seen.filter((frame) => frame.type === "reviewed_ack")).toHaveLength(0);
+		fresh.ws.close();
+	});
+});
 
 describe("AI relay", () => {
 	it("passes a tool call from an AI app to the phone and back", async () => {

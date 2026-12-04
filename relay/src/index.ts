@@ -1,10 +1,14 @@
 import { AuthorizationError, CimdFetchError, OAuthProvider, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { authorizePage, messagePage } from "./pages";
 import { TOOLS, TOOL_NAMES, refuseDryRun, hideNoteConditions, refuseHiddenConditions, requireAppliedToPast, requireFilterEcho } from "./tools";
+import {
+	CHANGE_STATUS, PROPOSE_CATEGORY, REVIEWED_HEADER, REVIEWED_TOOLS, REVIEWED_VERSION,
+	categoryProposal, record, reviewedEnabled, reviewedUnavailable, statusOperation, verifiedBinding,
+} from "./reviewed";
 
 export { Phone } from "./phone";
 
-type Props = { deviceId: string };
+type Props = { deviceId: string; reviewedBinding?: string };
 type Ctx = ExecutionContext & { props: Props };
 type HelperEnv = Env & { OAUTH_PROVIDER: OAuthHelpers };
 
@@ -71,14 +75,32 @@ const mcpHandler = {
 			}
 			case "ping":
 				return rpcResult(id, {});
-			case "tools/list":
-				return rpcResult(id, { tools: TOOLS });
+			case "tools/list": {
+				const phone = env.PHONE.getByName(deviceId);
+				if (!await phone.hasReviewedSocket()) return rpcResult(id, { tools: TOOLS });
+				const readable = TOOLS.filter((tool) => tool.annotations.readOnlyHint);
+				const reviewed = reviewedEnabled(env) && await reviewedGrant(ctx.props, env);
+				return rpcResult(id, { tools: reviewed ? [...readable, ...REVIEWED_TOOLS] : readable });
+			}
 			case "tools/call": {
 				const name = String(params.name ?? "");
+				const phone = env.PHONE.getByName(deviceId);
+				if (name === PROPOSE_CATEGORY || name === CHANGE_STATUS) {
+					const grantId = reviewedEnabled(env) ? await reviewedGrant(ctx.props, env) : null;
+					if (!grantId) return rpcResult(id, reviewedUnavailable());
+					if (name === PROPOSE_CATEGORY) {
+						const proposal = categoryProposal(params.arguments);
+						if (!proposal) return rpcError(id, -32602, "Give a category name and a UUID idempotency key.");
+						return rpcResult(id, await phone.proposeCategory(grantId, proposal));
+					}
+					const operationId = statusOperation(params.arguments);
+					if (!operationId) return rpcError(id, -32602, "Give the UUID returned for this proposal.");
+					return rpcResult(id, await phone.reviewedStatus(grantId, operationId));
+				}
 				if (!TOOL_NAMES.has(name)) return rpcError(id, -32602, `Unknown tool: ${name}`);
 				const refused = refuseDryRun(name, params.arguments) ?? refuseHiddenConditions(name, params.arguments);
 				if (refused) return rpcResult(id, refused);
-				const result = await env.PHONE.getByName(deviceId).callTool(name, params.arguments ?? {});
+				const result = await phone.callTool(name, params.arguments ?? {});
 				return rpcResult(id, hideNoteConditions(name, requireAppliedToPast(name, params.arguments, requireFilterEcho(name, params.arguments, result))));
 			}
 			default:
@@ -116,7 +138,13 @@ const defaultHandler = {
 				await phone.wipe();
 				return new Response(null, { status: 204 });
 			}
-			if (path === "/device/connect") return phone.fetch(request);
+			if (path === "/device/connect") {
+				const reviewedVersion = request.headers.get(REVIEWED_HEADER);
+				if (reviewedVersion !== null && (reviewedVersion !== String(REVIEWED_VERSION) || !reviewedEnabled(env))) {
+					return json({ error: "reviewed_writes_unavailable" }, 403);
+				}
+				return phone.fetch(request);
+			}
 			if (path === "/device/pair" && request.method === "POST") {
 				const code = await newPairingCode(env, deviceId);
 				return json({ code, expiresIn: PAIR_TTL_SECONDS });
@@ -131,6 +159,7 @@ const defaultHandler = {
 			}
 			const revoke = path.match(/^\/device\/connections\/([A-Za-z0-9_-]+)$/);
 			if (revoke && request.method === "DELETE") {
+				await phone.stopReviewedSession();
 				await oauth.revokeGrant(revoke[1], deviceId);
 				return new Response(null, { status: 204 });
 			}
@@ -191,12 +220,14 @@ async function authorize(request: Request, env: Env, oauth: OAuthHelpers): Promi
 		if (!consumed) return badCode();
 		const approved = await oauth.approveConsent(request, handle);
 		const client = await oauth.lookupClient(approved.request.clientId);
+		const reviewedBinding = randomHex(16);
+		if (client?.clientName === DASHBOARD_CLIENT) await env.PHONE.getByName(deviceId).stopReviewedSession();
 		const { redirectTo } = await oauth.completeAuthorization({
 			request: approved.request,
 			userId: deviceId,
-			metadata: { clientName: client?.clientName ?? "AI app" },
+			metadata: { clientName: client?.clientName ?? "AI app", reviewedBinding },
 			scope: approved.request.scope,
-			props: { deviceId } satisfies Props,
+			props: { deviceId, reviewedBinding } satisfies Props,
 			// The same AI app on web and phone are separate connections; a new dashboard sign-in replaces the old one.
 			revokeExistingGrants: client?.clientName === DASHBOARD_CLIENT,
 		});
@@ -240,6 +271,14 @@ function signInAgain(request: Request): Response {
 			"WWW-Authenticate": `Bearer realm="OAuth", resource_metadata="${metadata}", error="invalid_token", scope="read"`,
 		},
 	});
+}
+
+/** An opaque per-grant binding from verified token properties, checked against the current grant. */
+async function reviewedGrant(props: Props, env: Env): Promise<string | null> {
+	const binding = props.reviewedBinding;
+	if (!verifiedBinding(binding)) return null;
+	const grants = await allGrants((env as HelperEnv).OAUTH_PROVIDER, props.deviceId);
+	return grants.some((grant) => grant.userId === props.deviceId && record(grant.metadata)?.reviewedBinding === binding) ? binding : null;
 }
 
 async function allGrants(oauth: OAuthHelpers, userId: string) {

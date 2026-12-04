@@ -247,15 +247,29 @@ also reads for the screen's title and subtitle.
 
 ### `build-logic`
 
-The included build `build-logic` (shares `gradle/libs.versions.toml`) holds two
+The included build `build-logic` (shares `gradle/libs.versions.toml`) holds the
 precompiled script plugins.
 `pennywise.android.compose-library` sets what the Android library modules share
 with `:app`: compileSdk 37.1, minSdk 26, Compose, Java/Kotlin target 17, the
 Material 3 Expressive opt-in and `isReturnDefaultValues` for unit tests.
 `pennywise.android.feature` adds KSP, the Hilt plugin and the Hilt compiler.
 A module still declares its namespace and every dependency it compiles against.
-`:app`, `:shared`, `:parser-core` and `:baselineprofile` don't use them; change
-`:app`'s copy of these settings together with the plugin.
+`:app` and `:baselineprofile` don't use them; change `:app`'s copy of these
+settings together with the plugin.
+
+The Kotlin Multiplatform plugins build on each other. Versions are in
+[kmp-dependency-matrix.md](kmp-dependency-matrix.md).
+
+| Plugin | Adds |
+|---|---|
+| `pennywise.kmp.base` | Kotlin Multiplatform, JDK 21 toolchain, `iosArm64` + `iosSimulatorArm64` on Mac hosts. `:parser-core` uses it with its own `jvm` and published iOS targets |
+| `pennywise.kmp.library` | + the Android target (compileSdk 37.1, minSdk 26, JVM target 17, host tests) and `kotlin-test` in `commonTest`. Used by `:shared` |
+| `pennywise.kmp.room` | + KSP with the Room compiler for every target, the Room runtime and `room.schemaLocation` = the module's `schemas/`. Used by `:shared` |
+| `pennywise.kmp.compose` | + Compose Multiplatform, the Compose compiler with `:app`'s stability config, the Material 3 Expressive opt-in |
+| `pennywise.kmp.feature` | + JetBrains lifecycle (ViewModel, runtime-compose, Navigation 3 ViewModel scoping), Navigation 3 UI and Metro |
+
+The module sets its namespace (`kotlin { android { namespace = "…" } }`) and its
+dependencies.
 
 ### Enforced by `ArchitectureTest`
 

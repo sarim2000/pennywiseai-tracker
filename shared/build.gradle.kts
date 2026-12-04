@@ -1,25 +1,15 @@
+// pennywise.kmp.library sets the targets (android, plus iosArm64 and
+// iosSimulatorArm64 on Mac hosts) and pennywise.kmp.room the Room compiler per target.
 plugins {
-    alias(libs.plugins.kotlin.multiplatform)
-    alias(libs.plugins.android.multiplatform.library)
+    id("pennywise.kmp.library")
+    id("pennywise.kmp.room")
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.ksp)
     alias(libs.plugins.dependency.analysis)
 }
 
 kotlin {
     android {
         namespace = "com.pennywiseai.shared"
-        compileSdk {
-            version = release(37) { minorApiLevel = 1 }
-        }
-        minSdk = 26
-        withHostTest {}
-    }
-
-    if (org.jetbrains.kotlin.konan.target.HostManager.hostIsMac) {
-        // No iosX64: androidx.sqlite 2.7+ dropped Intel-simulator artifacts.
-        iosArm64()
-        iosSimulatorArm64()
     }
 
     targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>().configureEach {
@@ -35,13 +25,11 @@ kotlin {
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.serialization.json)
                 implementation(libs.kotlinx.datetime)
-                implementation(libs.androidx.room.runtime)
                 implementation(project(":parser-core"))
             }
         }
         val commonTest by getting {
             dependencies {
-                implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)
                 // SharedDatabaseMigrationTest opens a real SQLite. Test-only, so the APK stays free of it.
                 implementation(libs.androidx.sqlite.bundled)
@@ -65,13 +53,5 @@ kotlin {
                 dependencies { implementation(libs.androidx.sqlite.bundled) }
             }
         }
-    }
-}
-
-dependencies {
-    add("kspAndroid", libs.androidx.room.compiler)
-    if (org.jetbrains.kotlin.konan.target.HostManager.hostIsMac) {
-        add("kspIosArm64", libs.androidx.room.compiler)
-        add("kspIosSimulatorArm64", libs.androidx.room.compiler)
     }
 }

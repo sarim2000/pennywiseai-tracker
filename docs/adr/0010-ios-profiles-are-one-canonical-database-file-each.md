@@ -27,14 +27,14 @@ Two iOS profiles routinely share these values. The same bank message captured in
 
 Each iOS profile stays in its own file, and every file is a complete canonical `PennyWiseDatabase` ([ADR-0005](0005-android-schema-is-canonical.md)).
 
-- A file holds exactly one `profiles` row. Its Long ID is assigned by the iOS profile catalog and is stable for the profile's lifetime (Personal is 1). Every `profile_id` written in that file carries it.
+- A file holds exactly one `profiles` row. Its Long ID is assigned by the iOS profile catalog and is stable for the profile's lifetime (Personal is 1). Every `profile_id` written in that file carries it. Today's first-run callback seeds both "Personal" and "Business" into every new file, so the iOS factory needs a callback that seeds only the file's own profile (spike S4 finding).
 - The catalog moves to DataStore. It maps each Long ID to the legacy string ID (`personal` or a UUID), which keeps keying settings, Keychain items, receipts and notification identifiers.
 - Shared repositories take a `LedgerScope`: a database handle plus a profile filter. Android passes its one database and the selected profile (or none for "All profiles"), including account inheritance. iOS passes the profile's file, whose rows all belong to it. No repository reads a global "current database".
 - New canonical files get new names, so the one-time migration never writes over a legacy file. The names are fixed with the migrator.
 
 ### Pending erasure
 
-Today iOS writes a `PendingLedgerErase` marker, fences the profile's scope, then deletes its data and side state, and resumes after a relaunch until it finishes. The canonical model keeps that order. Write the marker, close every `LedgerScope` on the file, delete the profile's receipts, scheduled notifications, webhook and relay state and Keychain items, then delete the file with its `-wal` and `-shm`. If the profile itself is kept, an empty canonical file replaces it. Then clear the marker. While the marker exists, nothing can open the profile: switching to it, Shortcuts, notification actions, AI Access and background work all refuse, and no Shortcut reports success. If an erasure is pending when the cutover runs, the migrator doesn't copy that profile's data. It carries the marker over, and the new app finishes the erasure.
+Today iOS writes a `PendingLedgerErase` marker, fences the profile's scope, then deletes its data and side state, and resumes after a relaunch until it finishes. The canonical model keeps that order. Write the marker, close every `LedgerScope` on the file, delete the profile's receipts, scheduled notifications, webhook and relay state and Keychain items, then delete the file with its `-wal`, `-shm` and the `.lck` lock file Room 3 creates next to it. If the profile itself is kept, an empty canonical file replaces it. Then clear the marker. While the marker exists, nothing can open the profile: switching to it, Shortcuts, notification actions, AI Access and background work all refuse, and no Shortcut reports success. If an erasure is pending when the cutover runs, the migrator doesn't copy that profile's data. It carries the marker over, and the new app finishes the erasure.
 
 ### Shortcut destination profile
 
@@ -49,5 +49,5 @@ App Intents write to the catalog's Shortcut profile, which can differ from the p
 
 - No unique key can collide across iOS profiles, and each profile's data stays in its own file, so erasure is a file delete plus keyed side state.
 - iOS has no "All profiles" view across files. That matches today's iOS app.
-- A fixture of two iOS profiles that overlap on row IDs, transaction hashes, category and tag names, card bank and last four, and FX pairs, with one pending erasure and a Shortcut destination different from the active profile, proves the model. It lives in the Room spike test described in `docs/spikes/s4-room-common.md` (M0.5) and is reused by the migrator's fixtures.
+- A fixture of two iOS profiles that overlap on row IDs, transaction hashes, category and tag names, card bank and last four, and FX pairs, with one pending erasure and a Shortcut destination different from the active profile, proves the model. It lives in `IosProfileFileIsolationTest` (`app/src/test/.../data/database/`, described in `docs/spikes/s4-room-common.md`, M0.5) and is reused by the migrator's fixtures. Merged into one file, that fixture's second profile loses its transaction, category and tag to `IGNORE`, and its card and exchange rate overwrite the first profile's.
 - Code that today assumes one database (widget snapshot builders, AI tools, backup export) takes a `LedgerScope` as well.

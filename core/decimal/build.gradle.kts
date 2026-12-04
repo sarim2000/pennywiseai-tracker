@@ -8,4 +8,9 @@ kotlin {
     android {
         namespace = "com.pennywiseai.core.decimal"
     }
+
+    compilerOptions {
+        // expect class Decimal / enum RoundingMode with JDK typealias actuals.
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
 }

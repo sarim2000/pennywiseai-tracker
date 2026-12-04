@@ -93,7 +93,8 @@ class HNBBankParserTest {
                     type = TransactionType.EXPENSE,
                     merchant = "Demo Online Store",
                     accountLast4 = "4567",
-                    balance = BigDecimal("79394.43")
+                    balance = BigDecimal("79394.43"),
+                    accountCurrency = "LKR"
                 )
             ),
             ParserTestCase(

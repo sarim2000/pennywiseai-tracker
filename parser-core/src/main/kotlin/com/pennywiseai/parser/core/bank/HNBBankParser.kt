@@ -53,7 +53,7 @@ class HNBBankParser : BankParser() {
         """HNB\s+SMS\s+ALERT\s*:\s*(?:PURCHASE|INTERNET)\s*,\s*(?:Debit\s+)?Account\s*:\s*(?<acct>[0-9*Xx]*\d{4})\s*,""" +
             """\s*Location\s*:\s*(?<loc>.+?)(?:\s*,\s*[A-Za-z]{2,3})?\s*,\s*""" +
             """Amount\(Approx\.\)\s*:\s*(?<amount>$amountValue)[ \t]*(?<cur>[A-Za-z]{3})?[ \t]*,""" +
-            """\s*Av\.?\s*Bal\s*:\s*(?<bal>$amountValue)""",
+            """\s*Av\.?\s*Bal\s*:\s*(?<bal>$amountValue)[ \t]*(?<balcur>[A-Z]{3})?""",
         RegexOption.IGNORE_CASE
     )
 
@@ -66,7 +66,7 @@ class HNBBankParser : BankParser() {
 
     private val atmAccount = Regex("""A/C\s*:\s*(?<acct>[0-9*Xx]*\d{4})""", RegexOption.IGNORE_CASE)
 
-    private val atmBalance = Regex("""Avl\s*Bal\s*:\s*(?<bal>$amountValue)""", RegexOption.IGNORE_CASE)
+    private val atmBalance = Regex("""Avl\s*Bal\s*:\s*(?<bal>$amountValue)[ \t]*(?<balcur>[A-Za-z]{3})?""", RegexOption.IGNORE_CASE)
 
     private val atmReference = Regex("""Txn\s*No\s*:\s*(?<ref>[A-Za-z0-9]+)""", RegexOption.IGNORE_CASE)
 
@@ -79,6 +79,7 @@ class HNBBankParser : BankParser() {
                 reference = null,
                 account = m.groups["acct"]!!.value,
                 balance = m.groups["bal"]!!.value,
+                balanceCurrency = m.groups["balcur"]?.value,
                 smsBody = smsBody,
                 sender = sender,
                 timestamp = timestamp
@@ -94,6 +95,7 @@ class HNBBankParser : BankParser() {
                 reference = atmReference.find(smsBody)?.groups?.get("ref")?.value,
                 account = atmAccount.find(smsBody)?.groups?.get("acct")?.value,
                 balance = atmBalance.find(smsBody)?.groups?.get("bal")?.value,
+                balanceCurrency = atmBalance.find(smsBody)?.groups?.get("balcur")?.value,
                 smsBody = smsBody,
                 sender = sender,
                 timestamp = timestamp
@@ -110,11 +112,18 @@ class HNBBankParser : BankParser() {
         reference: String?,
         account: String?,
         balance: String?,
+        balanceCurrency: String?,
         smsBody: String,
         sender: String,
         timestamp: Long
     ): ParsedTransaction? {
         val parsedAmount = amount.replace(",", "").toBigDecimalOrNull() ?: return null
+        // Only an upper-case 3-letter token is a currency code; anything else
+        // falls back to the bank's home currency.
+        val currency = currencyToken?.takeIf { it == it.uppercase() } ?: getCurrency()
+        // The balance is in the account's currency, which can differ from a foreign
+        // purchase's ("12.50 USD ... Av.Bal:79394.43 LKR"); null when they match.
+        val accountCurrency = (balanceCurrency?.uppercase() ?: getCurrency()).takeIf { it != currency }
         return ParsedTransaction(
             amount = parsedAmount,
             type = TransactionType.EXPENSE,
@@ -127,9 +136,8 @@ class HNBBankParser : BankParser() {
             timestamp = timestamp,
             bankName = getBankName(),
             isFromCard = false,
-            // Only an upper-case 3-letter token is a currency code; anything else
-            // falls back to the bank's home currency.
-            currency = currencyToken?.takeIf { it == it.uppercase() } ?: getCurrency()
+            currency = currency,
+            accountCurrency = accountCurrency
         )
     }
 

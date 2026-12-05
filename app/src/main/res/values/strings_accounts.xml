@@ -108,6 +108,7 @@
     <string name="manage_accounts_msg_card_missing">Card no longer exists — it may have been deleted.</string>
     <string name="manage_accounts_msg_card_updated">Card updated</string>
     <string name="manage_accounts_msg_update_card_failed">Failed to update card: %1$s</string>
+    <string name="manage_accounts_msg_card_account_exists">Card not changed: an account ending in %1$s at %2$s already exists. Change or delete that account first.</string>
     <plurals name="manage_accounts_msg_account_deleted">
         <item quantity="one">Account deleted successfully (%1$d balance record removed)</item>
         <item quantity="other">Account deleted successfully (%1$d balance records removed)</item>

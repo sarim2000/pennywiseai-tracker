@@ -71,6 +71,20 @@ class SmsScanPipelineTest {
     }
 
     @Test
+    fun `a queued balance write skips a transaction a card switch already replayed`() = scanTest {
+        // A card switched to Credit between the save and its queued balance write
+        // replays the transaction into its new account; the write must not add it again.
+        coEvery { h.balances.hasBalanceForTransaction(any(), any(), any()) } returns true
+
+        val stats = h.scan(listOf(hdfcDebit(1)))
+
+        assertEquals(1, stats.saved.get())
+        assertEquals(1, h.store.all.size)
+        assertTrue("no second balance row", h.builtBalances.isEmpty())
+        coVerify(exactly = 1) { h.balances.hasBalanceForTransaction(any(), any(), h.store.all.single().id) }
+    }
+
+    @Test
     fun `scanning the inbox again adds nothing`() = scanTest {
         val inbox = (1..10).map(::hdfcDebit)
         h.scan(inbox)

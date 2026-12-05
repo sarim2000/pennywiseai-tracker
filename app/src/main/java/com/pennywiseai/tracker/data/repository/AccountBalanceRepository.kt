@@ -10,6 +10,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
+import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
 import com.pennywiseai.tracker.data.ledger.ledgerType
 import com.pennywiseai.tracker.data.ledger.signedAccountSum
@@ -89,6 +90,10 @@ open class AccountBalanceRepository @Inject constructor(
         )
         row
     }
+
+    /** True when [transactionId] already has a balance row on the account. */
+    suspend fun hasBalanceForTransaction(bankName: String, accountLast4: String, transactionId: Long): Boolean =
+        accountBalanceDao.getOwnBalanceRow(bankName, accountLast4, transactionId) != null
 
     /**
      * Removes [transactionId]'s balance rows before its SMS is applied again,
@@ -335,6 +340,246 @@ open class AccountBalanceRepository @Inject constructor(
         accountBalanceDao.updateAccountType(
             bankName, accountLast4, type.toDatabaseString(), isCreditCard = type == AccountType.CREDIT
         )
+
+    /**
+     * Makes sure a card the user just marked CREDIT has its own credit card
+     * account, keyed by the card's last 4. Without it the card shows nowhere
+     * until an SMS for it is processed: the unlinked list holds debit cards
+     * only, and the accounts list reads balance rows.
+     *
+     * [bankName] is the bank the card's SMS are stored under: the card's name
+     * before this edit, since the parser keeps using it even when the user
+     * renames the card. The account is made there so the card's next SMS lands
+     * on it.
+     *
+     * - Already a credit card account (the card's own, from SMS read while it
+     *   was a credit card): left alone, typed CREDIT if it had no type.
+     * - An account the live receiver wrote as a bank account while the card was
+     *   an unlinked debit card (no type set, every row a TRANSACTION row of this
+     *   card's own transactions, each still the figure that transaction gave): a
+     *   spend lowered it, so relabelling it would read the debt as money the bank
+     *   owes. Its rows are dropped and the card's transactions replayed.
+     * - Any other existing account (a type the user set, or rows from elsewhere,
+     *   including figures corrected in Balance History) may be a real bank
+     *   account sharing the bank and last 4: left as it is, and false returned so
+     *   the switch is refused rather than retyping it (#792).
+     * - Otherwise the account is built from the card's transactions, replayed in
+     *   time order, each moving what is owed by its ledger type, so a paired
+     *   repayment counts. An unpaired transfer that names the card, filed under
+     *   the account it came from (a repayment from the bank), is read as the
+     *   card's Account details list reads it and moves what is owed by its
+     *   direction.
+     *
+     * A balance stated in those SMS is not used: they were read while the card
+     * was a debit card, so it can be an available balance, not what is owed.
+     * A Rebuild from scratch does use it (the existing card-SMS behaviour), so
+     * on a card whose SMS state one, a rebuild can change what is owed.
+     *
+     * Replayed rows are written as the live path writes them, so an SMS saved
+     * later but dated earlier moves them (see [insertSmsTransactionBalance]): a
+     * row keeps its SMS as `smsSource` only when that SMS stated no balance, and
+     * a repayment from the bank has none, since its SMS is the bank's. When the
+     * card has no SMS of its own, a MANUAL zero row opens the history instead,
+     * dated a second before its first transaction or [cardCreatedAt], whichever
+     * is earlier (at [cardCreatedAt] when it has none): it has no transaction,
+     * so "Delete all transactions" leaves the account in place.
+     *
+     * The account keeps the currency it has; a new one takes its bank parser's
+     * currency, else the one its transactions share, else INR. A transaction in
+     * another currency leaves the balance as it is (see BalanceCalculator).
+     *
+     * The check, the read and the writes share one transaction, so a
+     * transaction edited meanwhile either lands before the replay reads it or
+     * finds the new account to adjust.
+     *
+     * @return false when another account already holds the card's bank and
+     *   last 4 and was left as it is; true when the card has its account.
+     */
+    suspend fun ensureCreditCardAccount(
+        bankName: String,
+        cardLast4: String,
+        cardCreatedAt: LocalDateTime
+    ): Boolean = database.withTransaction {
+        val existing = accountBalanceDao.getLatestBalance(bankName, cardLast4)
+        if (existing != null && existing.isCreditCard &&
+            (existing.accountType == null || existing.accountType == AccountType.CREDIT.toDatabaseString())
+        ) {
+            if (existing.accountType == null) setAccountType(bankName, cardLast4, AccountType.CREDIT)
+            return@withTransaction true
+        }
+        // The card's own rows, plus transfers filed under another account that name
+        // it, as its Account details list shows them (a repayment from the bank).
+        val key = TransferRows.accountKey(bankName, cardLast4)
+        val transactions = transactionDao.getTransactionsByAccountOnce(bankName, cardLast4)
+            .filter {
+                (it.bankName == bankName && it.accountNumber == cardLast4) ||
+                    TransferRows.isStandaloneTransferFor(it, key)
+            }
+            .sortedWith(compareBy<TransactionEntity> { it.dateTime }.thenBy { it.id })
+        if (existing != null) {
+            val rows = accountBalanceDao.getBalanceHistoryForAccount(bankName, cardLast4)
+            if (existing.accountType != null || !isUntouchedLiveDebitAccount(rows, transactions, key)) {
+                return@withTransaction false
+            }
+            accountBalanceDao.deleteAccount(bankName, cardLast4)
+        }
+        val accountCurrency = existing?.currency
+            ?: CurrencyFormatter.resolveAccountCurrency(
+                sourceType = null,
+                storedCurrency = transactions.map { it.currency }.distinct().singleOrNull() ?: "INR",
+                bankName = bankName
+            )
+        // Rows the live path writes without an SMS, so a back-dated SMS shifts
+        // them: one whose SMS stated a balance (the replay doesn't hold that
+        // figure), and a repayment from the bank (its SMS is the bank's).
+        fun keepsSms(txn: TransactionEntity) =
+            txn.smsBody != null && txn.balanceAfter == null && !TransferRows.isStandaloneTransferFor(txn, key)
+
+        // A rebuilt account keeps what the user set on it.
+        fun row(
+            balance: BigDecimal,
+            timestamp: LocalDateTime,
+            sourceType: String,
+            txn: TransactionEntity?
+        ) = AccountBalanceEntity(
+            bankName = bankName,
+            accountLast4 = cardLast4,
+            balance = balance,
+            timestamp = timestamp,
+            transactionId = txn?.id,
+            isCreditCard = true,
+            smsSource = txn?.takeIf { keepsSms(it) }?.smsBody?.take(500),
+            accountType = AccountType.CREDIT.toDatabaseString(),
+            currency = accountCurrency,
+            sourceType = sourceType,
+            profileId = existing?.profileId ?: ProfileEntity.PERSONAL_ID,
+            alias = existing?.alias,
+            lowBalanceThreshold = existing?.lowBalanceThreshold
+        ).withAccountFieldsOf(existing)
+
+        // Only for a card with no SMS of its own: it stops a back-dated SMS's shift.
+        val hasOwnSms = transactions.any { it.smsBody != null && !TransferRows.isStandaloneTransferFor(it, key) }
+        if (!hasOwnSms) {
+            val anchorAt = transactions.firstOrNull()?.dateTime
+                ?.let { minOf(it, cardCreatedAt).minusSeconds(1) }
+                ?: cardCreatedAt
+            accountBalanceDao.insertBalance(row(BigDecimal.ZERO, anchorAt, SOURCE_MANUAL, txn = null))
+        }
+        var running = BigDecimal.ZERO
+        for (txn in transactions) {
+            running = balanceAfterOn(
+                txn = txn,
+                key = key,
+                byDirection = TransferRows.isStandaloneTransferFor(txn, key),
+                explicitBalance = null,
+                isCreditCard = true,
+                accountCurrency = accountCurrency,
+                before = running
+            )
+            accountBalanceDao.insertBalance(row(running, txn.dateTime, "TRANSACTION", txn))
+        }
+        true
+    }
+
+    /**
+     * True when [rows] are exactly what the live receiver writes for an
+     * unlinked debit card's [transactions]: each a TRANSACTION row of one of
+     * them, holding the figure that transaction gave from the row before it.
+     *
+     * A transaction's first row is the one it was booked with. Any later row of
+     * the same transaction is a correction an edit added (stamped when the edit
+     * was made), so the first row is checked against the amount the transaction
+     * had then: today's figure less what those corrections added since. A row the
+     * user corrected in Balance History keeps its source and transaction but not
+     * that figure, so the account is not rebuilt over it.
+     */
+    private fun isUntouchedLiveDebitAccount(
+        rows: List<AccountBalanceEntity>,
+        transactions: List<TransactionEntity>,
+        key: String
+    ): Boolean {
+        if (transactions.isEmpty() || rows.isEmpty()) return false
+        val byId = transactions.associateBy { it.id }
+        val sorted = rows.sortedWith(compareBy<AccountBalanceEntity> { it.timestamp }.thenBy { it.id })
+        if (sorted.any { it.sourceType != "TRANSACTION" || it.transactionId !in byId }) return false
+
+        val booked = mutableSetOf<Long>()
+        val editsAfter = mutableMapOf<Long, BigDecimal>()
+        var previous: BigDecimal? = null
+        for (row in sorted) {
+            val txnId = row.transactionId!!
+            if (!booked.add(txnId)) {
+                val moved = row.balance - (previous ?: return false)
+                editsAfter[txnId] = (editsAfter[txnId] ?: BigDecimal.ZERO) + moved
+            }
+            previous = row.balance
+        }
+
+        val checked = mutableSetOf<Long>()
+        var before: BigDecimal? = null
+        for (row in sorted) {
+            val txn = byId.getValue(row.transactionId!!)
+            if (checked.add(txn.id)) {
+                // The receiver books a row filed under the card by its type; a
+                // transfer filed elsewhere reached the card as a leg, by direction.
+                val filedHere = txn.bankName == row.bankName && txn.accountNumber == row.accountLast4
+                val now = balanceAfterOn(
+                    txn = txn,
+                    key = key,
+                    byDirection = !filedHere && TransferRows.isStandaloneTransferFor(txn, key),
+                    explicitBalance = txn.balanceAfter,
+                    isCreditCard = row.isCreditCard,
+                    accountCurrency = row.currency,
+                    before = before
+                )
+                // A stated balance is the bank's figure whatever the amount became.
+                val expected = if (txn.balanceAfter != null) now else now - (editsAfter[txn.id] ?: BigDecimal.ZERO)
+                if (expected.compareTo(row.balance) != 0) return false
+            }
+            before = row.balance
+        }
+        return true
+    }
+
+    /**
+     * The balance account [key] has after [txn], from [before]. With [byDirection],
+     * [txn] is an unpaired transfer naming the account, which moves it as the live
+     * path moves a transfer leg: money in lowers what a card owes, money out raises
+     * it. A transfer in another currency leaves it as it was, like any transaction.
+     */
+    private fun balanceAfterOn(
+        txn: TransactionEntity,
+        key: String,
+        byDirection: Boolean,
+        explicitBalance: BigDecimal?,
+        isCreditCard: Boolean,
+        accountCurrency: String,
+        before: BigDecimal?
+    ): BigDecimal {
+        if (!byDirection) {
+            return BalanceCalculator.balanceAfter(
+                explicitBalance = explicitBalance,
+                isCreditCard = isCreditCard,
+                transactionType = txn.ledgerType(),
+                transactionAmount = txn.amount,
+                transactionCurrency = txn.currency,
+                accountCurrency = accountCurrency,
+                currentBalance = before
+            )
+        }
+        val start = before ?: BigDecimal.ZERO
+        if (txn.currency != accountCurrency) return start
+        fun names(bank: String?, account: String?) =
+            bank != null && account != null && TransferRows.accountKey(bank, account) == key
+        var moved = start
+        if (names(txn.toBankName, txn.toAccount)) {
+            moved += BalanceCalculator.transferLegEffect(isCreditCard, incoming = true, txn.amount)
+        }
+        if (names(txn.fromBankName, txn.fromAccount)) {
+            moved += BalanceCalculator.transferLegEffect(isCreditCard, incoming = false, txn.amount)
+        }
+        return moved
+    }
 
     /**
      * Puts [snapshot]'s type and card flag back on the account's rows that lost

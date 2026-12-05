@@ -1808,6 +1808,7 @@ internal fun safeToSpendKey(account: AccountBalanceEntity) = "${account.bankName
 internal fun isUncountedNegative(account: AccountBalanceEntity): Boolean =
     account.balance.signum() < 0 &&
         (account.accountType.equals("CASH", ignoreCase = true) ||
+            account.accountType.equals("WALLET", ignoreCase = true) ||
             account.accountLast4 == AccountBalanceEntity.WALLET_ACCOUNT_MARKER)
 
 /** The accounts Safe to spend adds up: not left out by the user, not [isUncountedNegative]. */

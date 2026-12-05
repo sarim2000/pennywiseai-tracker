@@ -49,6 +49,40 @@ data class ManageAccountsUiState(
     val showSupportNudge: Boolean = false
 )
 
+/** Cash and wallets have no card or account number, so their identifier is optional. */
+internal val AccountType.identifierIsOptional: Boolean
+    get() = this == AccountType.CASH || this == AccountType.WALLET
+
+/**
+ * The identifier an account is saved under: what was typed, else "CASH" for cash and the
+ * marker SMS-parsed wallets already use ([AccountBalanceEntity.WALLET_ACCOUNT_MARKER]) so
+ * a manual wallet named like the parser's ("PhonePe Wallet") is the same account.
+ */
+internal fun accountIdentifier(type: AccountType, typed: String): String = when {
+    typed.isNotEmpty() -> typed
+    type == AccountType.CASH -> "CASH"
+    type == AccountType.WALLET -> AccountBalanceEntity.WALLET_ACCOUNT_MARKER
+    else -> typed
+}
+
+/**
+ * The identifier to keep when the type changes from [old] to [new]. A default the form
+ * filled in for [old] ("CASH" / "WALLET") is dropped, so the new type gets its own at save
+ * and a wallet never keeps "CASH". One too long for a 4-digit type is dropped too: that
+ * field refuses any edit that leaves more than 4 characters, so it could not be shortened.
+ */
+internal fun identifierAfterTypeChange(old: AccountType, new: AccountType, id: String): String = when {
+    old.identifierIsOptional && id == accountIdentifier(old, "") -> ""
+    !new.identifierIsOptional && id.length > 4 -> ""
+    else -> id
+}
+
+internal fun isAccountFormValid(bankName: String, last4: String, balance: String, type: AccountType): Boolean =
+    bankName.isNotBlank() &&
+        (type.identifierIsOptional || last4.length == 4) &&
+        balance.isNotBlank() &&
+        balance.toDoubleOrNull() != null
+
 data class AccountFormState(
     val bankName: String = "",
     val accountLast4: String = "",
@@ -183,13 +217,14 @@ class ManageAccountsViewModel @Inject constructor(
     }
 
     fun updateAccountLast4(last4: String) {
-        val isCash = _formState.value.accountType == AccountType.CASH
-        // Allow empty for CASH, or up to 4 chars for others
-        if (isCash || last4.length <= 4) {
+        val type = _formState.value.accountType
+        // Cash and wallets take any identifier (or none); the rest are the last 4 digits
+        if (type.identifierIsOptional || last4.length <= 4) {
             _formState.update {
+                val id = accountIdentifier(type, last4)
                 it.copy(
-                    accountLast4 = if (isCash && last4.isEmpty()) "CASH" else last4,
-                    isValid = validateForm(it.bankName, if (isCash && last4.isEmpty()) "CASH" else last4, it.balance, it.accountType)
+                    accountLast4 = id,
+                    isValid = validateForm(it.bankName, id, it.balance, it.accountType)
                 )
             }
         }
@@ -215,15 +250,18 @@ class ManageAccountsViewModel @Inject constructor(
     }
 
     fun updateAccountType(type: AccountType) {
-        _formState.update { it.copy(accountType = type) }
+        _formState.update {
+            val id = identifierAfterTypeChange(it.accountType, type, it.accountLast4)
+            it.copy(
+                accountType = type,
+                accountLast4 = id,
+                isValid = validateForm(it.bankName, id, it.balance, type)
+            )
+        }
     }
 
     private fun validateForm(bankName: String, last4: String, balance: String, accountType: AccountType = AccountType.SAVINGS): Boolean {
-        val isCash = accountType == AccountType.CASH
-        return bankName.isNotBlank() &&
-            (isCash || last4.length == 4) &&  // CASH accounts: last4 can be "CASH" default
-            balance.isNotBlank() &&
-            balance.toDoubleOrNull() != null
+        return isAccountFormValid(bankName, last4, balance, accountType)
     }
 
     fun addAccount() {
@@ -232,9 +270,10 @@ class ManageAccountsViewModel @Inject constructor(
 
         viewModelScope.launch {
             // Check for duplicates
+            val identifier = accountIdentifier(state.accountType, state.accountLast4)
             val existingAccount = accountBalanceRepository.getLatestBalance(
                 state.bankName,
-                state.accountLast4
+                identifier
             )
 
             if (existingAccount != null) {
@@ -250,7 +289,7 @@ class ManageAccountsViewModel @Inject constructor(
             val isCredit = state.accountType == AccountType.CREDIT
             val template = AccountBalanceEntity(
                 bankName = state.bankName,
-                accountLast4 = state.accountLast4,
+                accountLast4 = identifier,
                 balance = BigDecimal(state.balance),
                 creditLimit = creditLimit,
                 timestamp = LocalDateTime.now(),

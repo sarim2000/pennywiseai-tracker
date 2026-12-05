@@ -1401,6 +1401,51 @@ open class AccountBalanceRepository @Inject constructor(
     }
 
     /**
+     * True when the account is kept by hand and [smsCurrency] can't be its balance: the
+     * account is a card or loan, or holds another currency. The caller must then not store
+     * the SMS balance at all, or that row becomes the account's newest and replaces the
+     * hand-kept figure with one in the wrong currency.
+     */
+    suspend fun manualAccountRejectsSmsBalance(bankName: String, accountLast4: String, smsCurrency: String): Boolean {
+        val opening = accountBalanceDao.getOpeningRow(bankName, accountLast4) ?: return false
+        return opening.isLiability || !opening.currency.equals(smsCurrency, ignoreCase = true)
+    }
+
+    /**
+     * A wallet SMS stated [balance] (in [currency]) at [at] for an account the user also
+     * keeps by hand. Re-anchors the manual balance to it (opening = balance − Σ own
+     * transactions), so rows entered by hand afterwards count from what the wallet said,
+     * not from the opening figure. The SMS's own transaction has no account number, so
+     * the hand-kept sum never counts it; the stated balance already includes it.
+     *
+     * No-op for an account with no OPENING row (an SMS-only wallet stays SMS-only), for a
+     * card or loan, for a balance in another currency than the account's, and for an SMS
+     * no newer than the manual balance: an older message found by a rescan is not the
+     * balance now, and neither is one from before the user last set the balance by hand.
+     */
+    suspend fun anchorManualBalanceToSms(
+        bankName: String,
+        accountLast4: String,
+        balance: BigDecimal,
+        currency: String,
+        at: LocalDateTime
+    ) {
+        // One transaction: an account edit can't change the currency between the check and the write.
+        database.withTransaction {
+            val opening = accountBalanceDao.getOpeningRow(bankName, accountLast4) ?: return@withTransaction
+            if (opening.isLiability || !opening.currency.equals(currency, ignoreCase = true)) return@withTransaction
+            val manual = accountBalanceDao.getManualCurrentRow(bankName, accountLast4)
+            if (manual != null && !at.isAfter(manual.timestamp)) return@withTransaction
+            val sum = signedTransactionSum(bankName, accountLast4, opening.currency)
+            accountBalanceDao.updateBalanceById(opening.id, balance - sum)
+            // Dated just after the SMS, not "now": a scan that reads several past messages
+            // must still accept the next, newer one. A nanosecond later so the row stays the
+            // account's latest and doesn't share the SMS row's (bank, account, timestamp) key.
+            writeManualCurrentRow(bankName, accountLast4, opening, balance, at.plusNanos(1))
+        }
+    }
+
+    /**
      * "Update balance" for a manual account (option-b semantics): the user types
      * their *current* balance and we back-solve the opening (opening = target −
      * Σtxns) so future transactions still adjust from there.
@@ -1440,9 +1485,9 @@ open class AccountBalanceRepository @Inject constructor(
         bankName: String,
         accountLast4: String,
         opening: AccountBalanceEntity,
-        current: BigDecimal
+        current: BigDecimal,
+        now: LocalDateTime = LocalDateTime.now()
     ) {
-        val now = LocalDateTime.now()
         val existing = accountBalanceDao.getManualCurrentRow(bankName, accountLast4)
         if (existing != null) {
             accountBalanceDao.updateBalanceAndTimestampById(existing.id, current, now)

@@ -337,6 +337,16 @@ class TransferRowsTest {
     }
 
     @Test
+    fun `a wallet saved without a number is named by its bank, not by the end of its marker`() {
+        assertEquals(
+            "Transfer ${iso("••5202")} → ${iso("GPay Wallet")}",
+            TransferRows.routeTitle(transfer(toBank = "GPay Wallet", toAccount = "WALLET"), "Transfer")
+        )
+        assertEquals(null, TransferRows.shortAccount("WALLET"))
+        assertEquals("0100", TransferRows.shortAccount("0100"))
+    }
+
+    @Test
     fun `an English title keeps the rightward arrow, whatever the system layout`() {
         // The title is laid out by its own first strong character, so the arrow can't follow the layout direction.
         assertEquals("Transfer ${iso("••5202")} → ${iso("••0100")}", TransferRows.routeTitle(transfer(), "Transfer"))

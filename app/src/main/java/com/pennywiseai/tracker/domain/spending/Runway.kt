@@ -57,6 +57,6 @@ data class Runway(
                 )
             }
 
-        private val LIQUID = setOf(AccountType.SAVINGS, AccountType.CURRENT, AccountType.CASH)
+        private val LIQUID = setOf(AccountType.SAVINGS, AccountType.CURRENT, AccountType.CASH, AccountType.WALLET)
     }
 }

@@ -290,8 +290,8 @@ private fun transferTitleOverride(transaction: TransactionEntity, resources: Res
     val from = transaction.fromAccount
     val to = transaction.toAccount
     // A Cash wallet saved without an identifier has a blank last4: name it by its bank name instead.
-    val toLabel = to?.takeLast(4)?.ifBlank { transaction.toBankName.orEmpty() }
-    val fromLabel = from?.takeLast(4)?.ifBlank { transaction.fromBankName.orEmpty() }
+    val toLabel = to?.let { TransferRows.shortAccount(it) ?: transaction.toBankName.orEmpty() }
+    val fromLabel = from?.let { TransferRows.shortAccount(it) ?: transaction.fromBankName.orEmpty() }
     return when {
         from != null && to != null && mine == from -> resources.getString(R.string.txn_item_transfer_to, toLabel)
         from != null && to != null && mine == to -> resources.getString(R.string.txn_item_transfer_from, fromLabel)

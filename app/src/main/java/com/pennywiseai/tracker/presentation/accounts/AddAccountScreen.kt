@@ -43,9 +43,9 @@ import dev.chrisbanes.haze.hazeSource
 
 private val Last4Input = InputTransformation { if (length > 4) revertAllChanges() }
 
-// A cash account's identifier falls back to "CASH" when cleared.
-private val CashIdentifierInput = InputTransformation {
-    if (length == 0) replace(0, length, "CASH")
+// A cash or wallet identifier falls back to its default ("CASH" / "WALLET") when cleared.
+private fun identifierInput(type: AccountType) = InputTransformation {
+    if (length == 0) replace(0, length, accountIdentifier(type, ""))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -270,10 +270,10 @@ fun AddAccountScreen(
 
                 TextField(
                     state = rememberSyncedTextFieldState(formState.accountLast4, viewModel::updateAccountLast4),
-                    inputTransformation = if (formState.accountType == AccountType.CASH) CashIdentifierInput else Last4Input,
+                    inputTransformation = if (formState.accountType.identifierIsOptional) identifierInput(formState.accountType) else Last4Input,
                     label = {
                         Text(
-                            if (formState.accountType == AccountType.CASH) stringResource(R.string.add_account_identifier_label) else stringResource(R.string.add_account_last4_label),
+                            if (formState.accountType.identifierIsOptional) stringResource(R.string.add_account_identifier_label) else stringResource(R.string.add_account_last4_label),
                             fontWeight = FontWeight.SemiBold
                         )
                     },

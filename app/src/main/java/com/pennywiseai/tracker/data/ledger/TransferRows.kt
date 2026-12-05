@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.data.ledger
 
+import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import java.time.Duration
@@ -147,10 +148,16 @@ object TransferRows {
         Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC,
     )
 
-    private fun accountLabel(account: String, bankName: String?): String {
-        val last4 = account.takeLast(4)
-        return if (last4.isBlank()) bankName.orEmpty() else "••$last4"
-    }
+    private fun accountLabel(account: String, bankName: String?): String =
+        shortAccount(account)?.let { "••$it" } ?: bankName.orEmpty()
+
+    /**
+     * The last 4 of [account] for a title, or null when it has none to show: a blank
+     * identifier, or the marker a wallet without a number is saved under, which would
+     * otherwise read "••LLET". Such an account is named by its bank instead.
+     */
+    fun shortAccount(account: String): String? =
+        account.takeUnless { it == AccountBalanceEntity.WALLET_ACCOUNT_MARKER }?.takeLast(4)?.takeIf { it.isNotBlank() }
 
     /** First-strong isolate (FSI…PDI). */
     private fun isolate(s: String): String = "\u2068$s\u2069"

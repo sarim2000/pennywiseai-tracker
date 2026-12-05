@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.presentation.accounts
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Money
 import androidx.compose.material.icons.filled.RequestQuote
@@ -23,6 +24,7 @@ fun AccountType.displayName(): String = stringResource(
         AccountType.CURRENT -> R.string.account_type_current
         AccountType.CREDIT -> R.string.account_type_credit_card
         AccountType.CASH -> R.string.account_type_cash
+        AccountType.WALLET -> R.string.account_type_wallet
         AccountType.LOAN -> R.string.account_type_loan
     }
 )
@@ -33,5 +35,6 @@ val AccountType.icon: ImageVector
         AccountType.SAVINGS, AccountType.CURRENT -> Icons.Default.AccountBalance
         AccountType.CREDIT -> Icons.Default.CreditCard
         AccountType.CASH -> Icons.Default.Money
+        AccountType.WALLET -> Icons.Default.AccountBalanceWallet
         AccountType.LOAN -> Icons.Default.RequestQuote
     }

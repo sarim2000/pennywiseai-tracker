@@ -160,6 +160,6 @@ internal object PaydayLedger {
 
     private fun Long.dateIn(zone: TimeZone): LocalDate = Instant.fromEpochMilliseconds(this).toLocalDateTime(zone).date
 
-    private val LIQUID_TYPES = setOf("SAVINGS", "CURRENT", "CASH")
+    private val LIQUID_TYPES = setOf("SAVINGS", "CURRENT", "CASH", "WALLET")
     private val WHITESPACE = Regex("\\s+")
 }

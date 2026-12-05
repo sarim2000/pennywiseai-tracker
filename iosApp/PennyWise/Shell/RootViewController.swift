@@ -59,6 +59,11 @@ final class RootViewController: UIViewController {
         }
     }
 
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        guard let current else { return .default }
+        return current.isDark ? .lightContent : .darkContent
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         reportInset()
@@ -141,7 +146,15 @@ final class RootViewController: UIViewController {
 
         let primary = UIColor(argb: state.primaryArgb)
         overlay.tintColor = primary
-        overrideUserInterfaceStyle = state.isDark ? .dark : .light
+        // Only the native chrome and the status bar take the app's own style. The
+        // Compose child keeps the system's traits: its isSystemInDarkTheme() reads
+        // them, so overriding the root would pin the System theme to the last
+        // explicit choice.
+        let style: UIUserInterfaceStyle = state.isDark ? .dark : .light
+        if overlay.overrideUserInterfaceStyle != style {
+            overlay.overrideUserInterfaceStyle = style
+            setNeedsStatusBarAppearanceUpdate()
+        }
         // The root view too: the bar's constraints mix its guide with the overlay's
         // views, and leading/trailing must resolve the same way on both.
         let direction = UISemanticContentAttribute(isRtl: state.isRtl)
@@ -166,7 +179,7 @@ final class RootViewController: UIViewController {
 
         if state.askSelected {
             tabBar.selectedItem = nil
-        } else if state.tabIndex >= 0, let items = tabBar.items {
+        } else if let items = tabBar.items, items.indices.contains(Int(state.tabIndex)) {
             tabBar.selectedItem = items[Int(state.tabIndex)]
         }
 

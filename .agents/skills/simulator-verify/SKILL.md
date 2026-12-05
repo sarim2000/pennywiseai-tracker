@@ -87,6 +87,7 @@ repeat it in:
 |---|---|
 | Light, LTR | `--launch-args -pwTheme --launch-args light` |
 | Dark | `--launch-args -pwTheme --launch-args dark` |
+| System theme, dark device | `$AD settings appearance dark`, launch without `-pwTheme`: the Compose content, the bar and the status bar all turn dark. Run `$AD settings appearance light` afterward |
 | RTL | `--launch-args -pwRtl --launch-args YES` |
 | Dynamic Type XL | `$AD settings text-size accessibility-extra-large`, relaunch; afterwards restore the value `$AD settings text-size` printed before |
 

@@ -1,0 +1,231 @@
+package com.pennywiseai.tracker.data.repository
+
+import com.pennywiseai.tracker.data.database.PennyWiseDatabase
+import com.pennywiseai.tracker.data.database.dao.AccountBalanceDao
+import com.pennywiseai.tracker.data.database.dao.BalanceRowAt
+import com.pennywiseai.tracker.data.database.dao.TransactionDao
+import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.ledger.BalanceCalculator
+import com.pennywiseai.tracker.data.ledger.ledgerType
+import io.mockk.coEvery
+import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import java.math.BigDecimal
+import java.time.LocalDateTime
+
+/**
+ * #1688: an SMS transfer that names its own account as a leg moves that account's
+ * balance when it is booked, and a delete, an edit or a rescan of it stays in step.
+ * [book] builds the row exactly as both SMS writers do (SmsTransactionProcessor and
+ * ScanTransactionWriter): BalanceCalculator.balanceAfter by BalanceCalculator.ownLegType.
+ */
+class SmsTransferBalanceTest {
+    private val t0 = LocalDateTime.of(2026, 1, 1, 12, 0)
+    private val rows = mutableListOf<AccountBalanceEntity>()
+    private val txns = mutableMapOf<Long, TransactionEntity>()
+    private var nextId = 1L
+
+    private fun forAccount(acct: String) = rows.filter { it.bankName == BANK && it.accountLast4 == acct }
+    private fun latest(acct: String) = forAccount(acct).maxWithOrNull(compareBy({ it.timestamp }, { it.id }))
+    private fun derived(row: AccountBalanceEntity) =
+        row.sourceType == "TRANSACTION" && (row.smsSource == null || txns[row.transactionId]?.balanceAfter == null)
+
+    private val balanceDao = mockk<AccountBalanceDao>(relaxed = true) {
+        coEvery { insertBalance(any()) } answers {
+            val row = firstArg<AccountBalanceEntity>().copy(id = nextId++)
+            rows.add(row)
+            row.id
+        }
+        coEvery { getLatestBalance(any(), any()) } answers { latest(secondArg()) }
+        coEvery { getLatestBalanceByLast4(any()) } answers { latest(firstArg()) }
+        coEvery { getBalanceAtOrBefore(any(), any(), any()) } answers {
+            forAccount(secondArg()).filter { it.timestamp <= thirdArg<LocalDateTime>() }
+                .maxWithOrNull(compareBy({ it.timestamp }, { it.id }))
+        }
+        coEvery { getBalanceRowsAfterPage(any(), any(), any(), any(), any()) } answers {
+            forAccount(secondArg()).filter { it.timestamp > thirdArg<LocalDateTime>() }.sortedBy { it.timestamp }
+                .map { BalanceRowAt(it.id, it.balance, it.creditLimit, derived(it), it.timestamp) }
+        }
+        coEvery { getOwnBalanceRow(any(), any(), any()) } answers {
+            forAccount(secondArg()).filter { it.transactionId == thirdArg<Long>() }.minByOrNull { it.timestamp }
+        }
+        coEvery { getBalancesForTransaction(any()) } answers { rows.filter { it.transactionId == firstArg<Long>() } }
+        coEvery { deleteBalanceById(any()) } answers { rows.removeAll { it.id == firstArg<Long>() } }
+        coEvery { updateBalanceById(any(), any()) } answers { update(firstArg(), secondArg()) }
+        coEvery { updateBalanceAndLimitById(any(), any(), any()) } answers { update(firstArg(), secondArg()) }
+        coEvery { getOpeningRow(any(), any()) } returns null
+        coEvery { countSmsSourcedBalances(any(), any()) } returns 1
+    }
+
+    private fun update(id: Long, balance: BigDecimal) {
+        val i = rows.indexOfFirst { it.id == id }
+        rows[i] = rows[i].copy(balance = balance)
+    }
+
+    private val database = mockk<PennyWiseDatabase>()
+    private val repo = AccountBalanceRepository(
+        balanceDao, mockk<TransactionDao>(relaxed = true), database, mockk(relaxed = true),
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+    )
+
+    @Before
+    fun setUp() {
+        mockkStatic(ROOM_COMPAT)
+        coEvery { database.withTransaction(any<suspend () -> Any?>()) } coAnswers { secondArg<suspend () -> Any?>().invoke() }
+    }
+
+    @After
+    fun tearDown() = unmockkStatic(ROOM_COMPAT)
+
+    private fun opening(balance: String, card: Boolean = false) {
+        rows += AccountBalanceEntity(
+            id = nextId++, bankName = BANK, accountLast4 = A, balance = BigDecimal(balance),
+            timestamp = t0, sourceType = null, isCreditCard = card
+        )
+    }
+
+    private fun txn(
+        id: Long,
+        amount: String,
+        type: TransactionType = TransactionType.TRANSFER,
+        from: String? = A,
+        to: String? = UNTRACKED
+    ) = TransactionEntity(
+        id = id, amount = BigDecimal(amount), merchantName = "Synthetic", category = "Others",
+        transactionType = type, dateTime = t0.plusMinutes(id), transactionHash = "h$id",
+        bankName = BANK, accountNumber = A, fromAccount = from, toAccount = to
+    ).also { txns[id] = it }
+
+    /** What both SMS writers do for an SMS that states no balance. */
+    private fun book(t: TransactionEntity) = runBlocking {
+        repo.insertSmsTransactionBalance(BANK, A, t.dateTime) { before ->
+            val card = latest(A)!!.isCreditCard
+            AccountBalanceEntity(
+                bankName = BANK, accountLast4 = A, timestamp = t.dateTime, transactionId = t.id,
+                isCreditCard = card, smsSource = "sms", sourceType = "TRANSACTION",
+                balance = BalanceCalculator.balanceAfter(
+                    explicitBalance = null,
+                    isCreditCard = card,
+                    transactionType = BalanceCalculator.ownLegType(t.transactionType, t, BANK, A),
+                    transactionAmount = t.amount,
+                    transactionCurrency = t.currency,
+                    accountCurrency = t.currency,
+                    currentBalance = before
+                )
+            )
+        }
+    }
+
+    private fun assertBalance(expected: String) =
+        assertEquals(0, BigDecimal(expected).compareTo(latest(A)!!.balance))
+
+    @Test
+    fun `an SMS transfer to an untracked account lowers the source balance`() {
+        opening("5000")
+        book(txn(1, "500"))
+        assertBalance("4500")
+    }
+
+    @Test
+    fun `deleting it gives the money back`() = runBlocking {
+        opening("5000")
+        val t = txn(1, "500")
+        book(t)
+        repo.applyDeleteBalanceShift(t)
+        assertBalance("5000")
+    }
+
+    @Test
+    fun `deleting it also moves a later derived row`() = runBlocking {
+        opening("5000")
+        val t = txn(1, "500")
+        book(t)
+        book(txn(2, "100", type = TransactionType.EXPENSE, from = null, to = null))
+        assertBalance("4400")
+        repo.applyDeleteBalanceShift(t)
+        assertBalance("4900")
+    }
+
+    @Test
+    fun `editing its amount shifts the balance by the difference`() = runBlocking {
+        opening("5000")
+        val t = txn(1, "500")
+        book(t)
+        repo.applyTransactionBalanceShift(t, t.copy(amount = BigDecimal("700")))
+        assertBalance("4300")
+    }
+
+    @Test
+    fun `turning it into an expense keeps the balance`() = runBlocking {
+        opening("5000")
+        val t = txn(1, "500")
+        book(t)
+        repo.applyTransactionBalanceShift(t, t.copy(transactionType = TransactionType.EXPENSE))
+        assertBalance("4500")
+    }
+
+    @Test
+    fun `a rescan that books it again does not count it twice`() = runBlocking {
+        opening("5000")
+        val t = txn(1, "500")
+        book(t)
+        repo.removeSmsTransactionBalances(t.id)
+        book(t)
+        assertBalance("4500")
+    }
+
+    @Test
+    fun `an SMS transfer into the account raises it`() = runBlocking {
+        opening("5000")
+        val t = txn(1, "500", from = UNTRACKED, to = A)
+        book(t)
+        assertBalance("5500")
+        repo.applyDeleteBalanceShift(t)
+        assertBalance("5000")
+    }
+
+    @Test
+    fun `a transfer out of a card raises what it owes, and a delete takes it back`() = runBlocking {
+        opening("1000", card = true)
+        val t = txn(1, "500")
+        book(t)
+        assertBalance("1500")
+        repo.applyDeleteBalanceShift(t)
+        assertBalance("1000")
+    }
+
+    @Test
+    fun `a transfer that names no leg leaves the balance, and so does its delete`() = runBlocking {
+        opening("5000")
+        val t = txn(1, "500", from = null, to = null)
+        book(t)
+        assertBalance("5000")
+        repo.applyDeleteBalanceShift(t)
+        assertBalance("5000")
+    }
+
+    @Test
+    fun `a marked pair's leg moves its account as its ledger type`() {
+        val source = txn(1, "500", to = B).copy(transferPairId = "pair")
+        val destination = source.copy(id = 2, accountNumber = B)
+        assertEquals(source.ledgerType(), BalanceCalculator.ownLegType(source.transactionType, source, BANK, A))
+        assertEquals(destination.ledgerType(), BalanceCalculator.ownLegType(destination.transactionType, destination, BANK, B))
+    }
+
+    private companion object {
+        const val BANK = "Test Bank"
+        const val A = "1111"
+        const val B = "2222"
+        const val UNTRACKED = "9999"
+        const val ROOM_COMPAT = "com.pennywiseai.tracker.data.database.RoomCompatKt"
+    }
+}

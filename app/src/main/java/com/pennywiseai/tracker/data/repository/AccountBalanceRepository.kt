@@ -561,7 +561,10 @@ open class AccountBalanceRepository @Inject constructor(
             return BalanceCalculator.balanceAfter(
                 explicitBalance = explicitBalance,
                 isCreditCard = isCreditCard,
-                transactionType = txn.ledgerType(),
+                // As the live path booked it: a transfer filed here moves the card as its named leg.
+                transactionType = txn.bankName?.let { bank ->
+                    txn.accountNumber?.let { BalanceCalculator.ownLegType(txn.ledgerType(), txn, bank, it) }
+                } ?: txn.ledgerType(),
                 transactionAmount = txn.amount,
                 transactionCurrency = txn.currency,
                 accountCurrency = accountCurrency,
@@ -912,8 +915,9 @@ open class AccountBalanceRepository @Inject constructor(
     /**
      * What to refund when [dup], an automatically found duplicate, is removed (#1538):
      * [dup] itself, a copy naming only the transfer legs to revert, or null for nothing.
-     * A standalone transfer read from an SMS never moved an SMS account's balance, so only
-     * its manual legs (recomputed from rows) are reverted.
+     * A standalone transfer read from an SMS moved only the SMS's own account, and only when
+     * it names that account as a leg (#1688), so its manual legs (recomputed from rows) are
+     * reverted, plus that own leg while the duplicate is still in its balance.
      * ponytail: a duplicate the user hand-edited as a transfer (type or amount) keeps that
      * edit's effect on SMS accounts, exactly as before #1538, until the next bank-stated
      * balance re-anchors them. Undoing it needs the net of its correction rows, not its amount.
@@ -924,8 +928,9 @@ open class AccountBalanceRepository @Inject constructor(
         ) {
             return dup.takeIf { duplicateStillInBalance(dup) }
         }
-        val from = dup.fromAccount?.takeIf { isManualLeg(dup.fromBankName, it) }
-        val to = dup.toAccount?.takeIf { isManualLeg(dup.toBankName, it) }
+        val ownLeg = dup.accountNumber?.takeIf { duplicateStillInBalance(dup) }
+        val from = dup.fromAccount?.takeIf { it == ownLeg || isManualLeg(dup.fromBankName, it) }
+        val to = dup.toAccount?.takeIf { it == ownLeg || isManualLeg(dup.toBankName, it) }
         return if (from == null && to == null) null else dup.copy(fromAccount = from, toAccount = to)
     }
 

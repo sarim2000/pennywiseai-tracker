@@ -343,6 +343,9 @@ struct TransactionReceiptSection: View {
                     Label("View Receipt", systemImage: "doc.text.magnifyingglass")
                 }
                 .disabled(amountsHidden || busy)
+                // On this row, not the Section: a Section copies its modifiers onto every row,
+                // and several presenters for one item closed the sheet (and a sheet-hosted detail) at once.
+                .sheet(item: $preview) { item in ReceiptPreview(content: item) }
             }
             PhotosPicker(selection: $photo, matching: .images) {
                 Label(hasReceipt ? "Replace with Photo" : "Attach Photo", systemImage: "photo")
@@ -384,7 +387,6 @@ struct TransactionReceiptSection: View {
         .fileImporter(isPresented: $choosingPDF, allowedContentTypes: [.pdf]) { result in
             work { try await store.savePDF(at: result.get(), to: transactionID) }
         }
-        .sheet(item: $preview) { item in ReceiptPreview(content: item) }
         .onChange(of: amountsHidden) { hidden in if hidden { preview = nil } }
         .onChange(of: scenePhase) { phase in if phase != .active { preview = nil } }
         .confirmationDialog("Remove this receipt?", isPresented: $showingRemoveConfirmation, titleVisibility: .visible) {

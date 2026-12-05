@@ -1410,7 +1410,7 @@ open class AccountBalanceRepository @Inject constructor(
      * No-op for an account with no OPENING row (an SMS-only wallet stays SMS-only), for a
      * card or loan, for a balance in another currency than the account's, and for an SMS
      * no newer than the manual balance: an older message found by a rescan is not the
-     * balance now.
+     * balance now, and neither is one from before the user last set the balance by hand.
      */
     suspend fun anchorManualBalanceToSms(
         bankName: String,
@@ -1419,11 +1419,19 @@ open class AccountBalanceRepository @Inject constructor(
         currency: String,
         at: LocalDateTime
     ) {
-        val opening = accountBalanceDao.getOpeningRow(bankName, accountLast4) ?: return
-        if (opening.isLiability || !opening.currency.equals(currency, ignoreCase = true)) return
-        val manual = accountBalanceDao.getManualCurrentRow(bankName, accountLast4)
-        if (manual != null && !at.isAfter(manual.timestamp)) return
-        setManualCurrentBalance(bankName, accountLast4, balance)
+        // One transaction: an account edit can't change the currency between the check and the write.
+        database.withTransaction {
+            val opening = accountBalanceDao.getOpeningRow(bankName, accountLast4) ?: return@withTransaction
+            if (opening.isLiability || !opening.currency.equals(currency, ignoreCase = true)) return@withTransaction
+            val manual = accountBalanceDao.getManualCurrentRow(bankName, accountLast4)
+            if (manual != null && !at.isAfter(manual.timestamp)) return@withTransaction
+            val sum = signedTransactionSum(bankName, accountLast4, opening.currency)
+            accountBalanceDao.updateBalanceById(opening.id, balance - sum)
+            // Dated just after the SMS, not "now": a scan that reads several past messages
+            // must still accept the next, newer one. A nanosecond later so the row stays the
+            // account's latest and doesn't share the SMS row's (bank, account, timestamp) key.
+            writeManualCurrentRow(bankName, accountLast4, opening, balance, at.plusNanos(1))
+        }
     }
 
     /**
@@ -1466,9 +1474,9 @@ open class AccountBalanceRepository @Inject constructor(
         bankName: String,
         accountLast4: String,
         opening: AccountBalanceEntity,
-        current: BigDecimal
+        current: BigDecimal,
+        now: LocalDateTime = LocalDateTime.now()
     ) {
-        val now = LocalDateTime.now()
         val existing = accountBalanceDao.getManualCurrentRow(bankName, accountLast4)
         if (existing != null) {
             accountBalanceDao.updateBalanceAndTimestampById(existing.id, current, now)

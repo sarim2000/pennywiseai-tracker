@@ -98,6 +98,18 @@ class ManualWalletSmsBalanceTest {
     }
 
     @Test
+    fun `a scan that reads two past messages ends on the newer one, in either order`() = runBlocking {
+        smsStates("880", at = created.plusDays(1))
+        smsStates("820", at = created.plusDays(2))
+        assertBalance("820")
+
+        setUp()
+        smsStates("820", at = created.plusDays(2))
+        smsStates("880", at = created.plusDays(1))
+        assertBalance("820")
+    }
+
+    @Test
     fun `an SMS older than the balance kept by hand changes nothing`() = runBlocking {
         smsStates("880", at = created.minusDays(3))
 

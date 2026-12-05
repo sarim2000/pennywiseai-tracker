@@ -92,8 +92,11 @@ jobs:
               reverse[] | .value[] | select(.name | startswith("iPhone"))][0].udid'
           )"
           echo "device=$device" >> "$GITHUB_OUTPUT"
+      # By task name, so every KMP module (:shared, :parser-core, core/*,
+      # feature/*, :iosUmbrella) compiles for the simulator and runs its iOS tests
+      # without being listed here.
       - name: Run Kotlin/Native tests
-        run: ./gradlew :shared:iosSimulatorArm64Test :parser-core:iosSimulatorArm64Test --build-cache --continue
+        run: ./gradlew compileKotlinIosSimulatorArm64 iosSimulatorArm64Test --build-cache --continue
       - name: Run Swift tests
         env:
           SIMULATOR: ${{ steps.simulator.outputs.device }}
@@ -110,6 +113,7 @@ jobs:
             ${{ runner.temp }}/PennyWise-iOS.xcresult
             shared/build/test-results/iosSimulatorArm64Test
             parser-core/build/test-results/iosSimulatorArm64Test
+            core/*/build/test-results/iosSimulatorArm64Test
           retention-days: 7
 
   # Branch protection should require this job, not "iOS Tests": it passes when

@@ -4,7 +4,7 @@ The iOS project embeds a WidgetKit extension and a Share extension. Both declare
 
 ## Device signing
 
-The signing team needs to register the App Group and attach it to `com.pennywiseai.iosApp`, `com.pennywiseai.iosApp.PennyWiseWidgets`, and `com.pennywiseai.iosApp.PennyWiseShare`. Enable complete Data Protection on the widget identifier and regenerate the three provisioning profiles. The app and extension versions must match in the archive. The Release lane allows Xcode to update provisioning when the signed-in account has permission. A simulator build with signing disabled verifies packaging and compilation. Verify the capabilities separately with a signed archive and physical device.
+The signing team needs to register the App Group and attach it to `com.pennywiseai.iosApp`, `com.pennywiseai.iosApp.widgets`, and `com.pennywiseai.iosApp.share`. Enable complete Data Protection on the widget identifier and regenerate the three provisioning profiles. The app and extension versions must match in the archive. The Release lane allows Xcode to update provisioning when the signed-in account has permission. A simulator build with signing disabled verifies packaging and compilation. Verify the capabilities separately with a signed archive and physical device.
 
 ## Widgets and Control Center
 

@@ -271,6 +271,19 @@ class SmsTransferBalanceTest {
     }
 
     @Test
+    fun `moving a transfer to another bank's account books the source there and leaves the destination`() = runBlocking {
+        opening("5000")
+        opening("8000", bank = OTHER_BANK)
+        opening("3000", acct = B)
+        val t = txn(1, "500", to = B)
+        book(t)
+        repo.applyTransactionBalanceShift(t, t.copy(bankName = OTHER_BANK))
+        assertBalance("5000")
+        assertEquals(0, BigDecimal("7500").compareTo(latest(A, OTHER_BANK)!!.balance))
+        assertEquals(0, BigDecimal("3000").compareTo(latest(B)!!.balance))
+    }
+
+    @Test
     fun `a marked pair's leg moves its account as its ledger type`() {
         val source = txn(1, "500", to = B).copy(transferPairId = "pair")
         val destination = source.copy(id = 2, accountNumber = B)

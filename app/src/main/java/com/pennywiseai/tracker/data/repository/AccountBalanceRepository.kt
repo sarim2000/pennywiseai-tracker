@@ -746,14 +746,15 @@ open class AccountBalanceRepository @Inject constructor(
                 if (updated.transactionType == TransactionType.TRANSFER && !updated.isPairedTransferLeg) {
                     // A side the transfer already named keeps to its own row: one it never moved
                     // (an SMS transfer's other account, booked by its own SMS) gets no row now.
-                    // Same own account too: a bankless side is read as the row's own bank.
                     val wasTransfer = original != null &&
-                        original.transactionType == TransactionType.TRANSFER && !original.isPairedTransferLeg &&
-                        original.bankName == updated.bankName && original.accountNumber == updated.accountNumber
-                    val newFrom = !wasTransfer || original!!.fromAccount != updated.fromAccount ||
-                        original.fromBankName != updated.fromBankName
-                    val newTo = !wasTransfer || original!!.toAccount != updated.toAccount ||
-                        original.toBankName != updated.toBankName
+                        original.transactionType == TransactionType.TRANSFER && !original.isPairedTransferLeg
+                    // A bankless side that is the row's own account is at the row's own bank.
+                    fun at(t: TransactionEntity, acct: String?, bank: String?) =
+                        acct to (bank ?: t.bankName?.takeIf { t.accountNumber == acct })
+                    val newFrom = !wasTransfer || at(original!!, original.fromAccount, original.fromBankName) !=
+                        at(updated, updated.fromAccount, updated.fromBankName)
+                    val newTo = !wasTransfer || at(original!!, original.toAccount, original.toBankName) !=
+                        at(updated, updated.toAccount, updated.toBankName)
                     shiftTransferLeg(updated.fromAccount, incoming = false, revert = false,
                         updated.amount, updated.id, updated.fromBankName, updated, original != null && newFrom)
                     shiftTransferLeg(updated.toAccount, incoming = true, revert = false,

@@ -53,6 +53,7 @@ reddit.md
 !.claude/skills/emulator-verify/
 !.claude/skills/parser-author/
 !.claude/skills/parser-triage/
+!.claude/skills/simulator-verify/
 
 # Release artifacts
 *.apk
@@ -101,6 +102,7 @@ aso-screenshots/
 !.agents/skills/emulator-verify/
 !.agents/skills/parser-author/
 !.agents/skills/parser-triage/
+!.agents/skills/simulator-verify/
 skills-lock.json
 
 # Release-notes generator (Claude Agent SDK) deps — package-lock.json is

@@ -63,8 +63,10 @@ there). Scope it to what you touched:
 | Formatting only | `./init.sh format` (every target runs it first) |
 | Parser (`parser-core`) | `./init.sh parser` |
 | App (Kotlin) | `./init.sh app` |
-| Everything | `./init.sh` (default) |
+| KMP modules (`shared`, `core/*`, `iosUmbrella`) | `./init.sh kmp` (host tests; on macOS also the iOS simulator compile) |
+| Everything | `./init.sh` (default; includes `kmp` on macOS) |
 | Runtime / UI | plus an on-device check (use the **emulator-verify** skill) |
+| iOS runtime / UI (`iosApp`, `iosUmbrella`) | plus a simulator check (use the **simulator-verify** skill) |
 | DB migration | plus the old-Android update check in `docs/database-migrations.md` |
 
 `init.sh` sets `JAVA_HOME` to a JDK 21 (it tries `JAVA_HOME`, macOS `java_home`,
@@ -87,7 +89,8 @@ replaces `.git/hooks`, so move any existing hooks there first).
   StateFlow (unidirectional data flow) · Hilt DI · Room · WorkManager (background
   SMS scanning) · Google AI Edge LiteRT-LM (Qwen 2.5) for on-device AI.
 - **Modules:** `app` (Android) · `parser-core` (pure-Kotlin bank SMS parsers, no
-  Android deps) · `shared` (KMP) · `iosApp` · `pennywise-web`.
+  Android deps) · `shared` (KMP) · `iosApp` (Swift shell around the shared UI;
+  the frozen SwiftUI app is in `iosApp/Legacy`) · `pennywise-web`.
 - **UI:** Material You dynamic color (Android 12+), full light/dark with semantic
   color roles, 8dp grid, Material 3 type scale. All screens use
   `PennyWiseScaffold` for consistent system-bar / TopAppBar handling. Always
@@ -114,7 +117,8 @@ replaces `.git/hooks`, so move any existing hooks there first).
 **Skills** (in `.agents/skills/`, shared by every agent; `.claude/skills/` only
 forwards to them): `backup-maintainer` (any persistence change) ·
 `parser-author` (write/fix a parser end-to-end) · `parser-triage` (assess a
-fresh `[BANK]` issue) · `emulator-verify` (on-device check).
+fresh `[BANK]` issue) · `emulator-verify` (on-device check) ·
+`simulator-verify` (iOS simulator check).
 
 ## Scope & commits
 - Stay on the task and match the surrounding code. Report unrelated problems

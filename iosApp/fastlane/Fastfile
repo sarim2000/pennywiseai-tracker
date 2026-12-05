@@ -27,8 +27,8 @@ platform :ios do
   desc "Archive a Release build and upload to TestFlight"
   lane :beta do
     build_app(
-      project: "iosApp.xcodeproj",
-      scheme: "iosApp",
+      project: "PennyWise.xcodeproj",
+      scheme: "PennyWise",
       configuration: "Release",
       export_method: "app-store",
       output_directory: "build",

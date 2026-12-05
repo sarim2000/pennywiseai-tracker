@@ -201,8 +201,10 @@ class DuplicateRemovalBalanceTest {
         expense(2, "300"); row("4400", 2, "TRANSACTION", 2)
         expense(3, "100"); row("4300", 3, "TRANSACTION", 3)
         expense(4, "300", statedBalance = "4600"); row("4600", 4, "TRANSACTION", 4)
-        coEvery { transactions.findGPayDuplicatesForCleanup() } returns mapOf(2L to 1L, 4L to 1L)
-        runBlocking { cleanup.run(savedAny = false) }
+        runBlocking {
+            deleteDuplicateAndRefund(database, transactions, balances, 2L, 1L)
+            deleteDuplicateAndRefund(database, transactions, balances, 4L, 1L)
+        }
         assertBalance("4600")
     }
 
@@ -217,7 +219,41 @@ class DuplicateRemovalBalanceTest {
     }
 
     @Test
-    fun `a duplicate SMS transfer never moved the balance, so nothing is given back`() {
+    fun `a duplicate SMS transfer gives back only its own account's leg`() {
+        // A transfer SMS moves only the account it came from (#1688); the other leg's own SMS moves that one.
+        row("2000", 0, "SMS_BALANCE"); row("2000", 0, "SMS_BALANCE", acct = B)
+        listOf(1L, 2L).forEach { id ->
+            txns[id] = TransactionEntity(
+                id = id, amount = BigDecimal("500"), merchantName = "Synthetic", category = "Others",
+                transactionType = TransactionType.TRANSFER, dateTime = t0, transactionHash = "h$id",
+                bankName = BANK, accountNumber = A, fromAccount = A, toAccount = B
+            )
+            row((2000 - 500 * id).toString(), id, "TRANSACTION", id)
+        }
+        row("800", 3, "TRANSACTION", 3) // a later derived row
+        expense(3, "200")
+        removeDuplicate()
+        assertBalance("1300")
+        assertBalance("2000", acct = B)
+    }
+
+    @Test
+    fun `a duplicate SMS transfer naming no leg never moved the balance, so nothing is given back`() {
+        row("2000", 0, "SMS_BALANCE")
+        listOf(1L, 2L).forEach { id ->
+            txns[id] = TransactionEntity(
+                id = id, amount = BigDecimal("500"), merchantName = "Synthetic", category = "Others",
+                transactionType = TransactionType.TRANSFER, dateTime = t0, transactionHash = "h$id",
+                bankName = BANK, accountNumber = A
+            )
+            row("2000", id, "TRANSACTION", id)
+        }
+        removeDuplicate()
+        assertBalance("2000")
+    }
+
+    @Test
+    fun `a duplicate SMS transfer booked before #1688 never moved the balance, so nothing is given back`() {
         // Seen on a device: a transfer SMS leaves both accounts as they were; its row is a snapshot.
         row("2000", 0, "SMS_BALANCE"); row("2000", 0, "SMS_BALANCE", acct = B)
         listOf(1L, 2L).forEach { id ->
@@ -231,6 +267,22 @@ class DuplicateRemovalBalanceTest {
         removeDuplicate()
         assertBalance("2000")
         assertBalance("2000", acct = B)
+    }
+
+    @Test
+    fun `a duplicate SMS transfer booked before #1688 leaves a later derived row as it is`() {
+        row("2000", 0, "SMS_BALANCE")
+        listOf(1L, 2L).forEach { id ->
+            txns[id] = TransactionEntity(
+                id = id, amount = BigDecimal("500"), merchantName = "Synthetic", category = "Others",
+                transactionType = TransactionType.TRANSFER, dateTime = t0, transactionHash = "h$id",
+                bankName = BANK, accountNumber = A, fromAccount = A, toAccount = B
+            )
+            row("2000", id, "TRANSACTION", id)
+        }
+        expense(3, "200"); row("1800", 3, "TRANSACTION", 3)
+        removeDuplicate()
+        assertBalance("1800")
     }
 
     private companion object {

@@ -1188,7 +1188,9 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                 explicitBalance = statedBalance,
                 // A loan account's balance is owed too: a payment lowers it (#792).
                 isCreditCard = resolvedIsCreditCard || typed?.isLoan == true,
-                transactionType = parsed.type.toEntityType(),
+                transactionType = BalanceCalculator.ownLegType(
+                    parsed.type.toEntityType(), current, parsed.bankName, targetAccount
+                ),
                 transactionAmount = parsed.amount,
                 transactionCurrency = parsed.currency,
                 accountCurrency = accountCurrency,

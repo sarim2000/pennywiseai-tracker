@@ -454,9 +454,10 @@ Branch protection on `main` should require two checks, not the jobs under them:
   was skipped because the PR touches no iOS-relevant path. It fails when the
   tests failed or were cancelled, or the path check itself failed.
 
-`ios-tests.yml` runs on every PR and every push to `main`, with no top-level
-`paths:` filter. GitHub never reports a check for a workflow that a path filter
-skipped, so a required check from one would block unrelated PRs forever.
+`ios-tests.yml` runs on every PR to `main` and every push to `main`, with no
+top-level `paths:` filter. GitHub never reports a check for a workflow that a
+path filter skipped, so a required check from one would block unrelated PRs
+forever.
 Instead, its **iOS changes** job uses `dorny/paths-filter`: on a PR, the macOS
 **iOS Tests** job runs only if the PR touches `core/`, `feature/`,
 `parser-core/`, `shared/`, `iosApp/`, `iosUmbrella/`, `gradle/`,

@@ -5,13 +5,17 @@ migrations, the converters and the first-run seeding callback) compile from `com
 Android and iOS, keep the installed file's identity, and behave the same on
 `AndroidSQLiteDriver` and `BundledSQLiteDriver`?
 
-**Answer: yes, with a short list of fixes.** With the type changes the move needs anyway
-(`Decimal`, kotlinx-datetime) and a handful of small moves, the whole database compiles for
-`android` and `iosSimulatorArm64`. Room KSP generates the DAOs, all 44 auto-migrations and the
+**Answer: it compiles after a short list of fixes, but the two drivers don't behave the
+same.** With the type changes the move needs anyway (`Decimal`, kotlinx-datetime) and a
+handful of small moves, the whole database compiles for `android` and `iosSimulatorArm64`.
+Room KSP generates the DAOs, all 44 auto-migrations and the
 `RoomDatabaseConstructor` for both targets, and both write a `75.json` that is byte-identical to
 `app/schemas/.../75.json`. A file built from the v75 schema keeps its `user_version`, identity
 hash and DDL when it is opened through a Context-free, by-path builder, and that builder reads
 and writes the app builder's rows.
+
+At runtime the drivers differ on nested transactions and case folding (findings 2 and 3
+below).
 
 Most of the remaining work is the type migration (M3.1). Three findings need a decision before
 M3.3:

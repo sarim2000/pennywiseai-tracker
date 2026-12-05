@@ -1,5 +1,6 @@
+// Pure Kotlin, no Android target: pennywise.kmp.base, not pennywise.kmp.library.
 plugins {
-    kotlin("multiplatform")
+    id("pennywise.kmp.base")
     `maven-publish`
     alias(libs.plugins.dependency.analysis)
 }
@@ -8,8 +9,9 @@ group = "com.pennywiseai"
 version = "0.1.0-SNAPSHOT"
 
 kotlin {
-    jvmToolchain(21)
     jvm()
+    // The published iOS targets, declared on every host (pennywise.kmp.base adds
+    // its two on Macs only), plus the Intel simulator.
     iosX64()
     iosArm64()
     iosSimulatorArm64()

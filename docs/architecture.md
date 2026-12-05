@@ -247,15 +247,29 @@ also reads for the screen's title and subtitle.
 
 ### `build-logic`
 
-The included build `build-logic` (shares `gradle/libs.versions.toml`) holds two
+The included build `build-logic` (shares `gradle/libs.versions.toml`) holds the
 precompiled script plugins.
 `pennywise.android.compose-library` sets what the Android library modules share
-with `:app`: compileSdk 37, minSdk 26, Compose, Java/Kotlin target 17, the
+with `:app`: compileSdk 37.1, minSdk 26, Compose, Java/Kotlin target 17, the
 Material 3 Expressive opt-in and `isReturnDefaultValues` for unit tests.
 `pennywise.android.feature` adds KSP, the Hilt plugin and the Hilt compiler.
 A module still declares its namespace and every dependency it compiles against.
-`:app`, `:shared`, `:parser-core` and `:baselineprofile` don't use them; change
-`:app`'s copy of these settings together with the plugin.
+`:app` and `:baselineprofile` don't use them; change `:app`'s copy of these
+settings together with the plugin.
+
+The Kotlin Multiplatform plugins build on each other. Versions are in
+[kmp-dependency-matrix.md](kmp-dependency-matrix.md).
+
+| Plugin | Adds |
+|---|---|
+| `pennywise.kmp.base` | Kotlin Multiplatform, JDK 21 toolchain, `iosArm64` + `iosSimulatorArm64` on Mac hosts. `:parser-core` uses it with its own `jvm` and published iOS targets |
+| `pennywise.kmp.library` | + the Android target (compileSdk 37.1, minSdk 26, JVM target 17, host tests) and `kotlin-test` in `commonTest`. Used by `:shared` |
+| `pennywise.kmp.room` | + KSP with the Room compiler for every target, the Room runtime and `room.schemaLocation` = the module's `schemas/`. Used by `:shared` |
+| `pennywise.kmp.compose` | + Compose Multiplatform, the Compose compiler with `:app`'s stability config, the Material 3 Expressive opt-in |
+| `pennywise.kmp.feature` | + JetBrains lifecycle (ViewModel, runtime-compose, Navigation 3 ViewModel scoping), Navigation 3 UI and Metro |
+
+The module sets its namespace (`kotlin { android { namespace = "…" } }`) and its
+dependencies.
 
 ### Enforced by `ArchitectureTest`
 
@@ -429,6 +443,33 @@ green but add a warning annotation and list the findings in the job summary.
   `koverXmlReportDebug` for modules using the `build-logic` convention plugins.
   Reports go to `<module>/build/reports/kover/`. Generated Hilt and Compose
   classes are included in the totals.
+
+## CI required checks
+
+Branch protection on `main` should require two checks, not the jobs under them:
+
+- **Check** (`test.yml`): passes when no other job in that workflow failed or
+  was cancelled.
+- **iOS Tests result** (`ios-tests.yml`): passes when **iOS Tests** passed, or
+  was skipped because the PR touches no iOS-relevant path. It fails when the
+  tests failed or were cancelled, or the path check itself failed.
+
+`ios-tests.yml` runs on every PR to `main` and every push to `main`, with no
+top-level `paths:` filter. GitHub never reports a check for a workflow that a
+path filter skipped, so a required check from one would block unrelated PRs
+forever.
+Instead, its **iOS changes** job uses `dorny/paths-filter`: on a PR, the macOS
+**iOS Tests** job runs only if the PR touches `core/`, `feature/`,
+`parser-core/`, `shared/`, `iosApp/`, `iosUmbrella/`, `gradle/`,
+`build-logic/`, a root `*.gradle.kts`, `gradle.properties`, `gradlew`,
+`init.sh` or the workflow itself. Pushes to `main` and manual runs always run
+it. When a new module or file starts feeding the iOS build, add it to that
+filter.
+
+Branch protection is a repository setting (Settings → Branches or Rulesets), so
+no PR can change it: a maintainer adds the checks there. GitHub only lists
+checks that have reported recently, so let the workflow run once first.
+**Upgrade Test (API 26)** stays path-filtered and is not required.
 
 ## Performance Considerations
 

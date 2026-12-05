@@ -1,5 +1,5 @@
 pluginManagement {
-    // Convention plugins (pennywise.android.*), see docs/architecture.md.
+    // Convention plugins (pennywise.android.*, pennywise.kmp.*), see docs/architecture.md.
     includeBuild("build-logic")
     repositories {
         google {

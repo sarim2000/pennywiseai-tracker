@@ -1,22 +1,13 @@
 name: iOS Tests
 
+# Always triggers, so "iOS Tests result" can be a required check: a required
+# check whose workflow a top-level `paths:` filter skips never reports, and
+# blocks the PR. The `changes` job does the path filtering instead.
 on:
   push:
     branches: [main]
-    paths: &ios_paths
-      - 'iosApp/**'
-      - 'shared/**'
-      - 'parser-core/**'
-      - 'build-logic/**'
-      - 'gradle/**'
-      - '*.gradle.kts'
-      - 'gradle.properties'
-      - 'gradlew'
-      - 'init.sh'
-      - '.github/workflows/ios-tests.yml'
   pull_request:
     branches: [main]
-    paths: *ios_paths
   workflow_dispatch:
 
 permissions:
@@ -27,7 +18,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: iOS changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # paths-filter lists a PR's files through the REST API, so no checkout.
+      pull-requests: read
+    outputs:
+      ios: ${{ github.event_name != 'pull_request' || steps.filter.outputs.ios == 'true' }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name == 'pull_request'
+        id: filter
+        with:
+          filters: |
+            ios:
+              - 'core/**'
+              - 'feature/**'
+              - 'parser-core/**'
+              - 'shared/**'
+              - 'iosApp/**'
+              - 'iosUmbrella/**'
+              - 'gradle/**'
+              - 'build-logic/**'
+              - '*.gradle.kts'
+              - 'gradle.properties'
+              - 'gradlew'
+              - 'init.sh'
+              - '.github/workflows/ios-tests.yml'
+
   ios:
+    name: iOS Tests
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
     runs-on: xcode-27
     timeout-minutes: 40
     steps:
@@ -47,6 +71,14 @@ jobs:
         with:
           java-version: '21'
           distribution: temurin
+      # setup-gradle caches the Gradle user home (dependencies, build cache) but
+      # not the Kotlin/Native toolchain and its LLVM dependencies in ~/.konan.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            konan-${{ runner.os }}-${{ runner.arch }}-
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
       - name: Select an available iPhone simulator
         id: simulator
@@ -61,7 +93,7 @@ jobs:
           )"
           echo "device=$device" >> "$GITHUB_OUTPUT"
       - name: Run Kotlin/Native tests
-        run: ./gradlew :shared:iosSimulatorArm64Test :parser-core:iosSimulatorArm64Test --continue
+        run: ./gradlew :shared:iosSimulatorArm64Test :parser-core:iosSimulatorArm64Test --build-cache --continue
       - name: Run Swift tests
         env:
           SIMULATOR: ${{ steps.simulator.outputs.device }}
@@ -79,3 +111,20 @@ jobs:
             shared/build/test-results/iosSimulatorArm64Test
             parser-core/build/test-results/iosSimulatorArm64Test
           retention-days: 7
+
+  # Branch protection should require this job, not "iOS Tests": it passes when
+  # the tests passed or were skipped because no iOS-relevant path changed.
+  result:
+    name: iOS Tests result
+    needs: [changes, ios]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Fail unless the iOS tests passed or were not needed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          IOS: ${{ needs.ios.result }}
+        run: |
+          echo "changes: $CHANGES, iOS Tests: $IOS"
+          [ "$CHANGES" = success ] && { [ "$IOS" = success ] || [ "$IOS" = skipped ]; }

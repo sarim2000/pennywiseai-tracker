@@ -248,6 +248,9 @@ open class TransactionRepository @Inject constructor(
     suspend fun getAnyBySmsAround(smsBody: String, smsSender: String?, time: LocalDateTime, window: java.time.Duration): TransactionEntity? =
         transactionDao.getAnyBySmsBetween(smsBody, smsSender, time.minus(window), time.plus(window))
 
+    /** Drops a stated balance that isn't the account's figure (see BalanceCalculator.statedBalanceOf). */
+    suspend fun clearBalanceAfter(id: Long) = transactionDao.clearBalanceAfter(id)
+
     /** See [TransactionDao.getActiveSmsDuplicateRows]. */
     suspend fun getActiveSmsDuplicateRows(): List<TransactionEntity> =
         transactionDao.getActiveSmsDuplicateRows()

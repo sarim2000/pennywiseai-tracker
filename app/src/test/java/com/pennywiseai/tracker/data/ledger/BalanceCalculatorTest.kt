@@ -12,6 +12,19 @@ import java.time.LocalDateTime
 class BalanceCalculatorTest {
 
     @Test
+    fun `statedBalanceOf drops an available balance a debit-style SMS states on a credit card`() {
+        val stated = BigDecimal("8900.00")
+        // Spend and refund SMS the parser didn't type CREDIT, on a card: the figure is available, not owed.
+        assertNull(BalanceCalculator.statedBalanceOf(stated, TransactionType.EXPENSE, hasCreditLimit = false, isCreditCard = true))
+        assertNull(BalanceCalculator.statedBalanceOf(stated, TransactionType.INCOME, hasCreditLimit = false, isCreditCard = true))
+        // Kept: a genuine card SMS, one carrying a limit, and any non-card account (a loan resolves to non-card).
+        assertEquals(stated, BalanceCalculator.statedBalanceOf(stated, TransactionType.CREDIT, hasCreditLimit = false, isCreditCard = true))
+        assertEquals(stated, BalanceCalculator.statedBalanceOf(stated, TransactionType.EXPENSE, hasCreditLimit = true, isCreditCard = true))
+        assertEquals(stated, BalanceCalculator.statedBalanceOf(stated, TransactionType.EXPENSE, hasCreditLimit = false, isCreditCard = false))
+        assertNull(BalanceCalculator.statedBalanceOf(null, TransactionType.CREDIT, hasCreditLimit = false, isCreditCard = true))
+    }
+
+    @Test
     fun `availableCredit is the limit left after the outstanding, matching the SMS figure`() {
         // An SMS: spent 10,000, "avl limit 90,000". The row stores the total limit
         // (90,000 + 10,000) and the outstanding; Available Credit must read 90,000,

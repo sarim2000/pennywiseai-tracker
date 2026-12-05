@@ -40,6 +40,26 @@ object BalanceCalculator {
     }
 
     /**
+     * The balance an SMS states, or null when it isn't the account's figure. An
+     * SMS the parser did not type CREDIT, carrying no credit limit, that lands on
+     * a credit card (one the user marked Credit, say) states what is still
+     * available, not what the card owes: taken as the balance, a ₹600 spend shows
+     * ₹8,900 owed (#1697). Dropped, the owed moves by the amount, and the
+     * transaction is stored without it so every reader of `balance_after` agrees.
+     *
+     * [smsType] is the parser's own type, not one a rule set. [isCreditCard] is
+     * [resolvedIsCreditCard], which is false for a loan: a loan's stated balance
+     * is what is owed and stays.
+     */
+    fun statedBalanceOf(
+        statedBalance: BigDecimal?,
+        smsType: TransactionType,
+        hasCreditLimit: Boolean,
+        isCreditCard: Boolean
+    ): BigDecimal? =
+        statedBalance.takeUnless { isCreditCard && smsType != TransactionType.CREDIT && !hasCreditLimit }
+
+    /**
      * Accounts whose balance was never anchored to a real figure: every balance
      * row is a "TRANSACTION" row whose linked transaction stated no balance, so
      * the shown figure is just 0 ± every transaction since the first SMS (#982).

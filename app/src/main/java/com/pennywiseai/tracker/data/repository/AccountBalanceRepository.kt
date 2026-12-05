@@ -372,8 +372,9 @@ open class AccountBalanceRepository @Inject constructor(
      *
      * A balance stated in those SMS is not used: they were read while the card
      * was a debit card, so it can be an available balance, not what is owed.
-     * A Rebuild from scratch does use it (the existing card-SMS behaviour), so
-     * on a card whose SMS state one, a rebuild can change what is owed.
+     * A Rebuild from scratch drops it too for SMS the parser did not type CREDIT
+     * (BalanceCalculator.statedBalanceOf, #1697), and uses it only for those it did.
+     * Their stored `balance_after` is left as it is here.
      *
      * Replayed rows are written as the live path writes them, so an SMS saved
      * later but dated earlier moves them (see [insertSmsTransactionBalance]): a

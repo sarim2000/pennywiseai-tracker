@@ -22,7 +22,8 @@ object TransferRows {
     /**
      * An unpaired transfer that names the account [key] as its target or its source,
      * matched on the exact bank and last 4. Manual and SMS-created rows are treated the
-     * same; a side with no bank name (a plain parsed SMS transfer) never matches.
+     * same; a side with no bank name (one an SMS names by last 4 only, without moving
+     * that account) never matches.
      * Mirrors the second half of [com.pennywiseai.tracker.data.database.dao.TRANSACTIONS_BY_ACCOUNT_SQL].
      */
     fun isStandaloneTransferFor(transaction: TransactionEntity, key: String): Boolean {

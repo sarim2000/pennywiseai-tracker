@@ -17,7 +17,9 @@ import com.pennywiseai.tracker.data.events.TransactionOrigin
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
 import com.pennywiseai.tracker.data.ledger.cashWallets
 import com.pennywiseai.tracker.data.ledger.routeAtmToCashWallet
+import com.pennywiseai.tracker.data.ledger.smsTransferBalanceType
 import com.pennywiseai.tracker.data.ledger.walletLeg
+import com.pennywiseai.tracker.data.ledger.withSmsTransferSides
 import com.pennywiseai.tracker.data.mapper.atEnqueuedAccount
 import com.pennywiseai.tracker.data.mapper.keptOnTrackedAccount
 import com.pennywiseai.tracker.data.mapper.movedOntoManualAccount
@@ -294,11 +296,13 @@ class SmsTransactionProcessor @Inject constructor(
             } else {
                 entityWithRules
             }.keptOnTrackedAccount(parsedTransaction, ::isTrackedAccount).withBalanceOf(parsedTransaction)
+                .withSmsTransferSides(parsedTransaction, bankAccountMerges::resolveSuffix)
 
             // The bank leg moves in processBalanceUpdate below. A Cash wallet on the
             // receiving end is a manual account, derived from its rows: pin its
-            // opening first or the recompute after the insert absorbs this row.
-            val walletLeg = finalEntity.walletLeg()
+            // opening first or the recompute after the insert absorbs this row. A
+            // transfer SMS into its own account names that account, which isn't one.
+            val walletLeg = finalEntity.walletLeg()?.takeIf { it != (finalEntity.bankName to finalEntity.accountNumber) }
             // Likewise a manual account a rule moved the row onto.
             val manualTarget = finalEntity.movedOntoManualAccount(parsedTransaction, accountBalanceRepository::isManualAccount)
             val manualAccounts = listOfNotNull(walletLeg, manualTarget).distinct()
@@ -482,7 +486,9 @@ class SmsTransactionProcessor @Inject constructor(
                     explicitBalance = parsedTransaction.balance,
                     // A loan account's balance is owed too: a payment lowers it (#792).
                     isCreditCard = resolvedIsCreditCard || existingAccount?.isLoan == true,
-                    transactionType = parsedTransaction.type.toEntityType(),
+                    // A transfer SMS moves its own account by direction (out or in).
+                    transactionType = entity.smsTransferBalanceType(smsType, parsedTransaction.type, isFromCard)
+                        ?: parsedTransaction.type.toEntityType(),
                     transactionAmount = parsedTransaction.amount,
                     transactionCurrency = parsedTransaction.currency,
                     accountCurrency = accountCurrency,

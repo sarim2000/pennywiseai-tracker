@@ -112,8 +112,9 @@ object BalanceCalculator {
                         cur + transactionAmount
                     }
                     TransactionType.TRANSFER -> {
-                        // Transfers between own accounts keep outstanding debt unchanged
-                        // (Requires explicit balance or complex leg resolution to modify)
+                        // A transfer moves accounts through its sides: a transfer SMS
+                        // that names its own account passes EXPENSE or INCOME instead
+                        // (smsTransferBalanceType). One that doesn't keeps the balance.
                         cur
                     }
                 }
@@ -123,7 +124,8 @@ object BalanceCalculator {
                     TransactionType.INCOME -> cur + transactionAmount
                     TransactionType.EXPENSE, TransactionType.INVESTMENT -> cur - transactionAmount
                     TransactionType.TRANSFER, TransactionType.CREDIT -> {
-                        // Transfers/credits on debit accounts do not change standard balance directly
+                        // Credits don't move a debit account. A transfer moves it through its
+                        // sides, as for a card above.
                         cur
                     }
                 }

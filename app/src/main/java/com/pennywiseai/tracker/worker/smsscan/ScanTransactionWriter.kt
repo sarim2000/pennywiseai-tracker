@@ -12,7 +12,9 @@ import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
 import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
 import com.pennywiseai.tracker.data.ledger.routeAtmToCashWallet
+import com.pennywiseai.tracker.data.ledger.smsTransferBalanceType
 import com.pennywiseai.tracker.data.ledger.walletLeg
+import com.pennywiseai.tracker.data.ledger.withSmsTransferSides
 import com.pennywiseai.tracker.data.manager.TransactionDeduplication
 import com.pennywiseai.tracker.data.mapper.DeferredBalanceInput
 import com.pennywiseai.tracker.data.mapper.atEnqueuedAccount
@@ -260,6 +262,7 @@ internal class ScanTransactionWriter(
                             accountBalanceRepository.getBalanceCountForAccount(bank, account) > 0
                     }
                     .withBalanceOf(parsed)
+                    .withSmsTransferSides(parsed, bankAccountMerges::resolveSuffix)
                 // A routed ATM withdrawal still debits the bank as the SMS's own type;
                 // the Cash wallet is a manual account, re-derived from its rows after
                 // the write, with its opening pinned before so it can't absorb this row.
@@ -446,7 +449,10 @@ internal class ScanTransactionWriter(
                 explicitBalance = parsed.balance,
                 // A loan account's balance is owed too: a payment lowers it (#792).
                 isCreditCard = resolvedIsCreditCard || typed?.isLoan == true,
-                transactionType = parsed.type.toEntityType(),
+                // A transfer SMS moves its own account by direction (out or in). The
+                // parser's type is the account's: the queued one is after rules.
+                transactionType = current.smsTransferBalanceType(input.account.type, parsed.type, parsed.isFromCard)
+                    ?: parsed.type.toEntityType(),
                 transactionAmount = parsed.amount,
                 transactionCurrency = parsed.currency,
                 accountCurrency = accountCurrency,

@@ -923,8 +923,10 @@ open class AccountBalanceRepository @Inject constructor(
     /**
      * What to refund when [dup], an automatically found duplicate, is removed (#1538):
      * [dup] itself, a copy naming only the transfer legs to revert, or null for nothing.
-     * A standalone transfer read from an SMS never moved an SMS account's balance, so only
-     * its manual legs (recomputed from rows) are reverted.
+     * A standalone transfer read from an SMS before transfers moved balances never moved
+     * an SMS account's balance, so only its manual legs (recomputed from rows) are
+     * reverted. One saved since was checked against its SMS before it was saved
+     * (getAnyBySms), so it is never stored twice and never reaches here.
      * ponytail: a duplicate the user hand-edited as a transfer (type or amount) keeps that
      * edit's effect on SMS accounts, exactly as before #1538, until the next bank-stated
      * balance re-anchors them. Undoing it needs the net of its correction rows, not its amount.

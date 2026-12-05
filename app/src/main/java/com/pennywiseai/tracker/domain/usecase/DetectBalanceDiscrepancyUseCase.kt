@@ -32,10 +32,11 @@ class DetectBalanceDiscrepancyUseCase @Inject constructor(
         val previous = history.firstOrNull { it.id != own?.id && it.timestamp < at } ?: return null
         if (previous.isLiability || previous.currency != tx.currency) return null
 
-        // A transfer row only records the FROM bank, so an incoming leg can't be
-        // tied to a bank. If another bank has an account with the same last four,
-        // a TO-leg match would be a guess — leave those transfers out and, since
-        // that could itself fake a gap, don't report at all for that account.
+        // A transfer side often names no bank (an SMS names the far account by last 4
+        // only), so an incoming leg can't always be tied to a bank. If another bank
+        // has an account with the same last four, a TO-leg match would be a guess —
+        // leave those transfers out and, since that could itself fake a gap, don't
+        // report at all for that account.
         val sameLast4Elsewhere = accountBalanceRepository.getAllLatestBalancesOnce()
             .any { it.accountLast4 == last4 && it.bankName != bank }
         // Same account, same currency (never sum across currencies), strictly after

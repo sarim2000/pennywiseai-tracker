@@ -54,7 +54,7 @@ data class AccountBalanceEntity(
     val sourceType: String? = null, // TRANSACTION, SMS_BALANCE, MANUAL, CARD_LINK
 
     @ColumnInfo(name = "account_type")
-    val accountType: String? = null, // SAVINGS, CURRENT, CREDIT, CASH, LOAN
+    val accountType: String? = null, // SAVINGS, CURRENT, CREDIT, CASH, WALLET, LOAN
 
     @ColumnInfo(name = "created_at")
     @Contextual

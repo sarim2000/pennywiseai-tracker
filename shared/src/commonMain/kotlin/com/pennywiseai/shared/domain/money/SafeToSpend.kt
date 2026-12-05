@@ -66,7 +66,7 @@ internal object SafeToSpend {
     fun account(row: SharedAccountBalanceEntity, item: SharedAccountItem, excluded: Set<SafeToSpendAccountIdentity>): SafeToSpendAccount {
         // Statement import can create a source-less zero before there is any known balance.
         val confirmed = row.balanceMinor != 0L || row.openingBalanceMinor != null || row.transactionId != null
-        val trackingGap = row.balanceMinor < 0 && (row.accountType.equals("CASH", true) || row.accountLast4 == "WALLET")
+        val trackingGap = row.balanceMinor < 0 && (row.accountType.equals("CASH", true) || row.accountType.equals("WALLET", true) || row.accountLast4 == "WALLET")
         val identity = SafeToSpendAccountIdentity(row.bankName, row.accountLast4, row.currency.uppercase())
         return SafeToSpendAccount(item, row.balanceMinor.takeIf { confirmed }, identity in excluded, trackingGap)
     }

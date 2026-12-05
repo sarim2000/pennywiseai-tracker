@@ -565,6 +565,25 @@ class DeleteKeepsStatedBalanceTest {
         assertEquals(listOf(9 to "500.00", 10 to "500.00"), history(acct = FAR))
     }
 
+    @Test
+    fun `a linked transfer edited to another currency moves neither account, then or on a delete`() {
+        val linked = linkedTransfer()
+        val usd = linked.copy(currency = "USD")
+
+        shift(linked, usd)
+        assertEquals(listOf(9 to "1000.00", 10 to "1000.00"), history())
+        assertEquals(listOf(9 to "500.00", 10 to "500.00"), history(acct = FAR))
+        val edited = snapshot()
+        runBlocking { repo.applyDeleteBalanceShift(usd) }
+        assertEquals(edited, snapshot()) // nothing applied in USD, so nothing taken back
+        runBlocking { repo.applyRestoreBalanceShift(usd) }
+        assertEquals(edited, snapshot())
+
+        shift(usd, linked) // back to INR moves both again
+        assertEquals(listOf(9 to "1000.00", 10 to "900.00"), history())
+        assertEquals(listOf(9 to "500.00", 10 to "600.00"), history(acct = FAR))
+    }
+
     private fun latest() = rows.filter { it.bankName == BANK && it.accountLast4 == ACCT }.maxBy { it.timestamp }
 
     private companion object {

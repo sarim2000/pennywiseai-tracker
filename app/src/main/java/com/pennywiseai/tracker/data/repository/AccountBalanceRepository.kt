@@ -1149,6 +1149,16 @@ open class AccountBalanceRepository @Inject constructor(
     }
 
     /**
+     * Whether a transfer SMS's amount is in another currency than an account it names. Such
+     * an amount never moves the account (never sum across currencies), on apply or undo
+     * alike: the far leg SmsTransferLinker writes is always in its account's currency, so a
+     * transfer in another one only got there by an edit, which then applied nothing. A
+     * manual transfer's legs were written without this check, so their undo stays as it is.
+     */
+    private fun otherCurrency(txn: TransactionEntity, accountCurrency: String): Boolean =
+        txn.smsBody != null && txn.currency != accountCurrency
+
+    /**
      * Applies (or, with [revert], undoes) one TRANSFER leg's effect. Resolved by
      * bank and suffix when recorded, with a legacy suffix fallback. Manual
      * leg accounts are re-derived instead of getting a delta row (their MANUAL
@@ -1181,12 +1191,13 @@ open class AccountBalanceRepository @Inject constructor(
         if (bankName == null && txn.smsBody != null) return
         val own = ownBalanceRow(latest.bankName, latest.accountLast4, txn.id)
         if (own != null) {
-            var effect = effectOn(own, txn) { BalanceCalculator.transferLegEffect(own.isLiability, incoming, amount) }
+            var effect = if (otherCurrency(txn, own.currency)) BigDecimal.ZERO
+            else effectOn(own, txn) { BalanceCalculator.transferLegEffect(own.isLiability, incoming, amount) }
             if (revert) effect = effect.negate()
             shiftRowAndDerivedAfter(own, effect)
             return
         }
-        if (!nowRowIfNoOwnRow) return
+        if (!nowRowIfNoOwnRow || otherCurrency(txn, latest.currency)) return
         var effect = BalanceCalculator.transferLegEffect(latest.isLiability, incoming, amount)
         if (revert) effect = effect.negate()
         if (effect.signum() == 0) return

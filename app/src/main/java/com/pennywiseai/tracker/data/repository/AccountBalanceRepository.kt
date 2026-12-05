@@ -740,10 +740,22 @@ open class AccountBalanceRepository @Inject constructor(
             }
             if (updated != null) {
                 if (updated.transactionType == TransactionType.TRANSFER && !updated.isPairedTransferLeg) {
+                    // A side with no row of its own gets one only when the edit put the
+                    // transfer on a new account: a side it already named and never moved
+                    // (an old SMS transfer, a side a rule named) must not take the whole amount.
+                    val origTransfer = original?.takeIf {
+                        it.transactionType == TransactionType.TRANSFER && !it.isPairedTransferLeg
+                    }
                     shiftTransferLeg(updated.fromAccount, incoming = false, revert = false,
-                        updated.amount, updated.id, updated.fromBankName, updated, original != null)
+                        updated.amount, updated.id, updated.fromBankName, updated,
+                        original != null && sideMoved(
+                            origTransfer?.fromBankName, origTransfer?.fromAccount, updated.fromBankName, updated.fromAccount
+                        ))
                     shiftTransferLeg(updated.toAccount, incoming = true, revert = false,
-                        updated.amount, updated.id, updated.toBankName, updated, original != null)
+                        updated.amount, updated.id, updated.toBankName, updated,
+                        original != null && sideMoved(
+                            origTransfer?.toBankName, origTransfer?.toAccount, updated.toBankName, updated.toAccount
+                        ))
                 } else if (updKey != null) {
                     shiftSingleAccount(updKey, updated.ledgerType(), updated.amount,
                         revert = false, updated.id, updated, original != null)
@@ -1016,6 +1028,14 @@ open class AccountBalanceRepository @Inject constructor(
     }
 
     /**
+     * Whether an edit put a transfer side on another account than the original named.
+     * Naming the bank of the account a side already named (the editor picking it by its
+     * last 4) isn't a move.
+     */
+    private fun sideMoved(origBank: String?, origAccount: String?, newBank: String?, newAccount: String?): Boolean =
+        origAccount != newAccount || (origBank != null && newBank != null && origBank != newBank)
+
+    /**
      * Applies (or, with [revert], undoes) a non-TRANSFER transaction's effect on
      * its account as a delta off the latest row. Skips manual accounts (derived
      * balance — callers recompute) and accounts with no balance row (no anchor).
@@ -1108,6 +1128,11 @@ open class AccountBalanceRepository @Inject constructor(
             recomputeManualBalance(latest.bankName, latest.accountLast4)
             return
         }
+        // A message's side names no bank when nothing matched it to one of the user's
+        // accounts (a parsed SMS, a statement line), so it never moved one: the last 4
+        // alone may be another bank's account, or someone else's. Only a manual account
+        // keeps the last-4 lookup above, as its balance is summed that way.
+        if (bankName == null && txn.smsBody != null) return
         val own = ownBalanceRow(latest.bankName, latest.accountLast4, txn.id)
         if (own != null) {
             var effect = effectOn(own, txn) { BalanceCalculator.transferLegEffect(own.isLiability, incoming, amount) }

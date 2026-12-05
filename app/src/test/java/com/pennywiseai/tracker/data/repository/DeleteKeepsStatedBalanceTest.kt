@@ -45,6 +45,7 @@ class DeleteKeepsStatedBalanceTest {
                 nextId - 1
             }
             "getLatestBalance" -> rows.filter(::account).maxByOrNull { it.timestamp }
+            "getLatestBalanceByLast4" -> rows.filter { it.accountLast4 == args[0] }.maxByOrNull { it.timestamp }
             "getOpeningRow" -> null
             "countSmsSourcedBalances" -> rows.count { account(it) && it.smsSource != null }
             "getBalanceAtOrBefore" -> rows.filter { account(it) && it.timestamp <= args[2] as LocalDateTime }
@@ -290,6 +291,107 @@ class DeleteKeepsStatedBalanceTest {
         runBlocking { repo.applyRestoreBalanceShift(transfer) }
         assertEquals(listOf(9 to "1000.00", 10 to "900.00", 11 to "850.00"), history())
         assertEquals(listOf(9 to "500.00", 10 to "600.00", 12 to "590.00"), history("Other", "7777"))
+    }
+
+    /** A manual transfer's row on an account, as insertTransferWithBalance writes it. */
+    private fun transferRow(bank: String, acct: String, balance: String, id: Long = 9) {
+        rows += AccountBalanceEntity(
+            id = nextId++, bankName = bank, accountLast4 = acct, balance = BigDecimal(balance),
+            timestamp = at(10), transactionId = id, sourceType = "TRANSACTION"
+        )
+    }
+
+    private fun transfer(
+        id: Long = 9, amount: String = "100.00", fromBank: String? = BANK, fromAcct: String = ACCT,
+        toBank: String? = "Other", toAcct: String = "7777", body: String? = null
+    ) = TransactionEntity(
+        id = id, amount = BigDecimal(amount), merchantName = "m", category = "c",
+        transactionType = TransactionType.TRANSFER, dateTime = at(10), transactionHash = "h$id",
+        bankName = BANK, accountNumber = ACCT, fromAccount = fromAcct, fromBankName = fromBank,
+        toAccount = toAcct, toBankName = toBank, smsBody = body
+    )
+
+    private fun shift(original: TransactionEntity?, updated: TransactionEntity?) =
+        runBlocking { repo.applyTransactionBalanceShift(original, updated) }
+
+    @Test
+    fun `an amount edit doesn't put the whole transfer on a side it never moved`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+        sms(2, 9, TransactionType.EXPENSE, "10.00", statedBalance = "500.00", bank = "Other", acct = "7777")
+        transferRow(BANK, ACCT, "900.00") // the "to" side was named (a rule) but never moved
+
+        shift(transfer(), transfer(amount = "150.00"))
+
+        assertEquals(listOf(9 to "1000.00", 10 to "850.00"), history())
+        assertEquals(listOf(9 to "500.00"), history("Other", "7777"))
+    }
+
+    @Test
+    fun `naming the bank of a side the transfer already named isn't a move`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+        sms(2, 9, TransactionType.EXPENSE, "10.00", statedBalance = "500.00", bank = "Other", acct = "7777")
+        transferRow(BANK, ACCT, "900.00")
+
+        // The editor saves the side it preselected by its last 4 with the account's bank.
+        shift(transfer(toBank = null), transfer(amount = "150.00"))
+
+        assertEquals(listOf(9 to "500.00"), history("Other", "7777"))
+    }
+
+    @Test
+    fun `moving a transfer's destination takes it off the old account and puts it on the new one`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+        sms(2, 9, TransactionType.EXPENSE, "10.00", statedBalance = "500.00", bank = "Other", acct = "7777")
+        sms(3, 9, TransactionType.EXPENSE, "10.00", statedBalance = "300.00", bank = "Third", acct = "8888")
+        transferRow(BANK, ACCT, "900.00")
+        transferRow("Other", "7777", "600.00")
+
+        shift(transfer(), transfer(toBank = "Third", toAcct = "8888"))
+
+        assertEquals(listOf(9 to "1000.00", 10 to "900.00"), history())
+        assertEquals(listOf(9 to "500.00", 10 to "500.00"), history("Other", "7777"))
+        val third = rows.filter { it.bankName == "Third" }.maxBy { it.timestamp }
+        assertEquals(BigDecimal("400.00") to 9L, third.balance to third.transactionId)
+    }
+
+    @Test
+    fun `an old SMS transfer whose sides name no bank moves nothing when deleted, restored or edited`() {
+        // A parsed SMS and a statement line both keep their text in sms_body.
+        for (body in listOf("synthetic transfer sms", "synthetic statement line")) {
+            reset()
+            sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+            sms(2, 9, TransactionType.EXPENSE, "10.00", statedBalance = "500.00", bank = "Other", acct = "7777")
+            // Saved after schema 64 and before transfers moved balances: its row kept the balance.
+            sms(9, 10, TransactionType.TRANSFER, "100.00")
+            val old = transfer(fromBank = null, toBank = null, body = body)
+            val before = snapshot()
+
+            runBlocking { repo.applyDeleteBalanceShift(old) }
+            assertEquals(body, before, snapshot())
+            runBlocking { repo.applyRestoreBalanceShift(old) }
+            assertEquals(body, before, snapshot())
+            shift(old, old.copy(amount = BigDecimal("150.00")))
+            assertEquals(body, before, snapshot())
+        }
+    }
+
+    @Test
+    fun `picking an old SMS transfer's own account in the editor moves it once, and a delete gives it back`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+        // Saved before transfers moved balances: its own row kept the balance.
+        sms(9, 10, TransactionType.TRANSFER, "100.00")
+        val old = transfer(fromBank = null, toBank = null, body = "synthetic transfer sms")
+        val before = snapshot()
+
+        // The user picks the source account, so its bank is saved, and edits the amount.
+        val picked = old.copy(fromBankName = BANK, amount = BigDecimal("150.00"))
+        shift(old, picked)
+        assertEquals(listOf(9 to "1000.00", 10 to "850.00"), history())
+
+        runBlocking { repo.applyDeleteBalanceShift(picked) }
+        assertEquals(before, snapshot())
+        runBlocking { repo.applyRestoreBalanceShift(picked) }
+        assertEquals(listOf(9 to "1000.00", 10 to "850.00"), history())
     }
 
     @Test

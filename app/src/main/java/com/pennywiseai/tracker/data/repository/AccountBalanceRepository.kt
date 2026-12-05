@@ -746,8 +746,10 @@ open class AccountBalanceRepository @Inject constructor(
                 if (updated.transactionType == TransactionType.TRANSFER && !updated.isPairedTransferLeg) {
                     // A side the transfer already named keeps to its own row: one it never moved
                     // (an SMS transfer's other account, booked by its own SMS) gets no row now.
+                    // Same own account too: a bankless side is read as the row's own bank.
                     val wasTransfer = original != null &&
-                        original.transactionType == TransactionType.TRANSFER && !original.isPairedTransferLeg
+                        original.transactionType == TransactionType.TRANSFER && !original.isPairedTransferLeg &&
+                        original.bankName == updated.bankName && original.accountNumber == updated.accountNumber
                     val newFrom = !wasTransfer || original!!.fromAccount != updated.fromAccount ||
                         original.fromBankName != updated.fromBankName
                     val newTo = !wasTransfer || original!!.toAccount != updated.toAccount ||

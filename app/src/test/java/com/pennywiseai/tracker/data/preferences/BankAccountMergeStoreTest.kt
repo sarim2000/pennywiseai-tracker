@@ -55,6 +55,9 @@ class BankAccountMergeStoreTest {
         assertEquals("1000", resolved.fromAccount)
         assertEquals("999", resolved.toAccount)
         assertEquals("000", BankAccountMergeStore.resolve(parsed, emptyMap()).fromAccount)
+        // A side that is not this account may be another bank's: it keeps its digits.
+        val other = parsed.copy(accountLast4 = "555", fromAccount = "555", toAccount = "000")
+        assertEquals("000", BankAccountMergeStore.resolve(other, mapOf(key to "1000")).toAccount)
     }
 
     @Test fun `later merges retarget compatible aliases and invalidate incompatible targets`() {

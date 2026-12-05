@@ -1,6 +1,6 @@
 # :core:decimal
 
-Empty for now. It will hold `Decimal`, the amount type of common code: `expect class Decimal`, with `actual typealias Decimal = java.math.BigDecimal` on Android and an arbitrary-precision implementation on iOS, plus `RoundingMode`. Stored amounts are its `toString()`, so the iOS actual must match the JVM exactly (spike S2).
+`Decimal`, the amount type of common code: `expect class Decimal`, with `actual typealias Decimal = java.math.BigDecimal` on Android and an arbitrary-precision implementation on iOS, plus `RoundingMode`. Stored amounts are its `toString()`, so the iOS actual matches the JVM exactly; the golden tables check it on both platforms ([spike S2](../../docs/spikes/s2-decimal.md)).
 
 - **Belongs here:** The `Decimal` expect/actual pair, its rounding modes and the scale-sensitivity tests.
 - **Doesn't belong here:** Money or currency logic (that is `core/model`).

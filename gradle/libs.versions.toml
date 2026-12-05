@@ -20,7 +20,7 @@ kotlinxDatetime = "0.8.0"
 ktorVersion = "3.6.2"
 lifecycle = "2.11.1"
 activityCompose = "1.13.0"
-composeBom = "2026.09.00"
+composeBom = "2026.12.00"
 mockk = "1.14.11"
 # Konsist bundles kotlin-compiler-embeddable: keep it on a release built against
 # the project's Kotlin version (0.18.1 targets Kotlin 2.4.21).

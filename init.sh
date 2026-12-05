@@ -17,7 +17,7 @@
 #   ./init.sh app        # app compile + unit tests (:app, :core:designsystem, :feature:*) only
 #   ./init.sh kmp        # KMP modules (:shared, core/*): JVM host tests; on macOS also
 #                        # their iOS simulator compile and the PennyWiseKit framework link
-#   ./init.sh all        # same as no argument (format, parser, app, and kmp on macOS)
+#   ./init.sh all        # same as no argument (format, parser, app and kmp)
 #   ./init.sh format     # format check only (what the .githooks/pre-push hook runs)
 #   ./init.sh jdk-home   # print the path to an already installed JDK 21
 #
@@ -159,9 +159,8 @@ case "$TARGET" in
   app)    verify_format; verify_app ;;
   kmp)    verify_format; verify_kmp ;;
   all)
-    verify_format; verify_parser; verify_app
-    # macOS only: the KMP gate is mostly the iOS compile, which needs Xcode.
-    if [[ "$(uname)" == "Darwin" ]]; then verify_kmp; fi
+    # verify_kmp adds the iOS compile and framework link on macOS only.
+    verify_format; verify_parser; verify_app; verify_kmp
     ;;
   *)
     echo "Unknown target: '$TARGET' (expected: format | parser | app | kmp | all)" >&2

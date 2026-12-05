@@ -93,8 +93,7 @@ open class AccountBalanceRepository @Inject constructor(
 
     /** True when [transactionId] already has a balance row on the account. */
     suspend fun hasBalanceForTransaction(bankName: String, accountLast4: String, transactionId: Long): Boolean =
-        accountBalanceDao.getBalancesForTransaction(transactionId)
-            .any { it.bankName == bankName && it.accountLast4 == accountLast4 }
+        accountBalanceDao.getOwnBalanceRow(bankName, accountLast4, transactionId) != null
 
     /**
      * Removes [transactionId]'s balance rows before its SMS is applied again,

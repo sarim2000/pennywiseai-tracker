@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.data.repository
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.AccountBalanceDao
 import com.pennywiseai.tracker.data.database.dao.BalanceRowAfter
+import com.pennywiseai.tracker.data.database.dao.BalanceRowAt
 import com.pennywiseai.tracker.data.database.dao.TransactionDao
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
@@ -71,6 +72,22 @@ class AccountBalanceRepositoryAccountTypeTest {
                                     (row.smsSource != null && txn != null && txn.balanceAfter == null)
                                 )
                             BalanceRowAfter(row.id, row.balance, row.creditLimit, derived)
+                        }
+                }
+                // The same rule a page at a time, as AccountBalanceDao.getBalanceRowsAfterPage.
+                "getBalanceRowsAfterPage" -> {
+                    val frozenBefore = args[3] as LocalDateTime?
+                    balanceRows
+                        .filter { it.bankName == args[0] && it.accountLast4 == args[1] && it.timestamp.isAfter(args[2] as LocalDateTime) }
+                        .sortedBy { it.timestamp }
+                        .take(args[4] as Int)
+                        .map { row ->
+                            val txn = cardTransactions.find { it.id == row.transactionId }
+                            val derived = row.sourceType == "TRANSACTION" && (
+                                (row.smsSource == null && (frozenBefore == null || !row.createdAt.isBefore(frozenBefore))) ||
+                                    (row.smsSource != null && txn != null && txn.balanceAfter == null)
+                                )
+                            BalanceRowAt(row.id, row.balance, row.creditLimit, derived, row.timestamp)
                         }
                 }
                 "updateBalanceById" -> {

@@ -44,6 +44,7 @@ jobs:
               - 'build-logic/**'
               - '*.gradle.kts'
               - 'gradle.properties'
+              - 'compose_compiler_config.conf'
               - 'gradlew'
               - 'init.sh'
               - '.github/workflows/ios-tests.yml'
@@ -87,7 +88,10 @@ jobs:
           set -euo pipefail
           for app in /Applications/Xcode_27.2.app /Applications/Xcode-27.2.app /Applications/Xcode.app; do
             developer="$app/Contents/Developer"
-            if [ -x "$developer/usr/bin/xcodebuild" ] && "$developer/usr/bin/xcodebuild" -version | grep -q '^Xcode 27\.2'; then
+            [ -x "$developer/usr/bin/xcodebuild" ] || continue
+            # Captured first: piping into grep -q can SIGPIPE xcodebuild under pipefail.
+            version="$("$developer/usr/bin/xcodebuild" -version)"
+            if [[ "$version" == "Xcode 27.2"* ]]; then
               printf 'DEVELOPER_DIR=%s\n' "$developer" >> "$GITHUB_ENV"
               exit 0
             fi

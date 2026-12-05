@@ -9,7 +9,7 @@ same bytes?
 
 **Decision: in-house.** `:core:decimal` has `expect class Decimal`. On Android it is
 `actual typealias Decimal = java.math.BigDecimal`; on iOS it is an arbitrary-precision
-`BigInt` unscaled value with an `Int` scale (about 760 lines with no dependencies). It
+`BigInt` unscaled value with an `Int` scale (about 800 lines with no dependencies). It
 matches the JDK on all 11,302 golden rows and 20,000 random property cases on the iOS
 simulator. ionspin is the wrong model: it has no scale (`1.0 == 1.00`, `450.00` reads
 back as `450`), its `toString()` differs (`1.0E+3`), and it was 30–60× slower here. The
@@ -22,10 +22,14 @@ platforms (9,839 golden rows). `docs/stored-formats.md` records those formats.
 |---|---|
 | Kotlin | 2.4.21 (`-Xexpect-actual-classes`) |
 | JDK (golden tables written with) | 21.0.13 |
-| kotlinx-datetime | 0.7.1 (catalog), `core/decimal` commonTest only |
-| kotlinx-serialization-json | 1.12.0, commonTest only |
+| kotlinx-datetime | 0.8.0 (catalog), `core/decimal` commonTest only |
+| kotlinx-serialization-json | 1.13.0, commonTest only |
 | ionspin `bignum` (compared, not added) | 0.4.0, the latest on Maven Central |
 | Simulator | iPhone 18 Pro, iOS 27.2, `iosSimulatorArm64Test` (debug test binary) |
+
+The spike was first run on kotlinx-datetime 0.7.1 and kotlinx-serialization-json 1.12.0;
+both golden tables were re-run on the versions above and still pass on the JVM and the
+simulator.
 
 ## What was built
 
@@ -37,7 +41,7 @@ core/decimal
   androidMain  Decimal.android.kt    typealiases to java.math, actual funs calling the JDK/stdlib
   iosMain      Decimal.ios.kt        the JDK's algorithms for scale, rounding, toString, parsing, hashCode
                BigInt.kt             sign + magnitude (IntArray, base 2^32), Knuth division
-  commonTest   DecimalGoldenTest, DecimalScaleTest, DecimalPropertyTest, DecimalBenchmark (opt-in)
+  commonTest   DecimalGoldenTest, DecimalScaleTest, DecimalEdgeTest, DecimalPropertyTest, DecimalBenchmark (opt-in)
                storedformats/        Converters, parseStoredDateTime, BackupSerializers ported to Decimal +
                                      kotlinx-datetime; JavaTimeText (the three java.time formatters);
                                      StoredFormatsGoldenTest

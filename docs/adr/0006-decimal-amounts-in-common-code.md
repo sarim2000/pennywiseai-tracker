@@ -12,7 +12,7 @@ We add a `core/decimal` module with `expect class Decimal`. On Android and the J
 - `setScale` and `divide` under every `RoundingMode`
 - `toString()`, including exponent forms such as `1E+3`, because `toString()` is what the database and backups store
 
-Spike S2 chooses between wrapping `com.ionspin.kotlin:bignum` and growing the parser-core shim into a full implementation, and runs Android's real `Converters`, `BackupModels` serializers, `CurrencyFormatterTest` and `MoneyTotals` tests on both JVM and Native. Storage stays TEXT. `MinorUnits` stays as the bridge for minor-unit APIs.
+Spike S2 chooses between wrapping `com.ionspin.kotlin:bignum` and growing the parser-core shim into a full implementation. Android's `Converters` and `BackupModels` serializers can't run on Native (they use `java.math`, `java.time` and `android.util.Log`), so they are the JVM oracle: S2 copies them verbatim into a JVM-only generator that records their output, and tests a common port against that recording on both JVM and Native. The `Money` and `sumByCurrency` tests run on both as well. Storage stays TEXT. `MinorUnits` stays as the bridge for minor-unit APIs.
 
 ## Rejected alternatives
 

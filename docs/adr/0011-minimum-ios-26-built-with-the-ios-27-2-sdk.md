@@ -18,10 +18,10 @@ The 27 SDK requires a launch screen; `UILaunchScreen` is already in `Info.plist`
 ## Rejected alternatives
 
 - **Keep iOS 16.** Two visual code paths and older APIs, for no users.
-- **iOS 27.** Newer than any API this program needs, and it drops devices that run 26.
+- **iOS 27.** Newer than any API this program needs, and it leaves out iPhones that haven't updated from 26. Apple supports 27 on the same iPhones as 26.
 
 ## Consequences
 
 - Performance budgets are measured on the oldest iPhone that runs iOS 26 (iPhone 11 class) and a current iPhone (ADR-0004).
-- Open question Q8: the maintainer can still choose 27 over 26. This ADR picks 26 (same APIs, more devices). Choosing 27 changes only the deployment target and the oldest test device.
+- Open question Q8: the maintainer can still choose 27 over 26. This ADR picks 26 (same APIs, and it includes iPhones not yet updated to 27). Choosing 27 changes only the deployment target. iOS 27 runs on the same iPhones as 26 (iPhone 11 and later, iPhone SE 2nd generation and later), so the oldest test device stays the same.
 - Revisit only if reaching older iPhones becomes a goal.

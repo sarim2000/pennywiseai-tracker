@@ -13,7 +13,7 @@ About 250 Android files use `java.time`, which doesn't exist on Kotlin/Native. D
 
 String comparison of these values drives range queries (`DateQueryWindow`), ordering and backups.
 
-We use `kotlinx-datetime` in commonMain behind a small `AppDates` compatibility layer in `core/common`. The common TypeConverters must write exactly the bytes today's `Converters` write and read every form today's reader accepts. The oracle is today's `Converters` output, recorded in `docs/stored-formats.md` (spike S2), not `toString()`. iOS uses the same converters on a fresh database, so the legacy iOS store's epoch milliseconds never need converting.
+We use `kotlinx-datetime` in commonMain behind a small `AppDates` compatibility layer in `core/common`. The common TypeConverters must write exactly the bytes today's `Converters` write and read every form today's reader accepts. The oracle is today's `Converters` output, recorded in `docs/stored-formats.md` (written by spike S2, PR #1674), not `toString()`. iOS uses the same converters on a fresh database, so the legacy iOS store's epoch milliseconds never need converting.
 
 ## Rejected alternatives
 

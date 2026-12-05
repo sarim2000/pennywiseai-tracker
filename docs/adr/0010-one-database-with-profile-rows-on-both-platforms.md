@@ -29,4 +29,4 @@ Both platforms use Android's model: one canonical `PennyWiseDatabase` ([ADR-0005
 
 - iOS profile code is the common code Android already runs. Nothing profile-specific is written in Swift.
 - Two profiles share one "Groceries" category, one card row and one rate per currency pair on iOS too, as they do on Android.
-- Widget snapshots, AI tools and backups read the one database with the selected profile, as on Android. A backup carries every profile and restores on either platform.
+- Widget snapshots and AI tools read the one database with the selected profile, as on Android. Backups export every profile's data, as on Android: a `FULL` backup also carries the profile rows and restores on either platform, and `MASKED` and `ANONYMOUS` backups omit them.

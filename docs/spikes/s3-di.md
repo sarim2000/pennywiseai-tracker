@@ -330,5 +330,6 @@ On `spike/m0-4-metro`:
 ./gradlew :app:testStandardDebugUnitTest --tests 'com.pennywiseai.tracker.spike.di.*' --max-workers=2
 ```
 
-Timing script: each run appends a unique one-line edit to the file, runs the
-command above, records the wall time, and restores the file afterwards.
+Timing script: each run appends a unique one-line edit to the file, runs
+`./gradlew :app:compileStandardDebugKotlin --max-workers=2`, records the wall
+time, and restores the file afterward.

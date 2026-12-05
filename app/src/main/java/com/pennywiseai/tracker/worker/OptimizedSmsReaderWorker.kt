@@ -1165,6 +1165,15 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
             ?: existing
         val resolvedIsCreditCard = BalanceCalculator.resolvedIsCreditCard(isCreditCard, typed)
 
+        // A debit-style SMS on a credit card states what is available, not owed (#1697).
+        // `input.account` keeps the parser's own type; `parsed` carries the saved one.
+        val statedBalance = BalanceCalculator.statedBalanceOf(
+            parsed.balance, input.account.type.toEntityType(), parsed.creditLimit != null, resolvedIsCreditCard
+        )
+        if (statedBalance == null && parsed.balance != null && rowId != -1L) {
+            transactionRepository.clearBalanceAfter(rowId)
+        }
+
         // The account keeps its own currency; a foreign-currency spend isn't
         // added to it (see BalanceCalculator.balanceAfter).
         val accountCurrency = existing?.currency
@@ -1176,7 +1185,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
             parsed.bankName, targetAccount, current.dateTime, rebuildStartedAt
         ) { before ->
             val newBalance = BalanceCalculator.balanceAfter(
-                explicitBalance = parsed.balance,
+                explicitBalance = statedBalance,
                 // A loan account's balance is owed too: a payment lowers it (#792).
                 isCreditCard = resolvedIsCreditCard || typed?.isLoan == true,
                 transactionType = parsed.type.toEntityType(),

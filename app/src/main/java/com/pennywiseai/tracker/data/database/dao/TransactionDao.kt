@@ -297,7 +297,10 @@ interface TransactionDao {
     
     @Update
     suspend fun updateTransaction(transaction: TransactionEntity)
-    
+
+    @Query("UPDATE transactions SET balance_after = NULL WHERE id = :id")
+    suspend fun clearBalanceAfter(id: Long)
+
     @Delete
     suspend fun deleteTransaction(transaction: TransactionEntity)
     

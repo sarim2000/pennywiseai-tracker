@@ -695,6 +695,14 @@ class SmsTransactionProcessor @Inject constructor(
 
             val resolvedIsCreditCard = BalanceCalculator.resolvedIsCreditCard(isCreditCard, existingAccount)
 
+            // A debit-style SMS on a credit card states what is available, not owed (#1697).
+            val statedBalance = BalanceCalculator.statedBalanceOf(
+                parsedTransaction.balance, parsedTransaction.type.toEntityType(), parsedTransaction.creditLimit != null, resolvedIsCreditCard
+            )
+            if (statedBalance == null && parsedTransaction.balance != null && rowId != -1L) {
+                transactionRepository.clearBalanceAfter(rowId)
+            }
+
             // The account keeps its own currency; a foreign-currency spend isn't
             // added to it (see BalanceCalculator.balanceAfter).
             val accountCurrency = existingAccount?.currency
@@ -706,7 +714,7 @@ class SmsTransactionProcessor @Inject constructor(
                 parsedTransaction.bankName, targetAccountLast4, entity.dateTime
             ) { before ->
                 val newBalance = BalanceCalculator.balanceAfter(
-                    explicitBalance = parsedTransaction.balance,
+                    explicitBalance = statedBalance,
                     // A loan account's balance is owed too: a payment lowers it (#792).
                     isCreditCard = resolvedIsCreditCard || existingAccount?.isLoan == true,
                     transactionType = parsedTransaction.type.toEntityType(),

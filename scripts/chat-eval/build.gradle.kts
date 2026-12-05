@@ -11,7 +11,7 @@ kotlin.sourceSets["main"].kotlin.apply {
 }
 
 dependencies {
-    implementation("com.google.ai.edge.litertlm:litertlm-jvm:0.19.0")
+    implementation("com.google.ai.edge.litertlm:litertlm-jvm:0.19.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     implementation("com.google.code.gson:gson:2.14.0")
 }

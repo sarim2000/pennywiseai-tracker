@@ -89,9 +89,9 @@ class SmsTransferBalanceTest {
     @After
     fun tearDown() = unmockkStatic(ROOM_COMPAT)
 
-    private fun opening(balance: String, card: Boolean = false, bank: String = BANK, at: LocalDateTime = t0) {
+    private fun opening(balance: String, card: Boolean = false, bank: String = BANK, at: LocalDateTime = t0, acct: String = A) {
         rows += AccountBalanceEntity(
-            id = nextId++, bankName = bank, accountLast4 = A, balance = BigDecimal(balance),
+            id = nextId++, bankName = bank, accountLast4 = acct, balance = BigDecimal(balance),
             timestamp = at, sourceType = null, isCreditCard = card
         )
     }
@@ -229,6 +229,45 @@ class SmsTransferBalanceTest {
         repo.applyDeleteBalanceShift(edited)
         assertBalance("5000")
         assertEquals(listOf("3000"), forAccount(A, OTHER_BANK).map { it.balance.toPlainString() })
+    }
+
+    @Test
+    fun `editing an SMS transfer leaves the other tracked account to its own SMS`() = runBlocking {
+        opening("5000")
+        opening("3000", acct = B)
+        val t = txn(1, "500", to = B)
+        book(t)
+        val edited = t.copy(amount = BigDecimal("700"))
+        repo.applyTransactionBalanceShift(t, edited)
+        assertBalance("4300")
+        assertEquals(listOf("3000"), forAccount(B).map { it.balance.toPlainString() })
+        repo.applyDeleteBalanceShift(edited)
+        assertBalance("5000")
+        assertEquals(listOf("3000"), forAccount(B).map { it.balance.toPlainString() })
+    }
+
+    @Test
+    fun `editing a transfer that moved both accounts still moves both`() = runBlocking {
+        opening("5000")
+        opening("3000", acct = B)
+        val t = txn(1, "500", to = B)
+        book(t)
+        // The destination's row as a manual transfer writes it.
+        rows += latest(B)!!.copy(id = nextId++, balance = BigDecimal("3500"), timestamp = t.dateTime, transactionId = t.id, sourceType = "TRANSACTION")
+        repo.applyTransactionBalanceShift(t, t.copy(amount = BigDecimal("700")))
+        assertBalance("4300")
+        assertEquals(0, BigDecimal("3700").compareTo(latest(B)!!.balance))
+    }
+
+    @Test
+    fun `moving a transfer's destination still books the new account`() = runBlocking {
+        opening("5000")
+        opening("3000", acct = B)
+        val t = txn(1, "500")
+        book(t)
+        repo.applyTransactionBalanceShift(t, t.copy(toAccount = B))
+        assertBalance("4500")
+        assertEquals(0, BigDecimal("3500").compareTo(latest(B)!!.balance))
     }
 
     @Test

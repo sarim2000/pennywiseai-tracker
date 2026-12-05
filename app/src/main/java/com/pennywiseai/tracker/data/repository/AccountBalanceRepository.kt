@@ -744,10 +744,18 @@ open class AccountBalanceRepository @Inject constructor(
             }
             if (updated != null) {
                 if (updated.transactionType == TransactionType.TRANSFER && !updated.isPairedTransferLeg) {
+                    // A side the transfer already named keeps to its own row: one it never moved
+                    // (an SMS transfer's other account, booked by its own SMS) gets no row now.
+                    val wasTransfer = original != null &&
+                        original.transactionType == TransactionType.TRANSFER && !original.isPairedTransferLeg
+                    val newFrom = !wasTransfer || original!!.fromAccount != updated.fromAccount ||
+                        original.fromBankName != updated.fromBankName
+                    val newTo = !wasTransfer || original!!.toAccount != updated.toAccount ||
+                        original.toBankName != updated.toBankName
                     shiftTransferLeg(updated.fromAccount, incoming = false, revert = false,
-                        updated.amount, updated.id, updated.fromBankName, updated, original != null)
+                        updated.amount, updated.id, updated.fromBankName, updated, original != null && newFrom)
                     shiftTransferLeg(updated.toAccount, incoming = true, revert = false,
-                        updated.amount, updated.id, updated.toBankName, updated, original != null)
+                        updated.amount, updated.id, updated.toBankName, updated, original != null && newTo)
                 } else if (updKey != null) {
                     shiftSingleAccount(updKey, updated.ledgerType(), updated.amount,
                         revert = false, updated.id, updated, original != null)

@@ -1,6 +1,6 @@
 # :core:datastore
 
-The `user_preferences` DataStore in common code: `UserPreferencesRepository` and its focused contracts.
+Empty for now. It will hold the `user_preferences` DataStore in common code: `UserPreferencesRepository` and its focused contracts, which move here from `:app` in M3.5.
 
 - **Belongs here:** DataStore-preferences keys, stores and their contracts. Keys are persisted names: never rename one.
 - **Doesn't belong here:** Room, UI, platform code.

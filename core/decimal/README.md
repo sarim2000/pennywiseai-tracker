@@ -1,6 +1,6 @@
 # :core:decimal
 
-`Decimal`, the amount type of common code: `expect class Decimal`, with `actual typealias Decimal = java.math.BigDecimal` on Android and an arbitrary-precision implementation on iOS, plus `RoundingMode`. Stored amounts are its `toString()`, so the iOS actual must match the JVM exactly.
+Empty for now. It will hold `Decimal`, the amount type of common code: `expect class Decimal`, with `actual typealias Decimal = java.math.BigDecimal` on Android and an arbitrary-precision implementation on iOS, plus `RoundingMode`. Stored amounts are its `toString()`, so the iOS actual must match the JVM exactly (spike S2).
 
 - **Belongs here:** The `Decimal` expect/actual pair, its rounding modes and the scale-sensitivity tests.
 - **Doesn't belong here:** Money or currency logic (that is `core/model`).

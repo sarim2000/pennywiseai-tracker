@@ -11,10 +11,10 @@
     "cf-typegen": "wrangler types"
   },
   "devDependencies": {
-    "wrangler": "^4.166.0"
+    "wrangler": "^4.170.0"
   },
   "dependencies": {
     "@cloudflare/containers": "^0.3.7",
-    "hono": "^4.13.19"
+    "hono": "^4.13.23"
   }
 }

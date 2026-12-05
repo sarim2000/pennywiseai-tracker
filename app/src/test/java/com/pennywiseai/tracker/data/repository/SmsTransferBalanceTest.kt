@@ -34,8 +34,11 @@ class SmsTransferBalanceTest {
     private val txns = mutableMapOf<Long, TransactionEntity>()
     private var nextId = 1L
 
-    private fun forAccount(acct: String) = rows.filter { it.bankName == BANK && it.accountLast4 == acct }
-    private fun latest(acct: String) = forAccount(acct).maxWithOrNull(compareBy({ it.timestamp }, { it.id }))
+    /** A null [bank] matches any bank, as a last-4 lookup does. */
+    private fun forAccount(acct: String, bank: String? = BANK) =
+        rows.filter { (bank == null || it.bankName == bank) && it.accountLast4 == acct }
+    private fun latest(acct: String, bank: String? = BANK) =
+        forAccount(acct, bank).maxWithOrNull(compareBy({ it.timestamp }, { it.id }))
     private fun derived(row: AccountBalanceEntity) =
         row.sourceType == "TRANSACTION" && (row.smsSource == null || txns[row.transactionId]?.balanceAfter == null)
 
@@ -45,18 +48,18 @@ class SmsTransferBalanceTest {
             rows.add(row)
             row.id
         }
-        coEvery { getLatestBalance(any(), any()) } answers { latest(secondArg()) }
-        coEvery { getLatestBalanceByLast4(any()) } answers { latest(firstArg()) }
+        coEvery { getLatestBalance(any(), any()) } answers { latest(secondArg(), firstArg()) }
+        coEvery { getLatestBalanceByLast4(any()) } answers { latest(firstArg(), bank = null) }
         coEvery { getBalanceAtOrBefore(any(), any(), any()) } answers {
-            forAccount(secondArg()).filter { it.timestamp <= thirdArg<LocalDateTime>() }
+            forAccount(secondArg(), firstArg()).filter { it.timestamp <= thirdArg<LocalDateTime>() }
                 .maxWithOrNull(compareBy({ it.timestamp }, { it.id }))
         }
         coEvery { getBalanceRowsAfterPage(any(), any(), any(), any(), any()) } answers {
-            forAccount(secondArg()).filter { it.timestamp > thirdArg<LocalDateTime>() }.sortedBy { it.timestamp }
+            forAccount(secondArg(), firstArg()).filter { it.timestamp > thirdArg<LocalDateTime>() }.sortedBy { it.timestamp }
                 .map { BalanceRowAt(it.id, it.balance, it.creditLimit, derived(it), it.timestamp) }
         }
         coEvery { getOwnBalanceRow(any(), any(), any()) } answers {
-            forAccount(secondArg()).filter { it.transactionId == thirdArg<Long>() }.minByOrNull { it.timestamp }
+            forAccount(secondArg(), firstArg()).filter { it.transactionId == thirdArg<Long>() }.minByOrNull { it.timestamp }
         }
         coEvery { getBalancesForTransaction(any()) } answers { rows.filter { it.transactionId == firstArg<Long>() } }
         coEvery { deleteBalanceById(any()) } answers { rows.removeAll { it.id == firstArg<Long>() } }
@@ -86,10 +89,10 @@ class SmsTransferBalanceTest {
     @After
     fun tearDown() = unmockkStatic(ROOM_COMPAT)
 
-    private fun opening(balance: String, card: Boolean = false) {
+    private fun opening(balance: String, card: Boolean = false, bank: String = BANK, at: LocalDateTime = t0) {
         rows += AccountBalanceEntity(
-            id = nextId++, bankName = BANK, accountLast4 = A, balance = BigDecimal(balance),
-            timestamp = t0, sourceType = null, isCreditCard = card
+            id = nextId++, bankName = bank, accountLast4 = A, balance = BigDecimal(balance),
+            timestamp = at, sourceType = null, isCreditCard = card
         )
     }
 
@@ -214,6 +217,21 @@ class SmsTransferBalanceTest {
     }
 
     @Test
+    fun `another bank's account with the same last 4 is never touched`() = runBlocking {
+        opening("5000")
+        opening("3000", bank = OTHER_BANK, at = t0.plusDays(1)) // newer, so a last-4 lookup finds it first
+        val t = txn(1, "500")
+        book(t)
+        assertBalance("4500")
+        val edited = t.copy(amount = BigDecimal("700"))
+        repo.applyTransactionBalanceShift(t, edited)
+        assertBalance("4300")
+        repo.applyDeleteBalanceShift(edited)
+        assertBalance("5000")
+        assertEquals(listOf("3000"), forAccount(A, OTHER_BANK).map { it.balance.toPlainString() })
+    }
+
+    @Test
     fun `a marked pair's leg moves its account as its ledger type`() {
         val source = txn(1, "500", to = B).copy(transferPairId = "pair")
         val destination = source.copy(id = 2, accountNumber = B)
@@ -226,6 +244,7 @@ class SmsTransferBalanceTest {
         const val A = "1111"
         const val B = "2222"
         const val UNTRACKED = "9999"
+        const val OTHER_BANK = "Other Bank"
         const val ROOM_COMPAT = "com.pennywiseai.tracker.data.database.RoomCompatKt"
     }
 }

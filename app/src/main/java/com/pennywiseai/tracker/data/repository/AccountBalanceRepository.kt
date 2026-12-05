@@ -928,10 +928,23 @@ open class AccountBalanceRepository @Inject constructor(
         ) {
             return dup.takeIf { duplicateStillInBalance(dup) }
         }
-        val ownLeg = dup.accountNumber?.takeIf { duplicateStillInBalance(dup) }
+        // One booked before #1688 never moved its account: its own row only repeats the one before.
+        val ownLeg = dup.accountNumber?.takeIf { duplicateStillInBalance(dup) && ownRowMoved(dup) }
         val from = dup.fromAccount?.takeIf { it == ownLeg || isManualLeg(dup.fromBankName, it) }
         val to = dup.toAccount?.takeIf { it == ownLeg || isManualLeg(dup.toBankName, it) }
         return if (from == null && to == null) null else dup.copy(fromAccount = from, toAccount = to)
+    }
+
+    /** Whether [dup]'s own balance row (the oldest, as [ownBalanceRow] picks it) differs from the row before it. */
+    private suspend fun ownRowMoved(dup: TransactionEntity): Boolean {
+        val bank = dup.bankName ?: return false
+        val acct = dup.accountNumber ?: return false
+        val history = accountBalanceDao.getBalanceHistoryForAccount(bank, acct)
+            .sortedWith(compareBy<AccountBalanceEntity> { it.timestamp }.thenBy { it.id })
+        val i = history.indexOfFirst { it.transactionId == dup.id }
+        if (i < 0) return false
+        val before = history.getOrNull(i - 1)?.balance ?: BigDecimal.ZERO
+        return history[i].balance.compareTo(before) != 0
     }
 
     /** A transfer leg often names no bank; the shift finds it by last four, so judge that account. */
@@ -1107,8 +1120,12 @@ open class AccountBalanceRepository @Inject constructor(
         nowRowIfNoOwnRow: Boolean = false
     ) {
         if (accountLast4 == null) return
-        val latest = (if (bankName != null) accountBalanceDao.getLatestBalance(bankName, accountLast4)
-        else accountBalanceDao.getLatestBalanceByLast4(accountLast4)) ?: return
+        // A side with no bank (a parsed SMS) that is the row's own account is that bank's
+        // account, as [TransferRows.transferSign] reads it: another bank may share the last 4.
+        val bank = bankName ?: txn.bankName?.takeIf { txn.accountNumber == accountLast4 }
+        val latest = bank?.let { accountBalanceDao.getLatestBalance(it, accountLast4) }
+            ?: (if (bankName == null) accountBalanceDao.getLatestBalanceByLast4(accountLast4) else null)
+            ?: return
         if (isManualAccount(latest.bankName, latest.accountLast4)) {
             ensureManualOpening(latest.bankName, latest.accountLast4)
             recomputeManualBalance(latest.bankName, latest.accountLast4)

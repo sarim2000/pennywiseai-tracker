@@ -260,6 +260,39 @@ class DuplicateRemovalBalanceTest {
         assertBalance("2000")
     }
 
+    @Test
+    fun `a duplicate SMS transfer booked before #1688 never moved the balance, so nothing is given back`() {
+        // Seen on a device: a transfer SMS leaves both accounts as they were; its row is a snapshot.
+        row("2000", 0, "SMS_BALANCE"); row("2000", 0, "SMS_BALANCE", acct = B)
+        listOf(1L, 2L).forEach { id ->
+            txns[id] = TransactionEntity(
+                id = id, amount = BigDecimal("500"), merchantName = "Synthetic", category = "Others",
+                transactionType = TransactionType.TRANSFER, dateTime = t0, transactionHash = "h$id",
+                bankName = BANK, accountNumber = A, fromAccount = A, toAccount = B
+            )
+            row("2000", id, "TRANSACTION", id)
+        }
+        removeDuplicate()
+        assertBalance("2000")
+        assertBalance("2000", acct = B)
+    }
+
+    @Test
+    fun `a duplicate SMS transfer booked before #1688 leaves a later derived row as it is`() {
+        row("2000", 0, "SMS_BALANCE")
+        listOf(1L, 2L).forEach { id ->
+            txns[id] = TransactionEntity(
+                id = id, amount = BigDecimal("500"), merchantName = "Synthetic", category = "Others",
+                transactionType = TransactionType.TRANSFER, dateTime = t0, transactionHash = "h$id",
+                bankName = BANK, accountNumber = A, fromAccount = A, toAccount = B
+            )
+            row("2000", id, "TRANSACTION", id)
+        }
+        expense(3, "200"); row("1800", 3, "TRANSACTION", 3)
+        removeDuplicate()
+        assertBalance("1800")
+    }
+
     private companion object {
         const val B = "2222"
         const val BANK = "Cash"

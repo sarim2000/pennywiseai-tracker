@@ -39,7 +39,7 @@ spotless {
     isEnforceCheck = false
 
     kotlin {
-        target("app/src/**/*.kt", "core/*/src/**/*.kt", "feature/*/src/**/*.kt", "parser-core/src/**/*.kt", "shared/src/**/*.kt")
+        target("app/src/**/*.kt", "core/*/src/**/*.kt", "feature/*/src/**/*.kt", "parser-core/src/**/*.kt", "shared/src/**/*.kt", "iosUmbrella/src/**/*.kt")
         ktlint(libs.versions.ktlint.get())
     }
     kotlinGradle {
@@ -61,11 +61,15 @@ detekt {
         "app/src/fdroid/java",
         listOf("core", "feature").flatMap { group ->
             file(group).listFiles { module -> module.isDirectory }.orEmpty()
-                .flatMap { module -> listOf("src/main/java", "src/main/kotlin").map(module::resolve) }
+                .flatMap { module ->
+                    listOf("src/main/java", "src/main/kotlin", "src/commonMain/kotlin", "src/androidMain/kotlin", "src/iosMain/kotlin")
+                        .map(module::resolve)
+                }
         },
         "parser-core/src/main/kotlin",
         "parser-core/src/commonMain/kotlin",
         "parser-core/src/iosMain/kotlin",
+        "iosUmbrella/src/commonMain/kotlin",
     )
     config.setFrom("config/detekt/detekt.yml")
     baseline = file("config/detekt/baseline.xml")

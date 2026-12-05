@@ -15,4 +15,8 @@ dependencies {
     implementation(plugin(libs.plugins.ksp))
     implementation(plugin(libs.plugins.hilt.android))
     implementation(plugin(libs.plugins.kover))
+    implementation(plugin(libs.plugins.kotlin.multiplatform))
+    implementation(plugin(libs.plugins.android.multiplatform.library))
+    implementation(plugin(libs.plugins.compose.multiplatform))
+    implementation(plugin(libs.plugins.metro))
 }

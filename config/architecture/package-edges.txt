@@ -5,7 +5,8 @@
 #
 # An edge exists when a file in package "from" imports, or names by its fully
 # qualified name, something in package "to". Scanned: app/src/main,
-# app/src/standard, app/src/fdroid, feature/*/src/main and core/*/src/main.
+# app/src/standard, app/src/fdroid, and src/main and src/commonMain of the
+# feature/* and core/* modules.
 # Comments, strings, R and BuildConfig don't count.
 #
 # Updating it (see docs/architecture.md, "Package-edge ratchet"):

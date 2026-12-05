@@ -65,6 +65,18 @@ internal fun accountIdentifier(type: AccountType, typed: String): String = when 
     else -> typed
 }
 
+/**
+ * The identifier to keep when the type changes from [old] to [new]. A default the form
+ * filled in for [old] ("CASH" / "WALLET") is dropped, so the new type gets its own at save
+ * and a wallet never keeps "CASH". One too long for a 4-digit type is dropped too: that
+ * field refuses any edit that leaves more than 4 characters, so it could not be shortened.
+ */
+internal fun identifierAfterTypeChange(old: AccountType, new: AccountType, id: String): String = when {
+    old.identifierIsOptional && id == accountIdentifier(old, "") -> ""
+    !new.identifierIsOptional && id.length > 4 -> ""
+    else -> id
+}
+
 internal fun isAccountFormValid(bankName: String, last4: String, balance: String, type: AccountType): Boolean =
     bankName.isNotBlank() &&
         (type.identifierIsOptional || last4.length == 4) &&
@@ -239,9 +251,11 @@ class ManageAccountsViewModel @Inject constructor(
 
     fun updateAccountType(type: AccountType) {
         _formState.update {
+            val id = identifierAfterTypeChange(it.accountType, type, it.accountLast4)
             it.copy(
                 accountType = type,
-                isValid = validateForm(it.bankName, it.accountLast4, it.balance, type)
+                accountLast4 = id,
+                isValid = validateForm(it.bankName, id, it.balance, type)
             )
         }
     }

@@ -559,6 +559,11 @@ class SmsTransactionProcessor @Inject constructor(
 
         accountBalanceRepository.insertBalance(balanceEntity)
         notifyIfBalanceFellLow(balance, existingAccount, existingAccount?.balance, balanceEntity)
+        // A wallet the user also keeps by hand follows what its SMS states. After the
+        // alert above, which needs the SMS row to still be the account's newest.
+        accountBalanceRepository.anchorManualBalanceToSms(
+            parsedTransaction.bankName, AccountBalanceEntity.WALLET_ACCOUNT_MARKER, balance, balanceEntity.currency, entity.dateTime
+        )
         Log.d(TAG, "Saved wallet balance for ${parsedTransaction.bankName}")
     }
 

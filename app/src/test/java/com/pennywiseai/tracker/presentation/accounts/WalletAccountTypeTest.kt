@@ -63,4 +63,14 @@ class WalletAccountTypeTest {
         assertTrue(Runway.isLiquid(acct("WALLET")))
         assertFalse(Runway.isLiquid(acct("LOAN")))
     }
+
+    @Test
+    fun `changing type drops a filled-in default and an identifier too long for 4 digits`() {
+        assertEquals("", identifierAfterTypeChange(AccountType.CASH, AccountType.WALLET, "CASH"))
+        assertEquals("", identifierAfterTypeChange(AccountType.WALLET, AccountType.SAVINGS, "WALLET"))
+        assertEquals("", identifierAfterTypeChange(AccountType.WALLET, AccountType.SAVINGS, "UPILITE"))
+        assertEquals("UPILITE", identifierAfterTypeChange(AccountType.WALLET, AccountType.CASH, "UPILITE"))
+        assertEquals("1234", identifierAfterTypeChange(AccountType.SAVINGS, AccountType.CREDIT, "1234"))
+        assertEquals("1234", identifierAfterTypeChange(AccountType.SAVINGS, AccountType.WALLET, "1234"))
+    }
 }

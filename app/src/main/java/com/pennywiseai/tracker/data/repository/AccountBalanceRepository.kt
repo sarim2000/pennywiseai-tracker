@@ -1401,6 +1401,32 @@ open class AccountBalanceRepository @Inject constructor(
     }
 
     /**
+     * A wallet SMS stated [balance] (in [currency]) at [at] for an account the user also
+     * keeps by hand. Re-anchors the manual balance to it (opening = balance − Σ own
+     * transactions), so rows entered by hand afterwards count from what the wallet said,
+     * not from the opening figure. The SMS's own transaction has no account number, so
+     * the hand-kept sum never counts it; the stated balance already includes it.
+     *
+     * No-op for an account with no OPENING row (an SMS-only wallet stays SMS-only), for a
+     * card or loan, for a balance in another currency than the account's, and for an SMS
+     * no newer than the manual balance: an older message found by a rescan is not the
+     * balance now.
+     */
+    suspend fun anchorManualBalanceToSms(
+        bankName: String,
+        accountLast4: String,
+        balance: BigDecimal,
+        currency: String,
+        at: LocalDateTime
+    ) {
+        val opening = accountBalanceDao.getOpeningRow(bankName, accountLast4) ?: return
+        if (opening.isLiability || !opening.currency.equals(currency, ignoreCase = true)) return
+        val manual = accountBalanceDao.getManualCurrentRow(bankName, accountLast4)
+        if (manual != null && !at.isAfter(manual.timestamp)) return
+        setManualCurrentBalance(bankName, accountLast4, balance)
+    }
+
+    /**
      * "Update balance" for a manual account (option-b semantics): the user types
      * their *current* balance and we back-solve the opening (opening = target −
      * Σtxns) so future transactions still adjust from there.

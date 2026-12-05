@@ -226,7 +226,7 @@ module and what it may depend on.
   feature code out of `:core:ui` and Compose out of `:core:domain`.
   `ModuleGraphRatchetTest` compares the Gradle module graph with
   `config/architecture/module-graph.txt` and rejects any feature-to-feature edge.
-- **Verify** with `./init.sh kmp` (included in `./init.sh` on macOS).
+- **Verify** with `./init.sh kmp` (included in `./init.sh`; the iOS compile runs on macOS only).
 
 ### `:core:designsystem`
 

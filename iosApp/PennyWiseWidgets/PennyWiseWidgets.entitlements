@@ -6,7 +6,7 @@
 	<string>NSFileProtectionComplete</string>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.pennywiseai.iosApp</string>
+		<string>group.com.pennywiseai.iosApp.shared</string>
 	</array>
 </dict>
 </plist>

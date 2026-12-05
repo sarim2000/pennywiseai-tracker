@@ -1,7 +1,7 @@
 import Foundation
 
 enum ExtensionContainer {
-    static let identifier = "group.com.pennywiseai.iosApp"
+    static let identifier = "group.com.pennywiseai.iosApp.shared"
 
     static var root: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier)

@@ -192,7 +192,7 @@ internal fun UpdateCreditCardDialog(
                     )
                 },
                 supportingText = limitEntrySum.orSupporting {
-                    Text(stringResource(R.string.manage_accounts_credit_limit_hint))
+                    Text(stringResource(R.string.add_account_credit_limit_hint))
                 },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Decimal
@@ -384,7 +384,8 @@ internal fun EditAccountDialog(
         isValid = bankNameText.isNotBlank() &&
             balanceText.isNotBlank() &&
             balanceText.toDoubleOrNull() != null &&
-            (if (isCreditForm) creditLimitText.isNotBlank() && creditLimitText.toDoubleOrNull() != null else true)
+            // The limit is optional, as it is when adding a card.
+            (!isCreditForm || creditLimitText.isBlank() || creditLimitText.toDoubleOrNull() != null)
     }
 
     PennyWiseFormSheet(
@@ -621,7 +622,7 @@ internal fun EditAccountDialog(
                         )
                     },
                     supportingText = creditLimitEntrySum.orSupporting {
-                        Text(stringResource(R.string.manage_accounts_credit_limit_hint))
+                        Text(stringResource(R.string.add_account_credit_limit_hint))
                     },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Decimal

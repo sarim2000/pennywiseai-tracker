@@ -501,6 +501,10 @@ internal class ScanTransactionWriter(
         rowId: Long
     ) {
         val balance = parsed.balance ?: return
+        if (accountBalanceRepository.manualAccountRejectsSmsBalance(
+                parsed.bankName, AccountBalanceEntity.WALLET_ACCOUNT_MARKER, parsed.accountCurrency ?: parsed.currency
+            )
+        ) return
         val existing = accountBalanceRepository.getLatestBalance(
             parsed.bankName,
             AccountBalanceEntity.WALLET_ACCOUNT_MARKER

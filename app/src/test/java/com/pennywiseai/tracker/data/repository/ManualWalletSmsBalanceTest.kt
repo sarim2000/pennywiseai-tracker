@@ -98,6 +98,12 @@ class ManualWalletSmsBalanceTest {
     }
 
     @Test
+    fun `a hand-kept wallet rejects an SMS balance in another currency, and accepts its own`() = runBlocking {
+        assertEquals(true, repo.manualAccountRejectsSmsBalance(BANK, ACCT, "SAR"))
+        assertEquals(false, repo.manualAccountRejectsSmsBalance(BANK, ACCT, "inr"))
+    }
+
+    @Test
     fun `a scan that reads two past messages ends on the newer one, in either order`() = runBlocking {
         smsStates("880", at = created.plusDays(1))
         smsStates("820", at = created.plusDays(2))

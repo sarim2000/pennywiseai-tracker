@@ -1401,6 +1401,17 @@ open class AccountBalanceRepository @Inject constructor(
     }
 
     /**
+     * True when the account is kept by hand and [smsCurrency] can't be its balance: the
+     * account is a card or loan, or holds another currency. The caller must then not store
+     * the SMS balance at all, or that row becomes the account's newest and replaces the
+     * hand-kept figure with one in the wrong currency.
+     */
+    suspend fun manualAccountRejectsSmsBalance(bankName: String, accountLast4: String, smsCurrency: String): Boolean {
+        val opening = accountBalanceDao.getOpeningRow(bankName, accountLast4) ?: return false
+        return opening.isLiability || !opening.currency.equals(smsCurrency, ignoreCase = true)
+    }
+
+    /**
      * A wallet SMS stated [balance] (in [currency]) at [at] for an account the user also
      * keeps by hand. Re-anchors the manual balance to it (opening = balance − Σ own
      * transactions), so rows entered by hand afterwards count from what the wallet said,

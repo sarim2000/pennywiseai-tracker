@@ -8,16 +8,22 @@ table pins them in one place.
 
 **Rules**
 
-- `gradle/libs.versions.toml` is the source of truth. This file explains it.
-  Change both in the same PR.
+- `gradle/libs.versions.toml` is the source of truth for library and plugin
+  versions. This file explains it. Change both in the same PR.
+- `compileSdk` isn't in the catalog. The build files in its row below declare
+  it, and they change together.
 - Kotlin, KSP, Compose Multiplatform (`org.jetbrains.compose`,
   `org.jetbrains.androidx.*`) and Metro move together. Renovate holds them for
   approval on the Dependency Dashboard (`renovate.json`, "Kotlin toolchain").
-- Every row is the latest stable release on the check date. Alphas, betas
-  and release candidates aren't adopted.
+- Every row is the latest stable release that works with the rest, on the
+  check date. Alphas, betas and release candidates aren't adopted. Where a
+  newer stable release exists but doesn't fit yet (Kotlin 2.5.0, LiteRT-LM
+  0.20.x), [Kotlin 2.5](#kotlin-25) says why.
 - Before you bump one, read its compatibility source below. Then run
-  `./init.sh`, assemble both flavors and link the iOS frameworks. The legacy
-  iOS app and `:shared` are frozen and don't have to build.
+  `./init.sh`, assemble both flavors and link the iOS frameworks. `:shared`
+  must keep building, because the Android app uses it. The legacy iOS app is
+  frozen: it gets no fixes, and it stops being a CI gate when the rebuilt app
+  replaces it (M1.5). Until then a bump has to keep its CI job green.
 
 "Added in M1.2" means the version is chosen here but the catalog entry arrives
 with the KMP convention plugins. Checked on 2026-12-04.
@@ -29,7 +35,7 @@ with the KMP convention plugins. Checked on 2026-12-04.
 | Kotlin (+ compose and serialization compiler plugins) | 2.4.21 | every module | [KMP compatibility guide](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html) | CMP 1.13 is built with 2.4.20 and needs at least 2.4.0 for Kotlin/Native. The guide lists Gradle 7.6.3–9.7.0, AGP 8.5.2–9.3.1 and Xcode 26.4 as tested for 2.4.20–2.4.21. This repo runs newer Gradle, AGP and Xcode (below), and they build cleanly. Konsist (0.18.1) and ktlint each embed their own Kotlin compiler; see the catalog comments. 2.5.0 is out but not adopted yet; see [Kotlin 2.5](#kotlin-25) |
 | KSP | 2.3.15 | `app`, `shared`, `feature/*` (Hilt, Room) | [KSP releases](https://github.com/google/ksp/releases) | KSP2 is versioned apart from Kotlin. 2.3.15 needs Kotlin Gradle Plugin 2.2.10 or later and Gradle 8.13 or later |
 | Android Gradle Plugin | 9.5.3 | Android and KMP-Android modules (`com.android.kotlin.multiplatform.library`) | [AGP release notes](https://developer.android.com/build/releases/gradle-plugin) | Has the `compileSdk { version = release(37) { minorApiLevel = 1 } }` DSL, both in `android {}` and in KMP `kotlin { android {} }` |
-| compileSdk | 37.1 | `app`, `baselineprofile`, `shared`, `pennywise.android.compose-library` | [CMP 1.13.0 release notes](https://github.com/JetBrains/compose-multiplatform/releases/tag/v1.13.0) ("`compileSdk` 37.1 is required") | `targetSdk` stays 36 and `minSdk` 26 (CMP 1.13 needs 24 or later). On CI, AGP downloads `platforms;android-37.1` itself, because `setup-android` installs only `platform-tools` |
+| compileSdk | 37.1 | `app/build.gradle.kts`, `baselineprofile/build.gradle.kts`, `shared/build.gradle.kts`, `build-logic/.../pennywise.android.compose-library.gradle.kts` | [CMP 1.13.0 release notes](https://github.com/JetBrains/compose-multiplatform/releases/tag/v1.13.0) ("`compileSdk` 37.1 is required") | `targetSdk` stays 36 and `minSdk` 26 (CMP 1.13 needs 24 or later). On CI, AGP downloads `platforms;android-37.1` itself, because `setup-android` installs only `platform-tools` |
 | Gradle | 9.9.3 | wrapper | [Gradle compatibility matrix](https://docs.gradle.org/current/userguide/compatibility.html) | Runs on JDK 21 (`./init.sh jdk-home`) |
 | Xcode | 27.2 (iOS 27.2 SDK) | Kotlin/Native link, the rebuilt `iosApp` | [Xcode support](https://developer.apple.com/support/xcode/), [KMP compatibility guide](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html) | Newer than the guide's tested 26.4; the iOS frameworks link with it. Minimum iOS 26.0, set on every target in the iOS rebuild PR. The legacy app is frozen and doesn't have to build |
 | Swift | 6.4 (6.4.2 in Xcode 27.2), Swift 6 language mode | the rebuilt `iosApp` shell, intents, widgets, adapters | [Swift releases](https://www.swift.org/install/) | Complete strict concurrency. Set (`SWIFT_VERSION = 6`) in the iOS rebuild PR; the legacy project still says 5.0. New Swift tests use Swift Testing |

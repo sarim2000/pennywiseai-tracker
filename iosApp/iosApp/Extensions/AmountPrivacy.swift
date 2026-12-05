@@ -12,7 +12,7 @@ enum AmountPrivacy {
     static let storageKey = "amountsHidden"
     static let mask = "••••"
     /// What VoiceOver says in place of the mask.
-    static let spokenMask = "hidden amount"
+    static let spokenMask = String(localized: "hidden amount")
 
     /// For code outside a view (the Shortcuts intents); views use `@AppStorage(storageKey)`.
     static var isHidden: Bool {
@@ -54,17 +54,33 @@ enum AmountPrivacy {
     }()
 }
 
-/// A money figure on screen: masked while amounts are hidden, with "of " / " over" style
-/// words kept around it. On screen, use this rather than `Text(AmountFormatter.format(…))`.
+/// A currency-tagged on-screen amount. A phrase receives the amount after the privacy mask.
 struct MoneyText: View {
+    enum Wording {
+        case ofTotal
+        case overBudget
+        case remainingGoal
+
+        func localized(_ amount: String, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+            switch self {
+            case .ofTotal: String(localized: "of \(amount)", bundle: bundle, locale: locale)
+            case .overBudget: String(localized: "Over by \(amount)", bundle: bundle, locale: locale)
+            case .remainingGoal: String(localized: "\(amount) to go", bundle: bundle, locale: locale)
+            }
+        }
+    }
+
     let minorUnits: Int64
     let currency: String
     var prefix = ""
     var suffix = ""
+    var wording: Wording?
     @AppStorage(AmountPrivacy.storageKey) private var hidden = false
+    @Environment(\.locale) private var locale
 
     var body: some View {
-        let text = prefix + AmountPrivacy.display(minorUnits: minorUnits, currency: currency, hidden: hidden) + suffix
+        let amount = AmountPrivacy.display(minorUnits: minorUnits, currency: currency, hidden: hidden)
+        let text = wording?.localized(amount, locale: locale) ?? prefix + amount + suffix
         Text(text)
             .accessibilityLabel(AmountPrivacy.spoken(text))
     }

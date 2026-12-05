@@ -75,6 +75,24 @@ Parser tests MUST use the shared `ParserTestUtils` JUnit 5 helpers — see
 ./gradlew :parser-core:test          # or :parser-core:jvmTest
 ```
 
+## Auditing a real phone's SMS
+To find what the parsers miss on a phone with real bank SMS (yours, or a tester's
+handset), plug it in over adb and run:
+
+```bash
+scripts/sms-corpus-audit.sh -s <serial> --list                  # senders + counts
+scripts/sms-corpus-audit.sh -s <serial> --sender BANKSMS --sender "Some Bank"
+```
+
+It exports those senders' inbox into a private temp directory outside the repo,
+runs every message through `BankParserFactory` (via `SmsCorpusAuditTest`, which
+normal test runs skip), and prints per sender how many parsed and which parser
+claims it, then the unparsed messages grouped by shape with digits masked. Without
+`--sender` it audits every alphanumeric sender. The data is deleted at the end
+unless you pass `--keep`; `--help` lists the rest. The output is still real SMS:
+turn a missed shape into a test by rewriting it with synthetic values (Hard
+Constraint 4), never by copying it.
+
 ## Coverage
 The full list of supported banks and transaction patterns lives in
 [`docs/BANK_SUPPORT.md`](BANK_SUPPORT.md) and

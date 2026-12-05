@@ -19,6 +19,8 @@ import java.math.BigDecimal
  * - CliQ out (EXPENSE): "حوالة كليك صادرة بمبلغ <amt> دينار اردني من حسابكم <acct> - 003 الى <name> الرصيد المتوفر ..."
  * - CliQ in (INCOME):  "حوالة كليك واردة بمبلغ <amt> دينار اردني لحسابكم <acct> - 003 من <name> الرصيد المتوفر ..."
  * - Electronic transfer in/out, electronic (bill) payment, ATM withdrawal, profit credit.
+ * - Salary credit (INCOME): "قيد راتب <amt> دينار اردني لحسابكم ليصبح رصيدكم <bal> دينار اردني ..."
+ *   It names no account number, so accountLast4 is null.
  *
  * Declined purchases ("رفض حركة مشتريات") and CliQ payment requests match none of
  * the shapes and are ignored.
@@ -36,7 +38,8 @@ class JordanIslamicBankParser : BankParser() {
         val regex: Regex,
         val type: TransactionType,
         val label: String? = null,
-        val isCardField: Boolean = false
+        val isCardField: Boolean = false,
+        val hasAccount: Boolean = true
     )
 
     private val shapes = listOf(
@@ -48,6 +51,7 @@ class JordanIslamicBankParser : BankParser() {
         Shape(Regex("""تسديد\s+الكتروني\s+من\s+$ACCT\s+بقيمة\s+$AMT\s+$JOD"""), TransactionType.EXPENSE, "Electronic Payment"),
         Shape(Regex("""حركة\s+صراف\s+آلي\s+على\s+$ACCT\s+بقيمة\s+$AMT\s+$JOD"""), TransactionType.EXPENSE, "ATM Withdrawal"),
         Shape(Regex("""قيد\s+ارباح\s+بمبلغ\s+$AMT\s+$JOD\s+ل$ACCT"""), TransactionType.INCOME, "Profit Credit"),
+        Shape(Regex("""قيد\s+راتب\s+$AMT\s+$JOD\s+لحسابكم"""), TransactionType.INCOME, "Salary", hasAccount = false),
     )
 
     private val balancePattern = Regex("""(?:الرصيد\s+المتوفر|ليصبح\s+رصيدكم)\s+(-?[\d,]+(?:\.\d+)?)""")
@@ -60,7 +64,7 @@ class JordanIslamicBankParser : BankParser() {
                 type = shape.type,
                 merchant = shape.label ?: m.groups["m"]!!.value.let { if (shape.isCardField) cardMerchant(it) else it.trim() },
                 reference = null,
-                accountLast4 = m.groups["acct"]!!.value.takeLast(4),
+                accountLast4 = if (shape.hasAccount) m.groups["acct"]!!.value.takeLast(4) else null,
                 balance = balancePattern.find(smsBody)?.groupValues?.get(1)?.replace(",", "")?.toBigDecimalOrNull(),
                 smsBody = smsBody,
                 sender = sender,

@@ -183,6 +183,7 @@
     <!-- Transaction totals card -->
     <string name="txn_totals_credit">Útrata kartou</string>
     <string name="txn_totals_transfer">Převod</string>
+    <!-- Screen-reader text for the Transfer tile's figures with one account in view; %1$s is the amount -->
     <string name="txn_totals_invest">Investice</string>
     <string name="txn_totals_net">Čistá hodnota</string>
     <string name="txn_totals_select_currency">Vyberte měnu</string>

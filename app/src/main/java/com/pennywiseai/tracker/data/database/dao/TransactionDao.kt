@@ -694,6 +694,32 @@ interface TransactionDao {
         endDate: LocalDateTime
     ): List<TransactionEntity>
 
+    /**
+     * Live rows in [startDate]..[endDate] that can move the balance of account [last4] at [bank], in
+     * [currency]: the account's own rows and the transfers naming it as the source or the destination.
+     * The balance-discrepancy check reads this instead of the whole range, which on a long gap
+     * between two snapshots is most of the table (#1477).
+     */
+    @Transaction
+    @Query("""
+        SELECT * FROM transactions
+        WHERE is_deleted = 0
+        AND date_time BETWEEN :startDate AND :endDate
+        AND currency = :currency
+        AND (
+            (bank_name = :bank AND account_number = :last4)
+            OR (transaction_type = 'TRANSFER' AND (to_account = :last4 OR (bank_name = :bank AND from_account = :last4)))
+        )
+        ORDER BY date_time DESC
+    """)
+    suspend fun getAccountBalanceWindow(
+        startDate: LocalDateTime,
+        endDate: LocalDateTime,
+        currency: String,
+        bank: String,
+        last4: String
+    ): List<TransactionEntity>
+
     /** One page of live rows with ids in ([after], [upTo]]: keeps a batch walk to a page in memory, and to the rows there when it began. */
     @Transaction
     @Query("SELECT * FROM transactions WHERE is_deleted = 0 AND id > :after AND id <= :upTo ORDER BY id LIMIT :limit")
@@ -866,12 +892,14 @@ interface TransactionDao {
     """)
     suspend fun getTransactionsByReference(reference: String): List<TransactionEntity>
 
+    // Amounts are stored as text with their scale ("640.00"), so these lookups compare them
+    // as numbers: an SMS stating "640" has to find the row another wrote as "640.00" (#1548).
     @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
         AND reference = :reference
-        AND amount = :amount
+        AND CAST(amount AS REAL) = CAST(:amount AS REAL)
         AND (transaction_type = :transactionType OR transfer_pair_id IS NOT NULL)
         AND currency = :currency
         AND date_time BETWEEN :startDate AND :endDate
@@ -905,7 +933,7 @@ interface TransactionDao {
     @Transaction
     @Query("""
         SELECT * FROM transactions
-        WHERE amount = :amount
+        WHERE CAST(amount AS REAL) = CAST(:amount AS REAL)
         AND date_time BETWEEN :dateStart AND :dateEnd
     """)
     suspend fun getTransactionByAmountAndDateIncludingDeleted(
@@ -918,7 +946,7 @@ interface TransactionDao {
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
-        AND amount = :amount
+        AND CAST(amount AS REAL) = CAST(:amount AS REAL)
         AND date_time BETWEEN :dateStart AND :dateEnd
     """)
     suspend fun getTransactionByAmountAndDate(

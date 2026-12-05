@@ -308,6 +308,14 @@ open class TransactionRepository @Inject constructor(
     suspend fun getTransactionsBetweenDatesList(startDate: LocalDateTime, endDate: LocalDateTime): List<TransactionEntity> =
         transactionDao.getTransactionsBetweenDatesList(startDate, endDate)
 
+    open suspend fun getAccountBalanceWindow(
+        startDate: LocalDateTime,
+        endDate: LocalDateTime,
+        currency: String,
+        bank: String,
+        last4: String
+    ): List<TransactionEntity> = transactionDao.getAccountBalanceWindow(startDate, endDate, currency, bank, last4)
+
     suspend fun getOldestTransactionDateTime(): LocalDateTime? = transactionDao.getOldestTransactionDateTime()
 
     suspend fun findPotentialDuplicates(transaction: TransactionEntity): List<TransactionEntity> {

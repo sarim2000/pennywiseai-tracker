@@ -1,21 +1,32 @@
 package com.pennywiseai.shared.data.statement
 
-import com.pennywiseai.shared.data.util.currentTimeMillis
+import com.pennywiseai.shared.domain.money.MinorUnits
+import com.pennywiseai.shared.domain.rules.RuleCalendarTime
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+
+private val statementZone = TimeZone.of("+05:30")
+
+/** Invert the same fixed IST offset used to construct these statements' ledger timestamps. */
+internal fun statementRuleTime(epochMillis: Long, hasClock: Boolean): String? =
+    RuleCalendarTime.fromEpoch(epochMillis, statementZone, hasClock)?.encode()
 
 internal fun amountToMinor(amount: String): Long? {
     val normalized = amount.replace(",", "").trim()
-    val parts = normalized.split(".")
-    if (parts.isEmpty()) return null
-    val whole = parts[0].toLongOrNull() ?: return null
-    val fraction = when {
-        parts.size < 2 -> 0L
-        parts[1].length == 1 -> "${parts[1]}0".toLongOrNull() ?: return null
-        else -> parts[1].take(2).toLongOrNull() ?: return null
-    }
-    return whole * 100L + fraction
+    if (!INR_DECIMAL.matches(normalized)) return null
+    return MinorUnits.fromPlain(normalized, "INR")
 }
 
-internal fun fallbackTimestamp(): Long = currentTimeMillis()
+private val INR_DECIMAL = Regex("""-?[0-9]+(?:\.[0-9]{1,2})?""")
+
+internal fun checkedIstDate(year: Int, month: Int, day: Int, hour: Int = 12, minute: Int = 0): Long? {
+    if (year !in 1900..2100 || hour !in 0..23 || minute !in 0..59) return null
+    if (runCatching { LocalDate(year, month, day) }.isFailure) return null
+    return istDateToEpochMillis(year, month, day, hour, minute)
+}
+
+internal fun twelveHour(hour: Int, period: String): Int? =
+    hour.takeIf { it in 1..12 }?.let { it % 12 + if (period.equals("pm", true)) 12 else 0 }
 
 /**
  * Epoch millis for a civil date/time in IST (statements are Indian bank

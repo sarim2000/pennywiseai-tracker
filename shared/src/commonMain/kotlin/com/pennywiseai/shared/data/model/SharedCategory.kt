@@ -8,5 +8,6 @@ data class SharedCategory(
     val isIncome: Boolean = false,
     val displayOrder: Int = 0,
     val createdAtEpochMillis: Long,
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    val parentId: Long? = null
 )

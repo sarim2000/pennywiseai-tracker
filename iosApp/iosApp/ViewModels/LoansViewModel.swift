@@ -8,16 +8,22 @@ extension SharedLoanPaymentItem: @retroactive Identifiable {}
 /// balance. Every write returns nil when saved, or the reason it wasn't.
 @MainActor
 final class LoansViewModel: ObservableObject {
-    private let facade = PennyWiseSharedFacade.companion.shared
+    let facade: PennyWiseSharedFacade
+    var planning: PlanningLinks { facade.planningLinks() }
+
+    init(facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared) {
+        self.facade = facade
+    }
 
     @Published var loans: [SharedLoanItem] = []
     /// The loan a detail screen shows, and what was paid back on it, newest first.
     @Published var loan: SharedLoanItem?
     @Published var payments: [SharedLoanPaymentItem] = []
 
-    var owedToMe: [SharedLoanItem] { loans.filter { $0.isLent && !$0.isSettled } }
-    var iOwe: [SharedLoanItem] { loans.filter { !$0.isLent && !$0.isSettled } }
-    var settled: [SharedLoanItem] { loans.filter(\.isSettled) }
+    var owedToMe: [SharedLoanItem] { loans.filter { $0.isLent && !$0.isSettled && !$0.isArchived } }
+    var iOwe: [SharedLoanItem] { loans.filter { !$0.isLent && !$0.isSettled && !$0.isArchived } }
+    var settled: [SharedLoanItem] { loans.filter { $0.isSettled && !$0.isArchived } }
+    var archived: [SharedLoanItem] { loans.filter(\.isArchived) }
 
     func loadLoans() {
         loans = facade.getLoans()

@@ -10,6 +10,7 @@ struct UnrecognizedSmsScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var messages: [SharedUnrecognizedSmsItem] = []
     @State private var reviewing: SharedUnrecognizedSmsItem?
+    @State private var reporting: SharedUnrecognizedSmsItem?
     @State private var confirmingRemoveAll = false
 
     var body: some View {
@@ -30,6 +31,14 @@ struct UnrecognizedSmsScreen: View {
                             UnrecognizedSmsRow(message: message)
                         }
                         .tint(.primary)
+                        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                            Button {
+                                reporting = message
+                            } label: {
+                                Label("Report Parser Issue", systemImage: "exclamationmark.bubble")
+                            }
+                            .tint(.blue)
+                        }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) {
                                 dismiss(message)
@@ -39,7 +48,7 @@ struct UnrecognizedSmsScreen: View {
                         }
                     }
                 } footer: {
-                    Text("Tap a message to add it, or swipe to dismiss it. Messages aren't included in PennyWise backups, and each is deleted once added or dismissed.")
+                    Text("Tap a message to add it, or swipe for report and dismiss options. Messages aren't included in PennyWise backups, and each is deleted once added or dismissed.")
                 }
             }
         }
@@ -62,7 +71,28 @@ struct UnrecognizedSmsScreen: View {
         }
         .sheet(item: $reviewing, onDismiss: load) { message in
             NavigationStack {
-                AddEditTransactionView(facade: facade, showsCancel: true, reviewing: message)
+                if TaughtBankSms.shared.preview(
+                    catalog: TaughtBankSmsPreferences.raw(profileId: facade.profileId), sender: message.sender,
+                    body: message.body, receivedAt: message.receivedAtEpochMillis
+                ) != nil {
+                    PasteBankSmsScreen(
+                        initialMessage: message.body, initialSender: message.sender, messageReceivedAt: message.receivedAtEpochMillis,
+                        facade: facade, onResolved: { reviewing = nil }
+                    )
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Done") { reviewing = nil } }
+                    }
+                } else {
+                    AddEditTransactionView(facade: facade, showsCancel: true, reviewing: message)
+                }
+            }
+        }
+        .sheet(item: $reporting) { message in
+            NavigationStack {
+                ParserReportScreen(sourceMessage: message.body, suggestedBank: message.bankName ?? "")
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Done") { reporting = nil } }
+                    }
             }
         }
         .onAppear(perform: load)

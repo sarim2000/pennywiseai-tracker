@@ -1,6 +1,3 @@
-• Material 3 Expressive redesign — navigation, Plan tab, and every screen restyled
-• New Insights page with an emergency runway calculator
-• Attach PDF receipts to transactions; backups cap their total size automatically
-• Monthly and yearly PDF spending reports
-• Share Studio — new card designs with live charts and a pick-what-you-share preview
-• Chat looks up spending by period, merchant, or account and links figures directly to their transactions
+• Category icons appear on merchant logos, in lists, selectors, filters, budget history, recap charts, and widgets — pick one from a grid or the keyboard, or add directly from the notification
+• Charts are now interactive: tap a bar, heatmap day, or donut slice to drill into its transactions; scrub trends and balance lines
+• SMS support added for Hatton National Bank (Sri Lanka), QNB and Doha Bank (Qatar), Banque Misr (Egypt), and Mashreq Egypt (Mashreq NEO)

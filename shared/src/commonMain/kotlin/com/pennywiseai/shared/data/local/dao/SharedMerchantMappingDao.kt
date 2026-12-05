@@ -12,8 +12,17 @@ interface SharedMerchantMappingDao {
     @Query("SELECT * FROM shared_merchant_mappings ORDER BY merchant_name")
     fun observeAll(): Flow<List<SharedMerchantMappingEntity>>
 
-    @Query("SELECT * FROM shared_merchant_mappings WHERE merchant_name = :merchantName LIMIT 1")
+    @Query("""
+        SELECT * FROM shared_merchant_mappings WHERE TRIM(merchant_name) = TRIM(:merchantName) COLLATE NOCASE
+        ORDER BY updated_at_epoch_millis DESC, merchant_name LIMIT 1
+    """)
     suspend fun getByMerchant(merchantName: String): SharedMerchantMappingEntity?
+
+    @Query("""
+        SELECT * FROM shared_merchant_mappings WHERE TRIM(merchant_name) = TRIM(:merchantName) COLLATE NOCASE
+        ORDER BY updated_at_epoch_millis DESC, merchant_name
+    """)
+    suspend fun matchingMappings(merchantName: String): List<SharedMerchantMappingEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(mapping: SharedMerchantMappingEntity)

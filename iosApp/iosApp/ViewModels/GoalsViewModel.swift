@@ -8,7 +8,8 @@ extension SharedGoalContributionItem: @retroactive Identifiable {}
 /// Every write returns nil when saved, or the reason it wasn't.
 @MainActor
 final class GoalsViewModel: ObservableObject {
-    private let facade = PennyWiseSharedFacade.companion.shared
+    let facade = PennyWiseSharedFacade.companion.shared
+    var planning: PlanningLinks { facade.planningLinks() }
 
     @Published var goals: [SharedGoalItem] = []
     /// The goal a detail screen shows, and what was put toward it, newest first.

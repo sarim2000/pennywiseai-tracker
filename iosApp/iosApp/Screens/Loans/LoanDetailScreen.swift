@@ -4,13 +4,18 @@ import SwiftUI
 /// One loan: what's left, Record Payment, and everything paid back.
 struct LoanDetailScreen: View {
     let loanId: Int64
-    @StateObject private var viewModel = LoansViewModel()
+    @StateObject private var viewModel: LoansViewModel
     @State private var showingPayment = false
     @State private var showingEdit = false
     @State private var showingDelete = false
     @State private var error: String?
     @State private var loaded = false
     @Environment(\.dismiss) private var dismiss
+
+    init(loanId: Int64, facade: PennyWiseSharedFacade = PennyWiseSharedFacade.companion.shared) {
+        self.loanId = loanId
+        _viewModel = StateObject(wrappedValue: LoansViewModel(facade: facade))
+    }
 
     var body: some View {
         Group {
@@ -25,13 +30,18 @@ struct LoanDetailScreen: View {
         .navigationTitle(viewModel.loan?.personName ?? "Loan")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if viewModel.loan != nil {
+            if let loan = viewModel.loan {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button {
                             showingEdit = true
                         } label: {
                             Label("Edit", systemImage: "pencil")
+                        }
+                        Button {
+                            toggleArchive(loan)
+                        } label: {
+                            Label(loan.isArchived ? "Restore" : "Archive", systemImage: loan.isArchived ? "arrow.uturn.backward" : "archivebox")
                         }
                         Button(role: .destructive) {
                             showingDelete = true
@@ -74,7 +84,7 @@ struct LoanDetailScreen: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This deletes the loan and its payments. Your transactions and accounts stay as they are.")
+            Text("This deletes the loan, its payments and any recorded bill shares.")
         }
         .alert("Couldn't Update Loan", isPresented: Binding(
             get: { error != nil },
@@ -98,18 +108,20 @@ struct LoanDetailScreen: View {
 
             Section("History") {
                 ForEach(viewModel.payments) { payment in
-                    historyRow(
-                        title: day(payment.occurredAtEpochMillis),
-                        subtitle: payment.note ?? "Paid back",
-                        amountMinor: payment.amountMinor,
-                        currency: payment.currency,
-                        sign: "\u{2212} "
-                    )
+                    linkedPaymentRow(payment)
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(role: .destructive) {
                             error = viewModel.deletePayment(payment)
                         } label: {
                             Label("Delete", systemImage: "trash")
+                        }
+                        if payment.transactionId != nil {
+                            Button {
+                                unlink(payment)
+                            } label: {
+                                Label("Unlink", systemImage: "link.badge.minus")
+                            }
+                            .tint(.indigo)
                         }
                     }
                 }
@@ -120,6 +132,57 @@ struct LoanDetailScreen: View {
                     currency: loan.currency,
                     sign: ""
                 )
+            }
+            BillShareSection(context: .loan(loan), facade: viewModel.facade)
+        }
+    }
+
+    private func toggleArchive(_ loan: SharedLoanItem) {
+        Task {
+            do {
+                error = try await viewModel.facade.billSharing()
+                    .archiveLoan(loanId: loan.id, archived: !loan.isArchived)
+                viewModel.loadLoan(id: loanId)
+            } catch {
+                self.error = String(localized: "Couldn’t update the loan.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func linkedPaymentRow(_ payment: SharedLoanPaymentItem) -> some View {
+        if let source = payment.transactionId {
+            NavigationLink {
+                TransactionDetailView(
+                    transactionId: source.int64Value, facade: viewModel.facade,
+                    onUpdate: { viewModel.loadLoan(id: loanId) }
+                )
+            } label: {
+                paymentRow(payment)
+            }
+            .accessibilityHint("Opens the linked transaction")
+        } else {
+            paymentRow(payment)
+        }
+    }
+
+    private func paymentRow(_ payment: SharedLoanPaymentItem) -> some View {
+        historyRow(
+            title: day(payment.occurredAtEpochMillis),
+            subtitle: payment.note ?? "Paid back",
+            amountMinor: payment.amountMinor,
+            currency: payment.currency,
+            sign: "\u{2212} "
+        )
+    }
+
+    private func unlink(_ payment: SharedLoanPaymentItem) {
+        Task {
+            do {
+                error = try await viewModel.planning.unlinkLoanRepayment(id: payment.id)
+                viewModel.loadLoan(id: loanId)
+            } catch {
+                self.error = String(localized: "Couldn’t unlink the transaction.")
             }
         }
     }

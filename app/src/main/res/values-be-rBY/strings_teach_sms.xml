@@ -37,7 +37,6 @@
     <string name="teach_picker_empty">Цяпер вучыць няма чаму.</string>
     <string name="teach_taught_count">Навучаныя (%1$d)</string>
     <string name="teach_taught_title">Навучаныя паведамленні</string>
-    <string name="teach_taught_body">PennyWise чытае гэтыя шаблоны і пытаецца ў вас перад даданнем. Выдаленне шаблона пакідае транзакцыі, якія ён дадаў.</string>
     <string name="teach_delete_template">Прыбраць</string>
     <string name="notif_taught_text">Ад %1$s. Дадайце або націсніце, каб праверыць.</string>
 </resources>

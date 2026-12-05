@@ -37,7 +37,6 @@
     <string name="teach_picker_empty">Hakuna cha kufundisha kwa sasa.</string>
     <string name="teach_taught_count">Zilizofundishwa (%1$d)</string>
     <string name="teach_taught_title">Jumbe zilizofundishwa</string>
-    <string name="teach_taught_body">PennyWise husoma miundo hii na kukuuliza kabla ya kuongeza. Ukiondoa mmoja, miamala aliyoongeza inabaki.</string>
     <string name="teach_delete_template">Ondoa</string>
     <string name="notif_taught_text">Kutoka %1$s. Iongeze, au gusa ili kukagua.</string>
 </resources>

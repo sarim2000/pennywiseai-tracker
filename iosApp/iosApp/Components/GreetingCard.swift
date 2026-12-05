@@ -10,7 +10,7 @@ struct GreetingCard: View {
         "avatar_6", "avatar_7", "avatar_8", "avatar_9", "avatar_10"
     ]
 
-    private var greeting: String {
+    private var greeting: LocalizedStringKey {
         let hour = Calendar.current.component(.hour, from: Date())
         switch hour {
         case 5...11: return "Good morning"

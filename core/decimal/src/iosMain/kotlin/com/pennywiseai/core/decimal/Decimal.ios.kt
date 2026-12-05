@@ -34,17 +34,22 @@ actual class Decimal private constructor(
 
     actual fun abs(): Decimal = if (signum() < 0) negate() else this
 
-    actual fun add(augend: Decimal): Decimal = when {
-        scale == augend.scale -> Decimal(unscaled + augend.unscaled, scale)
-        scale > augend.scale -> Decimal(unscaled + augend.unscaled.timesPow10(scale - augend.scale), scale)
-        else -> Decimal(unscaled.timesPow10(augend.scale - scale) + augend.unscaled, augend.scale)
+    /** The operand with the smaller scale is raised to the other's; only a nonzero one can overflow (JDK checkScale). */
+    actual fun add(augend: Decimal): Decimal {
+        val diff = scale.toLong() - augend.scale
+        return when {
+            diff == 0L -> Decimal(unscaled + augend.unscaled, scale)
+            diff > 0 -> Decimal(unscaled + augend.unscaled.timesPow10(checkScale(augend.unscaled, diff)), scale)
+            else -> Decimal(unscaled.timesPow10(checkScale(unscaled, -diff)) + augend.unscaled, augend.scale)
+        }
     }
 
     actual fun subtract(subtrahend: Decimal): Decimal = add(subtrahend.negate())
 
+    /** The JDK checks the product's scale against this value, not the product: 1E-2147483647 × 0.0 throws. */
     actual fun multiply(multiplicand: Decimal): Decimal {
-        val product = unscaled * multiplicand.unscaled
-        return Decimal(product, checkScale(product, scale.toLong() + multiplicand.scale))
+        val productScale = checkScale(unscaled, scale.toLong() + multiplicand.scale)
+        return Decimal(unscaled * multiplicand.unscaled, productScale)
     }
 
     /**
@@ -79,13 +84,23 @@ actual class Decimal private constructor(
 
     actual fun divide(divisor: Decimal, roundingMode: RoundingMode): Decimal = divide(divisor, scale, roundingMode)
 
+    /**
+     * this / divisor at `scale` = (u1 × 10^(scale + s2 - s1)) / u2, rounded, with the JDK's
+     * steps: the dividend is raised to scale + s2, or else the divisor to s1 - scale, each
+     * through checkScale on the operand raised. Like the JDK, the raise itself is an Int
+     * difference, and one that wraps leaves the operand as it is.
+     */
     actual fun divide(divisor: Decimal, scale: Int, roundingMode: RoundingMode): Decimal {
         checkDivisor(divisor)
-        // this / divisor at `scale` = (u1 × 10^(scale - s1 + s2)) / u2, rounded.
-        val shift = scale.toLong() - this.scale + divisor.scale
         var num = unscaled
         var den = divisor.unscaled
-        if (shift >= 0) num = num.timesPow10(shift.toInt()) else den = den.timesPow10((-shift).toInt())
+        if (checkScale(unscaled, scale.toLong() + divisor.scale) > this.scale) {
+            val raise = scale + divisor.scale - this.scale
+            if (raise > 0) num = num.timesPow10(raise)
+        } else {
+            val raise = checkScale(den, this.scale.toLong() - scale) - divisor.scale
+            if (raise > 0) den = den.timesPow10(raise)
+        }
         return Decimal(roundedDivide(num, den, roundingMode), scale)
     }
 
@@ -112,16 +127,22 @@ actual class Decimal private constructor(
 
     actual fun pow(n: Int): Decimal {
         if (n < 0 || n > 999_999_999) throw ArithmeticException("Invalid operation")
-        val result = unscaled.pow(n)
-        return Decimal(result, checkScale(result, scale.toLong() * n))
+        // Like the JDK, check the scale before computing a power that can't be kept.
+        val newScale = checkScale(unscaled, scale.toLong() * n)
+        return Decimal(unscaled.pow(n), newScale)
     }
 
     actual fun setScale(newScale: Int): Decimal = setScale(newScale, RoundingMode.UNNECESSARY)
 
-    actual fun setScale(newScale: Int, roundingMode: RoundingMode): Decimal = when {
-        newScale == scale -> this
-        newScale > scale -> Decimal(unscaled.timesPow10(newScale - scale), newScale)
-        else -> Decimal(roundedDivide(unscaled, BigInt.pow10(scale - newScale), roundingMode), newScale)
+    actual fun setScale(newScale: Int, roundingMode: RoundingMode): Decimal {
+        if (newScale == scale) return this
+        if (signum() == 0) return Decimal(BigInt.ZERO, newScale)
+        return if (newScale > scale) {
+            Decimal(unscaled.timesPow10(checkScale(unscaled, newScale.toLong() - scale)), newScale)
+        } else {
+            val drop = checkScale(unscaled, scale.toLong() - newScale)
+            Decimal(roundedDivide(unscaled, BigInt.pow10(drop), roundingMode), newScale)
+        }
     }
 
     actual fun stripTrailingZeros(): Decimal {
@@ -130,9 +151,9 @@ actual class Decimal private constructor(
         return if (zeros == 0L) this else Decimal(stripped, checkScale(stripped, scale.toLong() - zeros))
     }
 
-    actual fun movePointLeft(n: Int): Decimal = movePoint(n)
+    actual fun movePointLeft(n: Int): Decimal = movePoint(n.toLong())
 
-    actual fun movePointRight(n: Int): Decimal = movePoint(-n)
+    actual fun movePointRight(n: Int): Decimal = movePoint(-n.toLong())
 
     actual fun max(`val`: Decimal): Decimal = if (compareTo(`val`) >= 0) this else `val`
 
@@ -142,14 +163,22 @@ actual class Decimal private constructor(
         if (scale == 0) return unscaled.toString()
         if (scale < 0) {
             if (signum() == 0) return "0"
-            return unscaled.toString() + "0".repeat(-scale)
+            // The JDK's limits: a zero count beyond Int, or a string longer than Int, throws.
+            if (scale == Int.MIN_VALUE) throw ArithmeticException("Overflow")
+            val zeros = -scale
+            val text = unscaled.toString()
+            if (text.length + zeros < 0) throw OutOfMemoryError("too large to fit in a String")
+            return text + "0".repeat(zeros)
         }
         val digits = unscaled.magnitudeString()
         val sign = if (signum() < 0) "-" else ""
         val point = digits.length - scale
         return when {
             point > 0 -> sign + digits.substring(0, point) + "." + digits.substring(point)
-            else -> sign + "0." + "0".repeat(-point) + digits
+            else -> {
+                if (sign.length + 2 + scale < 0) throw OutOfMemoryError("too large to fit in a String")
+                sign + "0." + "0".repeat(-point) + digits
+            }
         }
     }
 
@@ -204,9 +233,11 @@ actual class Decimal private constructor(
 
     actual fun toFloat(): Float = scientific().toFloat()
 
+    /** Like the JDK, no power of ten is built when the integer part is zero (precision <= scale) or 2^64 divides it. */
     actual fun toLong(): Long = when {
         signum() == 0 || scale <= -64 -> 0L
         scale <= 0 -> unscaled.timesPow10(-scale).low64()
+        precision() <= scale -> 0L
         else -> unscaled.divRem(BigInt.pow10(scale)).first.low64()
     }
 
@@ -231,7 +262,7 @@ actual class Decimal private constructor(
     }
 
     /** Unlike the JDK's other no-op cases, n = 0 still clears a negative scale (JDK 21). */
-    private fun movePoint(n: Int): Decimal {
+    private fun movePoint(n: Long): Decimal {
         val moved = Decimal(unscaled, checkScale(unscaled, scale.toLong() + n))
         return if (moved.scale < 0) moved.setScale(0, RoundingMode.UNNECESSARY) else moved
     }

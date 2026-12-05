@@ -131,10 +131,11 @@ internal class BigInt private constructor(
             p
         }
 
+        /** 10^[n]: from the table when small, else by repeated squaring (no recursion, so any [n] is safe). */
         fun pow10(n: Int): BigInt {
             require(n >= 0)
             if (n < POWERS_OF_TEN.size) return POWERS_OF_TEN[n]
-            return POWERS_OF_TEN[POWERS_OF_TEN.size - 1] * pow10(n - (POWERS_OF_TEN.size - 1))
+            return POWERS_OF_TEN[10].pow(n / 10) * POWERS_OF_TEN[n % 10]
         }
 
         fun of(value: Long): BigInt {

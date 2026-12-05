@@ -1,5 +1,7 @@
 # PennyWise iOS feature parity
 
+> The legacy SwiftUI app this roadmap describes was frozen and moved to `iosApp/Legacy/` in M1.5 (ADR-0012). Its paths and commands below are as they were before the move.
+
 This roadmap compares the Android and iOS code on `main` at `c27e3ff53`. The iOS baseline includes the ledger and planning work in `13cca6539` (#1590). This is a source audit. App Store rollout and physical-device behavior still need verification.
 
 The first release should help people bring their records to iOS and keep collecting new transactions there. Start with the iOS test gate, a shared import preview and commit flow, PennyWise CSV import, and better setup for the existing Message shortcut. Follow with direct Android backup import and broader bank statement support. The rest of the roadmap builds on the account, currency, and classification data those flows produce.

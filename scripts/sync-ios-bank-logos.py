@@ -10,7 +10,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ANDROID_ICONS = ROOT / "app/src/main/java/com/pennywiseai/tracker/ui/icons/BrandIcons.kt"
 ANDROID_ASSETS = ROOT / "app/src/main/res/drawable-nodpi"
-OUTPUT = ROOT / "iosApp/iosApp/BankLogos"
+# Feeds only the frozen legacy app (iosApp/Legacy); the rebuilt app gets its logos
+# from core/resources (M6.4).
+OUTPUT = ROOT / "iosApp/Legacy/iosApp/BankLogos"
 
 # Explicit allowlist of the bank, card issuer and mobile-money artwork already in
 # the Android account mapping. Ordinary merchant artwork stays out of this bundle.

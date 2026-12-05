@@ -4,7 +4,7 @@
 # ///
 """Checks QwenChatTemplate against the chat template inside the model file.
 
-LiteRT-LM renders chat templates with minijinja (2.14.0 in LiteRT-LM 0.19.0)
+LiteRT-LM renders chat templates with minijinja (2.14.0 in LiteRT-LM 0.19.1)
 and, since 0.18, passes each message's content as a list of parts. This renders
 the model's own template with plain-string content and QwenChatTemplate with
 string content, list content and the "model" role, and fails unless all of them

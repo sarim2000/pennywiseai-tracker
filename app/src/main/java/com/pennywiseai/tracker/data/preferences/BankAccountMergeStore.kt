@@ -76,7 +76,14 @@ class BankAccountMergeStore(context: Context) {
         fun resolve(parsed: ParsedTransaction, mappings: Map<String, String>): ParsedTransaction {
             if (parsed.isFromCard || parsed.type == TransactionType.CREDIT) return parsed
             val suffix = parsed.accountLast4 ?: return parsed
-            return parsed.copy(accountLast4 = resolveSuffix(parsed.bankName, parsed.currency, suffix, mappings))
+            val resolved = resolveSuffix(parsed.bankName, parsed.currency, suffix, mappings)
+            // The transfer side that is this account follows it; the other side may be another bank's.
+            fun side(s: String?) = if (s == suffix) resolved else s
+            return parsed.copy(
+                accountLast4 = resolved,
+                fromAccount = side(parsed.fromAccount),
+                toAccount = side(parsed.toAccount)
+            )
         }
 
         fun mappingsAfterMerge(

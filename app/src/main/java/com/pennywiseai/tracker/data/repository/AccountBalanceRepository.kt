@@ -561,7 +561,10 @@ open class AccountBalanceRepository @Inject constructor(
             return BalanceCalculator.balanceAfter(
                 explicitBalance = explicitBalance,
                 isCreditCard = isCreditCard,
-                transactionType = txn.ledgerType(),
+                // As the live path booked it: a transfer filed here moves the card as its named leg.
+                transactionType = txn.bankName?.let { bank ->
+                    txn.accountNumber?.let { BalanceCalculator.ownLegType(txn.ledgerType(), txn, bank, it) }
+                } ?: txn.ledgerType(),
                 transactionAmount = txn.amount,
                 transactionCurrency = txn.currency,
                 accountCurrency = accountCurrency,
@@ -741,10 +744,21 @@ open class AccountBalanceRepository @Inject constructor(
             }
             if (updated != null) {
                 if (updated.transactionType == TransactionType.TRANSFER && !updated.isPairedTransferLeg) {
+                    // A side the transfer already named keeps to its own row: one it never moved
+                    // (an SMS transfer's other account, booked by its own SMS) gets no row now.
+                    val wasTransfer = original != null &&
+                        original.transactionType == TransactionType.TRANSFER && !original.isPairedTransferLeg
+                    // A bankless side that is the row's own account is at the row's own bank.
+                    fun at(t: TransactionEntity, acct: String?, bank: String?) =
+                        acct to (bank ?: t.bankName?.takeIf { t.accountNumber == acct })
+                    val newFrom = !wasTransfer || at(original!!, original.fromAccount, original.fromBankName) !=
+                        at(updated, updated.fromAccount, updated.fromBankName)
+                    val newTo = !wasTransfer || at(original!!, original.toAccount, original.toBankName) !=
+                        at(updated, updated.toAccount, updated.toBankName)
                     shiftTransferLeg(updated.fromAccount, incoming = false, revert = false,
-                        updated.amount, updated.id, updated.fromBankName, updated, original != null)
+                        updated.amount, updated.id, updated.fromBankName, updated, original != null && newFrom)
                     shiftTransferLeg(updated.toAccount, incoming = true, revert = false,
-                        updated.amount, updated.id, updated.toBankName, updated, original != null)
+                        updated.amount, updated.id, updated.toBankName, updated, original != null && newTo)
                 } else if (updKey != null) {
                     shiftSingleAccount(updKey, updated.ledgerType(), updated.amount,
                         revert = false, updated.id, updated, original != null)
@@ -912,8 +926,9 @@ open class AccountBalanceRepository @Inject constructor(
     /**
      * What to refund when [dup], an automatically found duplicate, is removed (#1538):
      * [dup] itself, a copy naming only the transfer legs to revert, or null for nothing.
-     * A standalone transfer read from an SMS never moved an SMS account's balance, so only
-     * its manual legs (recomputed from rows) are reverted.
+     * A standalone transfer read from an SMS moved only the SMS's own account, and only when
+     * it names that account as a leg (#1688), so its manual legs (recomputed from rows) are
+     * reverted, plus that own leg while the duplicate is still in its balance.
      * ponytail: a duplicate the user hand-edited as a transfer (type or amount) keeps that
      * edit's effect on SMS accounts, exactly as before #1538, until the next bank-stated
      * balance re-anchors them. Undoing it needs the net of its correction rows, not its amount.
@@ -924,9 +939,23 @@ open class AccountBalanceRepository @Inject constructor(
         ) {
             return dup.takeIf { duplicateStillInBalance(dup) }
         }
-        val from = dup.fromAccount?.takeIf { isManualLeg(dup.fromBankName, it) }
-        val to = dup.toAccount?.takeIf { isManualLeg(dup.toBankName, it) }
+        // One booked before #1688 never moved its account: its own row only repeats the one before.
+        val ownLeg = dup.accountNumber?.takeIf { duplicateStillInBalance(dup) && ownRowMoved(dup) }
+        val from = dup.fromAccount?.takeIf { it == ownLeg || isManualLeg(dup.fromBankName, it) }
+        val to = dup.toAccount?.takeIf { it == ownLeg || isManualLeg(dup.toBankName, it) }
         return if (from == null && to == null) null else dup.copy(fromAccount = from, toAccount = to)
+    }
+
+    /** Whether [dup]'s own balance row (the oldest, as [ownBalanceRow] picks it) differs from the row before it. */
+    private suspend fun ownRowMoved(dup: TransactionEntity): Boolean {
+        val bank = dup.bankName ?: return false
+        val acct = dup.accountNumber ?: return false
+        val history = accountBalanceDao.getBalanceHistoryForAccount(bank, acct)
+            .sortedWith(compareBy<AccountBalanceEntity> { it.timestamp }.thenBy { it.id })
+        val i = history.indexOfFirst { it.transactionId == dup.id }
+        if (i < 0) return false
+        val before = history.getOrNull(i - 1)?.balance ?: BigDecimal.ZERO
+        return history[i].balance.compareTo(before) != 0
     }
 
     /** A transfer leg often names no bank; the shift finds it by last four, so judge that account. */
@@ -1102,8 +1131,12 @@ open class AccountBalanceRepository @Inject constructor(
         nowRowIfNoOwnRow: Boolean = false
     ) {
         if (accountLast4 == null) return
-        val latest = (if (bankName != null) accountBalanceDao.getLatestBalance(bankName, accountLast4)
-        else accountBalanceDao.getLatestBalanceByLast4(accountLast4)) ?: return
+        // A side with no bank (a parsed SMS) that is the row's own account is that bank's
+        // account, as [TransferRows.transferSign] reads it: another bank may share the last 4.
+        val bank = bankName ?: txn.bankName?.takeIf { txn.accountNumber == accountLast4 }
+        val latest = bank?.let { accountBalanceDao.getLatestBalance(it, accountLast4) }
+            ?: (if (bankName == null) accountBalanceDao.getLatestBalanceByLast4(accountLast4) else null)
+            ?: return
         if (isManualAccount(latest.bankName, latest.accountLast4)) {
             ensureManualOpening(latest.bankName, latest.accountLast4)
             recomputeManualBalance(latest.bankName, latest.accountLast4)

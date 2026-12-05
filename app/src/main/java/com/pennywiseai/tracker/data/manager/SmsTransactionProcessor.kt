@@ -490,7 +490,9 @@ class SmsTransactionProcessor @Inject constructor(
                     explicitBalance = statedBalance,
                     // A loan account's balance is owed too: a payment lowers it (#792).
                     isCreditCard = resolvedIsCreditCard || existingAccount?.isLoan == true,
-                    transactionType = parsedTransaction.type.toEntityType(),
+                    transactionType = BalanceCalculator.ownLegType(
+                        parsedTransaction.type.toEntityType(), entity, parsedTransaction.bankName, targetAccountLast4
+                    ),
                     transactionAmount = parsedTransaction.amount,
                     transactionCurrency = parsedTransaction.currency,
                     accountCurrency = accountCurrency,

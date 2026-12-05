@@ -96,6 +96,50 @@ open class AccountBalanceRepository @Inject constructor(
         accountBalanceDao.getOwnBalanceRow(bankName, accountLast4, transactionId) != null
 
     /**
+     * Writes the row a transfer SMS moves the user's other account at the same bank by
+     * (its far side, see SmsTransferLinker): the balance just before [at] plus the leg's
+     * effect, carried to the derived rows after it as [insertSmsTransactionBalance] does.
+     * The row holds no SMS text, so it is never an anchor, and is stamped created now, so a
+     * resync never takes it for a row that survived the wipe. A row already stamped [at]
+     * keeps its place: the leg goes a millisecond later, as the unique index would
+     * replace it. The account fields are its latest row's; a card's or loan's limit is
+     * the one in force at [at]. Null, writing nothing, when the account has no row.
+     */
+    suspend fun insertTransferLegBalance(
+        bankName: String,
+        accountLast4: String,
+        at: LocalDateTime,
+        transactionId: Long,
+        incoming: Boolean,
+        amount: BigDecimal,
+        rebuildStartedAt: LocalDateTime? = null
+    ): AccountBalanceEntity? = database.withTransaction {
+        val latest = accountBalanceDao.getLatestBalance(bankName, accountLast4) ?: return@withTransaction null
+        var stamp = at
+        while (accountBalanceDao.existsBalanceAt(bankName, accountLast4, stamp)) stamp = stamp.plusNanos(1_000_000)
+        val prior = accountBalanceDao.getBalanceAtOrBefore(bankName, accountLast4, stamp)
+        // The leg adds to the balance before it: never one in another currency than the account's now.
+        if (prior != null && prior.currency != latest.currency) return@withTransaction null
+        insertSmsTransactionBalance(bankName, accountLast4, stamp, rebuildStartedAt) { before ->
+            latest.copy(
+                id = 0,
+                balance = (before ?: BigDecimal.ZERO) +
+                    BalanceCalculator.transferLegEffect(latest.isLiability, incoming, amount),
+                timestamp = stamp,
+                transactionId = transactionId,
+                creditLimit = prior?.creditLimit ?: latest.creditLimit,
+                smsSource = null,
+                sourceType = "TRANSACTION",
+                createdAt = LocalDateTime.now()
+            )
+        }
+    }
+
+    /** The oldest row [transactionId] wrote on the account, or null if it never moved it. */
+    suspend fun getOwnBalanceRow(bankName: String, accountLast4: String, transactionId: Long): AccountBalanceEntity? =
+        ownBalanceRow(bankName, accountLast4, transactionId)
+
+    /**
      * Removes [transactionId]'s balance rows before its SMS is applied again,
      * taking back what each row changed from the derived rows after it, so
      * [insertSmsTransactionBalance] doesn't count it twice (#982).
@@ -740,10 +784,22 @@ open class AccountBalanceRepository @Inject constructor(
             }
             if (updated != null) {
                 if (updated.transactionType == TransactionType.TRANSFER && !updated.isPairedTransferLeg) {
+                    // A side with no row of its own gets one only when the edit put the
+                    // transfer on a new account: a side it already named and never moved
+                    // (an old SMS transfer, a side a rule named) must not take the whole amount.
+                    val origTransfer = original?.takeIf {
+                        it.transactionType == TransactionType.TRANSFER && !it.isPairedTransferLeg
+                    }
                     shiftTransferLeg(updated.fromAccount, incoming = false, revert = false,
-                        updated.amount, updated.id, updated.fromBankName, updated, original != null)
+                        updated.amount, updated.id, updated.fromBankName, updated,
+                        original != null && sideMoved(
+                            origTransfer?.fromBankName, origTransfer?.fromAccount, updated.fromBankName, updated.fromAccount
+                        ))
                     shiftTransferLeg(updated.toAccount, incoming = true, revert = false,
-                        updated.amount, updated.id, updated.toBankName, updated, original != null)
+                        updated.amount, updated.id, updated.toBankName, updated,
+                        original != null && sideMoved(
+                            origTransfer?.toBankName, origTransfer?.toAccount, updated.toBankName, updated.toAccount
+                        ))
                 } else if (updKey != null) {
                     shiftSingleAccount(updKey, updated.ledgerType(), updated.amount,
                         revert = false, updated.id, updated, original != null)
@@ -911,8 +967,10 @@ open class AccountBalanceRepository @Inject constructor(
     /**
      * What to refund when [dup], an automatically found duplicate, is removed (#1538):
      * [dup] itself, a copy naming only the transfer legs to revert, or null for nothing.
-     * A standalone transfer read from an SMS never moved an SMS account's balance, so only
-     * its manual legs (recomputed from rows) are reverted.
+     * A standalone transfer read from an SMS before transfers moved balances never moved
+     * an SMS account's balance, so only its manual legs (recomputed from rows) are
+     * reverted. One saved since was checked against its SMS before it was saved
+     * (getAnyBySms), so it is never stored twice and never reaches here.
      * ponytail: a duplicate the user hand-edited as a transfer (type or amount) keeps that
      * edit's effect on SMS accounts, exactly as before #1538, until the next bank-stated
      * balance re-anchors them. Undoing it needs the net of its correction rows, not its amount.
@@ -1016,6 +1074,14 @@ open class AccountBalanceRepository @Inject constructor(
     }
 
     /**
+     * Whether an edit put a transfer side on another account than the original named.
+     * Naming the bank of the account a side already named (the editor picking it by its
+     * last 4) isn't a move.
+     */
+    private fun sideMoved(origBank: String?, origAccount: String?, newBank: String?, newAccount: String?): Boolean =
+        origAccount != newAccount || (origBank != null && newBank != null && origBank != newBank)
+
+    /**
      * Applies (or, with [revert], undoes) a non-TRANSFER transaction's effect on
      * its account as a delta off the latest row. Skips manual accounts (derived
      * balance — callers recompute) and accounts with no balance row (no anchor).
@@ -1083,6 +1149,16 @@ open class AccountBalanceRepository @Inject constructor(
     }
 
     /**
+     * Whether a transfer SMS's amount is in another currency than an account it names. Such
+     * an amount never moves the account (never sum across currencies), on apply or undo
+     * alike: the far leg SmsTransferLinker writes is always in its account's currency, so a
+     * transfer in another one only got there by an edit, which then applied nothing. A
+     * manual transfer's legs were written without this check, so their undo stays as it is.
+     */
+    private fun otherCurrency(txn: TransactionEntity, accountCurrency: String): Boolean =
+        txn.smsBody != null && txn.currency != accountCurrency
+
+    /**
      * Applies (or, with [revert], undoes) one TRANSFER leg's effect. Resolved by
      * bank and suffix when recorded, with a legacy suffix fallback. Manual
      * leg accounts are re-derived instead of getting a delta row (their MANUAL
@@ -1108,14 +1184,20 @@ open class AccountBalanceRepository @Inject constructor(
             recomputeManualBalance(latest.bankName, latest.accountLast4)
             return
         }
+        // A message's side names no bank when nothing matched it to one of the user's
+        // accounts (a parsed SMS, a statement line), so it never moved one: the last 4
+        // alone may be another bank's account, or someone else's. Only a manual account
+        // keeps the last-4 lookup above, as its balance is summed that way.
+        if (bankName == null && txn.smsBody != null) return
         val own = ownBalanceRow(latest.bankName, latest.accountLast4, txn.id)
         if (own != null) {
-            var effect = effectOn(own, txn) { BalanceCalculator.transferLegEffect(own.isLiability, incoming, amount) }
+            var effect = if (otherCurrency(txn, own.currency)) BigDecimal.ZERO
+            else effectOn(own, txn) { BalanceCalculator.transferLegEffect(own.isLiability, incoming, amount) }
             if (revert) effect = effect.negate()
             shiftRowAndDerivedAfter(own, effect)
             return
         }
-        if (!nowRowIfNoOwnRow) return
+        if (!nowRowIfNoOwnRow || otherCurrency(txn, latest.currency)) return
         var effect = BalanceCalculator.transferLegEffect(latest.isLiability, incoming, amount)
         if (revert) effect = effect.negate()
         if (effect.signum() == 0) return

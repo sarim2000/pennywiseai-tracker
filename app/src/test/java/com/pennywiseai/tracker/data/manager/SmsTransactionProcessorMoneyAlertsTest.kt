@@ -82,6 +82,9 @@ class SmsTransactionProcessorMoneyAlertsTest {
     private val alerts = mockk<MoneyAlerts>()
     private val widgets = mockk<TransactionWidgets>()
     private val events = TransactionEvents(AppForegroundState { true })
+    private val linker = mockk<SmsTransferLinker>(relaxed = true)
+
+    private var atmToWallet = false
 
     private val processor = SmsTransactionProcessor(
         appContext = context,
@@ -97,8 +100,9 @@ class SmsTransactionProcessorMoneyAlertsTest {
         database = database,
         moneyAlerts = alerts,
         transactionWidgets = widgets,
-        scanPreferences = mockk { every { atmCashToWallet } returns kotlinx.coroutines.flow.flowOf(false) },
+        scanPreferences = mockk { every { atmCashToWallet } answers { kotlinx.coroutines.flow.flowOf(atmToWallet) } },
         transactionEvents = events,
+        smsTransferLinker = linker,
     )
 
     @Before
@@ -493,7 +497,193 @@ class SmsTransactionProcessorMoneyAlertsTest {
     }
 
     /** The account sits at [before] with a threshold; captures the row the processor saves. */
-    private fun stubBalanceWrite(before: BigDecimal): io.mockk.CapturingSlot<AccountBalanceEntity> {
+    // ── A transfer SMS moves its own account by direction, then links the far side ──
+
+    private fun transfer(fromAccount: String?, toAccount: String?, balance: BigDecimal? = null) =
+        parsed(balance).copy(type = TransactionType.TRANSFER, fromAccount = fromAccount, toAccount = toAccount)
+
+    private fun savedRow(): io.mockk.CapturingSlot<com.pennywiseai.tracker.data.database.entity.TransactionEntity> {
+        val row = slot<com.pennywiseai.tracker.data.database.entity.TransactionEntity>()
+        coEvery { transactions.insertTransaction(capture(row)) } returns 42L
+        return row
+    }
+
+    @Test
+    fun `a transfer out of the SMS's account takes the amount out and names the account as the source`() = runBlocking {
+        val balance = stubBalanceWrite(before = BigDecimal("900"))
+        val row = savedRow()
+
+        val result = processor.saveParsedTransaction(transfer(fromAccount = account, toAccount = "9999"), BODY)
+
+        assertTrue(result.reason, result.success)
+        assertEquals(BigDecimal("850"), balance.captured.balance)
+        assertEquals(bank to account, row.captured.fromBankName to row.captured.fromAccount)
+        assertEquals(null, row.captured.toBankName)
+        coVerify(exactly = 1) { linker.linkLocked(42L, any()) }
+    }
+
+    @Test
+    fun `a transfer into the SMS's account adds the amount and isn't taken for a Cash wallet`() = runBlocking {
+        val balance = stubBalanceWrite(before = BigDecimal("900"))
+        val row = savedRow()
+
+        val result = processor.saveParsedTransaction(transfer(fromAccount = null, toAccount = account), BODY)
+
+        assertTrue(result.reason, result.success)
+        assertEquals(BigDecimal("950"), balance.captured.balance)
+        assertEquals(bank to account, row.captured.toBankName to row.captured.toAccount)
+        // A wallet leg would pin and recompute a manual account in a transaction first.
+        coVerify(exactly = 0) { balances.ensureManualOpening(any(), any()) }
+    }
+
+    @Test
+    fun `a transfer out of a card raises what's owed`() = runBlocking {
+        val balance = stubBalanceWrite(before = BigDecimal("900"), card = true)
+
+        processor.saveParsedTransaction(transfer(fromAccount = account, toAccount = "9999"), BODY)
+
+        assertEquals(BigDecimal("950"), balance.captured.balance)
+    }
+
+    @Test
+    fun `a transfer that states its balance keeps the bank's figure`() = runBlocking {
+        val balance = stubBalanceWrite(before = BigDecimal("900"))
+
+        processor.saveParsedTransaction(transfer(fromAccount = account, toAccount = "9999", balance = BigDecimal("777")), BODY)
+
+        assertEquals(BigDecimal("777"), balance.captured.balance)
+    }
+
+    @Test
+    fun `a transfer whose sides don't name the SMS's account keeps the balance`() = runBlocking {
+        val balance = stubBalanceWrite(before = BigDecimal("900"))
+        val row = savedRow()
+
+        processor.saveParsedTransaction(transfer(fromAccount = "8888", toAccount = "9999"), BODY)
+
+        assertEquals(BigDecimal("900"), balance.captured.balance)
+        assertEquals(null, row.captured.fromBankName)
+    }
+
+    @Test
+    fun `the link runs inside the save's lock, and a failing link doesn't fail the save`() = runBlocking {
+        stubBalanceWrite(before = BigDecimal("900"))
+        var lockedDuringLink = false
+        coEvery { linker.linkLocked(any(), any()) } answers {
+            lockedDuringLink = com.pennywiseai.tracker.data.preferences.BankAccountMergeStore.mutationMutex.isLocked
+            throw IllegalStateException("link failed")
+        }
+
+        val result = processor.saveParsedTransaction(transfer(fromAccount = account, toAccount = "9999"), BODY)
+
+        assertTrue(result.reason, result.success)
+        assertEquals(42L, result.transactionId)
+        assertTrue(lockedDuringLink)
+        assertFalse(com.pennywiseai.tracker.data.preferences.BankAccountMergeStore.mutationMutex.isLocked)
+    }
+
+    private fun ruleOnJuice(vararg actions: RuleAction) {
+        coEvery { rules.getActiveRulesByType(any()) } returns listOf(
+            TransactionRule(
+                name = "Juice transfers",
+                conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Juice")),
+                actions = actions.toList()
+            )
+        )
+        coEvery { rules.saveRuleApplications(any()) } returns Unit
+    }
+
+    @Test
+    fun `a transfer a rule retypes moves its account once, the saved way, and names no side`() = runBlocking {
+        for ((type, expected) in listOf("EXPENSE" to "850", "INCOME" to "950")) {
+            ruleOnJuice(RuleAction(TransactionField.TYPE, ActionType.SET, type))
+            val balance = stubBalanceWrite(before = BigDecimal("900"))
+            val row = savedRow()
+
+            processor.saveParsedTransaction(transfer(fromAccount = account, toAccount = "9999"), BODY)
+
+            assertEquals(type, BigDecimal(expected), balance.captured.balance)
+            assertEquals(type, null, row.captured.fromBankName)
+        }
+    }
+
+    @Test
+    fun `a transfer a rule moves to another account keeps that account's balance and names no side`() = runBlocking {
+        val moved = "9876"
+        ruleOnJuice(RuleAction(TransactionField.BANK_NAME, ActionType.SET, "$bank||$moved"))
+        coEvery { balances.getBalanceCountForAccount(bank, moved) } returns 1
+        coEvery { balances.getLatestBalance(bank, moved) } returns null
+        val saved = slot<AccountBalanceEntity>()
+        coEvery { balances.insertSmsTransactionBalance(bank, moved, any(), any(), any()) } answers {
+            @Suppress("UNCHECKED_CAST")
+            (args[4] as (BigDecimal?) -> AccountBalanceEntity)(BigDecimal("900")).also { saved.captured = it }
+        }
+        val row = savedRow()
+
+        processor.saveParsedTransaction(transfer(fromAccount = account, toAccount = "9999"), BODY)
+
+        assertEquals(BigDecimal("900"), saved.captured.balance)
+        assertEquals(moved, row.captured.accountNumber)
+        assertEquals(listOf(null, account), listOf(row.captured.fromBankName, row.captured.fromAccount))
+    }
+
+    @Test
+    fun `an ATM withdrawal routed to a Cash wallet debits the bank once`() = runBlocking {
+        atmToWallet = true
+        val wallet = AccountBalanceEntity(
+            bankName = "Cash", accountLast4 = "Wallet", balance = BigDecimal("10"),
+            timestamp = LocalDateTime.of(2026, 1, 1, 8, 0), currency = "INR", accountType = "CASH"
+        )
+        coEvery { balances.getAllLatestBalancesOnce() } returns listOf(wallet)
+        coEvery { balances.ensureManualOpening(any(), any()) } returns Unit
+        coEvery { balances.recomputeManualBalance(any(), any()) } returns Unit
+        val balance = stubBalanceWrite(before = BigDecimal("900"))
+        val row = savedRow()
+        val atm = parsed(balance = null).copy(merchant = "ATM Cash Withdrawal", smsBody = "ATM cash withdrawal INR 50")
+
+        val transactionExtension = "com.pennywiseai.tracker.data.database.RoomCompatKt"
+        mockkStatic(transactionExtension)
+        try {
+            coEvery { database.withTransaction(any<suspend () -> Long>()) } coAnswers {
+                secondArg<suspend () -> Long>().invoke()
+            }
+            val result = processor.saveParsedTransaction(atm, atm.smsBody)
+            assertTrue(result.reason, result.success)
+        } finally {
+            unmockkStatic(transactionExtension)
+        }
+
+        assertEquals(SavedType.TRANSFER, row.captured.transactionType)
+        assertEquals("Cash" to "Wallet", row.captured.toBankName to row.captured.toAccount)
+        assertEquals(BigDecimal("850"), balance.captured.balance) // once, not twice
+        coVerify(exactly = 1) { balances.recomputeManualBalance("Cash", "Wallet") }
+    }
+
+    @Test
+    fun `a transfer in another currency than its account keeps the balance`() = runBlocking {
+        val balance = stubBalanceWrite(before = BigDecimal("900"))
+
+        processor.saveParsedTransaction(transfer(fromAccount = account, toAccount = "9999").copy(currency = "USD"), BODY)
+
+        assertEquals(BigDecimal("900"), balance.captured.balance)
+    }
+
+    @Test
+    fun `a transfer out of a loan raises what's owed and one into it lowers it`() = runBlocking {
+        for ((from, to, expected) in listOf(Triple(account, "9999", "950"), Triple("9999", account, "850"))) {
+            val balance = stubBalanceWrite(before = BigDecimal("900"), loan = true)
+
+            processor.saveParsedTransaction(transfer(fromAccount = from, toAccount = to), BODY)
+
+            assertEquals(BigDecimal(expected), balance.captured.balance)
+        }
+    }
+
+    private fun stubBalanceWrite(
+        before: BigDecimal,
+        card: Boolean = false,
+        loan: Boolean = false,
+    ): io.mockk.CapturingSlot<AccountBalanceEntity> {
         val existing = AccountBalanceEntity(
             bankName = bank,
             accountLast4 = account,
@@ -501,6 +691,8 @@ class SmsTransactionProcessorMoneyAlertsTest {
             timestamp = LocalDateTime.of(2026, 1, 1, 9, 0),
             currency = "INR",
             lowBalanceThreshold = threshold,
+            isCreditCard = card,
+            accountType = if (loan) AccountBalanceEntity.LOAN_TYPE else null,
         )
         coEvery { balances.getLatestBalance(bank, account) } returns existing
         val saved = slot<AccountBalanceEntity>()

@@ -308,4 +308,16 @@ class BalanceCalculatorTest {
         )
         assertEquals(setOf("Bank" to "1111"), BalanceCalculator.unanchoredAccounts(rows))
     }
+
+    @Test
+    fun `a transfer SMS moving its own account as money out or in matches the leg a delete takes back`() {
+        val amount = BigDecimal("100")
+        // A debit account, then a card or loan (an amount owed).
+        for (owed in listOf(false, true)) {
+            for ((type, incoming) in listOf(TransactionType.EXPENSE to false, TransactionType.INCOME to true)) {
+                val moved = BalanceCalculator.calculateNewBalance(null, owed, type, amount, BigDecimal("1000")) - BigDecimal("1000")
+                assertEquals("owed=$owed $type", BalanceCalculator.transferLegEffect(owed, incoming, amount), moved)
+            }
+        }
+    }
 }

@@ -17,7 +17,9 @@ import com.pennywiseai.tracker.data.events.TransactionOrigin
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
 import com.pennywiseai.tracker.data.ledger.cashWallets
 import com.pennywiseai.tracker.data.ledger.routeAtmToCashWallet
+import com.pennywiseai.tracker.data.ledger.smsTransferBalanceType
 import com.pennywiseai.tracker.data.ledger.walletLeg
+import com.pennywiseai.tracker.data.ledger.withSmsTransferSides
 import com.pennywiseai.tracker.data.mapper.atEnqueuedAccount
 import com.pennywiseai.tracker.data.mapper.keptOnTrackedAccount
 import com.pennywiseai.tracker.data.mapper.movedOntoManualAccount
@@ -41,6 +43,7 @@ import com.pennywiseai.tracker.domain.service.RuleEngine
 import com.pennywiseai.tracker.domain.spending.MoneyAlertRules
 import com.pennywiseai.tracker.utils.Money
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import java.math.BigDecimal
@@ -72,7 +75,8 @@ class SmsTransactionProcessor @Inject constructor(
     private val moneyAlerts: MoneyAlerts,
     private val transactionWidgets: TransactionWidgets,
     private val scanPreferences: ScanPreferences,
-    private val transactionEvents: TransactionEvents
+    private val transactionEvents: TransactionEvents,
+    private val smsTransferLinker: SmsTransferLinker
 ) {
     private val bankAccountMerges = BankAccountMergeStore(appContext)
     companion object {
@@ -294,11 +298,13 @@ class SmsTransactionProcessor @Inject constructor(
             } else {
                 entityWithRules
             }.keptOnTrackedAccount(parsedTransaction, ::isTrackedAccount).withBalanceOf(parsedTransaction)
+                .withSmsTransferSides(parsedTransaction, bankAccountMerges::resolveSuffix)
 
             // The bank leg moves in processBalanceUpdate below. A Cash wallet on the
             // receiving end is a manual account, derived from its rows: pin its
-            // opening first or the recompute after the insert absorbs this row.
-            val walletLeg = finalEntity.walletLeg()
+            // opening first or the recompute after the insert absorbs this row. A
+            // transfer SMS into its own account names that account, which isn't one.
+            val walletLeg = finalEntity.walletLeg()?.takeIf { it != (finalEntity.bankName to finalEntity.accountNumber) }
             // Likewise a manual account a rule moved the row onto.
             val manualTarget = finalEntity.movedOntoManualAccount(parsedTransaction, accountBalanceRepository::isManualAccount)
             val manualAccounts = listOfNotNull(walletLeg, manualTarget).distinct()
@@ -358,6 +364,14 @@ class SmsTransactionProcessor @Inject constructor(
                             rowId,
                             smsType = parsedTransaction.type
                         )
+                    }
+                    // A transfer to or from your other account at this bank moves that one too.
+                    // The row is saved: a failed link mustn't report it failed, as a retry skips it.
+                    try {
+                        smsTransferLinker.linkLocked(rowId)
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        Log.w(TAG, "Transfer link failed for $rowId: ${e.message}")
                     }
                 }
 
@@ -482,7 +496,9 @@ class SmsTransactionProcessor @Inject constructor(
                     explicitBalance = parsedTransaction.balance,
                     // A loan account's balance is owed too: a payment lowers it (#792).
                     isCreditCard = resolvedIsCreditCard || existingAccount?.isLoan == true,
-                    transactionType = parsedTransaction.type.toEntityType(),
+                    // A transfer SMS moves its own account by direction (out or in).
+                    transactionType = entity.smsTransferBalanceType(smsType, parsedTransaction.type, isFromCard)
+                        ?: parsedTransaction.type.toEntityType(),
                     transactionAmount = parsedTransaction.amount,
                     transactionCurrency = parsedTransaction.currency,
                     accountCurrency = accountCurrency,

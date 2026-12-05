@@ -134,6 +134,8 @@ internal class ScanHarness(
     ),
 ) {
     val store = FakeTransactionStore()
+    /** Transfer rows the writer left for the end-of-scan link (SmsTransferLinker). */
+    val transfersToLink: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     val balanceTimes: MutableList<LocalDateTime> = CopyOnWriteArrayList()
     val builtBalances: MutableList<AccountBalanceEntity> = CopyOnWriteArrayList()
     val filedUnrecognized: MutableList<List<UnrecognizedSmsEntity>> = CopyOnWriteArrayList()
@@ -194,6 +196,7 @@ internal class ScanHarness(
         database = database,
         bankAccountMerges = merges,
         scanContext = scanContext,
+        transfersToLink = transfersToLink,
     )
 
     val classifier = SmsScanClassifier(

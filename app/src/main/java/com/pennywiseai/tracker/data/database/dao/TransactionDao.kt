@@ -57,9 +57,10 @@ internal const val MERCHANT_SUGGESTIONS_SQL = """
  * is one row filed under one account (the source for a manual one, the account whose
  * SMS created it otherwise), so the other side only finds it by `to_bank_name` /
  * `to_account` or `from_bank_name` / `from_account`, matched exactly. A bank name is
- * only set when the user, a rule or ATM routing chose that account, so plain parsed
- * SMS transfers (no bank) never match. Marked pairs, whose legs are already filed one
- * per account, are left to their own rows. One SELECT, so a row that matches more
+ * only set when the user, a rule or ATM routing chose that account, or when a transfer
+ * SMS moved it (its own account, and your other account at the same bank: see
+ * SmsTransferLinker), so a side an SMS only names by last 4 never matches. Marked
+ * pairs, whose legs are already filed one per account, are left to their own rows. One SELECT, so a row that matches more
  * than one way is listed once. Mirrors `TransferRows.isStandaloneTransferFor`.
  *
  * The NOT EXISTS leaves out a transfer the account already has its own row for (its
@@ -882,6 +883,23 @@ interface TransactionDao {
         targetAccountLast4: String,
         updatedAt: LocalDateTime
     ): Int
+
+    /**
+     * Names a transfer's destination as the user's account at [bankName], once the transfer
+     * moved that account's balance (SmsTransferLinker). Only a side that named no bank.
+     */
+    @Query("""
+        UPDATE transactions SET to_bank_name = :bankName, to_account = :accountLast4, updated_at = :updatedAt
+        WHERE id = :id AND to_bank_name IS NULL
+    """)
+    suspend fun setTransferToSide(id: Long, bankName: String, accountLast4: String, updatedAt: LocalDateTime): Int
+
+    /** [setTransferToSide] for the transfer's source. */
+    @Query("""
+        UPDATE transactions SET from_bank_name = :bankName, from_account = :accountLast4, updated_at = :updatedAt
+        WHERE id = :id AND from_bank_name IS NULL
+    """)
+    suspend fun setTransferFromSide(id: Long, bankName: String, accountLast4: String, updatedAt: LocalDateTime): Int
 
     @Transaction
     @Query("""

@@ -96,6 +96,50 @@ open class AccountBalanceRepository @Inject constructor(
         accountBalanceDao.getOwnBalanceRow(bankName, accountLast4, transactionId) != null
 
     /**
+     * Writes the row a transfer SMS moves the user's other account at the same bank by
+     * (its far side, see SmsTransferLinker): the balance just before [at] plus the leg's
+     * effect, carried to the derived rows after it as [insertSmsTransactionBalance] does.
+     * The row holds no SMS text, so it is never an anchor, and is stamped created now, so a
+     * resync never takes it for a row that survived the wipe. A row already stamped [at]
+     * keeps its place: the leg goes a millisecond later, as the unique index would
+     * replace it. The account fields are its latest row's; a card's or loan's limit is
+     * the one in force at [at]. Null, writing nothing, when the account has no row.
+     */
+    suspend fun insertTransferLegBalance(
+        bankName: String,
+        accountLast4: String,
+        at: LocalDateTime,
+        transactionId: Long,
+        incoming: Boolean,
+        amount: BigDecimal,
+        rebuildStartedAt: LocalDateTime? = null
+    ): AccountBalanceEntity? = database.withTransaction {
+        val latest = accountBalanceDao.getLatestBalance(bankName, accountLast4) ?: return@withTransaction null
+        var stamp = at
+        while (accountBalanceDao.existsBalanceAt(bankName, accountLast4, stamp)) stamp = stamp.plusNanos(1_000_000)
+        val prior = accountBalanceDao.getBalanceAtOrBefore(bankName, accountLast4, stamp)
+        // The leg adds to the balance before it: never one in another currency than the account's now.
+        if (prior != null && prior.currency != latest.currency) return@withTransaction null
+        insertSmsTransactionBalance(bankName, accountLast4, stamp, rebuildStartedAt) { before ->
+            latest.copy(
+                id = 0,
+                balance = (before ?: BigDecimal.ZERO) +
+                    BalanceCalculator.transferLegEffect(latest.isLiability, incoming, amount),
+                timestamp = stamp,
+                transactionId = transactionId,
+                creditLimit = prior?.creditLimit ?: latest.creditLimit,
+                smsSource = null,
+                sourceType = "TRANSACTION",
+                createdAt = LocalDateTime.now()
+            )
+        }
+    }
+
+    /** The oldest row [transactionId] wrote on the account, or null if it never moved it. */
+    suspend fun getOwnBalanceRow(bankName: String, accountLast4: String, transactionId: Long): AccountBalanceEntity? =
+        ownBalanceRow(bankName, accountLast4, transactionId)
+
+    /**
      * Removes [transactionId]'s balance rows before its SMS is applied again,
      * taking back what each row changed from the derived rows after it, so
      * [insertSmsTransactionBalance] doesn't count it twice (#982).

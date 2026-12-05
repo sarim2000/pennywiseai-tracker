@@ -164,6 +164,17 @@ class TransferRowsTest {
     }
 
     @Test
+    fun `a transfer SMS linked to your other account at the bank is minus in its own, plus in the other`() {
+        val linked = row(
+            1, TransactionType.TRANSFER, fromAccount = "5202", toBank = SOURCE_BANK, toAccount = "7300", smsBody = "synthetic",
+        )
+        val other = TransferRows.accountKey(SOURCE_BANK, "7300")
+        assertEquals("-", TransferRows.transferSign(linked, source))
+        assertEquals("+", TransferRows.transferSign(linked, other))
+        assertEquals(listOf(1L), ids(filterTransactionsByAccount(listOf(linked), other)))
+    }
+
+    @Test
     fun `an incoming row whose unknown source shares the target's last four still gets a plus`() {
         val incoming = row(
             1, TransactionType.TRANSFER, bank = TARGET_BANK, account = "0100", fromAccount = "0100", fromBank = null,

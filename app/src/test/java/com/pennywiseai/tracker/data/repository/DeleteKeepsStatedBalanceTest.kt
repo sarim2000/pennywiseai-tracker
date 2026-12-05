@@ -47,6 +47,7 @@ class DeleteKeepsStatedBalanceTest {
             "getLatestBalance" -> rows.filter(::account).maxByOrNull { it.timestamp }
             "getLatestBalanceByLast4" -> rows.filter { it.accountLast4 == args[0] }.maxByOrNull { it.timestamp }
             "getOpeningRow" -> null
+            "existsBalanceAt" -> rows.any { account(it) && it.timestamp == args[2] }
             "countSmsSourcedBalances" -> rows.count { account(it) && it.smsSource != null }
             "getBalanceAtOrBefore" -> rows.filter { account(it) && it.timestamp <= args[2] as LocalDateTime }
                 .maxByOrNull { it.timestamp }
@@ -507,10 +508,68 @@ class DeleteKeepsStatedBalanceTest {
         assertEquals(2, pages) // 100 rows, then 51 ending at the anchor: not every later row at once
     }
 
+    /**
+     * A transfer SMS from ACCT to FAR at the same bank: its own row (balance stated
+     * or not), then the far account's leg as SmsTransferLinker writes it.
+     */
+    private fun linkedTransfer(ownStated: String? = null): TransactionEntity {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+        sms(2, 9, TransactionType.EXPENSE, "10.00", statedBalance = "500.00", acct = FAR)
+        sms(9, 10, TransactionType.EXPENSE, "100.00", statedBalance = ownStated)
+        runBlocking { repo.insertTransferLegBalance(BANK, FAR, at(10), 9, incoming = true, amount = BigDecimal("100.00")) }
+        return transfer(toBank = BANK, toAcct = FAR, body = "synthetic transfer sms")
+            .copy(balanceAfter = ownStated?.let(::BigDecimal))
+    }
+
+    @Test
+    fun `deleting and restoring a linked SMS transfer moves both accounts back and forth`() {
+        val linked = linkedTransfer()
+        assertEquals(listOf(9 to "1000.00", 10 to "900.00"), history())
+        assertEquals(listOf(9 to "500.00", 10 to "600.00"), history(acct = FAR))
+        val before = snapshot()
+
+        runBlocking { repo.applyDeleteBalanceShift(linked) }
+        assertEquals(listOf(9 to "1000.00", 10 to "1000.00"), history())
+        assertEquals(listOf(9 to "500.00", 10 to "500.00"), history(acct = FAR))
+
+        runBlocking { repo.applyRestoreBalanceShift(linked) }
+        assertEquals(before, snapshot())
+    }
+
+    @Test
+    fun `deleting a linked transfer whose SMS stated the balance keeps it and takes back the far leg`() {
+        val linked = linkedTransfer(ownStated = "880.00")
+        runBlocking { repo.applyDeleteBalanceShift(linked) }
+        assertEquals(listOf(9 to "1000.00", 10 to "880.00"), history()) // the bank's figure
+        assertEquals(listOf(9 to "500.00", 10 to "500.00"), history(acct = FAR))
+    }
+
+    @Test
+    fun `an amount edit on a linked transfer moves both and keeps a later stated balance`() {
+        val linked = linkedTransfer()
+        sms(3, 11, TransactionType.EXPENSE, "10.00", statedBalance = "590.00", acct = FAR)
+        sms(4, 12, TransactionType.EXPENSE, "10.00", acct = FAR)
+
+        shift(linked, linked.copy(amount = BigDecimal("150.00")))
+
+        assertEquals(listOf(9 to "1000.00", 10 to "850.00"), history())
+        assertEquals(listOf(9 to "500.00", 10 to "650.00", 11 to "590.00", 12 to "580.00"), history(acct = FAR))
+        assertEquals(4, history(acct = FAR).size) // no now-row
+    }
+
+    @Test
+    fun `a linked transfer turned into an expense moves its own account once and gives the far leg back`() {
+        val linked = linkedTransfer()
+        shift(linked, linked.copy(transactionType = TransactionType.EXPENSE))
+        assertEquals(listOf(9 to "1000.00", 10 to "900.00"), history())
+        assertEquals(listOf(9 to "500.00", 10 to "500.00"), history(acct = FAR))
+    }
+
     private fun latest() = rows.filter { it.bankName == BANK && it.accountLast4 == ACCT }.maxBy { it.timestamp }
 
     private companion object {
         const val BANK = "Test Bank"
         const val ACCT = "1234"
+        const val FAR = "5678"
     }
 }

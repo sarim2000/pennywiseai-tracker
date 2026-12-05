@@ -161,6 +161,15 @@ class CardBillTest {
     }
 
     @Test
+    fun `a transfer SMS linked into the card at its bank pays it once`() {
+        // Filed under the paying account, both sides named with the bank by the save and the link.
+        val linked = tx("2026-03-16", "1000", TransactionType.TRANSFER, account = "1111", to = "0000", sms = "synthetic")
+            .copy(fromAccount = "1111", fromBankName = "Test Bank", toBankName = "Test Bank")
+
+        assertEquals(d("3000"), CardBills.status(card(), listOf(linked), date("2026-03-20")).bill!!.remaining)
+    }
+
+    @Test
     fun `no due day or amount means unknown, never guessed`() {
         val noDueDay = CardBills.status(card(dueDay = null), emptyList(), date("2026-03-20"))
         val noAmount = CardBills.status(card(bill = null, enteredOn = null), emptyList(), date("2026-03-20"))

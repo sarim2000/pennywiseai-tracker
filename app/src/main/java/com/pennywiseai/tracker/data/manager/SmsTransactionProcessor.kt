@@ -43,6 +43,7 @@ import com.pennywiseai.tracker.domain.service.RuleEngine
 import com.pennywiseai.tracker.domain.spending.MoneyAlertRules
 import com.pennywiseai.tracker.utils.Money
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import java.math.BigDecimal
@@ -74,7 +75,8 @@ class SmsTransactionProcessor @Inject constructor(
     private val moneyAlerts: MoneyAlerts,
     private val transactionWidgets: TransactionWidgets,
     private val scanPreferences: ScanPreferences,
-    private val transactionEvents: TransactionEvents
+    private val transactionEvents: TransactionEvents,
+    private val smsTransferLinker: SmsTransferLinker
 ) {
     private val bankAccountMerges = BankAccountMergeStore(appContext)
     companion object {
@@ -362,6 +364,14 @@ class SmsTransactionProcessor @Inject constructor(
                             rowId,
                             smsType = parsedTransaction.type
                         )
+                    }
+                    // A transfer to or from your other account at this bank moves that one too.
+                    // The row is saved: a failed link mustn't report it failed, as a retry skips it.
+                    try {
+                        smsTransferLinker.linkLocked(rowId)
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        Log.w(TAG, "Transfer link failed for $rowId: ${e.message}")
                     }
                 }
 

@@ -98,6 +98,13 @@ interface AccountBalanceDao {
     """)
     suspend fun getOwnBalanceRow(bankName: String, accountLast4: String, transactionId: Long): AccountBalanceEntity?
 
+    /** Whether the account has a row stamped exactly [at]: inserting another there replaces it (unique index). */
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM account_balances
+        WHERE bank_name = :bankName AND account_last4 = :accountLast4 AND timestamp = :at)
+    """)
+    suspend fun existsBalanceAt(bankName: String, accountLast4: String, at: LocalDateTime): Boolean
+
     @Query("""
         SELECT * FROM account_balances
         WHERE bank_name = :bankName AND account_last4 = :accountLast4

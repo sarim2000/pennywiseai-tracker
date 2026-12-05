@@ -15,7 +15,9 @@
 #   ./init.sh            # verify everything (default)
 #   ./init.sh parser     # parser-core JVM tests only  (fast; use for parser work)
 #   ./init.sh app        # app compile + unit tests (:app, :core:designsystem, :feature:*) only
-#   ./init.sh all        # same as no argument
+#   ./init.sh kmp        # KMP modules (:shared, core/*): JVM host tests; on macOS also
+#                        # their iOS simulator compile and the PennyWiseKit framework link
+#   ./init.sh all        # same as no argument (format, parser, app and kmp)
 #   ./init.sh format     # format check only (what the .githooks/pre-push hook runs)
 #   ./init.sh jdk-home   # print the path to an already installed JDK 21
 #
@@ -124,13 +126,44 @@ verify_app() {
   run ./gradlew :app:testStandardDebugUnitTest :core:designsystem:testDebugUnitTest :feature:exchangerates:testDebugUnitTest :feature:learnedcategories:testDebugUnitTest :shared:testAndroidHostTest
 }
 
+# :shared and every core/* or feature/* module built with a pennywise.kmp.* plugin.
+kmp_modules() {
+  local script dir
+  echo ":shared"
+  for script in core/*/build.gradle.kts feature/*/build.gradle.kts; do
+    if grep -q 'id("pennywise\.kmp\.' "$script"; then
+      dir="${script%/build.gradle.kts}"
+      echo ":${dir//\//:}"
+    fi
+  done
+}
+
+verify_kmp() {
+  local module
+  local -a tasks=()
+  while IFS= read -r module; do
+    tasks+=("$module:testAndroidHostTest")
+    if [[ "$(uname)" == "Darwin" ]]; then
+      tasks+=("$module:compileKotlinIosSimulatorArm64")
+    fi
+  done < <(kmp_modules)
+  if [[ "$(uname)" == "Darwin" ]]; then
+    tasks+=(":iosUmbrella:linkDebugFrameworkIosSimulatorArm64")
+  fi
+  run ./gradlew "${tasks[@]}"
+}
+
 case "$TARGET" in
   format) verify_format ;;
   parser) verify_format; verify_parser ;;
   app)    verify_format; verify_app ;;
-  all)    verify_format; verify_parser; verify_app ;;
+  kmp)    verify_format; verify_kmp ;;
+  all)
+    # verify_kmp adds the iOS compile and framework link on macOS only.
+    verify_format; verify_parser; verify_app; verify_kmp
+    ;;
   *)
-    echo "Unknown target: '$TARGET' (expected: format | parser | app | all)" >&2
+    echo "Unknown target: '$TARGET' (expected: format | parser | app | kmp | all)" >&2
     exit 2
     ;;
 esac

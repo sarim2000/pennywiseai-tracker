@@ -141,11 +141,20 @@ app/
 └── build.gradle.kts             # Flavors: standard, fdroid
 core/designsystem/               # PennyWiseTheme, ui.theme tokens, fonts, LocalBlurEffects,
 │                                #   overscroll effect, appearance enums (same packages as before the move)
+│                                #   Android-only for now; becomes Compose Multiplatform later
+core/                            # Kotlin Multiplatform (Android + iOS), empty until code moves in;
+│                                #   each module's README.md says what belongs there
+├── common/ decimal/ model/      # Helpers, the Decimal amount type, plain models (Money, Currency)
+├── database/ datastore/         # Room KMP database, DataStore preferences
+├── data/ domain/                # Repositories, use cases and business math
+├── backup/ network/ platform/   # Backup format + crypto, Ktor clients, platform interfaces
+└── resources/ ui/ navigation/   # Compose resources (strings), shared components, NavKeys
 feature/exchangerates/           # Exchange-rates screen + ViewModel (package presentation.exchangerates)
 feature/learnedcategories/       # Learned-categories screen + ViewModel (package presentation.settings)
-build-logic/                     # Convention plugins: pennywise.android.compose-library / .feature
+build-logic/                     # Convention plugins: pennywise.android.* and pennywise.kmp.*
 parser-core/                     # Bank SMS parsers (Kotlin Multiplatform)
-shared/                          # KMP code shared with iOS
+shared/                          # KMP code shared with the current iOS app ("Shared" framework)
+iosUmbrella/                     # "PennyWiseKit" framework: the iOS entry points of the KMP modules
 iosApp/                          # Swift iOS app
 pennywise-web/                   # Web deployment (Cloudflare Worker + server/)
 ```
@@ -195,6 +204,29 @@ graph as a whole.
    has no Android API. A new module is split off only when its package has no
    back-edges into `:app`. It depends on other modules with `implementation`, and
    uses `api` only for a contract that is actually public.
+
+### Kotlin Multiplatform modules
+
+The `core/*` modules other than `:core:designsystem` are Kotlin Multiplatform
+(`android`, plus `iosArm64` and `iosSimulatorArm64` on Mac hosts), built with the
+`pennywise.kmp.*` plugins ([`build-logic`](#build-logic)) in package
+`com.pennywiseai.core.<name>`. They start empty; code moves in one mechanical,
+behaviour-preserving PR at a time. Each README.md lists what belongs in the
+module and what it may depend on.
+
+- **Feature modules** are created one at a time with `pennywise.kmp.feature`, as
+  `feature/<name>` in package `com.pennywiseai.feature.<name>`, when that
+  feature's screens move to shared code. The plugin wires in `:core:ui`.
+  `:core:designsystem` joins once it is Compose Multiplatform. The two existing
+  feature modules stay Android libraries until then.
+- **iOS** links `:iosUmbrella`'s `PennyWiseKit` framework. The current iOS app
+  still links `:shared`'s `Shared`, and both build from the same checkout.
+- **Guards:** `ArchitectureTest` keeps commonMain free of `android.*`, `java.*`,
+  `javax.*` and `R` imports, stops a feature importing another feature, keeps
+  feature code out of `:core:ui` and Compose out of `:core:domain`.
+  `ModuleGraphRatchetTest` compares the Gradle module graph with
+  `config/architecture/module-graph.txt` and rejects any feature-to-feature edge.
+- **Verify** with `./init.sh kmp` (included in `./init.sh`; the iOS compile runs on macOS only).
 
 ### `:core:designsystem`
 
@@ -247,15 +279,29 @@ also reads for the screen's title and subtitle.
 
 ### `build-logic`
 
-The included build `build-logic` (shares `gradle/libs.versions.toml`) holds two
+The included build `build-logic` (shares `gradle/libs.versions.toml`) holds the
 precompiled script plugins.
 `pennywise.android.compose-library` sets what the Android library modules share
-with `:app`: compileSdk 37, minSdk 26, Compose, Java/Kotlin target 17, the
+with `:app`: compileSdk 37.1, minSdk 26, Compose, Java/Kotlin target 17, the
 Material 3 Expressive opt-in and `isReturnDefaultValues` for unit tests.
 `pennywise.android.feature` adds KSP, the Hilt plugin and the Hilt compiler.
 A module still declares its namespace and every dependency it compiles against.
-`:app`, `:shared`, `:parser-core` and `:baselineprofile` don't use them; change
-`:app`'s copy of these settings together with the plugin.
+`:app` and `:baselineprofile` don't use them; change `:app`'s copy of these
+settings together with the plugin.
+
+The Kotlin Multiplatform plugins build on each other. Versions are in
+[kmp-dependency-matrix.md](kmp-dependency-matrix.md).
+
+| Plugin | Adds |
+|---|---|
+| `pennywise.kmp.base` | Kotlin Multiplatform, JDK 21 toolchain, `iosArm64` + `iosSimulatorArm64` on Mac hosts. `:parser-core` uses it with its own `jvm` and published iOS targets |
+| `pennywise.kmp.library` | + the Android target (compileSdk 37.1, minSdk 26, JVM target 17, host tests) and `kotlin-test` in `commonTest`. Used by `:shared` |
+| `pennywise.kmp.room` | + KSP with the Room compiler for every target, the Room runtime and `room.schemaLocation` = the module's `schemas/`. Used by `:shared` |
+| `pennywise.kmp.compose` | + Compose Multiplatform, the Compose compiler with `:app`'s stability config, the Material 3 Expressive opt-in |
+| `pennywise.kmp.feature` | + JetBrains lifecycle (ViewModel, runtime-compose, Navigation 3 ViewModel scoping), Navigation 3 UI and Metro |
+
+The module sets its namespace (`kotlin { android { namespace = "…" } }`) and its
+dependencies.
 
 ### Enforced by `ArchitectureTest`
 
@@ -429,6 +475,33 @@ green but add a warning annotation and list the findings in the job summary.
   `koverXmlReportDebug` for modules using the `build-logic` convention plugins.
   Reports go to `<module>/build/reports/kover/`. Generated Hilt and Compose
   classes are included in the totals.
+
+## CI required checks
+
+Branch protection on `main` should require two checks, not the jobs under them:
+
+- **Check** (`test.yml`): passes when no other job in that workflow failed or
+  was cancelled.
+- **iOS Tests result** (`ios-tests.yml`): passes when **iOS Tests** passed, or
+  was skipped because the PR touches no iOS-relevant path. It fails when the
+  tests failed or were cancelled, or the path check itself failed.
+
+`ios-tests.yml` runs on every PR to `main` and every push to `main`, with no
+top-level `paths:` filter. GitHub never reports a check for a workflow that a
+path filter skipped, so a required check from one would block unrelated PRs
+forever.
+Instead, its **iOS changes** job uses `dorny/paths-filter`: on a PR, the macOS
+**iOS Tests** job runs only if the PR touches `core/`, `feature/`,
+`parser-core/`, `shared/`, `iosApp/`, `iosUmbrella/`, `gradle/`,
+`build-logic/`, a root `*.gradle.kts`, `gradle.properties`, `gradlew`,
+`init.sh` or the workflow itself. Pushes to `main` and manual runs always run
+it. When a new module or file starts feeding the iOS build, add it to that
+filter.
+
+Branch protection is a repository setting (Settings → Branches or Rulesets), so
+no PR can change it: a maintainer adds the checks there. GitHub only lists
+checks that have reported recently, so let the workflow run once first.
+**Upgrade Test (API 26)** stays path-filtered and is not required.
 
 ## Performance Considerations
 

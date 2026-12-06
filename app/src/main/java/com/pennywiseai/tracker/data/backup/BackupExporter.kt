@@ -30,6 +30,22 @@ import javax.inject.Singleton
 // OutOfMemoryError isn't an Exception: without this, too many photos crash the app.
 private const val TOO_LARGE = "Export failed: too many receipt photos for one backup. Turn off \"Include receipt photos\" and try again."
 
+/**
+ * A deleted transaction as a backup carries it (#1690): a record that the user deleted
+ * this SMS, so a rescan after a restore skips it (it matches on sms_body + sms_sender).
+ * Its links go: nothing restores as attached to a deleted row, on any app version.
+ */
+internal fun TransactionEntity.asDeletedRecord(): TransactionEntity = copy(
+    isDeleted = true,
+    loanId = null,
+    loanContribution = null,
+    lentSharesTotal = null,
+    receiptPath = null,
+    groupId = null,
+    transferPairId = null,
+    duplicateOfId = null
+)
+
 @Singleton
 class BackupExporter @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -92,6 +108,10 @@ class BackupExporter @Inject constructor(
     private suspend fun createBackup(privacy: ExportPrivacy, includeReceipts: Boolean): PennyWiseBackup {
         // Get all database data (including linked duplicates so duplicate_of_id clusters restore intact)
         val transactions = database.transactionDao().getAllActiveTransactionsIncludingDuplicatesSync()
+        // FULL only: the other modes redact sms_body, the one thing the rescan matches on.
+        val deletedSmsRecords = if (privacy == ExportPrivacy.FULL) {
+            database.transactionDao().getDeletedSmsTransactions().map { it.asDeletedRecord() }
+        } else emptyList()
         val categories = database.categoryDao().getAllCategories().first()
         val cards = database.cardDao().getAllCards().first()
         val accountBalances = database.accountBalanceDao().getAllBalances().first()
@@ -263,7 +283,8 @@ class BackupExporter @Inject constructor(
                 )
             ),
             database = DatabaseSnapshot(
-                transactions = finalTransactions,
+                // Counts, date range, children and receipts above cover the live rows only.
+                transactions = finalTransactions + deletedSmsRecords,
                 categories = categories,
                 cards = cards,
                 accountBalances = accountBalances,

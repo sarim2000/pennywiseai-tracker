@@ -295,13 +295,15 @@ class BackupImporter @Inject constructor(
                 // Backup id → inserted id, so goal contributions and linked duplicates
                 // point cleanly to surviving restored transaction rows.
                 val restoredTransactionIds = HashMap<Long, Long>()
-                val sortedTransactions = backup.database.transactions.sortedBy { it.duplicateOfId != null }
+                val (deletedRows, liveRows) = backup.database.transactions.partition { it.isDeleted }
+                val sortedTransactions = liveRows.sortedBy { it.duplicateOfId != null }
                 sortedTransactions.insertEachCounting({ skippedRows++ }) { transaction ->
                     val mappedDuplicateOf = transaction.duplicateOfId?.let { restoredTransactionIds[it] }
                     val newId = database.transactionDao().insertTransaction(cleanTransaction(transaction, mappedDuplicateOf))
                     if (transaction.id != 0L && newId > 0L) restoredTransactionIds[transaction.id] = newId
                     importedTransactions++
                 }
+                restoreDeletedRecords(deletedRows, keepIds = true, ::resolveProfileId) { skippedRows++ }
 
                 backup.database.cards.insertEachCounting({ skippedRows++ }) { card ->
                     database.cardDao().insertCard(card)
@@ -561,7 +563,8 @@ class BackupImporter @Inject constructor(
                 // Import transactions (skip duplicates by hash). Insert winners (duplicateOfId == null)
                 // before linked duplicates so oldToNewTransactionIdMap already holds each cluster's
                 // winner ID when remapping duplicateOfId.
-                val sortedTransactions = backup.database.transactions.sortedBy { it.duplicateOfId != null }
+                val (deletedRows, liveRows) = backup.database.transactions.partition { it.isDeleted }
+                val sortedTransactions = liveRows.sortedBy { it.duplicateOfId != null }
                 sortedTransactions.insertEachCounting({ skippedRows++ }) { transaction ->
                     if (!existingTransactionHashes.contains(transaction.transactionHash)) {
                         val oldId = transaction.id
@@ -590,6 +593,7 @@ class BackupImporter @Inject constructor(
                         skippedDuplicates++
                     }
                 }
+                restoreDeletedRecords(deletedRows, keepIds = false, ::resolveProfileId) { skippedRows++ }
                 
                 // Import other entities with duplicate checking
                 importCardsWithMerge(backup.database.cards) { skippedRows++ }
@@ -759,6 +763,37 @@ class BackupImporter @Inject constructor(
         }
     }
     
+    private val MERGED_PREFIX = "MERGED_"
+
+    /**
+     * Deleted transactions (#1690) go in as deleted records, after the live rows, so a
+     * rescan still knows the user deleted that SMS. Never counted and never mapped, so no
+     * child, link, goal or balance row attaches to one in either mode. A full restore keeps
+     * the id, like every row; a merge takes a new one. A hash already here is ignored (-1):
+     * a repeat merge adds nothing. A merge also skips an SMS this phone already has a row
+     * for, live or deleted: that row covers the rescan, and deleting it later would write
+     * the hash the record holds.
+     */
+    internal suspend fun restoreDeletedRecords(
+        rows: List<TransactionEntity>,
+        keepIds: Boolean,
+        resolveProfileId: (Long?) -> Long?,
+        onSkip: () -> Unit
+    ) {
+        rows.insertEachCounting(onSkip) { row ->
+            val body = row.smsBody
+            if (!keepIds && body != null &&
+                database.transactionDao().getAnyBySmsBetween(body, row.smsSender, row.dateTime, row.dateTime) != null
+            ) return@insertEachCounting
+            // A merged record's hash leaves the form a delete on this phone writes (DELETED_<id>_<hash>),
+            // so no local row's later delete can collide with it, whatever its id or edited date.
+            val hash = if (keepIds || row.transactionHash.startsWith(MERGED_PREFIX)) row.transactionHash else MERGED_PREFIX + row.transactionHash
+            database.transactionDao().insertTransaction(
+                row.asDeletedRecord().copy(id = if (keepIds) row.id else 0, profileId = resolveProfileId(row.profileId), transactionHash = hash)
+            )
+        }
+    }
+
     /**
      * Import cards with duplicate checking
      */

@@ -198,6 +198,14 @@ fun TransactionsScreen(
     val listState = rememberSaveable(saver = LazyListState.Saver) {
         LazyListState()
     }
+    // A new search starts at its first result, not under the old scroll position (#1685).
+    var scrolledFor by rememberSaveable { mutableStateOf(searchQuery) }
+    LaunchedEffect(searchQuery) {
+        if (searchQuery != scrolledFor) {
+            scrolledFor = searchQuery
+            listState.scrollToItem(0)
+        }
+    }
     // Cache expensive operations
     val timePeriods = remember { TimePeriod.values().toList() }
     val customRangeLabel = remember(customDateRange, AppDates.dateFormatStyle) {

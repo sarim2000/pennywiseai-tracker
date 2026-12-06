@@ -100,6 +100,41 @@ class BackupModelsTest {
         assertNull(backupJson.decodeFromString<TransactionEntity>(shape).reimbursementStatus)
     }
 
+    /** #1690: a deleted SMS row rides along as a deleted record with what the rescan matches on, and no links. */
+    @Test
+    fun deletedSmsTransactionSurvivesBackupAsDeletedRecord() {
+        val deleted = TransactionEntity(id = 12, amount = BigDecimal("250.00"), merchantName = "Example store",
+            category = "Shopping", transactionType = TransactionType.EXPENSE,
+            dateTime = LocalDateTime.of(2026, 1, 1, 9, 30), transactionHash = "DELETED_12_synthetic-hash",
+            smsBody = "Synthetic debit of 250.00 at Example store", smsSender = "EXMPLBNK", isDeleted = true,
+            loanId = 3, groupId = 4, receiptPath = "receipts/synthetic.jpg", transferPairId = "synthetic-pair",
+            reimbursementStatus = ReimbursementStatus.PENDING, reimbursedById = 9)
+        val backup = PennyWiseBackup(database = DatabaseSnapshot(transactions = listOf(deleted.asDeletedRecord())))
+
+        val restored = backupJson.decodeFromString<PennyWiseBackup>(backupJson.encodeToString(backup))
+            .database.transactions.single()
+
+        assertTrue(restored.isDeleted)
+        assertEquals(deleted.smsBody, restored.smsBody)
+        assertEquals(deleted.smsSender, restored.smsSender)
+        assertEquals(deleted.dateTime, restored.dateTime)
+        assertEquals(deleted.transactionHash, restored.transactionHash)
+        assertEquals(listOf(null, null, null, null, null, null), listOf(restored.loanId, restored.groupId,
+            restored.receiptPath, restored.transferPairId, restored.reimbursementStatus, restored.reimbursedById))
+    }
+
+    /** #1690: a backup from before deleted records (no isDeleted key at all) restores every row live, as before. */
+    @Test
+    fun oldBackupWithoutDeletedRecords_restoresEveryRowLive() {
+        val oldShape = """
+            {"_format":"PennyWise Backup v1.3","database":{"transactions":[
+             {"id":1,"amount":"10","merchantName":"Example","category":"Food","transactionType":"EXPENSE",
+              "dateTime":"2026-01-01T00:00:00","transactionHash":"synthetic-old-1","smsBody":"Synthetic debit"}]}}
+        """.trimIndent()
+        val rows = backupJson.decodeFromString<PennyWiseBackup>(oldShape).database.transactions
+        assertEquals(listOf(false), rows.map { it.isDeleted })
+    }
+
     @Test
     fun transferPairIdSurvivesBackupRoundtrip() {
         val leg = TransactionEntity(amount = BigDecimal.ONE, merchantName = "Example transfer",

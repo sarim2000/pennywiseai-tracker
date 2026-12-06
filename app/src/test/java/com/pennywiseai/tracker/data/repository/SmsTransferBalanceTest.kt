@@ -371,6 +371,18 @@ class SmsTransferBalanceTest {
     }
 
     @Test
+    fun `a move onto an SMS account whose rows keep the INR default is judged by its bank's currency`() = runBlocking {
+        opening("5000")
+        // A UAE bank's account whose rows still carry the legacy INR default: its currency is AED.
+        opening("3000", bank = UAE_BANK, acct = B)
+        val t = txn(1, "500").copy(currency = "AED")
+        txns[t.id] = t
+        book(t)
+        repo.applyTransactionBalanceShift(t, t.copy(toAccount = B, toBankName = UAE_BANK))
+        assertEquals(0, BigDecimal("3500").compareTo(latest(B, UAE_BANK)!!.balance))
+    }
+
+    @Test
     fun `a marked pair's leg moves its account as its ledger type`() {
         val source = txn(1, "500", to = B).copy(transferPairId = "pair")
         val destination = source.copy(id = 2, accountNumber = B)
@@ -384,6 +396,7 @@ class SmsTransferBalanceTest {
         const val B = "2222"
         const val UNTRACKED = "9999"
         const val OTHER_BANK = "Other Bank"
+        const val UAE_BANK = "Liv Bank"
         const val ROOM_COMPAT = "com.pennywiseai.tracker.data.database.RoomCompatKt"
     }
 }

@@ -1158,7 +1158,10 @@ open class AccountBalanceRepository @Inject constructor(
         if (atBank == null && txn.smsBody != null) return
         // An amount in another currency than the account's never moves it (never sum
         // across currencies). With no row of its own there, a later undo moves nothing too.
-        if (txn.currency != latest.currency) return
+        // Resolved, as an SMS account at a non-INR bank may still store the INR default.
+        val accountCurrency =
+            CurrencyFormatter.resolveAccountCurrency(latest.sourceType, latest.currency, latest.bankName)
+        if (txn.currency != accountCurrency) return
         var effect = BalanceCalculator.transferLegEffect(latest.isLiability, incoming, amount)
         if (revert) effect = effect.negate()
         if (effect.signum() == 0) return

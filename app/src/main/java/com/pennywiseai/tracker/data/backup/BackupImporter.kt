@@ -1482,7 +1482,7 @@ private const val CURRENCY_FILTERED_SCHEMA = 74
 
 /**
  * A merged balance row that lands on a row this phone already has (same account and time):
- * the account's settings (profile, alias, type, currency, card days) come from the backup, as
+ * the account's settings (profile, alias, type, card days) come from the backup, as
  * before, but the figure and its transaction stay the phone's. The phone's row agrees with the
  * phone's own transactions; the backup's copy of one was skipped as a duplicate, and taking its
  * figure would drop a live transaction from the balance (#1718). A limit only the backup has is kept.
@@ -1494,7 +1494,9 @@ internal fun AccountBalanceEntity.keepingLedgerOf(local: AccountBalanceEntity?):
         copy(
             id = local.id,
             balance = local.balance,
-            creditLimit = local.creditLimit ?: creditLimit,
+            // A figure never changes currency: the phone's balance stays in the phone's currency.
+            currency = local.currency,
+            creditLimit = local.creditLimit ?: creditLimit.takeIf { currency == local.currency },
             transactionId = local.transactionId,
             smsSource = local.smsSource,
             sourceType = local.sourceType,

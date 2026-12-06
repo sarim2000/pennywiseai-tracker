@@ -49,6 +49,15 @@ class BackupMergeBalanceLinkTest {
     }
 
     @Test
+    fun `the phone's figure keeps the phone's currency`() {
+        val local = row(null).copy(balance = BigDecimal("20"), currency = "USD")
+        val merged = row(null).copy(balance = BigDecimal("1000"), currency = "INR", creditLimit = BigDecimal("5000")).keepingLedgerOf(local)
+
+        assertEquals(BigDecimal("20") to "USD", merged.balance to merged.currency)
+        assertNull(merged.creditLimit) // an INR limit is not a USD limit
+    }
+
+    @Test
     fun `a row with nothing under it comes in unchanged`() {
         val incoming = row(3)
         assertEquals(incoming, incoming.keepingLedgerOf(null))

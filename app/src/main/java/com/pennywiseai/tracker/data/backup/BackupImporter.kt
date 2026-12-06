@@ -969,6 +969,8 @@ class BackupImporter @Inject constructor(
         }
     }
 
+    private val MERGED_PREFIX = "MERGED_"
+
     /**
      * Deleted transactions (#1690) go in as deleted records, after the live rows, so a
      * rescan still knows the user deleted that SMS. Never counted and never mapped, so no
@@ -989,8 +991,11 @@ class BackupImporter @Inject constructor(
             if (!keepIds && body != null &&
                 database.transactionDao().getAnyBySmsBetween(body, row.smsSender, row.dateTime, row.dateTime) != null
             ) return@insertEachCounting
+            // A merged record's hash leaves the form a delete on this phone writes (DELETED_<id>_<hash>),
+            // so no local row's later delete can collide with it, whatever its id or edited date.
+            val hash = if (keepIds || row.transactionHash.startsWith(MERGED_PREFIX)) row.transactionHash else MERGED_PREFIX + row.transactionHash
             database.transactionDao().insertTransaction(
-                row.asDeletedRecord().copy(id = if (keepIds) row.id else 0, profileId = resolveProfileId(row.profileId))
+                row.asDeletedRecord().copy(id = if (keepIds) row.id else 0, profileId = resolveProfileId(row.profileId), transactionHash = hash)
             )
         }
     }

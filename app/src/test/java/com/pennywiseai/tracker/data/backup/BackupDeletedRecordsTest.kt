@@ -45,6 +45,7 @@ class BackupDeletedRecordsTest {
         val row = inserted.single()
         assertEquals(0L, row.id)
         assertEquals(true, row.isDeleted)
+        assertEquals("MERGED_DELETED_12_synthetic-hash", row.transactionHash) // never the hash a local delete writes
         assertEquals(deleted.smsBody to deleted.smsSender, row.smsBody to row.smsSender)
     }
 

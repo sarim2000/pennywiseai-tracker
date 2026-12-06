@@ -822,12 +822,16 @@ class BackupImporter @Inject constructor(
         oldToNewTransactionIdMap: Map<Long, Long>,
         onSkip: () -> Unit
     ) {
-        // For balances, we'll import all as they represent historical data
+        // Every row comes in as history. Where this phone already has a row at that account and
+        // time, the backup's row still brings the account's settings, but the figure stays the phone's.
         balances.insertEachCounting(onSkip) { balance ->
             val mappedProfileId = resolveProfileId(balance.profileId)
                 ?: ProfileEntity.PERSONAL_ID
             val newBalance = balance.remappedForMerge(mappedProfileId, oldToNewTransactionIdMap)
-            database.accountBalanceDao().insertBalance(newBalance)
+            val local = database.accountBalanceDao()
+                .getBalanceAtOrBefore(newBalance.bankName, newBalance.accountLast4, newBalance.timestamp)
+                ?.takeIf { it.timestamp == newBalance.timestamp }
+            database.accountBalanceDao().insertBalance(newBalance.keepingLedgerOf(local))
         }
     }
     
@@ -1354,6 +1358,30 @@ class BackupImporter @Inject constructor(
         )
     }
 }
+
+/**
+ * A merged balance row that lands on a row this phone already has (same account and time):
+ * the account's settings (profile, alias, type, card days) come from the backup, as
+ * before, but the figure and its transaction stay the phone's. The phone's row agrees with the
+ * phone's own transactions; the backup's copy of one was skipped as a duplicate, and taking its
+ * figure would drop a live transaction from the balance (#1718). A limit only the backup has is kept.
+ */
+internal fun AccountBalanceEntity.keepingLedgerOf(local: AccountBalanceEntity?): AccountBalanceEntity =
+    if (local == null) {
+        this
+    } else {
+        copy(
+            id = local.id,
+            balance = local.balance,
+            // A figure never changes currency: the phone's balance stays in the phone's currency.
+            currency = local.currency,
+            creditLimit = local.creditLimit ?: creditLimit.takeIf { currency == local.currency },
+            transactionId = local.transactionId,
+            smsSource = local.smsSource,
+            sourceType = local.sourceType,
+            createdAt = local.createdAt
+        )
+    }
 
 /**
  * A backed-up balance row as a merge inserts it: a new id, the local profile, and the

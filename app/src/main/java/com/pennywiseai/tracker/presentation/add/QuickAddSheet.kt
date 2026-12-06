@@ -330,6 +330,29 @@ private fun QuickAddForm(
     // Past merchants for what's typed in "where" (#1392); none once one is picked, until typing resumes.
     var merchantSuggestions by remember { mutableStateOf(emptyList<MerchantSuggestion>()) }
     var pickedMerchant by remember { mutableStateOf<String?>(null) }
+    // The category the app filled (learned or from a rule): a rule may replace it, never one the user picked.
+    var filledCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    // Rules fill the category as in the full Add form (#1686), once there is an amount and a "where".
+    LaunchedEffect(Unit) {
+        snapshotFlow { Triple(whereState.text.toString(), amountState.text.toString(), income to (currency to accountKey)) }
+            .collectLatest { (where, amountText) ->
+                val typed = AmountInput.value(amountText, MinorUnits.digits(currency))?.takeIf { it.signum() > 0 }
+                if (where.isBlank() || typed == null || (category != null && category != filledCategory)) return@collectLatest
+                delay(MerchantSuggestions.DEBOUNCE_MS)
+                // Read here, not captured: this effect outlives the composition it started in.
+                val typeNow = if (income) TransactionType.INCOME else TransactionType.EXPENSE
+                val accountNow = QuickAddActivity.accounts(setup.balances, currency, setup.profileId)
+                    .firstOrNull { QuickAddActivity.keyOf(it) == accountKey }
+                val ruled = viewModel.ruledCategory(QuickAddDraft(amountText, where, category, typeNow, currency, accountNow, day), typed)
+                val ofTypeNow = if (income) setup.incomeCategories else setup.expenseCategories
+                // Still unpicked (collectLatest drops a stale lookup), and a category of the type in view.
+                if (ruled != null && (category == null || category == filledCategory) && ofTypeNow.any { it.name == ruled }) {
+                    category = ruled
+                    pinned = ruled
+                    filledCategory = ruled
+                }
+            }
+    }
     LaunchedEffect(Unit) {
         snapshotFlow { whereState.text.toString() }.collectLatest { typed ->
             if (typed.isBlank() || typed == pickedMerchant) {
@@ -354,6 +377,7 @@ private fun QuickAddForm(
             if (category == null && whereState.text.toString() == name && ofTypeNow.any { it.name == mapped }) {
                 category = mapped
                 pinned = mapped
+                filledCategory = mapped
             }
         }
     }
@@ -502,6 +526,7 @@ private fun QuickAddForm(
                         colors = FilterChipDefaults.filterChipColors(),
                         onClick = {
                             category = c.name
+                            filledCategory = null
                             // Typing is done once the category is picked; on a short phone the keyboard hides Save.
                             focusManager.clearFocus()
                         },
@@ -608,6 +633,7 @@ private fun QuickAddForm(
             onCategorySelected = {
                 category = it
                 pinned = it
+                filledCategory = null
                 showPicker = false
             },
             onDismiss = { showPicker = false },

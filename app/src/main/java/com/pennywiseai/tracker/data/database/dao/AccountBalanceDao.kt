@@ -13,6 +13,10 @@ interface AccountBalanceDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBalance(balance: AccountBalanceEntity): Long
 
+    /** Inserts [balance] unless the account already has a row at that time; -1 when it does. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertBalanceIfAbsent(balance: AccountBalanceEntity): Long
+
     @Query("""
         SELECT * FROM account_balances 
         WHERE bank_name = :bankName AND account_last4 = :accountLast4

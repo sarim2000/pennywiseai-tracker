@@ -1028,12 +1028,14 @@ class BackupImporter @Inject constructor(
         oldToNewTransactionIdMap: Map<Long, Long>,
         onSkip: () -> Unit
     ) {
-        // For balances, we'll import all as they represent historical data
+        // Every row comes in as history, except where this phone already has a row at that account
+        // and time: that row agrees with the phone's own transactions (the backup's copy of one was
+        // skipped as a duplicate), and replacing it would drop a live transaction from the balance (#1718).
         balances.insertEachCounting(onSkip) { balance ->
             val mappedProfileId = resolveProfileId(balance.profileId)
                 ?: ProfileEntity.PERSONAL_ID
             val newBalance = balance.remappedForMerge(mappedProfileId, oldToNewTransactionIdMap)
-            database.accountBalanceDao().insertBalance(newBalance)
+            database.accountBalanceDao().insertBalanceIfAbsent(newBalance)
         }
     }
 

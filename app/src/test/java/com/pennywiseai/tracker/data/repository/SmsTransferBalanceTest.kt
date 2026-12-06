@@ -89,10 +89,17 @@ class SmsTransferBalanceTest {
     @After
     fun tearDown() = unmockkStatic(ROOM_COMPAT)
 
-    private fun opening(balance: String, card: Boolean = false, bank: String = BANK, at: LocalDateTime = t0, acct: String = A) {
+    private fun opening(
+        balance: String,
+        card: Boolean = false,
+        bank: String = BANK,
+        at: LocalDateTime = t0,
+        acct: String = A,
+        currency: String = "INR"
+    ) {
         rows += AccountBalanceEntity(
             id = nextId++, bankName = bank, accountLast4 = acct, balance = BigDecimal(balance),
-            timestamp = at, sourceType = null, isCreditCard = card
+            timestamp = at, sourceType = null, isCreditCard = card, currency = currency
         )
     }
 
@@ -284,6 +291,98 @@ class SmsTransferBalanceTest {
     }
 
     @Test
+    fun `an SMS transfer side that names no bank never moves another bank's account with that last 4`() = runBlocking {
+        opening("5000")
+        opening("3000", bank = OTHER_BANK, acct = B)
+        val t = txn(1, "500").copy(smsBody = "synthetic transfer sms")
+        txns[t.id] = t
+        book(t)
+        // The side now names B but no bank: only another bank has a B.
+        val edited = t.copy(toAccount = B)
+        repo.applyTransactionBalanceShift(t, edited)
+        assertBalance("4500")
+        assertEquals(listOf("3000"), forAccount(B, OTHER_BANK).map { it.balance.toPlainString() })
+        val bigger = edited.copy(amount = BigDecimal("700"))
+        repo.applyTransactionBalanceShift(edited, bigger)
+        assertBalance("4300")
+        assertEquals(listOf("3000"), forAccount(B, OTHER_BANK).map { it.balance.toPlainString() })
+        repo.applyDeleteBalanceShift(bigger)
+        assertBalance("5000")
+        repo.applyRestoreBalanceShift(bigger)
+        assertBalance("4300")
+        assertEquals(listOf("3000"), forAccount(B, OTHER_BANK).map { it.balance.toPlainString() })
+    }
+
+    @Test
+    fun `a row an earlier build wrote on a bankless side's last-4 match is still taken back`() = runBlocking {
+        opening("5000")
+        opening("3000", bank = OTHER_BANK, acct = B)
+        val t = txn(1, "500", to = B).copy(smsBody = "synthetic transfer sms")
+        txns[t.id] = t
+        book(t)
+        rows += latest(B, OTHER_BANK)!!.copy(
+            id = nextId++, balance = BigDecimal("3500"), timestamp = t.dateTime.plusMinutes(1),
+            transactionId = t.id, sourceType = "TRANSACTION"
+        )
+        repo.applyDeleteBalanceShift(t)
+        assertBalance("5000")
+        assertEquals(0, BigDecimal("3000").compareTo(latest(B, OTHER_BANK)!!.balance))
+    }
+
+    @Test
+    fun `an SMS expense turned into a transfer to a bankless last 4 leaves another bank's account`() = runBlocking {
+        opening("5000")
+        opening("3000", bank = OTHER_BANK, acct = B)
+        val t = txn(1, "500", type = TransactionType.EXPENSE, from = null, to = null).copy(smsBody = "synthetic sms")
+        txns[t.id] = t
+        book(t)
+        repo.applyTransactionBalanceShift(t, t.copy(transactionType = TransactionType.TRANSFER, fromAccount = A, toAccount = B))
+        assertBalance("4500")
+        assertEquals(listOf("3000"), forAccount(B, OTHER_BANK).map { it.balance.toPlainString() })
+    }
+
+    @Test
+    fun `moving a transfer side onto an account in another currency writes no row, and a delete leaves it`() = runBlocking {
+        opening("5000")
+        opening("300", acct = B, currency = "USD")
+        val t = txn(1, "500")
+        book(t)
+        val edited = t.copy(toAccount = B, toBankName = BANK)
+        repo.applyTransactionBalanceShift(t, edited)
+        assertBalance("4500")
+        assertEquals(listOf("300"), forAccount(B).map { it.balance.toPlainString() })
+        repo.applyDeleteBalanceShift(edited)
+        assertBalance("5000")
+        assertEquals(listOf("300"), forAccount(B).map { it.balance.toPlainString() })
+    }
+
+    @Test
+    fun `moving a transfer side onto an account in its own currency still writes the row`() = runBlocking {
+        opening("5000")
+        opening("3000", acct = B)
+        val t = txn(1, "500")
+        book(t)
+        val edited = t.copy(toAccount = B, toBankName = BANK)
+        repo.applyTransactionBalanceShift(t, edited)
+        assertEquals(0, BigDecimal("3500").compareTo(latest(B)!!.balance))
+        repo.applyDeleteBalanceShift(edited)
+        assertBalance("5000")
+        assertEquals(0, BigDecimal("3000").compareTo(latest(B)!!.balance))
+    }
+
+    @Test
+    fun `a move onto an SMS account whose rows keep the INR default is judged by its bank's currency`() = runBlocking {
+        opening("5000")
+        // A UAE bank's account whose rows still carry the legacy INR default: its currency is AED.
+        opening("3000", bank = UAE_BANK, acct = B)
+        val t = txn(1, "500").copy(currency = "AED")
+        txns[t.id] = t
+        book(t)
+        repo.applyTransactionBalanceShift(t, t.copy(toAccount = B, toBankName = UAE_BANK))
+        assertEquals(0, BigDecimal("3500").compareTo(latest(B, UAE_BANK)!!.balance))
+    }
+
+    @Test
     fun `a marked pair's leg moves its account as its ledger type`() {
         val source = txn(1, "500", to = B).copy(transferPairId = "pair")
         val destination = source.copy(id = 2, accountNumber = B)
@@ -297,6 +396,7 @@ class SmsTransferBalanceTest {
         const val B = "2222"
         const val UNTRACKED = "9999"
         const val OTHER_BANK = "Other Bank"
+        const val UAE_BANK = "Liv Bank"
         const val ROOM_COMPAT = "com.pennywiseai.tracker.data.database.RoomCompatKt"
     }
 }

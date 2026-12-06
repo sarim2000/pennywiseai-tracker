@@ -1134,7 +1134,8 @@ open class AccountBalanceRepository @Inject constructor(
         // A side with no bank (a parsed SMS) that is the row's own account is that bank's
         // account, as [TransferRows.transferSign] reads it: another bank may share the last 4.
         val bank = bankName ?: txn.bankName?.takeIf { txn.accountNumber == accountLast4 }
-        val latest = bank?.let { accountBalanceDao.getLatestBalance(it, accountLast4) }
+        val atBank = bank?.let { accountBalanceDao.getLatestBalance(it, accountLast4) }
+        val latest = atBank
             ?: (if (bankName == null) accountBalanceDao.getLatestBalanceByLast4(accountLast4) else null)
             ?: return
         if (isManualAccount(latest.bankName, latest.accountLast4)) {
@@ -1150,6 +1151,17 @@ open class AccountBalanceRepository @Inject constructor(
             return
         }
         if (!nowRowIfNoOwnRow) return
+        // A message's side found by its last 4 alone (a parsed SMS or statement line that
+        // named no bank) never moves an SMS account: the last 4 may be another bank's
+        // account, or someone else's. Only a manual account keeps that lookup, above, as
+        // its balance is summed by last 4; a row an earlier build wrote is still undone.
+        if (atBank == null && txn.smsBody != null) return
+        // An amount in another currency than the account's never moves it (never sum
+        // across currencies). With no row of its own there, a later undo moves nothing too.
+        // Resolved, as an SMS account at a non-INR bank may still store the INR default.
+        val accountCurrency =
+            CurrencyFormatter.resolveAccountCurrency(latest.sourceType, latest.currency, latest.bankName)
+        if (txn.currency != accountCurrency) return
         var effect = BalanceCalculator.transferLegEffect(latest.isLiability, incoming, amount)
         if (revert) effect = effect.negate()
         if (effect.signum() == 0) return

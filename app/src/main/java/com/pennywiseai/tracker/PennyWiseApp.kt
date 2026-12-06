@@ -176,6 +176,8 @@ fun PennyWiseApp(
         refreshLock = actualAppLockViewModel::refreshLockState,
         showLockScreen = showLockScreen,
     ) { text ->
+        // The newest share replaces an earlier share's form: Back must not show the old draft (#1687).
+        backStack.removeAll { it is com.pennywiseai.tracker.navigation.AddTransaction && it.sharedText != null }
         backStack.add(com.pennywiseai.tracker.navigation.AddTransaction(sharedText = text))
         onSharedTextHandled?.invoke()
     }

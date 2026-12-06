@@ -46,6 +46,20 @@ class BankAccountMergeStoreTest {
         assertEquals("000", BankAccountMergeStore.resolve(parsed.copy(type = TransactionType.CREDIT), mapOf(key to "1000")).accountLast4)
     }
 
+    @Test fun `a merged short mask is resolved on the transfer sides too (#1688)`() {
+        val parsed = PNBBankParser().parse("A/c X000 debited INR 125.00 to Example Shop thru UPI:000000000001-PNB", "PNB", 0)!!
+            .copy(type = TransactionType.TRANSFER, fromAccount = "000", toAccount = "999")
+        val key = BankAccountMergeStore.mappingKey(parsed.bankName, parsed.currency, "000")
+        val resolved = BankAccountMergeStore.resolve(parsed, mapOf(key to "1000"))
+        assertEquals("1000", resolved.accountLast4)
+        assertEquals("1000", resolved.fromAccount)
+        assertEquals("999", resolved.toAccount)
+        assertEquals("000", BankAccountMergeStore.resolve(parsed, emptyMap()).fromAccount)
+        // A side that is not this account may be another bank's: it keeps its digits.
+        val other = parsed.copy(accountLast4 = "555", fromAccount = "555", toAccount = "000")
+        assertEquals("000", BankAccountMergeStore.resolve(other, mapOf(key to "1000")).toAccount)
+    }
+
     @Test fun `later merges retarget compatible aliases and invalidate incompatible targets`() {
         val source = account("Example Bank", "1000")
         val key = BankAccountMergeStore.mappingKey("Example Bank", "INR", "000")

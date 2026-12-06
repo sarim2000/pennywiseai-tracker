@@ -279,6 +279,25 @@ class BalanceCalculatorTest {
     }
 
     @Test
+    fun `ownLegType reads a transfer by the leg its own account is`() {
+        fun t(from: String?, to: String?, fromBank: String? = null, type: TransactionType = TransactionType.TRANSFER) =
+            com.pennywiseai.tracker.data.database.entity.TransactionEntity(
+                amount = BigDecimal.TEN, merchantName = "Synthetic", category = "Others", transactionType = type,
+                dateTime = LocalDateTime.of(2026, 1, 1, 12, 0), transactionHash = "h",
+                fromAccount = from, toAccount = to, fromBankName = fromBank
+            )
+        fun leg(txn: com.pennywiseai.tracker.data.database.entity.TransactionEntity) =
+            BalanceCalculator.ownLegType(txn.transactionType, txn, "Bank", "1111")
+        assertEquals(TransactionType.EXPENSE, leg(t("1111", "9999")))
+        assertEquals(TransactionType.INCOME, leg(t("9999", "1111")))
+        assertEquals(TransactionType.TRANSFER, leg(t(null, null)))
+        assertEquals(TransactionType.TRANSFER, leg(t("1111", "1111")))
+        assertEquals(TransactionType.TRANSFER, leg(t("1111", "9999", fromBank = "Other Bank")))
+        assertEquals(TransactionType.EXPENSE, leg(t("1111", "9999", fromBank = "Bank")))
+        assertEquals(TransactionType.INCOME, leg(t("1111", "9999", type = TransactionType.INCOME)))
+    }
+
+    @Test
     fun `edit net effect - expense to income on a debit account swings by twice the amount`() {
         val a = BigDecimal("100.00")
         val net = BalanceCalculator.signedBalanceEffect(false, TransactionType.INCOME, a) -

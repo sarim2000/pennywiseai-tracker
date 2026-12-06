@@ -31,7 +31,9 @@ import com.pennywiseai.tracker.data.repository.BudgetOverallSummary
 import com.pennywiseai.tracker.data.repository.GoalProgress
 import com.pennywiseai.tracker.data.repository.GroupSummary
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
+import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.domain.spending.CardTotals
+import com.pennywiseai.tracker.presentation.accounts.displayName
 import com.pennywiseai.tracker.ui.components.AmountByCurrency
 import com.pennywiseai.tracker.ui.components.BrandIcon
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
@@ -356,13 +358,8 @@ internal fun HomeAccountsSection(
                 val isLow = !isCard && account.lowBalanceThreshold?.let { account.balance <= it } == true
                 val subtitle = listOfNotNull(
                     "••${account.accountLast4}".takeIf { account.accountLast4 != AccountBalanceEntity.WALLET_ACCOUNT_MARKER },
-                    stringResource(
-                        when {
-                            isLow -> R.string.account_card_low_balance
-                            isCard -> R.string.account_card_type_credit
-                            else -> R.string.account_card_type_savings
-                        }
-                    )
+                    // The account's own type: a Current, Cash or Wallet account isn't "Savings".
+                    if (isLow) stringResource(R.string.account_card_low_balance) else account.getAccountType().displayName()
                 ).joinToString(" · ")
                 GroupedRow(
                     position = ListItemPosition.from(index, rowCount),

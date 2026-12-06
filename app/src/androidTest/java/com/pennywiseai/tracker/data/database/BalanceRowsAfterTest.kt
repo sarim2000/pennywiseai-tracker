@@ -77,16 +77,4 @@ class BalanceRowsAfterTest {
         assertEquals(at(1), dao.getOwnBalanceRow("Test Bank", "1111", 5)!!.timestamp)
         assertEquals("2222", dao.getOwnBalanceRow("Test Bank", "2222", 5)!!.accountLast4)
     }
-
-    /** #1718: a merge keeps the phone's row at an account and time it already has. */
-    @Test fun insertIfAbsentKeepsTheExistingRow() = runBlocking {
-        val dao = db.accountBalanceDao()
-        fun row(balance: String) = AccountBalanceEntity(
-            bankName = "Test Bank", accountLast4 = "1111", balance = BigDecimal(balance), timestamp = at(1), sourceType = "TRANSACTION"
-        )
-        dao.insertBalance(row("19700"))
-        assertEquals(-1L, dao.insertBalanceIfAbsent(row("20000")))
-        assertEquals(0, BigDecimal("19700").compareTo(dao.getLatestBalance("Test Bank", "1111")!!.balance))
-        assertEquals(true, dao.insertBalanceIfAbsent(row("5").copy(accountLast4 = "2222")) > 0)
-    }
 }

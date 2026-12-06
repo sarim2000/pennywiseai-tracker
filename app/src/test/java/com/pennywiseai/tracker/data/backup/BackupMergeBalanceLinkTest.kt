@@ -31,4 +31,26 @@ class BackupMergeBalanceLinkTest {
     fun `a row with no transaction stays unlinked`() {
         assertNull(row(null).remappedForMerge(profileId = 1, oldToNewTransactionIdMap = mapOf(3L to 40L)).transactionId)
     }
+
+    @Test
+    fun `a row landing on the phone's own row keeps the phone's figure and takes the backup's settings`() {
+        // The phone booked a 300 expense the backup had deleted: 19700 here, 20000 in the backup.
+        val local = row(40).copy(id = 9, balance = BigDecimal("19700"), smsSource = "synthetic sms", sourceType = "TRANSACTION", profileId = 1)
+        val merged = row(null).copy(id = 0, balance = BigDecimal("20000"), profileId = 2, accountType = "CREDIT", creditLimit = BigDecimal("50000"))
+            .keepingLedgerOf(local)
+
+        assertEquals(BigDecimal("19700"), merged.balance)
+        assertEquals(40L, merged.transactionId)
+        assertEquals(9L, merged.id)
+        assertEquals("synthetic sms", merged.smsSource)
+        assertEquals(2L, merged.profileId)
+        assertEquals("CREDIT", merged.accountType)
+        assertEquals(BigDecimal("50000"), merged.creditLimit) // a limit only the backup has
+    }
+
+    @Test
+    fun `a row with nothing under it comes in unchanged`() {
+        val incoming = row(3)
+        assertEquals(incoming, incoming.keepingLedgerOf(null))
+    }
 }

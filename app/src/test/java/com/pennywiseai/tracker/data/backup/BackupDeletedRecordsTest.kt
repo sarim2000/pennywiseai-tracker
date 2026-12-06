@@ -18,6 +18,7 @@ class BackupDeletedRecordsTest {
     private val inserted = mutableListOf<TransactionEntity>()
     private val dao = mockk<TransactionDao> {
         coEvery { insertTransaction(any()) } answers { inserted += firstArg<TransactionEntity>(); 1L }
+        coEvery { getAnyBySmsBetween(any(), any(), any(), any()) } returns null
     }
     private val database = mockk<PennyWiseDatabase> { every { transactionDao() } returns dao }
     private val importer = BackupImporter(mockk(relaxed = true), database, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
@@ -45,5 +46,16 @@ class BackupDeletedRecordsTest {
         assertEquals(0L, row.id)
         assertEquals(true, row.isDeleted)
         assertEquals(deleted.smsBody to deleted.smsSender, row.smsBody to row.smsSender)
+    }
+
+    @Test
+    fun mergeSkipsAnSmsThisPhoneAlreadyHas() = runBlocking {
+        // A rescan before the merge booked the SMS again under the same id: its later delete would write this hash.
+        coEvery { dao.getAnyBySmsBetween(deleted.smsBody!!, deleted.smsSender, deleted.dateTime, deleted.dateTime) } returns
+            deleted.copy(isDeleted = false, transactionHash = "synthetic-hash")
+
+        importer.restoreDeletedRecords(listOf(deleted), keepIds = false, { null }) { }
+
+        assertEquals(emptyList<TransactionEntity>(), inserted)
     }
 }

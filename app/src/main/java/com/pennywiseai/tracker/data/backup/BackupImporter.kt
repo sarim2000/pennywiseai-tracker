@@ -974,7 +974,9 @@ class BackupImporter @Inject constructor(
      * rescan still knows the user deleted that SMS. Never counted and never mapped, so no
      * child, link, goal or balance row attaches to one in either mode. A full restore keeps
      * the id, like every row; a merge takes a new one. A hash already here is ignored (-1):
-     * a repeat merge adds nothing.
+     * a repeat merge adds nothing. A merge also skips an SMS this phone already has a row
+     * for, live or deleted: that row covers the rescan, and deleting it later would write
+     * the hash the record holds.
      */
     internal suspend fun restoreDeletedRecords(
         rows: List<TransactionEntity>,
@@ -983,6 +985,10 @@ class BackupImporter @Inject constructor(
         onSkip: () -> Unit
     ) {
         rows.insertEachCounting(onSkip) { row ->
+            val body = row.smsBody
+            if (!keepIds && body != null &&
+                database.transactionDao().getAnyBySmsBetween(body, row.smsSender, row.dateTime, row.dateTime) != null
+            ) return@insertEachCounting
             database.transactionDao().insertTransaction(
                 row.asDeletedRecord().copy(id = if (keepIds) row.id else 0, profileId = resolveProfileId(row.profileId))
             )

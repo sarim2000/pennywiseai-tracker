@@ -52,7 +52,7 @@ class BalanceRowsAfterTest {
         assertEquals(0, BigDecimal("900").compareTo(normal.first().creditLimit))
 
         val rebuild = dao.getBalanceRowsAfter("Test Bank", "1111", at(0), frozenBefore = java.time.LocalDateTime.now().plusMinutes(1))
-        assertEquals(listOf(true, false, false, false, false, false), rebuild.map { it.derived })
+        assertEquals(List(6) { false }, rebuild.map { it.derived }) // every survivor is an anchor (#1710)
 
         // A delta row created after the rebuild began is still derived.
         val midRebuild = dao.getBalanceRowsAfter("Test Bank", "1111", at(0), frozenBefore = java.time.LocalDateTime.now().minusMinutes(1))

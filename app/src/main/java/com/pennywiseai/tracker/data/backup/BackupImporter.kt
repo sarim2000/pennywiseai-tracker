@@ -327,16 +327,18 @@ class BackupImporter @Inject constructor(
             // Backup id → inserted id, so goal contributions only keep a
             // link to a transaction that actually restored.
             val restoredTransactionIds = HashMap<Long, Long>()
-            backup.database.transactions.insertEachCounting({ skippedRows++ }) { transaction ->
+            val (deletedRows, liveRows) = backup.database.transactions.partition { it.isDeleted }
+            liveRows.insertEachCounting({ skippedRows++ }) { transaction ->
                 // A second row with the same hash is ignored (-1): skipped, and nothing maps to it.
                 val newId = rowOrSkip(database.transactionDao().insertTransaction(cleanTransaction(transaction)), "Transaction")
                 if (transaction.id != 0L) restoredTransactionIds[transaction.id] = newId
                 importedTransactions++
             }
-            reimbursementLinks(backup.database.transactions, restoredTransactionIds) { it in restoredTransactionIds }
+            reimbursementLinks(liveRows, restoredTransactionIds) { it in restoredTransactionIds }
                 .insertEachCounting({ skippedRows++ }) { (id, paymentId) ->
                     database.transactionDao().setReimbursedById(id, paymentId)
                 }
+            restoreDeletedRecords(deletedRows, keepIds = true, ::resolveProfileId) { skippedRows++ }
 
             backup.database.cards.insertEachCounting({ skippedRows++ }) { card ->
                 database.cardDao().insertCard(card)
@@ -625,7 +627,8 @@ class BackupImporter @Inject constructor(
             // Backup ids of the rows this merge inserted (not hash duplicates).
             val insertedTransactionIds = HashSet<Long>()
 
-            backup.database.transactions.insertEachCounting({ skippedRows++ }) { transaction ->
+            val (deletedRows, liveRows) = backup.database.transactions.partition { it.isDeleted }
+            liveRows.insertEachCounting({ skippedRows++ }) { transaction ->
                 val localId = existingHashToIdMap[transaction.transactionHash]
                 if (localId == null) {
                     val oldId = transaction.id
@@ -666,10 +669,11 @@ class BackupImporter @Inject constructor(
             }
             // A matched local row keeps its own reimbursement; a new one links to
             // its payment, which may be a new row or a local duplicate.
-            reimbursementLinks(backup.database.transactions, oldToNewTransactionIdMap) { it in insertedTransactionIds }
+            reimbursementLinks(liveRows, oldToNewTransactionIdMap) { it in insertedTransactionIds }
                 .insertEachCounting({ skippedRows++ }) { (id, paymentId) ->
                     database.transactionDao().setReimbursedById(id, paymentId)
                 }
+            restoreDeletedRecords(deletedRows, keepIds = false, ::resolveProfileId) { skippedRows++ }
             // Import other entities with duplicate checking
             importCardsWithMerge(backup.database.cards) { skippedRows++ }
             importAccountBalancesWithMerge(
@@ -962,6 +966,26 @@ class BackupImporter @Inject constructor(
             !database.transactionSplitDao().hasSplits(local.id) &&
                 database.goalDao().getContributionsForTransaction(local.id).isEmpty() &&
                 database.transactionDao().observeReimbursedBy(local.id).first().isEmpty()
+        }
+    }
+
+    /**
+     * Deleted transactions (#1690) go in as deleted records, after the live rows, so a
+     * rescan still knows the user deleted that SMS. Never counted and never mapped, so no
+     * child, link, goal or balance row attaches to one in either mode. A full restore keeps
+     * the id, like every row; a merge takes a new one. A hash already here is ignored (-1):
+     * a repeat merge adds nothing.
+     */
+    internal suspend fun restoreDeletedRecords(
+        rows: List<TransactionEntity>,
+        keepIds: Boolean,
+        resolveProfileId: (Long?) -> Long?,
+        onSkip: () -> Unit
+    ) {
+        rows.insertEachCounting(onSkip) { row ->
+            database.transactionDao().insertTransaction(
+                row.asDeletedRecord().copy(id = if (keepIds) row.id else 0, profileId = resolveProfileId(row.profileId))
+            )
         }
     }
 

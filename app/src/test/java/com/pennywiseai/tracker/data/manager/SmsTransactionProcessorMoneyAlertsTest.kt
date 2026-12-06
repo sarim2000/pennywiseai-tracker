@@ -17,6 +17,7 @@ import com.pennywiseai.tracker.data.events.TransactionEvent
 import com.pennywiseai.tracker.data.events.TransactionEvents
 import com.pennywiseai.tracker.data.events.TransactionOrigin
 import com.pennywiseai.tracker.data.mapper.toEntity
+import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.CardRepository
@@ -84,6 +85,7 @@ class SmsTransactionProcessorMoneyAlertsTest {
     private val alerts = mockk<MoneyAlerts>()
     private val widgets = mockk<TransactionWidgets>()
     private val events = TransactionEvents(AppForegroundState { true })
+    private val linker = mockk<SmsTransferLinker>(relaxed = true)
 
     private val processor = SmsTransactionProcessor(
         appContext = context,
@@ -101,6 +103,7 @@ class SmsTransactionProcessorMoneyAlertsTest {
         transactionWidgets = widgets,
         scanPreferences = mockk { every { atmCashToWallet } returns kotlinx.coroutines.flow.flowOf(false) },
         transactionEvents = events,
+        smsTransferLinker = linker,
     )
 
     @Before
@@ -572,6 +575,24 @@ class SmsTransactionProcessorMoneyAlertsTest {
             this@SmsTransactionProcessorMoneyAlertsTest.events.saved.collect { events += it }
         }
         return Heard(events) { job.cancel() }
+    }
+
+    @Test
+    fun `a saved SMS is settled inside the save's lock, and a failed settle doesn't fail the save`() = runBlocking {
+        stubBalanceWrite(before = BigDecimal("900"))
+        var lockedDuringSettle = false
+        coEvery { linker.settleLocked(any(), any()) } answers {
+            lockedDuringSettle = BankAccountMergeStore.mutationMutex.isLocked
+            throw IllegalStateException("settle failed")
+        }
+
+        val result = processor.saveParsedTransaction(parsed(balance = null), BODY)
+
+        assertTrue(result.reason, result.success)
+        assertEquals(42L, result.transactionId)
+        assertTrue(lockedDuringSettle)
+        assertFalse(BankAccountMergeStore.mutationMutex.isLocked)
+        coVerify(exactly = 1) { linker.settleLocked(42L, any()) }
     }
 
     /** The account sits at [before] with a threshold; captures the row the processor saves. */

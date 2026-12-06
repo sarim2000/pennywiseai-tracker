@@ -74,6 +74,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
     private val ruleEngine: RuleEngine,
     private val tagRepository: TagRepository,
     private val generateIncomeAutopayUseCase: com.pennywiseai.tracker.domain.usecase.GenerateIncomeAutopayUseCase,
+    private val smsTransferLinker: com.pennywiseai.tracker.data.manager.SmsTransferLinker,
     taughtTemplatesStore: com.pennywiseai.tracker.data.preferences.TaughtTemplatesStore
 ) : CoroutineWorker(appContext, workerParams) {
     private val bankAccountMerges = BankAccountMergeStore(appContext)
@@ -190,6 +191,8 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                 // still count as tracked while its own rows are being rebuilt.
                 val trackedAccounts = accountBalanceRepository.getAllLatestBalancesOnce()
                     .mapTo(HashSet()) { it.bankName to it.accountLast4 }
+                // Rows the scan saves; transfers among them move far accounts once it ends.
+                val rowsToSettle = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
                 var accountsBeforeRebuild: Map<Pair<String, String>, AccountBalanceEntity> = emptyMap()
                 var latestBeforeRebuild: List<AccountBalanceEntity> = emptyList()
                 if (forceResync) {
@@ -301,6 +304,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                         database = database,
                         bankAccountMerges = bankAccountMerges,
                         scanContext = scanContext,
+                        rowsToSettle = rowsToSettle,
                     )
                     val classifier = SmsScanClassifier(
                         recentSinceMillis = recentSinceMillis,
@@ -342,6 +346,9 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                     llmRepository = llmRepository,
                     database = database,
                 ).run(savedAny = stats.saved.get() > 0)
+                // After the rebuilt accounts got their types back (a loan's leg is signed by
+                // its type) and after cleanup, which may drop a row the scan saved.
+                smsTransferLinker.settleAll(rowsToSettle, rebuildStartedAt)
                 // Materialise any due income-autopay phantoms (#371). Runs after
                 // SMS processing so a real INCOME SMS that landed for the same
                 // amount + merchant in this scan can dedupe via the autopay hash

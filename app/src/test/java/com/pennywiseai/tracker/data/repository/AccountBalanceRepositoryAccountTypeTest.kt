@@ -67,10 +67,9 @@ class AccountBalanceRepositoryAccountTypeTest {
                         .sortedBy { it.timestamp }
                         .map { row ->
                             val txn = cardTransactions.find { it.id == row.transactionId }
-                            val derived = row.sourceType == "TRANSACTION" && (
-                                (row.smsSource == null && (frozenBefore == null || !row.createdAt.isBefore(frozenBefore))) ||
-                                    (row.smsSource != null && txn != null && txn.balanceAfter == null)
-                                )
+                            val derived = row.sourceType == "TRANSACTION" &&
+                                (frozenBefore == null || !row.createdAt.isBefore(frozenBefore)) &&
+                                (row.smsSource == null || (txn != null && txn.balanceAfter == null))
                             BalanceRowAfter(row.id, row.balance, row.creditLimit, derived)
                         }
                 }
@@ -83,10 +82,9 @@ class AccountBalanceRepositoryAccountTypeTest {
                         .take(args[4] as Int)
                         .map { row ->
                             val txn = cardTransactions.find { it.id == row.transactionId }
-                            val derived = row.sourceType == "TRANSACTION" && (
-                                (row.smsSource == null && (frozenBefore == null || !row.createdAt.isBefore(frozenBefore))) ||
-                                    (row.smsSource != null && txn != null && txn.balanceAfter == null)
-                                )
+                            val derived = row.sourceType == "TRANSACTION" &&
+                                (frozenBefore == null || !row.createdAt.isBefore(frozenBefore)) &&
+                                (row.smsSource == null || (txn != null && txn.balanceAfter == null))
                             BalanceRowAt(row.id, row.balance, row.creditLimit, derived, row.timestamp)
                         }
                 }

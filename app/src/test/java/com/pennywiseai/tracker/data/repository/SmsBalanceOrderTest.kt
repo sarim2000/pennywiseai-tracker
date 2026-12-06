@@ -52,8 +52,8 @@ class SmsBalanceOrderTest {
                 .map {
                     val frozenBefore = args[3] as LocalDateTime?
                     val derived = it.sourceType == "TRANSACTION" &&
-                        ((it.smsSource == null && (frozenBefore == null || it.createdAt >= frozenBefore)) ||
-                            (it.smsSource != null && stated[it.transactionId] == false))
+                        (frozenBefore == null || it.createdAt >= frozenBefore) &&
+                        (it.smsSource == null || stated[it.transactionId] == false)
                     BalanceRowAt(it.id, it.balance, it.creditLimit, derived, it.timestamp)
                 }.take(args[4] as Int)
             "getBalancesForTransaction" -> rows.filter { it.transactionId == args[0] }
@@ -207,6 +207,19 @@ class SmsBalanceOrderTest {
         sms(1, at(1, 9, 0), TransactionType.EXPENSE, "10.00", statedBalance = "1000.00", rebuildStartedAt = REBUILD)
 
         assertEquals(listOf("09:00" to "1000.00", "10:00" to "900.00", "12:00" to "850.00"), history())
+    }
+
+    @Test
+    fun `a resync leaves the row of a deleted SMS transaction alone`() {
+        sms(1, at(1, 9, 0), TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+        sms(2, at(1, 10, 0), TransactionType.EXPENSE, "100.00")
+        // Deleting transaction 2 keeps its row, set back to the balance before it.
+        rows.replaceAll { if (it.transactionId == 2L) it.copy(balance = BigDecimal("1000.00"), createdAt = CREATED) else it }
+        // Force resync: transaction 1 and its row go; the deleted one survives and is not put back (#1710).
+        rows.removeAll { it.transactionId == 1L }
+        sms(1, at(1, 9, 0), TransactionType.EXPENSE, "10.00", statedBalance = "1000.00", rebuildStartedAt = REBUILD)
+
+        assertEquals(listOf("09:00" to "1000.00", "10:00" to "1000.00"), history())
     }
 
     @Test

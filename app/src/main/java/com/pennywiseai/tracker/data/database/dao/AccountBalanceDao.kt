@@ -38,15 +38,16 @@ interface AccountBalanceDao {
      * app worked out from the row before it: a "TRANSACTION" row that is a
      * delta (no `sms_source`) or whose SMS stated no balance. Every other row
      * (a stated balance, MANUAL, OPENING, a balance notice) is an anchor (#982).
-     * While a resync puts the SMS history back, a delta row created before it
-     * began ([frozenBefore]) is an anchor too: it survived the wipe already
+     * While a resync puts the SMS history back, a derived row created before it
+     * began ([frozenBefore]) is an anchor too: it survived the wipe (a delta row,
+     * or the row of a deleted, loan-linked or grouped transaction, #1710) already
      * holding the effect of the SMS being put back. One added mid-rebuild isn't.
      */
     @Query("""
         SELECT ab.id AS id, ab.balance AS balance, ab.credit_limit AS creditLimit,
             CASE WHEN ab.source_type = 'TRANSACTION'
-                AND ((ab.sms_source IS NULL AND (:frozenBefore IS NULL OR ab.created_at >= :frozenBefore))
-                    OR (ab.sms_source IS NOT NULL AND t.id IS NOT NULL AND t.balance_after IS NULL))
+                AND (:frozenBefore IS NULL OR ab.created_at >= :frozenBefore)
+                AND (ab.sms_source IS NULL OR (t.id IS NOT NULL AND t.balance_after IS NULL))
             THEN 1 ELSE 0 END AS derived
         FROM account_balances ab
         LEFT JOIN transactions t ON t.id = ab.transaction_id
@@ -68,8 +69,8 @@ interface AccountBalanceDao {
     @Query("""
         SELECT ab.id AS id, ab.balance AS balance, ab.credit_limit AS creditLimit,
             CASE WHEN ab.source_type = 'TRANSACTION'
-                AND ((ab.sms_source IS NULL AND (:frozenBefore IS NULL OR ab.created_at >= :frozenBefore))
-                    OR (ab.sms_source IS NOT NULL AND t.id IS NOT NULL AND t.balance_after IS NULL))
+                AND (:frozenBefore IS NULL OR ab.created_at >= :frozenBefore)
+                AND (ab.sms_source IS NULL OR (t.id IS NOT NULL AND t.balance_after IS NULL))
             THEN 1 ELSE 0 END AS derived,
             ab.timestamp AS timestamp
         FROM account_balances ab

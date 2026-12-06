@@ -544,6 +544,10 @@ interface TransactionDao {
     @Query("UPDATE transactions SET updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime'), is_deleted = 1, transaction_hash = 'DELETED_' || id || '_' || transaction_hash WHERE id = :transactionId")
     suspend fun softDeleteTransaction(transactionId: Long)
 
+    /** Deleted rows read from an SMS: the backup keeps them so a rescan after a restore can't bring them back (#1690). */
+    @Query("SELECT * FROM transactions WHERE is_deleted = 1 AND sms_body IS NOT NULL AND sms_body != ''")
+    suspend fun getDeletedSmsTransactions(): List<TransactionEntity>
+
     // Method to check if transaction exists by hash (including deleted)
     @Query("SELECT * FROM transactions WHERE transaction_hash = :transactionHash LIMIT 1")
     suspend fun getTransactionByHash(transactionHash: String): TransactionEntity?

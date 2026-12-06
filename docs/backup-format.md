@@ -62,6 +62,29 @@ directions:
 Format string lives in `PennyWiseBackup.CURRENT_FORMAT` (`"PennyWise Backup v1.3"`).
 Imports accept any `PennyWiseBackup.COMPATIBLE_PREFIX` (`"PennyWise Backup v1"`).
 
+## Deleted SMS transactions (#1690)
+
+A FULL export also writes each soft-deleted transaction that has an `smsBody`
+into `database.transactions`, as an ordinary row with `"isDeleted": true`. Its
+links are cleared (`loanId`, `loanContribution`, `lentSharesTotal`,
+`receiptPath`, `groupId`, `transferPairId`, `reimbursementStatus`,
+`reimbursedById`). It keeps its `DELETED_<id>_` hash, `smsBody`, `smsSender`
+and `dateTime`, which the rescan uses (`getAnyBySms`) to skip an SMS the user
+deleted. Without the record, "Scan all messages again" after a restore would book
+the SMS again. Deleted manual rows are not exported: a rescan can't recreate them.
+MASKED and ANONYMOUS exports redact `smsBody`, so they don't include deleted rows.
+
+- Statistics, the date range, child tables (splits, tags, rule applications,
+  loan shares) and receipts cover live rows only.
+- Import writes these rows as deleted, after the live rows. They aren't counted,
+  and no child, reimbursement link, goal contribution or merged balance row is
+  mapped to them. A full restore keeps the row id, as for every row. A merge uses
+  a new id. A repeated merge is ignored by the unique hash.
+- Older apps also restore the row as deleted: since the first backup version
+  (2.15.x), the importer has inserted the decoded entity unchanged, including `isDeleted`. Their
+  "imported" count includes these rows. The iPhone reader rejects `isDeleted` rows,
+  so the iPhone import preview counts them as skipped.
+
 ## Receipt photos (v1.3, #839)
 
 Receipt images are embedded in the same JSON file, so there is still exactly

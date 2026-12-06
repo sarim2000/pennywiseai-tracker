@@ -334,7 +334,7 @@ private fun QuickAddForm(
     var filledCategory by rememberSaveable { mutableStateOf<String?>(null) }
     // Rules fill the category as in the full Add form (#1686), once there is an amount and a "where".
     LaunchedEffect(Unit) {
-        snapshotFlow { Triple(whereState.text.toString(), amountState.text.toString(), income to (currency to accountKey)) }
+        snapshotFlow { Triple(whereState.text.toString(), amountState.text.toString(), listOf(income, currency, accountKey, day)) }
             .collectLatest { (where, amountText) ->
                 val typed = AmountInput.value(amountText, MinorUnits.digits(currency))?.takeIf { it.signum() > 0 }
                 if (where.isBlank() || typed == null || (category != null && category != filledCategory)) return@collectLatest

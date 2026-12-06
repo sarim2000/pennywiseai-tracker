@@ -146,10 +146,12 @@ class QuickAddViewModel @Inject constructor(
         val entry = TransactionEntity(
             amount = amount,
             merchantName = draft.merchant.trim(),
-            category = "",
+            // The category the app filled, as the Add form passes its own: a rule may read it.
+            category = draft.category.orEmpty(),
             transactionType = draft.type,
             dateTime = draft.dateTime ?: LocalDateTime.now(),
             bankName = draft.account?.bankName,
+            accountNumber = draft.account?.accountLast4,
             transactionHash = "",
             currency = draft.currency
         )

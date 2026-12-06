@@ -1497,6 +1497,9 @@ internal fun AccountBalanceEntity.keepingLedgerOf(local: AccountBalanceEntity?):
             // A figure never changes currency: the phone's balance stays in the phone's currency.
             currency = local.currency,
             creditLimit = local.creditLimit ?: creditLimit.takeIf { currency == local.currency },
+            // The backup's card bill is an amount too: only in its own currency.
+            cardBillAmount = if (currency == local.currency) cardBillAmount else local.cardBillAmount,
+            cardBillAsOf = if (currency == local.currency) cardBillAsOf else local.cardBillAsOf,
             transactionId = local.transactionId,
             smsSource = local.smsSource,
             sourceType = local.sourceType,

@@ -14,6 +14,7 @@ import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
 import com.pennywiseai.tracker.data.ledger.routeAtmToCashWallet
 import com.pennywiseai.tracker.data.ledger.walletLeg
+import com.pennywiseai.tracker.data.manager.SmsTransferLinker
 import com.pennywiseai.tracker.data.manager.TransactionDeduplication
 import com.pennywiseai.tracker.data.mapper.DeferredBalanceInput
 import com.pennywiseai.tracker.data.mapper.atEnqueuedAccount
@@ -160,7 +161,7 @@ internal class ScanTransactionWriter(
     private fun requeueTransferLink(stored: TransactionEntity) {
         if (stored.isDeleted || stored.smsBody == null) return
         if (stored.transactionType == TransactionType.TRANSFER && stored.transferPairId != null) return
-        val bank = stored.bankName ?: return
+        val bank = stored.bankName?.takeIf { SmsTransferLinker.linksAt(it) } ?: return
         val account = stored.accountNumber ?: return
         if (BalanceCalculator.ownLegType(stored.transactionType, stored, bank, account) in MOVES_ITS_ACCOUNT) {
             rowsToSettle += stored.id
@@ -321,7 +322,7 @@ internal class ScanTransactionWriter(
                                 accountBalanceRepository.recomputeManualBalance(bank, account)
                             }
                         }
-                        rowsToSettle += duplicate.id
+                        if (SmsTransferLinker.linksAt(replacement.bankName)) rowsToSettle += duplicate.id
                         val replacementView = replacement.copy(transactionType = bankView.transactionType)
                         pendingBalance = if (manualTarget != null) null else parsedInput.atEnqueuedAccount(parsed, replacementView)?.let {
                             DeferredBalanceUpdate(it, duplicate.id)
@@ -350,7 +351,7 @@ internal class ScanTransactionWriter(
                 if (rowId == -1L) return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
 
                 saveRuleApplications(rowId, ruleApps)
-                rowsToSettle += rowId
+                if (SmsTransferLinker.linksAt(finalEntity.bankName)) rowsToSettle += rowId
                 pendingBalance = if (manualTarget != null) null else parsedInput.atEnqueuedAccount(parsed, bankView)?.let {
                     DeferredBalanceUpdate(it, rowId)
                 }

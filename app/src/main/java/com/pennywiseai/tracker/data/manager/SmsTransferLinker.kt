@@ -157,7 +157,8 @@ class SmsTransferLinker internal constructor(
     /** The money an SMS row moved on its own account, by direction; null when it moved none. */
     private fun recordTargetOf(row: TransactionEntity): Target? {
         if (row.isDeleted || row.smsBody == null) return null
-        val bank = row.bankName ?: return null
+        // No transfer at another bank ever links, so its SMS has nothing to pair with.
+        val bank = row.bankName?.takeIf { it in oneSmsBanks } ?: return null
         val acct = row.accountNumber ?: return null
         return when (BalanceCalculator.ownLegType(row.transactionType, row, bank, acct)) {
             TransactionType.INCOME -> Target(bank, acct, true, row.amount.stripTrailingZeros(), row.currency)
@@ -303,5 +304,8 @@ class SmsTransferLinker internal constructor(
          * account gets no SMS of its own.
          */
         val ONE_SMS_BANKS = setOf("Banque Misr")
+
+        /** Whether a row at [bank] can take part in a link: the scan queues no other. */
+        fun linksAt(bank: String?) = bank in ONE_SMS_BANKS
     }
 }

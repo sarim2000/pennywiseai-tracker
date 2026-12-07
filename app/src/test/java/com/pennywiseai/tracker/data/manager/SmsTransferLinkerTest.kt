@@ -12,6 +12,7 @@ import com.pennywiseai.tracker.data.ledger.BalanceCalculator
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -771,6 +772,29 @@ class SmsTransferLinkerTest {
 
         assertEquals(listOf(9 to "500.00"), history(FAR))
         assertNull(txns.getValue(id).toBankName)
+    }
+
+    @Test
+    fun `an SMS at a bank not on the list runs no matching query`() {
+        smsRow(OWN, 9, "1000.00")
+        smsRow(FAR, 9, "500.00")
+        val transfer = transferSms()
+        val income = ownSms()
+
+        runBlocking {
+            val offList = linkerFor(emptySet())
+            offList.settleLocked(transfer)
+            offList.settleLocked(income)
+            offList.settleChanged(listOf(transfer, income))
+        }
+
+        coVerify(exactly = 0) {
+            transactionDao.getAccountRowsBetween(any(), any(), any(), any())
+            transactionDao.getUnlinkedSmsTransfersAt(any(), any(), any())
+            transactionDao.getSmsTransfersNaming(any(), any(), any(), any())
+        }
+        assertFalse(SmsTransferLinker.linksAt(BANK)) // so the scan queues none of them either
+        assertTrue(SmsTransferLinker.linksAt("Banque Misr"))
     }
 
     @Test

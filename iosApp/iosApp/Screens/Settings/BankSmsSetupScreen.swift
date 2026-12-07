@@ -29,7 +29,8 @@ struct BankSmsSetupScreen: View {
         "Choose Message.",
         "Choose Message Contains and type your bank's name as it appears in its texts (below).",
         "Choose Run Immediately, then tap Next.",
-        "Add the action \u{201C}Add bank SMS to PennyWise\u{201D}. Set Message to Shortcut Input, then tap the arrow and set Sender to your bank's sender ID (below)."
+        "Tap Create New Shortcut, search for \u{201C}bank SMS\u{201D} and choose \u{201C}Add bank SMS to PennyWise\u{201D}.",
+        "Set Message to Shortcut Input, tap the arrow and set Sender to your bank's sender ID (below), then tap Done."
     ]
 
     var body: some View {

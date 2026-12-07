@@ -16,7 +16,7 @@ LESS TYPING
 
 GETTING STARTED
 • Add expenses by hand, or import a statement to fill in your history
-• To add bank texts automatically, open Settings > Auto-add bank SMS and follow the five steps. It takes about two minutes per bank, and the screen has a test button to check it works
+• To add bank texts automatically, open Settings > Auto-add bank SMS and follow the steps. It takes about two minutes per bank, and the screen has a test button to check it works
 • iPhone apps cannot read texts on their own, so this one-time Shortcuts setup is what passes each bank text to PennyWise
 
 SEE WHERE IT GOES

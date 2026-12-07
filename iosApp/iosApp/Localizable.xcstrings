@@ -851,6 +851,16 @@
         }
       }
     },
+    "Add bank texts automatically": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة رسائل البنك تلقائيًا"
+          }
+        }
+      }
+    },
     "Auto-add bank SMS": {
       "localizations": {
         "ar": {
@@ -4641,6 +4651,16 @@
         }
       }
     },
+    "Set Message to Shortcut Input, tap the arrow and set Sender to your bank's sender ID (below), then tap Done.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عيّن «الرسالة» إلى «إدخال الاختصار»، اضغط على السهم وعيّن «المرسل» إلى معرّف مرسل البنك (انظر أدناه)، ثم اضغط على «تم»."
+          }
+        }
+      }
+    },
     "Set a manual rate": {
       "localizations": {
         "ar": {
@@ -5117,6 +5137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "اختبار ببيانات تجريبية"
+          }
+        }
+      }
+    },
+    "Tap Create New Shortcut, search for “bank SMS” and choose “Add bank SMS to PennyWise”.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اضغط على «إنشاء اختصار جديد»، ابحث عن «bank SMS» واختر «إضافة رسالة بنكية إلى PennyWise»."
           }
         }
       }
@@ -10777,16 +10807,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "إضافة إجراء للوسم"
-          }
-        }
-      }
-    },
-    "Add the action “Add bank SMS to PennyWise”. Set Message to Shortcut Input, then tap the arrow and set Sender to your bank's sender ID (below).": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "أضف إجراء «إضافة رسالة بنكية إلى PennyWise». عيّن «الرسالة» إلى «إدخال الاختصار»، ثم اضغط على السهم وعيّن «المرسل» إلى معرّف مرسل البنك (انظر أدناه)."
           }
         }
       }

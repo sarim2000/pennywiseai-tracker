@@ -506,6 +506,27 @@ class DeleteKeepsStatedBalanceTest {
     }
 
     @Test
+    fun `a far leg on a non-INR bank's account still stored as INR takes no INR edit`() {
+        // The leg copies the stored INR default, but was booked in EGP, the account's own.
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00", bank = MISR)
+        sms(2, 9, TransactionType.EXPENSE, "10.00", statedBalance = "500.00", bank = MISR, acct = FAR)
+        sms(9, 10, TransactionType.EXPENSE, "100.00", bank = MISR)
+        runBlocking { repo.insertTransferLegBalance(MISR, FAR, at(10), 9, incoming = true, amount = BigDecimal("100.00")) }
+        val egp = TransactionEntity(
+            id = 9, amount = BigDecimal("100.00"), merchantName = "m", category = "c",
+            transactionType = TransactionType.TRANSFER, dateTime = at(10), transactionHash = "h9",
+            bankName = MISR, accountNumber = ACCT, currency = "EGP", fromAccount = ACCT,
+            toAccount = FAR, toBankName = MISR, smsBody = "synthetic transfer sms"
+        )
+        assertEquals(listOf(9 to "500.00", 10 to "600.00"), history(MISR, FAR))
+
+        shift(egp, egp.copy(currency = "INR", amount = BigDecimal("6.00")))
+
+        // The EGP leg is taken back and nothing is applied in INR, as for any other currency.
+        assertEquals(listOf(9 to "500.00", 10 to "500.00"), history(MISR, FAR)) // not 506
+    }
+
+    @Test
     fun `a linked transfer turned into an expense moves its own account once and gives the far leg back`() {
         val linked = linkedTransfer()
         shift(linked, linked.copy(transactionType = TransactionType.EXPENSE))

@@ -851,6 +851,16 @@
         }
       }
     },
+    "Add bank texts automatically": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة رسائل البنك تلقائيًا"
+          }
+        }
+      }
+    },
     "Auto-add bank SMS": {
       "localizations": {
         "ar": {

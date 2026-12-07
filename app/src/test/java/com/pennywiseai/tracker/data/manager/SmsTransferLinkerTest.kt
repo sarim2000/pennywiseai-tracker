@@ -33,7 +33,8 @@ import java.time.LocalDateTime
 /**
  * A transfer SMS between two of your accounts at one bank moves the far one too, once,
  * at the transfer's time, and only when it's an SMS account of yours in that currency,
- * unless that account's own SMS for the same money is within 10 minutes of it.
+ * unless that account's own SMS for the same money is within 60 minutes of it, and only
+ * at a bank known to text such a transfer once.
  */
 class SmsTransferLinkerTest {
 
@@ -123,6 +124,9 @@ class SmsTransferLinkerTest {
                     it.dateTime in from..to
             }
         }
+        coEvery { hasSmsRowsOn(any(), any()) } answers {
+            txns.values.any { it.bankName == firstArg() && it.accountNumber == secondArg() && !it.isDeleted && it.smsBody != null }
+        }
         coEvery { getUnlinkedSmsTransfersAt(any(), any(), any()) } answers {
             val (from, to) = secondArg<LocalDateTime>() to thirdArg<LocalDateTime>()
             txns.values.filter {
@@ -149,9 +153,12 @@ class SmsTransferLinkerTest {
     }
     private val database = mockk<PennyWiseDatabase>()
     private val repo = AccountBalanceRepository(dao, mockk(), database, mockk(relaxed = true), CoroutineScope(Dispatchers.Unconfined))
-    private val linker = SmsTransferLinker(transactionDao, repo, ignored) { bank, currency, suffix ->
-        merges["$bank|$currency|$suffix"] ?: suffix
-    }
+    private fun linkerFor(banks: Set<String>) =
+        SmsTransferLinker(transactionDao, repo, ignored, { bank, currency, suffix ->
+            merges["$bank|$currency|$suffix"] ?: suffix
+        }, banks)
+
+    private val linker = linkerFor(setOf(BANK))
 
     @Before
     fun setUp() {
@@ -543,15 +550,15 @@ class SmsTransferLinkerTest {
     }
 
     @Test
-    fun `the far account's own SMS for the money within 10 minutes keeps the transfer from moving it`() {
+    fun `the far account's own SMS for the money within the hour keeps the transfer from moving it`() {
         smsRow(OWN, 9, "1000.00")
         smsRow(FAR, 9, "500.00")
-        ownSms(h = 10, m = 4) // the bank texted the receiving account too
+        ownSms(h = 10, m = 25) // the bank texted the receiving account too, as late as the list still matches it
         val id = transferSms()
 
         assertFalse(link(id))
 
-        assertEquals(listOf("09:00" to "500.00", "10:04" to "600.00"), minutes(FAR)) // moved once, by its own SMS
+        assertEquals(listOf("09:00" to "500.00", "10:25" to "600.00"), minutes(FAR)) // moved once, by its own SMS
         assertNull(txns.getValue(id).toBankName)
     }
 
@@ -584,10 +591,10 @@ class SmsTransferLinkerTest {
     }
 
     @Test
-    fun `an SMS outside 10 minutes, for another amount, or the other way doesn't stop the link`() {
+    fun `an SMS outside the hour, for another amount, or the other way doesn't stop the link`() {
         val others = listOf<() -> Unit>(
-            { ownSms(h = 10, m = 11) },
-            { ownSms(h = 9, m = 49) },
+            { ownSms(h = 11, m = 1) },
+            { ownSms(h = 8, m = 59) },
             { ownSms(amount = "100.01") },
             { ownSms(type = TransactionType.EXPENSE) },
         )
@@ -679,10 +686,10 @@ class SmsTransferLinkerTest {
 
     @Test
     fun `each receiving SMS pairs with the transfer it is near, when their windows overlap`() {
-        // Transfers at 10:00 and 10:18, SMS at 09:51 and 10:09: two pairs, so no leg at all.
+        // Transfers at 10:00 and 11:48, SMS at 09:06 and 10:54: two pairs, so no leg at all.
         val saves = mapOf<String, () -> Long>(
-            "T1" to { transferSms(m = 0) }, "T2" to { transferSms(m = 18) },
-            "S1" to { ownSms(h = 9, m = 51) }, "S2" to { ownSms(m = 9) },
+            "T1" to { transferSms(m = 0) }, "T2" to { transferSms(h = 11, m = 48) },
+            "S1" to { ownSms(h = 9, m = 6) }, "S2" to { ownSms(m = 54) },
         )
         val orders = listOf("T1 T2 S1 S2", "S1 S2 T1 T2", "T2 S2 T1 S1", "S2 T1 S1 T2")
         for (order in orders) {
@@ -738,6 +745,126 @@ class SmsTransferLinkerTest {
         assertEquals("700.00", minutes(FAR).last().second)
         assertTrue(transfers.all { id -> rows.none { it.transactionId == id && it.accountLast4 == FAR } })
         assertTrue(transfers.all { txns.getValue(it).toBankName == null })
+    }
+
+    @Test
+    fun `a bank not known to text such a transfer once never moves the far account`() {
+        smsRow(OWN, 9, "1000.00")
+        smsRow(FAR, 9, "500.00")
+        val id = transferSms()
+
+        runBlocking { linkerFor(SmsTransferLinker.ONE_SMS_BANKS).settleLocked(id) }
+
+        assertEquals(listOf(9 to "500.00"), history(FAR))
+        assertNull(txns.getValue(id).toBankName)
+    }
+
+    @Test
+    fun `a card or loan kept by hand isn't moved, as no SMS ever wrote its figure`() {
+        for (loan in listOf(false, true)) {
+            rows.clear(); txns.clear()
+            smsRow(OWN, 9, "1000.00")
+            rows += AccountBalanceEntity(
+                id = nextRowId++, bankName = BANK, accountLast4 = FAR, balance = BigDecimal("2000.00"),
+                timestamp = at(1), sourceType = AccountBalanceRepository.SOURCE_MANUAL, currency = "EGP",
+                isCreditCard = !loan, accountType = if (loan) AccountBalanceEntity.LOAN_TYPE else null
+            )
+            val id = transferSms()
+
+            assertFalse("loan=$loan", link(id))
+            assertEquals("loan=$loan", listOf(1 to "2000.00"), history(FAR))
+        }
+    }
+
+    @Test
+    fun `an SMS filed under the account that didn't move it doesn't stand for the transfer`() {
+        smsRow(OWN, 9, "1000.00")
+        smsRow(FAR, 9, "500.00")
+        // A card SMS keeping digits that match FAR while its money moved another account.
+        val card = ownSms(m = 5)
+        rows.removeAll { it.transactionId == card }
+
+        assertTrue(link(transferSms()))
+        assertEquals("600.00", minutes(FAR).last().second)
+    }
+
+    @Test
+    fun `deleting the SMS a transfer was paired with moves the far account by the transfer`() {
+        smsRow(OWN, 9, "1000.00")
+        smsRow(FAR, 9, "500.00")
+        val id = transferSms()
+        val received = ownSms(m = 5)
+        link(id); link(received)
+        assertNull(txns.getValue(id).toBankName)
+
+        txns[received] = txns.getValue(received).copy(isDeleted = true)
+        runBlocking { linker.settleChanged(listOf(received)) }
+        assertEquals(BANK, txns.getValue(id).toBankName)
+        assertTrue(rows.any { it.transactionId == id && it.accountLast4 == FAR })
+
+        txns[received] = txns.getValue(received).copy(isDeleted = false)
+        runBlocking { linker.settleChanged(listOf(received)) }
+        assertNull(txns.getValue(id).toBankName)
+        assertTrue(rows.none { it.transactionId == id && it.accountLast4 == FAR })
+    }
+
+    @Test
+    fun `restoring a linked transfer whose receiving SMS came while it was deleted gives the leg back`() {
+        smsRow(OWN, 9, "1000.00")
+        smsRow(FAR, 9, "500.00")
+        val id = transferSms()
+        assertTrue(link(id))
+        txns[id] = txns.getValue(id).copy(isDeleted = true)
+        link(ownSms(m = 5)) // nothing to pair with while the transfer is deleted
+
+        txns[id] = txns.getValue(id).copy(isDeleted = false)
+        runBlocking { linker.settleChanged(listOf(id)) }
+
+        assertTrue(rows.none { it.transactionId == id && it.accountLast4 == FAR })
+        assertNull(txns.getValue(id).toBankName)
+    }
+
+    @Test
+    fun `an SMS stamped at a leg's exact time goes after it instead of replacing it`() {
+        smsRow(OWN, 9, "1000.00")
+        smsRow(FAR, 9, "500.00")
+        val id = transferSms()
+        assertTrue(link(id))
+
+        ownSms(m = 0, amount = "50.00") // another credit, at the transfer's exact time
+
+        assertTrue(rows.any { it.transactionId == id && it.accountLast4 == FAR })
+        assertEquals("650.00", minutes(FAR).last().second)
+    }
+
+    @Test
+    fun `an SMS card whose replay left no SMS text on its rows is still moved`() {
+        smsRow(OWN, 9, "1000.00")
+        smsRow(FAR, 9, "800.00", card = true)
+        rows.replaceAll { if (it.accountLast4 == FAR) it.copy(smsSource = null) else it }
+        txns[nextTxnId] = TransactionEntity(
+            id = nextTxnId++, amount = BigDecimal("10.00"), merchantName = "Shop", category = "Shopping",
+            transactionType = TransactionType.EXPENSE, dateTime = at(8), transactionHash = "card",
+            bankName = BANK, accountNumber = FAR, currency = "EGP", smsBody = "synthetic card sms"
+        )
+
+        assertTrue(link(transferSms()))
+        assertEquals("700.00", minutes(FAR).last().second) // a payment lowers what's owed
+    }
+
+    @Test
+    fun `an SMS after two legs at back-to-back milliseconds goes after both and builds on the last`() {
+        smsRow(OWN, 9, "1000.00")
+        smsRow(FAR, 9, "500.00")
+        assertTrue(link(transferSms()))
+        assertTrue(link(transferSms(amount = "100.01"))) // its leg goes a millisecond after the first
+
+        ownSms(m = 0, amount = "50.00")
+
+        assertEquals(
+            listOf("09:00" to "500.00", "10:00" to "600.00", "10:00:00.001" to "700.01", "10:00:00.002" to "750.01"),
+            minutes(FAR)
+        )
     }
 
     private companion object {

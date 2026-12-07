@@ -6,6 +6,7 @@ import com.pennywiseai.tracker.data.database.dao.TransactionDao
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
+import com.pennywiseai.tracker.data.ledger.MATCH_WINDOW
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
@@ -25,6 +26,8 @@ import javax.inject.Singleton
  * same bank (SMS-tracked, not manual, not ignored, in the transfer's currency), the
  * transfer moves it too, the other way, at the transfer's own time. The row then names
  * that side with its bank, so the account lists it, and delete and edit take it back.
+ * Only for banks known to text a transfer between your own accounts once, from the
+ * paying account ([ONE_SMS_BANKS]): elsewhere the other side may be a payee at any bank.
  *
  * Another bank's account is never moved here: its own SMS moves it. A bank that also
  * texts the receiving account would move it twice, so the far account's own SMS for the
@@ -32,9 +35,10 @@ import javax.inject.Singleton
  * paired with one transfer, and a paired transfer writes no leg (or gives it back when the
  * SMS comes later).
  *
- * Only rows just saved are settled: the live save settles its own row, and a scan the
- * rows it saved once it ends. A bank name can't tell an older row apart, as the schema-64
- * migration named the bank on every transfer side already.
+ * Only rows just saved, deleted or restored are settled: the live save settles its own
+ * row, a scan the rows it saved once it ends, and a delete or restore the row it changed.
+ * A bank name can't tell an older row apart, as the schema-64 migration named the bank
+ * on every transfer side already.
  */
 @Singleton
 class SmsTransferLinker internal constructor(
@@ -42,6 +46,7 @@ class SmsTransferLinker internal constructor(
     private val balances: AccountBalanceRepository,
     private val ignoredAccounts: IgnoredAccountsStore,
     private val resolveSuffix: (bank: String, currency: String, suffix: String) -> String,
+    private val oneSmsBanks: Set<String> = ONE_SMS_BANKS,
 ) {
     @Inject
     constructor(
@@ -62,21 +67,55 @@ class SmsTransferLinker internal constructor(
         balances.inTransaction {
             val row = transactionDao.getTransactionById(rowId) ?: return@inTransaction
             if (row.isDeleted || row.smsBody == null) return@inTransaction
-            farSideOf(row)?.let { reconcile(it.target, row.dateTime, rebuildStartedAt) }
-            recordTargetOf(row)?.let { reconcile(it, row.dateTime, rebuildStartedAt) }
+            settleAround(row, rebuildStartedAt)
         }
     }
 
-    /** A scan's [rowIds], each under the mutation lock on its own, so a live SMS isn't held up. */
-    suspend fun settleAll(rowIds: Collection<Long>, rebuildStartedAt: LocalDateTime?) {
+    /**
+     * Settles around the rows [rowIds] just deleted or restored, each under the mutation
+     * lock: a deleted SMS no longer stands for a transfer (whose far account then moves),
+     * and a restored one stands for one again. Call it after the delete's or restore's
+     * own transaction has committed.
+     */
+    suspend fun settleChanged(rowIds: Collection<Long>) {
         for (id in rowIds.sorted()) {
             try {
-                BankAccountMergeStore.mutationMutex.withLock { settleLocked(id, rebuildStartedAt) }
+                BankAccountMergeStore.mutationMutex.withLock {
+                    balances.inTransaction {
+                        val row = transactionDao.getTransactionById(id) ?: return@inTransaction
+                        if (row.smsBody != null) settleAround(row.copy(isDeleted = false), null)
+                    }
+                }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.w(TAG, "Couldn't settle transfer link for $id: ${e.message}")
             }
         }
+    }
+
+    /** Reconciles the money [row] moves, as a transfer's far side and as its own account's record. */
+    private suspend fun settleAround(row: TransactionEntity, rebuildStartedAt: LocalDateTime?) {
+        farSideOf(row)?.let { reconcile(it.target, row.dateTime, rebuildStartedAt) }
+        recordTargetOf(row)?.let { reconcile(it, row.dateTime, rebuildStartedAt) }
+    }
+
+    /**
+     * A scan's [rowIds], each under the mutation lock on its own, so a live SMS isn't held
+     * up. True when every row settled: the scan keeps its cursor otherwise, so the next
+     * scan reads those messages again and re-queues them.
+     */
+    suspend fun settleAll(rowIds: Collection<Long>, rebuildStartedAt: LocalDateTime?): Boolean {
+        var allSettled = true
+        for (id in rowIds.sorted()) {
+            try {
+                BankAccountMergeStore.mutationMutex.withLock { settleLocked(id, rebuildStartedAt) }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                allSettled = false
+                Log.w(TAG, "Couldn't settle transfer link for $id: ${e.message}")
+            }
+        }
+        return allSettled
     }
 
     /** Money of one amount (scale stripped) and currency going into ([incoming]) or out of an account. */
@@ -99,7 +138,7 @@ class SmsTransferLinker internal constructor(
     private fun farSideOf(txn: TransactionEntity): FarSide? {
         if (txn.transactionType != TransactionType.TRANSFER || txn.transferPairId != null) return null
         if (txn.isDeleted || txn.smsBody == null) return null
-        val bank = txn.bankName ?: return null
+        val bank = txn.bankName?.takeIf { it in oneSmsBanks } ?: return null
         val own = txn.accountNumber ?: return null
         val ownType = BalanceCalculator.ownLegType(TransactionType.TRANSFER, txn, bank, own)
         if (ownType == TransactionType.TRANSFER) return null
@@ -141,8 +180,13 @@ class SmsTransferLinker internal constructor(
         var records: List<TransactionEntity>
         while (true) {
             transfers = transfersInto(target, from, to)
+            // Only a row that moved this account: a card's SMS can keep the card's digits
+            // while its money moved the linked account.
             records = transactionDao.getAccountRowsBetween(target.bank, target.acct, from, to)
-                .filter { recordTargetOf(it) == target }
+                .filter {
+                    recordTargetOf(it) == target &&
+                        balances.getOwnBalanceRow(target.bank, target.acct, it.id) != null
+                }
             val times = transfers.map { it.first.dateTime } + records.map { it.dateTime }
             if (times.isEmpty()) return
             val wider = from.coerceAtMost(times.min().minus(RECEIVING_SMS_WINDOW)) to
@@ -214,7 +258,9 @@ class SmsTransferLinker internal constructor(
      * Whether [txn]'s far leg on [target] can be written: its own account moved by this SMS
      * in the transfer's currency, and the far account is an SMS account of yours in that
      * currency (its balance before the transfer too), not manual or ignored, with no row of
-     * the transfer's yet.
+     * the transfer's yet. A card or loan the user keeps by hand has no SMS balance row and
+     * no SMS filed under it, so it is never moved. (A card's replay rewrites its stated rows
+     * without SMS text, so the SMS filed under it count too.)
      */
     private suspend fun canLink(txn: TransactionEntity, target: Target): Boolean {
         val bank = target.bank
@@ -223,6 +269,7 @@ class SmsTransferLinker internal constructor(
         if (accountCurrency(ownRow.sourceType, ownRow.currency, bank) != txn.currency) return false
         val farLatest = balances.getLatestBalance(bank, target.acct) ?: return false
         if (accountCurrency(farLatest.sourceType, farLatest.currency, bank) != txn.currency) return false
+        if (!balances.hasSmsBalance(bank, target.acct) && !transactionDao.hasSmsRowsOn(bank, target.acct)) return false
         if (balances.isManualAccount(bank, target.acct) || ignoredAccounts.isIgnored(bank, target.acct)) return false
         if (!balances.canWriteTransferLeg(bank, target.acct, txn.dateTime)) return false
         return balances.getOwnBalanceRow(bank, target.acct, txn.id) == null
@@ -240,10 +287,21 @@ class SmsTransferLinker internal constructor(
     private fun accountCurrency(sourceType: String?, currency: String, bank: String): String =
         CurrencyFormatter.resolveAccountCurrency(sourceType, currency, bank)
 
-    private companion object {
-        const val TAG = "SmsTransferLinker"
+    internal companion object {
+        private const val TAG = "SmsTransferLinker"
 
-        /** How close the far account's own SMS must be to the transfer to be its record of the same money. */
-        val RECEIVING_SMS_WINDOW: Duration = Duration.ofMinutes(10)
+        /**
+         * How close the far account's own SMS must be to the transfer to be its record of
+         * the same money: the window the account's list hides a matched transfer row by
+         * (TransferRows.hasOwnRowFor), so the list and the balance count the same.
+         */
+        private val RECEIVING_SMS_WINDOW: Duration = MATCH_WINDOW
+
+        /**
+         * Banks seen to text a transfer between your own accounts once, from the paying
+         * account, naming both. Add a bank only with a sample showing the receiving
+         * account gets no SMS of its own.
+         */
+        val ONE_SMS_BANKS = setOf("Banque Misr")
     }
 }

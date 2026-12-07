@@ -935,6 +935,13 @@ interface TransactionDao {
         to: LocalDateTime
     ): List<TransactionEntity>
 
+    /** Whether a live SMS row is filed under the account: it is one an SMS keeps, not one kept by hand. */
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM transactions
+        WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0 AND sms_body IS NOT NULL)
+    """)
+    suspend fun hasSmsRowsOn(bankName: String, accountLast4: String): Boolean
+
     /**
      * Live unpaired SMS transfers at [bankName] dated from [from] to [to] with a side that
      * names no bank: the ones whose far side SmsTransferLinker left unmoved.

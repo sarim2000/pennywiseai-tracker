@@ -294,6 +294,30 @@ class DeleteKeepsStatedBalanceTest {
     }
 
     @Test
+    fun `a manual transfer into a non-INR bank's account still stored as INR is taken back on delete`() {
+        // The transfer screen matches the stored currency: an EGP bank's SMS account whose
+        // rows kept the INR default takes an INR transfer, so its delete must undo it.
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+        sms(2, 9, TransactionType.EXPENSE, "10.00", statedBalance = "500.00", bank = MISR, acct = "7777")
+        for ((bank, acct, balance) in listOf(Triple(BANK, ACCT, "900.00"), Triple(MISR, "7777", "600.00"))) {
+            rows += AccountBalanceEntity(
+                id = nextId++, bankName = bank, accountLast4 = acct, balance = BigDecimal(balance),
+                timestamp = at(10), transactionId = 9, sourceType = "TRANSACTION"
+            )
+        }
+        val transfer = TransactionEntity(
+            id = 9, amount = BigDecimal("100.00"), merchantName = "m", category = "c",
+            transactionType = TransactionType.TRANSFER, dateTime = at(10), transactionHash = "h9",
+            fromAccount = ACCT, fromBankName = BANK, toAccount = "7777", toBankName = MISR
+        )
+
+        runBlocking { repo.applyDeleteBalanceShift(transfer) }
+
+        assertEquals(listOf(9 to "500.00", 10 to "500.00"), history(MISR, "7777"))
+        assertEquals(listOf(9 to "1000.00", 10 to "1000.00"), history())
+    }
+
+    @Test
     fun `an SMS in another currency than its account moves nothing when deleted`() {
         sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
         runBlocking {
@@ -495,5 +519,6 @@ class DeleteKeepsStatedBalanceTest {
         const val BANK = "Test Bank"
         const val ACCT = "1234"
         const val FAR = "5678"
+        const val MISR = "Banque Misr" // a parser whose accounts are EGP
     }
 }

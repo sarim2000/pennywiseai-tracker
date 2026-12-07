@@ -1253,8 +1253,10 @@ open class AccountBalanceRepository @Inject constructor(
         if (own != null) {
             // A row with no SMS text (a manual transfer's, or a transfer SMS's far leg) never
             // takes an amount in another currency than its account's: an edit to one moves
-            // nothing, nor does undoing it.
-            if (own.smsSource == null &&
+            // nothing, nor does undoing it. Either currency the account goes by counts: a
+            // manual transfer is booked when the stored one matches, which on a non-INR bank's
+            // SMS account can still be the INR default, so its delete must take it back.
+            if (own.smsSource == null && txn.currency != own.currency &&
                 txn.currency != CurrencyFormatter.resolveAccountCurrency(own.sourceType, own.currency, own.bankName)
             ) {
                 return

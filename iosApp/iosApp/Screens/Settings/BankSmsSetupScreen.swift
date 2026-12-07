@@ -25,12 +25,12 @@ struct BankSmsSetupScreen: View {
 
     // The Message trigger's Sender only takes contacts, so the trigger matches on text instead.
     private static let steps: [LocalizedStringKey] = [
-        "Open the Shortcuts app, tap Automation, then tap +.",
+        "Open the Shortcuts app, tap Automation, then tap New Automation (or +).",
         "Choose Message.",
         "Choose Message Contains and type your bank's name as it appears in its texts (below).",
         "Choose Run Immediately, then tap Next.",
         "Tap Create New Shortcut, search for \u{201C}bank SMS\u{201D} and choose \u{201C}Add bank SMS to PennyWise\u{201D}.",
-        "Set Message to Shortcut Input, tap the arrow and set Sender to your bank's sender ID (below), then tap Done."
+        "Tap Message and choose Shortcut Input (swipe the options sideways to find it). Tap the arrow, set Sender to your bank's sender ID (below), then tap Done."
     ]
 
     var body: some View {

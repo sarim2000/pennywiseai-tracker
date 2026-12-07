@@ -101,21 +101,21 @@ class SmsTransferLinker internal constructor(
 
     /**
      * A scan's [rowIds], each under the mutation lock on its own, so a live SMS isn't held
-     * up. True when every row settled: the scan keeps its cursor otherwise, so the next
-     * scan reads those messages again and re-queues them.
+     * up. Returns how many failed: the scan counts them as failed messages, so it keeps
+     * its cursor (and a whole-window scan stays owed) and the next scan re-queues them.
      */
-    suspend fun settleAll(rowIds: Collection<Long>, rebuildStartedAt: LocalDateTime?): Boolean {
-        var allSettled = true
+    suspend fun settleAll(rowIds: Collection<Long>, rebuildStartedAt: LocalDateTime?): Int {
+        var failed = 0
         for (id in rowIds.sorted()) {
             try {
                 BankAccountMergeStore.mutationMutex.withLock { settleLocked(id, rebuildStartedAt) }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                allSettled = false
+                failed++
                 Log.w(TAG, "Couldn't settle transfer link for $id: ${e.message}")
             }
         }
-        return allSettled
+        return failed
     }
 
     /** Money of one amount (scale stripped) and currency going into ([incoming]) or out of an account. */

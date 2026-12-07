@@ -550,6 +550,20 @@ class SmsTransferLinkerTest {
     }
 
     @Test
+    fun `a scan counts the rows that failed to settle and still settles the rest`() {
+        smsRow(OWN, 9, "1000.00")
+        smsRow(FAR, 9, "500.00")
+        val settles = transferSms(h = 10)
+        val fails = transferSms(h = 11, amount = "50.00")
+        coEvery { transactionDao.getTransactionById(fails) } throws IllegalStateException("disk I/O")
+
+        val failed = runBlocking { linker.settleAll(listOf(fails, settles), null) }
+
+        assertEquals(1, failed)
+        assertEquals(listOf(9 to "500.00", 10 to "600.00"), history(FAR))
+    }
+
+    @Test
     fun `the far account's own SMS for the money within the hour keeps the transfer from moving it`() {
         smsRow(OWN, 9, "1000.00")
         smsRow(FAR, 9, "500.00")

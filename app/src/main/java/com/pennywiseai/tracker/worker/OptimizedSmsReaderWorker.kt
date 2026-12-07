@@ -351,15 +351,16 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                 // After the rebuilt accounts got their types back (a loan's leg is signed by
                 // its type) and after cleanup, which may drop a row the scan saved. Before the
                 // cursor moves: a scan stopped in between reads these messages again, and a
-                // row it finds booked is queued again. A row that failed to settle keeps the
-                // cursor too.
-                val settled = smsTransferLinker.settleAll(rowsToSettle, rebuildStartedAt)
+                // row it finds booked is queued again. A row that failed to settle counts as
+                // a failed message: the cursor stays and a whole-window scan stays owed, as for
+                // a failed save, so the next scan reads it again however old it is.
+                val unsettled = smsTransferLinker.settleAll(rowsToSettle, rebuildStartedAt)
+                if (unsettled > 0) {
+                    stats.failed.addAndGet(unsettled)
+                    Log.w(TAG, "$unsettled transfer links failed: the next scan settles them again")
+                }
                 cursorToPersist?.let { now ->
-                    if (settled) {
-                        persistScanState(now, needsFullScan)
-                    } else {
-                        Log.w(TAG, "Transfer links failed: scan cursor kept so the next scan settles them again")
-                    }
+                    if (unsettled == 0 || recorder.givesUpOnFailedSaves) persistScanState(now, needsFullScan)
                 }
                 // Materialise any due income-autopay phantoms (#371). Runs after
                 // SMS processing so a real INCOME SMS that landed for the same

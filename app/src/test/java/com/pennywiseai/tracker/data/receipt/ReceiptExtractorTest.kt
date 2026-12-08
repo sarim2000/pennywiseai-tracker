@@ -139,6 +139,24 @@ class ReceiptExtractorTest {
     }
 
     @Test
+    fun `a figure OCR broke up or read a letter into isn't the digits left of it`() {
+        assertNull(amount("TOTAL 13. 23"))
+        assertNull(amount("TOTAL 20'.00"))
+        assertNull(amount("TOTAL 1'234.56"))
+        // "47.13" with its 4 read as a letter, and a last digit read as one.
+        assertNull(amount("Bread 3.20", "TOTAL A713"))
+        assertNull(amount("Bread 3.20", "TOTAL 9.4S"))
+        // Its currency may touch a figure, and a label may run into it.
+        assertEquals(BigDecimal("27.30"), amount("TOTAL AED27.30", currency = "AED"))
+        assertEquals(BigDecimal("27.30"), amount("TOTAL 27.30AED", currency = "AED"))
+        assertEquals(BigDecimal("27.30"), amount("TOTAL RM27.30", currency = "MYR"))
+        assertEquals(BigDecimal("9.45"), amount("TOTAL Rs9.45", currency = "INR"))
+        assertEquals(BigDecimal("9.45"), amount("GRAND TOTAL:9.45"))
+        // With no total line, a misread figure isn't the largest one.
+        assertEquals(BigDecimal("3.20"), amount("Bread 3.20", "Cheese A7.29"))
+    }
+
+    @Test
     fun `dots or dashes leading to the figure aren't part of it`() {
         assertEquals(BigDecimal("9.45"), amount("TOTAL.....9.45"))
         assertEquals(BigDecimal("9.45"), amount("Bread ... 3.20", "TOTAL-----9.45"))

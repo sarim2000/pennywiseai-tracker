@@ -107,8 +107,8 @@ object ReceiptExtractor {
     private val PERCENTAGE = Regex(
         """(?<![\d.,])[+\-\u2212]?(?:[.,]\d+|${NUMBER.pattern})[\s\u00A0\u202F\u2009]*[%٪％]"""
     )
-    // Two separators in a row ("9..45"): a misread figure, not a 9 to fill in.
-    private val MALFORMED = Regex("""\d[.,]{2}\d""")
+    // A figure OCR broke up ("9..45", "9. 45", "20'.00"): misread, not a 9 or a 45 to fill in.
+    private val MALFORMED = Regex("""\d(?:[.,]{2}|[.,]\s|['’`´"][.,]?)\d""")
     private val SPACED = Regex("""(?<![\d.,])\d{1,3}(?: \d{3})+(?:\.\d+)?(?![\d.,])""")
     private val GROUP_SPACE = Regex("""[ \u00A0\u202F\u2009]""")
     private const val MAX_AMOUNT = 10_000_000
@@ -200,7 +200,7 @@ object ReceiptExtractor {
         if (MALFORMED.containsMatchIn(text)) return null
         val tokens = NUMBER.findAll(text).toList()
         // A refund or a credit ("TOTAL -12.50"): not a purchase to fill in.
-        if (tokens.any { negative(text, it.range) }) return null
+        if (tokens.any { negative(text, it.range) || misread(text, it.range) }) return null
         val values = tokens.map { amount(it.value, digits, centsOnly = false) ?: return null }
         return values.filter { it < BigDecimal(MAX_AMOUNT) }
     }
@@ -215,10 +215,22 @@ object ReceiptExtractor {
     internal fun amounts(line: String, digits: Int? = 2, centsOnly: Boolean = false): List<BigDecimal> {
         val text = DATE_OR_TIME.replace(line, " ")
         return NUMBER.findAll(text)
-            .filterNot { negative(text, it.range) }
+            .filterNot { negative(text, it.range) || misread(text, it.range) }
             .mapNotNull { amount(it.value, digits, centsOnly) }
             .filter { it.signum() > 0 && it < BigDecimal(MAX_AMOUNT) }
             .toList()
+    }
+
+    /**
+     * Whether the figure at [range] in [text] touches a letter that isn't its currency: OCR
+     * read one of its digits as a letter ("A713" for 47.13, "9.4S"), so the digits left
+     * aren't the figure. A word run into a figure ("TOTAL12.50") is still a label.
+     */
+    private fun misread(text: String, range: IntRange): Boolean {
+        val lettersBefore = text.substring(0, range.first).takeLastWhile(Char::isLetter).length
+        val before = lettersBefore in 1..2 && !afterCurrency(text, range.first)
+        val after = text.getOrNull(range.last + 1)?.isLetter() == true && CURRENCY_WORDS.matchAt(text, range.last + 1) == null
+        return before || after
     }
 
     /**

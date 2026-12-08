@@ -137,8 +137,7 @@ fun Application.configureRouting() {
                 return@post
             }
 
-            val parser = registry.getParser(sender)
-            val parsed = parser?.parse(smsBody, sender, ts)
+            val parsed = registry.parse(smsBody, sender, ts)
 
             call.respondHtml(HttpStatusCode.OK) { body { renderParseResult(parsed, sender, smsBody) } }
         }

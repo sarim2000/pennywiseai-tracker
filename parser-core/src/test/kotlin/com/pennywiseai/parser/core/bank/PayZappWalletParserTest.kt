@@ -87,4 +87,13 @@ class PayZappWalletParserTest {
                 assertEquals(true, parsed.isMobileWallet)
             }
         }
+
+    @org.junit.jupiter.api.Test
+    fun `a bare HDFC sender's wallet SMS still reaches the wallet`() {
+        val body = "Rs.8500 Deducted\nFrom PayZapp Wallet\nOn 04-12-2026 19:49:34\nBal: Rs.4136.18"
+        org.junit.jupiter.api.Assertions.assertEquals(
+            "PayZapp Wallet",
+            BankParserFactory.parse(body, "HDFCBK", 0L)?.bankName
+        )
+    }
 }

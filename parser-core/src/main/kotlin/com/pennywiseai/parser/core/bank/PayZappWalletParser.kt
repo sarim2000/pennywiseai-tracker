@@ -1,6 +1,5 @@
 package com.pennywiseai.parser.core.bank
 
-import com.pennywiseai.parser.core.CompiledPatterns
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -21,8 +20,8 @@ class PayZappWalletParser : BaseIndianBankParser() {
     override fun isMobileWallet() = true
 
     override fun canHandle(sender: String): Boolean {
-        val upper = sender.uppercase()
-        return upper.contains("PAYZAP") || CompiledPatterns.HDFC.DLT_PATTERNS.any { it.matches(upper) }
+        // Every sender HDFC accepts, bare IDs included: HDFC hands the wallet bodies over.
+        return sender.uppercase().contains("PAYZAP") || HDFC.canHandle(sender)
     }
 
     // The base keyword list lacks "Deducted", so the wallet shape is the gate.
@@ -47,6 +46,7 @@ class PayZappWalletParser : BaseIndianBankParser() {
         BALANCE.find(message)?.groupValues?.get(1)?.replace(",", "")?.toBigDecimalOrNull()
 
     companion object {
+        private val HDFC = HDFCBankParser()
         private val WALLET_BODY = Regex("""(?:credited\s+to\s+your|from)\s+PayZapp\s+Wallet""", RegexOption.IGNORE_CASE)
         private val BALANCE = Regex("""Bal:?\s*(?:Rs\.?|INR|₹)\s*([0-9,]+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
 

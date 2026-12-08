@@ -416,7 +416,17 @@ class HomeViewModel @Inject constructor(
      */
     val safeToSpend: StateFlow<SafeToSpendUi?> = combine(
         spendableRaw,
-        combine(subscriptionRepository.getActiveSubscriptions(), cardBills, ::Pair),
+        // Only this profile's bills: a subscription counts on the profile its account
+        // belongs to, and on Personal when it names no account (#1704). Every account is
+        // needed to tell, not only this profile's.
+        combine(
+            subscriptionRepository.getActiveSubscriptions(),
+            cardBills,
+            accountBalanceRepository.getAllLatestBalances(),
+            userPreferencesRepository.selectedProfileId,
+        ) { subscriptions, cards, allAccounts, profileId ->
+            com.pennywiseai.tracker.domain.insights.scopedSubscriptions(subscriptions, emptySet(), profileId, allAccounts) to cards
+        },
         userPreferencesRepository.safeToSpendExcludedAccounts,
         combine(
             _currentCycleWindow,

@@ -21,7 +21,7 @@ class ADCBParser : FABParser() {
         // "AED X transferred via ... from acc. no. XXX810001": the user's own account is
         // the source, so name it so the transfer lowers that balance (#1712).
         return if (parsed.type == TransactionType.TRANSFER && parsed.fromAccount == null &&
-            parsed.toAccount == null && OUTGOING_TRANSFER.containsMatchIn(smsBody)
+            OUTGOING_TRANSFER.containsMatchIn(smsBody)
         ) {
             parsed.copy(fromAccount = parsed.accountLast4)
         } else {

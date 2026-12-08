@@ -33,6 +33,22 @@ class CardCreditEvidenceTest {
     }
 
     @Test
+    fun fabAndNationsTrustCardsSupplyLegacyEvidence() {
+        // Both stored "Available Balance" as the amount owed before #1739.
+        val fab = "Credit Card Purchase\nDebit\nAccount XXXX0002\nCard XXXX1234\nUSD 20.00\n" +
+            "TEST SHOP NEW YORK USA\n23/09/25 16:17\nAvailable Balance AED 4530.16"
+        val fabEvidence = assertNotNull(parseCardCreditEvidence("First Abu Dhabi Bank", "0002", null, "FAB", fab, 100))
+        assertEquals("USD", fabEvidence.transactionCurrency)
+        assertEquals(453_016L, fabEvidence.legacyAvailabilityMinor)
+        val nations = "Transaction Approved on your Card 123456******1234 for LKR 500.00 at TEST SHOP " +
+            "Available Bal LKR 12345.73  Call 0114315315 for any inquiry."
+        val nationsEvidence = assertNotNull(
+            parseCardCreditEvidence("Nations Trust Bank", "1234", null, "NationsSMS", nations, 100)
+        )
+        assertEquals(1_234_573L, nationsEvidence.legacyAvailabilityMinor)
+    }
+
+    @Test
     fun refusesWrongCardsAmbiguousMessagesAndOrdinaryDebitCardBalances() {
         assertNull(parseCardCreditEvidence("Emirates Islamic", "9999", null, null, LEGACY_EMIRATES_CARD_PURCHASE, 100))
         assertNull(parseCardCreditEvidence(

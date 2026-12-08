@@ -54,10 +54,11 @@ internal fun parseCardCreditEvidence(
     if (!credit.bankName.equals(bankName.trim(), true) || credit.cardLast4 != cardLast4) return null
     val amount = MinorUnits.fromPlain(parsed.amount, parsed.currency)?.takeIf { it > 0 } ?: return null
 
-    // These two typed formats formerly put their available-limit number in the balance field.
-    // The old parsers left accountCurrency unset, so both legacy figures used the purchase currency.
+    // These typed formats formerly put their available-limit number in the balance field.
+    // The old parsers left accountCurrency unset, so the legacy figures used the purchase currency.
     val legacy = when (credit.bankName) {
-        "Emirates Islamic" -> credit.currency == "AED"
+        "Emirates Islamic", "First Abu Dhabi Bank" -> credit.currency == "AED"
+        "Nations Trust Bank" -> credit.currency == "LKR" && parsed.currency == "LKR"
         "Standard Chartered Bank" -> credit.currency == "PKR" && parsed.currency == "PKR"
         else -> false
     }

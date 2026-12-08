@@ -1,5 +1,7 @@
 package com.pennywiseai.parser.core.bank
 
+import com.pennywiseai.parser.core.ParsedAvailableCredit
+import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -12,6 +14,8 @@ import java.math.BigDecimal
  * - Credit-card purchase (CREDIT):
  *   "Transaction Approved on your Card 123456******1234 for LKR 500.00 at BILL PAYMENT VIA NATIONS
  *    Available Bal LKR 12345.73  Call 0114315315 for any inquiry."
+ *   "Available Bal" is the card's remaining limit, not what it owes (#1706): it is reported
+ *   as available credit and the balance stays null.
  *
  * Not treated as a transaction:
  * - Credit-card bill settlement ("...payment of LKR 57,018.67 made to Card # 123456*****1234 on ..."):
@@ -69,7 +73,18 @@ class NationsTrustBankParser : BankParser() {
         return null
     }
 
-    override fun extractBalance(message: String): BigDecimal? {
+    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+        val parsed = super.parse(smsBody, sender, timestamp) ?: return null
+        return parsed.copy(
+            balance = null,
+            // Every supported shape is a card purchase; the shared importer only keeps
+            // reportedAvailableCredit for card transactions.
+            isFromCard = true,
+            reportedAvailableCredit = parsed.creditLimit?.let { ParsedAvailableCredit(it, "LKR") }
+        )
+    }
+
+    override fun extractAvailableLimit(message: String): BigDecimal? {
         // "Available Bal LKR 12345.73"
         val pattern = Regex("""Available\s+Bal\s+LKR\s+([0-9,]+\.\d{2})""", RegexOption.IGNORE_CASE)
         pattern.find(message)?.let { match ->

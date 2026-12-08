@@ -46,6 +46,9 @@ class ReceiptExtractorTest {
         assertEquals(BigDecimal("118.00"), amount("Net amount before tax 100.00", "VAT 18.00", "TOTAL 118.00"))
         assertEquals(BigDecimal("118.00"), amount("Total excl. VAT 100.00", "TOTAL 118.00"))
         assertEquals(BigDecimal("118.00"), amount("Pre-tax total 100.00", "Amount due 118.00"))
+        // With no full total printed, neither the pre-tax figure nor the taxes are the bill.
+        assertNull(amount("TOTAL BEFORE TAXES 10.00", "TAXES 2.00"))
+        assertEquals(BigDecimal("12.00"), amount("TOTAL BEFORE TAXES 10.00", "TOTAL TAXES 2.00", "TOTAL 12.00"))
     }
 
     @Test
@@ -73,6 +76,12 @@ class ReceiptExtractorTest {
         assertNull(amount("TOTAL -€12.50"))
         assertNull(amount("TOTAL 12.50-"))
         assertEquals(BigDecimal("12.50"), amount("TOTAL - 12.50"))
+        // The sign may stand before the currency's code or mark.
+        assertNull(amount("TOTAL -EUR12.50", currency = "EUR"))
+        assertNull(amount("TOTAL -EUR 12.50", currency = "EUR"))
+        assertNull(amount("TOTAL -RM27.30", currency = "MYR"))
+        assertEquals(BigDecimal("12.50"), amount("TOTAL EUR12.50", currency = "EUR"))
+        assertEquals(BigDecimal("12.50"), amount("TOTAL - EUR 12.50", currency = "EUR"))
         // A discount isn't the largest figure on a receipt with no total.
         assertEquals(BigDecimal("18.40"), amount("Bread 3.20", "Bag 18.40", "Promo -50.00"))
     }
@@ -124,6 +133,9 @@ class ReceiptExtractorTest {
         assertNull(amount("Bread 3.20", "Cheese 15.20", "TOTAL", "see over"))
         assertNull(amount("1 USD = 3.67 AED", "TOTAL 27.30"))
         assertNull(amount("TOTAL USD 7.44", "TOTAL AED 27.30"))
+        // A figure misread with two separators isn't its first digits.
+        assertNull(amount("TOTAL 9..45"))
+        assertNull(amount("Bread 3.20", "TOTAL 12.,50"))
     }
 
     @Test
@@ -163,6 +175,9 @@ class ReceiptExtractorTest {
         // February 3rd or March 2nd: both past, so it's left for the user, not taken from another line.
         assertNull(scan("03/02/26").date)
         assertNull(scan("03/02/26", "Printed 2026-01-10").date)
+        // Nor from a clearer date printed after it on the same line.
+        assertNull(scan("Date: 03/02/26 Printed: 2026-03-03").date)
+        assertEquals(LocalDate.of(2026, 3, 3), scan("Printed: 2026-03-03 Date: 03/02/26").date)
     }
 
     @Test

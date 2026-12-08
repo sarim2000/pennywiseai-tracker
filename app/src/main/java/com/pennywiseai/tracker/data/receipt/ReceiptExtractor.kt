@@ -69,7 +69,7 @@ object ReceiptExtractor {
 
     // Lines that name a part of the bill, or what was handed over, rather than the bill.
     private val NOT_TOTAL = Regex(
-        """\b(?:sub\s*-?\s*total|tax|vat|gst|tip|change|cash|tendered|discount|savings?|round(?:ing)?)\b|الفرعي|ضريبة"""
+        """\b(?:sub\s*-?\s*total|taxes?|vat|gst|tip|change|cash|tendered|discount|savings?|round(?:ing)?)\b|الفرعي|ضريبة"""
     )
 
     // "incl. VAT", "VAT included": the tax is inside this figure, so it's no tax line.
@@ -103,6 +103,8 @@ object ReceiptExtractor {
     private val PERCENTAGE = Regex(
         """(?<![\d.,])[+\-\u2212]?(?:[.,]\d+|${NUMBER.pattern})[\s\u00A0\u202F\u2009]*[%٪％]"""
     )
+    // Two separators in a row ("9..45"): a misread figure, not a 9 to fill in.
+    private val MALFORMED = Regex("""\d[.,]{2}\d""")
     private val SPACED = Regex("""(?<![\d.,])\d{1,3}(?: \d{3})+(?:\.\d+)?(?![\d.,])""")
     private val GROUP_SPACE = Regex("""[ \u00A0\u202F\u2009]""")
     private const val MAX_AMOUNT = 10_000_000
@@ -191,6 +193,7 @@ object ReceiptExtractor {
             if (spaced.any { !afterCurrency(stripped, it.range.first) }) return null
             SPACED.replace(stripped) { it.value.replace(' ', '\u00A0') }
         }
+        if (MALFORMED.containsMatchIn(text)) return null
         val tokens = NUMBER.findAll(text).toList()
         // A refund or a credit ("TOTAL -12.50"): not a purchase to fill in.
         if (tokens.any { negative(text, it.range) }) return null
@@ -216,14 +219,19 @@ object ReceiptExtractor {
 
     /**
      * Whether a minus sign stands right by the figure at [range] in [text]: before it, maybe
-     * across a currency symbol ("-12.50", "-€12.50", "€-12.50"), or after it ("12.50-"). A dash
-     * set apart by spaces ("TOTAL - 12.50") or joining words ("Item-2") isn't one.
+     * across its currency ("-12.50", "-€12.50", "€-12.50", "-EUR12.50", "-EUR 12.50"), or after
+     * it ("12.50-"). A dash set apart by spaces ("TOTAL - 12.50", "TOTAL - EUR 12.50") or
+     * joining words ("Item-2") isn't one.
      */
     private fun negative(text: String, range: IntRange): Boolean {
         fun minus(i: Int) = text.getOrNull(i)?.let { it == '-' || it == '\u2212' } == true
         fun apart(i: Int) = text.getOrNull(i)?.isLetterOrDigit() != true
-        var before = range.first - 1
-        if (text.getOrNull(before)?.let { Character.getType(it) == Character.CURRENCY_SYMBOL.toInt() } == true) before--
+        val head = text.substring(0, range.first)
+        // The currency written just before the figure: a mark or a code, maybe a space after it.
+        val currency = CURRENCY_WORDS.findAll(head).lastOrNull()?.takeIf { head.substring(it.range.last + 1).isBlank() }
+        var before = (currency?.range?.first ?: range.first) - 1
+        // A symbol the app has no currency for still isn't part of the figure.
+        if (currency == null && text.getOrNull(before)?.let { Character.getType(it) == Character.CURRENCY_SYMBOL.toInt() } == true) before--
         val after = range.last + 1
         return (minus(before) && apart(before - 1)) || (minus(after) && apart(after + 1))
     }
@@ -399,32 +407,36 @@ object ReceiptExtractor {
     /** A date found on a line: [date] is null when it reads as two different past days. */
     internal data class DateRead(val date: LocalDate?)
 
-    /** The first date on [line] that's a real day not after [today]; null when there's none. */
+    /**
+     * The first date on [line], left to right whatever its format, that's a real day not
+     * after [today]; null when there's none.
+     */
     internal fun dateOn(line: String, today: LocalDate): DateRead? {
         fun usable(date: LocalDate?) = date?.takeIf { !it.isAfter(today) && it.year >= 2000 }
-        val candidates = sequence {
-            YEAR_FIRST.findAll(line).forEach { m ->
-                val (y, mo, d) = m.destructured
-                yield(usable(dateOf(y.toInt(), mo.toInt(), d.toInt()))?.let(::DateRead))
-            }
-            NUMERIC.findAll(line).forEach { m ->
-                val (a, b, y) = m.destructured
-                // Day first and month first; whichever isn't a real past day drops out.
-                val readings = listOf(dateOf(year(y), b.toInt(), a.toInt()), dateOf(year(y), a.toInt(), b.toInt()))
-                    .mapNotNull(::usable)
-                    .distinct()
-                yield(if (readings.isEmpty()) null else DateRead(readings.singleOrNull()))
-            }
-            DAY_MONTH.findAll(line).forEach { m ->
-                val (d, mo, y) = m.destructured
-                yield(usable(dateOf(year(y), month(mo), d.toInt()))?.let(::DateRead))
-            }
-            MONTH_DAY.findAll(line).forEach { m ->
-                val (mo, d, y) = m.destructured
-                yield(usable(dateOf(y.toInt(), month(mo), d.toInt()))?.let(::DateRead))
-            }
+        // Each date found with where it starts: the first on the line is the one read, so an
+        // unclear "03/02/26" isn't passed over for a clear date printed after it.
+        val found = mutableListOf<Pair<Int, DateRead?>>()
+        YEAR_FIRST.findAll(line).forEach { m ->
+            val (y, mo, d) = m.destructured
+            found += m.range.first to usable(dateOf(y.toInt(), mo.toInt(), d.toInt()))?.let(::DateRead)
         }
-        return candidates.filterNotNull().firstOrNull()
+        NUMERIC.findAll(line).forEach { m ->
+            val (a, b, y) = m.destructured
+            // Day first and month first; whichever isn't a real past day drops out.
+            val readings = listOf(dateOf(year(y), b.toInt(), a.toInt()), dateOf(year(y), a.toInt(), b.toInt()))
+                .mapNotNull(::usable)
+                .distinct()
+            found += m.range.first to if (readings.isEmpty()) null else DateRead(readings.singleOrNull())
+        }
+        DAY_MONTH.findAll(line).forEach { m ->
+            val (d, mo, y) = m.destructured
+            found += m.range.first to usable(dateOf(year(y), month(mo), d.toInt()))?.let(::DateRead)
+        }
+        MONTH_DAY.findAll(line).forEach { m ->
+            val (mo, d, y) = m.destructured
+            found += m.range.first to usable(dateOf(y.toInt(), month(mo), d.toInt()))?.let(::DateRead)
+        }
+        return found.sortedBy { it.first }.firstNotNullOfOrNull { it.second }
     }
 
     private fun year(text: String): Int = text.toInt().let { if (text.length == 2) 2000 + it else it }

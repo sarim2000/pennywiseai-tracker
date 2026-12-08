@@ -376,6 +376,21 @@ class AddViewModelReceiptScanTest {
         }
 
     @Test
+    fun `a category from the quick sheet is kept, its per-type default is still open to the shop's`() {
+        val learned = mapOf("Coffee Hut Downtown" to "Food & Dining")
+        withForm({ receipt }, draft = mapOf("category" to "Groceries"), categories = learned) { vm ->
+            vm.scanReceipt(photo)
+            assertEquals("Coffee Hut Downtown", vm.transactionUiState.value.merchant)
+            assertEquals("Groceries", vm.transactionUiState.value.category)
+        }
+        // "Others" is what a typed shop replaces too: the scan follows the same rule.
+        withForm({ receipt }, draft = mapOf("category" to "Others"), categories = learned) { vm ->
+            vm.scanReceipt(photo)
+            assertEquals("Food & Dining", vm.transactionUiState.value.category)
+        }
+    }
+
+    @Test
     fun `the quick sheet's untouched base currency still lets the receipt's own one in`() =
         withDraft(listOf("TOTAL JOD 12.500"), mapOf("currency" to "USD")) { vm ->
             vm.scanReceipt(photo)

@@ -3401,6 +3401,16 @@
         }
       }
     },
+    "Watch a 1-minute walkthrough": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شاهد شرحًا بالفيديو في دقيقة واحدة"
+          }
+        }
+      }
+    },
     "Open Shortcuts": {
       "localizations": {
         "ar": {

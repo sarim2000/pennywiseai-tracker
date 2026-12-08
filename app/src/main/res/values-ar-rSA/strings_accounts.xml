@@ -115,6 +115,7 @@
     <string name="manage_accounts_msg_card_missing">البطاقة لم تعد موجودة، ربما حُذفت.</string>
     <string name="manage_accounts_msg_card_updated">تم تحديث البطاقة</string>
     <string name="manage_accounts_msg_update_card_failed">فشل تحديث البطاقة: %1$s</string>
+    <string name="manage_accounts_msg_card_account_exists">لم تتغيّر البطاقة: يوجد حساب ينتهي بـ %1$s لدى %2$s. غيّر ذلك الحساب أو احذفه أولًا.</string>
     <plurals name="manage_accounts_msg_account_deleted">
         <item quantity="zero">تم حذف الحساب بنجاح (حُذف %1$d سجل رصيد)</item>
         <item quantity="one">تم حذف الحساب بنجاح (حُذف %1$d سجل رصيد)</item>
@@ -169,6 +170,28 @@
     <string name="manage_accounts_business_badge">أعمال</string>
     <string name="manage_accounts_outstanding">المستحق</string>
     <string name="manage_accounts_credit_limit">حد الائتمان</string>
+    <string name="manage_accounts_limit_used">تم استخدام %1$d%% من حد %2$s</string>
+    <string name="manage_accounts_available_amount">المتاح %1$s</string>
+    <string name="manage_accounts_summary_held">في حساباتك</string>
+    <string name="manage_accounts_summary_owed">مستحق على البطاقات</string>
+    <string name="manage_accounts_cards_unused_limit">الحد غير المستخدم</string>
+    <string name="manage_accounts_cards_unpaid_bills">الفواتير غير المدفوعة</string>
+    <plurals name="manage_accounts_cards_no_limit">
+        <item quantity="zero">كل البطاقات لها حد محدد.</item>
+        <item quantity="one">%1$d بطاقة بلا حد محدد، لذا لا تدخل في «الحد غير المستخدم».</item>
+        <item quantity="two">بطاقتان بلا حد محدد، لذا لا تدخلان في «الحد غير المستخدم».</item>
+        <item quantity="few">%1$d بطاقات بلا حد محدد، لذا لا تدخل في «الحد غير المستخدم».</item>
+        <item quantity="many">%1$d بطاقة بلا حد محدد، لذا لا تدخل في «الحد غير المستخدم».</item>
+        <item quantity="other">%1$d بطاقة بلا حد محدد، لذا لا تدخل في «الحد غير المستخدم».</item>
+    </plurals>
+    <plurals name="manage_accounts_cards_no_bill">
+        <item quantity="zero">كل البطاقات المدينة لها فاتورة حالية.</item>
+        <item quantity="one">%1$d بطاقة عليها مبالغ مستحقة دون إدخال فاتورة حالية، لذا لا تدخل في «الفواتير غير المدفوعة».</item>
+        <item quantity="two">بطاقتان عليهما مبلغ مستحق دون إدخال فاتورة حالية، لذا لا تدخلان في «الفواتير غير المدفوعة».</item>
+        <item quantity="few">%1$d بطاقات عليها مبالغ مستحقة دون إدخال فاتورة حالية، لذا لا تدخل في «الفواتير غير المدفوعة».</item>
+        <item quantity="many">%1$d بطاقة عليها مبالغ مستحقة دون إدخال فاتورة حالية، لذا لا تدخل في «الفواتير غير المدفوعة».</item>
+        <item quantity="other">%1$d بطاقة عليها مبالغ مستحقة دون إدخال فاتورة حالية، لذا لا تدخل في «الفواتير غير المدفوعة».</item>
+    </plurals>
     <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
     <!-- %1$s = formatted available credit -->
     <!-- Summary cards at the top of Manage Accounts -->
@@ -285,6 +308,13 @@
     <string name="loan_detail_settle_message">هل تريد تحديد هذا القرض على أنه مسوّى؟ سيتم التنازل عن أي رصيد متبقٍ.</string>
     <string name="loan_detail_expected_return_title">الاسترداد المتوقع</string>
     <string name="loan_detail_expected_return_label">المبلغ المتوقع استرداده</string>
+    <string name="loan_overflow_title">%1$s أكثر من المستحق</string>
+    <string name="loan_overflow_message_paid">تغطي هذه الدفعة ما كنت مدينًا به لـ %1$s، وتزيد عليه %2$s. ما هذه الزيادة؟</string>
+    <string name="loan_overflow_message_received">تغطي هذه الدفعة ما كان %1$s مدينًا به لك، وتزيد عليه %2$s. ما هذه الزيادة؟</string>
+    <string name="loan_overflow_own_spend">إنفاقي الخاص</string>
+    <string name="loan_overflow_own_income">دخلي</string>
+    <string name="loan_overflow_they_owe">%1$s مدين لي</string>
+    <string name="loan_overflow_i_owe">أنا مدين لـ %1$s</string>
     <!-- A repayment larger than what's left on the loan. %1$s = formatted extra amount -->
     <!-- %1$s = person name, %2$s = formatted extra amount -->
     <!-- %1$s = person name, %2$s = formatted extra amount -->
@@ -302,6 +332,23 @@
     <string name="loan_detail_enter_amount">أدخل المبلغ</string>
     <string name="loan_detail_amount_label">المبلغ</string>
     <string name="loan_detail_add">إضافة</string>
+    <string name="card_bill_title">فاتورة البطاقة</string>
+    <string name="card_bill_edit">تعديل فاتورة البطاقة</string>
+    <string name="card_bill_due">%1$s تستحق في %2$s</string>
+    <string name="card_bill_overdue">%1$s متأخرة، كانت تستحق في %2$s</string>
+    <string name="card_bill_paid_part">تم دفع %1$s من %2$s</string>
+    <string name="card_bill_paid">مدفوعة. أضف مبلغ الكشف التالي عند وصوله.</string>
+    <string name="card_bill_new_statement">صدر كشف أحدث. أضف مبلغه.</string>
+    <string name="card_bill_add">أضف يوم الاستحقاق ومبلغ الكشف، وسيخصم «المتاح للإنفاق» هذه الفاتورة.</string>
+    <string name="card_bill_due_day_label">يوم الاستحقاق</string>
+    <string name="card_bill_due_day_description">اليوم من الشهر الذي تستحق فيه الفاتورة</string>
+    <string name="card_bill_due_day_not_set">غير محدد. اكتب اليوم من الشهر الذي تستحق فيه الفاتورة.</string>
+    <string name="card_bill_due_day_error">أدخل يومًا من 1 إلى 31</string>
+    <string name="card_bill_amount_label">مبلغ الكشف (%1$s)</string>
+    <string name="card_bill_amount_hint">الإجمالي في آخر كشف حساب</string>
+    <string name="card_bill_amount_new_hint">الإجمالي في كشفك الجديد. إذا تُرك فارغًا تبقى الفاتورة الأخيرة كما هي.</string>
+    <string name="card_bill_clear_title">مسح فاتورة البطاقة؟</string>
+    <string name="card_bill_clear_message">سيُحذف يوم الاستحقاق ومبلغ الكشف، ولن يخصم «المتاح للإنفاق» هذه الفاتورة بعد الآن.</string>
     <!-- Card bill on a credit card's page (Safe to spend sets it aside) -->
     <!-- Net worth: what you own minus what you owe, per currency -->
     <string name="net_worth_title">صافي الثروة</string>

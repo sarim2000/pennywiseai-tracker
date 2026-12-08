@@ -12,12 +12,14 @@
     <string name="analytics_toggle_view">تبديل العرض</string>
     <!-- %1$s = formatted refund amount -->
     <string name="analytics_refund_note">الإجمالي بعد خصم المبالغ المستردة البالغة %1$s من الإنفاق. لا يمكن أن تنزل أشرطة الفئات عن الصفر، لذا قد يتجاوز مجموعها الإجمالي المعروض.</string>
+    <string name="analytics_category_rounding_note">قد يختلف تقريب مبالغ الفئات المحوَّلة عن إجمالي الإنفاق.</string>
     <string name="analytics_top_tags">العلامات الأعلى</string>
     <string name="analytics_top_merchants">التجار الأعلى</string>
     <string name="analytics_by_account">حسب الحساب</string>
     <string name="analytics_by_day_of_week">حسب يوم الأسبوع</string>
     <string name="analytics_no_tag">بدون علامة</string>
     <string name="analytics_tag_overlap_note">المعاملة التي لها عدة علامات تُحتسب ضمن كل علامة منها، لذا قد يتجاوز مجموع العلامات الإجمالي.</string>
+    <string name="analytics_tag_refund_note">إجمالي الإنفاق يشمل المبالغ المستردة. مبالغ العلامات معروضة قبل خصمها.</string>
     <!-- Group by picker (#422); the chip and menu show one of these -->
     <string name="analytics_group_by_category">حسب الفئة</string>
     <string name="analytics_group_by_merchant">حسب التاجر</string>
@@ -34,6 +36,8 @@
     <string name="analytics_filter_all_categories">جميع الفئات</string>
     <string name="analytics_filter_account">الحساب</string>
     <string name="analytics_filter_all_accounts">جميع الحسابات</string>
+    <string name="analytics_filter_tag">العلامة</string>
+    <string name="analytics_filter_all_tags">جميع العلامات</string>
     <!-- List rows -->
     <plurals name="analytics_transaction_count">
         <item quantity="zero">%1$d معاملة</item>
@@ -44,6 +48,7 @@
         <item quantity="other">%1$d معاملة</item>
     </plurals>
     <string name="insights_category_share_label">الحصة</string>
+    <string name="insights_category_share_value">%1$d%%</string>
     <string name="insights_category_count_label">المعاملات</string>
     <string name="insights_category_average_label">المتوسط</string>
     <string name="insights_category_top_merchants">أكثر التجار</string>
@@ -85,6 +90,9 @@
     <string name="budgets_title">الميزانيات</string>
     <string name="budgets_back">الرجوع</string>
     <string name="budgets_add">إضافة ميزانية</string>
+    <string name="budget_month_kept_title">انتهى %1$s ضمن الميزانية</string>
+    <string name="budget_month_kept_body">لم يُتجاوز أي حد إنفاق شهري. أحسنت.</string>
+    <string name="budget_month_kept_dismiss">إخفاء</string>
     <!-- Budgets card the week after a budget cycle ends: %1$s is the month's name ("October ended under budget"), or the cycle's dates when it starts on another day than the 1st ("Sep 25 - Oct 24 ended under budget") -->
     <string name="budgets_action_cancel">إلغاء</string>
     <string name="budgets_action_delete">حذف</string>
@@ -159,6 +167,35 @@
     <string name="budgets_tracking_all">تشمل جميع المصروفات</string>
     <string name="budgets_chart_actual">الفعلي</string>
     <string name="budgets_chart_pace">وتيرة الميزانية</string>
+    <string name="plan_overline">الميزانيات والفواتير والأهداف</string>
+    <string name="plan_budget_month">ميزانية %1$s</string>
+    <string name="plan_budget_left_of">متبقٍ من %1$s</string>
+    <string name="plan_budget_over_of">فوق حدّك البالغ %1$s</string>
+    <plurals name="plan_budget_days_left_per_day">
+        <item quantity="zero">لم يتبقَّ أي يوم · نحو %2$s يوميًا</item>
+        <item quantity="one">تبقّى %1$d يوم · نحو %2$s يوميًا</item>
+        <item quantity="two">تبقّى يومان · نحو %2$s يوميًا</item>
+        <item quantity="few">تبقّت %1$d أيام · نحو %2$s يوميًا</item>
+        <item quantity="many">تبقّى %1$d يومًا · نحو %2$s يوميًا</item>
+        <item quantity="other">تبقّى %1$d يوم · نحو %2$s يوميًا</item>
+    </plurals>
+    <plurals name="plan_budget_days_left">
+        <item quantity="zero">لم يتبقَّ أي يوم</item>
+        <item quantity="one">تبقّى %1$d يوم</item>
+        <item quantity="two">تبقّى يومان</item>
+        <item quantity="few">تبقّت %1$d أيام</item>
+        <item quantity="many">تبقّى %1$d يومًا</item>
+        <item quantity="other">تبقّى %1$d يوم</item>
+    </plurals>
+    <string name="plan_budget_status_on_track">على المسار</string>
+    <string name="plan_budget_status_close">تقترب من الحد</string>
+    <string name="plan_budget_status_almost">أوشكت على النفاد</string>
+    <string name="plan_budget_status_over">تجاوزت الميزانية</string>
+    <string name="plan_budget_left">المتبقي</string>
+    <string name="plan_budget_over">التجاوز</string>
+    <string name="plan_budget_spent_of">أُنفق %1$s من %2$s</string>
+    <string name="plan_budget_show_details">عرض التفاصيل</string>
+    <string name="plan_budget_hide_details">إخفاء التفاصيل</string>
     <!-- ══ Plan tab: header and the Budgets section ══ -->
     <!-- %1$s = month name, e.g. "November" -->
     <!-- Under the amount left. %1$s = the month's total limit -->
@@ -332,6 +369,7 @@
     <string name="subscriptions_paid_on">دُفع في %1$s</string>
     <string name="subscriptions_more_options">خيارات أكثر</string>
     <string name="subscriptions_menu_mark_paid">تحديد كمدفوع</string>
+    <string name="subscriptions_menu_mark_received">تحديد كمستلَم</string>
     <string name="subscriptions_menu_view_source">عرض المصدر</string>
     <string name="subscriptions_menu_edit">تعديل</string>
     <string name="subscriptions_menu_end">إنهاء الاشتراك</string>
@@ -350,6 +388,9 @@
     <string name="subscriptions_edit_paid_from">مدفوع من</string>
     <string name="subscriptions_edit_pick_account">اختيار حساب</string>
     <string name="subscriptions_edit_save">حفظ</string>
+    <string name="subscriptions_edit_ends_after">ينتهي بعد (عدد الدفعات، اختياري)</string>
+    <string name="subscriptions_payments_progress">دُفع %1$d من %2$d · المتبقي %3$s</string>
+    <string name="subscriptions_payments_count">دُفع %1$d من %2$d</string>
     <!-- A plan that ends after a set number of payments (#1061). %1$d = paid, %2$d = total, %3$s = amount left -->
     <!-- Mark-as-paid results (snackbar); %1$s = merchant, %2$s = next payment date -->
     <string name="subscriptions_msg_marked_paid">تم تحديد %1$s كمدفوع · الدورة التالية في %2$s</string>
@@ -359,6 +400,7 @@
     <string name="subscriptions_msg_not_found">تعذر العثور على هذا الاشتراك</string>
     <string name="subscriptions_msg_linked_existing">تم ربط %1$s بدفعة موجودة · الدورة التالية في %2$s</string>
     <string name="subscriptions_msg_linked_generic">تم الربط</string>
+    <string name="subscriptions_msg_plan_done">%1$s: سُدّدت جميع الدفعات وعددها %2$d</string>
     <!-- %1$s = merchant, %2$d = number of payments in the plan -->
     <!-- ══ Mark-as-paid sheet ══ -->
     <string name="mark_paid_eyebrow_paid">تحديد كمدفوع</string>
@@ -399,6 +441,23 @@
     <string name="analytics_forecast_for">التوقع حتى %1$s</string>
     <string name="analytics_forecast_above_usual">أعلى من المعتاد بحوالي %1$s</string>
     <string name="analytics_forecast_stay_under">أنفق أقل من %1$s يوميًا لتبقى عند %2$s.</string>
+    <string name="analytics_overline">إنفاقك</string>
+    <string name="analytics_period_more">المزيد</string>
+    <string name="analytics_hero_spent">الإنفاق · %1$s</string>
+    <string name="analytics_hero_type">%1$s · %2$s</string>
+    <string name="analytics_fy_short">السنة المالية %1$s</string>
+    <string name="analytics_change_less">أقل بنسبة %1$d%% من %2$s</string>
+    <string name="analytics_change_more">أكثر بنسبة %1$d%% من %2$s</string>
+    <string name="analytics_change_same">مثل %1$s</string>
+    <string name="analytics_change_less_so_far">أقل بنسبة %1$d%% من الفترة نفسها في %2$s</string>
+    <string name="analytics_change_more_so_far">أكثر بنسبة %1$d%% من الفترة نفسها في %2$s</string>
+    <string name="analytics_change_same_so_far">مثل الفترة نفسها في %1$s</string>
+    <string name="analytics_avg_per_transaction">متوسط المعاملة %1$s</string>
+    <string name="analytics_where_it_went">أين ذهب المال</string>
+    <string name="analytics_top_merchants_title">التجار الأعلى</string>
+    <string name="analytics_ask_title">تريد معرفة السبب وراء ذلك؟</string>
+    <string name="analytics_ask_why_higher">«لماذا كان %1$s أعلى من المعتاد؟»</string>
+    <string name="analytics_ask_generic">«أين ذهب معظم مالي؟»</string>
     <!-- ══ Insights tab (redesign) ══ -->
     <!-- Small line above the Insights title -->
     <!-- Period picker: the third button, which opens the other periods -->

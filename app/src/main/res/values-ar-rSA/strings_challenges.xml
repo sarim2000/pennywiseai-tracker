@@ -1,5 +1,73 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="challenges_title">التحديات</string>
+    <string name="challenges_start_one">ابدأ تحديًا</string>
+    <string name="challenges_try_another">جرّب تحديًا آخر</string>
+    <string name="challenges_subtitle">تُراجَع على معاملاتك يومًا بيوم</string>
+    <plurals name="challenge_no_spend_title">
+        <item quantity="zero">أيام بلا إنفاق</item>
+        <item quantity="one">%d يوم بلا إنفاق</item>
+        <item quantity="two">يومان بلا إنفاق</item>
+        <item quantity="few">%d أيام بلا إنفاق</item>
+        <item quantity="many">%d يومًا بلا إنفاق</item>
+        <item quantity="other">%d يوم بلا إنفاق</item>
+    </plurals>
+    <plurals name="challenge_no_spend_body">
+        <item quantity="zero">أيام بلا أي إنفاق مسجَّل خلال الأيام الـ %2$d القادمة.</item>
+        <item quantity="one">أي %1$d يوم بلا إنفاق مسجَّل خلال الأيام الـ %2$d القادمة.</item>
+        <item quantity="two">أي يومين بلا إنفاق مسجَّل خلال الأيام الـ %2$d القادمة.</item>
+        <item quantity="few">أي %1$d أيام بلا إنفاق مسجَّل خلال الأيام الـ %2$d القادمة.</item>
+        <item quantity="many">أي %1$d يومًا بلا إنفاق مسجَّل خلال الأيام الـ %2$d القادمة.</item>
+        <item quantity="other">أي %1$d يوم بلا إنفاق مسجَّل خلال الأيام الـ %2$d القادمة.</item>
+    </plurals>
+    <string name="challenge_category_week_title">أسبوع بلا %1$s</string>
+    <string name="challenge_category_week_body">لا إنفاق مسجَّل على %1$s لمدة أسبوع كامل.</string>
+    <string name="challenge_start">ابدأ</string>
+    <string name="challenge_start_description">ابدأ %1$s</string>
+    <string name="challenge_active_overline">تحدٍّ جارٍ · اليوم %1$d من %2$d</string>
+    <plurals name="challenge_days_done">
+        <item quantity="zero">الأيام المنجزة: %1$d من %2$d</item>
+        <item quantity="one">الأيام المنجزة: %1$d من %2$d</item>
+        <item quantity="two">الأيام المنجزة: %1$d من %2$d</item>
+        <item quantity="few">الأيام المنجزة: %1$d من %2$d</item>
+        <item quantity="many">الأيام المنجزة: %1$d من %2$d</item>
+        <item quantity="other">الأيام المنجزة: %1$d من %2$d</item>
+    </plurals>
+    <string name="challenge_day_description">%1$s: %2$s</string>
+    <string name="challenge_day_clean">ناجح</string>
+    <string name="challenge_day_missed">لم ينجح، %1$s</string>
+    <string name="challenge_day_show_misses">اعرف ما الذي احتُسب</string>
+    <string name="challenge_day_today">اليوم، ناجح حتى الآن</string>
+    <string name="challenge_day_pending">لم يُحتسب شيء بعد، بانتظار يوم للرسائل المتأخرة</string>
+    <string name="challenge_day_unread">لم يُحتسب شيء بعد، بانتظار قراءة رسائل ذلك اليوم</string>
+    <string name="challenge_day_future">لم يأتِ بعد</string>
+    <string name="challenge_missed_on">احتُسب في %1$s</string>
+    <string name="challenge_today_no_spend">اليوم حتى الآن: لا إنفاق مسجَّل. واصل!</string>
+    <string name="challenge_today_no_category">اليوم حتى الآن: لا إنفاق مسجَّل على %1$s. واصل!</string>
+    <string name="challenge_today_missed">احتُسب %1$s اليوم. غدًا يوم جديد.</string>
+    <string name="challenge_last_day_settling">كان ذلك اليوم الأخير. يُحتسب غدًا بعد وصول أي رسائل بنكية متأخرة.</string>
+    <string name="challenge_out_of_reach">لم يعد بلوغه ممكنًا هذه المرة. انسحب لتبدأ تحديًا آخر، أو دع الأسبوع ينتهي.</string>
+    <string name="challenge_paused">متوقف مؤقتًا: لا يُحتسب أي يوم ما دام PennyWise لا يستطيع قراءة رسائل البنك.</string>
+    <string name="challenge_reading_inbox">جارٍ قراءة رسائل البنك للأيام الماضية. تُحتسب الأيام بعد انتهاء القراءة.</string>
+    <string name="challenge_inbox_unread">تُحتسب بعض الأيام بعد أن يقرأ PennyWise رسائل البنك الخاصة بها. زامِن من الرئيسية لقراءتها الآن.</string>
+    <string name="challenge_give_up">انسحاب</string>
+    <string name="challenge_give_up_title">إيقاف هذا التحدي؟</string>
+    <string name="challenge_give_up_body">لا مشكلة. يمكنك بدء تحدٍّ آخر متى شئت.</string>
+    <string name="challenge_keep_going">متابعة</string>
+    <string name="challenge_won_title">لقد نجحت!</string>
+    <string name="challenge_won_body">%1$s، تم. أحسنت.</string>
+    <string name="challenge_close_title">%1$d من %2$d، اقتربت كثيرًا!</string>
+    <plurals name="challenge_lost_title">
+        <item quantity="zero">%1$d من %2$d أيام</item>
+        <item quantity="one">%1$d من %2$d يوم</item>
+        <item quantity="two">%1$d من يومين</item>
+        <item quantity="few">%1$d من %2$d أيام</item>
+        <item quantity="many">%1$d من %2$d يومًا</item>
+        <item quantity="other">%1$d من %2$d يوم</item>
+    </plurals>
+    <string name="challenge_lost_body">انتهى %1$s. كل يوم ناجح ما زال محسوبًا.</string>
+    <string name="challenge_try_again">حاول مرة أخرى</string>
+    <string name="challenge_done">تم</string>
     <!-- Plan → Challenges. Days are checked against the user's transactions (bank messages and manual entries). -->
     <!-- %1$d: days to keep clean, %2$d: days in the challenge (7) -->
     <!-- %1$s: a spending category, e.g. "Food &amp; Dining" -->

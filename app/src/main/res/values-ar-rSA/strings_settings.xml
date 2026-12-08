@@ -108,6 +108,32 @@
     <string name="settings_transaction_groups_subtitle">تنظيم المعاملات تحت موضوع</string>
     <string name="settings_export_data_title">تصدير البيانات</string>
     <string name="settings_export_data_subtitle">حفظ نسخة احتياطية من كل البيانات في ملف</string>
+    <string name="settings_export_encrypted_title">تصدير البيانات (مشفّرة)</string>
+    <string name="settings_export_encrypted_subtitle">اقفل ملف النسخة الاحتياطية بعبارة مرور</string>
+    <string name="settings_export_running_subtitle">جارٍ تصدير النسخة الاحتياطية…</string>
+    <string name="settings_export_already_running">هناك نسخة احتياطية قيد التصدير. انتظر حتى تنتهي ثم حاول مرة أخرى.</string>
+    <string name="settings_backup_passphrase_export_title">تشفير النسخة الاحتياطية</string>
+    <string name="settings_backup_passphrase_export_body">ستحتاج إلى عبارة المرور هذه لاستعادة النسخة الاحتياطية. لا يمكن استرجاعها إذا نسيتها.</string>
+    <string name="settings_backup_passphrase_label">عبارة المرور</string>
+    <string name="settings_backup_passphrase_confirm_label">تأكيد عبارة المرور</string>
+    <string name="settings_backup_passphrase_mismatch">عبارتا المرور غير متطابقتين</string>
+    <string name="settings_backup_passphrase_export_action">تصدير</string>
+    <plurals name="settings_backup_passphrase_min_length">
+        <item quantity="zero">أدخل عبارة مرور.</item>
+        <item quantity="one">استخدم %1$d حرف على الأقل.</item>
+        <item quantity="two">استخدم حرفين على الأقل.</item>
+        <item quantity="few">استخدم %1$d أحرف على الأقل.</item>
+        <item quantity="many">استخدم %1$d حرفًا على الأقل.</item>
+        <item quantity="other">استخدم %1$d حرف على الأقل.</item>
+    </plurals>
+    <string name="settings_backup_passphrase_restore_title">نسخة احتياطية مشفّرة</string>
+    <string name="settings_backup_passphrase_restore_body">أدخل عبارة المرور التي صُدّرت بها هذه النسخة الاحتياطية.</string>
+    <string name="settings_backup_passphrase_wrong">عبارة المرور غير صحيحة، أو الملف تالف. لم يتغيّر شيء.</string>
+    <string name="settings_backup_passphrase_restore_action">استعادة</string>
+    <string name="settings_backup_restore_not_encrypted">تغيّر الملف بعد اختياره ولم يعد مشفّرًا. اختره مرة أخرى.</string>
+    <string name="settings_backup_restore_unreadable">فُتحت النسخة الاحتياطية، لكن تعذّرت قراءة محتواها. لم يتغيّر شيء.</string>
+    <string name="settings_export_csv_title">تصدير المعاملات (CSV)</string>
+    <string name="settings_export_csv_subtitle">ملف جدول بيانات يضم كل المعاملات</string>
     <!-- Settings > Data: a backup file locked with a passphrase the user picks -->
     <!-- Subtitle of both export rows while a backup export runs; they can't be tapped then -->
     <!-- Below the passphrase field when creating an encrypted backup; Export stays off until it's met -->
@@ -118,19 +144,48 @@
     <string name="settings_folder_backup_subtitle_enabled">نسخة احتياطية يومية الساعة 2:00 صباحًا في المجلد الذي اخترته</string>
     <string name="settings_folder_backup_subtitle_pro">Pro · حفظ نسخة احتياطية في مجلد كل يوم في الثانية صباحا</string>
     <string name="settings_folder_backup_subtitle_disabled">حفظ نسخة احتياطية إلى مجلد كل يوم في الثانية صباحا</string>
+    <string name="settings_export_include_receipts_title">تضمين الإيصالات</string>
+    <string name="settings_export_include_receipts_subtitle">تُضاف صور الإيصالات وملفات PDF إلى النسخة الاحتياطية، فيزيد حجمها</string>
+    <string name="settings_folder_backup_include_receipts_title">تضمين الإيصالات في النسخ الاحتياطية التلقائية</string>
     <string name="settings_folder_backup_include_receipts_subtitle">يزيد حجم كل نسخة احتياطية يومية</string>
+    <string name="settings_folder_backup_encrypt_title">تشفير النسخ الاحتياطية التلقائية</string>
+    <string name="settings_folder_backup_encrypt_subtitle_off">اقفل كل نسخة احتياطية يومية بعبارة مرور</string>
+    <string name="settings_folder_backup_encrypt_subtitle_on">كل نسخة احتياطية يومية مقفلة بعبارة مرورك</string>
+    <string name="settings_folder_backup_encrypt_subtitle_locked">متوقف مؤقتًا إلى أن يُفتح قفل عبارة المرور أو تُدخلها مجددًا</string>
+    <string name="settings_folder_backup_passphrase_title">تشفير النسخ الاحتياطية التلقائية</string>
+    <string name="settings_folder_backup_passphrase_body">ستُقفل النسخ الاحتياطية اليومية بعبارة المرور هذه، وستحتاج إليها لاستعادة أي نسخة. لا يمكن استرجاعها إذا نسيتها.</string>
+    <string name="settings_folder_backup_passphrase_action">حفظ</string>
+    <string name="settings_folder_backup_passphrase_save_failed">تعذّر حفظ عبارة مرور النسخ الاحتياطي على هذا الجهاز</string>
+    <string name="settings_folder_backup_encryption_off_title">إيقاف التشفير؟</string>
+    <string name="settings_folder_backup_encryption_off_body">ستستبدل النسخة الاحتياطية التلقائية التالية الملف المشفّر في مجلد النسخ الاحتياطي بملف غير مشفّر. إذا كان المجلد يُزامَن مع خدمة سحابية، فستنتقل النسخة غير المشفّرة إليها أيضًا.</string>
+    <string name="settings_folder_backup_encryption_off_action">إيقاف</string>
+    <string name="settings_folder_backup_encryption_off_failed">تعذّر إيقاف التشفير، لذا تبقى النسخ الاحتياطية التلقائية مقفلة</string>
+    <string name="settings_folder_backup_encryption_unreadable">تعذّرت قراءة إعداد تشفير النسخ الاحتياطي، لذا لم يُكتب شيء</string>
+    <string name="settings_folder_backup_encryption_saving">جارٍ حفظ عبارة المرور…</string>
+    <string name="settings_folder_backup_passphrase_locked_title">إعادة إدخال عبارة مرور النسخ الاحتياطي</string>
+    <string name="settings_folder_backup_passphrase_locked_subtitle">تعذّر فتح قفل عبارة مرور النسخ الاحتياطي، أعد إدخالها</string>
     <!-- Settings > Data > Automatic Folder Backup: lock each daily backup with a passphrase -->
     <!-- Asked before turning off encryption for automatic folder backups -->
     <!-- Shown when the saved passphrase for automatic backups couldn't be unlocked; backups retry later -->
     <string name="settings_backup_now_title">النسخ الاحتياطي الآن</string>
     <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">النسخة الاحتياطية الأخيرة: %1$s</string>
+    <plurals name="settings_backup_now_last_backup_skipped_receipts">
+        <item quantity="zero">آخر نسخة احتياطية: %1$s. لم يُستبعد أي إيصال PDF.</item>
+        <item quantity="one">آخر نسخة احتياطية: %1$s. استُبعد %2$d إيصال PDF من النسخة (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+        <item quantity="two">آخر نسخة احتياطية: %1$s. استُبعد إيصالا PDF من النسخة (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+        <item quantity="few">آخر نسخة احتياطية: %1$s. استُبعدت %2$d إيصالات PDF من النسخة (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+        <item quantity="many">آخر نسخة احتياطية: %1$s. استُبعد %2$d إيصال PDF من النسخة (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+        <item quantity="other">آخر نسخة احتياطية: %1$s. استُبعد %2$d إيصال PDF من النسخة (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+    </plurals>
     <!-- %1$s = date and time of the last backup, %2$d = PDF receipts it left out -->
     <string name="settings_backup_now_subtitle">إنشاء نسخة احتياطية في مجلدك الآن</string>
     <string name="settings_change_backup_folder_title">تغيير مجلد النسخ الاحتياطي</string>
     <string name="settings_change_backup_folder_subtitle">اختيار مجلد مختلف للنسخ الاحتياطية التلقائية</string>
     <string name="settings_import_data_title">استيراد البيانات</string>
     <string name="settings_import_data_subtitle">استعادة البيانات من النسخة الاحتياطية</string>
+    <string name="settings_import_running_subtitle">جارٍ استعادة النسخة الاحتياطية…</string>
+    <string name="settings_import_already_running">هناك نسخة احتياطية قيد الاستعادة. انتظر حتى تنتهي ثم حاول مرة أخرى.</string>
     <!-- Subtitle of Import Data while a restore runs; it can't be tapped then -->
     <string name="settings_import_csv_title">استيراد المعاملات (CSV)</string>
     <string name="settings_import_csv_subtitle">استيراد من ملف CSV صدّرته من PennyWise</string>
@@ -223,6 +278,14 @@
     <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">حالة النسخ الاحتياطي</string>
     <string name="settings_backup_created_choose">تم إنشاء النسخة الاحتياطية بنجاح! اختر مكان حفظها.</string>
+    <plurals name="settings_backup_created_skipped_receipts">
+        <item quantity="zero">تم إنشاء النسخة الاحتياطية. لم يُستبعد أي إيصال PDF.</item>
+        <item quantity="one">تم إنشاء النسخة الاحتياطية. استُبعد %d إيصال PDF من النسخة (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+        <item quantity="two">تم إنشاء النسخة الاحتياطية. استُبعد إيصالا PDF من النسخة (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+        <item quantity="few">تم إنشاء النسخة الاحتياطية. استُبعدت %d إيصالات PDF من النسخة (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+        <item quantity="many">تم إنشاء النسخة الاحتياطية. استُبعد %d إيصال PDF من النسخة (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+        <item quantity="other">تم إنشاء النسخة الاحتياطية. استُبعد %d إيصال PDF من النسخة (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+    </plurals>
     <!-- %1$s = technical error detail -->
     <string name="settings_export_failed">فشل التصدير: %1$s</string>
     <string name="settings_export_error">خطأ في التصدير: %1$s</string>
@@ -231,20 +294,57 @@
     <string name="settings_importing_backup">جارٍ استيراد النسخة الاحتياطية...</string>
     <string name="settings_import_backup_success">تم الاستيراد بنجاح! المعاملات المستوردة: %1$d، الفئات: %2$d. المكررات المتخطاة: %3$d.</string>
     <string name="settings_import_backup_success_with_skipped_rows">تم الاستيراد بنجاح! المعاملات المستوردة: %1$d، الفئات: %2$d. المكررات المتخطاة: %3$d. الصفوف التي تعذّر استيرادها: %4$d.</string>
+    <plurals name="settings_import_backup_success_skipped_receipts">
+        <item quantity="zero">تم الاستيراد بنجاح! المعاملات المستوردة: %1$d، الفئات: %2$d. التكرارات المتخطاة: %3$d.</item>
+        <item quantity="one">تم الاستيراد بنجاح! المعاملات المستوردة: %1$d، الفئات: %2$d. التكرارات المتخطاة: %3$d. %4$d إيصال PDF أكبر من أن يُستعاد.</item>
+        <item quantity="two">تم الاستيراد بنجاح! المعاملات المستوردة: %1$d، الفئات: %2$d. التكرارات المتخطاة: %3$d. إيصالا PDF أكبر من أن يُستعادا.</item>
+        <item quantity="few">تم الاستيراد بنجاح! المعاملات المستوردة: %1$d، الفئات: %2$d. التكرارات المتخطاة: %3$d. %4$d إيصالات PDF أكبر من أن تُستعاد.</item>
+        <item quantity="many">تم الاستيراد بنجاح! المعاملات المستوردة: %1$d، الفئات: %2$d. التكرارات المتخطاة: %3$d. %4$d إيصال PDF أكبر من أن يُستعاد.</item>
+        <item quantity="other">تم الاستيراد بنجاح! المعاملات المستوردة: %1$d، الفئات: %2$d. التكرارات المتخطاة: %3$d. %4$d إيصال PDF أكبر من أن يُستعاد.</item>
+    </plurals>
+    <plurals name="settings_import_backup_success_skipped_rows_and_receipts">
+        <item quantity="zero">تم الاستيراد بنجاح! المعاملات المستوردة: %1$d، الفئات: %2$d. التكرارات المتخطاة: %3$d. الصفوف التي تعذّر استيرادها: %4$d.</item>
+        <item quantity="one">تم الاستيراد بنجاح! المعاملات المستوردة: %1$d، الفئات: %2$d. التكرارات المتخطاة: %3$d. الصفوف التي تعذّر استيرادها: %4$d. %5$d إيصال PDF أكبر من أن يُستعاد.</item>
+        <item quantity="two">تم الاستيراد بنجاح! المعاملات المستوردة: %1$d، الفئات: %2$d. التكرارات المتخطاة: %3$d. الصفوف التي تعذّر استيرادها: %4$d. إيصالا PDF أكبر من أن يُستعادا.</item>
+        <item quantity="few">تم الاستيراد بنجاح! المعاملات المستوردة: %1$d، الفئات: %2$d. التكرارات المتخطاة: %3$d. الصفوف التي تعذّر استيرادها: %4$d. %5$d إيصالات PDF أكبر من أن تُستعاد.</item>
+        <item quantity="many">تم الاستيراد بنجاح! المعاملات المستوردة: %1$d، الفئات: %2$d. التكرارات المتخطاة: %3$d. الصفوف التي تعذّر استيرادها: %4$d. %5$d إيصال PDF أكبر من أن يُستعاد.</item>
+        <item quantity="other">تم الاستيراد بنجاح! المعاملات المستوردة: %1$d، الفئات: %2$d. التكرارات المتخطاة: %3$d. الصفوف التي تعذّر استيرادها: %4$d. %5$d إيصال PDF أكبر من أن يُستعاد.</item>
+    </plurals>
     <string name="settings_import_failed">فشل الاستيراد: %1$s</string>
+    <string name="settings_import_failed_database">فشل الاستيراد. لم يتغيّر شيء. قد يكون ملف النسخة الاحتياطية تالفًا.</string>
     <string name="settings_import_error">خطأ في الاستيراد: %1$s</string>
     <string name="settings_importing_transactions">جارٍ استيراد المعاملات...</string>
     <string name="settings_import_csv_success">المعاملات المستوردة: %1$d، المكررات المتخطاة: %2$d</string>
     <string name="settings_import_csv_success_with_failed_rows">المعاملات المستوردة: %1$d، المكررات المتخطاة: %2$d، الصفوف التي تعذّرت قراءتها: %3$d</string>
+    <string name="settings_import_csv_success_with_blocked">المعاملات المستوردة: %1$d، التكرارات المتخطاة: %2$d، المحظورة بقواعدك: %3$d</string>
+    <string name="settings_import_csv_success_with_blocked_and_failed_rows">المعاملات المستوردة: %1$d، التكرارات المتخطاة: %2$d، المحظورة بقواعدك: %3$d، الصفوف التي تعذّر تحليلها: %4$d</string>
     <string name="settings_folder_backup_disabled">تم إيقاف النسخ الاحتياطي التلقائي إلى المجلد</string>
     <string name="settings_folder_access_failed">تعذر الوصول إلى المجلد المحدد: %1$s</string>
     <string name="settings_folder_select_first">حدد مجلد النسخ الاحتياطي أولاً</string>
     <string name="settings_folder_not_writable">لا يمكن الكتابة إلى مجلد النسخ الاحتياطي المحدد</string>
     <string name="settings_folder_backup_saved">تم حفظ النسخة الاحتياطية في المجلد</string>
+    <string name="settings_folder_backup_name_unconfirmed">حُفظت النسخة الاحتياطية في المجلد، لكن تعذّر تأكيد اسم ملفها. إذا كان في المجلد أكثر من ملف نسخة احتياطية، فأحدثها هو هذه النسخة.</string>
+    <plurals name="settings_folder_backup_saved_skipped_receipts">
+        <item quantity="zero">تم حفظ النسخة الاحتياطية في المجلد. لم يُستبعد أي إيصال PDF.</item>
+        <item quantity="one">تم حفظ النسخة الاحتياطية في المجلد. استُبعد %d إيصال PDF من النسخة (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+        <item quantity="two">تم حفظ النسخة الاحتياطية في المجلد. استُبعد إيصالا PDF من النسخة (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+        <item quantity="few">تم حفظ النسخة الاحتياطية في المجلد. استُبعدت %d إيصالات PDF من النسخة (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+        <item quantity="many">تم حفظ النسخة الاحتياطية في المجلد. استُبعد %d إيصال PDF من النسخة (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+        <item quantity="other">تم حفظ النسخة الاحتياطية في المجلد. استُبعد %d إيصال PDF من النسخة (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+    </plurals>
     <!-- The backup reached the folder, but the provider didn't confirm its file name -->
     <string name="settings_folder_backup_enabled">تم تفعيل النسخ الاحتياطي التلقائي إلى المجلد. يتم النسخ يوميًا الساعة 2:00 صباحًا.</string>
+    <plurals name="settings_folder_backup_enabled_skipped_receipts">
+        <item quantity="zero">تم تفعيل النسخ الاحتياطي التلقائي إلى المجلد. تُنشأ النسخ يوميًا الساعة 2:00 صباحًا. لم يُستبعد أي إيصال PDF.</item>
+        <item quantity="one">تم تفعيل النسخ الاحتياطي التلقائي إلى المجلد. تُنشأ النسخ يوميًا الساعة 2:00 صباحًا. استُبعد %d إيصال PDF من النسخة الأولى (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+        <item quantity="two">تم تفعيل النسخ الاحتياطي التلقائي إلى المجلد. تُنشأ النسخ يوميًا الساعة 2:00 صباحًا. استُبعد إيصالا PDF من النسخة الأولى (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+        <item quantity="few">تم تفعيل النسخ الاحتياطي التلقائي إلى المجلد. تُنشأ النسخ يوميًا الساعة 2:00 صباحًا. استُبعدت %d إيصالات PDF من النسخة الأولى (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+        <item quantity="many">تم تفعيل النسخ الاحتياطي التلقائي إلى المجلد. تُنشأ النسخ يوميًا الساعة 2:00 صباحًا. استُبعد %d إيصال PDF من النسخة الأولى (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+        <item quantity="other">تم تفعيل النسخ الاحتياطي التلقائي إلى المجلد. تُنشأ النسخ يوميًا الساعة 2:00 صباحًا. استُبعد %d إيصال PDF من النسخة الأولى (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
+    </plurals>
     <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">حفظ النسخة الاحتياطية</string>
+    <string name="settings_save_backup_title_encrypted">النسخة الاحتياطية المشفّرة جاهزة</string>
     <!-- Title of the Save/Share dialog when the backup was exported with a passphrase -->
     <string name="settings_save_backup_created">تم إنشاء النسخة الاحتياطية بنجاح!</string>
     <string name="settings_save_backup_choose">اختر طريقة حفظها:</string>
@@ -259,6 +359,8 @@
     <string name="settings_notification_access_disabled">انقر لتفعيل إشعارات التطبيقات المصرفية</string>
     <string name="settings_notification_access_on">مفعّل</string>
     <string name="settings_notification_access_off">متوقف</string>
+    <string name="settings_hide_sms_alerts_title">إخفاء تنبيهات رسائل البنك</string>
+    <string name="settings_hide_sms_alerts_subtitle">يمسح تنبيه تطبيق الرسائل عن رسالة بنكية نبّهك إليها PennyWise. تبقى الرسالة في رسائلك.</string>
     <!-- Dismiss the SMS app's alert for a bank SMS PennyWise already alerted on -->
     <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
     <string name="settings_tracked_apps_title">تتبّع تطبيقات أخرى</string>
@@ -316,6 +418,42 @@
     <string name="settings_hub_money">أموالك</string>
     <string name="settings_hub_privacy_data">الخصوصية والبيانات</string>
     <string name="settings_hub_advanced">خيارات متقدمة</string>
+    <string name="settings_hub_app">التطبيق</string>
+    <string name="settings_hub_help">المساعدة</string>
+    <string name="settings_profile_privacy_pill">بياناتك لا تغادر هذا الهاتف أبدًا</string>
+    <string name="settings_profile_privacy_pill_sharing">تُشارَك فقط حيث فعّلت ذلك</string>
+    <string name="settings_profile_edit">تعديل الملف الشخصي</string>
+    <string name="settings_profile_picture">الصورة</string>
+    <string name="settings_profile_color_cd">اللون %1$d</string>
+    <string name="settings_profile_photo">اختيار صورة</string>
+    <string name="settings_profile_save">حفظ</string>
+    <string name="settings_profile_photo_failed">تعذّر استخدام هذه الصورة</string>
+    <string name="settings_profile_save_failed">تعذّر حفظ ملفك الشخصي</string>
+    <plurals name="settings_tile_accounts_count">
+        <item quantity="zero">لا حسابات مرتبطة</item>
+        <item quantity="one">%1$d حساب مرتبط</item>
+        <item quantity="two">حسابان مرتبطان</item>
+        <item quantity="few">%1$d حسابات مرتبطة</item>
+        <item quantity="many">%1$d حسابًا مرتبطًا</item>
+        <item quantity="other">%1$d حساب مرتبط</item>
+    </plurals>
+    <plurals name="settings_tile_rules_count">
+        <item quantity="zero">لا قواعد مفعّلة</item>
+        <item quantity="one">%1$d قاعدة مفعّلة</item>
+        <item quantity="two">قاعدتان مفعّلتان</item>
+        <item quantity="few">%1$d قواعد مفعّلة</item>
+        <item quantity="many">%1$d قاعدة مفعّلة</item>
+        <item quantity="other">%1$d قاعدة مفعّلة</item>
+    </plurals>
+    <plurals name="settings_tile_categories_count">
+        <item quantity="zero">لا فئات</item>
+        <item quantity="one">%1$d فئة</item>
+        <item quantity="two">فئتان</item>
+        <item quantity="few">%1$d فئات</item>
+        <item quantity="many">%1$d فئة</item>
+        <item quantity="other">%1$d فئة</item>
+    </plurals>
+    <string name="settings_tile_import_subtitle">كشف حساب بنكي أو UPI</string>
     <!-- Settings hub: the profile block and shortcut tiles -->
     <!-- %1$d = position of the color in the picker, e.g. 3 -->
     <!-- Settings hub: what each page holds. Keep to one line. -->
@@ -372,6 +510,8 @@
     <string name="appearance_amoled_title">أسود AMOLED</string>
     <string name="appearance_amoled_subtitle">استخدم خلفية سوداء نقية لتباين أعمق</string>
     <string name="appearance_blur_title">تأثيرات التمويه</string>
+    <string name="appearance_red_spending_title">الأحمر للإنفاق</string>
+    <string name="appearance_red_spending_subtitle">اعرض المال الذي تنفقه بالأحمر. أوقفه ليظهر بنص عادي، ويبقى الأحمر للمشكلات فقط.</string>
     <string name="appearance_blur_subtitle">تمكين تأثيرات التمويه الزجاجية في مكونات واجهة المستخدم</string>
     <!-- Navigation -->
     <string name="appearance_navigation_section">التنقل</string>
@@ -424,6 +564,7 @@
     <string name="webhooks_history_empty">لا توجد عمليات إرسال بعد. تنتظر المهام في قائمة الانتظار توفّر اتصال بالشبكة.</string>
     <string name="webhooks_history_delivered">تم الإرسال</string>
     <string name="webhooks_history_failed">فشل</string>
+    <string name="webhooks_history_meta">%1$s · %2$s</string>
     <!-- %1$s = what started the delivery (e.g. Manual), %2$s = date and time -->
     <plurals name="webhooks_history_batches">
         <item quantity="zero">الإرسال يحتوي على %1$d دفعة</item>

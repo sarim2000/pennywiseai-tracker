@@ -37,6 +37,13 @@
     <string name="teach_picker_empty">لا توجد رسائل لتعليمها الآن.</string>
     <string name="teach_taught_count">المُعلَّمة (%1$d)</string>
     <string name="teach_taught_title">الرسائل المُعلَّمة</string>
+    <string name="teach_auto_add_offer">إضافة الرسائل المشابهة من %1$s تلقائيًا؟</string>
+    <string name="teach_auto_add_switch">إضافة رسائل %1$s تلقائيًا</string>
+    <string name="teach_auto_add_offer_support">فقط الرسائل الجديدة التي تقرؤها صيغة مُعلَّمة. يمكنك إيقاف ذلك من «المُعلَّمة».</string>
+    <string name="teach_auto_add_support">فقط الرسائل الجديدة التي تقرؤها صيغة مُعلَّمة. الرسالة المطابقة تمامًا لنص رسالة سابقة تبقى بانتظار ضغطك على «إضافة».</string>
+    <string name="teach_auto_add_turn_on">تفعيل</string>
+    <string name="teach_auto_add_not_now">ليس الآن</string>
+    <string name="teach_taught_body">يقرأ PennyWise هذه الصيغ ويسألك قبل الإضافة، إلا إذا فعّلت الإضافة التلقائية لمرسل معيّن. حذف إحداها يُبقي المعاملات التي أضافتها.</string>
     <string name="teach_delete_template">حذف</string>
     <string name="notif_taught_text">من %1$s. أضفها، أو اضغط للمراجعة.</string>
 </resources>

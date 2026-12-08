@@ -50,9 +50,11 @@
     <string name="txn_detail_error_merchant_required">اسم التاجر مطلوب</string>
     <string name="txn_detail_error_amount_positive">يجب أن يكون المبلغ موجباً</string>
     <string name="txn_detail_error_same_accounts">يجب أن يختلف حساب المصدر عن حساب الوجهة</string>
+    <string name="txn_detail_error_transfer_accounts">اختر الحسابين اللذين انتقل المال بينهما</string>
     <string name="txn_detail_error_loan_type_locked">هذه المعاملة جزء من قرض. أزلها من القرض قبل تحويلها بين الدخل والإنفاق.</string>
     <string name="txn_detail_error_loan_currency_locked">هذه المعاملة جزء من قرض. أزلها من القرض قبل تغيير عملتها.</string>
     <string name="txn_detail_error_tag_rule">تم الحفظ، ولكن تعذر إنشاء قاعدة العلامة: %1$s</string>
+    <string name="txn_detail_error_gone">لم تعد هذه المعاملة موجودة، لذا لم يُحفظ شيء.</string>
     <string name="txn_detail_error_save">فشل في حفظ التغييرات: %1$s</string>
     <string name="txn_detail_error_delete">فشل في حذف المعاملة</string>
     <string name="txn_detail_error_create_loan">فشل إنشاء القرض: %1$s</string>
@@ -76,6 +78,8 @@
     <string name="txn_detail_more_actions">المزيد من الإجراءات</string>
     <string name="txn_detail_menu_add_to_group">إضافة إلى مجموعة</string>
     <string name="txn_detail_menu_duplicate">إنشاء نسخة</string>
+    <string name="txn_detail_menu_more_from">المزيد من %1$s</string>
+    <string name="txn_detail_menu_more_in">المزيد في %1$s</string>
     <!-- Opens the transactions list for this merchant; %1$s is its name -->
     <!-- Opens the transactions list for this category; %1$s is its name -->
     <string name="txn_detail_delete_title">حذف المعاملة</string>
@@ -83,12 +87,21 @@
     <string name="txn_detail_unmark_loan_title">إلغاء اعتبارها قرضًا؟</string>
     <string name="txn_detail_unmark_loan_message">سيؤدي هذا إلى فك ربط هذه المعاملة بالقرض. وإذا لم تكن هناك معاملات أخرى مرتبطة به، فسيُحذف القرض أيضًا.</string>
     <string name="txn_detail_unmark_loan_confirm">إزالة</string>
+    <string name="txn_detail_unmark_loan_reversal_message">بدون هذه المعاملة ينعكس اتجاه بقية هذا القرض. هل تُبقيه قرضًا، أم تزيل التحديد فقط؟</string>
+    <string name="txn_detail_unmark_loan_keep_you_owe">إبقاء: أنت مدين لـ %1$s بـ %2$s</string>
+    <string name="txn_detail_unmark_loan_keep_owes_you">إبقاء: %1$s مدين لك بـ %2$s</string>
+    <string name="txn_detail_unmark_loan_only">إزالة التحديد فقط</string>
     <!-- Unmarking leaves the loan's other transactions running the other way (e.g. undoing an overpayment that turned the loan around) -->
     <!-- %1$s = person name, %2$s = formatted amount -->
     <!-- %1$s = person name, %2$s = formatted amount -->
     <string name="txn_detail_unmark_loan">إلغاء اعتبارها قرضًا</string>
     <string name="txn_detail_loan_lent_to">أقرضت %1$s</string>
     <string name="txn_detail_loan_borrowed_from">اقترضت من %1$s</string>
+    <string name="txn_detail_loan_repaid_by">سدّده %1$s</string>
+    <string name="txn_detail_loan_repaid_to">سُدّد لـ %1$s</string>
+    <string name="txn_detail_loan_part">%1$s ضمن القرض</string>
+    <string name="txn_detail_loan_own_spend">%1$s إنفاقك</string>
+    <string name="txn_detail_loan_own_income">%1$s دخلك</string>
     <!-- A repayment row on a loan. %1$s = person name -->
     <!-- A repayment row on a loan. %1$s = person name -->
     <!-- Part of a loan-linked transaction that is on the loan. %1$s = formatted amount -->
@@ -125,6 +138,7 @@
     <string name="txn_detail_label_to">إلى</string>
     <string name="txn_detail_label_balance">الرصيد</string>
     <string name="txn_detail_label_balance_mismatch">عدم تطابق الرصيد</string>
+    <string name="txn_detail_balance_mismatch_since">الفارق %1$s · المتوقع %2$s منذ %3$s</string>
     <string name="txn_detail_add_untracked_expense">إضافة %1$s كمصروف غير مسجّل</string>
     <string name="txn_detail_add_untracked_income">إضافة %1$s كدخل غير مسجّل</string>
     <string name="txn_detail_adjustment_title_expense">مصروف غير مسجّل</string>
@@ -135,8 +149,22 @@
     <string name="txn_detail_label_reference">المرجع</string>
     <string name="txn_detail_receipt">الإيصال</string>
     <string name="txn_detail_receipt_tap_to_view">اضغط للعرض</string>
+    <string name="txn_detail_receipt_missing">الإيصال غير مضمَّن في هذه النسخة الاحتياطية</string>
     <string name="txn_detail_sms_hide">إخفاء الرسالة</string>
     <string name="txn_detail_sms_show">عرض الرسالة الأصلية</string>
+    <string name="txn_detail_original_sms">الرسالة الأصلية</string>
+    <string name="txn_detail_label_date">التاريخ</string>
+    <string name="txn_detail_label_note">ملاحظة</string>
+    <string name="txn_detail_note_add">إضافة</string>
+    <string name="txn_detail_report_mistake">الإبلاغ عن خطأ في القراءة</string>
+    <string name="txn_detail_delete_transaction">حذف المعاملة</string>
+    <string name="txn_detail_uncategorized_hint">لم أستطع معرفة ما هذه المعاملة. اختر فئة في الأعلى وسأتذكرها للمرة القادمة.</string>
+    <string name="txn_detail_remember_prompt">وضع %1$s دائمًا ضمن %2$s؟</string>
+    <string name="txn_detail_remember">تذكّر</string>
+    <string name="txn_detail_remember_not_now">ليس الآن</string>
+    <string name="txn_detail_remember_saved">تم، سأتذكر ذلك</string>
+    <string name="txn_detail_error_update_category">تعذّر تغيير الفئة: %1$s</string>
+    <string name="txn_detail_currency_not_in_balance">بعملة %1$s، لذا لن تغيّر رصيد هذا الحساب بعملة %2$s.</string>
     <string name="txn_detail_field_amount">المبلغ</string>
     <string name="txn_detail_field_merchant">التاجر</string>
     <string name="txn_detail_field_alias">اسم العرض (اختياري)</string>
@@ -193,6 +221,8 @@
     <!-- Transaction totals card -->
     <string name="txn_totals_credit">إنفاق البطاقة</string>
     <string name="txn_totals_transfer">تحويل</string>
+    <string name="txn_totals_transfer_in">تحويل وارد %1$s</string>
+    <string name="txn_totals_transfer_out">تحويل صادر %1$s</string>
     <!-- Screen-reader text for the Transfer tile's figures with one account in view; %1$s is the amount -->
     <string name="txn_totals_invest">استثمار</string>
     <string name="txn_totals_net">صافي</string>
@@ -213,6 +243,7 @@
     <string name="txn_list_budget_split_notice">قد تختلف المجاميع عن الميزانية بسبب المعاملات المقسّمة</string>
     <string name="txn_list_group_today">اليوم</string>
     <string name="txn_list_group_yesterday">أمس</string>
+    <string name="txn_list_day_in_out">الوارد %1$s · الصادر %2$s</string>
     <!-- A day heading's breakdown under its net, one line per currency: money in, then money spent. -->
     <string name="txn_list_sort_newest">الأحدث أولاً</string>
     <string name="txn_list_sort_oldest">الأقدم أولاً</string>
@@ -234,6 +265,14 @@
     <string name="txn_list_filter_account">الحساب</string>
     <string name="txn_list_filter_category">الفئة</string>
     <string name="txn_list_filters">الفلاتر</string>
+    <plurals name="txn_list_filters_active">
+        <item quantity="zero">الفلاتر</item>
+        <item quantity="one">الفلاتر، %1$d مفعّلة</item>
+        <item quantity="two">الفلاتر، اثنان مفعّلان</item>
+        <item quantity="few">الفلاتر، %1$d مفعّلة</item>
+        <item quantity="many">الفلاتر، %1$d مفعّلة</item>
+        <item quantity="other">الفلاتر، %1$d مفعّلة</item>
+    </plurals>
     <string name="txn_filters_sort_by">الترتيب حسب</string>
     <string name="txn_filters_type">النوع</string>
     <string name="txn_filters_category_hint">اختر فئة أو أكثر؛ بدون اختيار تظهر كل الفئات</string>
@@ -257,6 +296,11 @@
     </plurals>
     <string name="txn_list_search">بحث</string>
     <string name="txn_list_search_in_category">ابحث في %1$s...</string>
+    <string name="txn_list_search_hint">ابحث عن تاجر أو فئة أو مبلغ</string>
+    <string name="txn_list_chip_transfers">التحويلات</string>
+    <string name="txn_list_spent">الإنفاق</string>
+    <string name="txn_list_spent_in">الإنفاق في %1$s</string>
+    <string name="txn_list_money_in">مال وارد</string>
     <string name="txn_list_clear_search">مسح البحث</string>
     <string name="txn_list_empty_no_results">لا توجد نتائج لـ \"%1$s\"</string>
     <string name="txn_list_empty_period">لا توجد معاملات في %1$s</string>
@@ -314,6 +358,17 @@
     <string name="add_receipt_remove">إزالة الإيصال</string>
     <string name="add_receipt_gallery">المعرض</string>
     <string name="add_receipt_camera">الكاميرا</string>
+    <string name="add_receipt_pdf">ملف PDF</string>
+    <string name="add_receipt_replace">استبدال</string>
+    <string name="receipt_pdf_label">PDF</string>
+    <string name="add_receipt_pdf_too_large">حجم ملف PDF هذا أكبر من 5 MB. جرّب ملفًا أصغر.</string>
+    <string name="add_receipt_pdf_unreadable">تعذّر فتح ملف PDF هذا. قد يكون تالفًا أو محميًا بكلمة مرور.</string>
+    <string name="add_receipt_checking">جارٍ فحص الملف…</string>
+    <string name="add_receipt_check_cancel">إلغاء</string>
+    <string name="add_receipt_no_app">لا يوجد تطبيق على هذا الهاتف يستطيع فعل ذلك. جرّب خيارًا آخر.</string>
+    <string name="add_receipt_save_failed">تعذّر إرفاق هذا الإيصال. جرّب ملفًا آخر.</string>
+    <string name="txn_detail_receipt_no_pdf_app">لا يوجد تطبيق على هذا الهاتف يفتح ملفات PDF</string>
+    <string name="txn_detail_receipt_no_pdf_viewer">لا يوجد تطبيق على هذا الهاتف يفتح ملفات PDF. ثبّت قارئ PDF لعرض الفاتورة كاملة.</string>
     <string name="add_sub_direction_expense">مصروف</string>
     <string name="add_sub_direction_income">دخل</string>
     <string name="add_sub_info_income">تتبّع الدخل المتكرر (شحن المحفظة، مصروف الجيب). تُنشأ معاملة تلقائيًا في كل موعد مجدول.</string>
@@ -326,6 +381,10 @@
     <string name="add_sub_cycle_weekly">أسبوعي</string>
     <string name="add_sub_service_name">اسم الخدمة *</string>
     <string name="add_sub_paid_from">الدفع من (اختياري)</string>
+    <string name="add_sub_ends_after">ينتهي بعد (عدد الدفعات)</string>
+    <string name="add_sub_ends_after_hint">اختياري. لخطة أقساط (EMI)؛ اتركه فارغًا إذا كان يتجدد باستمرار</string>
+    <string name="add_sub_already_paid">المدفوع مسبقًا (عدد الدفعات)</string>
+    <string name="add_sub_already_paid_error">يجب أن يكون أقل من «ينتهي بعد»</string>
     <string name="add_sub_no_account">بلا حساب</string>
     <string name="add_sub_no_account_hint">لن يؤثر على أي رصيد</string>
     <string name="add_error_transfer_select_accounts">اختر حساب المصدر وحساب الوجهة</string>
@@ -355,6 +414,93 @@
     </plurals>
     <string name="groups_new_title">مجموعة جديدة</string>
     <string name="groups_create_confirm">إنشاء</string>
+    <string name="trip_switch_title">رحلة</string>
+    <string name="trip_switch_hint">ينضم الإنفاق الجديد المؤرَّخ ضمن هذه الفترة إلى المجموعة تلقائيًا. تبقى الاشتراكات والدخل والتحويلات خارجها.</string>
+    <string name="trip_starts">تبدأ</string>
+    <string name="trip_ends">تنتهي</string>
+    <string name="trip_until_stopped">حتى أوقفها</string>
+    <string name="trip_status_scheduled">مجدولة</string>
+    <string name="trip_status_running">جارية</string>
+    <string name="trip_status_ended">منتهية</string>
+    <string name="trip_stop">إيقاف الرحلة</string>
+    <string name="trip_window">%1$s – %2$s</string>
+    <string name="trip_window_open">من %1$s</string>
+    <string name="trip_overlap_error">تتداخل هذه التواريخ مع «%1$s». لا يمكن تشغيل أكثر من رحلة واحدة في الوقت نفسه.</string>
+    <string name="trip_picker_ok">موافق</string>
+    <string name="trip_chip_no_spend">لا إنفاق بعد</string>
+    <string name="trip_stop_confirm_title">إيقاف «%1$s»؟</string>
+    <string name="trip_stop_confirm_message">تنتهي الرحلة الآن. الإنفاق بعد هذه اللحظة لن ينضم إليها.</string>
+    <string name="trip_summary_title_running">الرحلة حتى الآن</string>
+    <string name="trip_summary_title_ended">ملخص الرحلة</string>
+    <string name="trip_summary_total">الإنفاق</string>
+    <string name="trip_summary_days">الأيام</string>
+    <string name="trip_summary_days_of">%1$d من %2$d</string>
+    <string name="trip_summary_average">المتوسط اليومي</string>
+    <string name="trip_summary_categories">الفئات الأعلى</string>
+    <string name="trip_backfill_title">إضافة الإنفاق السابق؟</string>
+    <plurals name="trip_backfill_message">
+        <item quantity="zero">لا توجد معاملات في التطبيق ضمن هذه التواريخ.</item>
+        <item quantity="one">توجد %1$d معاملة في التطبيق ضمن هذه التواريخ.</item>
+        <item quantity="two">توجد معاملتان في التطبيق ضمن هذه التواريخ.</item>
+        <item quantity="few">توجد %1$d معاملات في التطبيق ضمن هذه التواريخ.</item>
+        <item quantity="many">توجد %1$d معاملة في التطبيق ضمن هذه التواريخ.</item>
+        <item quantity="other">توجد %1$d معاملة في التطبيق ضمن هذه التواريخ.</item>
+    </plurals>
+    <plurals name="trip_backfill_capped">
+        <item quantity="zero">المعاملات ضمن هذه التواريخ أكثر من ذلك. يُعرض أحدثها فقط، وعددها %1$d.</item>
+        <item quantity="one">المعاملات ضمن هذه التواريخ أكثر من ذلك. يُعرض أحدثها فقط، وعددها %1$d.</item>
+        <item quantity="two">المعاملات ضمن هذه التواريخ أكثر من ذلك. يُعرض أحدثها فقط، وعددها %1$d.</item>
+        <item quantity="few">المعاملات ضمن هذه التواريخ أكثر من ذلك. يُعرض أحدثها فقط، وعددها %1$d.</item>
+        <item quantity="many">المعاملات ضمن هذه التواريخ أكثر من ذلك. يُعرض أحدثها فقط، وعددها %1$d.</item>
+        <item quantity="other">المعاملات ضمن هذه التواريخ أكثر من ذلك. يُعرض أحدثها فقط، وعددها %1$d.</item>
+    </plurals>
+    <string name="trip_backfill_select_all">تحديد الكل</string>
+    <string name="trip_backfill_select_none">إلغاء تحديد الكل</string>
+    <plurals name="trip_backfill_add">
+        <item quantity="zero">إضافة إلى الرحلة</item>
+        <item quantity="one">إضافة %1$d إلى الرحلة</item>
+        <item quantity="two">إضافة معاملتين إلى الرحلة</item>
+        <item quantity="few">إضافة %1$d إلى الرحلة</item>
+        <item quantity="many">إضافة %1$d إلى الرحلة</item>
+        <item quantity="other">إضافة %1$d إلى الرحلة</item>
+    </plurals>
+    <string name="trip_backfill_skip">تخطي</string>
+    <string name="group_mark_reimbursable">تحديد الكل كقابلة للاسترداد</string>
+    <plurals name="group_mark_reimbursable_title">
+        <item quantity="zero">تحديد المعاملات كقابلة للاسترداد؟</item>
+        <item quantity="one">تحديد %1$d معاملة كقابلة للاسترداد؟</item>
+        <item quantity="two">تحديد معاملتين كقابلتين للاسترداد؟</item>
+        <item quantity="few">تحديد %1$d معاملات كقابلة للاسترداد؟</item>
+        <item quantity="many">تحديد %1$d معاملة كقابلة للاسترداد؟</item>
+        <item quantity="other">تحديد %1$d معاملة كقابلة للاسترداد؟</item>
+    </plurals>
+    <string name="group_mark_reimbursable_message">يُحدَّد الإنفاق الذي لم يُحدَّد بعد كقابل للاسترداد، لتتابع ما سيُسدَّد لك. يبقى الدخل والتحويلات وكل ما سبق تحديده كما هو. لا تتغيّر الإجماليات.</string>
+    <string name="group_mark_reimbursable_confirm">تحديد</string>
+    <string name="group_mark_reimbursable_failed">تعذّر تحديد هذه المعاملات. لم يتغيّر شيء.</string>
+    <string name="group_mark_reimbursable_undo_failed">تعذّر التراجع. ما زالت المعاملات محدَّدة.</string>
+    <plurals name="group_mark_reimbursable_done">
+        <item quantity="zero">لم تُحدَّد أي معاملة</item>
+        <item quantity="one">حُدّدت %1$d معاملة كقابلة للاسترداد</item>
+        <item quantity="two">حُدّدت معاملتان كقابلتين للاسترداد</item>
+        <item quantity="few">حُدّدت %1$d معاملات كقابلة للاسترداد</item>
+        <item quantity="many">حُدّدت %1$d معاملة كقابلة للاسترداد</item>
+        <item quantity="other">حُدّدت %1$d معاملة كقابلة للاسترداد</item>
+    </plurals>
+    <string name="trip_nudge_channel_name">تذكيرات الرحلات</string>
+    <string name="trip_nudge_channel_description">تسأل إن كانت رحلة بلا تاريخ انتهاء ما زالت جارية</string>
+    <string name="trip_nudge_title">ما زلت في «%1$s»؟</string>
+    <plurals name="trip_nudge_text">
+        <item quantity="zero">ما زالت جارية بلا تاريخ انتهاء. أوقفها أو تابع.</item>
+        <item quantity="one">مضى عليها %1$d يوم بلا تاريخ انتهاء. أوقفها أو تابع.</item>
+        <item quantity="two">مضى عليها يومان بلا تاريخ انتهاء. أوقفها أو تابع.</item>
+        <item quantity="few">مضت عليها %1$d أيام بلا تاريخ انتهاء. أوقفها أو تابع.</item>
+        <item quantity="many">مضى عليها %1$d يومًا بلا تاريخ انتهاء. أوقفها أو تابع.</item>
+        <item quantity="other">مضى عليها %1$d يوم بلا تاريخ انتهاء. أوقفها أو تابع.</item>
+    </plurals>
+    <string name="trip_nudge_keep_going">متابعة</string>
+    <string name="notif_txn_added_to_trip">أُضيفت إلى %1$s</string>
+    <string name="notif_txn_action_remove_from_trip">إزالة من الرحلة</string>
+    <string name="notif_txn_removed_from_trip">أُزيلت من %1$s</string>
     <!-- Notification channel + the 14-day question for a trip with no end date -->
     <!-- %1$s: the trip\'s name -->
     <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
@@ -432,9 +578,11 @@
     <string name="category_picker_all">الكل</string>
     <string name="category_picker_create">إنشاء \"%1$s\"</string>
     <string name="category_picker_no_match">لا توجد فئات مطابقة</string>
+    <string name="category_picker_not_a_category">ليست فئة؟ قرض، تحويل، تقسيم…</string>
     <!-- Category picker row for money no category fits; opens "What was this?" -->
     <string name="quick_category_not_expense">ليست مصروفًا</string>
     <string name="quick_category_not_income">ليست دخلًا</string>
+    <string name="quick_category_open_transaction">فتح تفاصيل المعاملة</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->
     <string name="quick_category_progress">%1$d من %2$d</string>
     <string name="quick_category_save_failed">تعذّر الحفظ. حاول مرة أخرى.</string>
@@ -448,6 +596,16 @@
     <string name="quick_add_voice_unclear">لم أجد مبلغًا واحدًا. حاول مرة أخرى أو اكتبه.</string>
     <string name="quick_add_voice_chat_hidden">الأسئلة تذهب إلى الدردشة، وهي مخفية. أظهرها من إعدادات المظهر، أو قل مصروفًا.</string>
     <string name="quick_add_voice_type">اكتب بدلًا من ذلك</string>
+    <string name="amount_bar_done">تم</string>
+    <string name="calculator_must_be_positive">يجب أن يكون المبلغ أكبر من صفر</string>
+    <string name="calculator_divide_by_zero">لا يمكن القسمة على صفر</string>
+    <string name="calculator_too_large">هذا المبلغ كبير جدًا</string>
+    <string name="calculator_unfinished">أكمل العملية الحسابية لاستخدام الناتج</string>
+    <string name="calculator_divide">قسمة</string>
+    <string name="calculator_multiply">ضرب</string>
+    <string name="calculator_minus">طرح</string>
+    <string name="calculator_plus">جمع</string>
+    <string name="calculator_equals">يساوي</string>
     <!-- Amount sums: the operator row above the keyboard while an amount field has focus -->
     <!-- The sum is unfinished or doesn't make sense yet, e.g. "12+" or "1..2" -->
     <string name="date_range_title">اختر الفترة</string>
@@ -467,4 +625,20 @@
     <string name="tag_input_remove">إزالة %1$s</string>
     <string name="tag_input_add">إضافة علامة</string>
     <string name="tag_input_create">إنشاء \"%1$s\"</string>
+    <string name="what_was_this_title">ما هذه المعاملة؟</string>
+    <string name="what_was_this_subtitle">إقراض، تقسيم، ادّخار، أو نقل بين حساباتك</string>
+    <string name="what_was_this_loan">أقرضته لشخص أو اقترضته منه</string>
+    <string name="what_was_this_loan_hint">تابع من يدين لمن</string>
+    <string name="what_was_this_split">تقسيم مع آخرين</string>
+    <string name="what_was_this_split_hint">حصتك فقط تُحتسب إنفاقًا</string>
+    <string name="what_was_this_saving">ادّخار أو استثمار</string>
+    <string name="what_was_this_saving_hint">ذهب، صندوق، وديعة. ليس إنفاقًا</string>
+    <string name="what_was_this_refund">استرداد</string>
+    <string name="what_was_this_refund_hint">يُخصم من إنفاق إحدى الفئات</string>
+    <string name="what_was_this_transfer">بين حساباتي</string>
+    <string name="what_was_this_transfer_hint">ليس إنفاقًا ولا دخلًا</string>
+    <string name="own_transfer_partner_title">هل هذا هو الطرف الآخر؟</string>
+    <string name="own_transfer_partner_message">%1$s · %2$s · %3$s. هل تُحتسبان معًا كنقلة واحدة بين حساباتك؟</string>
+    <string name="own_transfer_partner_confirm">نعم، اربطهما</string>
+    <string name="own_transfer_partner_decline">لا، سأختار الحسابات</string>
 </resources>

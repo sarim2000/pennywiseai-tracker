@@ -8,6 +8,26 @@
     <string name="widget_description_category_pie">إنفاق هذا الشهر حسب الفئة في مخطط دائري مع وسيلة إيضاح.</string>
     <string name="widget_name_add_transaction">مصروف نقدي</string>
     <string name="widget_name_summary">ملخص الإنفاق</string>
+    <string name="widget_add_to_home_screen">إضافة إلى الشاشة الرئيسية</string>
+    <string name="widget_name_challenge">التحدي</string>
+    <string name="widget_description_challenge">تحدّيك في الخطة: أيامه وكم تبقّى منها</string>
+    <string name="widget_challenge_empty">لا يوجد تحدٍّ جارٍ</string>
+    <string name="widget_challenge_empty_hint">بضعة أيام بلا إنفاق بداية جيدة</string>
+    <plurals name="widget_challenge_days_left">
+        <item quantity="zero">لم يتبقَّ أي يوم</item>
+        <item quantity="one">تبقّى %d يوم</item>
+        <item quantity="two">تبقّى يومان</item>
+        <item quantity="few">تبقّت %d أيام</item>
+        <item quantity="many">تبقّى %d يومًا</item>
+        <item quantity="other">تبقّى %d يوم</item>
+    </plurals>
+    <string name="widget_challenge_settling">يُحتسب اليوم الأخير غدًا</string>
+    <string name="widget_challenge_paused">متوقف مؤقتًا</string>
+    <string name="widget_challenge_inbox_unread">اضغط لاحتساب أيامك</string>
+    <string name="widget_challenge_day">اليوم %1$d</string>
+    <string name="widget_challenge_day_missed">لم ينجح</string>
+    <string name="widget_challenge_day_pending">لم يُحتسب شيء بعد</string>
+    <string name="widget_challenge_ended">انتهى بنتيجة %1$s</string>
     <!-- Menu item on the Budgets screen and a goal's screen: asks the launcher to place that widget -->
     <!-- Challenge widget: the running Plan challenge (its title reuses the challenge_* strings) -->
     <!-- %d: days left in the challenge, today included -->
@@ -20,6 +40,7 @@
     <!-- %1$s: the clean days, e.g. "1 of 3 days" -->
     <!-- Quick-add entry points: QS tile + launcher long-press shortcut -->
     <string name="tile_add_transaction">إضافة معاملة</string>
+    <string name="ai_session_tile">PennyWise AI</string>
     <string name="shortcut_add_transaction_short">إضافة</string>
     <string name="shortcut_add_transaction_long">إضافة معاملة</string>
     <!-- Developer's public donation address, shown in the "Support development"
@@ -38,6 +59,9 @@
     <string name="duplicate_accounts_message">قد تؤدي الاختلافات في صيغ الرسائل البنكية القصيرة، أو قراءتها بطريقة سابقة، إلى إنشاء حسابات مكررة بأرقام من ثلاث خانات وأربع خانات. إذا كان %1$s و%2$s الحساب نفسه، فهل تريد دمجهما؟ ستنتقل المعاملات إلى الحساب ذي الخانات الأربع، وسيُحتفظ بسجل رصيده، وستُسجَّل عليه الرسائل القادمة تلقائيًا.</string>
     <string name="duplicate_accounts_merge">دمج وتذكّر ذلك</string>
     <string name="duplicate_accounts_keep">إبقاؤهما منفصلين</string>
+    <string name="amounts_show">إظهار المبالغ</string>
+    <string name="dock_result_new">+%1$d</string>
+    <string name="dock_result_many">%1$d+</string>
     <!-- Top-bar eye, shown on every screen while the user has hidden amounts: tapping it shows them again -->
     <!-- Docked nav action: a finished scan's result, shown for a beat in place of the icon -->
     <plurals name="dock_result_description">
@@ -48,6 +72,117 @@
         <item quantity="many">%1$d معاملة جديدة</item>
         <item quantity="other">%1$d معاملة جديدة</item>
     </plurals>
+    <string name="chat_badge_saved">تم الحفظ</string>
+    <string name="mascot_playground_title">ساحة تجربة الشخصية</string>
+    <string name="mascot_playground_subtitle">كل الأشكال والحالات، وتفاعلات تبويب الدردشة</string>
+    <string name="mascot_playground_back">رجوع</string>
+    <string name="mascot_playground_hint">اضغط لتنكزها. اسحب لتتابع إصبعك.</string>
+    <string name="mascot_playground_value">القيمة: %1$d%%</string>
+    <string name="mascot_playground_reactions_title">تفاعلات تبويب الدردشة</string>
+    <string name="mascot_playground_reactions_body">كل زر يعلن عن عملية حفظ كما تُعلن العملية الحقيقية، فيتفاعل تبويب الدردشة في الأسفل. لا يُحفظ شيء. الضغط أثناء التفاعل يندمج فيه.</string>
+    <string name="mascot_playground_moments_title">اللحظات</string>
+    <string name="mascot_playground_moments_body">كل زر يعلن عن لحظة كما يعلنها الإجراء الحقيقي: بلوغ هدف، سداد دين، حفظ نسخة احتياطية. لا يتغيّر شيء. اللحظة الأكبر تحلّ محل الأصغر.</string>
+    <string name="mascot_playground_grid_title">كل الأشكال والحالات</string>
+    <string name="mascot_playground_grid_body">اضغط على أحدها لعرضه في الأعلى.</string>
+    <string name="update_ready_title">التحديث جاهز</string>
+    <string name="update_ready_body">تم تنزيل إصدار جديد من PennyWise. أعد التشغيل لتثبيته.</string>
+    <string name="update_restart">إعادة التشغيل</string>
+    <string name="update_later">لاحقًا</string>
+    <string name="home_hero_view_budget">عرض الميزانية</string>
+    <string name="home_hero_see_transactions">المعاملات</string>
+    <plurals name="home_unsorted_row">
+        <item quantity="zero">كلها مصنّفة</item>
+        <item quantity="one">%d بلا فئة</item>
+        <item quantity="two">اثنتان بلا فئة</item>
+        <item quantity="few">%d بلا فئة</item>
+        <item quantity="many">%d بلا فئة</item>
+        <item quantity="other">%d بلا فئة</item>
+    </plurals>
+    <string name="insights_filter_type">نوع المعاملة</string>
+    <string name="insights_filter_all_profiles">جميع الملفات الشخصية</string>
+    <string name="insights_forecast_amount">%1$s · %2$s</string>
+    <string name="insights_expanded">موسَّع</string>
+    <string name="insights_collapsed">مطويّ</string>
+    <string name="insights_spending_trend">اتجاه الإنفاق</string>
+    <string name="insights_type_trend">اتجاه %1$s</string>
+    <string name="insights_chart_values">عرض قيم المخطط</string>
+    <string name="chart_selection_clear">مسح التحديد</string>
+    <string name="chart_selection_select">تحديد</string>
+    <string name="chart_selection_see_transactions">عرض المعاملات</string>
+    <string name="chart_period_current">الفترة الحالية</string>
+    <string name="chart_period_summary">فترة الملخص</string>
+    <string name="chart_period_show">عرض %1$s</string>
+    <string name="chart_period_readout">%1$s · %2$s</string>
+    <string name="chart_selection_details">التفاصيل</string>
+    <string name="analytics_pie_summary_category">مخطط الفئات</string>
+    <string name="analytics_pie_summary_tag">مخطط العلامات</string>
+    <string name="line_chart_summary">%1$s، من %2$s إلى %3$s. الأعلى %4$s، والأدنى %5$s.</string>
+    <string name="line_chart_previous_point">النقطة السابقة في المخطط</string>
+    <string name="line_chart_next_point">النقطة التالية في المخطط</string>
+    <string name="insights_no_transactions">لا توجد معاملات</string>
+    <string name="insights_ask">اسأل عن أموالك</string>
+    <string name="add_error_duplicate">هذه المعاملة محفوظة من قبل</string>
+    <string name="add_more_types">أنواع أخرى</string>
+    <string name="add_field_account">الحساب</string>
+    <string name="add_field_date">التاريخ</string>
+    <string name="add_field_time">الوقت</string>
+    <string name="add_field_currency">العملة: %1$s</string>
+    <string name="add_more_details_hint">الوقت، الملاحظات، العلامات، الإيصال</string>
+    <string name="add_sub_more_details_hint">الملاحظات، الأقساط</string>
+    <string name="add_detail_notes">الملاحظات</string>
+    <string name="add_detail_reference">المرجع</string>
+    <string name="add_detail_tags">العلامات</string>
+    <string name="add_detail_receipt">الإيصال</string>
+    <string name="add_sub_next_payment">الدفعة التالية</string>
+    <string name="add_select">اختر</string>
+    <string name="quick_add_all_categories">جميع الفئات</string>
+    <string name="quick_add_today">اليوم</string>
+    <string name="quick_add_yesterday">أمس</string>
+    <string name="quick_add_other_date">تاريخ آخر</string>
+    <string name="txn_detail_more_details">تفاصيل أكثر</string>
+    <string name="ask_model_missing_title">الأسئلة السريعة تعمل الآن</string>
+    <string name="ask_model_missing_action">نزّل النموذج لطرح أسئلتك الخاصة (%1$d MB)</string>
+    <string name="ask_clear_confirm_title">مسح هذه المحادثة؟</string>
+    <string name="ask_clear_confirm_body">سيُحذف سجل المحادثة من هذا الجهاز.</string>
+    <string name="plan_budget_remaining">متبقٍ %1$s</string>
+    <string name="plan_budget_starts">تبدأ في %1$s</string>
+    <string name="plan_budget_tracking">تتبّع الإنفاق</string>
+    <string name="plan_budget_target">المستهدف %1$s</string>
+    <string name="plan_budget_expected">المتوقع %1$s</string>
+    <string name="plan_budget_over_estimate">أعلى من التقدير</string>
+    <string name="plan_budget_category_limit">الحد</string>
+    <string name="plan_budget_missing_rate">سعر الصرف غير متوفر</string>
+    <string name="plan_budget_calculation">كيف يُحسب هذا الحد</string>
+    <string name="plan_budget_base">الحد الأساسي %1$s</string>
+    <string name="plan_budget_converted_limit">%1$s، محوَّلًا إلى %2$s</string>
+    <string name="plan_budget_pace_summary">الفعلي %1$s · وتيرة الميزانية %2$s</string>
+    <string name="plan_budget_pace_day_over">%1$s · أُنفق %2$s مقابل %3$s في الخطة، بزيادة %4$s</string>
+    <string name="plan_budget_pace_day_under">%1$s · أُنفق %2$s مقابل %3$s في الخطة، أقل بـ %4$s</string>
+    <string name="plan_budget_pace_day_on">%1$s · أُنفق %2$s مقابل %3$s في الخطة، وفق الخطة</string>
+    <string name="plan_goals_saved_of">تم ادّخار %1$s من %2$s</string>
+    <string name="plan_bills_monthly_estimate">التكلفة الشهرية التقديرية</string>
+    <string name="plan_bills_overdue">متأخرة</string>
+    <string name="plan_bills_upcoming">القادمة</string>
+    <string name="plan_bills_paid">مدفوعة في هذه الدورة (%1$d)</string>
+    <string name="plan_bills_income">الدخل المتكرر (%1$d)</string>
+    <string name="plan_bills_undated">بلا تاريخ (%1$d)</string>
+    <string name="plan_bills_ended">المنتهية (%1$d)</string>
+    <plurals name="plan_bills_review_suggestions">
+        <item quantity="zero">لا اقتراحات للمراجعة</item>
+        <item quantity="one">راجع %1$d اقتراح</item>
+        <item quantity="two">راجع اقتراحين</item>
+        <item quantity="few">راجع %1$d اقتراحات</item>
+        <item quantity="many">راجع %1$d اقتراحًا</item>
+        <item quantity="other">راجع %1$d اقتراح</item>
+    </plurals>
+    <string name="settings_notifications_permission_title">السماح بالإشعارات</string>
+    <string name="settings_notifications_permission_subtitle">ملخصات PennyWise وتنبيهاته. رسائل البنك التي يقرؤها التطبيق أمر منفصل.</string>
+    <string name="appearance_accessibility_section">تسهيلات الاستخدام</string>
+    <string name="settings_help_community_subtitle">تحدّث مع مستخدمي PennyWise الآخرين</string>
+    <string name="settings_help_rate_subtitle">قيّم PennyWise على Google Play</string>
+    <string name="settings_hide_widget_amounts_title">إخفاء المبالغ في الأدوات</string>
+    <string name="settings_hide_widget_amounts_subtitle">تعرض أدوات الشاشة الرئيسية •••• ما دام قفل التطبيق مفعّلًا</string>
+    <string name="widget_goal_progress_hidden">التقدّم مخفي</string>
     <!-- AI chat: the badge by the latest reply's mascot. Saved: the rows of an Add card were just saved -->
     <!-- Developer mode: a screen showing the mascot in every shape and mood, for checking it on a device -->
     <!-- The slider for the figure a shape draws (how full a jar is, where a gauge's needle sits). %1$d is a percentage -->

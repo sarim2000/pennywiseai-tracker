@@ -52,6 +52,24 @@ class ReceiptExtractorTest {
     }
 
     @Test
+    fun `a total that takes in the tip or a discount is the bill, the tip or discount alone isn't`() {
+        assertEquals(BigDecimal("52.50"), amount("Bread 40.00", "Total with tip 52.50"))
+        assertEquals(BigDecimal("52.50"), amount("Total before tip 50.00", "Tip 2.50", "Total incl. tip 52.50"))
+        assertEquals(BigDecimal("36.00"), amount("Bread 40.00", "Discount 4.00", "Total after discount 36.00"))
+        assertEquals(BigDecimal("50.00"), amount("TOTAL 50.00", "Total tip 2.50", "Total discount 60.00"))
+    }
+
+    @Test
+    fun `cash handed over on the total's row isn't the total`() {
+        assertEquals(BigDecimal("9.45"), amount("GRAND TOTAL USD 9.45 CASH 20.00"))
+        assertEquals(BigDecimal("9.45"), amount("Amount due 9.45 Tendered 20.00 Change 10.55"))
+        assertEquals(BigDecimal("9.45"), amount("Bread 3.20", "TOTAL 9.45 CASH 20.00"))
+        assertEquals(BigDecimal("9.45"), amount("Bread 3.20", "TOTAL 9.45 CASH"))
+        // "Total cash" is the cash itself.
+        assertEquals(BigDecimal("9.45"), amount("TOTAL 9.45", "TOTAL CASH 20.00"))
+    }
+
+    @Test
     fun `tax rates never become the amount`() {
         assertEquals(BigDecimal("9.45"), amount("TOTAL 9.45 incl. VAT 20%"))
         assertEquals(BigDecimal("6.10"), amount("TOTAL incl. VAT 7,5 % EUR 6,10"))

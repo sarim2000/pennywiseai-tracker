@@ -76,10 +76,15 @@ object ReceiptExtractor {
         """\b(?:sub\s*-?\s*total|taxes?|vat|gst|tip|change|cash|tendered|discount|savings?|round(?:ing)?)\b|الفرعي|ضريبة"""
     )
 
-    // "incl. VAT", "VAT included": the tax is inside this figure, so it's no tax line.
-    private val TAX_INCLUDED = Regex(
-        """\b(?:incl?|including|inclusive|with)\b\.?\s*(?:of\s+)?(?:all\s+)?(?:tax(?:es)?|vat|gst)\b|\b(?:tax(?:es)?|vat|gst)\s+incl(?:uded|usive)?\b\.?"""
+    // "incl. VAT", "VAT included", "with tip", "after discount": the tax, tip or discount is
+    // inside this figure, so the line isn't the tax's, the tip's or the discount's own.
+    private val PART_INCLUDED = Regex(
+        """\b(?:incl?|including|inclusive|with|after)\b\.?\s*(?:of\s+)?(?:all\s+)?(?:tax(?:es)?|vat|gst|tip|discount|savings?|rounding)\b|\b(?:tax(?:es)?|vat|gst|tip)\s+incl(?:uded|usive)?\b\.?"""
     )
+
+    // What was handed over and given back. Printed on a total's row after its figure
+    // ("TOTAL 9.45 CASH 20.00"), the row from there on is the cash, not the bill.
+    private val HANDED_OVER = Regex("""\b(?:cash|change|tendered)\b""", RegexOption.IGNORE_CASE)
 
     // "before tax", "excl. VAT", "pre-tax": the bill without its tax, never what was paid.
     private val PRE_TAX = Regex(
@@ -132,8 +137,9 @@ object ReceiptExtractor {
         val unnamed = declaredCurrency(lines) ?: emptySet<String>().takeIf { currencyOf(lines.joinToString(" ")) != null }
         // Per labeled line: its rank and what it reads, null when it can't be read.
         val found = mutableListOf<Pair<Int, Pair<BigDecimal, Set<String>>?>>()
-        lines.forEachIndexed { i, line ->
-            val lower = TAX_INCLUDED.replace(line.lowercase(), " ")
+        lines.forEachIndexed { i, row ->
+            val line = beforeHandedOver(row)
+            val lower = PART_INCLUDED.replace(line.lowercase(), " ")
             val rank = when {
                 PRE_TAX.containsMatchIn(lower) -> 0
                 PAID_TOTAL.any { it in lower } -> 3
@@ -156,6 +162,13 @@ object ReceiptExtractor {
         // Totals in two currencies (a dual-currency receipt): which was paid isn't clear.
         if (best.map { it.second }.distinct().size > 1) return null
         return best.maxBy { it.first }
+    }
+
+    /** [row] up to what was handed over, when that's printed after a figure; else all of it. */
+    private fun beforeHandedOver(row: String): String {
+        val figure = NUMBER.find(row) ?: return row
+        val handedOver = HANDED_OVER.find(row, figure.range.last + 1) ?: return row
+        return row.substring(0, handedOver.range.first).trim()
     }
 
     /** The largest figure on [figureLine] with the currency printed on [text] (its label and figure lines). */

@@ -410,7 +410,8 @@ class HomeViewModel @Inject constructor(
      */
     private val profileSubscriptions = combine(
         subscriptionRepository.getActiveSubscriptions(),
-        ignoredAccountsStore.keysFlow,
+        // With the cards linked to an ignored account, as Insights scopes them.
+        periodReviewLoader.ignoredKeys(),
         userPreferencesRepository.selectedProfileId,
         accountBalanceRepository.getAllLatestBalances(),
         ::scopedSubscriptions,

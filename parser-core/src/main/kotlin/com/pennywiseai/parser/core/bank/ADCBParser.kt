@@ -1,6 +1,7 @@
 package com.pennywiseai.parser.core.bank
 
 import com.pennywiseai.parser.core.CompiledPatterns
+import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -14,6 +15,19 @@ class ADCBParser : FABParser() {
     override fun getBankName() = "Abu Dhabi Commercial Bank"
 
     override fun getCurrency() = "AED"  // UAE Dirham (default)
+
+    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+        val parsed = super.parse(smsBody, sender, timestamp) ?: return null
+        // "AED X transferred via ... from acc. no. XXX810001": the user's own account is
+        // the source, so name it so the transfer lowers that balance (#1712).
+        return if (parsed.type == TransactionType.TRANSFER && parsed.fromAccount == null &&
+            parsed.toAccount == null && OUTGOING_TRANSFER.containsMatchIn(smsBody)
+        ) {
+            parsed.copy(fromAccount = parsed.accountLast4)
+        } else {
+            parsed
+        }
+    }
 
     override fun canHandle(sender: String): Boolean {
         val upperSender = sender.uppercase()
@@ -378,6 +392,8 @@ class ADCBParser : FABParser() {
     }
 
     private companion object {
+        val OUTGOING_TRANSFER = Regex("""transferred via\b.*\bfrom acc\.?\s*no\.?\s*[X*\d]+""", RegexOption.IGNORE_CASE)
+
         val ADCB_NON_TRANSACTION_KEYWORDS = listOf(
             // Failed transactions - these have amounts but shouldn't be parsed as successful transactions
             "could not be completed",

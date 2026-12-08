@@ -3,7 +3,7 @@ package com.pennywiseai.tracker.data.receipt
 import android.net.Uri
 import javax.inject.Inject
 
-/** F-Droid: no OCR model (ML Kit is proprietary), so the Add form offers no "Scan receipt". */
+/** F-Droid: receipt OCR (Tesseract) only ships in the standard build so far, so the Add form offers no "Scan receipt". */
 class NoReceiptTextRecognizer @Inject constructor() : ReceiptTextRecognizer {
     override val isAvailable: Boolean = false
 

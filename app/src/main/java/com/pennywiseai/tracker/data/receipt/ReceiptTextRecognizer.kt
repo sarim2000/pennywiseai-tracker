@@ -3,9 +3,9 @@ package com.pennywiseai.tracker.data.receipt
 import android.net.Uri
 
 /**
- * Reads the text on a receipt photo, on the device. The standard build binds ML Kit's
- * bundled Latin model; the F-Droid build can't ship it, binds a stub, and hides
- * "Scan receipt" ([isAvailable] false).
+ * Reads the text on a receipt photo, on the device. The standard build binds Tesseract
+ * with its English model in the APK; the F-Droid build doesn't ship it yet, binds a stub,
+ * and hides "Scan receipt" ([isAvailable] false).
  */
 interface ReceiptTextRecognizer {
     val isAvailable: Boolean

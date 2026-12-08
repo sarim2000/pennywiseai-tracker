@@ -68,6 +68,9 @@ struct BankSmsSetupScreen: View {
             }
 
             Section {
+                if let video = URL(string: "https://youtube.com/shorts/-SfDE6eKOnc") {
+                    Link("Watch a 1-minute walkthrough", destination: video)
+                }
                 ForEach(Array(Self.steps.enumerated()), id: \.offset) { index, step in
                     HStack(alignment: .firstTextBaseline, spacing: AppSpacing.md) {
                         Text("\(index + 1)")

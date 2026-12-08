@@ -47,6 +47,29 @@ class FABParserTest {
                 )
             ),
             ParserTestCase(
+                name = "Credit card purchase in another currency keeps the AED figure off creditLimit",
+                message = """
+                Credit Card Purchase
+                Debit
+                Account XXXX0002
+                Card XXXX1234
+                USD 20.00
+                TEST SHOP              NEW YORK           USA
+                23/09/25 16:17
+                Available Balance is AED 4530.16
+                """.trimIndent(),
+                sender = "FAB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("20.00"),
+                    currency = "USD",
+                    type = TransactionType.CREDIT,
+                    accountLast4 = "0002",
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("4530.16"), "AED"),
+                    expectNullBalance = true,
+                    isFromCard = true
+                )
+            ),
+            ParserTestCase(
                 name = "Inward remittance",
                 message = """
                 Inward Remittance
@@ -410,5 +433,12 @@ class FABParserTest {
             handleCases = handleChecks,
             suiteName = "FAB Parser Comprehensive Suite"
         )
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `a purchase in another currency leaves creditLimit empty`() {
+        val sms = "Credit Card Purchase\nDebit\nAccount XXXX0002\nCard XXXX1234\nUSD 20.00\n" +
+            "TEST SHOP              NEW YORK           USA\n23/09/25 16:17\nAvailable Balance AED 4530.16"
+        org.junit.jupiter.api.Assertions.assertNull(FABParser().parse(sms, "FAB", 0L)!!.creditLimit)
     }
 }

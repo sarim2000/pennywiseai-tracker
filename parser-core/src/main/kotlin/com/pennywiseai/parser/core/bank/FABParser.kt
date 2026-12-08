@@ -42,10 +42,12 @@ open class FABParser : UAEBankParser() {
         val cardAvailable = if (cardPurchase) labeledCardAvailability(smsBody, AVAILABLE_BALANCE_LABEL, "AED") else null
 
         // Extract available limit for credit card transactions
-        val availableLimit = if (type == TransactionType.CREDIT) {
-            cardAvailable?.amount ?: extractAvailableLimit(smsBody)
-        } else {
-            null
+        // creditLimit carries no currency and is read in the card's own (AED): a purchase in
+        // another currency reports the figure through reportedAvailableCredit only.
+        val availableLimit = when {
+            type != TransactionType.CREDIT -> null
+            cardPurchase && currency != "AED" -> null
+            else -> cardAvailable?.amount ?: extractAvailableLimit(smsBody)
         }
 
         val (fromAccount, toAccount) = if (type == TransactionType.TRANSFER) {
@@ -499,6 +501,6 @@ open class FABParser : UAEBankParser() {
         val MASKED_NUMERIC_PART = Regex("""(\d+(?:\.\d{2})?)""")
         val DLT_SENDER = Regex("^[A-Z]{2}-FAB-[A-Z]$")
         val CREDIT_CARD_PURCHASE = Regex("""\bCredit\s+Card\s+Purchase\b""", RegexOption.IGNORE_CASE)
-        val AVAILABLE_BALANCE_LABEL = Regex("""\bAvailable\s+Balance\b""", RegexOption.IGNORE_CASE)
+        val AVAILABLE_BALANCE_LABEL = Regex("""\bAvailable\s+Balance(?:\s+is)?\b""", RegexOption.IGNORE_CASE)
     }
 }

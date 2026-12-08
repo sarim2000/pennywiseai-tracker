@@ -43,6 +43,7 @@ import com.pennywiseai.tracker.data.repository.SubscriptionRepository
 import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.data.repository.homeBudgetSummary
+import com.pennywiseai.tracker.domain.insights.scopedSubscriptions
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.filterTransactionsByProfile
@@ -401,6 +402,20 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * The active subscriptions that belong to the selected profile: one counts on the
+     * profile its account belongs to, and on Personal when it names no account (#1704).
+     * Nothing paid from an ignored account. Every account is needed to tell, not only
+     * this profile's.
+     */
+    private val profileSubscriptions = combine(
+        subscriptionRepository.getActiveSubscriptions(),
+        ignoredAccountsStore.keysFlow,
+        userPreferencesRepository.selectedProfileId,
+        accountBalanceRepository.getAllLatestBalances(),
+        ::scopedSubscriptions,
+    )
+
     /** Where each card Home shows stands with its bill. */
     private val cardBills = combine(cardsRaw, today, ::Pair)
         .distinctUntilChanged()
@@ -416,17 +431,7 @@ class HomeViewModel @Inject constructor(
      */
     val safeToSpend: StateFlow<SafeToSpendUi?> = combine(
         spendableRaw,
-        // Only this profile's bills: a subscription counts on the profile its account
-        // belongs to, and on Personal when it names no account (#1704). Every account is
-        // needed to tell, not only this profile's.
-        combine(
-            subscriptionRepository.getActiveSubscriptions(),
-            cardBills,
-            accountBalanceRepository.getAllLatestBalances(),
-            userPreferencesRepository.selectedProfileId,
-        ) { subscriptions, cards, allAccounts, profileId ->
-            com.pennywiseai.tracker.domain.insights.scopedSubscriptions(subscriptions, emptySet(), profileId, allAccounts) to cards
-        },
+        combine(profileSubscriptions, cardBills, ::Pair),
         userPreferencesRepository.safeToSpendExcludedAccounts,
         combine(
             _currentCycleWindow,
@@ -1036,7 +1041,7 @@ class HomeViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            subscriptionRepository.getActiveSubscriptions().collect { allActive ->
+            profileSubscriptions.collect { allActive ->
                 // Money going out only: an income "subscription" (salary, rent received)
                 // isn't a bill.
                 _uiState.value = _uiState.value.copy(

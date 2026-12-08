@@ -179,7 +179,9 @@ class AddViewModel @Inject constructor(
                 currency = source.currency,
                 budgetImpactType = source.budgetImpactType,
                 budgetCategory = source.budgetCategory,
-                edited = currentState.edited + ScanField.CURRENCY
+                edited = currentState.edited + ScanField.CURRENCY,
+                // Every field a scan fills now holds the copied transaction's value.
+                scanned = emptySet()
             )
         }
 
@@ -503,7 +505,8 @@ class AddViewModel @Inject constructor(
     /**
      * The form with [category] worked out from the fields in [from]. When a scan filled one
      * of them in, the category is the scan's too: it never replaces one the user picked,
-     * and a scan of another photo puts the earlier category back.
+     * and a scan of another photo puts the earlier category back. Worked out from what the
+     * user entered, it's no longer the scan's.
      */
     private fun TransactionUiState.withCategory(category: String, from: Set<ScanField>): TransactionUiState {
         val fromScan = from.any { it in scanned }
@@ -511,7 +514,7 @@ class AddViewModel @Inject constructor(
         return copy(
             category = category,
             categoryError = validateCategory(category),
-            scanned = if (fromScan) scanned + ScanField.CATEGORY else scanned
+            scanned = if (fromScan) scanned + ScanField.CATEGORY else scanned - ScanField.CATEGORY
         )
     }
 

@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
@@ -36,7 +37,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 /** "Scan receipt" fills only what the user hasn't entered. Synthetic receipt text. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -52,7 +55,8 @@ class AddViewModelReceiptScanTest {
 
     /**
      * A form whose OCR reads each photo with [read]; [refused] photos fail the receipt check,
-     * [categories] are the ones learned for past merchants, and [rules] the user's own.
+     * [categories] are the ones learned for past merchants, [rules] the user's own, and
+     * [duplicated] the transaction a "Duplicate" form (source id [SOURCE_ID]) copies.
      */
     private fun withForm(
         read: suspend (Uri) -> List<String>?,
@@ -60,6 +64,7 @@ class AddViewModelReceiptScanTest {
         draft: Map<String, Any?> = emptyMap(),
         categories: Map<String, String> = emptyMap(),
         rules: List<TransactionRule> = emptyList(),
+        duplicated: suspend () -> TransactionEntity? = { null },
         block: (AddViewModel) -> Unit
     ) {
         val dispatcher = UnconfinedTestDispatcher()
@@ -82,6 +87,7 @@ class AddViewModelReceiptScanTest {
                     // Only the profile in view: another profile's spelling isn't offered.
                     coEvery { getMerchantsInProfile(2L) } returns listOf("Coffee Hut Downtown")
                     coEvery { getMerchantsInProfile(null) } returns listOf("Coffee Hut Downtown", "COFFEE HUT")
+                    coEvery { getTransactionById(SOURCE_ID) } coAnswers { duplicated() }
                 },
                 merchantMappingRepository = mockk<MerchantMappingRepository>(relaxed = true) {
                     coEvery { getCategoryForMerchant(any()) } answers { categories[firstArg()] }
@@ -121,6 +127,10 @@ class AddViewModelReceiptScanTest {
 
     // Lets the form's wait before it asks the user's rules run out.
     private var settle: () -> Unit = {}
+
+    private companion object {
+        const val SOURCE_ID = 7L
+    }
 
     @Test
     fun `a blank form is filled from the receipt and the photo attached`() = withForm(receipt) { vm ->
@@ -263,6 +273,50 @@ class AddViewModelReceiptScanTest {
             vm.updateTransactionCategory("Groceries")
             vm.scanReceipt(otherPhoto)
             assertEquals("Groceries", vm.transactionUiState.value.category)
+        }
+    }
+
+    @Test
+    fun `the category of a shop typed over a scanned one isn't the scan's to put back`() {
+        val learned = mapOf("Coffee Hut Downtown" to "Shopping", "Book Nook" to "Books")
+        withForm({ uri -> if (uri == photo) receipt else listOf("see over") }, categories = learned) { vm ->
+            vm.scanReceipt(photo)
+            assertEquals("Shopping", vm.transactionUiState.value.category)
+            vm.updateTransactionMerchant("Book Nook")
+            assertEquals("Books", vm.transactionUiState.value.category)
+            vm.scanReceipt(otherPhoto)
+            assertEquals("Book Nook", vm.transactionUiState.value.merchant)
+            assertEquals("Books", vm.transactionUiState.value.category)
+        }
+    }
+
+    @Test
+    fun `a duplicate's values that land after a scan aren't the scan's to clear`() {
+        val source = CompletableDeferred<TransactionEntity?>()
+        val second = listOf("BOOK NOOK", "TOTAL 20.00")
+        withForm(
+            { uri -> if (uri == photo) receipt else second },
+            draft = mapOf("sourceTransactionId" to SOURCE_ID),
+            duplicated = { source.await() }
+        ) { vm ->
+            vm.scanReceipt(photo)
+            assertEquals("9.45", vm.transactionUiState.value.amount)
+            source.complete(
+                TransactionEntity(
+                    amount = BigDecimal("50.00"),
+                    merchantName = "Corner Shop",
+                    category = "Groceries",
+                    transactionType = TransactionType.EXPENSE,
+                    dateTime = LocalDateTime.of(2026, 1, 1, 9, 30),
+                    transactionHash = "",
+                    currency = "USD"
+                )
+            )
+            vm.scanReceipt(otherPhoto)
+            val state = vm.transactionUiState.value
+            assertEquals("50", state.amount)
+            assertEquals("Corner Shop", state.merchant)
+            assertEquals("Groceries", state.category)
         }
     }
 

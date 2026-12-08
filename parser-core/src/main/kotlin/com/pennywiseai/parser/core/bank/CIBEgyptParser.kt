@@ -8,7 +8,7 @@ import java.math.BigDecimal
  * Parser for CIB (Commercial International Bank) Egypt SMS messages
  *
  * Supported formats:
- * - Credit card charges: "Your credit card ending with#8016 was charged for EGP 118.00 at SAOOD MARKET on 24/11/25 at 18:27"
+ * - Credit card charges: (CREDIT) "Your credit card ending with#8016 was charged for EGP 118.00 at SAOOD MARKET on 24/11/25 at 18:27"
  * - Credit card refunds: "The transaction on your credit card#8016 from ORACLE IRELAND with EUR .93 on 15/11/25 at 05:14 has been refunded"
  *
  * Arabic formats (shape templates, see [arabicShapes]; anything else in Arabic is ignored, so
@@ -135,7 +135,7 @@ class CIBEgyptParser : BankParser() {
         val currency = extractCurrency(smsBody) ?: getCurrency()
         val account = extractAccountLast4(smsBody)
         val card = ENGLISH_CARD_CHARGE.find(smsBody)?.groupValues?.get(1)
-        val reportedCredit = if (type == TransactionType.EXPENSE && amount > BigDecimal.ZERO && card != null && card == account) {
+        val reportedCredit = if (type == TransactionType.CREDIT && amount > BigDecimal.ZERO && card != null && card == account) {
             labeledCardAvailability(smsBody, AVAILABLE_CREDIT_LABEL, "EGP")
         } else null
 
@@ -153,6 +153,9 @@ class CIBEgyptParser : BankParser() {
             bankName = getBankName(),
             isFromCard = detectIsCard(smsBody),
             currency = currency,
+            // A credit card settles in EGP: a foreign-currency charge must not create (or
+            // re-currency) the card account in that currency, as in the Arabic shapes.
+            accountCurrency = if (type == TransactionType.CREDIT && currency != getCurrency()) getCurrency() else null,
             reportedAvailableCredit = reportedCredit
         )
     }
@@ -189,16 +192,19 @@ class CIBEgyptParser : BankParser() {
 
     override fun extractTransactionType(message: String): TransactionType? {
         val lowerMessage = message.lowercase()
+        val charge = CHARGE_VERB.find(lowerMessage)
 
         return when {
             // Refund is income
             lowerMessage.contains("has been refunded") -> TransactionType.INCOME
             lowerMessage.contains("refunded") -> TransactionType.INCOME
 
-            // Charges are expenses
-            lowerMessage.contains("was charged") -> TransactionType.EXPENSE
-            lowerMessage.contains("was debited") -> TransactionType.EXPENSE
-            lowerMessage.contains("was spent") -> TransactionType.EXPENSE
+            // A charge on a credit card adds to the card's debt (CREDIT); any other
+            // charge spends the account's own money (EXPENSE). Only the text before the
+            // verb names the charged card: a merchant like "CREDIT CARD SERVICES" comes after.
+            charge != null && CREDIT_CARD.containsMatchIn(lowerMessage.substring(0, charge.range.first)) ->
+                TransactionType.CREDIT
+            charge != null -> TransactionType.EXPENSE
 
             // Credits are income
             lowerMessage.contains("credited") -> TransactionType.INCOME
@@ -317,6 +323,8 @@ class CIBEgyptParser : BankParser() {
     }
 
     private companion object {
+        val CHARGE_VERB = Regex("""\bwas\s+(?:charged|debited|spent)\b""")
+        val CREDIT_CARD = Regex("""\bcredit\s+card\b""")
         val ENGLISH_CARD_CHARGE = Regex(
             """^\s*Your\s+credit\s+card\s+ending\s+with\s*#\s*([0-9]{4})\s+was\s+charged\s+for\b""",
             RegexOption.IGNORE_CASE

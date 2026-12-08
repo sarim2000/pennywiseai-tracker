@@ -7,12 +7,14 @@ import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.CardType
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
 import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
 import com.pennywiseai.tracker.data.ledger.routeAtmToCashWallet
 import com.pennywiseai.tracker.data.ledger.walletLeg
+import com.pennywiseai.tracker.data.manager.SmsTransferLinker
 import com.pennywiseai.tracker.data.manager.TransactionDeduplication
 import com.pennywiseai.tracker.data.mapper.DeferredBalanceInput
 import com.pennywiseai.tracker.data.mapper.atEnqueuedAccount
@@ -136,12 +138,35 @@ internal class ScanTransactionWriter(
     private val database: PennyWiseDatabase,
     private val bankAccountMerges: BankAccountMergeStore,
     private val scanContext: ScanRunContext,
+    /**
+     * SMS rows this scan saved, and transfers it found already saved, for SmsTransferLinker
+     * to settle once the scan ends: a transfer may move your other account at the same
+     * bank, and an account's own SMS for that money takes such a move back.
+     */
+    private val rowsToSettle: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet(),
 ) {
     /** Cached at class level — eliminates a system call on every SMS timestamp conversion. */
     private val systemZone: ZoneId = ZoneId.systemDefault()
 
     /** Accounts this scan has filed a row under as the SMS's own, a rule's target or not. Saver only. */
     private val ownAccounts = HashSet<Pair<String, String>>()
+
+    /**
+     * A row an earlier scan saved but may not have settled: that scan can stop (a cancel,
+     * the process dying) after saving and before it settles, and a later scan then skips
+     * the message as booked. Both kinds count: a transfer that may move your other account,
+     * and an account's own SMS for money in or out that may stand for one. Settling again
+     * is safe: it pairs and writes the same legs.
+     */
+    private fun requeueTransferLink(stored: TransactionEntity) {
+        if (stored.isDeleted || stored.smsBody == null) return
+        if (stored.transactionType == TransactionType.TRANSFER && stored.transferPairId != null) return
+        val bank = stored.bankName?.takeIf { SmsTransferLinker.linksAt(it) } ?: return
+        val account = stored.accountNumber ?: return
+        if (BalanceCalculator.ownLegType(stored.transactionType, stored, bank, account) in MOVES_ITS_ACCOUNT) {
+            rowsToSettle += stored.id
+        }
+    }
 
     private fun Long.toLocalDateTime(): LocalDateTime =
         LocalDateTime.ofInstant(Instant.ofEpochMilli(this), systemZone)
@@ -206,7 +231,10 @@ internal class ScanTransactionWriter(
                 val activeRules = scanContext.rulesByType[mapped.transactionType] ?: emptyList()
                 val isBlocked = ruleEngine.shouldBlockTransaction(mapped, sms.body, activeRules, scanContext.merchantAliases) != null
 
-                if (hashDeferred.await() != null) return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
+                hashDeferred.await()?.let { stored ->
+                    requeueTransferLink(stored)
+                    return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
+                }
 
                 // Same charge already booked from the bank's app notification. Only
                 // banks that can arrive by notification pay for the lookup.
@@ -238,6 +266,7 @@ internal class ScanTransactionWriter(
                         if (!stored.isDeleted && TransactionDeduplication.isParseArtifact(stored, entity)) {
                             transactionRepository.correctParsedAmount(stored, entity)
                         }
+                        requeueTransferLink(stored)
                         return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
                     }
                 }
@@ -293,6 +322,7 @@ internal class ScanTransactionWriter(
                                 accountBalanceRepository.recomputeManualBalance(bank, account)
                             }
                         }
+                        if (SmsTransferLinker.linksAt(replacement.bankName)) rowsToSettle += duplicate.id
                         val replacementView = replacement.copy(transactionType = bankView.transactionType)
                         pendingBalance = if (manualTarget != null) null else parsedInput.atEnqueuedAccount(parsed, replacementView)?.let {
                             DeferredBalanceUpdate(it, duplicate.id)
@@ -321,6 +351,7 @@ internal class ScanTransactionWriter(
                 if (rowId == -1L) return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
 
                 saveRuleApplications(rowId, ruleApps)
+                if (SmsTransferLinker.linksAt(finalEntity.bankName)) rowsToSettle += rowId
                 pendingBalance = if (manualTarget != null) null else parsedInput.atEnqueuedAccount(parsed, bankView)?.let {
                     DeferredBalanceUpdate(it, rowId)
                 }
@@ -581,3 +612,6 @@ internal class ScanTransactionWriter(
         return failed
     }
 }
+
+/** What a row did to its own account for SmsTransferLinker to settle it: money in or out. */
+private val MOVES_ITS_ACCOUNT = setOf(TransactionType.INCOME, TransactionType.EXPENSE)

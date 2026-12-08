@@ -41,6 +41,7 @@ import com.pennywiseai.tracker.domain.service.RuleEngine
 import com.pennywiseai.tracker.domain.spending.MoneyAlertRules
 import com.pennywiseai.tracker.utils.Money
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import java.math.BigDecimal
@@ -72,7 +73,8 @@ class SmsTransactionProcessor @Inject constructor(
     private val moneyAlerts: MoneyAlerts,
     private val transactionWidgets: TransactionWidgets,
     private val scanPreferences: ScanPreferences,
-    private val transactionEvents: TransactionEvents
+    private val transactionEvents: TransactionEvents,
+    private val smsTransferLinker: SmsTransferLinker
 ) {
     private val bankAccountMerges = BankAccountMergeStore(appContext)
     companion object {
@@ -136,6 +138,7 @@ class SmsTransactionProcessor @Inject constructor(
             // Save the transaction
             return saveParsedTransaction(parsedTransaction, body)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Log.e(TAG, "Error processing SMS", e)
             return ProcessingResult(false, reason = e.message)
         }
@@ -360,6 +363,15 @@ class SmsTransactionProcessor @Inject constructor(
                         )
                     }
                 }
+                // A transfer to or from your other account at this bank moves that one too,
+                // unless that account's own SMS for the money is here; this SMS may be that one.
+                // The row is saved: a failed link mustn't report it failed, as a retry skips it.
+                try {
+                    smsTransferLinker.settleLocked(rowId)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    Log.w(TAG, "Transfer link failed for $rowId: ${e.message}")
+                }
 
                 // Trigger widget refresh for the transaction-derived widgets
                 transactionWidgets.refresh()
@@ -381,6 +393,7 @@ class SmsTransactionProcessor @Inject constructor(
                 return ProcessingResult(false, reason = "Duplicate transaction", intentionallySkipped = true)
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Log.e(TAG, "Error saving transaction: ${e.message}")
             return ProcessingResult(false, reason = e.message, failed = true)
         }

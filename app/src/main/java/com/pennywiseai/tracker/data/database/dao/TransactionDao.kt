@@ -57,8 +57,9 @@ internal const val MERCHANT_SUGGESTIONS_SQL = """
  * is one row filed under one account (the source for a manual one, the account whose
  * SMS created it otherwise), so the other side only finds it by `to_bank_name` /
  * `to_account` or `from_bank_name` / `from_account`, matched exactly. A bank name is
- * only set when the user, a rule or ATM routing chose that account, so plain parsed
- * SMS transfers (no bank) never match. Marked pairs, whose legs are already filed one
+ * only set when the user, a rule or ATM routing chose that account, or when a transfer
+ * SMS moved your other account at the same bank (SmsTransferLinker), so a side an SMS
+ * only names by last 4 never matches. Marked pairs, whose legs are already filed one
  * per account, are left to their own rows. One SELECT, so a row that matches more
  * than one way is listed once. Mirrors `TransferRows.isStandaloneTransferFor`.
  *
@@ -889,6 +890,93 @@ interface TransactionDao {
         targetAccountLast4: String,
         updatedAt: LocalDateTime
     ): Int
+
+    /**
+     * Names a transfer's destination as the user's account at [bankName], once the transfer
+     * moved that account's balance (SmsTransferLinker). Only a side that named no bank.
+     */
+    @Query("""
+        UPDATE transactions SET to_bank_name = :bankName, to_account = :accountLast4, updated_at = :updatedAt
+        WHERE id = :id AND to_bank_name IS NULL
+    """)
+    suspend fun setTransferToSide(id: Long, bankName: String, accountLast4: String, updatedAt: LocalDateTime): Int
+
+    /** [setTransferToSide] for the transfer's source. */
+    @Query("""
+        UPDATE transactions SET from_bank_name = :bankName, from_account = :accountLast4, updated_at = :updatedAt
+        WHERE id = :id AND from_bank_name IS NULL
+    """)
+    suspend fun setTransferFromSide(id: Long, bankName: String, accountLast4: String, updatedAt: LocalDateTime): Int
+
+    /**
+     * Undoes [setTransferToSide] / [setTransferFromSide] for the side naming [bankName] /
+     * [accountLast4], once that account's own SMS for the same money arrived: the side
+     * names the account by its last 4 only again, as the transfer no longer moves it.
+     */
+    @Query("""
+        UPDATE transactions SET
+            to_bank_name = CASE WHEN to_bank_name = :bankName AND to_account = :accountLast4 THEN NULL ELSE to_bank_name END,
+            from_bank_name = CASE WHEN from_bank_name = :bankName AND from_account = :accountLast4 THEN NULL ELSE from_bank_name END,
+            updated_at = :updatedAt
+        WHERE id = :id
+    """)
+    suspend fun clearTransferSide(id: Long, bankName: String, accountLast4: String, updatedAt: LocalDateTime): Int
+
+    /** The live rows filed under the account and dated from [from] to [to], inclusive. */
+    @Query("""
+        SELECT * FROM transactions
+        WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0
+        AND date_time BETWEEN :from AND :to
+    """)
+    suspend fun getAccountRowsBetween(
+        bankName: String,
+        accountLast4: String,
+        from: LocalDateTime,
+        to: LocalDateTime
+    ): List<TransactionEntity>
+
+    /** Whether a live SMS row is filed under the account: it is one an SMS keeps, not one kept by hand. */
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM transactions
+        WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0 AND sms_body IS NOT NULL)
+    """)
+    suspend fun hasSmsRowsOn(bankName: String, accountLast4: String): Boolean
+
+    /**
+     * Live unpaired SMS transfers at [bankName] dated from [from] to [to] with a side that
+     * names no bank: the ones whose far side SmsTransferLinker left unmoved.
+     */
+    @Query("""
+        SELECT * FROM transactions
+        WHERE is_deleted = 0 AND transaction_type = 'TRANSFER' AND transfer_pair_id IS NULL
+        AND sms_body IS NOT NULL AND bank_name = :bankName
+        AND (to_bank_name IS NULL OR from_bank_name IS NULL)
+        AND date_time BETWEEN :from AND :to
+    """)
+    suspend fun getUnlinkedSmsTransfersAt(
+        bankName: String,
+        from: LocalDateTime,
+        to: LocalDateTime
+    ): List<TransactionEntity>
+
+    /**
+     * Live unpaired SMS transfers dated from [from] to [to] whose source or destination
+     * names the account with its bank: the ones that may have moved it as their far side.
+     */
+    @Query("""
+        SELECT * FROM transactions
+        WHERE is_deleted = 0 AND transaction_type = 'TRANSFER' AND transfer_pair_id IS NULL
+        AND sms_body IS NOT NULL
+        AND ((to_bank_name = :bankName AND to_account = :accountLast4)
+            OR (from_bank_name = :bankName AND from_account = :accountLast4))
+        AND date_time BETWEEN :from AND :to
+    """)
+    suspend fun getSmsTransfersNaming(
+        bankName: String,
+        accountLast4: String,
+        from: LocalDateTime,
+        to: LocalDateTime
+    ): List<TransactionEntity>
 
     @Transaction
     @Query("""

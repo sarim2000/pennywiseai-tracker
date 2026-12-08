@@ -46,6 +46,7 @@ class DeleteKeepsStatedBalanceTest {
             }
             "getLatestBalance" -> rows.filter(::account).maxByOrNull { it.timestamp }
             "getOpeningRow" -> null
+            "existsBalanceAt" -> rows.any { account(it) && it.timestamp == args[2] }
             "countSmsSourcedBalances" -> rows.count { account(it) && it.smsSource != null }
             "getBalanceAtOrBefore" -> rows.filter { account(it) && it.timestamp <= args[2] as LocalDateTime }
                 .maxByOrNull { it.timestamp }
@@ -293,6 +294,30 @@ class DeleteKeepsStatedBalanceTest {
     }
 
     @Test
+    fun `a manual transfer into a non-INR bank's account still stored as INR is taken back on delete`() {
+        // The transfer screen matches the stored currency: an EGP bank's SMS account whose
+        // rows kept the INR default takes an INR transfer, so its delete must undo it.
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+        sms(2, 9, TransactionType.EXPENSE, "10.00", statedBalance = "500.00", bank = MISR, acct = "7777")
+        for ((bank, acct, balance) in listOf(Triple(BANK, ACCT, "900.00"), Triple(MISR, "7777", "600.00"))) {
+            rows += AccountBalanceEntity(
+                id = nextId++, bankName = bank, accountLast4 = acct, balance = BigDecimal(balance),
+                timestamp = at(10), transactionId = 9, sourceType = "TRANSACTION"
+            )
+        }
+        val transfer = TransactionEntity(
+            id = 9, amount = BigDecimal("100.00"), merchantName = "m", category = "c",
+            transactionType = TransactionType.TRANSFER, dateTime = at(10), transactionHash = "h9",
+            fromAccount = ACCT, fromBankName = BANK, toAccount = "7777", toBankName = MISR
+        )
+
+        runBlocking { repo.applyDeleteBalanceShift(transfer) }
+
+        assertEquals(listOf(9 to "500.00", 10 to "500.00"), history(MISR, "7777"))
+        assertEquals(listOf(9 to "1000.00", 10 to "1000.00"), history())
+    }
+
+    @Test
     fun `an SMS in another currency than its account moves nothing when deleted`() {
         sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
         runBlocking {
@@ -405,10 +430,116 @@ class DeleteKeepsStatedBalanceTest {
         assertEquals(2, pages) // 100 rows, then 51 ending at the anchor: not every later row at once
     }
 
+    /**
+     * A transfer SMS from ACCT to FAR at the same bank: its own row (balance stated or
+     * not), then the far account's leg as SmsTransferLinker writes it, naming the far bank.
+     */
+    private fun linkedTransfer(ownStated: String? = null): TransactionEntity {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+        sms(2, 9, TransactionType.EXPENSE, "10.00", statedBalance = "500.00", acct = FAR)
+        sms(9, 10, TransactionType.EXPENSE, "100.00", statedBalance = ownStated)
+        runBlocking { repo.insertTransferLegBalance(BANK, FAR, at(10), 9, incoming = true, amount = BigDecimal("100.00")) }
+        return TransactionEntity(
+            id = 9, amount = BigDecimal("100.00"), merchantName = "m", category = "c",
+            transactionType = TransactionType.TRANSFER, dateTime = at(10), transactionHash = "h9",
+            bankName = BANK, accountNumber = ACCT, currency = "INR", fromAccount = ACCT,
+            toAccount = FAR, toBankName = BANK, smsBody = "synthetic transfer sms",
+            balanceAfter = ownStated?.let(::BigDecimal)
+        )
+    }
+
+    private fun shift(original: TransactionEntity, updated: TransactionEntity) =
+        runBlocking { repo.applyTransactionBalanceShift(original, updated) }
+
+    @Test
+    fun `deleting and restoring a linked SMS transfer moves both accounts back and forth`() {
+        val linked = linkedTransfer()
+        assertEquals(listOf(9 to "1000.00", 10 to "900.00"), history())
+        assertEquals(listOf(9 to "500.00", 10 to "600.00"), history(acct = FAR))
+        val before = snapshot()
+
+        runBlocking { repo.applyDeleteBalanceShift(linked) }
+        assertEquals(listOf(9 to "1000.00", 10 to "1000.00"), history())
+        assertEquals(listOf(9 to "500.00", 10 to "500.00"), history(acct = FAR))
+
+        runBlocking { repo.applyRestoreBalanceShift(linked) }
+        assertEquals(before, snapshot())
+    }
+
+    @Test
+    fun `deleting a linked transfer whose SMS stated the balance keeps it and takes back the far leg`() {
+        val linked = linkedTransfer(ownStated = "880.00")
+        runBlocking { repo.applyDeleteBalanceShift(linked) }
+        assertEquals(listOf(9 to "1000.00", 10 to "880.00"), history()) // the bank's figure
+        assertEquals(listOf(9 to "500.00", 10 to "500.00"), history(acct = FAR))
+    }
+
+    @Test
+    fun `an amount edit on a linked transfer moves both and keeps a later stated balance`() {
+        val linked = linkedTransfer()
+        sms(3, 11, TransactionType.EXPENSE, "10.00", statedBalance = "590.00", acct = FAR)
+        sms(4, 12, TransactionType.EXPENSE, "10.00", acct = FAR)
+
+        shift(linked, linked.copy(amount = BigDecimal("150.00")))
+
+        assertEquals(listOf(9 to "1000.00", 10 to "850.00"), history())
+        assertEquals(listOf(9 to "500.00", 10 to "650.00", 11 to "590.00", 12 to "580.00"), history(acct = FAR))
+    }
+
+    @Test
+    fun `a linked transfer edited to another currency moves neither account, then or on a delete`() {
+        val linked = linkedTransfer()
+        val usd = linked.copy(currency = "USD", amount = BigDecimal("6.00"))
+
+        shift(linked, usd)
+        assertEquals(listOf(9 to "1000.00", 10 to "1000.00"), history())
+        assertEquals(listOf(9 to "500.00", 10 to "500.00"), history(acct = FAR)) // not +6
+        val edited = snapshot()
+        runBlocking { repo.applyDeleteBalanceShift(usd) }
+        assertEquals(edited, snapshot()) // nothing applied in USD, so nothing taken back
+        runBlocking { repo.applyRestoreBalanceShift(usd) }
+        assertEquals(edited, snapshot())
+
+        shift(usd, linked) // back to INR moves both again
+        assertEquals(listOf(9 to "1000.00", 10 to "900.00"), history())
+        assertEquals(listOf(9 to "500.00", 10 to "600.00"), history(acct = FAR))
+    }
+
+    @Test
+    fun `a far leg on a non-INR bank's account still stored as INR takes no INR edit`() {
+        // The leg copies the stored INR default, but was booked in EGP, the account's own.
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00", bank = MISR)
+        sms(2, 9, TransactionType.EXPENSE, "10.00", statedBalance = "500.00", bank = MISR, acct = FAR)
+        sms(9, 10, TransactionType.EXPENSE, "100.00", bank = MISR)
+        runBlocking { repo.insertTransferLegBalance(MISR, FAR, at(10), 9, incoming = true, amount = BigDecimal("100.00")) }
+        val egp = TransactionEntity(
+            id = 9, amount = BigDecimal("100.00"), merchantName = "m", category = "c",
+            transactionType = TransactionType.TRANSFER, dateTime = at(10), transactionHash = "h9",
+            bankName = MISR, accountNumber = ACCT, currency = "EGP", fromAccount = ACCT,
+            toAccount = FAR, toBankName = MISR, smsBody = "synthetic transfer sms"
+        )
+        assertEquals(listOf(9 to "500.00", 10 to "600.00"), history(MISR, FAR))
+
+        shift(egp, egp.copy(currency = "INR", amount = BigDecimal("6.00")))
+
+        // The EGP leg is taken back and nothing is applied in INR, as for any other currency.
+        assertEquals(listOf(9 to "500.00", 10 to "500.00"), history(MISR, FAR)) // not 506
+    }
+
+    @Test
+    fun `a linked transfer turned into an expense moves its own account once and gives the far leg back`() {
+        val linked = linkedTransfer()
+        shift(linked, linked.copy(transactionType = TransactionType.EXPENSE))
+        assertEquals(listOf(9 to "1000.00", 10 to "900.00"), history())
+        assertEquals(listOf(9 to "500.00", 10 to "500.00"), history(acct = FAR))
+    }
+
     private fun latest() = rows.filter { it.bankName == BANK && it.accountLast4 == ACCT }.maxBy { it.timestamp }
 
     private companion object {
         const val BANK = "Test Bank"
         const val ACCT = "1234"
+        const val FAR = "5678"
+        const val MISR = "Banque Misr" // a parser whose accounts are EGP
     }
 }

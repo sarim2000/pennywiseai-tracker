@@ -43,7 +43,7 @@ object ReceiptExtractor {
         today: LocalDate = LocalDate.now(),
         currency: String? = null,
     ): Scan {
-        val clean = lines.map { it.trim() }.filter { it.isNotEmpty() }
+        val clean = lines.map { LEADERS.replace(it, " ").trim() }.filter { it.isNotEmpty() }
         val total = total(clean, currency)
         return Scan(
             amount = total?.first,
@@ -52,6 +52,10 @@ object ReceiptExtractor {
             merchant = merchant(clean, knownMerchants),
         )
     }
+
+    // A row of dots or dashes leading from a label to its figure ("TOTAL.....9.45") is part of
+    // neither: left in, the dots hide the figure and a dash reads as its minus sign.
+    private val LEADERS = Regex("""[.…·•_=*~-]{3,}|…""")
 
     // ── Total ──
 

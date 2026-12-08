@@ -139,6 +139,14 @@ class ReceiptExtractorTest {
     }
 
     @Test
+    fun `dots or dashes leading to the figure aren't part of it`() {
+        assertEquals(BigDecimal("9.45"), amount("TOTAL.....9.45"))
+        assertEquals(BigDecimal("9.45"), amount("Bread ... 3.20", "TOTAL-----9.45"))
+        assertEquals(BigDecimal("9.45"), amount("TOTAL ________ 9.45"))
+        assertEquals(LocalDate.of(2026, 3, 18), scan("Date.......2026-03-18").date)
+    }
+
+    @Test
     fun `dates and times on a total line aren't read as amounts`() {
         assertEquals(BigDecimal("15.00"), amount("Total 15.00 12.03.2026 10:45"))
     }

@@ -34,7 +34,7 @@
     </plurals>
     <string name="reimburse_section_pending">Pending</string>
     <string name="reimburse_section_done">Reimbursed</string>
-    <string name="reimburse_counts_note">Reimbursable expenses still count as spending. To leave one out, open it and turn on Exclude from analytics.</string>
+    <string name="reimburse_counts_note">Reimbursable expenses count as spending until the money that paid them back is linked. To leave one out, open it and turn on Exclude from analytics.</string>
     <string name="reimburse_empty_title">Nothing to claim back</string>
     <string name="reimburse_empty_description">Open an expense you\'ll be paid back for, then pick Mark as reimbursable from its menu.</string>
 

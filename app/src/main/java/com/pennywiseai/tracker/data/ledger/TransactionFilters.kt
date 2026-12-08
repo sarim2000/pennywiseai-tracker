@@ -19,6 +19,11 @@ import java.math.RoundingMode
  * - Split with other people (#346): only your part. Their shares
  *   ([TransactionEntity.lentSharesTotal], the sum of its loan shares) are
  *   money owed to you under Loans, not your spend.
+ * - Money back (#1525): a purchase counts less what came back for it
+ *   ([TransactionEntity.refundedTotal]), in its own month, and the incoming
+ *   rows that paid it back count only their unlinked part
+ *   ([TransactionEntity.refundLinkedTotal]). Balances aren't totals: they
+ *   still move by the full amounts.
  *
  * Screen-specific conditions (expense-only, date range, category, ...) are
  * layered on by the caller; this only covers the universal rules (#800).
@@ -27,7 +32,8 @@ fun TransactionEntity.countedAmount(): BigDecimal {
     if (excludedFromAnalytics) return BigDecimal.ZERO
     val loanPart = if (loanId == null) BigDecimal.ZERO else loanContribution ?: amount
     val sharesPart = lentSharesTotal ?: BigDecimal.ZERO
-    return (amount - loanPart - sharesPart).coerceAtLeast(BigDecimal.ZERO)
+    val moneyBack = (refundedTotal ?: BigDecimal.ZERO) + (refundLinkedTotal ?: BigDecimal.ZERO)
+    return (amount - loanPart - sharesPart - moneyBack).coerceAtLeast(BigDecimal.ZERO)
 }
 
 /**
@@ -35,8 +41,8 @@ fun TransactionEntity.countedAmount(): BigDecimal {
  * [countedAmount], or null when nothing of it counts. Only for computing
  * totals — never display the result, its amount isn't what the user paid.
  *
- * The cut copy drops its loan link and split shares (the counted part is
- * neither), which also makes this idempotent: callers that re-check rows
+ * The cut copy drops its loan link, split shares and money back (the counted
+ * part is none of them), which also makes this idempotent: callers that re-check rows
  * already passed through here don't subtract those parts twice.
  */
 fun TransactionEntity.forTotals(): TransactionEntity? {
@@ -44,7 +50,10 @@ fun TransactionEntity.forTotals(): TransactionEntity? {
     return when {
         counted.signum() == 0 -> null
         counted.compareTo(amount) == 0 -> this
-        else -> copy(amount = counted, loanId = null, loanContribution = null, lentSharesTotal = null)
+        else -> copy(
+            amount = counted, loanId = null, loanContribution = null, lentSharesTotal = null,
+            refundedTotal = null, refundLinkedTotal = null
+        )
     }
 }
 

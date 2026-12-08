@@ -20,7 +20,7 @@ import java.time.LocalDateTime
 class TransactionRepositoryGoalCapTest {
     private val dao = mockk<TransactionDao>(relaxed = true)
     private val goals = mockk<GoalRepository>(relaxed = true)
-    private val repo = TransactionRepository(dao, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), goals)
+    private val repo = TransactionRepository(dao, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), goals, mockk(relaxed = true))
 
     private fun txn(amount: String) = TransactionEntity(
         id = 9, amount = BigDecimal(amount), merchantName = "Shop", category = "Others",

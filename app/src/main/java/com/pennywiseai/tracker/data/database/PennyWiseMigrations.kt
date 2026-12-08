@@ -14,6 +14,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.ledger.findUnlinkedTransferPairs
 import com.pennywiseai.tracker.data.ledger.signedAccountSum
+import com.pennywiseai.tracker.domain.refund.MoneyBack
 import java.math.BigDecimal
 import java.util.UUID
 
@@ -692,6 +693,91 @@ object PennyWiseMigrations {
         }
     }
 
+    /**
+     * Money back (#1525): the refund_links table and each side's linked total, and every
+     * reimbursement link (#1389) turned into refund links. Each payment is shared over the
+     * live expenses it paid back, oldest first ([MoneyBack.fill]); a converted expense is no
+     * longer marked and its old link is cleared, and the payment's own budget impact goes, as
+     * linking does in the app. Pairs the app wouldn't link (another currency, a split or
+     * loan-linked expense, one put toward a goal, a loan repayment or transfer leg) stay as
+     * they were. Plain ADD COLUMN, CREATE and row-by-row SELECT/INSERT/UPDATE that SQLite
+     * 3.18 runs; the sharing out happens in Kotlin.
+     */
+    val MIGRATION_75_76 = object : Migration(75, 76) {
+        override suspend fun migrate(db: SQLiteConnection) {
+            if (!db.hasColumn("transactions", "refunded_total")) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN refunded_total TEXT DEFAULT NULL")
+            }
+            if (!db.hasColumn("transactions", "refund_linked_total")) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN refund_linked_total TEXT DEFAULT NULL")
+            }
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `refund_links` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`purchase_id` INTEGER NOT NULL, `refund_id` INTEGER NOT NULL, `amount` TEXT NOT NULL, " +
+                    "`created_at` TEXT NOT NULL, " +
+                    "FOREIGN KEY(`purchase_id`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                    "FOREIGN KEY(`refund_id`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_refund_links_purchase_id_refund_id` ON `refund_links` (`purchase_id`, `refund_id`)"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_refund_links_refund_id` ON `refund_links` (`refund_id`)")
+            convertReimbursementLinks(db)
+        }
+    }
+
+    private class OldReimbursement(val expenseId: Long, val expenseAmount: BigDecimal, val paymentId: Long, val paymentAmount: BigDecimal)
+
+    private fun convertReimbursementLinks(db: SQLiteConnection) {
+        val rows = db.prepare("""
+                SELECT e.id, e.amount, p.id, p.amount FROM transactions e
+                JOIN transactions p ON p.id = e.reimbursed_by_id
+                WHERE e.is_deleted = 0 AND p.is_deleted = 0 AND e.id != p.id
+                  AND e.transaction_type IN ('EXPENSE', 'CREDIT') AND e.loan_id IS NULL AND e.lent_shares_total IS NULL
+                  AND e.id NOT IN (SELECT transaction_id FROM goal_contributions WHERE transaction_id IS NOT NULL)
+                  AND p.transaction_type = 'INCOME' AND p.loan_id IS NULL AND p.transfer_pair_id IS NULL
+                  AND UPPER(e.currency) = UPPER(p.currency)
+                ORDER BY p.id, e.date_time, e.id
+        """.trimIndent()).use { stmt ->
+            buildList {
+                while (stmt.step()) {
+                    add(OldReimbursement(stmt.getLong(0), BigDecimal(stmt.getText(1)), stmt.getLong(2), BigDecimal(stmt.getText(3))))
+                }
+            }
+        }
+        if (rows.isEmpty()) return
+        val now = Converters().fromLocalDateTime(java.time.LocalDateTime.now())!!
+        val refunded = mutableMapOf<Long, BigDecimal>()
+        val linked = mutableMapOf<Long, BigDecimal>()
+        for ((paymentId, expenses) in rows.groupBy { it.paymentId }) {
+            val shares = MoneyBack.fill(expenses.first().paymentAmount, expenses.map { it.expenseId to it.expenseAmount })
+            for ((expenseId, amount) in shares) {
+                db.execSQL(
+                    "INSERT OR IGNORE INTO refund_links (purchase_id, refund_id, amount, created_at) VALUES (?, ?, ?, ?)",
+                    arrayOf(expenseId, paymentId, amount.toPlainString(), now)
+                )
+                db.execSQL(
+                    "UPDATE transactions SET reimbursement_status = NULL, reimbursed_by_id = NULL WHERE id = ?",
+                    arrayOf(expenseId)
+                )
+                refunded.merge(expenseId, amount, BigDecimal::add)
+                linked.merge(paymentId, amount, BigDecimal::add)
+            }
+            if (paymentId in linked) {
+                db.execSQL(
+                    "UPDATE transactions SET budget_impact_type = NULL, budget_category = NULL WHERE id = ?",
+                    arrayOf(paymentId)
+                )
+            }
+        }
+        refunded.forEach { (id, total) ->
+            db.execSQL("UPDATE transactions SET refunded_total = ? WHERE id = ?", arrayOf(total.toPlainString(), id))
+        }
+        linked.forEach { (id, total) ->
+            db.execSQL("UPDATE transactions SET refund_linked_total = ? WHERE id = ?", arrayOf(total.toPlainString(), id))
+        }
+    }
+
     /** Live transaction rows matching [where], with the columns [signedAccountSum] reads. */
     internal fun SQLiteConnection.ledgerRows(where: String, vararg args: String): List<TransactionEntity> {
         val converters = Converters()
@@ -768,6 +854,7 @@ object PennyWiseMigrations {
         MIGRATION_70_71,
         MIGRATION_71_72,
         MIGRATION_73_74,
+        MIGRATION_75_76,
     )
 }
 

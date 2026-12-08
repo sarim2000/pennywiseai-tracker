@@ -1,8 +1,10 @@
 package com.pennywiseai.tracker.data.repository
 
+import com.pennywiseai.tracker.data.database.dao.RefundLinkDao
 import com.pennywiseai.tracker.data.database.dao.TransactionDao
 import com.pennywiseai.tracker.data.database.dao.TransactionSplitDao
 import com.pennywiseai.tracker.data.database.dao.deleteRebuildableSmsTransactions
+import com.pennywiseai.tracker.data.database.entity.LinkedTransaction
 import com.pennywiseai.tracker.data.database.entity.ReimbursementStatus
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity
@@ -31,7 +33,8 @@ open class TransactionRepository @Inject constructor(
     private val transactionSplitDao: TransactionSplitDao,
     private val userPreferencesRepository: BudgetPreferences,
     private val categoryDao: com.pennywiseai.tracker.data.database.dao.CategoryDao,
-    private val goalRepository: GoalRepository
+    private val goalRepository: GoalRepository,
+    private val refundLinkDao: RefundLinkDao
 ) {
     suspend fun getWebhookChanges(start: LocalDateTime, end: LocalDateTime, currency: String, profileId: String) =
         transactionDao.getWebhookChanges(start, end, currency, profileId)
@@ -178,30 +181,56 @@ open class TransactionRepository @Inject constructor(
      * row: whether it's split comes from its loan_shares rows, not the stored
      * total; it stays an expense in its currency, at least its shares; and
      * `lent_shares_total` is written from those same rows. Its reimbursement
-     * (#1389) survives too: see [keepReimbursement].
+     * (#1389) survives too: see [keepReimbursement]. Money back (#1525) keeps the
+     * stored totals, which only its links write; a link the new row can't hold
+     * any more is dropped ([RefundLinkDao.dropBrokenLinks]).
      */
     private suspend fun writeKeepingSplit(transaction: TransactionEntity) {
         val amounts = transactionDao.getShareAmounts(transaction.id)
         val shares = if (amounts.isEmpty()) null else amounts.fold(java.math.BigDecimal.ZERO, java.math.BigDecimal::add)
         val persisted = transactionDao.getTransactionById(transaction.id)
         val safe = com.pennywiseai.tracker.domain.loan.SplitRules.keepSplitBill(persisted.takeIf { shares != null }, transaction, shares)
-        transactionDao.updateTransaction(keepReimbursement(persisted, safe).copy(lentSharesTotal = shares, updatedAt = LocalDateTime.now()))
+        transactionDao.updateTransaction(
+            keepReimbursement(persisted, safe).copy(
+                lentSharesTotal = shares,
+                refundedTotal = persisted?.refundedTotal,
+                refundLinkedTotal = persisted?.refundLinkedTotal,
+                updatedAt = LocalDateTime.now()
+            )
+        )
+        // Links, not totals: the totals skip links to deleted rows, which still count once restored.
+        if (refundLinkDao.hasLinks(transaction.id)) {
+            refundLinkDao.dropBrokenLinks(transaction.id)
+            refundLinkDao.syncWithCounterparts(transaction.id)
+        }
     }
 
     open suspend fun deleteTransaction(transaction: TransactionEntity, hardDelete: Boolean = false) {
         if (hardDelete) {
-            transactionDao.deleteTransaction(transaction)
+            hardDeletingLinked(transaction.id) { transactionDao.deleteTransaction(transaction) }
         } else {
             transactionDao.softDeleteTransaction(transaction.id)
+            refundLinkDao.syncWithCounterparts(transaction.id)
         }
     }
 
     suspend fun deleteTransactionById(id: Long, hardDelete: Boolean = false) {
         if (hardDelete) {
-            transactionDao.deleteTransactionById(id)
+            hardDeletingLinked(id) { transactionDao.deleteTransactionById(id) }
         } else {
             transactionDao.softDeleteTransaction(id)
+            refundLinkDao.syncWithCounterparts(id)
         }
+    }
+
+    /**
+     * Runs [delete] for row [id]; its money-back links (#1525) cascade away with it, so the
+     * rows they joined it to are re-synced after.
+     */
+    private suspend inline fun hardDeletingLinked(id: Long, delete: () -> Unit) {
+        val counterparts = refundLinkDao.getCounterpartIds(id)
+        delete()
+        counterparts.forEach { refundLinkDao.syncRefundTotals(it) }
     }
 
     /** @return the number of rows actually removed. */
@@ -363,14 +392,47 @@ open class TransactionRepository @Inject constructor(
             !transactionDao.moveSharesToKeeper(duplicateId, keeperId)
         ) return false
         goalRepository.moveContributions(duplicateId, keeperId)
+        // Money back (#1525) goes with the keeper, re-synced once the duplicate is gone.
+        refundLinkDao.moveLinksToKeeper(duplicateId, keeperId)
         transactionDao.softDeleteDuplicate(duplicateId, keeperId)
+        refundLinkDao.syncWithCounterparts(keeperId)
         return true
     }
 
     /** Restores a deleted row from its snapshot, through the split-bill guard (#346). */
     open suspend fun undoDeleteTransaction(transaction: TransactionEntity) {
         writeKeepingSplit(transaction.copy(isDeleted = false))
+        // Its money back (#1525) counts again.
+        refundLinkDao.syncWithCounterparts(transaction.id)
     }
+
+    // ── Money back (#1525) ──
+
+    /** The live incoming rows that paid [purchaseId] back, each with its linked amount. */
+    fun observeMoneyBackOf(purchaseId: Long): Flow<List<LinkedTransaction>> = refundLinkDao.observeRefundsOf(purchaseId)
+
+    /** The live purchases [refundId] paid back, each with its linked amount. */
+    fun observeMoneyBackFor(refundId: Long): Flow<List<LinkedTransaction>> = refundLinkDao.observePurchasesOf(refundId)
+
+    /** Whether [purchase] can take money back at all (see [RefundLinkDao.canTakeMoneyBack]). */
+    suspend fun canTakeMoneyBack(purchase: TransactionEntity): Boolean = refundLinkDao.canTakeMoneyBack(purchase)
+
+    /**
+     * Incoming rows that could pay [purchase] back: same currency, from the purchase's day
+     * on, not linked to it yet and with something still free, newest first.
+     */
+    suspend fun getMoneyBackCandidates(purchase: TransactionEntity): List<TransactionEntity> =
+        refundLinkDao.getRefundCandidates(purchase.id, purchase.currency, purchase.dateTime.toLocalDate().atStartOfDay())
+            .filter { com.pennywiseai.tracker.domain.refund.MoneyBack.freeOn(it).signum() > 0 }
+
+    /**
+     * Links [refundIds] to [purchaseId] in the order given, each taking what it can of what
+     * is left ([RefundLinkDao.link]). Returns the links made, as (refund id, amount).
+     */
+    suspend fun linkMoneyBack(purchaseId: Long, refundIds: List<Long>): List<Pair<Long, BigDecimal>> =
+        refundLinkDao.link(purchaseId, refundIds.map { it to null })
+
+    suspend fun unlinkMoneyBack(purchaseId: Long, refundId: Long) = refundLinkDao.unlink(purchaseId, refundId)
 
     /** See [TransactionDao.updateCategoryForMerchant]. */
     suspend fun updateCategoryForMerchant(merchantName: String, types: Collection<TransactionType>, excludeId: Long, newCategory: String): Int =

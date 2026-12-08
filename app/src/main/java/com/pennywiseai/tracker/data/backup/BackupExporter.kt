@@ -48,7 +48,9 @@ internal fun TransactionEntity.asDeletedRecord(): TransactionEntity = copy(
     groupId = null,
     transferPairId = null,
     reimbursementStatus = null,
-    reimbursedById = null
+    reimbursedById = null,
+    refundedTotal = null,
+    refundLinkedTotal = null
 )
 
 @Singleton
@@ -135,6 +137,7 @@ class BackupExporter @Inject constructor(
         val goals = database.goalDao().getAllGoals()
         val goalContributions = database.goalDao().getAllContributions()
         val loanShares = database.loanDao().getAllShares()
+        val refundLinks = database.refundLinkDao().getAllLinks()
 
         // Get preferences from repository
         val prefs = userPreferencesRepository.userPreferences.first()
@@ -233,6 +236,9 @@ class BackupExporter @Inject constructor(
         val exportedLoanShares = if (privacy == ExportPrivacy.FULL) {
             loanShares.forTransactions(exportedTransactionIds) { it.transactionId }
         } else emptyList()
+        // Money back (#1525): ids and amounts only, so every mode keeps them, as reimbursedById
+        // was; both ends must be live rows of the backup, or the link would restore half.
+        val exportedRefundLinks = refundLinks.filter { it.purchaseId in exportedTransactionIds && it.refundId in exportedTransactionIds }
         // Receipt photos (#839): only when the caller opts in, and only in FULL
         // exports — a photo of a bill is exactly what masking is meant to hide.
         val collectedReceipts = if (includeReceipts && privacy == ExportPrivacy.FULL) {
@@ -273,6 +279,7 @@ class BackupExporter @Inject constructor(
                     totalGoals = exportedGoals.size,
                     totalGoalContributions = exportedGoalContributions.size,
                     totalLoanShares = exportedLoanShares.size,
+                    totalRefundLinks = exportedRefundLinks.size,
                     dateRange = dateRange
                 )
             ),
@@ -305,7 +312,8 @@ class BackupExporter @Inject constructor(
                 recurringTransactions = exportedRecurringTransactions,
                 goals = exportedGoals,
                 goalContributions = exportedGoalContributions,
-                loanShares = exportedLoanShares
+                loanShares = exportedLoanShares,
+                refundLinks = exportedRefundLinks
             ),
             preferences = PreferencesSnapshot(
                 theme = ThemePreferences(

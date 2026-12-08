@@ -1,0 +1,79 @@
+package com.pennywiseai.tracker.domain.refund
+
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionType
+import java.math.BigDecimal
+
+/**
+ * Money back (#1525): the rules for linking incoming transactions to the purchases they
+ * paid back. A link's amount comes off the purchase in its own month and doesn't count on
+ * the incoming side (see `countedAmount()`); balances don't change.
+ */
+object MoneyBack {
+
+    /** What's still to come back on [purchase]: its amount less its live links, never below 0. */
+    fun leftOn(purchase: TransactionEntity): BigDecimal =
+        (purchase.amount - (purchase.refundedTotal ?: BigDecimal.ZERO)).max(BigDecimal.ZERO)
+
+    /** What of [refund] isn't linked yet: its amount less its live links, never below 0. */
+    fun freeOn(refund: TransactionEntity): BigDecimal =
+        (refund.amount - (refund.refundLinkedTotal ?: BigDecimal.ZERO)).max(BigDecimal.ZERO)
+
+    /**
+     * Whether [txn] can take money back, as far as the row itself says: a live spend that
+     * isn't split with people or linked to a loan (only part of it counts as yours there,
+     * so a full refund would take off more than was counted). Goal links need the database:
+     * the repository checks those.
+     */
+    fun canBePurchase(txn: TransactionEntity): Boolean =
+        !txn.isDeleted && txn.loanId == null && txn.lentSharesTotal == null &&
+            (txn.transactionType == TransactionType.EXPENSE || txn.transactionType == TransactionType.CREDIT)
+
+    /** Whether [txn] can pay a purchase back: live money received that isn't a loan repayment or a transfer leg. */
+    fun canBeRefund(txn: TransactionEntity): Boolean =
+        !txn.isDeleted && txn.loanId == null && txn.transferPairId == null &&
+            txn.transactionType == TransactionType.INCOME
+
+    /** [canBePurchase] whether or not the row is deleted: a deleted row keeps its links for an undo. */
+    fun holdsAsPurchase(txn: TransactionEntity): Boolean = canBePurchase(txn.copy(isDeleted = false))
+
+    /** [canBeRefund] whether or not the row is deleted. */
+    fun holdsAsRefund(txn: TransactionEntity): Boolean = canBeRefund(txn.copy(isDeleted = false))
+
+    /**
+     * Whether writing [updated] over [stored] would break the money back linked to it: a
+     * linked purchase stays money out, unsplit and off loans, in its currency, at least what
+     * came back for it; a linked refund stays plain money in, in its currency, at least its
+     * linked part. The detail screen refuses such an edit ("Unlink money back first").
+     */
+    fun editBreaksLinks(stored: TransactionEntity, updated: TransactionEntity): Boolean {
+        val currencyChanged = !stored.currency.equals(updated.currency, ignoreCase = true)
+        stored.refundedTotal?.let { back ->
+            if (currencyChanged || !holdsAsPurchase(updated) || updated.amount < back) return true
+        }
+        stored.refundLinkedTotal?.let { linked ->
+            if (currencyChanged || !holdsAsRefund(updated) || updated.amount < linked) return true
+        }
+        return false
+    }
+
+    /**
+     * Shares [left] out over [items] in order: each takes the smaller of its own capacity and
+     * what's still left, and nothing is taken once [left] runs out. Items that would take
+     * nothing are left out. The picker sheet fills a purchase this way, in the order the user
+     * ticks; the 75→76 migration and old-backup restores share a payment over the expenses it
+     * paid back, oldest first.
+     */
+    fun <K> fill(left: BigDecimal, items: List<Pair<K, BigDecimal>>): List<Pair<K, BigDecimal>> {
+        var remaining = left.max(BigDecimal.ZERO)
+        return buildList {
+            for ((key, capacity) in items) {
+                if (remaining.signum() <= 0) break
+                val take = capacity.min(remaining)
+                if (take.signum() <= 0) continue
+                add(key to take)
+                remaining -= take
+            }
+        }
+    }
+}

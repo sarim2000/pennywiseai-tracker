@@ -148,12 +148,25 @@ data class TransactionEntity(
     // null when the user marked it reimbursed without one. One payment can
     // pay back many expenses (an employer settling a whole claim).
     @ColumnInfo(name = "reimbursed_by_id", defaultValue = "NULL")
-    val reimbursedById: Long? = null
+    val reimbursedById: Long? = null,
+
+    // Money back (#1525), on a purchase: the sum of its live refund_links rows, what came
+    // back for it. Null when none. TransactionDao.syncRefundTotals keeps it in step with
+    // the rows so countedAmount() can subtract it without a join.
+    @ColumnInfo(name = "refunded_total", defaultValue = "NULL")
+    @Contextual
+    val refundedTotal: BigDecimal? = null,
+
+    // Money back (#1525), on an incoming transaction: the sum of its live refund_links
+    // rows, the part that paid back purchases and so isn't income. Null when none.
+    @ColumnInfo(name = "refund_linked_total", defaultValue = "NULL")
+    @Contextual
+    val refundLinkedTotal: BigDecimal? = null
 )
 
 /** Whether [txn] can be marked reimbursable: money out that isn't one already. */
 fun canMarkReimbursable(txn: TransactionEntity): Boolean =
-    txn.reimbursementStatus == null &&
+    txn.reimbursementStatus == null && txn.refundedTotal == null &&
         !txn.isDeleted &&
         (txn.transactionType == TransactionType.EXPENSE || txn.transactionType == TransactionType.CREDIT)
 

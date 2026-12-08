@@ -119,11 +119,11 @@ object CardBills {
 
     /**
      * A refund, reversal or cashback on the card: it lowers what's owed but isn't a
-     * payment of the bill. Marked as a refund by the user, or worded as one by the
-     * bank; SMS ingestion doesn't mark them.
+     * payment of the bill. Marked as a refund by the user, linked as money back to a
+     * purchase (#1525), or worded as one by the bank; SMS ingestion doesn't mark them.
      */
     private fun isPurchaseCredit(t: TransactionEntity): Boolean =
-        t.budgetImpactType == BudgetImpactType.DEDUCT_SPENT ||
+        t.budgetImpactType == BudgetImpactType.DEDUCT_SPENT || t.refundLinkedTotal != null ||
             listOfNotNull(t.merchantName, t.category, t.description, t.smsBody).any { PURCHASE_CREDIT.containsMatchIn(it) }
 
     private val PURCHASE_CREDIT = Regex("""refund|revers|cash\s?back|charge\s?back""", RegexOption.IGNORE_CASE)

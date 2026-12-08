@@ -68,7 +68,7 @@ A FULL export also writes each soft-deleted transaction that has an `smsBody`
 into `database.transactions`, as an ordinary row with `"isDeleted": true`. Its
 links are cleared (`loanId`, `loanContribution`, `lentSharesTotal`,
 `receiptPath`, `groupId`, `transferPairId`, `reimbursementStatus`,
-`reimbursedById`). It keeps its `DELETED_<id>_` hash, `smsBody`, `smsSender`
+`reimbursedById`, `refundedTotal`, `refundLinkedTotal`). It keeps its `DELETED_<id>_` hash, `smsBody`, `smsSender`
 and `dateTime`, which the rescan uses (`getAnyBySms`) to skip an SMS the user
 deleted. Without the record, "Scan all messages again" after a restore would book
 the SMS again. Deleted manual rows are not exported: a rescan can't recreate them.
@@ -420,6 +420,35 @@ the keys and restore as not reimbursable; older apps ignore them.
   that didn't restore leaves the row reimbursed, unlinked. In a MERGE the
   payment may be a local hash duplicate; a matched local expense keeps its own
   state.
+- Since #1525 the app writes `reimbursedById` no more: an import turns each of
+  these links into a money-back link (below), as MIGRATION_75_76 does on the
+  device. A pair the app wouldn't link keeps the old link.
+
+## Money back (#1525)
+
+One table, `refund_links`, in `DatabaseSnapshot` as a defaulted list, plus a
+defaulted `total_refund_links` counter and two nullable totals on each
+transaction. Older backups lack the keys and decode to no links; older apps
+ignore them (and restore the purchases at their full amount).
+
+```json
+"refund_links": [ { "id": 4, "purchaseId": 3, "refundId": 9, "amount": "450", "createdAt": "…" } ]
+```
+
+- A link says incoming transaction `refundId` paid `amount` of purchase
+  `purchaseId` back. `refundedTotal` (purchase side) and `refundLinkedTotal`
+  (incoming side) are the sums of a row's live links.
+- **Export:** every mode, like `reimbursedById` (ids and amounts only). Only
+  links whose two rows are exported live rows.
+- **Import (both strategies):** every transaction is inserted with both totals
+  null. A link is restored through the old→local id map once goals and loan
+  shares are in, when at least one of its rows is new to this device and it
+  still passes the linking rules (`RefundLinkDao.link`: purchase and refund
+  types, same currency, no split, loan or goal on the purchase, no loan or
+  transfer leg on the refund, within what is left on both). Any other link is
+  skipped and counted. Totals are rebuilt as links go in.
+- **MERGE:** a link between two matched local rows is the user's own already;
+  the unique `(purchase_id, refund_id)` index backs this up.
 
 ## Resilience
 

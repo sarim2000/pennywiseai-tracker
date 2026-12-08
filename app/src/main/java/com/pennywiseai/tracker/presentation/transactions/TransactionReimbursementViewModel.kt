@@ -2,10 +2,12 @@ package com.pennywiseai.tracker.presentation.transactions
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pennywiseai.tracker.data.database.entity.LinkedTransaction
 import com.pennywiseai.tracker.data.database.entity.ReimbursementStatus
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.repository.TransactionRepository
+import com.pennywiseai.tracker.domain.refund.MoneyBack
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -20,14 +22,15 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Reimbursement on the transaction screen (#1389): mark an expense reimbursable,
- * then reimbursed by the incoming payment that paid it back. On that payment, the
- * expenses it paid back. Changes only the two reimbursement columns.
+ * Money back on the transaction screen (#1389, #1525). On a purchase: the incoming rows
+ * linked to it, linking more from the "What paid it back?" sheet, or marking it waiting.
+ * On money received: the purchases it paid back.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -39,23 +42,41 @@ class TransactionReimbursementViewModel @Inject constructor(
 
     fun setTransaction(txn: TransactionEntity?) { transaction.value = txn }
 
+    private val id = transaction.map { it?.id }.distinctUntilChanged()
+
+    /** The incoming rows linked to the open purchase, oldest first. */
+    val moneyBack: StateFlow<List<LinkedTransaction>> = id
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else transactionRepository.observeMoneyBackOf(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The purchases the open row paid back, when it's money received. */
+    val paysBack: StateFlow<List<LinkedTransaction>> = id
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else transactionRepository.observeMoneyBackFor(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Whether the open row can take (more) money back: a purchase the rules allow, with something left. */
+    val canLink: StateFlow<Boolean> = transaction
+        .mapLatest { txn -> txn != null && MoneyBack.leftOn(txn).signum() > 0 && transactionRepository.canTakeMoneyBack(txn) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     /**
-     * The payment that paid the open expense back, while it's linked and not deleted.
-     * Observed, so an edit or delete of that payment shows here at once.
+     * An old reimbursement link (#1389) the app couldn't turn into money back (another
+     * currency, a split bill): still shown as the payment that paid it.
      */
-    val payment: StateFlow<TransactionEntity?> = transaction
+    val oldPayment: StateFlow<TransactionEntity?> = transaction
         .map { it?.reimbursedById }
         .distinctUntilChanged()
         .flatMapLatest { id -> if (id == null) flowOf(null) else transactionRepository.observeReimbursementPayment(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** The expenses the open transaction paid back, when it's money received. */
-    val paidBack: StateFlow<List<TransactionEntity>> = transaction
+    /** Expenses an old reimbursement link (#1389) says the open payment paid back. */
+    val oldPaidBack: StateFlow<List<TransactionEntity>> = transaction
         .map { txn -> txn?.takeIf { it.transactionType == TransactionType.INCOME }?.id }
+        .distinctUntilChanged()
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else transactionRepository.observeReimbursedBy(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** The "What paid it back?" sheet's choices; null while loading. */
+    /** The sheet's choices, with something free on each; null while loading. */
     private val _candidates = MutableStateFlow<List<TransactionEntity>?>(null)
     val candidates: StateFlow<List<TransactionEntity>?> = _candidates.asStateFlow()
     private var candidatesJob: Job? = null
@@ -69,21 +90,52 @@ class TransactionReimbursementViewModel @Inject constructor(
         candidatesJob?.cancel()
         _candidates.value = null
         candidatesJob = viewModelScope.launch {
-            _candidates.value = runCatching { transactionRepository.getReimbursementCandidates(txn) }.getOrDefault(emptyList())
+            // A cancelled load (a newer one replaced it) must not write its empty fallback.
+            _candidates.value = try {
+                transactionRepository.getMoneyBackCandidates(txn)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
         }
     }
 
+    /** Links [refundIds] to the open purchase, in the order they were ticked. */
+    fun link(refundIds: List<Long>) {
+        val id = transaction.value?.id ?: return
+        if (refundIds.isEmpty()) return
+        viewModelScope.launch {
+            transactionRepository.linkMoneyBack(id, refundIds)
+            _changed.tryEmit(Unit)
+        }
+    }
+
+    /** Unlinks [otherId] from the open row, whichever side of the link it is on. */
+    fun unlink(otherId: Long) {
+        val txn = transaction.value ?: return
+        viewModelScope.launch {
+            if (txn.transactionType == TransactionType.INCOME) {
+                transactionRepository.unlinkMoneyBack(otherId, txn.id)
+            } else {
+                transactionRepository.unlinkMoneyBack(txn.id, otherId)
+            }
+            _changed.tryEmit(Unit)
+        }
+    }
+
+    /** Waiting to be paid back: what the menu's "Mark as reimbursable" sets. */
     fun markPending() = set(ReimbursementStatus.PENDING)
 
-    /** Reimbursed by [paymentId], or with null by a payment PennyWise didn't record. */
-    fun markReimbursed(paymentId: Long?) = set(ReimbursementStatus.REIMBURSED, paymentId)
+    /** Paid back by cash, or a payment PennyWise didn't record: nothing to link. */
+    fun markReimbursedUnlinked() = set(ReimbursementStatus.REIMBURSED)
 
     fun clear() = set(null)
 
-    private fun set(status: ReimbursementStatus?, paymentId: Long? = null) {
+    private fun set(status: ReimbursementStatus?) {
         val id = transaction.value?.id ?: return
         viewModelScope.launch {
-            transactionRepository.setReimbursement(id, status, paymentId)
+            transactionRepository.setReimbursement(id, status)
             _changed.tryEmit(Unit)
         }
     }

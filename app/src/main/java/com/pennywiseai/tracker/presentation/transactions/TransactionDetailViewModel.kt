@@ -1347,6 +1347,8 @@ class TransactionDetailViewModel @Inject constructor(
             if (merged.transactionType != TransactionType.EXPENSE) return res(R.string.split_error_type_locked)
             if (merged.amount < shares) return res(R.string.split_error_amount_below_shares)
         }
+        // Money back (#1525) stays on a row that can still hold it.
+        if (com.pennywiseai.tracker.domain.refund.MoneyBack.editBreaksLinks(fresh, merged)) return res(R.string.money_back_error_unlink_first)
         // Goal contributions keep their share in the transaction's currency (#914).
         if (merged.currency != fresh.currency && goalRepository.observeContributionsForTransaction(fresh.id).first().isNotEmpty()) {
             return res(R.string.goal_currency_locked_by_goal)

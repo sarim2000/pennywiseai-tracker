@@ -373,7 +373,8 @@ interface TransactionDao {
      * rebuild — active, parsed from an SMS, and not loan-linked, grouped
      * (#401), split with people (#346), put toward a goal (#914: the hard delete would cascade the
      * contribution away), marked reimbursable or the payment that paid one back (#1389: a
-     * re-parsed row has no mark, and the link has no foreign key). Everything else is kept,
+     * re-parsed row has no mark, and the link has no foreign key), or linked as money back
+     * (#1525: the hard delete would cascade the link away). Everything else is kept,
      * since nothing would bring it back:
      * manual / chat / CSV / recurring rows (no sender), PDF imports ("… PDF"
      * sender), bank-app notification rows ([notificationAliases]), and rows
@@ -395,6 +396,8 @@ interface TransactionDao {
           AND id NOT IN (SELECT transaction_id FROM loan_shares)
           AND reimbursement_status IS NULL
           AND id NOT IN (SELECT reimbursed_by_id FROM transactions WHERE reimbursed_by_id IS NOT NULL)
+          AND id NOT IN (SELECT purchase_id FROM refund_links)
+          AND id NOT IN (SELECT refund_id FROM refund_links)
           AND sms_sender IS NOT NULL
           AND sms_sender NOT LIKE '% PDF'
           AND sms_sender NOT IN (:notificationAliases)
@@ -491,9 +494,9 @@ interface TransactionDao {
     @Query("UPDATE transactions SET reimbursed_by_id = :reimbursedById WHERE id = :transactionId")
     suspend fun setReimbursedById(transactionId: Long, reimbursedById: Long?)
 
-    /** Every reimbursable expense, pending or reimbursed, newest first. */
+    /** Every purchase waiting to be paid back, or paid back (#1389, #1525: linked money back too), newest first. */
     @Transaction
-    @Query("SELECT * FROM transactions WHERE reimbursement_status IS NOT NULL AND is_deleted = 0 ORDER BY date_time DESC")
+    @Query("SELECT * FROM transactions WHERE (reimbursement_status IS NOT NULL OR refunded_total IS NOT NULL) AND is_deleted = 0 ORDER BY date_time DESC")
     fun observeReimbursables(): Flow<List<TransactionEntity>>
 
     /** One live transaction as it changes; emits null once it's gone or deleted. */

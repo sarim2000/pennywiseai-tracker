@@ -48,7 +48,13 @@ internal fun parseCardCreditEvidence(
     now: Long
 ): CardCreditEvidence? {
     if (body.isBlank() || body.length > 4_000 || now <= 0) return null
-    val result = parseBankSms(sender?.takeIf { it.isNotBlank() } ?: bankName, body, now)
+    // The sender is optional in the sheet. These parsers do not accept their own bank name.
+    val fallbackSender = when (bankName.trim()) {
+        "First Abu Dhabi Bank" -> "FAB"
+        "Nations Trust Bank" -> "NationsSMS"
+        else -> bankName
+    }
+    val result = parseBankSms(sender?.takeIf { it.isNotBlank() } ?: fallbackSender, body, now)
     val parsed = (result as? BankParseAttempt.Parsed)?.sms ?: return null
     val credit = parsed.reportedCredit(now) ?: return null
     if (!credit.bankName.equals(bankName.trim(), true) || credit.cardLast4 != cardLast4) return null

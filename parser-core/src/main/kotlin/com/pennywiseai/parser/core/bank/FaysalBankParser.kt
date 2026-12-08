@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -18,20 +19,31 @@ class FaysalBankParser : BankParser() {
     override fun canHandle(sender: String): Boolean {
         val normalized = sender.uppercase().replace(" ", "")
         return normalized.contains("FAYSAL") ||
-                normalized.contains("FBL") ||
-                normalized.contains("AVANZA.AMBITWIZFBL") ||
-                normalized == "8756"
+            normalized.contains("FBL") ||
+            normalized.contains("AVANZA.AMBITWIZFBL") ||
+            normalized == "8756"
+    }
+
+    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+        val parsed = super.parse(smsBody, sender, timestamp) ?: return null
+        // "sent to ... from FBL A/C *1234": the user's own FBL account is the source,
+        // and it is what accountLast4 holds, so name it so the transfer lowers it (#1712).
+        return if (parsed.type == TransactionType.TRANSFER && OWN_FBL_ACCOUNT.containsMatchIn(smsBody)) {
+            parsed.copy(fromAccount = parsed.accountLast4)
+        } else {
+            parsed
+        }
     }
 
     override fun isTransactionMessage(message: String): Boolean {
         val lowerMessage = message.lowercase()
         val hasCurrency = lowerMessage.contains("pkr")
         val hasTransferKeyword = lowerMessage.contains("sent to") ||
-                lowerMessage.contains("transfer") ||
-                lowerMessage.contains("ibft") ||
-                lowerMessage.contains("received") ||
-                lowerMessage.contains("debit card purchase") ||
-                lowerMessage.contains("atm cash withdrawal")
+            lowerMessage.contains("transfer") ||
+            lowerMessage.contains("ibft") ||
+            lowerMessage.contains("received") ||
+            lowerMessage.contains("debit card purchase") ||
+            lowerMessage.contains("atm cash withdrawal")
         return hasCurrency && hasTransferKeyword
     }
 
@@ -137,5 +149,9 @@ class FaysalBankParser : BankParser() {
             return true
         }
         return super.detectIsCard(message)
+    }
+
+    private companion object {
+        val OWN_FBL_ACCOUNT = Regex("""from\s+FBL\s+A/C\s*[*#Xx]+\d{4}""", RegexOption.IGNORE_CASE)
     }
 }

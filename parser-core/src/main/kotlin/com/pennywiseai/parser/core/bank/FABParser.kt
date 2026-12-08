@@ -36,10 +36,14 @@ open class FABParser : UAEBankParser() {
         // Extract currency from message or use default AED
         val currency = extractCurrency(smsBody) ?: "AED"
 
+        // On a credit-card purchase "Available Balance" is the remaining limit, not what the
+        // card owes, so it goes to creditLimit / reportedAvailableCredit, never balance (#1706).
+        val cardPurchase = type == TransactionType.CREDIT && CREDIT_CARD_PURCHASE.containsMatchIn(smsBody)
+        val cardAvailable = if (cardPurchase) labeledCardAvailability(smsBody, AVAILABLE_BALANCE_LABEL, "AED") else null
+
         // Extract available limit for credit card transactions
         val availableLimit = if (type == TransactionType.CREDIT) {
-            val limit = extractAvailableLimit(smsBody)
-            limit
+            cardAvailable?.amount ?: extractAvailableLimit(smsBody)
         } else {
             null
         }
@@ -56,8 +60,8 @@ open class FABParser : UAEBankParser() {
             merchant = extractMerchant(smsBody, sender),
             reference = extractReference(smsBody),
             accountLast4 = extractAccountLast4(smsBody),
-            balance = extractBalance(smsBody),
-            creditLimit = availableLimit,  // TODO: This is actually available limit, will be fixed in SmsReaderWorker
+            balance = if (cardPurchase) null else extractBalance(smsBody),
+            creditLimit = availableLimit,  // The app stores total = available + outstanding
             smsBody = smsBody,
             sender = sender,
             timestamp = timestamp,
@@ -65,7 +69,8 @@ open class FABParser : UAEBankParser() {
             isFromCard = containsCardPurchase(smsBody),
             currency = currency,
             fromAccount = fromAccount,
-            toAccount = toAccount
+            toAccount = toAccount,
+            reportedAvailableCredit = cardAvailable
         )
     }
 
@@ -493,5 +498,7 @@ open class FABParser : UAEBankParser() {
         val MASKED_WHOLE_PART = Regex("""\*+\.\d{2}""")
         val MASKED_NUMERIC_PART = Regex("""(\d+(?:\.\d{2})?)""")
         val DLT_SENDER = Regex("^[A-Z]{2}-FAB-[A-Z]$")
+        val CREDIT_CARD_PURCHASE = Regex("""\bCredit\s+Card\s+Purchase\b""", RegexOption.IGNORE_CASE)
+        val AVAILABLE_BALANCE_LABEL = Regex("""\bAvailable\s+Balance\b""", RegexOption.IGNORE_CASE)
     }
 }

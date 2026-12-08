@@ -43,7 +43,7 @@ final class TripsViewModel: ObservableObject {
     }
 
     func delete(_ trip: SharedTripItem) -> String? {
-        facade.deleteTrip(id: trip.id) ? nil : "This trip couldn't be deleted. Try again."
+        facade.deleteTrip(id: trip.id) ? nil : String(localized: "This trip couldn't be deleted. Try again.")
     }
 
     /// Takes the row out of the trip; the transaction itself stays.

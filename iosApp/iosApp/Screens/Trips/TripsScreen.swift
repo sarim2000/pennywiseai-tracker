@@ -104,10 +104,11 @@ enum TripLabels {
         guard !trip.spent.isEmpty else { return count(Int(trip.transactionCount)) }
         return trip.spent
             .map { AmountPrivacy.display(minorUnits: $0.amountMinor, currency: $0.currency, hidden: hidden) }
-            .joined(separator: " · ") + " spent"
+            .joined(separator: " · ") + String(localized: " spent")
     }
 
     static func count(_ n: Int) -> String {
-        n == 0 ? "No transactions yet" : "\(n) transaction\(n == 1 ? "" : "s")"
+        if n == 0 { return String(localized: "No transactions yet") }
+        return n == 1 ? String(localized: "1 transaction") : String(localized: "\(n) transactions")
     }
 }

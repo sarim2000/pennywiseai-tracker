@@ -140,7 +140,7 @@ struct BankSmsSetupScreen: View {
         }
     }
 
-    private func copyRow(label: String, value: String) -> some View {
+    private func copyRow(label: LocalizedStringKey, value: String) -> some View {
         HStack {
             Text(label)
                 .font(AppTypography.caption)

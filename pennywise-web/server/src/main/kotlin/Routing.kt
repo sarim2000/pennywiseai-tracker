@@ -46,6 +46,8 @@ fun Application.configureRouting() {
             NDBBankParser(),
             // ComBank (Sri Lanka, #848) — the web tester advertises its sample too.
             ComBankParser(),
+            // Hatton National Bank (Sri Lanka) — the web tester advertises its samples too.
+            HNBBankParser(),
             // Standard Chartered Bangladesh (#1280) — the web tester advertises its sample too.
             StandardCharteredBangladeshParser(),
             // Ethiopia (#716) — Bank of Abyssinia.
@@ -72,7 +74,12 @@ fun Application.configureRouting() {
             // Belarusbank (Belarus) — the web tester advertises its ASB.BY sample.
             BelarusbankParser(),
             // Mashreq Egypt (Egypt) — the web tester advertises its "Mashreq NEO" sample.
-            MashreqEgyptParser()
+            MashreqEgyptParser(),
+            // Qatar — QNB (#1600) and Doha Bank (#1601).
+            QNBParser(),
+            DohaBankParser(),
+            // Banque Misr (Egypt) — the web tester advertises its "Banque Misr" sample.
+            BanqueMisrParser()
         )
     )
 

@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,6 +17,7 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.pennywiseai.tracker.data.repository.AppLockRepository
 import com.pennywiseai.tracker.navigation.PlanSection
@@ -56,11 +58,17 @@ class MainActivity : FragmentActivity() {
         // Set by the evening recap when Insights has an alert.
         const val EXTRA_OPEN_INSIGHTS = "com.pennywiseai.tracker.OPEN_INSIGHTS"
         private const val KEY_LAUNCH_PENDING = "launch_request_pending"
+        private const val KEY_LAUNCH_INTENT = "launch_request_intent"
         const val EXTRA_OPEN_GOALS = "com.pennywiseai.tracker.OPEN_GOALS"
         const val EXTRA_OPEN_BUDGETS = "com.pennywiseai.tracker.OPEN_BUDGETS"
         const val EXTRA_OPEN_BILLS = "com.pennywiseai.tracker.OPEN_BILLS"
         const val EXTRA_CREATE_GOAL = "com.pennywiseai.tracker.CREATE_GOAL"
 
+        /** The pie widget: this cycle's spending in the pie's currency, under the pie's type filter. */
+        const val EXTRA_OPEN_SPENDING_CURRENCY = "com.pennywiseai.tracker.OPEN_SPENDING_CURRENCY"
+        const val EXTRA_OPEN_SPENDING_TYPE = "com.pennywiseai.tracker.OPEN_SPENDING_TYPE"
+        const val EXTRA_OPEN_SPENDING_CURRENCY_ONLY = "com.pennywiseai.tracker.OPEN_SPENDING_CURRENCY_ONLY"
+        const val EXTRA_OPEN_SPENDING_START = "com.pennywiseai.tracker.OPEN_SPENDING_START"
         /** The Challenge widget: Plan's Challenges, with the running one or a way to start one. */
         const val EXTRA_OPEN_CHALLENGES = "com.pennywiseai.tracker.OPEN_CHALLENGES"
 
@@ -107,6 +115,12 @@ class MainActivity : FragmentActivity() {
 
     @Inject lateinit var appLockRepository: AppLockRepository
     @Inject lateinit var chatDrafts: com.pennywiseai.tracker.data.manager.ChatDraftInbox
+    @Inject lateinit var inAppUpdateManager: com.pennywiseai.tracker.data.manager.InAppUpdateManager
+
+    // Play's update sheet reports "No thanks" here, so only a real decline is remembered.
+    private val updateFlow = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        inAppUpdateManager.onUpdateFlowResult(it.resultCode)
+    }
 
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(newBase.withLatinDigits())
@@ -133,7 +147,13 @@ class MainActivity : FragmentActivity() {
         // replaying them would push a fresh screen over it (an Add draft lost on rotate).
         // A request still waiting (e.g. behind the lock screen) is read again, since it
         // lived only in this activity's fields.
-        if (savedInstanceState == null || savedInstanceState.getBoolean(KEY_LAUNCH_PENDING)) {
+        if (savedInstanceState == null) {
+            handleLaunchIntent(intent)
+        } else if (savedInstanceState.getBoolean(KEY_LAUNCH_PENDING)) {
+            // After process death the system hands back the intent that first started this
+            // activity, not a later one from onNewIntent: read the saved one.
+            val pending = androidx.core.os.BundleCompat.getParcelable(savedInstanceState, KEY_LAUNCH_INTENT, Intent::class.java)
+            pending?.let { setIntent(it) }
             handleLaunchIntent(intent)
         }
 
@@ -145,6 +165,7 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) { registerQuickAddShortcut() }
 
         setContent {
+            val updateReady by inAppUpdateManager.restartPrompt.collectAsStateWithLifecycle()
             PennyWiseApp(
                 editTransactionId = editTransactionId,
                 openAddTransaction = openAddTransaction,
@@ -158,7 +179,11 @@ class MainActivity : FragmentActivity() {
                 onOpenChatHandled = {
                     openChat = null
                     chatDrafts.requestOpen()
-                }
+                },
+                updateReady = updateReady,
+                onUpdateCheck = { stillSafe -> inAppUpdateManager.checkForUpdate(this, updateFlow, stillSafe) },
+                onUpdateRestart = inAppUpdateManager::completeUpdate,
+                onUpdateLater = inAppUpdateManager::dismissRestart
             )
         }
     }
@@ -189,11 +214,10 @@ class MainActivity : FragmentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putBoolean(
-            KEY_LAUNCH_PENDING,
-            editTransactionId != null || openAddTransaction != null || sharedText != null || widgetDestination != null ||
-                openChat != null
-        )
+        val pending = editTransactionId != null || openAddTransaction != null || sharedText != null ||
+            widgetDestination != null || openChat != null
+        outState.putBoolean(KEY_LAUNCH_PENDING, pending)
+        if (pending) outState.putParcelable(KEY_LAUNCH_INTENT, intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -223,10 +247,31 @@ class MainActivity : FragmentActivity() {
     private fun handleWidgetIntent(intent: Intent?) {
         intent ?: return
         val goalId = intent.getLongExtra(EXTRA_OPEN_GOAL_ID, -1L)
+        val spendingCurrency = intent.getStringExtra(EXTRA_OPEN_SPENDING_CURRENCY)
+        val spendingStart = intent.getStringExtra(EXTRA_OPEN_SPENDING_START)
+            ?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
         val groupId = intent.getLongExtra(EXTRA_OPEN_GROUP_ID, -1L)
         widgetDestination = when {
             goalId > 0 -> com.pennywiseai.tracker.navigation.GoalDetail(goalId)
             groupId > 0 -> com.pennywiseai.tracker.navigation.TransactionGroupDetail(groupId)
+            !spendingCurrency.isNullOrBlank() ->
+                com.pennywiseai.tracker.navigation.TransactionsWithFilter(
+                    // The pie's own days, cycle start through today, like Home's figure links: a
+                    // future-dated row this cycle isn't in the pie, so it isn't in the list either.
+                    // A snapshot from before the start was saved falls back to the whole cycle.
+                    period = if (spendingStart != null) {
+                        com.pennywiseai.tracker.presentation.common.TimePeriod.CUSTOM.name
+                    } else {
+                        com.pennywiseai.tracker.presentation.common.TimePeriod.THIS_MONTH.name
+                    },
+                    startDate = spendingStart?.toEpochDay(),
+                    endDate = spendingStart?.let { maxOf(it, java.time.LocalDate.now()).toEpochDay() },
+                    currency = spendingCurrency,
+                    type = intent.getStringExtra(EXTRA_OPEN_SPENDING_TYPE),
+                    // Pinned outside unified mode, so the list stays on the pie's currency
+                    // even when that isn't the base currency the list would open on.
+                    currencyOnly = intent.getBooleanExtra(EXTRA_OPEN_SPENDING_CURRENCY_ONLY, false),
+                )
             intent.getBooleanExtra(EXTRA_OPEN_UNRECOGNIZED, false) ->
                 com.pennywiseai.tracker.navigation.UnrecognizedSms
             intent.hasExtra(EXTRA_OPEN_REVIEW) ->

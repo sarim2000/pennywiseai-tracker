@@ -44,15 +44,17 @@ import com.pennywiseai.tracker.domain.model.AccountType
 import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.presentation.accounts.displayName
 import com.pennywiseai.tracker.presentation.accounts.icon
-import com.pennywiseai.tracker.presentation.categories.CategoryEditDialog
 import com.pennywiseai.tracker.presentation.common.ReceiptPreview
 import com.pennywiseai.tracker.presentation.transactions.transactionTypeLabel
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.ui.components.AmountKeyboardBar
 import com.pennywiseai.tracker.ui.components.CategoryChip
+import com.pennywiseai.tracker.ui.components.CategoryEditDialog
+import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
+import com.pennywiseai.tracker.ui.components.SelectedCategoryIcon
 import com.pennywiseai.tracker.ui.components.TagInputField
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
@@ -479,6 +481,8 @@ fun TransactionTabContent(
         }
 
         addCategoryName?.let { initialName ->
+            // Why the last Add didn't land: the dialog stays open with it, over the field.
+            var addCategoryError by remember { mutableStateOf<UiText?>(null) }
             CategoryEditDialog(
                 defaultIsIncome = uiState.transactionType == TransactionType.INCOME,
                 lockType = true,
@@ -487,9 +491,14 @@ fun TransactionTabContent(
                 onDismiss = { addCategoryName = null },
                 onSave = { name, color, _, icon, parentId ->
                     // Close only once the category is created and selected, so the
-                    // modal dialog blocks Save / type changes until it lands.
-                    viewModel.createAndSelectCategory(name, color, icon, parentId) { addCategoryName = null }
-                }
+                    // modal dialog blocks Save / type changes until it lands. A conflict
+                    // keeps it open with the user's draft, as on Transaction details.
+                    addCategoryError = null
+                    viewModel.createAndSelectCategory(name, color, icon, parentId) { error ->
+                        if (error == null) addCategoryName = null else addCategoryError = error
+                    }
+                },
+                saveError = addCategoryError?.asString()
             )
         }
 
@@ -938,10 +947,11 @@ private fun AddBudgetImpactSection(
                 OutlinedTextField(
                     shape = RoundedField.shape,
                     state = rememberSyncedTextFieldState(
-                        budgetCategory ?: stringResource(R.string.txn_detail_budget_select_category)
+                        budgetCategory?.let { categoryLabel(it) } ?: stringResource(R.string.txn_detail_budget_select_category)
                     ) {},
                     readOnly = true,
                     label = { Text(stringResource(R.string.txn_detail_budget_category)) },
+                    leadingIcon = budgetCategory?.let { { SelectedCategoryIcon(it) } },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -963,6 +973,7 @@ private fun AddBudgetImpactSection(
                         activeBudgetCategories.forEach { category ->
                             DropdownMenuItem(
                                 text = { Text(categoryLabel(category)) },
+                                leadingIcon = { CategoryIcon(category, size = Dimensions.Icon.inline, decorative = true) },
                                 onClick = {
                                     onCategoryChange(category)
                                     expanded = false

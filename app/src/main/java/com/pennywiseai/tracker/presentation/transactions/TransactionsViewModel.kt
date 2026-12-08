@@ -12,6 +12,7 @@ import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.ReimbursementStatus
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.expandWithChildren
 import com.pennywiseai.tracker.data.database.entity.parentNameOf
@@ -25,16 +26,14 @@ import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
-import com.pennywiseai.tracker.domain.model.filterTrackedByProfile
 import com.pennywiseai.tracker.domain.usecase.DeleteTransactionUseCase
 import com.pennywiseai.tracker.domain.usecase.RestoreTransactionUseCase
 import com.pennywiseai.tracker.presentation.common.AccountOption
 import com.pennywiseai.tracker.presentation.common.CurrencyGroupedTotals
 import com.pennywiseai.tracker.presentation.common.TimePeriod
 import com.pennywiseai.tracker.presentation.common.accountOptions
-import com.pennywiseai.tracker.presentation.common.filterTransactionsByAccount
+import com.pennywiseai.tracker.presentation.common.filterTrackedTransactionsByAccount
 import com.pennywiseai.tracker.presentation.common.getCycleAwareDateRange
-import com.pennywiseai.tracker.presentation.common.getDateRangeForPeriod
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.utils.CurrencyUtils
 import com.pennywiseai.tracker.utils.dateQueryWindow
@@ -164,8 +163,13 @@ class TransactionsViewModel @Inject constructor(
     private val _isUnifiedMode = MutableStateFlow(false)
     val isUnifiedMode: StateFlow<Boolean> = _isUnifiedMode.asStateFlow()
 
-    // Set by a review's drill-down, which lists one currency's own rows even in unified mode.
-    private val pinnedCurrency = MutableStateFlow<String?>(null)
+    private data class CurrencyPin(val currency: String, val unified: Boolean)
+
+    // Keep the currency and mode the source figure used.
+    private val pinnedCurrency = MutableStateFlow<CurrencyPin?>(null)
+
+    // Set by a drill-down into a figure in one category, which lists it even where it has no rows.
+    private var pinnedCategory: String? = null
 
     // Map of transactionId -> converted amount in display currency (for unified mode)
     private val _convertedAmounts = MutableStateFlow<Map<Long, BigDecimal>>(emptyMap())
@@ -188,25 +192,75 @@ class TransactionsViewModel @Inject constructor(
             initialValue = null
         )
 
+    private val _today = MutableStateFlow(LocalDate.now())
+    val today: StateFlow<LocalDate> = _today.asStateFlow()
+
+    fun refreshDate() {
+        _today.value = LocalDate.now()
+    }
+
+    // What the screen asks to list, read either way: as a flow to load it, and as state to
+    // check rows against it (see awaitCurrent). The budget cycle is left out; it is a setting.
+    private val periodRequests = combine(_selectedPeriod, _customDateRangeEpochDays, _today, ::PeriodRequest)
+    private fun periodRequest() = PeriodRequest(_selectedPeriod.value, _customDateRangeEpochDays.value, _today.value)
+
+    private val periodWindows = combine(periodRequests, userPreferencesRepository.budgetCycleStartDay) { request, cycleStartDay ->
+        val customRange = request.customRangeEpochDays?.let { (start, end) -> LocalDate.ofEpochDay(start) to LocalDate.ofEpochDay(end) }
+        PeriodWindow(request, periodDates(request.period, customRange, cycleStartDay, request.today))
+    }.distinctUntilChanged()
+
+    // Both the list and the category chips use the same live result. Search, sort, and
+    // other in-memory filters should never make Room materialize the period again.
+    private val periodData = periodWindows
+        .flatMapLatest { (request, dates) ->
+            val rows = if (dates == null) {
+                transactionRepository.getAllTransactions()
+            } else {
+                val start = dates.first.atStartOfDay()
+                val end = dates.second.atTime(23, 59, 59)
+                val (queryStart, queryEnd) = dateQueryWindow(start, end)
+                transactionRepository.getTransactionsBetweenDates(queryStart, queryEnd).map { rows ->
+                    // The query window is deliberately wider, see dateQueryWindow.
+                    rows.filter { it.dateTime in start..end }
+                }
+            }
+            // Filters can change while Room loads the new period. Do not apply them to
+            // the old period or clear a category that may exist in the next result.
+            flow {
+                emit(null)
+                emitAll(rows.map { request to it })
+            }
+        }
+        .combine(transactionRepository.observeSplitsForActiveTransactions().distinctUntilChanged()) { loaded, splits ->
+            loaded?.let { (request, rows) -> PeriodData(request, rows, splits) }
+        }
+        .flowOn(defaultDispatcher)
+        .shareIn(viewModelScope, SharingStarted.Lazily, replay = 1)
+
+    /**
+     * Waits until these rows are for the period selected now; newer rows cancel the wait. A
+     * navigation sets the period with a currency or category, and those can reach a consumer
+     * before the period's null marker does: matched against the old period's rows, the
+     * currency would fall back and the category would clear. The selection is read from its
+     * state, so it is never behind them. Waiting rather than dropping the rows matters when
+     * the period changes and changes back before the flow sees it: no new rows follow then.
+     */
+    private suspend fun PeriodData.awaitCurrent(): PeriodData = also { periodRequests.first { it == request } }
+
     private val _uiState = MutableStateFlow(TransactionsUiState())
     val uiState: StateFlow<TransactionsUiState> = _uiState.asStateFlow()
 
     private val _currencyGroupedTotals = MutableStateFlow(CurrencyGroupedTotals())
 
     // Available currencies for the selected time period
-    val availableCurrencies: StateFlow<List<String>> = combine(selectedPeriod, customDateRange, budgetCycleStartDay) { period, customRange, _ ->
-        period to customRange
-    }.flatMapLatest { (period, customRange) ->
-        val range = when {
-            period == TimePeriod.ALL -> null
-            period == TimePeriod.CUSTOM && customRange != null -> customRange
-            period.followsBudgetCycle -> getCycleRange(period)
-            else -> getDateRangeForPeriod(period)
+    val availableCurrencies: StateFlow<List<String>> = periodWindows
+        .map { it.dates }
+        .distinctUntilChanged()
+        .flatMapLatest { range ->
+            range?.let { (startDate, endDate) ->
+                transactionRepository.getCurrenciesForPeriod(startDate.atStartOfDay(), endDate.atTime(23, 59, 59))
+            } ?: transactionRepository.getAllCurrencies()
         }
-        range?.let { (startDate, endDate) ->
-            transactionRepository.getCurrenciesForPeriod(startDate.atStartOfDay(), endDate.atTime(23, 59, 59))
-        } ?: transactionRepository.getAllCurrencies()
-    }
         .combine(userPreferencesRepository.baseCurrency) { currencies, base ->
             currencies.sortedWith(compareBy<String> { it != base }.thenBy { it })
         }
@@ -614,9 +668,9 @@ class TransactionsViewModel @Inject constructor(
             ) { unifiedMode, displayCurrency, pinned ->
                 Triple(unifiedMode, displayCurrency, pinned)
             }.collect { (unifiedMode, displayCurrency, pinned) ->
-                _isUnifiedMode.value = unifiedMode && pinned == null
+                _isUnifiedMode.value = pinned?.unified ?: unifiedMode
                 _selectedCurrency.value = when {
-                    pinned != null -> pinned
+                    pinned != null -> pinned.currency
                     unifiedMode -> displayCurrency
                     else -> baseCurrency
                 }
@@ -630,178 +684,149 @@ class TransactionsViewModel @Inject constructor(
 
         // Compute available categories from transactions filtered by period only (no category filter)
         // This drives the category chips row in the UI
-        merge(
-            selectedPeriod.map { "period" },
-            budgetCycleStartDay.map { "cycle" },
-            categoriesFilter.map { "categories" },
-            customDateRange.map { "customDate" }
-        )
-            .transformLatest { _ ->
-                val period = selectedPeriod.value
+        combine(periodData, categoriesFilter, categoriesFromBudget, categories, leftOut) { data, _, _, _, _ -> data }
+            .mapLatest { loaded ->
+                val (request, transactions, splits) = loaded?.awaitCurrent() ?: return@mapLatest null
                 // A budget drill-down scopes the options to its categories; the user's
                 // own ticks must not — an unticked category has to stay tickable (#786).
-                val categories = categoriesFilter.value.takeIf { _categoriesFromBudget.value }
-                // Always resolve a cycle range up-front; only the cycle-following
-                // periods consume it, but keeping a real Pair avoids nullable
-                // plumbing in the (non-suspend) filter helper.
-                val cycleRange = if (period.followsBudgetCycle) {
-                    getCycleRange(period)
-                } else {
-                    // Use a sentinel range — never read for other periods.
-                    LocalDate.now() to LocalDate.now()
-                }
-                // Get all transactions without category filter applied
-                getFilteredTransactions("", period, null, categories, TransactionTypeFilter.ALL, cycleRange)
-                    .flatMapLatest { (transactions) ->
-                        // Include split categories, not just each row's parent: a
-                        // category that exists only inside a split is still one the
-                        // user can filter on, and the auto-clear below must not
-                        // discard it (#749). Observed, so a split edit refreshes the chips.
-                        transactionRepository.observeSplitsForActiveTransactions()
-                            .map { allSplits ->
-                                val parentOf = this@TransactionsViewModel.categories.value.values.toList().parentNameOf()
-                                filterableCategories(transactions, allSplits, parentOf)
-                            }
-                    }
-                    .flowOn(defaultDispatcher)
-                    .collect { emit(it) }
+                val definitions = categories.value.values.toList()
+                val selectedCategories = categoriesFilter.value.takeIf { categoriesFromBudget.value }
+                val budgetCategories = listedCategories(null, selectedCategories, definitions, leftOut.value)
+                val rows = budgetCategories?.let { filterByCategories(transactions, it, splits) } ?: transactions
+                request to filterableCategories(rows, splits, definitions.parentNameOf())
             }
-            .onEach { categories ->
+            .filterNotNull()
+            .flowOn(defaultDispatcher)
+            .onEach { (request, categories) ->
                 _availableCategories.value = categories
                 // Auto-clear category filter if the selected category no longer exists in available categories.
                 // Not on a pinned list: a review's category that fell to zero is empty, not every other category.
+                // Nor when the period changed since: the category may exist in its rows (see awaitCurrent).
                 val currentFilter = _categoryFilter.value
-                if (currentFilter != null && currentFilter !in categories && pinnedCurrency.value == null) {
+                if (currentFilter != null && currentFilter !in categories && pinnedCurrency.value == null &&
+                    currentFilter != pinnedCategory && request == periodRequest()
+                ) {
                     clearCategoryFilter()
                 }
             }
             .launchIn(viewModelScope)
 
-        // Manually combine all flows using transformLatest
-        merge(
-            searchQuery.debounce(300).map { "search" },
-            selectedPeriod.map { "period" },
-            budgetCycleStartDay.map { "cycle" },
-            categoryFilter.map { "category" },
-            categoriesFilter.map { "categories" },
-            leftOut.map { "leftOut" },
-            transactionTypeFilter.map { "typeFilter" },
-            _selectedProfileId.map { "profileFilter" },
-            _profileAccountKeys.map { "profileAccountKeys" },
-            // Re-filter the moment an account is ignored, rather than at the
-            // next app start (#826).
-            _ignoredAccountKeys.map { "ignoredAccounts" },
-            _accountFilter.map { "accountFilter" },
-            tagFilter.map { "tagFilter" },
-            alsoTagFilter.map { "alsoTagFilter" },
-            selectedCurrency.map { "currency" },
-            _isUnifiedMode.map { "unifiedMode" },
-            sortOption.map { "sort" },
-            customDateRange.map { "customDate" },
-            transactionTagsMap.map { "tags" },
-            categories.map { "categoryIndex" },
-            merchantAliases.map { "aliases" }
+        val filterChanges = merge(
+            searchQuery.debounce(300).map { Unit },
+            categoryFilter.map { Unit },
+            categoriesFilter.map { Unit },
+            leftOut.map { Unit },
+            transactionTypeFilter.map { Unit },
+            _selectedProfileId.map { Unit },
+            _profileAccountKeys.map { Unit },
+            _ignoredAccountKeys.map { Unit },
+            _accountFilter.map { Unit },
+            tagFilter.map { Unit },
+            alsoTagFilter.map { Unit },
+            selectedCurrency.map { Unit },
+            _isUnifiedMode.map { Unit },
+            sortOption.map { Unit },
+            transactionTagsMap.map { Unit },
+            categories.map { Unit },
+            merchantAliases.map { Unit }
         )
-            .transformLatest { trigger ->
+        combine(periodData, filterChanges) { data, _ -> data }
+            .mapLatest { loaded ->
+                val data = loaded?.awaitCurrent() ?: return@mapLatest null
                 // Get current values from all StateFlows
                 val query = searchQuery.value
-                val period = selectedPeriod.value
                 val category = categoryFilter.value
                 val categories = categoriesFilter.value
                 val typeFilter = transactionTypeFilter.value
                 val sort = sortOption.value
                 val isUnified = _isUnifiedMode.value
+                val requestedCurrency = selectedCurrency.value
 
                 val profileId = _selectedProfileId.value
                 val accountKey = _accountFilter.value
                 val tag = _tagFilter.value
                 val alsoTag = _alsoTagFilter.value
 
-                // Resolve the cycle window up-front so the inner (non-suspend)
-                // filter helper can reuse it for the cycle-following periods.
-                // Other periods never read this — pass a sentinel pair to keep
-                // the helper signature non-nullable.
-                val cycleRange = if (period.followsBudgetCycle) {
-                    getCycleRange(period)
+                val (allTransactions, splitShares, allRefunds) = filterPeriod(data, query, category, categories, typeFilter)
+                // Apply profile, account, then tag filters
+                fun scoped(rows: List<TransactionEntity>) = filterByTag(
+                    filterTrackedTransactionsByAccount(
+                        rows,
+                        accountKey,
+                        profileId,
+                        _ignoredAccountKeys.value,
+                        _profileAccountKeys.value
+                    ),
+                    tag,
+                    transactionTagsMap.value,
+                    alsoTag
+                )
+                val transactions = scoped(allTransactions)
+                val refunds = scoped(allRefunds)
+                // The one currency listed, or null in unified mode (every currency).
+                var listCurrency: String? = null
+                val sorted = if (isUnified) {
+                    // Show all transactions regardless of currency
+                    sortTransactions(transactions, sort, splitShares.amountOf())
                 } else {
-                    LocalDate.now() to LocalDate.now()
-                }
+                    // Calculate available currencies from ALL filtered transactions (before currency filtering)
+                    val allAvailableCurrencies = CurrencyUtils.sortCurrencies(
+                        transactions.map { it.currency }.distinct()
+                    )
 
-                // Get filtered transactions (without currency filter first).
-                // The list is computed off the main thread and published whole below;
-                // transformLatest cancels a stale computation before starting the next.
-                getFilteredTransactions(query, period, category, categories, typeFilter, cycleRange)
-                    .map { (allTransactions, splitShares, allRefunds) ->
-                        // Apply profile, account, then tag filters
-                        fun scoped(rows: List<TransactionEntity>) = filterByTag(
-                            filterTransactionsByAccount(
-                                filterTrackedByProfile(rows, profileId, _ignoredAccountKeys.value, _profileAccountKeys.value),
-                                accountKey
-                            ),
-                            tag,
-                            transactionTagsMap.value,
-                            alsoTag
-                        )
-                        val transactions = scoped(allTransactions)
-                        val refunds = scoped(allRefunds)
-                        // The one currency listed, or null in unified mode (every currency).
-                        var listCurrency: String? = null
-                        val sorted = if (isUnified) {
-                            // Show all transactions regardless of currency
-                            sortTransactions(transactions, sort, splitShares.amountOf())
-                        } else {
-                            // Calculate available currencies from ALL filtered transactions (before currency filtering)
-                            val allAvailableCurrencies = CurrencyUtils.sortCurrencies(
-                                transactions.map { it.currency }.distinct()
-                            )
-
-                            // Auto-select primary currency if current currency doesn't exist in available currencies
-                            val currentCurrency = selectedCurrency.value
-                            val finalCurrency =
-                                if (allAvailableCurrencies.isNotEmpty() && !allAvailableCurrencies.contains(
-                                        currentCurrency
-                                    ) && !isPinned(currentCurrency)
-                                ) {
-                                    // Auto-select: prefer baseCurrency from preferences, then first available
-                                    val baseCurrency =
-                                        userPreferencesRepository.baseCurrency.first()
-                                    val newCurrency =
-                                        if (allAvailableCurrencies.contains(baseCurrency)) {
-                                            baseCurrency
-                                        } else {
-                                            allAvailableCurrencies.first()
-                                        }
-                                    // Off main now: never overwrite a choice made since this was read.
-                                    _selectedCurrency.compareAndSet(currentCurrency, newCurrency)
-                                    newCurrency
-                                } else {
-                                    currentCurrency
-                                }
-
-                            listCurrency = finalCurrency
-                            // Now filter by the selected currency (which may have just been auto-selected)
-                            val currencyFilteredTransactions = transactions.filter {
-                                it.currency.equals(finalCurrency, ignoreCase = true)
+                    // Auto-select primary currency if current currency doesn't exist in available currencies
+                    val finalCurrency =
+                        if (allAvailableCurrencies.isNotEmpty() && !allAvailableCurrencies.contains(
+                                requestedCurrency
+                            ) && !isPinned(requestedCurrency)
+                        ) {
+                            // Auto-select: prefer baseCurrency from preferences, then first available
+                            val baseCurrency =
+                                userPreferencesRepository.baseCurrency.first()
+                            if (allAvailableCurrencies.contains(baseCurrency)) {
+                                baseCurrency
+                            } else {
+                                allAvailableCurrencies.first()
                             }
-
-                            sortTransactions(currencyFilteredTransactions, sort, splitShares.amountOf())
+                        } else {
+                            requestedCurrency
                         }
-                        ComputedList(
-                            transactions = sorted,
-                            // Calculate totals for filtered transactions
-                            totals = calculateCurrencyGroupedTotals(
-                                splitShares.forTotals(sorted),
-                                netRefunds = splitShares.forTotals(
-                                    refunds.filter { listCurrency == null || it.currency.equals(listCurrency, ignoreCase = true) }
-                                ),
-                            ),
-                            splitShares = splitShares
-                        )
+
+                    listCurrency = finalCurrency
+                    // Now filter by the selected currency (which may have just been auto-selected)
+                    val currencyFilteredTransactions = transactions.filter {
+                        it.currency.equals(finalCurrency, ignoreCase = true)
                     }
-                    .flowOn(defaultDispatcher)
-                    .collect { emit(it) }
+
+                    sortTransactions(currencyFilteredTransactions, sort, splitShares.amountOf())
+                }
+                ComputedList(
+                    transactions = sorted,
+                    // Calculate totals for filtered transactions
+                    totals = calculateCurrencyGroupedTotals(
+                        splitShares.forTotals(sorted),
+                        netRefunds = splitShares.forTotals(
+                            refunds.filter { listCurrency == null || it.currency.equals(listCurrency, ignoreCase = true) }
+                        ),
+                        viewedAccountKey = accountKey?.takeIf { it.isNotBlank() },
+                    ),
+                    splitShares = splitShares,
+                    request = data.request,
+                    requestedCurrency = requestedCurrency,
+                    listCurrency = listCurrency,
+                )
             }
+            .filterNotNull()
+            .flowOn(defaultDispatcher)
             .onEach { computed ->
+                // Apply the fallback on the same dispatcher as period and currency selection.
+                // An old computation may finish after navigation or another currency pick.
+                val listCurrency = computed.listCurrency
+                if (listCurrency != null && !_isUnifiedMode.value && computed.request == periodRequest() &&
+                    !isPinned(computed.requestedCurrency)
+                ) {
+                    _selectedCurrency.compareAndSet(computed.requestedCurrency, listCurrency)
+                }
                 _uiState.value = _uiState.value.copy(
                     transactions = computed.transactions,
                     splitShares = computed.splitShares,
@@ -809,13 +834,7 @@ class TransactionsViewModel @Inject constructor(
                 )
                 _currencyGroupedTotals.value = computed.totals
 
-                // Auto-select primary currency if not already selected or if current currency no longer exists
                 if (!_isUnifiedMode.value) {
-                    val currentCurrency = selectedCurrency.value
-                    if (!computed.totals.availableCurrencies.contains(currentCurrency) && computed.totals.hasAnyCurrency() && !isPinned(currentCurrency)) {
-                        val baseCurrency = userPreferencesRepository.baseCurrency.first()
-                        _selectedCurrency.value = computed.totals.getPrimaryCurrency(baseCurrency)
-                    }
                     _convertedAmounts.value = emptyMap()
                 } else {
                     // After publishing: conversion can wait on the network for rates, and the
@@ -845,6 +864,8 @@ class TransactionsViewModel @Inject constructor(
     }
 
     fun selectPeriod(period: TimePeriod) {
+        // A relative period resolves against today, which may have moved since the last resume.
+        refreshDate()
         _selectedPeriod.value = period
     }
 
@@ -915,15 +936,25 @@ class TransactionsViewModel @Inject constructor(
     }
 
     /**
-     * Lists only rows written in [currency], with no conversion, even in unified mode.
+     * Keeps the source figure's [currency] and [unified] mode regardless of preferences.
      * The screen calls this on every return to it, so only the first call counts: a later
      * one must not undo a currency the user has since chosen. The guard lives here rather
      * than in saved UI state because a ViewModel rebuilt after process death needs the pin back.
      */
-    fun pinCurrency(currency: String) {
-        if (!pinnedCurrency.compareAndSet(null, currency)) return
-        _isUnifiedMode.value = false
+    fun pinCurrency(currency: String, unified: Boolean = false) {
+        if (!pinnedCurrency.compareAndSet(null, CurrencyPin(currency, unified))) return
+        _isUnifiedMode.value = unified
         _selectedCurrency.value = currency
+    }
+
+    /**
+     * Keeps the [category] filter on even when the period has no rows in it, so the list behind
+     * an Analytics figure in that category is empty rather than every other category. Unlike
+     * [pinCurrency] it leaves unified mode alone. Only the first call counts, and a category
+     * the user picks later can still fall away.
+     */
+    fun pinCategory(category: String) {
+        if (pinnedCategory == null) pinnedCategory = category
     }
 
     /**
@@ -966,7 +997,7 @@ class TransactionsViewModel @Inject constructor(
      * A pinned list stays on its currency even with no rows there, so it never shows another
      * currency under the card it opened from. A currency the user picked later can still fall back.
      */
-    private fun isPinned(currency: String) = currency == pinnedCurrency.value
+    private fun isPinned(currency: String) = currency == pinnedCurrency.value?.currency
 
     /**
      * Sets a custom date range filter and switches the period to CUSTOM.
@@ -993,22 +1024,9 @@ class TransactionsViewModel @Inject constructor(
         savedStateHandle["customDateRange"] = null
         // Always reset to a valid period to prevent CUSTOM with null dates
         if (_selectedPeriod.value == TimePeriod.CUSTOM) {
+            refreshDate()
             _selectedPeriod.value = TimePeriod.THIS_MONTH
         }
-    }
-
-    /**
-     * The "This Month" / "Last Month" range for the Transactions tab. Honours
-     * the user's configured budget cycle start day (e.g. 25th → 24th) so the
-     * transactions list, totals, and analytics agree on the same window — and
-     * so the two chips stay tiled with no unreachable days between them.
-     *
-     * Only ever called for a period where [TimePeriod.followsBudgetCycle] is
-     * true, so the non-null assertion cannot fire.
-     */
-    private suspend fun getCycleRange(period: TimePeriod): Pair<LocalDate, LocalDate> {
-        val startDay = userPreferencesRepository.getBudgetCycleStartDay()
-        return getCycleAwareDateRange(period, startDay)!!
     }
 
     fun deleteTransaction(transaction: TransactionEntity) {
@@ -1274,92 +1292,42 @@ class TransactionsViewModel @Inject constructor(
         return converted
     }
 
-    private fun getFilteredTransactions(
+    private fun filterPeriod(
+        data: PeriodData,
         searchQuery: String,
-        period: TimePeriod,
         category: String?,
         categories: List<String>?,
         typeFilter: TransactionTypeFilter,
-        // Resolved at the call site (which is in a coroutine) so the inner
-        // (non-suspend) Flow builder can branch on THIS_MONTH. For other
-        // periods this is ignored.
-        cycleRange: Pair<LocalDate, LocalDate>
-    ): Flow<FilteredRows> {
-        // Start with the base flow based on category filter
-        // A single category (the Analytics tap-through) is just the one-element case
-        // of the budget filter below, and has to share its split handling: a
-        // transaction split into Groceries + Dining keeps its parent category, so
-        // matching on `category` alone found nothing for either — and the
-        // available-categories auto-clear then dropped the filter and showed
-        // everything (#749).
+    ): FilteredRows {
+        // A category tap-through needs the same split handling as a budget drill-down (#749).
         val effectiveCategories = listedCategories(category, categories, this.categories.value.values.toList(), leftOut.value)
-        val range = periodRange(period, cycleRange)
-        val baseFlow = if (range == null) {
-            transactionRepository.getAllTransactions()
-        } else {
-            val (rangeStart, rangeEnd) = range
-            val (queryStart, queryEnd) = dateQueryWindow(rangeStart, rangeEnd)
-            transactionRepository.getTransactionsBetweenDates(queryStart, queryEnd).map { transactions ->
-                // The exact filter: the query window is deliberately wider, see dateQueryWindow.
-                transactions.filter { it.dateTime in rangeStart..rangeEnd }
-            }
-        }
+        val refundsByBudgetCategory = typeFilter.netsRefunds && category != null && category == pinnedCategory
+        val rows = effectiveCategories?.let { filterByCategories(data.rows, it, data.splits, refundsByBudgetCategory) } ?: data.rows
+        val splitShares = effectiveCategories?.let { CategorySplitShares(it, data.splits) }
 
-        // Apply the category filter. A transaction is included if its main category OR
-        // any of its split categories matches.
-        val categoriesFilteredFlow = if (effectiveCategories != null) {
-            baseFlow.flatMapLatest { transactions ->
-                // Observe the splits rather than snapshot them, so editing a split while
-                // this list is open re-evaluates the filter instead of leaving it stale.
-                transactionRepository.observeSplitsForActiveTransactions()
-                    .map { allSplits ->
-                        filterByCategories(transactions, effectiveCategories, allSplits) to
-                            CategorySplitShares(effectiveCategories, allSplits)
-                    }
-            }
-        } else {
-            baseFlow.map { it to null }
-        }
+        fun searched(list: List<TransactionEntity>) =
+            filterBySearch(list, searchQuery, transactionTagsMap.value, merchantAliases.value, splitShares.amountOf())
 
-        // Apply type, then search filter. Tags and aliases are read per list, so the
-        // re-run a change to either one triggers sees it.
-        return categoriesFilteredFlow.map { (rows, splitShares) ->
-            fun searched(list: List<TransactionEntity>) =
-                filterBySearch(list, searchQuery, transactionTagsMap.value, merchantAliases.value, splitShares.amountOf())
-            val refundRows = if (typeFilter.netsRefunds) searched(rows.filter { it.isRefund() }) else emptyList()
-            // Under a category filter a spend view lists the refunds that came off the category
-            // too, so the rows add up to the figure the list was opened from; the totals then
-            // count them as listed rows instead of netting them again. Unfiltered, a spend view
-            // drops refunds from its rows but nets them off its total, as Home and Insights do (#629).
-            val listRefunds = effectiveCategories != null
-            FilteredRows(
-                rows = searched(filterByType(rows, typeFilter)) + if (listRefunds) refundRows else emptyList(),
-                splitShares = splitShares,
-                refunds = if (listRefunds) emptyList() else refundRows,
-            )
-        }
+        val refundRows = if (typeFilter.netsRefunds) searched(rows.filter { it.isRefund() }) else emptyList()
+        // A category spend view lists refunds; the unfiltered spend view nets them off its total (#629).
+        val listRefunds = effectiveCategories != null
+        val listed = searched(filterByType(rows, typeFilter))
+        return FilteredRows(
+            rows = if (listRefunds && refundRows.isNotEmpty()) listed + refundRows else listed,
+            splitShares = splitShares,
+            refunds = if (listRefunds) emptyList() else refundRows,
+        )
     }
 
-    /** The inclusive date-time range [period] covers, or null when it covers all history. */
-    private fun periodRange(
+    private fun periodDates(
         period: TimePeriod,
-        cycleRange: Pair<LocalDate, LocalDate>
-    ): Pair<LocalDateTime, LocalDateTime>? {
-        val dates = when (period) {
-            TimePeriod.ALL -> null
-            TimePeriod.CUSTOM -> customDateRange.value ?: run {
-                // Guard against invalid state: CUSTOM period must have a date range
-                // This should never happen due to clearCustomDateRange() logic, but be defensive
-                android.util.Log.e("TransactionsViewModel",
-                    "CUSTOM period selected but no date range set - falling back to THIS_MONTH")
-                // Auto-correct the invalid state
-                _selectedPeriod.value = TimePeriod.THIS_MONTH
-                cycleRange
-            }
-            TimePeriod.THIS_MONTH, TimePeriod.LAST_MONTH -> cycleRange
-            else -> getDateRangeForPeriod(period)
-        } ?: return null
-        return dates.first.atStartOfDay() to dates.second.atTime(23, 59, 59)
+        customRange: Pair<LocalDate, LocalDate>?,
+        cycleStartDay: Int,
+        today: LocalDate,
+    ): Pair<LocalDate, LocalDate>? = when (period) {
+        TimePeriod.ALL -> null
+        TimePeriod.CUSTOM -> customRange ?: getCycleAwareDateRange(TimePeriod.THIS_MONTH, cycleStartDay, today)
+        else -> getCycleAwareDateRange(period, cycleStartDay, today)
     }
 }
 
@@ -1368,6 +1336,25 @@ data class TransactionsUiState(
     /** Set while a category filter is on: split rows count only their share in it (#1192). */
     val splitShares: CategorySplitShares? = null,
     val isLoading: Boolean = true
+)
+
+/** What the screen asked to list. The day counts because a relative period resolves against it. */
+private data class PeriodRequest(
+    val period: TimePeriod,
+    val customRangeEpochDays: Pair<Long, Long>?,
+    val today: LocalDate,
+)
+
+/** The dates [request] resolves to, null for All Time. */
+private data class PeriodWindow(
+    val request: PeriodRequest,
+    val dates: Pair<LocalDate, LocalDate>?,
+)
+
+private data class PeriodData(
+    val request: PeriodRequest,
+    val rows: List<TransactionEntity>,
+    val splits: List<TransactionSplitEntity>,
 )
 
 /** The listed rows, with the refunds a spend view nets off its total but doesn't list. */
@@ -1381,7 +1368,10 @@ private data class FilteredRows(
 private class ComputedList(
     val transactions: List<TransactionEntity>,
     val totals: CurrencyGroupedTotals,
-    val splitShares: CategorySplitShares?
+    val splitShares: CategorySplitShares?,
+    val request: PeriodRequest,
+    val requestedCurrency: String,
+    val listCurrency: String?,
 )
 
 enum class SortOption(@StringRes val labelRes: Int) {
@@ -1400,7 +1390,10 @@ data class FilteredTotals(
     val transfer: BigDecimal = BigDecimal.ZERO,
     val investment: BigDecimal = BigDecimal.ZERO,
     val netBalance: BigDecimal = BigDecimal.ZERO,
-    val transactionCount: Int = 0
+    val transactionCount: Int = 0,
+    /** Transfers into and out of the one account in view; null with no account filter. */
+    val transferIn: BigDecimal? = null,
+    val transferOut: BigDecimal? = null,
 )
 
 /**

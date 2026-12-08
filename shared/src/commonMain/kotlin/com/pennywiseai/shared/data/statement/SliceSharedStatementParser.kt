@@ -104,6 +104,10 @@ class SliceSharedStatementParser : SharedStatementParser {
         return results
     }
 
+    override fun recognizedRows(text: String, parsedCount: Int): Int =
+        text.lineSequence().map { it.trim() }.dropWhile { it != TABLE_HEADER }
+            .count { txnStartPattern.containsMatchIn(it) && !isPageFurniture(it) }
+
     private fun isPageFurniture(trimmed: String): Boolean =
         trimmed.startsWith(FOOTER_PREFIX) ||
             trimmed.startsWith("Need help?") ||
@@ -132,6 +136,7 @@ class SliceSharedStatementParser : SharedStatementParser {
         if (details.isEmpty()) return null
 
         val (type, merchant) = classify(details, isDebit)
+        val timestamp = checkedIstDate(year, month, day) ?: return null
 
         return SharedParsedStatementTransaction(
             amountMinor = amountMinor,
@@ -140,8 +145,10 @@ class SliceSharedStatementParser : SharedStatementParser {
             reference = reference,
             accountLast4 = accountLast4,
             bankName = BANK_NAME,
-            timestampEpochMillis = istDateToEpochMillis(year, month, day),
-            rawText = block
+            timestampEpochMillis = timestamp,
+            rawText = block,
+            balanceAfterMinor = amountToMinor(tail.groupValues[4]),
+            ruleLocalTimestamp = statementRuleTime(timestamp, hasClock = false)
         )
     }
 

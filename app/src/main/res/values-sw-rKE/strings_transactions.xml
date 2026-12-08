@@ -172,6 +172,7 @@
     <!-- Transaction totals card -->
     <string name="txn_totals_credit">Matumizi ya kadi</string>
     <string name="txn_totals_transfer">Uhamisho</string>
+    <!-- Screen-reader text for the Transfer tile's figures with one account in view; %1$s is the amount -->
     <string name="txn_totals_invest">Uwekezaji</string>
     <string name="txn_totals_net">Halisi</string>
     <string name="txn_totals_select_currency">Chagua sarafu</string>
@@ -211,6 +212,7 @@
     <string name="txn_list_filter_account">Akaunti</string>
     <string name="txn_list_filter_category">Kategoria</string>
     <string name="txn_list_filters">Vichujio</string>
+    <string name="txn_list_remove_filter">Ondoa kichujio: %1$s</string>
     <string name="txn_list_categories_all_except">Zote isipokuwa %1$s</string>
     <plurals name="txn_list_categories_count">
         <item quantity="one">Kategoria %1$d</item>

@@ -33,12 +33,18 @@ data class Transactions(
     val alsoTag: String? = null,
     /** Only rows written in [currency], even in unified mode: the list behind one currency's figure. */
     val currencyOnly: Boolean = false,
+    /** Convert every matching row to the figure's [currency], even if preferences change. */
+    val unifiedCurrencyPinned: Boolean = false,
     /**
      * Only [profileId]'s rows (null for all profiles), whatever profile is selected: the list
      * behind a figure worked out in that profile. The selection itself is left as it is.
      */
     val profilePinned: Boolean = false,
     val profileId: Long? = null,
+    /** Keeps [category] on even when its days hold no rows in it: the list behind a figure in that category. */
+    val categoryPinned: Boolean = false,
+    /** Subcategories counted separately from the selected figure. */
+    val excludedCategories: List<String> = emptyList(),
     // Set by an explicit open from Home ("See all", search): a new entry, so the
     // list's ViewModel starts over instead of keeping filters picked in the tab.
     val openId: Long = 0L
@@ -123,7 +129,8 @@ data object UnrecognizedSms : NavKey
 data object Faq : NavKey
 
 @Serializable
-data object Rules : NavKey
+// offerApplyRuleId: a rule just created, whose "apply to past transactions" sheet the list offers once.
+data class Rules(val offerApplyRuleId: String? = null) : NavKey
 
 @Serializable
 data class CreateRule(val ruleId: String? = null, val duplicateFromId: String? = null) : NavKey
@@ -225,10 +232,17 @@ data class TransactionsWithFilter(
     val currencyOnly: Boolean = false,
     /** Every profile's rows, whatever profile is selected: the list behind a budget, which counts them all. */
     val allProfiles: Boolean = false,
+    /** Only [profileId]'s rows (null for every profile), whatever profile is selected: the list behind a figure worked out in it. */
+    val profilePinned: Boolean = false,
+    val profileId: Long? = null,
     /** A "More from"/"More in" row's profile: the list keeps to it when one profile is selected. */
     val rowProfileId: Long? = null,
     /** A budget's other lines, which count their own spend: left out of [category]'s list where they're its sub-categories (#1425). */
-    val withoutCategories: List<String> = emptyList()
+    val withoutCategories: List<String> = emptyList(),
+    /** A [com.pennywiseai.tracker.domain.model.TransactionTypeFilter] name; null lists every type. */
+    val type: String? = null,
+    /** One account's rows, by its `"${bankName}_${accountLast4}"` key: an account's balance chart point. */
+    val account: String? = null
 ) : NavKey
 
 /**

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The category icon picker (CategoryIconPicker) and the edit dialog's icon row. -->
+<resources>
+    <string name="category_edit_icon">Ikona</string>
+    <string name="category_edit_icon_default">Výchozí</string>
+    <string name="category_icon_picker_title">Vyberte ikonu</string>
+    <string name="category_icon_search">Hledat ikony</string>
+    <string name="category_icon_clear_search">Vymazat hledání</string>
+    <string name="category_icon_close">Zavřít</string>
+    <!-- %1$s = the search text -->
+    <string name="category_icon_no_results">Žádné ikony neodpovídají „%1$s“</string>
+    <string name="category_icon_section_emoji">Emoji z klávesnice</string>
+    <!-- Picker sections -->
+    <string name="category_icon_section_money">Peníze</string>
+    <string name="category_icon_section_food">Jídlo</string>
+    <string name="category_icon_section_shopping">Nákupy</string>
+    <string name="category_icon_section_transport">Doprava a cestování</string>
+    <string name="category_icon_section_home">Domov a účty</string>
+    <string name="category_icon_section_health">Zdraví</string>
+    <string name="category_icon_section_people">Lidé a práce</string>
+    <string name="category_icon_section_tech">Technologie</string>
+    <string name="category_icon_section_leisure">Volný čas</string>
+    <string name="category_icon_section_other">Ostatní</string>
+    <!-- Icon names, shown under each tile and matched by search -->
+</resources>

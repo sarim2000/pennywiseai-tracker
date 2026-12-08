@@ -52,10 +52,29 @@ class BalanceRowsAfterTest {
         assertEquals(0, BigDecimal("900").compareTo(normal.first().creditLimit))
 
         val rebuild = dao.getBalanceRowsAfter("Test Bank", "1111", at(0), frozenBefore = java.time.LocalDateTime.now().plusMinutes(1))
-        assertEquals(listOf(true, false, false, false, false, false), rebuild.map { it.derived })
+        assertEquals(List(6) { false }, rebuild.map { it.derived }) // every survivor is an anchor (#1710)
 
         // A delta row created after the rebuild began is still derived.
         val midRebuild = dao.getBalanceRowsAfter("Test Bank", "1111", at(0), frozenBefore = java.time.LocalDateTime.now().minusMinutes(1))
         assertEquals(listOf(true, false, true, false, false, false), midRebuild.map { it.derived })
+    }
+
+    /** The paged read agrees with the full one and the own-row read stays on one account. */
+    @Test fun pagesTheSameRowsAndFindsTheOwnRowByAccount() = runBlocking {
+        val dao = db.accountBalanceDao()
+        fun row(account: String, h: Int, txnId: Long?) = AccountBalanceEntity(
+            bankName = "Test Bank", accountLast4 = account, balance = BigDecimal("100"), timestamp = at(h),
+            transactionId = txnId, sourceType = "MANUAL"
+        )
+        listOf(row("1111", 1, 5), row("1111", 2, null), row("1111", 3, 5), row("2222", 1, 5))
+            .forEach { dao.insertBalance(it) }
+
+        val first = dao.getBalanceRowsAfterPage("Test Bank", "1111", at(0), null, 2)
+        assertEquals(listOf(at(1), at(2)), first.map { it.timestamp })
+        val next = dao.getBalanceRowsAfterPage("Test Bank", "1111", first.last().timestamp, null, 2)
+        assertEquals(listOf(at(3)), next.map { it.timestamp })
+
+        assertEquals(at(1), dao.getOwnBalanceRow("Test Bank", "1111", 5)!!.timestamp)
+        assertEquals("2222", dao.getOwnBalanceRow("Test Bank", "2222", 5)!!.accountLast4)
     }
 }

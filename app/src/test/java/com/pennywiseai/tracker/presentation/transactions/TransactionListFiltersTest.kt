@@ -9,6 +9,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.repository.aggregateBudgetCategorySpending
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.model.filterTrackedByProfile
+import com.pennywiseai.tracker.presentation.common.filterTrackedTransactionsByAccount
 import com.pennywiseai.tracker.presentation.common.filterTransactionsByAccount
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -234,9 +235,100 @@ class TransactionListFiltersTest {
     }
 
     @Test
+    fun `a wallet account includes its bank's transactions with no account suffix`() {
+        val rows = listOf(tx(1, bank = "eMola", last4 = null), tx(2, bank = "eMola"), tx(3, bank = "M-Pesa", last4 = null))
+        assertEquals(listOf(1L), ids(filterTransactionsByAccount(rows, "eMola_WALLET")))
+    }
+
+    @Test
     fun `no account filter keeps every row`() {
         val rows = listOf(tx(1), tx(2, last4 = "5678"))
         assertEquals(rows, filterTransactionsByAccount(rows, null))
+    }
+
+    // ─── Tracked rows of one account ─────────────────────────────────────────
+
+    /** A manual transfer filed under its source "Test Bank ••[from]" into "Test Bank ••[to]". */
+    private fun transfer(id: Long, from: String, to: String, profileId: Long? = null) =
+        tx(id, type = TransactionType.TRANSFER, last4 = from, profileId = profileId).copy(
+            fromBankName = "Test Bank",
+            fromAccount = from,
+            toBankName = "Test Bank",
+            toAccount = to,
+        )
+
+    private val target = "Test Bank_1234"
+
+    @Test
+    fun `a transfer from an ignored account still shows under its tracked target`() {
+        val rows = listOf(transfer(1, from = "0000", to = "1234"))
+        assertEquals(listOf(1L), ids(filterTrackedTransactionsByAccount(rows, target, null, setOf(ignoredKey), emptyMap())))
+    }
+
+    @Test
+    fun `an ignored account shows none of its transfers, either way`() {
+        val rows = listOf(transfer(1, from = "0000", to = "1234"), transfer(2, from = "1234", to = "0000"))
+        assertEquals(emptyList<Long>(), ids(filterTrackedTransactionsByAccount(rows, ignoredKey, null, setOf(ignoredKey), emptyMap())))
+    }
+
+    @Test
+    fun `a transfer from another profile's account shows under the target in the target's profile`() {
+        val rows = listOf(transfer(1, from = "0000", to = "1234"))
+        val profiles = mapOf(3L to setOf(ignoredKey), ProfileEntity.PERSONAL_ID to setOf(target))
+        assertEquals(listOf(1L), ids(filterTrackedTransactionsByAccount(rows, target, ProfileEntity.PERSONAL_ID, emptySet(), profiles)))
+        assertEquals(emptyList<Long>(), ids(filterTrackedTransactionsByAccount(rows, target, 3, emptySet(), profiles)))
+    }
+
+    @Test
+    fun `a profile set on the transfer itself wins over the target account's`() {
+        val rows = listOf(transfer(1, from = "0000", to = "1234", profileId = 3))
+        val profiles = mapOf(ProfileEntity.PERSONAL_ID to setOf(target))
+        assertEquals(emptyList<Long>(), ids(filterTrackedTransactionsByAccount(rows, target, ProfileEntity.PERSONAL_ID, emptySet(), profiles)))
+        assertEquals(listOf(1L), ids(filterTrackedTransactionsByAccount(rows, target, 3, emptySet(), profiles)))
+    }
+
+    @Test
+    fun `the account's own rows are still judged by the account`() {
+        val rows = listOf(tx(1), transfer(2, from = "1234", to = "0000"))
+        val profiles = mapOf(3L to setOf(target))
+        assertEquals(listOf(1L, 2L), ids(filterTrackedTransactionsByAccount(rows, target, 3, emptySet(), profiles)))
+        assertEquals(emptyList<Long>(), ids(filterTrackedTransactionsByAccount(rows, target, ProfileEntity.PERSONAL_ID, emptySet(), profiles)))
+    }
+
+    @Test
+    fun `with no account filter only tracked rows are kept`() {
+        val rows = listOf(transfer(1, from = "0000", to = "1234"), tx(2))
+        assertEquals(listOf(2L), ids(filterTrackedTransactionsByAccount(rows, null, null, setOf(ignoredKey), emptyMap())))
+    }
+
+    @Test
+    fun `a wallet's own rows are judged like the unfiltered list, not by the other-side rule`() {
+        val wallet = "eMola_WALLET"
+        val rows = listOf(tx(1, bank = "eMola", last4 = null))
+        val profiles = mapOf(3L to setOf(wallet))
+        // Unfiltered, a row with no account number counts as Personal (hidden under Business).
+        assertEquals(ids(filterTrackedByProfile(rows, 3, emptySet(), profiles)), ids(filterTrackedTransactionsByAccount(rows, wallet, 3, emptySet(), profiles)))
+        assertEquals(ids(filterTrackedByProfile(rows, ProfileEntity.PERSONAL_ID, emptySet(), profiles)), ids(filterTrackedTransactionsByAccount(rows, wallet, ProfileEntity.PERSONAL_ID, emptySet(), profiles)))
+    }
+
+    @Test
+    fun `an own row the profile drops does not hide the transfer`() {
+        val savings = "Test Bank_5678"
+        val income = tx(1, type = TransactionType.INCOME, last4 = "5678", profileId = 3)
+        val rows = listOf(income, transfer(2, from = "1234", to = "5678"))
+        assertEquals(listOf(2L), ids(filterTrackedTransactionsByAccount(rows, savings, ProfileEntity.PERSONAL_ID, emptySet(), emptyMap())))
+        // In the profile that tracks the income, the income still hides the transfer.
+        assertEquals(listOf(1L), ids(filterTrackedTransactionsByAccount(rows, savings, 3, emptySet(), emptyMap())))
+    }
+
+    @Test
+    fun `with no account filter the result is the tracked rows`() {
+        val rows = listOf(transfer(1, from = "0000", to = "1234"), tx(2), tx(3, profileId = 3))
+        val profiles = mapOf(3L to setOf(target))
+        assertEquals(
+            filterTrackedByProfile(rows, 3, setOf(ignoredKey), profiles),
+            filterTrackedTransactionsByAccount(rows, "", 3, setOf(ignoredKey), profiles),
+        )
     }
 
     // ─── Tag ─────────────────────────────────────────────────────────────────
@@ -355,6 +447,16 @@ class TransactionListFiltersTest {
     @Test
     fun `income that is not a refund is not pulled in by its budget category`() {
         assertEquals(emptyList<Long>(), listed(refund(1, "Food", impact = BudgetImpactType.ADD_TO_LIMIT), filter = setOf("Food")))
+    }
+
+    @Test
+    fun `a spending figure qualifies a split refund only by its budget category`() {
+        val childRefund = refund(1, "Coffee")
+        val split = split(1, "Food")
+
+        assertEquals(listOf(1L), listed(childRefund, filter = setOf("Food"), splits = listOf(split)))
+        val scoped = filterByCategories(listOf(childRefund), setOf("Food"), listOf(split), refundsByBudgetCategory = true)
+        assertEquals(emptyList<Long>(), ids(scoped))
     }
 
     @Test

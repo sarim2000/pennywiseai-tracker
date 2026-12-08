@@ -318,7 +318,6 @@
     <string name="rules_group_banking">Benki &amp; Uwekezaji</string>
     <string name="rules_group_healthcare">Afya</string>
     <string name="rules_group_other">Nyingine</string>
-    <string name="rules_footer_info">Kanuni zinatumika moja kwa moja kwa miamala mipya. Kanuni zenye kipaumbele cha juu huendeshwa kwanza.</string>
     <string name="rules_summary_small_payments">Kiasi &lt; 200</string>
     <string name="rules_summary_upi_cashback">Kiasi &lt; 10 kutoka NPCI</string>
     <string name="rules_summary_salary">Pesa zinazoingia zenye maneno ya mshahara</string>
@@ -506,7 +505,6 @@
     <string name="rules_category_name_placeholder">mf., Kodi ya nyumba</string>
     <string name="rules_merchant_placeholder">mf., Amazon</string>
     <string name="rules_description_value_placeholder">mf., Malipo ya usajili wa kila mwezi</string>
-    <string name="rules_account_bank_label">Akaunti / Jina la Benki</string>
     <string name="rules_tag_name_label">Jina la Lebo</string>
     <!-- Rule preview sentence: "When <conditions>, <actions>" -->
     <string name="rules_preview_title">Hakiki ya Kanuni</string>

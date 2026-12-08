@@ -176,6 +176,7 @@ open class UserPreferencesRepository internal constructor(
         // receiver. Device-local; never the incremental cursor above.
         val LAST_SCAN_RECORD = stringPreferencesKey("last_scan_record")
         val LAST_LIVE_SMS_AT = longPreferencesKey("last_live_sms_at")
+        val HIDE_BANK_SMS_ALERTS = booleanPreferencesKey("hide_bank_sms_alerts")
         val BASE_CURRENCY = stringPreferencesKey("base_currency")
 
         // Calendar month ("2026-07") the monthly share prompt was last acted on or
@@ -400,7 +401,7 @@ open class UserPreferencesRepository internal constructor(
             K.ONBOARDING_CURRENCY,
             K.SCHEDULED_FOLDER_BACKUP_ENABLED, K.SCHEDULED_FOLDER_BACKUP_TREE_URI,
             K.SCHEDULED_FOLDER_BACKUP_LAST_TIMESTAMP, K.SCHEDULED_FOLDER_BACKUP_LAST_SKIPPED_RECEIPTS,
-            K.LAST_SCAN_RECORD, K.LAST_LIVE_SMS_AT
+            K.LAST_SCAN_RECORD, K.LAST_LIVE_SMS_AT, K.HIDE_BANK_SMS_ALERTS
         ).map { it.name }.toSet()
 
         // A photo is a file on the old phone; only a built-in avatar means anything elsewhere.
@@ -1010,6 +1011,15 @@ open class UserPreferencesRepository internal constructor(
     override suspend fun setLastLiveSmsAt(millis: Long) {
         dataStore.edit { preferences ->
             preferences[PreferencesKeys.LAST_LIVE_SMS_AT] = millis
+        }
+    }
+
+    override val hideBankSmsAlerts: Flow<Boolean> = dataStore.data
+        .map { preferences -> preferences[PreferencesKeys.HIDE_BANK_SMS_ALERTS] ?: false }
+
+    override suspend fun setHideBankSmsAlerts(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.HIDE_BANK_SMS_ALERTS] = enabled
         }
     }
 

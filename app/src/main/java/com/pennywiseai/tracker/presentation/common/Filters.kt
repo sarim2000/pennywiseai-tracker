@@ -6,8 +6,12 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.res.stringResource
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.domain.model.BudgetCycle
+import com.pennywiseai.tracker.domain.model.filterTrackedByProfile
+import com.pennywiseai.tracker.domain.model.isTracked
 import com.pennywiseai.tracker.utils.DateRangeUtils
 import java.time.LocalDate
 import java.time.YearMonth
@@ -116,6 +120,9 @@ fun TimePeriod.chipLabel(
  * An account is identified by the key `"${bankName}_${accountNumber}"`. A
  * transaction's `accountNumber` holds the same last-4 digits as an account's
  * `accountLast4`, so this key matches [AccountOption.key] from [accountOptions].
+ * A standalone transfer naming the account as its target or source is kept too,
+ * though it's filed under one side only ([TransferRows.isListedUnder]),
+ * as on the account's details screen.
  *
  * @param accountKey null/blank means "All accounts" (no filtering)
  */
@@ -125,7 +132,52 @@ fun filterTransactionsByAccount(
 ): List<TransactionEntity> {
     if (accountKey.isNullOrBlank()) return transactions
     return transactions.filter { tx ->
-        "${tx.bankName}_${tx.accountNumber}" == accountKey
+        isFiledUnder(tx, accountKey) || TransferRows.isListedUnder(tx, accountKey, transactions)
+    }
+}
+
+/** Whether [tx] is filed under the account [accountKey] itself, a wallet's rows (no account number) included. */
+private fun isFiledUnder(tx: TransactionEntity, accountKey: String): Boolean {
+    val wallet = tx.bankName != null && tx.accountNumber == null &&
+        "${tx.bankName}_${AccountBalanceEntity.WALLET_ACCOUNT_MARKER}" == accountKey
+    return "${tx.bankName}_${tx.accountNumber}" == accountKey || wallet
+}
+
+/**
+ * The tracked rows ([isTracked]) of the account [accountKey], as the Transactions list
+ * shows them. A transfer listed under the account from its other side
+ * ([TransferRows.isListedUnder]) is filed under that other account, so it is judged by
+ * the viewed account instead: kept while the viewed account isn't ignored and is in
+ * [profileId] (a profile set on the row itself still wins). The account's details
+ * screen lists it the same way, so the two lists agree.
+ *
+ * With no account filter this is [filterTrackedByProfile] alone.
+ */
+fun filterTrackedTransactionsByAccount(
+    transactions: List<TransactionEntity>,
+    accountKey: String?,
+    profileId: Long?,
+    ignoredAccountKeys: Set<String>,
+    profileAccountKeys: Map<Long, Set<String>>,
+): List<TransactionEntity> {
+    if (accountKey.isNullOrBlank()) {
+        return filterTrackedByProfile(transactions, profileId, ignoredAccountKeys, profileAccountKeys)
+    }
+    val accountProfile = profileAccountKeys.entries.firstOrNull { (_, keys) -> accountKey in keys }?.key
+        ?: ProfileEntity.PERSONAL_ID
+    val accountIgnored = accountKey in ignoredAccountKeys
+    // "The account already has its own row" only counts rows this profile tracks: a row the
+    // filter drops must not hide the transfer too.
+    val ownTracked = transactions.filter {
+        isFiledUnder(it, accountKey) && it.isTracked(profileId, ignoredAccountKeys, profileAccountKeys)
+    }
+    return transactions.filter { tx ->
+        if (isFiledUnder(tx, accountKey)) {
+            tx.isTracked(profileId, ignoredAccountKeys, profileAccountKeys)
+        } else {
+            TransferRows.isListedUnder(tx, accountKey, ownTracked) &&
+                !accountIgnored && (profileId == null || (tx.profileId ?: accountProfile) == profileId)
+        }
     }
 }
 

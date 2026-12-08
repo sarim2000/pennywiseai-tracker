@@ -30,14 +30,19 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -101,6 +106,12 @@ class TransactionsViewModelListTest {
     private fun <T> afterFiltersSet(value: () -> T) = filtersSet.filter { it }.map { value() }
 
     private val tagsById = MutableStateFlow<Map<Long, List<String>>>(emptyMap())
+    private val ledgerRows = MutableStateFlow<List<TransactionEntity>>(emptyList())
+    private val ledgerSplits = MutableStateFlow<List<TransactionSplitEntity>>(emptyList())
+
+    // Room starts observing on collection, not on the DAO call, so count collections.
+    private var ledgerCollections = 0
+    private var splitCollections = 0
 
     private fun start(
         rows: List<TransactionEntity>,
@@ -112,12 +123,18 @@ class TransactionsViewModelListTest {
         profileId: Long? = null,
         unified: Boolean = false,
         conversions: CurrencyConversionService = mockk(relaxed = true),
+        period: TimePeriod = TimePeriod.ALL,
+        background: CoroutineDispatcher = dispatcher,
     ) {
+        ledgerRows.value = rows
+        ledgerSplits.value = splits
         val transactions = mockk<TransactionRepository> {
-            every { getAllTransactions() } returns afterFiltersSet { rows }
+            every { getAllTransactions() } returns filtersSet.combine(ledgerRows) { ready, latest -> latest.takeIf { ready } }
+                .filterNotNull()
+                .onStart { ledgerCollections++ }
             // Only for the VM's first run, on its default period, which selectPeriod below replaces.
             every { getTransactionsBetweenDates(any<LocalDateTime>(), any<LocalDateTime>()) } returns afterFiltersSet { rows }
-            every { observeSplitsForActiveTransactions() } returns flowOf(splits)
+            every { observeSplitsForActiveTransactions() } returns ledgerSplits.onStart { splitCollections++ }
             every { getAllCurrencies() } returns flowOf(rows.map { it.currency }.distinct())
             every { observeRecentCategoryUsage() } returns flowOf(emptyList())
             every { getCurrenciesForPeriod(any(), any()) } returns flowOf(rows.map { it.currency }.distinct())
@@ -144,9 +161,9 @@ class TransactionsViewModelListTest {
         val groups = mockk<TransactionGroupRepository> { every { getAllGroups() } returns flowOf(emptyList()) }
         viewModel = TransactionsViewModel(
             transactions, categoryRepo, tags, aliasRepo, prefs, conversions, accounts, cards, ignored,
-            profiles, groups, mockk(relaxed = true), mockk(relaxed = true), SavedStateHandle(), mockk<Context>(relaxed = true), dispatcher,
+            profiles, groups, mockk(relaxed = true), mockk(relaxed = true), SavedStateHandle(), mockk<Context>(relaxed = true), background,
         )
-        viewModel.selectPeriod(TimePeriod.ALL)
+        viewModel.selectPeriod(period)
     }
 
     @Before
@@ -223,6 +240,30 @@ class TransactionsViewModelListTest {
     }
 
     @Test
+    fun `filter changes share one live ledger query with category options`() = runTest(dispatcher) {
+        val earlierRow = row(1, merchant = "Sample Cafe", date = earlier)
+        val newerRow = row(2)
+        start(rows = listOf(earlierRow, newerRow))
+        assertListed(listOf(2L, 1L))
+
+        viewModel.setSortOption(SortOption.DATE_OLDEST)
+        assertListed(listOf(1L, 2L))
+        viewModel.updateSearchQuery("Cafe")
+        assertListed(listOf(1L))
+
+        val added = row(3, merchant = "Example Cafe", category = "Others")
+        ledgerRows.value = listOf(added, earlierRow, newerRow)
+        ledgerSplits.value = listOf(TransactionSplitEntity(transactionId = 3, category = "Groceries", amount = BigDecimal.TEN))
+        assertListed(listOf(1L, 3L))
+        assertTrue("Groceries" in viewModel.availableCategories.value)
+
+        viewModel.setCategoryFilter("Groceries")
+        assertListed(listOf(3L))
+        assertEquals(1, ledgerCollections)
+        assertEquals(1, splitCollections)
+    }
+
+    @Test
     fun `a category found only in a split filters the list and stays available`() = runTest(dispatcher) {
         val living = CategoryEntity(id = 10, name = "Living", color = "#000000")
         val rent = CategoryEntity(id = 11, name = "Rent", color = "#000000", parentId = 10)
@@ -237,6 +278,55 @@ class TransactionsViewModelListTest {
         val available = withTimeout(10_000) { viewModel.availableCategories.first { it.isNotEmpty() } }
         assertEquals(listOf("Food", "Groceries", "Living", "Rent"), available)
         assertEquals("Groceries", viewModel.categoryFilter.value)
+    }
+
+    // A navigation sets the period and the currency or category in one go. Main runs ahead of
+    // the background here, as on a device, so those filters reach the list before the new
+    // period's rows: matched against the old period's rows they'd be lost.
+    private val thisMonth = LocalDate.now()
+    private val lastMonth = thisMonth.withDayOfMonth(1).minusDays(1)
+
+    @Test
+    fun `a navigated currency found only in the navigated period is kept`() = runTest(dispatcher) {
+        start(
+            // Last month has both currencies, so a wrong fallback to INR would stick.
+            rows = listOf(
+                row(1, currency = "INR", date = thisMonth),
+                row(2, currency = "EUR", date = lastMonth),
+                row(3, currency = "INR", date = lastMonth),
+            ),
+            period = TimePeriod.THIS_MONTH,
+            background = StandardTestDispatcher(testScheduler),
+        )
+        assertListed(listOf(1L))
+        assertEquals("INR", viewModel.selectedCurrency.value)
+
+        viewModel.applyNavigationFilters(category = null, merchant = null, period = "LAST_MONTH", currency = "EUR")
+        assertListed(listOf(2L))
+        assertEquals("EUR", viewModel.selectedCurrency.value)
+
+        // A currency the period doesn't have still falls back once that period's rows load.
+        viewModel.selectPeriod(TimePeriod.THIS_MONTH)
+        assertListed(listOf(1L))
+        assertEquals("INR", viewModel.selectedCurrency.value)
+    }
+
+    @Test
+    fun `a navigated category found only in the navigated period is kept`() = runTest(dispatcher) {
+        start(
+            rows = listOf(row(1, date = thisMonth), row(2, category = "Travel", date = lastMonth), row(3, date = lastMonth)),
+            categories = listOf(CategoryEntity(name = "Food", color = "#000000"), CategoryEntity(name = "Travel", color = "#000000")),
+            period = TimePeriod.THIS_MONTH,
+            background = StandardTestDispatcher(testScheduler),
+        )
+        // A budget line's list: navigating away drops its leftOut, which refreshes the chips.
+        viewModel.setCategoryFilter("Food")
+        viewModel.leaveOutOf("Food", listOf("Groceries"))
+        assertListed(listOf(1L))
+
+        viewModel.applyNavigationFilters(category = "Travel", merchant = null, period = "LAST_MONTH", currency = null)
+        assertListed(listOf(2L))
+        assertEquals("Travel", viewModel.categoryFilter.value)
     }
 
     @Test

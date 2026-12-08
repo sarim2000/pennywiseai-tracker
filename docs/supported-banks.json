@@ -1,6 +1,6 @@
 {
-  "totalBanks": 179,
-  "totalCountries": 26,
+  "totalBanks": 183,
+  "totalCountries": 27,
   "countries": [
     {
       "country": "India",
@@ -83,6 +83,14 @@
       "banks": ["Bankino", "Mellat Bank", "Melli Bank", "Parsian Bank", "Pasargad Bank", "blu Bank"]
     },
     {
+      "country": "Sri Lanka",
+      "flag": "🇱🇰",
+      "currency": "LKR",
+      "symbol": "Rs",
+      "bankCount": 6,
+      "banks": ["Commercial Bank of Ceylon", "Hatton National Bank", "National Development Bank", "National Savings Bank", "Nations Trust Bank", "Sampath Bank"]
+    },
+    {
       "country": "Bangladesh",
       "flag": "🇧🇩",
       "currency": "BDT",
@@ -91,28 +99,20 @@
       "banks": ["BRAC Bank", "City Bank (Bangladesh)", "IFIC Bank (Bangladesh)", "Standard Chartered Bank (Bangladesh)", "bKash"]
     },
     {
+      "country": "Egypt",
+      "flag": "🇪🇬",
+      "currency": "EGP",
+      "symbol": "E£",
+      "bankCount": 5,
+      "banks": ["Arab Bank", "Banque Misr", "CIB Egypt", "Mashreq Egypt", "National Bank of Egypt"]
+    },
+    {
       "country": "Jordan",
       "flag": "🇯🇴",
       "currency": "JOD",
       "symbol": "JD",
       "bankCount": 5,
       "banks": ["Bank al Etihad", "Islamic International Arab Bank", "Jordan Islamic Bank", "Orange Money", "Safwa Islamic Bank"]
-    },
-    {
-      "country": "Sri Lanka",
-      "flag": "🇱🇰",
-      "currency": "LKR",
-      "symbol": "Rs",
-      "bankCount": 5,
-      "banks": ["Commercial Bank of Ceylon", "National Development Bank", "National Savings Bank", "Nations Trust Bank", "Sampath Bank"]
-    },
-    {
-      "country": "Egypt",
-      "flag": "🇪🇬",
-      "currency": "EGP",
-      "symbol": "E£",
-      "bankCount": 4,
-      "banks": ["Arab Bank", "CIB Egypt", "Mashreq Egypt", "National Bank of Egypt"]
     },
     {
       "country": "Mozambique",
@@ -153,6 +153,14 @@
       "symbol": "Ksh",
       "bankCount": 2,
       "banks": ["Equity Bank", "M-PESA"]
+    },
+    {
+      "country": "Qatar",
+      "flag": "🇶🇦",
+      "currency": "QAR",
+      "symbol": "ر.ق",
+      "bankCount": 2,
+      "banks": ["Doha Bank", "QNB Qatar"]
     },
     {
       "country": "United Kingdom",

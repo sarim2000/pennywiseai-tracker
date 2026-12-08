@@ -43,7 +43,7 @@ class Converters {
     @ColumnTypeConverter
     fun toLocalDateTime(value: String?): LocalDateTime? {
         return value?.let { dateStr ->
-            try {
+            parseStoredDateTime(dateStr) ?: try {
                 // Try ISO format first (with 'T')
                 LocalDateTime.parse(dateStr, dateTimeFormatter)
             } catch (e: Exception) {
@@ -168,4 +168,64 @@ class Converters {
     @ColumnTypeConverter fun toWebhookRangePreset(value: String): WebhookRangePreset = WebhookRangePreset.valueOf(value)
     @ColumnTypeConverter fun fromWebhookSyncReason(value: WebhookSyncReason): String = value.name
     @ColumnTypeConverter fun toWebhookSyncReason(value: String): WebhookSyncReason = WebhookSyncReason.valueOf(value)
+}
+
+/**
+ * The stored shapes, "2025-08-01T18:17", "2025-08-01T18:17:16", "2025-08-01T18:17:16.123"
+ * and "2025-08-01 18:17:16", read without [DateTimeFormatter]. Room reads three of these per
+ * transaction row, and the formatter's parse context and field resolution made them the
+ * largest cost of loading a ledger. Null for any other shape or an out-of-range field, which
+ * the formatters then parse, adjust or reject exactly as before.
+ */
+internal fun parseStoredDateTime(text: String): LocalDateTime? {
+    val length = text.length
+    if (length < 16 || text[4] != '-' || text[7] != '-' || text[13] != ':') return null
+    val spaced = when (text[10]) {
+        'T' -> false
+        ' ' -> true
+        else -> return null
+    }
+    val year = digits(text, 0, 4)
+    val month = digits(text, 5, 2)
+    val day = digits(text, 8, 2)
+    val hour = digits(text, 11, 2)
+    val minute = digits(text, 14, 2)
+    if (year < 0 || month < 0 || day < 0 || hour < 0 || minute < 0) return null
+    // The spaced pattern's yyyy is year-of-era, which has no year 0.
+    if (spaced && year == 0) return null
+    var second = 0
+    var nano = 0
+    if (length == 16) {
+        // The spaced pattern requires seconds.
+        if (spaced) return null
+    } else {
+        if (length < 19 || text[16] != ':') return null
+        second = digits(text, 17, 2)
+        if (second < 0) return null
+        if (length > 19) {
+            // A fraction of 1 to 9 digits, only in the ISO form.
+            if (spaced || text[19] != '.' || length == 20 || length > 29) return null
+            val fraction = digits(text, 20, length - 20)
+            if (fraction < 0) return null
+            nano = fraction * POWERS_OF_TEN[29 - length]
+        }
+    }
+    return try {
+        LocalDateTime.of(year, month, day, hour, minute, second, nano)
+    } catch (e: java.time.DateTimeException) {
+        null
+    }
+}
+
+private val POWERS_OF_TEN = IntArray(9) { var p = 1; repeat(it) { p *= 10 }; p }
+
+/** The [count] ASCII digits at [start] as a number, or -1 if any isn't a digit. */
+private fun digits(text: String, start: Int, count: Int): Int {
+    var value = 0
+    for (i in start until start + count) {
+        val digit = text[i] - '0'
+        if (digit !in 0..9) return -1
+        value = value * 10 + digit
+    }
+    return value
 }

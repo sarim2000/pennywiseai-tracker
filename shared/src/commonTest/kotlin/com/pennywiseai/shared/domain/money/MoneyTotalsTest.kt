@@ -7,7 +7,6 @@ import com.pennywiseai.shared.SharedRecentTransactionItem
 import com.pennywiseai.shared.SharedSubscriptionItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class MoneyTotalsTest {
@@ -78,15 +77,6 @@ class MoneyTotalsTest {
         assertEquals(12, budget.categoryBreakdowns.single().percentUsed) // 12.74%
     }
 
-    @Test
-    fun spendingTypes_excludeIncomeTransfersAndInvestments() {
-        assertTrue(MoneyTotals.isSpendingType("EXPENSE"))
-        assertTrue(MoneyTotals.isSpendingType("CREDIT"))
-        assertFalse(MoneyTotals.isSpendingType("INCOME"))
-        assertFalse(MoneyTotals.isSpendingType("TRANSFER"))
-        assertFalse(MoneyTotals.isSpendingType("INVESTMENT"))
-    }
-
     private val usdToInr = CurrencyConverter.fromRates("INR", listOf(Triple("USD", "INR", 83_500_000L)))
 
     private fun txn(amountMinor: Long, currency: String) = SharedRecentTransactionItem(
@@ -100,6 +90,16 @@ class MoneyTotalsTest {
         val total = usdToInr.totalOf(listOf(txn(100_000, "INR"), txn(1_250, "USD"), txn(900, "EUR")))
         // $12.50 x 83.5 = 1,043.75
         assertEquals(ConvertedTotal("INR", 204_375, listOf(CurrencyTotal("EUR", 900))), total)
+    }
+
+    @Test
+    fun converter_keeps_original_currency_when_converted_sum_exceeds_storage() {
+        val converter = CurrencyConverter.fromRates("INR", listOf(Triple("USD", "INR", 900_000_000_000L)))
+        val first = txn(6_000_000_000_000L, "USD")
+        assertEquals(5_400_000_000_000_000_000L, converter.convert(first.amountMinor, first.currency))
+        val total = converter.totalOf(listOf(first, first))
+        assertTrue(total.isTotalUnavailable)
+        assertEquals(listOf(CurrencyTotal("USD", 12_000_000_000_000L)), total.unconverted)
     }
 
     @Test

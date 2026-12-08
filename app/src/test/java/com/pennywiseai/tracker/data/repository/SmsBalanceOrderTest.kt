@@ -2,7 +2,7 @@ package com.pennywiseai.tracker.data.repository
 
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.AccountBalanceDao
-import com.pennywiseai.tracker.data.database.dao.BalanceRowAfter
+import com.pennywiseai.tracker.data.database.dao.BalanceRowAt
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.withTransaction
@@ -47,20 +47,25 @@ class SmsBalanceOrderTest {
             "getLatestBalance" -> rows.filter(::account).maxByOrNull { it.timestamp }
             "getBalanceAtOrBefore" -> rows.filter { account(it) && it.timestamp <= args[2] as LocalDateTime }
                 .maxByOrNull { it.timestamp }
-            "getBalanceRowsAfter" -> rows.filter { account(it) && it.timestamp > args[2] as LocalDateTime }
+            "getBalanceRowsAfterPage" -> rows.filter { account(it) && it.timestamp > args[2] as LocalDateTime }
                 .sortedBy { it.timestamp }
                 .map {
                     val frozenBefore = args[3] as LocalDateTime?
                     val derived = it.sourceType == "TRANSACTION" &&
-                        ((it.smsSource == null && (frozenBefore == null || it.createdAt >= frozenBefore)) ||
-                            (it.smsSource != null && stated[it.transactionId] == false))
-                    BalanceRowAfter(it.id, it.balance, it.creditLimit, derived)
-                }
+                        (frozenBefore == null || it.createdAt >= frozenBefore) &&
+                        (it.smsSource == null || stated[it.transactionId] == false)
+                    BalanceRowAt(it.id, it.balance, it.creditLimit, derived, it.timestamp)
+                }.take(args[4] as Int)
             "getBalancesForTransaction" -> rows.filter { it.transactionId == args[0] }
             "deleteBalanceById" -> rows.removeAll { it.id == args[0] }.let { }
             "updateBalanceById" -> {
                 val i = rows.indexOfFirst { it.id == args[0] }
                 rows[i] = rows[i].copy(balance = args[1] as BigDecimal)
+                Unit
+            }
+            "updateBalanceAndLimitById" -> {
+                val i = rows.indexOfFirst { it.id == args[0] }
+                rows[i] = rows[i].copy(balance = args[1] as BigDecimal, creditLimit = args[2] as BigDecimal?)
                 Unit
             }
             else -> error("unexpected ${method.name}")
@@ -205,6 +210,19 @@ class SmsBalanceOrderTest {
     }
 
     @Test
+    fun `a resync leaves the row of a deleted SMS transaction alone`() {
+        sms(1, at(1, 9, 0), TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+        sms(2, at(1, 10, 0), TransactionType.EXPENSE, "100.00")
+        // Deleting transaction 2 keeps its row, set back to the balance before it.
+        rows.replaceAll { if (it.transactionId == 2L) it.copy(balance = BigDecimal("1000.00"), createdAt = CREATED) else it }
+        // Force resync: transaction 1 and its row go; the deleted one survives and is not put back (#1710).
+        rows.removeAll { it.transactionId == 1L }
+        sms(1, at(1, 9, 0), TransactionType.EXPENSE, "10.00", statedBalance = "1000.00", rebuildStartedAt = REBUILD)
+
+        assertEquals(listOf("09:00" to "1000.00", "10:00" to "1000.00"), history())
+    }
+
+    @Test
     fun `an expense added while a resync runs still takes the SMS put back after it`() {
         sms(1, at(1, 9, 0), TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
         sms(2, at(1, 10, 0), TransactionType.EXPENSE, "100.00")
@@ -231,12 +249,12 @@ class SmsBalanceOrderTest {
     }
 
     @Test
-    fun `a card SMS saved late doesn't touch the later row, so its stated available stays`() {
+    fun `a card SMS saved late moves the later row, and its stated available stays`() {
         sms(2, at(1, 12, 0), TransactionType.CREDIT, "100.00", availableLimit = "8850.00", card = true)
         sms(1, at(1, 10, 0), TransactionType.CREDIT, "50.00", availableLimit = "8950.00", card = true)
 
         val card = latest()
-        assertEquals(BigDecimal("100.00"), card.balance) // cards keep the latest-row behaviour
+        assertEquals(BigDecimal("150.00"), card.balance)
         assertEquals(BigDecimal("8850.00"), card.creditLimit!! - card.balance)
     }
 
@@ -248,8 +266,90 @@ class SmsBalanceOrderTest {
         sms(1, at(1, 10, 0), TransactionType.CREDIT, "50.00", card = true)
 
         val card = latest()
-        assertEquals(BigDecimal("130.00"), card.balance) // not shifted: cards keep the latest-row behaviour
-        assertEquals(BigDecimal("10000.00"), card.creditLimit)
+        assertEquals(BigDecimal("180.00"), card.balance)
+        assertEquals(BigDecimal("10000.00"), card.creditLimit) // a limit copied from the row before follows it
+    }
+
+    // #1621: a later scan saves card spends older than the rows an earlier scan made.
+    private fun cardScan(spends: List<Int>, stated: Map<Int, String> = emptyMap(), withLimit: Boolean = true) {
+        for (n in spends) {
+            if (rows.any { it.transactionId == n.toLong() }) continue // already saved: a duplicate is skipped
+            // The bank's real owed after spend n is 100 * n against a 10000 limit.
+            sms(
+                n.toLong(), at(n, 10, 0), TransactionType.CREDIT, "100.00", statedBalance = stated[n],
+                availableLimit = if (withLimit) (BigDecimal(10000) - BigDecimal(100 * n)).toPlainString() else null,
+                card = true
+            )
+        }
+    }
+
+    private fun cardState() = rows.sortedBy { it.timestamp }.map { Triple(it.timestamp.dayOfMonth, it.balance.toPlainString(), it.creditLimit?.toPlainString()) }
+
+    @Test
+    fun `a wider card scan gives the owed and limit one scan of everything gives`() {
+        cardScan(listOf(4, 5, 6))
+        cardScan(listOf(1, 2, 3, 4, 5, 6))
+        val twoScans = cardState()
+        assertEquals(BigDecimal("600.00"), latest().balance)
+        assertEquals(BigDecimal("10000.00"), latest().creditLimit)
+
+        rows.clear()
+        cardScan(listOf(1, 2, 3, 4, 5, 6))
+        assertEquals(cardState(), twoScans)
+
+        cardScan(listOf(1, 2, 3, 4, 5, 6)) // the same scan again changes nothing
+        assertEquals(cardState(), twoScans)
+    }
+
+    @Test
+    fun `replacing a card's first row keeps the limit of the rows after it`() {
+        cardScan(listOf(1, 2))
+        sms(3, at(3, 10, 0), TransactionType.CREDIT, "100.00", card = true) // copies the limit
+        // The scan replaces spend 1 with a read of the same charge that states the owed, and no available.
+        runBlocking { repo.removeSmsTransactionBalances(1) }
+        sms(1, at(1, 10, 0), TransactionType.CREDIT, "100.00", statedBalance = "100.00", card = true)
+
+        assertEquals(listOf("100.00", "200.00", "300.00"), cardState().map { it.second })
+        assertEquals(BigDecimal("10000.00"), latest().creditLimit)
+    }
+
+    @Test
+    fun `a wider card scan without stated limits shifts the later owed and keeps the limit`() {
+        anchor(at(1, 9, 0), "0.00", creditLimit = "10000.00")
+        cardScan(listOf(4, 5, 6), withLimit = false)
+        cardScan(listOf(1, 2, 3, 4, 5, 6), withLimit = false)
+        assertEquals(BigDecimal("600.00"), latest().balance)
+        assertEquals(BigDecimal("10000.00"), latest().creditLimit)
+    }
+
+    @Test
+    fun `a wider card scan keeps a balance the bank stated and derives the rows after it from it`() {
+        // Spend 5 states the owed itself: 500 is what the bank said.
+        cardScan(listOf(4, 5, 6), stated = mapOf(5 to "500.00"))
+        cardScan(listOf(1, 2, 3, 4, 5, 6), stated = mapOf(5 to "500.00"))
+
+        val byDay = rows.associateBy { it.timestamp.dayOfMonth }
+        assertEquals(BigDecimal("500.00"), byDay.getValue(5).balance)
+        assertEquals(BigDecimal("400.00"), byDay.getValue(4).balance) // before the anchor: derived from the new rows
+        assertEquals(BigDecimal("600.00"), byDay.getValue(6).balance) // after it: from the stated figure
+        assertEquals(BigDecimal("10000.00"), byDay.getValue(6).creditLimit)
+    }
+
+    @Test
+    fun `a wider scan of a loan account moves the later owed like a card`() {
+        fun loanSms(id: Long, day: Int) = runBlocking {
+            stated[id] = false
+            repo.insertSmsTransactionBalance(BANK, ACCT, at(day, 10, 0)) { before ->
+                AccountBalanceEntity(
+                    bankName = BANK, accountLast4 = ACCT, timestamp = at(day, 10, 0), transactionId = id,
+                    smsSource = "loan $id", sourceType = "TRANSACTION", accountType = AccountBalanceEntity.LOAN_TYPE,
+                    balance = (before ?: BigDecimal.ZERO) + BigDecimal("100.00")
+                )
+            }
+        }
+        listOf(3L, 4L).forEach { loanSms(it, it.toInt()) }
+        listOf(1L, 2L).forEach { loanSms(it, it.toInt()) }
+        assertEquals(BigDecimal("400.00"), latest().balance)
     }
 
     private companion object {

@@ -10,6 +10,7 @@ import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.data.repository.editMovesBalances
+import com.pennywiseai.tracker.data.statement.isStatementSender
 import com.pennywiseai.tracker.domain.loan.LoanMath
 import com.pennywiseai.tracker.domain.loan.SplitRules
 import com.pennywiseai.tracker.domain.model.rule.RuleApplication
@@ -62,12 +63,17 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
      * type and currency (SplitRules.keepSplitBill), a loan-linked row its money
      * direction (#876, LoanMath.keepLoanDirection), a paired transfer leg its type
      * (keepTransferLeg). Apply and preview both go through here so they agree.
+     * A row moved to another account drops its SMS balance, which was the old account's,
+     * as a live SMS a rule moves does (ParsedTransactionMapper.withBalanceOf).
      */
     private fun guarded(transaction: TransactionEntity, ruleResult: TransactionEntity): TransactionEntity =
         LoanMath.keepLoanDirection(
             transaction,
             keepTransferLeg(transaction, SplitRules.keepSplitBill(transaction, ruleResult))
-        )
+        ).let {
+            val moved = it.bankName != transaction.bankName || it.accountNumber != transaction.accountNumber
+            if (moved && it.balanceAfter != null) it.copy(balanceAfter = null) else it
+        }
 
     /** Apply a specific rule to all past transactions */
     suspend fun applyRuleToAllTransactions(
@@ -107,6 +113,7 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
         // Rows that arrive during the run already had the rules applied on their way in.
         val upTo = transactionRepository.maxLiveTransactionId() ?: return BatchApplyResult(0, 0)
         val total = transactionRepository.countLiveTransactions()
+        val merchantAliases = ruleRepository.getMerchantAliases()
         var scanned = 0
         var totalProcessed = 0
         var totalUpdated = 0
@@ -172,8 +179,8 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
 
                 var solo: PendingWrite? = null
                 try {
-                    val smsBody = transaction.smsBody
-                    if (ruleEngine.shouldBlockTransaction(transaction, smsBody, rules) != null) {
+                    val smsBody = transaction.ruleSmsText
+                    if (ruleEngine.shouldBlockTransaction(transaction, smsBody, rules, merchantAliases) != null) {
                         pending.add(
                             PendingWrite(
                                 transaction.id,
@@ -185,7 +192,7 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
                             )
                         )
                     } else {
-                        val (ruleResult, rawApplications) = ruleEngine.evaluateRules(transaction, smsBody, rules)
+                        val (ruleResult, rawApplications) = ruleEngine.evaluateRules(transaction, smsBody, rules, merchantAliases)
 
                         // A field change is real by construction; a tag action is recorded
                         // even when it changes nothing, so ask the tag write whether it did.
@@ -248,6 +255,7 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
     ): DryRunResult {
         val upTo = transactionRepository.maxLiveTransactionId()
             ?: return DryRunResult(0, 0, 0, 0, emptyList())
+        val merchantAliases = ruleRepository.getMerchantAliases()
         val diffs = mutableListOf<TransactionDiff>()
         var totalScanned = 0
         var totalMatched = 0
@@ -267,10 +275,10 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
                 if (transaction.isDeleted) continue
                 totalScanned++
 
-                val smsBody = transaction.smsBody
+                val smsBody = transaction.ruleSmsText
 
                 val wouldBlock = ruleEngine.shouldBlockTransaction(
-                    transaction, smsBody, listOf(rule)
+                    transaction, smsBody, listOf(rule), merchantAliases
                 ) != null
 
                 if (wouldBlock) {
@@ -283,7 +291,7 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
                 }
 
                 val (ruleResult, rawApplications) = ruleEngine.evaluateRules(
-                    transaction, smsBody, listOf(rule)
+                    transaction, smsBody, listOf(rule), merchantAliases
                 )
                 // Preview what apply will really write.
                 val updated = guarded(transaction, ruleResult)
@@ -367,3 +375,11 @@ internal fun List<RuleApplication>.landedOn(kept: TransactionEntity, raw: Transa
 /** Blank, or Others under its current name, as before; plus #1475: a row that counts for nothing isn't asked about. */
 fun TransactionEntity.awaitsCategoryForRules(): Boolean =
     (category.isBlank() || category == BuiltinCategoryNames.current("Others")) && countedAmount().signum() > 0
+
+/**
+ * The SMS text rules read for a stored row: none for a statement row, whose
+ * smsBody holds the file's line. An import read it as none, so a later run of
+ * the rules must too, or "SMS text doesn't contain X" deletes imported rows.
+ */
+internal val TransactionEntity.ruleSmsText: String?
+    get() = smsBody?.takeUnless { smsSender?.let(::isStatementSender) == true }

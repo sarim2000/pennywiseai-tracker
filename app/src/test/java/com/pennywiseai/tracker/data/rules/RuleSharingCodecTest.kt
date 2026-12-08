@@ -70,6 +70,18 @@ class RuleSharingCodecTest {
     }
 
     @Test
+    fun `an export and import keeps which rule was created later`() {
+        val older = rule("Zeta").copy(createdAt = 1_000L)
+        val newer = rule("Alpha").copy(createdAt = 2_000L)
+
+        // Handed over in the list's order (by name), as the Rules screen holds them.
+        val back = RuleSharingCodec.decode(RuleSharingCodec.encode(listOf(newer, older))).rules
+
+        assertEquals(listOf("Zeta", "Alpha"), back.map { it.name })
+        assertTrue(back[0].createdAt < back[1].createdAt)
+    }
+
+    @Test
     fun `built-in templates are not exported`() {
         val rules = listOf(rule("Zomato"), rule("Salary", isSystemTemplate = true))
 

@@ -337,7 +337,6 @@
     <string name="rules_group_banking">Bankovnictví &amp; Investice</string>
     <string name="rules_group_healthcare">Zdravotní péče</string>
     <string name="rules_group_other">Ostatní</string>
-    <string name="rules_footer_info">Pravidla jsou automaticky aplikována na nové transakce. Nejdříve se spustí pravidla vyšší priority.</string>
     <string name="rules_summary_small_payments">Částka &lt; 200</string>
     <string name="rules_summary_upi_cashback">Částka &lt; 10 od NPCI</string>
     <string name="rules_summary_salary">Kredity s klíčovými slovy o platu</string>
@@ -539,7 +538,6 @@
     <string name="rules_category_name_placeholder">Např. pronájem</string>
     <string name="rules_merchant_placeholder">např. Amazon</string>
     <string name="rules_description_value_placeholder">např. měsíční platba za předplatné</string>
-    <string name="rules_account_bank_label">Název účtu / banky</string>
     <string name="rules_tag_name_label">Název tagu</string>
     <!-- Rule preview sentence: "When <conditions>, <actions>" -->
     <string name="rules_preview_title">Náhled pravidla</string>

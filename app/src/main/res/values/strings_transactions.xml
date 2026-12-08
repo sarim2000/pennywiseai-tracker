@@ -47,6 +47,7 @@
     <string name="txn_detail_error_loan_type_locked">This transaction is part of a loan. Remove it from the loan before switching it between income and spending.</string>
     <string name="txn_detail_error_loan_currency_locked">This transaction is part of a loan. Remove it from the loan before changing its currency.</string>
     <string name="txn_detail_error_tag_rule">Saved, but couldn\'t create the tag rule: %1$s</string>
+    <string name="txn_detail_error_gone">This transaction no longer exists, so nothing was saved.</string>
     <string name="txn_detail_error_save">Failed to save changes: %1$s</string>
     <string name="txn_detail_error_delete">Failed to delete transaction</string>
     <string name="txn_detail_error_create_loan">Failed to create loan: %1$s</string>
@@ -150,6 +151,7 @@
     <string name="txn_detail_remember_not_now">Not now</string>
     <string name="txn_detail_remember_saved">Got it, I\'ll remember</string>
     <string name="txn_detail_error_update_category">Couldn\'t change the category: %1$s</string>
+    <string name="txn_detail_currency_not_in_balance">In %1$s, so it won\'t change this account\'s %2$s balance.</string>
     <string name="txn_detail_field_amount">Amount</string>
     <string name="txn_detail_field_merchant">Merchant</string>
     <string name="txn_detail_field_alias">Display alias (Optional)</string>
@@ -203,6 +205,9 @@
     <!-- Transaction totals card -->
     <string name="txn_totals_credit">Card spend</string>
     <string name="txn_totals_transfer">Transfer</string>
+    <!-- Screen-reader text for the Transfer tile's figures with one account in view; %1$s is the amount -->
+    <string name="txn_totals_transfer_in">Transfer in %1$s</string>
+    <string name="txn_totals_transfer_out">Transfer out %1$s</string>
     <string name="txn_totals_invest">Invest</string>
     <string name="txn_totals_net">Net</string>
     <string name="txn_totals_select_currency">Select currency</string>
@@ -521,6 +526,7 @@
     <string name="category_picker_not_a_category">Not a category? Loan, transfer, split…</string>
     <string name="quick_category_not_expense">Not an expense</string>
     <string name="quick_category_not_income">Not income</string>
+    <string name="quick_category_open_transaction">Open transaction details</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->
     <string name="quick_category_progress">%1$d of %2$d</string>
     <string name="quick_category_save_failed">Couldn\'t save. Try again.</string>

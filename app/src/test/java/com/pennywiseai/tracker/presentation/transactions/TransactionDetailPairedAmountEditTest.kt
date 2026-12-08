@@ -81,6 +81,14 @@ class TransactionDetailPairedAmountEditTest {
             }
             1L
         }
+        // The row each leg's transaction wrote: an edit moves it in place.
+        coEvery { getOwnBalanceRow(any(), any(), any()) } answers {
+            latest[secondArg()]?.takeIf { it.transactionId == thirdArg<Long>() }
+        }
+        coEvery { updateBalanceById(any(), any()) } answers {
+            val entry = latest.entries.first { it.value.id == firstArg<Long>() }
+            latest[entry.key] = entry.value.copy(balance = secondArg())
+        }
         coEvery { updateBalanceAndTimestampById(any(), any(), any()) } answers {
             val entry = latest.entries.first { it.value.id == firstArg<Long>() }
             latest[entry.key] = entry.value.copy(balance = secondArg())
@@ -137,7 +145,7 @@ class TransactionDetailPairedAmountEditTest {
         val type = if (manual) AccountBalanceRepository.SOURCE_MANUAL else "TRANSACTION"
         fun account(acct: String, balance: String, id: Long) = AccountBalanceEntity(
             id = id, bankName = bank(acct), accountLast4 = acct, balance = BigDecimal(balance), timestamp = time,
-            sourceType = type
+            sourceType = type, transactionId = if (acct == SOURCE) 1L else 2L
         )
         latest[SOURCE] = account(SOURCE, "940", SOURCE.toLong())
         latest[DESTINATION] = account(DESTINATION, "160", DESTINATION.toLong())

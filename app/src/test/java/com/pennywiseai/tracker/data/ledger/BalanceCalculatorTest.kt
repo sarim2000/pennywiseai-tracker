@@ -12,6 +12,19 @@ import java.time.LocalDateTime
 class BalanceCalculatorTest {
 
     @Test
+    fun `statedBalanceOf drops an available balance a debit-style SMS states on a credit card`() {
+        val stated = BigDecimal("8900.00")
+        // Spend and refund SMS the parser didn't type CREDIT, on a card: the figure is available, not owed.
+        assertNull(BalanceCalculator.statedBalanceOf(stated, TransactionType.EXPENSE, hasCreditLimit = false, isCreditCard = true))
+        assertNull(BalanceCalculator.statedBalanceOf(stated, TransactionType.INCOME, hasCreditLimit = false, isCreditCard = true))
+        // Kept: a genuine card SMS, one carrying a limit, and any non-card account (a loan resolves to non-card).
+        assertEquals(stated, BalanceCalculator.statedBalanceOf(stated, TransactionType.CREDIT, hasCreditLimit = false, isCreditCard = true))
+        assertEquals(stated, BalanceCalculator.statedBalanceOf(stated, TransactionType.EXPENSE, hasCreditLimit = true, isCreditCard = true))
+        assertEquals(stated, BalanceCalculator.statedBalanceOf(stated, TransactionType.EXPENSE, hasCreditLimit = false, isCreditCard = false))
+        assertNull(BalanceCalculator.statedBalanceOf(null, TransactionType.CREDIT, hasCreditLimit = false, isCreditCard = true))
+    }
+
+    @Test
     fun `availableCredit is the limit left after the outstanding, matching the SMS figure`() {
         // An SMS: spent 10,000, "avl limit 90,000". The row stores the total limit
         // (90,000 + 10,000) and the outstanding; Available Credit must read 90,000,
@@ -263,6 +276,25 @@ class BalanceCalculatorTest {
         val a = BigDecimal("100.00")
         assertEquals(0, BalanceCalculator.signedBalanceEffect(false, TransactionType.TRANSFER, a).signum())
         assertEquals(0, BalanceCalculator.signedBalanceEffect(true, TransactionType.TRANSFER, a).signum())
+    }
+
+    @Test
+    fun `ownLegType reads a transfer by the leg its own account is`() {
+        fun t(from: String?, to: String?, fromBank: String? = null, type: TransactionType = TransactionType.TRANSFER) =
+            com.pennywiseai.tracker.data.database.entity.TransactionEntity(
+                amount = BigDecimal.TEN, merchantName = "Synthetic", category = "Others", transactionType = type,
+                dateTime = LocalDateTime.of(2026, 1, 1, 12, 0), transactionHash = "h",
+                fromAccount = from, toAccount = to, fromBankName = fromBank
+            )
+        fun leg(txn: com.pennywiseai.tracker.data.database.entity.TransactionEntity) =
+            BalanceCalculator.ownLegType(txn.transactionType, txn, "Bank", "1111")
+        assertEquals(TransactionType.EXPENSE, leg(t("1111", "9999")))
+        assertEquals(TransactionType.INCOME, leg(t("9999", "1111")))
+        assertEquals(TransactionType.TRANSFER, leg(t(null, null)))
+        assertEquals(TransactionType.TRANSFER, leg(t("1111", "1111")))
+        assertEquals(TransactionType.TRANSFER, leg(t("1111", "9999", fromBank = "Other Bank")))
+        assertEquals(TransactionType.EXPENSE, leg(t("1111", "9999", fromBank = "Bank")))
+        assertEquals(TransactionType.INCOME, leg(t("1111", "9999", type = TransactionType.INCOME)))
     }
 
     @Test

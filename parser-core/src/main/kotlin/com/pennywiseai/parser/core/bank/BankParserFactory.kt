@@ -93,6 +93,8 @@ object BankParserFactory {
         BelarusbankParser(), // Belarusbank (Belarus)
         PriorbankParser(),  // Priorbank (Belarus)
         AlinmaBankParser(),  // Alinma Bank (Saudi Arabia)
+        QNBParser(),  // QNB (Qatar) — sender "QNB"
+        DohaBankParser(),  // Doha Bank (Qatar) — sender "DohaBank"
         NabilBankParser(),  // Nabil Bank (Nepal) — must be before NMBBankParser (NMB handles NABIL senders broadly)
         NMBTanzaniaParser(),  // NMB Bank Plc (Tanzania) — shares NMB sender with Nepal NMB; must precede it so content-aware dispatch tries TZS/Swahili first
         NMBBankParser(),  // NMB Bank / Nabil Bank (Nepal)
@@ -116,6 +118,7 @@ object BankParserFactory {
         CIBEgyptParser(),  // CIB - Commercial International Bank (Egypt)
         ArabBankParser(),  // Arab Bank (Egypt) — multi-currency card, English + Arabic SMS
         NationalBankOfEgyptParser(),  // National Bank of Egypt / NBE (Egypt) — Arabic SMS (#762)
+        BanqueMisrParser(),  // Banque Misr (Egypt) — sender "Banque Misr", Arabic account + English/Arabic card SMS
         JordanIslamicBankParser(),  // Jordan Islamic Bank (Jordan) — JIB, Arabic SMS
         IslamicInternationalArabBankParser(),  // Islamic International Arab Bank (Jordan) — ARABIISLAMI
         BankAlEtihadParser(),  // Bank al Etihad (Jordan) — BankEtihad
@@ -177,6 +180,7 @@ object BankParserFactory {
         NationsTrustBankParser(),  // Nations Trust Bank (Sri Lanka)
         NationalSavingsBankParser(),  // National Savings Bank / NSB (Sri Lanka)
         NDBBankParser(),  // National Development Bank / NDB (Sri Lanka)
+        HNBBankParser(),  // Hatton National Bank / HNB (Sri Lanka); exact "HNB" sender, no overlap with the others
         ComBankParser(),  // Commercial Bank of Ceylon / ComBank (Sri Lanka) (#848)
         CityBankBangladeshParser(),
         IFICBangladeshParser(),  // IFIC Bank (Bangladesh) // City Bank PLC (Bangladesh)

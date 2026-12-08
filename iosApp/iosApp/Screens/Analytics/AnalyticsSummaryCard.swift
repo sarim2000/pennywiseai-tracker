@@ -4,11 +4,9 @@ import SwiftUI
 /// Android-parity summary: spending hero with a trend-vs-previous-period
 /// badge, then Income / Expenses / Net, then the secondary stats row.
 struct AnalyticsSummaryCard: View {
-    @ObservedObject private var currencyManager = CurrencyManager.shared
     let summary: AnalyticsSummaryData
     @Environment(\.isAmoledActive) private var isAmoled
-
-    private var currency: String { currencyManager.displayCurrency }
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
@@ -24,6 +22,7 @@ struct AnalyticsSummaryCard: View {
 
                     if let trend = summary.spendingTrendPct {
                         trendBadge(trend)
+                            .hiddenWhileAmountsHidden()
                     }
                 }
             }
@@ -60,7 +59,12 @@ struct AnalyticsSummaryCard: View {
             ConvertedAmountText(total: summary.totalSpending, font: AppTypography.amountMedium, color: .red)
         }
         statColumn("Net") {
-            ConvertedAmountText(total: summary.net, font: AppTypography.amountMedium, color: summary.net.amountMinor >= 0 ? .green : .red)
+            let neutralNet = amountsHidden || summary.net.isTotalUnavailable || !summary.net.unconverted.isEmpty
+            ConvertedAmountText(
+                total: summary.net,
+                font: AppTypography.amountMedium,
+                color: neutralNet ? .primary : summary.net.amountMinor >= 0 ? .green : .red
+            )
         }
     }
 
@@ -71,7 +75,7 @@ struct AnalyticsSummaryCard: View {
                 .font(AppTypography.amountMedium)
         }
         statColumn("Daily avg") {
-            amount(summary.dailyAverageMinor, tint: .primary)
+            ConvertedAmountText(total: summary.dailyAverage, font: AppTypography.amountMedium)
         }
         if let topCategory = summary.topCategoryName {
             statColumn("Top category") {
@@ -100,20 +104,13 @@ struct AnalyticsSummaryCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func amount(_ minor: Int64, tint: Color) -> some View {
-        Text(AmountFormatter.format(minorUnits: minor, currency: currency))
-            .font(AppTypography.amountMedium)
-            .foregroundStyle(tint)
-            .lineLimit(1)
-    }
-
     /// "↑ 12%" in red for more spending, "↓ 8%" in green for less.
     private func trendBadge(_ pct: Int) -> some View {
         let up = pct >= 0
         return HStack(spacing: 2) {
             Image(systemName: up ? "arrow.up.right" : "arrow.down.right")
                 .font(.caption2.bold())
-            Text("\(abs(pct))%")
+            Text("\(pct.magnitude)%")
                 .font(AppTypography.caption)
                 .fontWeight(.semibold)
         }
@@ -121,6 +118,10 @@ struct AnalyticsSummaryCard: View {
         .padding(.horizontal, AppSpacing.sm)
         .padding(.vertical, 3)
         .background(Capsule().fill((up ? Color.red : Color.green).opacity(0.12)))
-        .accessibilityLabel("\(abs(pct)) percent \(up ? "more" : "less") than the previous period")
+        .accessibilityLabel(
+            up
+                ? Text("\(pct.magnitude) percent more than the previous period")
+                : Text("\(pct.magnitude) percent less than the previous period")
+        )
     }
 }

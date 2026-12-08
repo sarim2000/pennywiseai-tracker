@@ -193,6 +193,7 @@
     <!-- Transaction totals card -->
     <string name="txn_totals_credit">إنفاق البطاقة</string>
     <string name="txn_totals_transfer">تحويل</string>
+    <!-- Screen-reader text for the Transfer tile's figures with one account in view; %1$s is the amount -->
     <string name="txn_totals_invest">استثمار</string>
     <string name="txn_totals_net">صافي</string>
     <string name="txn_totals_select_currency">اختر العملة</string>
@@ -244,6 +245,7 @@
         <item quantity="many">عرض %1$d معاملة</item>
         <item quantity="other">عرض %1$d معاملة</item>
     </plurals>
+    <string name="txn_list_remove_filter">إزالة الفلتر: %1$s</string>
     <string name="txn_list_categories_all_except">الكل باستثناء %1$s</string>
     <plurals name="txn_list_categories_count">
         <item quantity="zero">%1$d فئة</item>

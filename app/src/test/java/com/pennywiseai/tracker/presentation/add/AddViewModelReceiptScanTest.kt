@@ -11,6 +11,13 @@ import com.pennywiseai.tracker.data.receipt.ReceiptManager
 import com.pennywiseai.tracker.data.receipt.ReceiptTextRecognizer
 import com.pennywiseai.tracker.data.repository.MerchantMappingRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
+import com.pennywiseai.tracker.domain.model.rule.ActionType
+import com.pennywiseai.tracker.domain.model.rule.ConditionOperator
+import com.pennywiseai.tracker.domain.model.rule.RuleAction
+import com.pennywiseai.tracker.domain.model.rule.RuleCondition
+import com.pennywiseai.tracker.domain.model.rule.TransactionField
+import com.pennywiseai.tracker.domain.model.rule.TransactionRule
+import com.pennywiseai.tracker.domain.service.RuleEngine
 import com.pennywiseai.tracker.domain.usecase.AddTransactionUseCase
 import com.pennywiseai.tracker.ui.UiText
 import io.mockk.coEvery
@@ -45,16 +52,19 @@ class AddViewModelReceiptScanTest {
 
     /**
      * A form whose OCR reads each photo with [read]; [refused] photos fail the receipt check,
-     * and [categories] are the ones learned for past merchants.
+     * [categories] are the ones learned for past merchants, and [rules] the user's own.
      */
     private fun withForm(
         read: suspend (Uri) -> List<String>?,
         refused: Set<Uri> = emptySet(),
         draft: Map<String, Any?> = emptyMap(),
         categories: Map<String, String> = emptyMap(),
+        rules: List<TransactionRule> = emptyList(),
         block: (AddViewModel) -> Unit
     ) {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val dispatcher = UnconfinedTestDispatcher()
+        settle = { dispatcher.scheduler.advanceUntilIdle() }
+        Dispatchers.setMain(dispatcher)
         try {
             val recognizer = object : ReceiptTextRecognizer {
                 override val isAvailable = true
@@ -89,6 +99,11 @@ class AddViewModelReceiptScanTest {
                     every { selectedProfileId } returns flowOf(2L)
                 },
                 mascotMoments = mockk(relaxed = true),
+                ruleRepository = mockk {
+                    coEvery { getActiveRulesByType(any()) } returns rules
+                    coEvery { getMerchantAliases() } returns emptyMap()
+                },
+                ruleEngine = RuleEngine(),
                 savedStateHandle = SavedStateHandle(draft),
             )
             try {
@@ -103,6 +118,9 @@ class AddViewModelReceiptScanTest {
 
     private val photo: Uri = mockk()
     private val otherPhoto: Uri = mockk()
+
+    // Lets the form's wait before it asks the user's rules run out.
+    private var settle: () -> Unit = {}
 
     @Test
     fun `a blank form is filled from the receipt and the photo attached`() = withForm(receipt) { vm ->
@@ -209,6 +227,31 @@ class AddViewModelReceiptScanTest {
             vm.scanReceipt(otherPhoto)
             assertEquals("Book Nook", vm.transactionUiState.value.merchant)
             assertEquals("Others", vm.transactionUiState.value.category)
+        }
+    }
+
+    @Test
+    fun `a rule's category for a scanned shop goes back on a second scan, and never replaces a picked one`() {
+        val cafeRule = TransactionRule(
+            name = "r",
+            conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Coffee Hut")),
+            actions = listOf(RuleAction(TransactionField.CATEGORY, ActionType.SET, "Food & Dining")),
+        )
+        val second = listOf("BOOK NOOK", "TOTAL 20.00")
+        withForm({ uri -> if (uri == photo) receipt else second }, rules = listOf(cafeRule)) { vm ->
+            vm.scanReceipt(photo)
+            settle()
+            assertEquals("Food & Dining", vm.transactionUiState.value.category)
+            vm.scanReceipt(otherPhoto)
+            settle()
+            assertEquals("Others", vm.transactionUiState.value.category)
+        }
+        withForm({ receipt }, rules = listOf(cafeRule)) { vm ->
+            vm.updateTransactionCategory("Groceries")
+            vm.scanReceipt(photo)
+            settle()
+            assertEquals("Coffee Hut Downtown", vm.transactionUiState.value.merchant)
+            assertEquals("Groceries", vm.transactionUiState.value.category)
         }
     }
 

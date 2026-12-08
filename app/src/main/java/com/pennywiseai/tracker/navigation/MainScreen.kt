@@ -197,6 +197,7 @@ fun MainScreen(
     mainViewModel: MainViewModel? = null,
     widgetPlan: Plan? = null,
     onWidgetPlanHandled: () -> Unit = {},
+    onHomeOnTopChange: (Boolean) -> Unit = {},
 ) {
     val themeViewModel = themeViewModel ?: hiltViewModel()
     val spotlightViewModel = spotlightViewModel ?: hiltViewModel()
@@ -268,7 +269,7 @@ fun MainScreen(
 
     // What a Settings row opens lives either in this tab's graph or above the tabs.
     fun openFromSettings(tab: BottomNavItem, key: NavKey) = when (key) {
-        Rules, Loans, Reimbursements, RecurringTransactions, ExchangeRates, TransactionGroups, Webhooks, AiAccess, BackgroundAccess, SmsCheckup, LearnedCategories,
+        is Rules, Loans, Reimbursements, RecurringTransactions, ExchangeRates, TransactionGroups, Webhooks, AiAccess, BackgroundAccess, SmsCheckup, LearnedCategories,
         is BudgetGroups -> openRoot(key)
         else -> open(tab, key)
     }
@@ -386,6 +387,15 @@ fun MainScreen(
     val quickAddViewModel: QuickAddViewModel = hiltViewModel()
     val openQuickAdd = { quickAdd = true }
 
+    // Home's own first screen with nothing over it: no other tab, editor, sheet or dialog
+    // that a restart for an app update would lose.
+    var homeOverlay by remember { mutableStateOf(false) }
+    val homeOnTop = currentTab == BottomNavItem.Home && stack.size == 1 && !quickAdd && !homeOverlay
+    DisposableEffect(homeOnTop) {
+        onHomeOnTopChange(homeOnTop)
+        onDispose { onHomeOnTopChange(false) }
+    }
+
     // Home's scan, for the Spotlight tutorial drawn over the bar (set by Home's entry).
     var scanSms by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -411,6 +421,7 @@ fun MainScreen(
             }
             HomeScreen(
                 viewModel = homeViewModel,
+                onOverlayChange = { homeOverlay = it },
                 onAccountClick = { bankName, accountLast4 ->
                     openRoot(AccountDetail(bankName = bankName, accountLast4 = accountLast4))
                 },
@@ -515,8 +526,11 @@ fun MainScreen(
                     initialTag = key.tag,
                     initialAlsoTag = key.alsoTag,
                     currencyOnly = key.currencyOnly,
+                    unifiedCurrencyPinned = key.unifiedCurrencyPinned,
                     profilePinned = key.profilePinned,
                     initialProfileId = key.profileId,
+                    categoryPinned = key.categoryPinned,
+                    excludedCategories = key.excludedCategories,
                     focusSearch = key.focusSearch,
                     initialTransactionType = key.type,
                     // No back arrow for a plain tab tap; show it for a filtered
@@ -626,7 +640,15 @@ fun MainScreen(
                                 account = drill.account,
                                 tag = drill.tag,
                                 alsoTag = drill.alsoTag,
-                                type = drill.type
+                                type = drill.type,
+                                // Exactly the figure tapped: its currency, profile and category,
+                                // even on a day or in a currency with no rows in them.
+                                currencyOnly = drill.currencyOnly,
+                                unifiedCurrencyPinned = drill.unifiedCurrencyPinned,
+                                profilePinned = true,
+                                profileId = drill.profileId,
+                                categoryPinned = true,
+                                excludedCategories = drill.excludedCategories
                             )
                         )
                     },

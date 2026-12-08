@@ -17,6 +17,7 @@
 #   ./init.sh app        # app compile + unit tests (:app, :core:designsystem, :feature:*) only
 #   ./init.sh all        # same as no argument
 #   ./init.sh format     # format check only (what the .githooks/pre-push hook runs)
+#   ./init.sh jdk-home   # print the path to an already installed JDK 21
 #
 # Exit code is non-zero if any step fails (fail-fast).
 
@@ -64,6 +65,11 @@ find_jdk21() {
   done
   return 1
 }
+
+if [[ "${1:-}" == "jdk-home" ]]; then
+  find_jdk21
+  exit
+fi
 
 if JDK21="$(find_jdk21)"; then
   if [[ "${JAVA_HOME:-}" != "$JDK21" ]]; then

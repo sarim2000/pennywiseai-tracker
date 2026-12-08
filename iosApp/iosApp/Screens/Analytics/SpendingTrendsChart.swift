@@ -6,6 +6,8 @@ struct SpendingTrendsChart: View {
     let data: [DailySpendingItem]
     /// .day, .weekOfYear or .month: one bar per bucket.
     var bucket: Calendar.Component = .day
+    let onOpenTransactions: (Date, String) -> Void
+    @State private var selectedDate: Date?
     @Environment(\.isAmoledActive) private var isAmoled
 
     /// The bars are in the display currency's minor units (× 1000 for JOD, × 100 for most).
@@ -13,9 +15,12 @@ struct SpendingTrendsChart: View {
         Double(MinorUnits.shared.factor(currency: CurrencyManager.shared.displayCurrency))
     }
 
-    private var maxAmount: Int64 {
-        data.map(\.totalMinor).max() ?? 0
+    /// The tallest bar either way: a day of refunds is a bar below zero.
+    private var maxAmount: UInt64 {
+        data.map { $0.totalMinor.magnitude }.max() ?? 0
     }
+
+    private var selection: DailySpendingItem? { data.first { $0.date == selectedDate } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
@@ -26,6 +31,7 @@ struct SpendingTrendsChart: View {
                 emptyState
             } else {
                 chartView
+                if let selection { selectedPeriod(selection) }
             }
         }
         .padding(AppSpacing.md)
@@ -40,7 +46,24 @@ struct SpendingTrendsChart: View {
                 y: .value("Amount", Double(item.totalMinor) / unitFactor)
             )
             .foregroundStyle(Color.accentColor.gradient)
+            .opacity(selection == nil || selection?.date == item.date ? 1 : 0.38)
             .cornerRadius(2)
+        }
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                Rectangle()
+                    .fill(.clear)
+                    .contentShape(Rectangle())
+                    .gesture(SpatialTapGesture().onEnded { value in
+                        selectBar(at: value.location, proxy: proxy, geometry: geometry, toggle: true)
+                    })
+                    .simultaneousGesture(DragGesture(minimumDistance: AppSpacing.sm).onChanged { value in
+                        if abs(value.translation.width) > abs(value.translation.height) {
+                            selectBar(at: value.location, proxy: proxy, geometry: geometry, toggle: false)
+                        }
+                    })
+                    .accessibilityHidden(true)
+            }
         }
         .chartXAxis {
             AxisMarks(values: .stride(by: bucket, count: axisStride)) { _ in
@@ -60,6 +83,51 @@ struct SpendingTrendsChart: View {
             }
         }
         .frame(height: 200)
+        .accessibilityAdjustableAction { direction in
+            guard !data.isEmpty else { return }
+            let current = data.firstIndex { $0.date == selectedDate }
+            switch direction {
+            case .increment: selectedDate = data[min((current ?? -1) + 1, data.count - 1)].date
+            case .decrement: selectedDate = data[max((current ?? data.count) - 1, 0)].date
+            @unknown default: break
+            }
+        }
+    }
+
+    private func selectBar(at point: CGPoint, proxy: ChartProxy, geometry: GeometryProxy, toggle: Bool) {
+        let plot: CGRect
+        if #available(iOS 17, *) {
+            guard let anchor = proxy.plotFrame else { return }
+            plot = geometry[anchor]
+        } else {
+            plot = geometry[proxy.plotAreaFrame]
+        }
+        guard plot.contains(point), let date: Date = proxy.value(atX: point.x - plot.minX),
+              let interval = Calendar.current.dateInterval(of: bucket, for: date),
+              data.contains(where: { $0.date == interval.start }) else { return }
+        selectedDate = toggle && selectedDate == interval.start ? nil : interval.start
+    }
+
+    private func selectedPeriod(_ item: DailySpendingItem) -> some View {
+        let date = item.date.formatted(.dateTime.month(.abbreviated).day().year())
+        let title: String
+        switch bucket {
+        case .month: title = item.date.formatted(.dateTime.month(.wide).year())
+        case .weekOfYear: title = String(localized: "Week of \(date)")
+        default: title = date
+        }
+        return VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            HStack {
+                Text(title).font(AppTypography.caption)
+                Spacer()
+                MoneyText(minorUnits: item.totalMinor, currency: CurrencyManager.shared.displayCurrency)
+                    .font(AppTypography.amountSmall)
+            }
+            if item.hasTransactions {
+                Button("View Transactions") { onOpenTransactions(item.date, title) }
+                    .font(AppTypography.caption.weight(.semibold))
+            }
+        }
     }
 
     private var emptyState: some View {

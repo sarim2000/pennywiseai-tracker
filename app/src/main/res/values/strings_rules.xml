@@ -77,6 +77,7 @@
     <string name="import_statement_result_imported">Transactions imported</string>
     <string name="import_statement_result_enriched">Transactions enriched</string>
     <string name="import_statement_result_total_parsed">Rows in the statement</string>
+    <string name="import_statement_result_blocked">Blocked by your rules</string>
     <string name="import_statement_result_duplicates">Duplicates skipped: %1$d</string>
     <string name="import_statement_result_exact">Exact re-imports</string>
     <string name="import_statement_result_by_reference">By UPI reference</string>
@@ -442,7 +443,7 @@
     <string name="rules_reset">Reset</string>
     <string name="rules_auto_categorization_title">Automatic Categorization</string>
     <string name="rules_auto_categorization_body">Enable rules to automatically categorize your transactions based on patterns</string>
-    <string name="rules_intro">Rules run on every new transaction. They can set a category, rename a merchant, or skip messages you don\'t want saved.</string>
+    <string name="rules_intro">Rules run on transactions PennyWise saves, and fill the category when you add one yourself. They can set a category, rename a merchant, or skip messages you don\'t want saved.</string>
     <string name="rules_new_rule">New rule</string>
     <!-- Tags in front of a rule's two lines: when it matches, then what it does -->
     <string name="rules_clause_when">WHEN</string>
@@ -457,7 +458,7 @@
     <string name="rules_group_banking">Banking &amp; Investments</string>
     <string name="rules_group_healthcare">Healthcare</string>
     <string name="rules_group_other">Other</string>
-    <string name="rules_footer_info">Rules are applied automatically to new transactions. Higher priority rules run first.</string>
+    <string name="rules_footer_info">Rules are applied automatically to new transactions. When two rules set the same thing, the one created later wins.</string>
     <string name="rules_summary_small_payments">Amount &lt; 200</string>
     <string name="rules_summary_upi_cashback">Amount &lt; 10 from NPCI</string>
     <string name="rules_summary_salary">Credits with salary keywords</string>
@@ -659,7 +660,7 @@
     <string name="rules_category_name_placeholder">e.g., Rent</string>
     <string name="rules_merchant_placeholder">e.g., Amazon</string>
     <string name="rules_description_value_placeholder">e.g., Monthly subscription payment</string>
-    <string name="rules_account_bank_label">Account / Bank Name</string>
+    <string name="rules_account_legacy_hint">Saved before accounts could be picked, so it sets the bank name only. Pick an account to set the bank and account number together.</string>
     <string name="rules_tag_name_label">Tag Name</string>
 
     <!-- Rule preview sentence: "When <conditions>, <actions>" -->

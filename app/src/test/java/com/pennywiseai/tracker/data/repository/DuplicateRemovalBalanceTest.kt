@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.data.repository
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.AccountBalanceDao
 import com.pennywiseai.tracker.data.database.dao.BalanceRowAfter
+import com.pennywiseai.tracker.data.database.dao.BalanceRowAt
 import com.pennywiseai.tracker.data.database.dao.TransactionDao
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
@@ -44,6 +45,20 @@ class DuplicateRemovalBalanceTest {
                     (it.smsSource == null || txns[it.transactionId]?.balanceAfter == null)
                 BalanceRowAfter(it.id, it.balance, it.creditLimit, derived)
             }
+        }
+        coEvery { getOwnBalanceRow(any(), any(), any()) } answers {
+            forAccount(secondArg()).filter { it.transactionId == thirdArg<Long>() }.minByOrNull { it.timestamp }
+        }
+        coEvery { getBalanceRowsAfterPage(any(), any(), any(), any(), any()) } answers {
+            forAccount(secondArg()).filter { it.timestamp > thirdArg<LocalDateTime>() }.sortedBy { it.timestamp }.map {
+                val derived = it.sourceType == "TRANSACTION" &&
+                    (it.smsSource == null || txns[it.transactionId]?.balanceAfter == null)
+                BalanceRowAt(it.id, it.balance, it.creditLimit, derived, it.timestamp)
+            }
+        }
+        coEvery { updateBalanceById(any(), any()) } answers {
+            val i = rows.indexOfFirst { it.id == firstArg<Long>() }
+            rows[i] = rows[i].copy(balance = secondArg())
         }
         coEvery { getOpeningRow(any(), any()) } answers { forAccount().filter { it.sourceType == "OPENING" }.minByOrNull { it.timestamp } }
         coEvery { getManualCurrentRow(any(), any()) } answers { forAccount().filter { it.sourceType == "MANUAL" }.maxByOrNull { it.timestamp } }
@@ -212,7 +227,41 @@ class DuplicateRemovalBalanceTest {
     }
 
     @Test
-    fun `a duplicate SMS transfer never moved the balance, so nothing is given back`() {
+    fun `a duplicate SMS transfer gives back only its own account's leg`() {
+        // A transfer SMS moves only the account it came from (#1688); the other leg's own SMS moves that one.
+        row("2000", 0, "SMS_BALANCE"); row("2000", 0, "SMS_BALANCE", acct = B)
+        listOf(1L, 2L).forEach { id ->
+            txns[id] = TransactionEntity(
+                id = id, amount = BigDecimal("500"), merchantName = "Synthetic", category = "Others",
+                transactionType = TransactionType.TRANSFER, dateTime = t0, transactionHash = "h$id",
+                bankName = BANK, accountNumber = A, fromAccount = A, toAccount = B
+            )
+            row((2000 - 500 * id).toString(), id, "TRANSACTION", id)
+        }
+        row("800", 3, "TRANSACTION", 3) // a later derived row
+        expense(3, "200")
+        removeDuplicate()
+        assertBalance("1300")
+        assertBalance("2000", acct = B)
+    }
+
+    @Test
+    fun `a duplicate SMS transfer naming no leg never moved the balance, so nothing is given back`() {
+        row("2000", 0, "SMS_BALANCE")
+        listOf(1L, 2L).forEach { id ->
+            txns[id] = TransactionEntity(
+                id = id, amount = BigDecimal("500"), merchantName = "Synthetic", category = "Others",
+                transactionType = TransactionType.TRANSFER, dateTime = t0, transactionHash = "h$id",
+                bankName = BANK, accountNumber = A
+            )
+            row("2000", id, "TRANSACTION", id)
+        }
+        removeDuplicate()
+        assertBalance("2000")
+    }
+
+    @Test
+    fun `a duplicate SMS transfer booked before #1688 never moved the balance, so nothing is given back`() {
         // Seen on a device: a transfer SMS leaves both accounts as they were; its row is a snapshot.
         row("2000", 0, "SMS_BALANCE"); row("2000", 0, "SMS_BALANCE", acct = B)
         listOf(1L, 2L).forEach { id ->
@@ -226,6 +275,22 @@ class DuplicateRemovalBalanceTest {
         removeDuplicate()
         assertBalance("2000")
         assertBalance("2000", acct = B)
+    }
+
+    @Test
+    fun `a duplicate SMS transfer booked before #1688 leaves a later derived row as it is`() {
+        row("2000", 0, "SMS_BALANCE")
+        listOf(1L, 2L).forEach { id ->
+            txns[id] = TransactionEntity(
+                id = id, amount = BigDecimal("500"), merchantName = "Synthetic", category = "Others",
+                transactionType = TransactionType.TRANSFER, dateTime = t0, transactionHash = "h$id",
+                bankName = BANK, accountNumber = A, fromAccount = A, toAccount = B
+            )
+            row("2000", id, "TRANSACTION", id)
+        }
+        expense(3, "200"); row("1800", 3, "TRANSACTION", 3)
+        removeDuplicate()
+        assertBalance("1800")
     }
 
     private companion object {

@@ -26,7 +26,6 @@ import com.pennywiseai.tracker.data.ledger.breakdownByCurrency
 import com.pennywiseai.tracker.data.ledger.convertedSpent
 import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.data.manager.InAppReviewManager
-import com.pennywiseai.tracker.data.manager.InAppUpdateManager
 import com.pennywiseai.tracker.data.preferences.HomeSection
 import com.pennywiseai.tracker.data.preferences.HomeSectionLayout
 import com.pennywiseai.tracker.data.preferences.HomeShortcut
@@ -44,6 +43,7 @@ import com.pennywiseai.tracker.data.repository.SubscriptionRepository
 import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.data.repository.homeBudgetSummary
+import com.pennywiseai.tracker.domain.insights.scopedSubscriptions
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.filterTransactionsByProfile
@@ -128,7 +128,6 @@ class HomeViewModel @Inject constructor(
     private val currencyConversionService: CurrencyConversionService,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val profileRepository: ProfileRepository,
-    private val inAppUpdateManager: InAppUpdateManager,
     private val inAppReviewManager: InAppReviewManager,
     private val deleteTransactionUseCase: DeleteTransactionUseCase,
     private val restoreTransactionUseCase: RestoreTransactionUseCase,
@@ -403,6 +402,21 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * The active subscriptions that belong to the selected profile: one counts on the
+     * profile its account belongs to, and on Personal when it names no account (#1704).
+     * Nothing paid from an ignored account. Every account is needed to tell, not only
+     * this profile's.
+     */
+    private val profileSubscriptions = combine(
+        subscriptionRepository.getActiveSubscriptions(),
+        // With the cards linked to an ignored account, as Insights scopes them.
+        periodReviewLoader.ignoredKeys(),
+        userPreferencesRepository.selectedProfileId,
+        accountBalanceRepository.getAllLatestBalances(),
+        ::scopedSubscriptions,
+    )
+
     /** Where each card Home shows stands with its bill. */
     private val cardBills = combine(cardsRaw, today, ::Pair)
         .distinctUntilChanged()
@@ -418,7 +432,7 @@ class HomeViewModel @Inject constructor(
      */
     val safeToSpend: StateFlow<SafeToSpendUi?> = combine(
         spendableRaw,
-        combine(subscriptionRepository.getActiveSubscriptions(), cardBills, ::Pair),
+        combine(profileSubscriptions, cardBills, ::Pair),
         userPreferencesRepository.safeToSpendExcludedAccounts,
         combine(
             _currentCycleWindow,
@@ -1028,7 +1042,7 @@ class HomeViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            subscriptionRepository.getActiveSubscriptions().collect { allActive ->
+            profileSubscriptions.collect { allActive ->
                 // Money going out only: an income "subscription" (salary, rent received)
                 // isn't a bill.
                 _uiState.value = _uiState.value.copy(
@@ -1309,21 +1323,6 @@ class HomeViewModel @Inject constructor(
                 isApproximateBalance = hasApproximateBalance
             )
         }
-    }
-
-    /**
-     * Checks for app updates using Google Play In-App Updates.
-     * Should be called with the current activity context.
-     * @param activity The activity context
-     * @param snackbarHostState Optional SnackbarHostState for showing restart prompt
-     * @param scope Optional CoroutineScope for launching the snackbar
-     */
-    fun checkForAppUpdate(
-        activity: ComponentActivity,
-        snackbarHostState: androidx.compose.material3.SnackbarHostState? = null,
-        scope: kotlinx.coroutines.CoroutineScope? = null
-    ) {
-        inAppUpdateManager.checkForUpdate(activity, snackbarHostState, scope)
     }
 
     fun deleteTransaction(transaction: TransactionEntity) {
@@ -1720,11 +1719,6 @@ class HomeViewModel @Inject constructor(
         currencyConversionService.getExchangeRate(from, to)
     }
 
-    override fun onCleared() {
-        super.onCleared()
-        inAppUpdateManager.cleanup()
-    }
-
     private companion object {
         const val RECURRING_CARD_QUIET_MILLIS = 30L * 24 * 60 * 60 * 1000
         /** How long a finished scan's "+N" holds on the Sync button; load-bearing, so not a motion spec. */
@@ -1830,6 +1824,7 @@ internal fun safeToSpendKey(account: AccountBalanceEntity) = "${account.bankName
 internal fun isUncountedNegative(account: AccountBalanceEntity): Boolean =
     account.balance.signum() < 0 &&
         (account.accountType.equals("CASH", ignoreCase = true) ||
+            account.accountType.equals("WALLET", ignoreCase = true) ||
             account.accountLast4 == AccountBalanceEntity.WALLET_ACCOUNT_MARKER)
 
 /** The accounts Safe to spend adds up: not left out by the user, not [isUncountedNegative]. */

@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.data.ledger
 
 import com.pennywiseai.tracker.data.database.dao.BalanceSourceRow
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import java.math.BigDecimal
 
@@ -38,6 +39,26 @@ object BalanceCalculator {
         val hasNonCardType = type != null && !type.equals("CREDIT", ignoreCase = true)
         return if (hasNonCardType) wasCard && existing?.isLoan != true else smsIsCard || wasCard
     }
+
+    /**
+     * The balance an SMS states, or null when it isn't the account's figure. An
+     * SMS the parser did not type CREDIT, carrying no credit limit, that lands on
+     * a credit card (one the user marked Credit, say) states what is still
+     * available, not what the card owes: taken as the balance, a ₹600 spend shows
+     * ₹8,900 owed (#1697). Dropped, the owed moves by the amount, and the
+     * transaction is stored without it so every reader of `balance_after` agrees.
+     *
+     * [smsType] is the parser's own type, not one a rule set. [isCreditCard] is
+     * [resolvedIsCreditCard], which is false for a loan: a loan's stated balance
+     * is what is owed and stays.
+     */
+    fun statedBalanceOf(
+        statedBalance: BigDecimal?,
+        smsType: TransactionType,
+        hasCreditLimit: Boolean,
+        isCreditCard: Boolean
+    ): BigDecimal? =
+        statedBalance.takeUnless { isCreditCard && smsType != TransactionType.CREDIT && !hasCreditLimit }
 
     /**
      * Accounts whose balance was never anchored to a real figure: every balance
@@ -82,6 +103,26 @@ object BalanceCalculator {
         } else {
             explicitBalance ?: currentBalance ?: BigDecimal.ZERO
         }
+
+    /**
+     * The type [type] moves account [bankName] / [account] by when [txn] is written onto
+     * that account's own balance row (an SMS's). A TRANSFER naming the account as its
+     * source is EXPENSE, as its destination INCOME, the way [transferLegEffect] (or, for
+     * a marked pair's leg, [ledgerType]) takes it back on a delete or edit (#1688). A side with no bank (a parsed SMS) is
+     * matched on the last 4 alone. A transfer naming neither side, or both, stays
+     * TRANSFER (no move): which way the money went isn't known. Any other type is
+     * returned as it is.
+     */
+    fun ownLegType(type: TransactionType, txn: TransactionEntity, bankName: String, account: String): TransactionType {
+        if (type != TransactionType.TRANSFER) return type
+        val isFrom = txn.fromAccount == account && (txn.fromBankName == null || txn.fromBankName == bankName)
+        val isTo = txn.toAccount == account && (txn.toBankName == null || txn.toBankName == bankName)
+        return when {
+            isFrom && !isTo -> TransactionType.EXPENSE
+            isTo && !isFrom -> TransactionType.INCOME
+            else -> type
+        }
+    }
 
     /**
      * Calculates the new account balance post-transaction.

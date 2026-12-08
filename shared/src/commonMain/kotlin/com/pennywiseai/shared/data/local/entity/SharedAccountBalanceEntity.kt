@@ -29,5 +29,17 @@ data class SharedAccountBalanceEntity(
     @ColumnInfo(name = "currency")
     val currency: String = "INR",
     @ColumnInfo(name = "created_at_epoch_millis")
-    val createdAtEpochMillis: Long
+    val createdAtEpochMillis: Long,
+    /**
+     * Set only on an account the user opened in the app (v4+): its balance is this plus its
+     * transactions, re-derived on every write (SharedLedgerDao). Null on a balance as reported:
+     * SMS snapshots and every row stored before v4, which nothing re-derives.
+     */
+    @ColumnInfo(name = "opening_balance_minor")
+    val openingBalanceMinor: Long? = null,
+    @ColumnInfo(name = "low_balance_threshold_minor", defaultValue = "NULL")
+    val lowBalanceThresholdMinor: Long? = null
 )
+
+internal fun accountSupportsLowBalanceAlert(isCreditCard: Boolean, accountType: String?): Boolean =
+    !isCreditCard && !accountType.equals("CREDIT", true) && !accountType.equals("LOAN", true)

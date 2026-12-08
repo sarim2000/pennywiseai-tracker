@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
+import com.pennywiseai.tracker.domain.service.RuleEngine
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +50,8 @@ class AddViewModelDraftTest {
                 learnedSendersStore = mockk(relaxed = true),
                 profilePreferences = mockk(relaxed = true),
                 mascotMoments = mockk(relaxed = true),
+                ruleRepository = mockk(relaxed = true),
+                ruleEngine = RuleEngine(),
                 savedStateHandle = SavedStateHandle(mapOf("type" to type.name, *draft)),
             )
             try {

@@ -11,6 +11,7 @@ import com.pennywiseai.tracker.data.database.entity.*
 import com.pennywiseai.tracker.data.database.entity.builtinKey
 import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.ledger.findUnlinkedTransferPairs
+import com.pennywiseai.tracker.data.ledger.signedAccountSum
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
@@ -28,6 +29,7 @@ import kotlinx.serialization.json.decodeFromStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.UUID
@@ -60,7 +62,7 @@ class BackupImporter @Inject constructor(
             // Plaintext an earlier restore left behind when the app died mid-restore.
             DecryptedBackupFiles.sweep(context.cacheDir)
             // Read and parse the backup file
-            val backup = readBackupFile(uri, passphrase)
+            val backup = readBackupFile(uri, passphrase).withCurrencyRebasedOpenings()
 
             // Validate backup version
             if (!isCompatibleVersion(backup)) {
@@ -325,16 +327,18 @@ class BackupImporter @Inject constructor(
             // Backup id → inserted id, so goal contributions only keep a
             // link to a transaction that actually restored.
             val restoredTransactionIds = HashMap<Long, Long>()
-            backup.database.transactions.insertEachCounting({ skippedRows++ }) { transaction ->
+            val (deletedRows, liveRows) = backup.database.transactions.partition { it.isDeleted }
+            liveRows.insertEachCounting({ skippedRows++ }) { transaction ->
                 // A second row with the same hash is ignored (-1): skipped, and nothing maps to it.
                 val newId = rowOrSkip(database.transactionDao().insertTransaction(cleanTransaction(transaction)), "Transaction")
                 if (transaction.id != 0L) restoredTransactionIds[transaction.id] = newId
                 importedTransactions++
             }
-            reimbursementLinks(backup.database.transactions, restoredTransactionIds) { it in restoredTransactionIds }
+            reimbursementLinks(liveRows, restoredTransactionIds) { it in restoredTransactionIds }
                 .insertEachCounting({ skippedRows++ }) { (id, paymentId) ->
                     database.transactionDao().setReimbursedById(id, paymentId)
                 }
+            restoreDeletedRecords(deletedRows, keepIds = true, ::resolveProfileId) { skippedRows++ }
 
             backup.database.cards.insertEachCounting({ skippedRows++ }) { card ->
                 database.cardDao().insertCard(card)
@@ -502,6 +506,10 @@ class BackupImporter @Inject constructor(
             val existingTransactions = database.transactionDao()
                 .getAllTransactions().first()
             val existingHashToIdMap = existingTransactions.associateBy({ it.transactionHash }, { it.id })
+            val isPortableIPhoneBackup = backup.metadata.device == "iPhone"
+            val priorAccountOwners = if (isPortableIPhoneBackup && backup.database.loans.isNotEmpty()) {
+                accountOwners(database.accountBalanceDao().getAllLatestBalancesOnce())
+            } else emptyMap()
 
             val existingCategoryRows = database.categoryDao().getAllCategories().first()
             val existingCategories = existingCategoryRows.map { it.name }.toSet()
@@ -555,7 +563,9 @@ class BackupImporter @Inject constructor(
             }
             val oldToNewLoanIdMap = mutableMapOf<Long, Long>()
             val insertedLoanIds = HashSet<Long>()
+            val portableLoanIds = if (isPortableIPhoneBackup) backup.database.loans.groupingBy { it.id }.eachCount() else emptyMap()
             backup.database.loans.insertEachCounting({ skippedRows++ }) { loan ->
+                if (isPortableIPhoneBackup) check(loan.id > 0 && portableLoanIds[loan.id] == 1) { "Ambiguous portable loan identity" }
                 val key = Triple(loan.personName, loan.direction, loan.createdAt)
                 val existingId = existingLoanKeyToId[key]
                 val newId = existingId
@@ -617,13 +627,18 @@ class BackupImporter @Inject constructor(
             // Backup ids of the rows this merge inserted (not hash duplicates).
             val insertedTransactionIds = HashSet<Long>()
 
-            backup.database.transactions.insertEachCounting({ skippedRows++ }) { transaction ->
+            val (deletedRows, liveRows) = backup.database.transactions.partition { it.isDeleted }
+            liveRows.insertEachCounting({ skippedRows++ }) { transaction ->
                 val localId = existingHashToIdMap[transaction.transactionHash]
                 if (localId == null) {
                     val oldId = transaction.id
+                    val matchingLoan = transaction.loanId?.let { oldToNewLoanIdMap[it] }
+                    val loanId = matchingLoan?.takeUnless { isPortableIPhoneBackup }
+                    if (isPortableIPhoneBackup && transaction.loanId != null && (matchingLoan == null || matchingLoan !in insertedLoanIds)) skippedRows++
                     val newTransaction = transaction.copy(
                         id = 0,
-                        loanId = transaction.loanId?.let { oldToNewLoanIdMap[it] },
+                        loanId = loanId,
+                        loanContribution = transaction.loanContribution.takeIf { !isPortableIPhoneBackup || loanId != null },
                         // Rebuilt from the shares that restore (#346).
                         lentSharesTotal = null,
                         groupId = transaction.groupId?.let { oldToNewGroupIdMap[it] },
@@ -654,14 +669,28 @@ class BackupImporter @Inject constructor(
             }
             // A matched local row keeps its own reimbursement; a new one links to
             // its payment, which may be a new row or a local duplicate.
-            reimbursementLinks(backup.database.transactions, oldToNewTransactionIdMap) { it in insertedTransactionIds }
+            reimbursementLinks(liveRows, oldToNewTransactionIdMap) { it in insertedTransactionIds }
                 .insertEachCounting({ skippedRows++ }) { (id, paymentId) ->
                     database.transactionDao().setReimbursedById(id, paymentId)
                 }
-
+            restoreDeletedRecords(deletedRows, keepIds = false, ::resolveProfileId) { skippedRows++ }
             // Import other entities with duplicate checking
             importCardsWithMerge(backup.database.cards) { skippedRows++ }
-            importAccountBalancesWithMerge(backup.database.accountBalances, { resolveProfileId(it) }) { skippedRows++ }
+            importAccountBalancesWithMerge(
+                backup.database.accountBalances, { resolveProfileId(it) }, oldToNewTransactionIdMap
+            ) { skippedRows++ }
+            val portableProfiles = if (isPortableIPhoneBackup && insertedLoanIds.isNotEmpty()) PortableLoanProfiles(
+                archived = accountOwners(backup.database.accountBalances) { resolveProfileId(it) ?: ProfileEntity.PERSONAL_ID },
+                before = priorAccountOwners,
+                after = accountOwners(database.accountBalanceDao().getAllLatestBalancesOnce()),
+                newlyInserted = insertedTransactionIds,
+                remap = ::resolveProfileId
+            ) else null
+            if (portableProfiles != null) {
+                restorePortableLoanRepayments(backup.database, oldToNewLoanIdMap, insertedLoanIds, oldToNewTransactionIdMap, portableProfiles) {
+                    skippedRows += it
+                }
+            }
             importSubscriptionsWithMerge(backup.database.subscriptions) { skippedRows++ }
             importRecurringTransactionsWithMerge(backup.database.recurringTransactions, { resolveProfileId(it) }) { skippedRows++ }
             importMerchantMappingsWithMerge(backup.database.merchantMappings) { skippedRows++ }
@@ -676,7 +705,8 @@ class BackupImporter @Inject constructor(
             importLoanShares(
                 backup.database.loanShares,
                 { old -> oldToNewLoanIdMap[old]?.takeIf { it in insertedLoanIds } },
-                oldToNewTransactionIdMap
+                oldToNewTransactionIdMap,
+                if (portableProfiles != null) portableBillGuard(backup.database, portableProfiles) else null
             ) { skippedRows++ }
 
             // Import new entities with correct ID mapping for splits and applications
@@ -805,6 +835,172 @@ class BackupImporter @Inject constructor(
     }
 
     /**
+     * Android re-derives an open loan's balance from its linked repayments. A portable loan can
+     * keep its paid total only if all the payment evidence survived this merge. A hash match lets
+     * us complete a missing link, using the same amount the archive assigned to the loan.
+     */
+    private suspend fun restorePortableLoanRepayments(
+        snapshot: DatabaseSnapshot,
+        loanIdMap: Map<Long, Long>,
+        insertedLoanIds: MutableSet<Long>,
+        transactionIdMap: Map<Long, Long>,
+        profiles: PortableLoanProfiles,
+        onSkipped: (Int) -> Unit
+    ) {
+        if (insertedLoanIds.isEmpty()) return
+        val transactionDao = database.transactionDao()
+        val loanDao = database.loanDao()
+        val linked = snapshot.transactions.filter { it.loanId != null }.groupBy { it.loanId }
+        val ids = snapshot.transactions.groupingBy { it.id }.eachCount()
+        val hashes = snapshot.transactions.groupingBy { it.transactionHash }.eachCount()
+        val otherAllocations = snapshot.goalContributions.mapNotNullTo(mutableSetOf()) { it.transactionId }
+        snapshot.transactionSplits.mapTo(otherAllocations) { it.transactionId }
+        snapshot.loanShares.mapTo(otherAllocations) { it.transactionId }
+        for (loan in snapshot.loans) {
+            val localLoanId = loanIdMap[loan.id]?.takeIf { it in insertedLoanIds } ?: continue
+            val sources = linked[loan.id].orEmpty()
+            val matched = mutableListOf<Pair<TransactionEntity, BigDecimal>>()
+            var paid = BigDecimal.ZERO
+            var verified = 0
+            for (source in sources) {
+                val amount = source.loanContribution ?: source.amount
+                if (source.id <= 0 || ids[source.id] != 1 || hashes[source.transactionHash] != 1 ||
+                    amount.signum() <= 0 || amount > source.amount || source.id in otherAllocations
+                ) continue
+                val local = transactionIdMap[source.id]?.let { transactionDao.getTransactionById(it) } ?: continue
+                if (!profiles.matches(source, local) || !sameRepayment(source, local, loan)) continue
+                if (local.loanId != null || local.loanContribution != null || local.lentSharesTotal != null ||
+                    loanDao.getSharesForTransaction(local.id).isNotEmpty() ||
+                    database.goalDao().getContributionsForTransaction(local.id).isNotEmpty() ||
+                    database.transactionSplitDao().hasSplits(local.id) ||
+                    transactionDao.observeReimbursedBy(local.id).first().isNotEmpty()
+                ) continue
+                matched += local to amount
+                paid += amount
+                verified++
+            }
+
+            if (verified != sources.size || paid.compareTo(loan.originalAmount - loan.remainingAmount) != 0) {
+                // A settled loan can keep its recorded zero, but partial evidence would misstate
+                // its settlement and bill history. An open one would have its debt inflated.
+                insertedLoanIds.remove(localLoanId)
+                if (loan.status == LoanStatus.ACTIVE) loanDao.deleteLoan(loan.copy(id = localLoanId))
+                onSkipped(sources.size + if (loan.status == LoanStatus.ACTIVE) 1 else 0)
+            } else {
+                for ((local, amount) in matched) {
+                    transactionDao.updateTransaction(local.copy(
+                        loanId = localLoanId,
+                        loanContribution = amount.takeIf { it.compareTo(local.amount) != 0 },
+                        updatedAt = LocalDateTime.now()
+                    ))
+                }
+            }
+        }
+    }
+
+    private fun sameRepayment(source: TransactionEntity, local: TransactionEntity, loan: LoanEntity): Boolean {
+        val type = if (loan.direction == LoanDirection.LENT) TransactionType.INCOME else TransactionType.EXPENSE
+        return !source.isDeleted && !local.isDeleted && source.transactionHash.isNotBlank() &&
+            source.transactionHash == local.transactionHash && source.transactionType == type && local.transactionType == type &&
+            source.currency.equals(loan.currency, ignoreCase = true) &&
+            source.currency.equals(local.currency, ignoreCase = true) && source.amount.compareTo(local.amount) == 0 &&
+            source.budgetImpactType != BudgetImpactType.DEDUCT_SPENT && local.budgetImpactType != BudgetImpactType.DEDUCT_SPENT &&
+            source.reimbursementStatus == null && local.reimbursementStatus == null &&
+            source.reimbursedById == null && local.reimbursedById == null &&
+            source.transferPairId == null && local.transferPairId == null
+    }
+
+    private class PortableLoanProfiles(
+        val archived: Map<Pair<String, String>, Long?>,
+        val before: Map<Pair<String, String>, Long?>,
+        val after: Map<Pair<String, String>, Long?>,
+        val newlyInserted: Set<Long>,
+        val remap: (Long) -> Long?
+    ) {
+        private fun inherited(row: TransactionEntity, owners: Map<Pair<String, String>, Long?>): Long? {
+            val bank = row.bankName ?: return ProfileEntity.PERSONAL_ID
+            val number = row.accountNumber ?: return ProfileEntity.PERSONAL_ID
+            val key = bank to number
+            return if (key in owners) owners[key] else ProfileEntity.PERSONAL_ID
+        }
+
+        fun matches(source: TransactionEntity, local: TransactionEntity): Boolean {
+            val expected = if (source.profileId == null) inherited(source, archived) else remap(source.profileId)
+            val current = local.profileId ?: inherited(local, after)
+            val previous = local.profileId ?: inherited(local, before)
+            return expected != null && expected == current && (source.id in newlyInserted || previous == expected)
+        }
+    }
+
+    private fun accountOwners(
+        balances: List<AccountBalanceEntity>,
+        remap: (Long) -> Long = { it }
+    ): Map<Pair<String, String>, Long?> =
+        balances.groupBy { it.bankName to it.accountLast4 }.mapValues { (_, rows) ->
+            val newest = rows.maxOf { it.timestamp }
+            rows.filter { it.timestamp == newest }.map { remap(it.profileId) }.distinct().singleOrNull()
+        }
+
+    private fun portableBillGuard(
+        snapshot: DatabaseSnapshot,
+        profiles: PortableLoanProfiles
+    ): suspend (LoanShareEntity, TransactionEntity, LoanEntity) -> Boolean {
+        val bills = snapshot.transactions.groupBy { it.id }
+        val hashes = snapshot.transactions.groupingBy { it.transactionHash }.eachCount()
+        val allocated = snapshot.goalContributions.mapNotNullTo(mutableSetOf()) { it.transactionId }
+        snapshot.transactionSplits.mapTo(allocated) { it.transactionId }
+        snapshot.transactions.mapNotNullTo(allocated) { it.reimbursedById }
+        return guard@{ share, local, loan ->
+            val source = bills[share.transactionId]?.singleOrNull() ?: return@guard false
+            if (source.id <= 0 || source.transactionHash.isBlank() || hashes[source.transactionHash] != 1 ||
+                source.transactionHash != local.transactionHash || !profiles.matches(source, local) ||
+                source.isDeleted || local.isDeleted || source.transactionType != TransactionType.EXPENSE ||
+                local.transactionType != TransactionType.EXPENSE || loan.direction != LoanDirection.LENT ||
+                !source.currency.equals(local.currency, true) || source.amount.compareTo(local.amount) != 0 ||
+                source.loanId != null || source.loanContribution != null || local.loanContribution != null ||
+                source.budgetImpactType == BudgetImpactType.DEDUCT_SPENT || local.budgetImpactType == BudgetImpactType.DEDUCT_SPENT ||
+                source.reimbursementStatus != null || local.reimbursementStatus != null ||
+                source.reimbursedById != null || local.reimbursedById != null ||
+                source.transferPairId != null || local.transferPairId != null || source.id in allocated
+            ) return@guard false
+            !database.transactionSplitDao().hasSplits(local.id) &&
+                database.goalDao().getContributionsForTransaction(local.id).isEmpty() &&
+                database.transactionDao().observeReimbursedBy(local.id).first().isEmpty()
+        }
+    }
+
+    private val MERGED_PREFIX = "MERGED_"
+
+    /**
+     * Deleted transactions (#1690) go in as deleted records, after the live rows, so a
+     * rescan still knows the user deleted that SMS. Never counted and never mapped, so no
+     * child, link, goal or balance row attaches to one in either mode. A full restore keeps
+     * the id, like every row; a merge takes a new one. A hash already here is ignored (-1):
+     * a repeat merge adds nothing. A merge also skips an SMS this phone already has a row
+     * for, live or deleted: that row covers the rescan, and deleting it later would write
+     * the hash the record holds.
+     */
+    internal suspend fun restoreDeletedRecords(
+        rows: List<TransactionEntity>,
+        keepIds: Boolean,
+        resolveProfileId: (Long?) -> Long?,
+        onSkip: () -> Unit
+    ) {
+        rows.insertEachCounting(onSkip) { row ->
+            val body = row.smsBody
+            if (!keepIds && body != null &&
+                database.transactionDao().getAnyBySmsBetween(body, row.smsSender, row.dateTime, row.dateTime) != null
+            ) return@insertEachCounting
+            // A merged record's hash leaves the form a delete on this phone writes (DELETED_<id>_<hash>),
+            // so no local row's later delete can collide with it, whatever its id or edited date.
+            val hash = if (keepIds || row.transactionHash.startsWith(MERGED_PREFIX)) row.transactionHash else MERGED_PREFIX + row.transactionHash
+            database.transactionDao().insertTransaction(
+                row.asDeletedRecord().copy(id = if (keepIds) row.id else 0, profileId = resolveProfileId(row.profileId), transactionHash = hash)
+            )
+        }
+    }
+
+    /**
      * Import cards with duplicate checking
      */
     private suspend fun importCardsWithMerge(cards: List<CardEntity>, onSkip: () -> Unit) {
@@ -829,14 +1025,19 @@ class BackupImporter @Inject constructor(
     private suspend fun importAccountBalancesWithMerge(
         balances: List<AccountBalanceEntity>,
         resolveProfileId: (Long?) -> Long?,
+        oldToNewTransactionIdMap: Map<Long, Long>,
         onSkip: () -> Unit
     ) {
-        // For balances, we'll import all as they represent historical data
+        // Every row comes in as history. Where this phone already has a row at that account and
+        // time, the backup's row still brings the account's settings, but the figure stays the phone's.
         balances.insertEachCounting(onSkip) { balance ->
             val mappedProfileId = resolveProfileId(balance.profileId)
                 ?: ProfileEntity.PERSONAL_ID
-            val newBalance = balance.copy(id = 0, profileId = mappedProfileId)
-            database.accountBalanceDao().insertBalance(newBalance)
+            val newBalance = balance.remappedForMerge(mappedProfileId, oldToNewTransactionIdMap)
+            val local = database.accountBalanceDao()
+                .getBalanceAtOrBefore(newBalance.bankName, newBalance.accountLast4, newBalance.timestamp)
+                ?.takeIf { it.timestamp == newBalance.timestamp }
+            database.accountBalanceDao().insertBalance(newBalance.keepingLedgerOf(local))
         }
     }
 
@@ -1109,6 +1310,7 @@ class BackupImporter @Inject constructor(
         shares: List<LoanShareEntity>,
         loanIdFor: (Long) -> Long?,
         transactionIdMap: Map<Long, Long>,
+        portableBillGuard: (suspend (LoanShareEntity, TransactionEntity, LoanEntity) -> Boolean)? = null,
         onSkip: () -> Unit
     ) {
         if (shares.isEmpty()) return
@@ -1119,11 +1321,16 @@ class BackupImporter @Inject constructor(
             val transactionId = checkNotNull(transactionIdMap[share.transactionId]) { "Transaction ${share.transactionId} not restored" }
             val bill = checkNotNull(database.transactionDao().getTransactionById(transactionId)) { "Transaction $transactionId missing" }
             val loan = checkNotNull(dao.getLoanById(loanId)) { "Loan $loanId missing" }
+            check(portableBillGuard?.invoke(share, bill, loan) != false) { "Portable bill no longer matches the archive" }
             check(bill.transactionType == TransactionType.EXPENSE && bill.loanId == null) { "Bill $transactionId can't be split" }
             check(bill.currency.equals(loan.currency, ignoreCase = true)) { "Share currency differs from its bill" }
             val existing = dao.getSharesForTransaction(transactionId)
             check(existing.size < com.pennywiseai.tracker.domain.loan.SplitRules.MAX_PEOPLE) { "Bill $transactionId is full" }
-            check(existing.none { dao.getLoanById(it.loanId)?.personName == loan.personName }) { "Bill $transactionId is already split with that person" }
+            check(existing.none {
+                val person = dao.getLoanById(it.loanId)?.personName
+                if (portableBillGuard != null) person?.trim().equals(loan.personName.trim(), ignoreCase = true)
+                else person == loan.personName
+            }) { "Bill $transactionId is already split with that person" }
             val taken = existing.fold(java.math.BigDecimal.ZERO) { sum, s -> sum + s.amount }
             check(share.amount.signum() > 0 && taken + share.amount <= bill.amount) { "Shares would exceed bill $transactionId" }
             dao.insertShare(share.copy(id = 0, loanId = loanId, transactionId = transactionId))
@@ -1240,3 +1447,76 @@ internal fun reimbursementLinks(
     val payment = idMap[paymentId] ?: return@mapNotNull null
     (id to payment).takeIf { id != payment }
 }
+
+/**
+ * A backup from before schema 74 holds manual openings back-solved with rows in other
+ * currencies counted. MIGRATION_73_74 moved the live ones once; this moves the restored
+ * ones the same way, in memory before anything is written, so the balance the backup
+ * showed is the one shown after the restore. Same rows, same sum: each account's first
+ * opening, shifted by its live rows (and transfers naming it) in another currency.
+ */
+internal fun PennyWiseBackup.withCurrencyRebasedOpenings(): PennyWiseBackup {
+    if (metadata.databaseVersion >= CURRENCY_FILTERED_SCHEMA) return this
+    val live = database.transactions.filterNot { it.isDeleted }
+    val transfers = live.filter { it.transactionType == TransactionType.TRANSFER }
+    val firstOpenings = database.accountBalances
+        .filter { it.sourceType == "OPENING" }
+        .groupBy { it.bankName to it.accountLast4 }
+        .values.map { rows -> rows.minBy { it.timestamp } }
+    if (firstOpenings.isEmpty()) return this
+    val balances = database.accountBalances.map { row ->
+        if (firstOpenings.none { it === row }) return@map row
+        val foreign = signedAccountSum(
+            row.bankName,
+            row.accountLast4,
+            direct = live.filter { it.bankName == row.bankName && it.accountNumber == row.accountLast4 },
+            transfers = transfers.filter { it.fromAccount == row.accountLast4 || it.toAccount == row.accountLast4 }
+        ) { it.currency != row.currency }
+        if (foreign.signum() == 0) row else row.copy(balance = row.balance + foreign)
+    }
+    return copy(database = database.copy(accountBalances = balances))
+}
+
+/** The schema whose manual balances count only rows in the account's currency (MIGRATION_73_74). */
+private const val CURRENCY_FILTERED_SCHEMA = 74
+
+/**
+ * A merged balance row that lands on a row this phone already has (same account and time):
+ * the account's settings (profile, alias, type, card days) come from the backup, as
+ * before, but the figure and its transaction stay the phone's. The phone's row agrees with the
+ * phone's own transactions; the backup's copy of one was skipped as a duplicate, and taking its
+ * figure would drop a live transaction from the balance (#1718). A limit only the backup has is kept.
+ */
+internal fun AccountBalanceEntity.keepingLedgerOf(local: AccountBalanceEntity?): AccountBalanceEntity =
+    if (local == null) {
+        this
+    } else {
+        copy(
+            id = local.id,
+            balance = local.balance,
+            // A figure never changes currency: the phone's balance stays in the phone's currency.
+            currency = local.currency,
+            creditLimit = local.creditLimit ?: creditLimit.takeIf { currency == local.currency },
+            // The backup's card bill is an amount too: only in its own currency.
+            cardBillAmount = if (currency == local.currency) cardBillAmount else local.cardBillAmount,
+            cardBillAsOf = if (currency == local.currency) cardBillAsOf else local.cardBillAsOf,
+            transactionId = local.transactionId,
+            smsSource = local.smsSource,
+            sourceType = local.sourceType,
+            createdAt = local.createdAt
+        )
+    }
+
+/**
+ * A backed-up balance row as a merge inserts it: a new id, the local profile, and the
+ * transaction link through the old-to-local map. A link whose transaction didn't restore
+ * is dropped, never kept as the backup's id, which may be another local transaction's.
+ */
+internal fun AccountBalanceEntity.remappedForMerge(
+    profileId: Long,
+    oldToNewTransactionIdMap: Map<Long, Long>
+): AccountBalanceEntity = copy(
+    id = 0,
+    profileId = profileId,
+    transactionId = transactionId?.let { oldToNewTransactionIdMap[it] }
+)

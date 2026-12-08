@@ -30,9 +30,26 @@ import javax.inject.Singleton
 // OutOfMemoryError isn't an Exception: without this, too many photos crash the app.
 private const val TOO_LARGE = "Export failed: too many receipts for one backup. Turn off \"Include receipts\" and try again."
 
-/** The children whose parent transaction is in [exportedIds]: a soft-deleted parent isn't exported, so its children would only be skipped on import. */
+/** The children whose parent transaction is in [exportedIds] (live rows): a soft-deleted parent's children would only be skipped on import. */
 internal fun <T> List<T>.forTransactions(exportedIds: Set<Long>, transactionIdOf: (T) -> Long?): List<T> =
     filter { transactionIdOf(it) in exportedIds }
+
+/**
+ * A deleted transaction as a backup carries it (#1690): a record that the user deleted
+ * this SMS, so a rescan after a restore skips it (it matches on sms_body + sms_sender).
+ * Its links go: nothing restores as attached to a deleted row, on any app version.
+ */
+internal fun TransactionEntity.asDeletedRecord(): TransactionEntity = copy(
+    isDeleted = true,
+    loanId = null,
+    loanContribution = null,
+    lentSharesTotal = null,
+    receiptPath = null,
+    groupId = null,
+    transferPairId = null,
+    reimbursementStatus = null,
+    reimbursedById = null
+)
 
 @Singleton
 class BackupExporter @Inject constructor(
@@ -87,6 +104,10 @@ class BackupExporter @Inject constructor(
     private suspend fun createBackup(privacy: ExportPrivacy, includeReceipts: Boolean): Pair<PennyWiseBackup, Int> {
         // Get all database data
         val transactions = database.transactionDao().getAllTransactions().first()
+        // FULL only: the other modes redact sms_body, the one thing the rescan matches on.
+        val deletedSmsRecords = if (privacy == ExportPrivacy.FULL) {
+            database.transactionDao().getDeletedSmsTransactions().map { it.asDeletedRecord() }
+        } else emptyList()
         val categories = database.categoryDao().getAllCategories().first()
         val cards = database.cardDao().getAllCards().first()
         val accountBalances = database.accountBalanceDao().getAllBalances().first()
@@ -171,7 +192,7 @@ class BackupExporter @Inject constructor(
         val exportedExchangeRates = if (privacy == ExportPrivacy.FULL) exchangeRates else emptyList()
         val exportedBudgets = if (privacy == ExportPrivacy.FULL) budgets else emptyList()
         val exportedBudgetCategories = if (privacy == ExportPrivacy.FULL) budgetCategories else emptyList()
-        // Children of a soft-deleted transaction (not exported) would be skipped on import.
+        // Live rows only: children of a soft-deleted transaction would be skipped on import.
         val exportedTransactionIds = finalTransactions.mapTo(HashSet()) { it.id }
         val exportedTransactionSplits = if (privacy == ExportPrivacy.FULL) {
             transactionSplits.forTransactions(exportedTransactionIds) { it.transactionId }
@@ -207,7 +228,7 @@ class BackupExporter @Inject constructor(
         val exportedGoals = if (privacy == ExportPrivacy.FULL) goals else emptyList()
         val exportedGoalContributions = if (privacy == ExportPrivacy.FULL) goalContributions else emptyList()
         // Split-bill shares (#346) point at loans and transaction ids: FULL only, like loans.
-        // Only shares whose bill is in the backup: a soft-deleted bill isn't, and
+        // Only shares whose bill is a live row of the backup: a soft-deleted bill isn't, and
         // its debt stays on the exported loan's principal, as for loan-linked bills.
         val exportedLoanShares = if (privacy == ExportPrivacy.FULL) {
             loanShares.forTransactions(exportedTransactionIds) { it.transactionId }
@@ -256,7 +277,8 @@ class BackupExporter @Inject constructor(
                 )
             ),
             database = DatabaseSnapshot(
-                transactions = finalTransactions,
+                // Counts, date range, children and receipts above cover the live rows only.
+                transactions = finalTransactions + deletedSmsRecords,
                 categories = categories,
                 cards = cards,
                 accountBalances = accountBalances,

@@ -181,6 +181,7 @@
     <!-- Transaction totals card -->
     <string name="txn_totals_credit">Выдаткі па картцы</string>
     <string name="txn_totals_transfer">Перавод</string>
+    <!-- Screen-reader text for the Transfer tile's figures with one account in view; %1$s is the amount -->
     <string name="txn_totals_invest">Інвест.</string>
     <string name="txn_totals_net">Вынік</string>
     <string name="txn_totals_select_currency">Выберыце валюту</string>
@@ -220,6 +221,7 @@
     <string name="txn_list_filter_account">Рахунак</string>
     <string name="txn_list_filter_category">Катэгорыя</string>
     <string name="txn_list_filters">Фільтры</string>
+    <string name="txn_list_remove_filter">Выдаліць фільтр: %1$s</string>
     <string name="txn_list_categories_all_except">Усе, акрамя %1$s</string>
     <plurals name="txn_list_categories_count">
         <item quantity="one">%1$d катэгорыя</item>

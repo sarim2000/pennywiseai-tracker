@@ -171,6 +171,7 @@
     <!-- Transaction totals card -->
     <string name="txn_totals_credit">Gasto con tarjeta</string>
     <string name="txn_totals_transfer">Transferencia</string>
+    <!-- Screen-reader text for the Transfer tile's figures with one account in view; %1$s is the amount -->
     <string name="txn_totals_invest">Inversión</string>
     <string name="txn_totals_net">Neto</string>
     <string name="txn_totals_select_currency">Seleccionar moneda</string>
@@ -210,6 +211,7 @@
     <string name="txn_list_filter_account">Cuenta</string>
     <string name="txn_list_filter_category">Categoría</string>
     <string name="txn_list_filters">Filtros</string>
+    <string name="txn_list_remove_filter">Quitar filtro: %1$s</string>
     <string name="txn_list_categories_all_except">Todas menos %1$s</string>
     <plurals name="txn_list_categories_count">
         <item quantity="one">%1$d categoría</item>

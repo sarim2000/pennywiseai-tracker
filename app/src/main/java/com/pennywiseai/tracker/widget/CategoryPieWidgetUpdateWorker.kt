@@ -22,6 +22,7 @@ import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.model.BudgetCycle
+import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.filterTransactionsByProfile
 import com.pennywiseai.tracker.domain.spending.analyticsRowsFor
@@ -168,6 +169,7 @@ class CategoryPieWidgetUpdateWorker @AssistedInject constructor(
             val sliceTotal = ranked.fold(othersCategory) { acc, e -> acc + e.value }
             val categories = categoryRepository.getAllCategories().first()
             val colorOverrides = categories.associate { it.name to it.color }
+            val categoryByName = categories.associateBy { it.name }
 
             val top = ranked.take(MAX_SLICES)
             val otherTotal = ranked.drop(MAX_SLICES)
@@ -180,12 +182,15 @@ class CategoryPieWidgetUpdateWorker @AssistedInject constructor(
             val ctx = applicationContext.inAppLanguage()
             val slices = buildList {
                 top.forEach { (name, amount) ->
+                    val glyph = categoryGlyphRef(name, "", categoryByName)
                     add(
                         CategoryPieSlice(
                             name = CategoryMapping.label(ctx, name, categories),
                             colorArgb = CategoryMapping.colorFor(name, colorOverrides[name])
                                 .toArgb().toLong(),
-                            percent = percentOf(amount)
+                            percent = percentOf(amount),
+                            icon = glyph.icon,
+                            builtinKey = glyph.builtinKey
                         )
                     )
                 }
@@ -206,7 +211,9 @@ class CategoryPieWidgetUpdateWorker @AssistedInject constructor(
                     cycleStart = cycleStart.toString(),
                     currency = currency,
                     total = total.toPlainString(),
-                    slices = slices
+                    slices = slices,
+                    spendingType = if (creditAsExpense) TransactionTypeFilter.SPENDING.name else TransactionTypeFilter.EXPENSE.name,
+                    currencyOnly = !isUnifiedMode
                 )
             )
             CategoryPieWidget().updateAll(applicationContext)

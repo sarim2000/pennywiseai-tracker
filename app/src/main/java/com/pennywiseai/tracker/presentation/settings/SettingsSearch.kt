@@ -128,7 +128,7 @@ internal fun settingsSearchIndex(sdkInt: Int = Build.VERSION.SDK_INT): List<Sett
         page(title, subtitle, icon, SettingsPage(section), *rows)
 
     page(R.string.manage_accounts_title, null, Icons.Default.AccountBalance, ManageAccounts)
-    page(R.string.rules_title, null, Icons.AutoMirrored.Filled.Rule, Rules)
+    page(R.string.rules_title, null, Icons.AutoMirrored.Filled.Rule, Rules())
     page(R.string.categories_title, null, Icons.Default.Category, Categories)
     page(R.string.import_statement_title, R.string.settings_tile_import_subtitle, Icons.Default.UploadFile, ImportStatement)
 
@@ -138,6 +138,7 @@ internal fun settingsSearchIndex(sdkInt: Int = Build.VERSION.SDK_INT): List<Sett
         Row(R.string.settings_sms_scan_title),
         Row(R.string.settings_unrecognized_sms_title, R.string.settings_unrecognized_sms_subtitle, UnrecognizedSms),
         Row(R.string.settings_notification_access_title),
+        Row(R.string.settings_hide_sms_alerts_title, R.string.settings_hide_sms_alerts_subtitle),
         Row(R.string.settings_tracked_apps_title),
         Row(R.string.background_access_title, R.string.background_access_settings_subtitle, BackgroundAccess),
     )
@@ -231,6 +232,7 @@ internal fun settingsSearchIndex(sdkInt: Int = Build.VERSION.SDK_INT): List<Sett
             keywords = listOf(
                 R.string.settings_backup_now_title,
                 R.string.settings_folder_backup_include_receipts_title,
+                R.string.settings_folder_backup_encrypt_title,
                 R.string.settings_change_backup_folder_title,
             ),
         ),

@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.widget
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -15,6 +16,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
+import androidx.core.net.toUri
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -23,10 +25,12 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
+import androidx.glance.action.Action
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
@@ -60,7 +64,8 @@ import kotlin.math.roundToInt
  * Home-screen widget with this cycle's spending pie (#665) — the analytics
  * category donut at a glance. The chart itself is rendered to a bitmap
  * (Glance can't draw arcs); slice colors come pre-resolved from the worker so
- * the donut matches the in-app pie.
+ * the donut matches the in-app pie. A tap opens the cycle's spending list
+ * behind it.
  */
 class CategoryPieWidget : GlanceAppWidget() {
 
@@ -96,7 +101,7 @@ class CategoryPieWidget : GlanceAppWidget() {
                 .fillMaxSize()
                 .background(GlanceTheme.colors.widgetBackground)
                 .padding(WidgetDefaults.padding)
-                .clickable(actionStartActivity<MainActivity>())
+                .clickable(if (data.slices.isEmpty()) actionStartActivity<MainActivity>() else openSpending(context, data))
         ) {
             val month = runCatching { LocalDate.parse(data.cycleStart) }.getOrNull()
                 ?.format(AppDates.pattern("MMM", context.appLocale))
@@ -230,6 +235,10 @@ class CategoryPieWidget : GlanceAppWidget() {
                 ) {}
             }
             item { Spacer(modifier = GlanceModifier.width(Spacing.sm)) }
+            widgetGlyph(slice.icon.orEmpty(), slice.builtinKey.orEmpty())?.let { glyph ->
+                item { LegendGlyph(glyph) }
+                item { Spacer(modifier = GlanceModifier.width(Spacing.xs)) }
+            }
             item {
                 Text(
                     text = slice.name,
@@ -255,6 +264,36 @@ class CategoryPieWidget : GlanceAppWidget() {
             }
         }
     }
+
+    /** A category's glyph beside its name, in the legend's ink; the swatch keeps the slice's colour. */
+    @Composable
+    private fun LegendGlyph(glyph: WidgetGlyph) {
+        val context = LocalContext.current
+        when (glyph) {
+            is WidgetGlyph.Vector -> Image(
+                provider = ImageProvider(GlyphBitmaps.get(context, glyph.vector, Dimensions.Icon.tiny)),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
+                modifier = GlanceModifier.size(Dimensions.Icon.tiny)
+            )
+            is WidgetGlyph.Emoji -> Text(text = glyph.emoji, maxLines = 1, style = TextStyle(fontSize = Typography.labelSmall.fontSize))
+        }
+    }
+
+    /**
+     * The rows the pie counts: this cycle's spending so far, in the pie's currency.
+     * One target for the whole widget; legend rows are too short to tap apart.
+     */
+    private fun openSpending(context: Context, data: CategoryPieWidgetData): Action = actionStartActivity(
+        Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            this.data = "pennywise-widget://pie-widget".toUri()
+            putExtra(MainActivity.EXTRA_OPEN_SPENDING_CURRENCY, data.currency)
+            putExtra(MainActivity.EXTRA_OPEN_SPENDING_TYPE, data.spendingType)
+            putExtra(MainActivity.EXTRA_OPEN_SPENDING_CURRENCY_ONLY, data.currencyOnly)
+            putExtra(MainActivity.EXTRA_OPEN_SPENDING_START, data.cycleStart)
+        }
+    )
 
     /**
      * Draws the slices [color] gives a color for (others leave their gap) on a

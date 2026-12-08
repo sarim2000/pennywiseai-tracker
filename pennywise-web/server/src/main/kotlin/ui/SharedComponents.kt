@@ -10,6 +10,7 @@ object SharedComponents {
     const val PLAY_STORE_URL =
         "https://play.google.com/store/apps/details?id=com.pennywiseai.tracker"
     const val APP_STORE_URL = "https://apps.apple.com/app/id6793073167"
+    const val IOS_SETUP_VIDEO_URL = "https://youtube.com/shorts/-SfDE6eKOnc"
     const val FDROID_URL = "https://f-droid.org/packages/com.pennywiseai.tracker/"
     const val RELEASES_URL = "https://github.com/sarim2000/pennywiseai-tracker/releases"
     const val GITHUB_URL = "https://github.com/sarim2000/pennywiseai-tracker"

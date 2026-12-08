@@ -2,6 +2,7 @@
 <resources>
     <string name="widget_recent_header">Poslední</string>
     <string name="widget_recent_sort">Roztřídit</string>
+    <!-- TalkBack, for a row's amount while the user has hidden amounts -->
     <string name="widget_recent_empty_add_cash">Klepnutím na + přidáte hotovost</string>
     <string name="widget_recent_description">Vaše nejnovější transakce a jejich kategorie. Ty, které to potřebují, roztřídíte jedním klepnutím.</string>
 </resources>

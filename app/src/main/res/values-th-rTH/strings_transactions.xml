@@ -167,6 +167,7 @@
     <!-- Transaction totals card -->
     <string name="txn_totals_credit">ใช้จ่ายผ่านบัตร</string>
     <string name="txn_totals_transfer">โอน</string>
+    <!-- Screen-reader text for the Transfer tile's figures with one account in view; %1$s is the amount -->
     <string name="txn_totals_invest">ลงทุน</string>
     <string name="txn_totals_net">สุทธิ</string>
     <string name="txn_totals_select_currency">เลือกสกุลเงิน</string>
@@ -206,6 +207,7 @@
     <string name="txn_list_filter_account">บัญชี</string>
     <string name="txn_list_filter_category">หมวดหมู่</string>
     <string name="txn_list_filters">ตัวกรอง</string>
+    <string name="txn_list_remove_filter">นำตัวกรองออก: %1$s</string>
     <string name="txn_list_categories_all_except">ทั้งหมดยกเว้น %1$s</string>
     <plurals name="txn_list_categories_count">
         <item quantity="other">%1$d หมวดหมู่</item>

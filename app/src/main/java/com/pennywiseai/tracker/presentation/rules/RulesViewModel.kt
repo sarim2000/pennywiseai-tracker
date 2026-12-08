@@ -22,6 +22,7 @@ import com.pennywiseai.tracker.domain.usecase.InitializeRuleTemplatesUseCase
 import com.pennywiseai.tracker.ui.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -359,6 +360,20 @@ class RulesViewModel @Inject constructor(
     fun clearBatchApplyResult() {
         _batchApplyResult.value = null
         _dryRunResult.value = null
+    }
+
+    /** The preview of [rule] over saved transactions, or null when nothing matches or it can't be read. */
+    suspend fun previewWithMatches(rule: TransactionRule): DryRunResult? = try {
+        applyRulesToPastTransactionsUseCase.previewRuleApplication(rule).takeIf { it.totalMatched > 0 }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Hands the sheet a preview already run for the rule it is about to open on. */
+    fun showPreview(preview: DryRunResult) {
+        _dryRunResult.value = preview
     }
 
     fun previewRule(rule: TransactionRule) {

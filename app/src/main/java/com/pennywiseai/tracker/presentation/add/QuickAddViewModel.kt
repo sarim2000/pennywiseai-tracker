@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.manager.ChatDraftInbox
 import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
@@ -16,6 +17,8 @@ import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.MerchantMappingRepository
 import com.pennywiseai.tracker.data.repository.ModelRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
+import com.pennywiseai.tracker.domain.repository.RuleRepository
+import com.pennywiseai.tracker.domain.service.RuleEngine
 import com.pennywiseai.tracker.domain.usecase.AddTransactionUseCase
 import com.pennywiseai.tracker.navigation.BottomNavItem
 import com.pennywiseai.tracker.widget.WidgetRefresher
@@ -62,7 +65,9 @@ class QuickAddViewModel @Inject constructor(
     private val userPreferencesRepository: UserPreferencesRepository,
     private val modelRepository: ModelRepository,
     private val chatDrafts: ChatDraftInbox,
-    private val ignoredAccounts: IgnoredAccountsStore
+    private val ignoredAccounts: IgnoredAccountsStore,
+    private val ruleRepository: RuleRepository,
+    private val ruleEngine: RuleEngine
 ) : ViewModel() {
 
     class Setup(
@@ -130,6 +135,32 @@ class QuickAddViewModel @Inject constructor(
         throw e
     } catch (e: Exception) {
         Log.w(TAG, "Merchant category lookup failed", e)
+        null
+    }
+
+    /**
+     * The category the user's rules give this entry, as the full Add form fills it (#1641, #1686);
+     * none when no rule sets one or the lookup fails. Only the category is taken from a rule.
+     */
+    suspend fun ruledCategory(draft: QuickAddDraft, amount: BigDecimal): String? = try {
+        val entry = TransactionEntity(
+            amount = amount,
+            merchantName = draft.merchant.trim(),
+            // The category the app filled, as the Add form passes its own: a rule may read it.
+            category = draft.category.orEmpty(),
+            transactionType = draft.type,
+            dateTime = draft.dateTime ?: LocalDateTime.now(),
+            bankName = draft.account?.bankName,
+            accountNumber = draft.account?.accountLast4,
+            transactionHash = "",
+            currency = draft.currency
+        )
+        val rules = ruleRepository.getActiveRulesByType(draft.type)
+        ruleEngine.evaluateRules(entry, null, rules, ruleRepository.getMerchantAliases()).first.category.ifEmpty { null }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Rule category lookup failed", e)
         null
     }
 

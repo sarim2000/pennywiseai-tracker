@@ -28,6 +28,7 @@ import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.receipt.ReceiptFiles
 import com.pennywiseai.tracker.data.receipt.ReceiptManager
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
+import com.pennywiseai.tracker.data.repository.AddForPick
 import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.LoanRepository
@@ -403,7 +404,8 @@ class TransactionDetailViewModel @Inject constructor(
                         bankName = balance.bankName,
                         accountLast4 = balance.accountLast4,
                         displayName = balance.displayLabel,
-                        isCreditCard = balance.isCreditCard
+                        isCreditCard = balance.isCreditCard,
+                        manualCurrency = balance.currency.takeIf { balance.sourceType == AccountBalanceRepository.SOURCE_MANUAL }
                     )
                 }
                 .distinctBy { "${it.bankName}_${it.accountLast4}" }
@@ -418,7 +420,10 @@ class TransactionDetailViewModel @Inject constructor(
         val bankName: String,
         val accountLast4: String,
         val displayName: String,
-        val isCreditCard: Boolean
+        val isCreditCard: Boolean,
+        // The account's currency when its balance is derived from its rows (a manual account),
+        // which count only rows in this currency; null for a bank-stated balance.
+        val manualCurrency: String? = null
     )
 
     fun loadTransaction(transactionId: Long) {
@@ -803,31 +808,24 @@ class TransactionDetailViewModel @Inject constructor(
             ?.transactionType == TransactionType.INCOME
         viewModelScope.launch {
             try {
-                val existing = categoryRepository.getCategoryByName(trimmed)
-                if (existing != null && existing.isIncome != isIncome) {
-                    // A category with this name already exists but for the other
-                    // type; selecting it would filter it out of the picker and
+                when (val added = categoryRepository.addForPick(trimmed, color, isIncome, icon, parentId)) {
+                    // Selecting one of the other type would filter it out of the picker and
                     // blank the chip. Surface it instead of silently misbehaving.
-                    _errorMessage.value = UiText.Res(
-                        if (existing.isIncome) R.string.txn_detail_error_category_exists_income
-                        else R.string.txn_detail_error_category_exists_expense,
-                        listOf(trimmed)
-                    )
-                    onResult(false)
-                    return@launch
-                }
-                if (existing != null && parentId != null && existing.parentId != parentId) {
-                    // Reusing it would silently drop the parent the user picked.
-                    _errorMessage.value = UiText.Res(R.string.txn_detail_error_category_exists_other_parent, listOf(trimmed))
-                    onResult(false)
-                    return@launch
-                }
-                when {
-                    existing == null -> categoryRepository.createCategory(trimmed, color, isIncome, icon, parentId)
-                    // Re-adding a hidden category brings it back, so the selection
-                    // is one the picker actually offers. The cascading toggle also
-                    // restores its sub-categories / parent, like Settings does (#374).
-                    existing.isHidden -> categoryRepository.toggleCategoryHidden(existing.id)
+                    is AddForPick.OtherType -> {
+                        _errorMessage.value = UiText.Res(
+                            if (added.isIncome) R.string.txn_detail_error_category_exists_income
+                            else R.string.txn_detail_error_category_exists_expense,
+                            listOf(trimmed)
+                        )
+                        onResult(false)
+                        return@launch
+                    }
+                    AddForPick.OtherParent -> {
+                        _errorMessage.value = UiText.Res(R.string.txn_detail_error_category_exists_other_parent, listOf(trimmed))
+                        onResult(false)
+                        return@launch
+                    }
+                    AddForPick.Ready -> Unit
                 }
                 updateCategory(trimmed)
                 onResult(true)
@@ -934,11 +932,7 @@ class TransactionDetailViewModel @Inject constructor(
             current?.copy(currency = currency)
         }
         // Recalculate converted amount when currency changes
-        _editableTransaction.value?.let { transaction ->
-            viewModelScope.launch {
-                calculateConvertedAmount(transaction)
-            }
-        }
+        _editableTransaction.value?.let { recalculateConvertedAmount(it) }
     }
 
     // ========== Split Management Methods ==========
@@ -1189,7 +1183,7 @@ class TransactionDetailViewModel @Inject constructor(
                     // Nothing was written: drop the receipt just saved and close the edit.
                     savedReceiptPath?.let(receiptManager::deleteReceipt)
                     exitEditMode()
-                    _saveSuccess.value = true
+                    _errorMessage.value = UiText.Res(R.string.txn_detail_error_gone)
                     return@launch
                 }
 
@@ -1316,6 +1310,16 @@ class TransactionDetailViewModel @Inject constructor(
 
     fun cancelEdit() {
         exitEditMode()
+        // A currency tried in the editor moved the "≈" line; put back the saved row's.
+        _transaction.value?.let { recalculateConvertedAmount(it) }
+    }
+
+    // One lookup at a time, so a slower earlier one can't land over a newer one.
+    private var convertedAmountJob: Job? = null
+
+    private fun recalculateConvertedAmount(transaction: TransactionEntity) {
+        convertedAmountJob?.cancel()
+        convertedAmountJob = viewModelScope.launch { calculateConvertedAmount(transaction) }
     }
 
     /**
@@ -1339,7 +1343,7 @@ class TransactionDetailViewModel @Inject constructor(
         if (merged.isSelfTransfer()) return res(R.string.txn_detail_error_same_accounts)
         // A split bill's shares (#346) are in its currency, on an expense, and within its amount.
         fresh.lentSharesTotal?.let { shares ->
-            if (!fresh.currency.equals(merged.currency, ignoreCase = true)) return res(R.string.txn_detail_error_loan_currency_locked)
+            if (!fresh.currency.equals(merged.currency, ignoreCase = true)) return res(R.string.split_error_currency_locked)
             if (merged.transactionType != TransactionType.EXPENSE) return res(R.string.split_error_type_locked)
             if (merged.amount < shares) return res(R.string.split_error_amount_below_shares)
         }

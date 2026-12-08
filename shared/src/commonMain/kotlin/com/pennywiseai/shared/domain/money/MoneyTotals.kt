@@ -15,8 +15,12 @@ data class CurrencyTotal(val currency: String, val amountMinor: Long)
 data class ConvertedTotal(
     val currency: String,
     val amountMinor: Long,
-    val unconverted: List<CurrencyTotal>
-)
+    val unconverted: List<CurrencyTotal>,
+    val isTotalUnavailable: Boolean
+) {
+    constructor(currency: String, amountMinor: Long, unconverted: List<CurrencyTotal>) :
+        this(currency, amountMinor, unconverted, false)
+}
 
 /**
  * Converts into [baseCurrency] with the stored rates. [ratesToBase] maps a currency
@@ -43,28 +47,85 @@ class CurrencyConverter(val baseCurrency: String, private val ratesToBase: Map<S
      * on its own, the same way charts and breakdowns convert them, so every figure
      * built from the same rows agrees. Rows with no rate stay per currency.
      */
-    fun totalOf(transactions: List<SharedRecentTransactionItem>): ConvertedTotal {
+    fun totalOf(transactions: List<SharedRecentTransactionItem>): ConvertedTotal =
+        sumConverted(transactions.map { it.currency to it.amountMinor })
+
+    /** Spend of [transactions] in [baseCurrency], a refund counting negative ([PeriodSpending.spendMinor]). */
+    fun spendTotalOf(transactions: List<SharedRecentTransactionItem>): ConvertedTotal =
+        sumConverted(transactions.mapNotNull { t -> PeriodSpending.spendMinor(t)?.let { t.currency to it } })
+
+    private fun sumConverted(amounts: List<Pair<String, Long>>): ConvertedTotal {
         var sum = 0L
-        val unconverted = mutableListOf<SharedRecentTransactionItem>()
-        for (t in transactions) {
-            val converted = convert(t.amountMinor, t.currency)
-            if (converted == null) unconverted += t else sum += converted
+        val unconverted = mutableListOf<Pair<String, Long>>()
+        for ((currency, amountMinor) in amounts) {
+            val converted = convert(amountMinor, currency)
+            if (converted == null) {
+                unconverted += currency to amountMinor
+            } else {
+                sum = checkedAdd(sum, converted) ?: return unavailable(amounts)
+            }
         }
-        return ConvertedTotal(baseCurrency, sum, nonZero(MoneyTotals.transactionTotals(unconverted)))
+        val leftOver = checkedCurrencyTotals(unconverted) ?: return unavailable(amounts)
+        return ConvertedTotal(baseCurrency, sum, nonZero(leftOver))
     }
 
     /** income - expense, from the two already-converted totals (no second rounding). */
-    fun net(income: ConvertedTotal, expense: ConvertedTotal): ConvertedTotal =
-        ConvertedTotal(
+    fun net(income: ConvertedTotal, expense: ConvertedTotal): ConvertedTotal {
+        val difference = checkedSubtract(income.amountMinor, expense.amountMinor)
+        if (income.isTotalUnavailable || expense.isTotalUnavailable || difference == null) return unavailable()
+        val expenseOutsideBase = expense.unconverted.map {
+            it.currency to (checkedSubtract(0, it.amountMinor) ?: return unavailable())
+        }
+        val unconverted = checkedCurrencyTotals(income.unconverted.map { it.currency to it.amountMinor } + expenseOutsideBase)
+            ?: return unavailable()
+        return ConvertedTotal(
             baseCurrency,
-            income.amountMinor - expense.amountMinor,
-            nonZero(MoneyTotals.netTotals(income.unconverted, expense.unconverted))
+            difference,
+            nonZero(unconverted)
         )
+    }
+
+    private fun unavailable(amounts: List<Pair<String, Long>> = emptyList()): ConvertedTotal =
+        ConvertedTotal(
+            baseCurrency, 0, nonZero(checkedCurrencyTotals(amounts).orEmpty()),
+            isTotalUnavailable = true
+        )
+
+    /** [period]'s sides each converted on their own, and net taken from the two (one rounding each). */
+    fun totalsOf(period: PeriodTotals): ConvertedPeriodTotals {
+        val spent = spendTotalOf(period.spendRows)
+        val income = sumConverted(period.incomeRows.mapNotNull { row ->
+            PeriodSpending.incomeMinor(row)?.let { row.currency to it }
+        })
+        return ConvertedPeriodTotals(spent, income, net(income, spent))
+    }
 
     private fun nonZero(totals: List<CurrencyTotal>) = totals.filter { it.amountMinor != 0L }
 
+    private fun checkedCurrencyTotals(amounts: List<Pair<String, Long>>): List<CurrencyTotal>? {
+        val totals = linkedMapOf<String, Long>()
+        for ((currency, amount) in amounts) {
+            totals[currency] = checkedAdd(totals[currency] ?: 0L, amount) ?: return null
+        }
+        return totals.map { (currency, amount) -> CurrencyTotal(currency, amount) }
+    }
+
     companion object {
         private const val MICROS = 1_000_000L
+
+        private fun checkedAdd(first: Long, second: Long): Long? =
+            if ((second > 0 && first > Long.MAX_VALUE - second) || (second < 0 && first < Long.MIN_VALUE - second)) {
+                null
+            } else {
+                first + second
+            }
+
+        private fun checkedSubtract(first: Long, second: Long): Long? =
+            if ((second > 0 && first < Long.MIN_VALUE + second) || (second < 0 && first > Long.MAX_VALUE + second)) {
+                null
+            } else {
+                first - second
+            }
 
         /**
          * Builds the base-currency rate map from stored (from, to, rateMicros) rows.
@@ -130,16 +191,16 @@ object MoneyTotals {
     fun percentUsed(spentMinor: Long, limitMinor: Long): Int =
         if (limitMinor <= 0) 0 else (spentMinor * 100 / limitMinor).toInt()
 
-    /**
-     * Types that count as spending in charts: EXPENSE plus credit-card spend
-     * (Android's SPENDING filter). Income, transfers and investments never do.
-     */
-    fun isSpendingType(transactionType: String): Boolean =
-        transactionType == "EXPENSE" || transactionType == "CREDIT"
-
     /** Each currency's total of [transactions]. */
     fun transactionTotals(transactions: List<SharedRecentTransactionItem>): List<CurrencyTotal> =
         byCurrency(transactions.map { it.currency to it.amountMinor })
+
+    fun incomeTotals(transactions: List<SharedRecentTransactionItem>): List<CurrencyTotal> =
+        byCurrency(transactions.mapNotNull { row -> PeriodSpending.incomeMinor(row)?.let { row.currency to it } })
+
+    /** Each currency's spend of [transactions], a refund counting negative ([PeriodSpending.spendMinor]). */
+    fun spendTotals(transactions: List<SharedRecentTransactionItem>, includeCardSpend: Boolean = false): List<CurrencyTotal> =
+        byCurrency(transactions.mapNotNull { t -> PeriodSpending.spendMinor(t, includeCardSpend)?.let { t.currency to it } })
 
     /** income - expense, per currency. */
     fun netTotals(income: List<CurrencyTotal>, expense: List<CurrencyTotal>): List<CurrencyTotal> =

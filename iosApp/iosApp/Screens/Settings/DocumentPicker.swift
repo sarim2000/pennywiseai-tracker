@@ -10,7 +10,9 @@ struct DocumentPicker: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
         let picker = UIDocumentPickerViewController(
-            forOpeningContentTypes: [UTType.json],
+            // Android exports plaintext and encrypted backups as .pennywisebackup.
+            forOpeningContentTypes: [UTType.json, UTType(filenameExtension: "pennywisebackup", conformingTo: .data)]
+                .compactMap { $0 },
             asCopy: true
         )
         picker.delegate = context.coordinator

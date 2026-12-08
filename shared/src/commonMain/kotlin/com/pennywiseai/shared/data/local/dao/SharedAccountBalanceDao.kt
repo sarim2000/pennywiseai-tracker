@@ -15,21 +15,41 @@ interface SharedAccountBalanceDao {
     @Query("""
         SELECT * FROM shared_account_balances
         WHERE bank_name = :bankName AND account_last4 = :accountLast4
-        ORDER BY timestamp_epoch_millis DESC
+        ORDER BY timestamp_epoch_millis DESC, id DESC
         LIMIT 1
     """)
     suspend fun getLatest(bankName: String, accountLast4: String): SharedAccountBalanceEntity?
 
+    @Query(
+        """
+        SELECT * FROM shared_account_balances
+        WHERE bank_name = :bankName AND account_last4 = :accountLast4
+        AND (timestamp_epoch_millis < :beforeTime OR (timestamp_epoch_millis = :beforeTime AND id < :beforeId))
+        ORDER BY timestamp_epoch_millis DESC, id DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun getHistory(
+        bankName: String,
+        accountLast4: String,
+        beforeTime: Long,
+        beforeId: Long,
+        limit: Int
+    ): List<SharedAccountBalanceEntity>
+
+    /**
+     * One row per account (bank + last four): its latest balance, the newer id winning a tie on
+     * time — the same row the ledger treats as the account's — ordered by name.
+     */
     @Query("""
-        SELECT b.* FROM shared_account_balances b
-        INNER JOIN (
-            SELECT bank_name, account_last4, MAX(timestamp_epoch_millis) AS max_ts
-            FROM shared_account_balances
-            GROUP BY bank_name, account_last4
-        ) latest ON b.bank_name = latest.bank_name
-            AND b.account_last4 = latest.account_last4
-            AND b.timestamp_epoch_millis = latest.max_ts
-        ORDER BY b.bank_name
+        SELECT * FROM shared_account_balances b
+        WHERE b.id = (
+            SELECT b2.id FROM shared_account_balances b2
+            WHERE b2.bank_name = b.bank_name AND b2.account_last4 = b.account_last4
+            ORDER BY b2.timestamp_epoch_millis DESC, b2.id DESC
+            LIMIT 1
+        )
+        ORDER BY b.bank_name, b.account_last4
     """)
     suspend fun getDistinctAccounts(): List<SharedAccountBalanceEntity>
 
@@ -44,4 +64,12 @@ interface SharedAccountBalanceDao {
 
     @Query("UPDATE shared_account_balances SET bank_name = :newBankName WHERE bank_name = :oldBankName AND account_last4 = :accountLast4")
     suspend fun renameAccount(oldBankName: String, newBankName: String, accountLast4: String)
+
+    @Query("""
+        UPDATE shared_account_balances SET low_balance_threshold_minor =
+            CASE WHEN currency = :currency COLLATE NOCASE AND is_credit_card = 0 AND
+                UPPER(COALESCE(account_type, '')) NOT IN ('CREDIT', 'LOAN') THEN :threshold ELSE NULL END
+        WHERE bank_name = :bankName AND account_last4 = :accountLast4
+    """)
+    suspend fun setLowBalanceThreshold(bankName: String, accountLast4: String, currency: String, threshold: Long?)
 }

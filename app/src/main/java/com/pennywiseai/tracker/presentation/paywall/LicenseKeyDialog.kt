@@ -1,17 +1,15 @@
 package com.pennywiseai.tracker.presentation.paywall
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,6 +22,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
@@ -54,66 +53,72 @@ internal fun LicenseKeyDialog(
     val canSubmit = key.isNotBlank() && !isActivating
     val canMoveNow = canSubmit && email.contains('@')
 
-    AlertDialog(
+    PennyWiseFormSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.upgrade_license_dialog_title)) },
-        text = {
-            Column {
-                Text(
-                    text = stringResource(R.string.upgrade_license_dialog_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(Spacing.md))
-                OutlinedTextField(
-                    state = keyState,
-                    modifier = Modifier.fillMaxWidth(),
-                    lineLimits = TextFieldLineLimits.SingleLine,
+        title = stringResource(R.string.upgrade_license_dialog_title),
+        subtitle = stringResource(R.string.upgrade_license_dialog_body),
+        // The ViewModel ignores a dismiss while activating; a hidden-but-shown sheet would block the screen.
+        dismissible = !isActivating,
+        actions = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                TextButton(
+                    onClick = { dismiss() },
                     enabled = !isActivating,
-                    // Dodo keys are lowercase UUIDs; don't shout-case the keyboard.
-                    placeholder = { Text("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx") },
-                    isError = error != null,
-                    supportingText = error?.let { { Text(it) } },
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.None,
-                        imeAction = if (canMove) ImeAction.Next else ImeAction.Done,
-                    ),
-                    shape = RoundedField.shape
-                )
-                if (canMove) {
-                    Spacer(Modifier.height(Spacing.sm))
-                    OutlinedTextField(
-                        state = emailState,
-                        modifier = Modifier.fillMaxWidth(),
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        enabled = !isActivating,
-                        label = { Text(stringResource(R.string.upgrade_license_email_label)) },
-                        supportingText = { Text(stringResource(R.string.upgrade_license_email_supporting)) },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Email,
-                            imeAction = ImeAction.Done,
-                        ),
-                        shape = RoundedField.shape
-                    )
+                    modifier = Modifier.weight(1f),
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text(stringResource(R.string.upgrade_cancel)) }
+                Button(
+                    onClick = { if (canMove) onMoveHere(key, email) else onActivate(key) },
+                    enabled = if (canMove) canMoveNow else canSubmit,
+                    modifier = Modifier.weight(1f),
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    if (isActivating) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(Dimensions.Component.progressIndicatorSize),
+                            strokeWidth = Spacing.xxs,
+                        )
+                    } else {
+                        Text(stringResource(if (canMove) R.string.upgrade_license_move_here else R.string.upgrade_license_activate))
+                    }
                 }
             }
         },
-        confirmButton = {
-            if (isActivating) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(Dimensions.Component.progressIndicatorSize),
-                    strokeWidth = Spacing.xxs,
-                )
-            } else if (canMove) {
-                TextButton(onClick = { onMoveHere(key, email) }, enabled = canMoveNow, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.upgrade_license_move_here)) }
-            } else {
-                TextButton(onClick = { onActivate(key) }, enabled = canSubmit, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.upgrade_license_activate)) }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isActivating, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.upgrade_cancel)) }
-        },
-    )
+    ) {
+        OutlinedTextField(
+            state = keyState,
+            modifier = Modifier.fillMaxWidth(),
+            lineLimits = TextFieldLineLimits.SingleLine,
+            enabled = !isActivating,
+            // Dodo keys are lowercase UUIDs; don't shout-case the keyboard.
+            placeholder = { Text("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx") },
+            isError = error != null,
+            supportingText = error?.let { { Text(it) } },
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.None,
+                imeAction = if (canMove) ImeAction.Next else ImeAction.Done,
+            ),
+            shape = RoundedField.shape
+        )
+        if (canMove) {
+            OutlinedTextField(
+                state = emailState,
+                modifier = Modifier.fillMaxWidth(),
+                lineLimits = TextFieldLineLimits.SingleLine,
+                enabled = !isActivating,
+                label = { Text(stringResource(R.string.upgrade_license_email_label)) },
+                supportingText = { Text(stringResource(R.string.upgrade_license_email_supporting)) },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Email,
+                    imeAction = ImeAction.Done,
+                ),
+                shape = RoundedField.shape
+            )
+        }
+    }
 }
 
 private val TextOnly = Saver<TextFieldState, String>(save = { it.text.toString() }, restore = { TextFieldState(it) })

@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import com.pennywiseai.parser.core.ParsedAvailableCredit
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.test.ExpectedTransaction
 import com.pennywiseai.parser.core.test.ParserTestCase
@@ -9,6 +10,30 @@ import org.junit.jupiter.api.*
 import java.math.BigDecimal
 
 class CIBEgyptParserTest {
+    @TestFactory
+    fun `CIB availability uses only the verified card purchase and EGP field`(): List<DynamicTest> {
+        val card = "Your credit card ending with#1234 was charged for USD 20.00 at TEST SHOP on 01/01/30 at 10:00."
+        val label = "Card available limit is"
+        fun expected(type: TransactionType) = ExpectedTransaction(
+            amount = BigDecimal("20.00"), currency = "USD", type = type,
+            accountLast4 = "1234", expectNullReportedAvailableCredit = true
+        )
+        val cases = listOf(
+            "bare limit" to "$card Credit limit is EGP 1,000.00",
+            "different limit currency" to "$card $label USD 1,000.00",
+            "ambiguous currency" to "$card $label EGP 1,000.00 USD",
+            "missing currency" to "$card $label 1,000.00",
+            "malformed amount" to "$card $label EGP 10,00.00",
+            "duplicate label" to "$card $label EGP 1,000.00. $label EGP 2,000.00",
+            "debit card" to card.replace("credit card", "debit card") + " $label EGP 1,000.00"
+        )
+        return ParserTestUtils.runTestSuite(CIBEgyptParser(), cases.map { (name, message) ->
+            // A debit card spends the account's money; only a credit card charge is CREDIT.
+            val type = if (name == "debit card") TransactionType.EXPENSE else TransactionType.CREDIT
+            ParserTestCase(name, message, "CIB", expected(type))
+        })
+    }
+
     @TestFactory
     fun `test CIB Egypt Parser comprehensive test suite`(): List<DynamicTest> {
         val parser = CIBEgyptParser()
@@ -28,10 +53,11 @@ class CIBEgyptParserTest {
                 expected = ExpectedTransaction(
                     amount = BigDecimal("118.00"),
                     currency = "EGP",
-                    type = TransactionType.EXPENSE,
+                    type = TransactionType.CREDIT,
                     merchant = "SAOOD MARKET",
                     accountLast4 = "8016",
-                    isFromCard = true
+                    isFromCard = true,
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("10000.21"), "EGP")
                 )
             ),
 
@@ -58,7 +84,7 @@ class CIBEgyptParserTest {
                 expected = ExpectedTransaction(
                     amount = BigDecimal("1500.00"),
                     currency = "EGP",
-                    type = TransactionType.EXPENSE,
+                    type = TransactionType.CREDIT,
                     merchant = "CARREFOUR EGYPT",
                     accountLast4 = "1234",
                     isFromCard = true
@@ -73,10 +99,45 @@ class CIBEgyptParserTest {
                 expected = ExpectedTransaction(
                     amount = BigDecimal("99.99"),
                     currency = "USD",
-                    type = TransactionType.EXPENSE,
+                    type = TransactionType.CREDIT,
                     merchant = "AMAZON",
                     accountLast4 = "5678",
-                    isFromCard = true
+                    isFromCard = true,
+                    // The card settles in EGP, so a USD charge must not make it a USD account.
+                    accountCurrency = "EGP",
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("15000.50"), "EGP")
+                )
+            ),
+
+            // A debit card charge spends the linked account's money: EXPENSE, even when
+            // the merchant's name contains "credit card".
+            ParserTestCase(
+                name = "Debit Card Charge - merchant named like a credit card",
+                message = "Your debit card ending with#4321 was charged for EGP 20.00 at CREDIT CARD SERVICES on 01/01/30  at 10:00.",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("20.00"),
+                    currency = "EGP",
+                    type = TransactionType.EXPENSE,
+                    accountLast4 = "4321",
+                    isFromCard = true,
+                    expectNullAccountCurrency = true
+                )
+            ),
+
+            // Extra spacing in "credit  card" still names a credit card.
+            ParserTestCase(
+                name = "Credit Card Charge - extra spacing",
+                message = "Your credit  card ending with#1234 was charged for EGP 75.00 at TEST SHOP on 01/01/30  at 10:00.",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("75.00"),
+                    currency = "EGP",
+                    type = TransactionType.CREDIT,
+                    merchant = "TEST SHOP",
+                    accountLast4 = "1234",
+                    isFromCard = true,
+                    expectNullAccountCurrency = true
                 )
             ),
 

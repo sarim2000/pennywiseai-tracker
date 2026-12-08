@@ -5,14 +5,21 @@ import SwiftUI
 @available(iOS 26.0, *)
 struct ChatScreen: View {
     @StateObject private var viewModel = ChatViewModel()
+    @StateObject private var dictation = ChatDictation()
     @State private var input = ""
+    @State private var inputBeforeDictation = ""
+    @State private var sourceTransactions: AnalyticsDrillDown?
+    @State private var sourcesUnavailable = false
+    @State private var confirmingClear = false
     @FocusState private var inputFocused: Bool
     @Environment(\.isAmoledActive) private var isAmoled
+    @Environment(\.scenePhase) private var scenePhase
 
     private static let examples = [
         "Coffee 120 at Starbucks",
         "How much did I spend on food this month?",
-        "Delete the tea from today",
+        "Compare my spending this month and last month",
+        "Which bills are due next?",
     ]
 
     var body: some View {
@@ -25,6 +32,23 @@ struct ChatScreen: View {
                         }
                         ForEach(viewModel.lines) { line in
                             bubble(line.text, isUser: line.isUser)
+                            if !line.sourceIds.isEmpty {
+                                Button {
+                                    let rows = viewModel.sources(for: line)
+                                    if rows.isEmpty {
+                                        sourcesUnavailable = true
+                                    } else {
+                                        sourceTransactions = AnalyticsDrillDown(
+                                            title: String(localized: "Source transactions"),
+                                            transactions: rows
+                                        )
+                                    }
+                                } label: {
+                                    Label("View source transactions", systemImage: "list.bullet.rectangle")
+                                        .font(AppTypography.caption)
+                                }
+                                .padding(.horizontal, AppSpacing.md)
+                            }
                         }
                         if let streaming = viewModel.streaming {
                             if streaming.isEmpty {
@@ -57,14 +81,51 @@ struct ChatScreen: View {
         .background(AppColors.background(isAmoled: isAmoled))
         .navigationTitle("PennyWise AI")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $sourceTransactions) { drill in
+            AnalyticsDrillDownSheet(drill: drill)
+        }
+        .alert("These transactions are no longer available", isPresented: $sourcesUnavailable) {
+            Button("OK", role: .cancel) {}
+        }
+        .confirmationDialog("Start a new chat?", isPresented: $confirmingClear, titleVisibility: .visible) {
+            Button("Clear this conversation", role: .destructive) { viewModel.clear() }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Dictation", isPresented: Binding(
+            get: { dictation.error != nil },
+            set: { if !$0 { dictation.error = nil } }
+        )) {
+            Button("OK", role: .cancel) { dictation.error = nil }
+        } message: {
+            if let error = dictation.error { Text(error) }
+        }
+        .onChange(of: dictation.transcript) { _, text in
+            if !text.isEmpty {
+                let base = inputBeforeDictation.trimmingCharacters(in: .whitespaces)
+                input = base.isEmpty ? text : "\(base) \(text)"
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { dictation.stop() }
+        }
+        .onDisappear { dictation.stop() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    viewModel.clear()
+                Menu {
+                    Toggle("Keep chat history on this iPhone", isOn: Binding(
+                        get: { viewModel.remembersChat }, set: viewModel.setRemembersChat
+                    ))
+                    Button("New chat", systemImage: "square.and.pencil") {
+                        if viewModel.remembersChat && !viewModel.lines.isEmpty {
+                            confirmingClear = true
+                        } else {
+                            viewModel.clear()
+                        }
+                    }
+                    .disabled(viewModel.isBusy || (viewModel.lines.isEmpty && viewModel.error == nil))
                 } label: {
-                    Label("New chat", systemImage: "square.and.pencil")
+                    Label("Chat options", systemImage: "ellipsis.circle")
                 }
-                .disabled(viewModel.isBusy || (viewModel.lines.isEmpty && viewModel.error == nil))
             }
         }
     }
@@ -106,10 +167,12 @@ struct ChatScreen: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// Figures in the transcript are masked while amounts are hidden (the model's
+    /// own context keeps the real text).
     private func bubble(_ text: String, isUser: Bool) -> some View {
         HStack {
             if isUser { Spacer(minLength: AppSpacing.xl) }
-            Text(text)
+            MaskedText(text)
                 .font(AppTypography.body)
                 .textSelection(.enabled)
                 .padding(.vertical, AppSpacing.sm + 2)
@@ -134,13 +197,28 @@ struct ChatScreen: View {
                 .background(AppColors.surface(isAmoled: isAmoled),
                             in: RoundedRectangle(cornerRadius: AppCornerRadius.xl))
                 .onSubmit { send(input) }
+                .disabled(dictation.isRecording || dictation.isStarting)
+            Button {
+                if dictation.isRecording || dictation.isStarting {
+                    dictation.stop()
+                } else {
+                    inputFocused = false
+                    inputBeforeDictation = input
+                    Task { await dictation.start() }
+                }
+            } label: {
+                Image(systemName: dictation.isRecording || dictation.isStarting ? "stop.circle.fill" : "mic.circle")
+                    .font(.system(size: 28))
+            }
+            .disabled(viewModel.isBusy)
+            .accessibilityLabel(dictation.isRecording || dictation.isStarting ? "Stop Dictation" : "Dictate")
             Button {
                 send(input)
             } label: {
                 Image(systemName: "arrow.up.circle.fill")
                     .font(.system(size: 32))
             }
-            .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty || viewModel.isBusy)
+            .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty || viewModel.isBusy || dictation.isStarting || dictation.isRecording)
             .accessibilityLabel("Send")
         }
         .padding(.horizontal, AppSpacing.md)
@@ -149,7 +227,7 @@ struct ChatScreen: View {
     }
 
     private func send(_ text: String) {
-        guard !viewModel.isBusy else { return } // keep the typed text until it can go
+        guard !viewModel.isBusy, !dictation.isStarting, !dictation.isRecording else { return }
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-PennyAIDemo") {
             demoSend(text)
@@ -168,6 +246,8 @@ struct ChatScreen: View {
         let lower = text.lowercased()
         if lower.hasPrefix("delete") {
             viewModel.debugProposeDelete(text, words: lower)
+        } else if lower.hasPrefix("summary") {
+            viewModel.debugMonthSummary(text)
         } else if lower.hasPrefix("how much") {
             viewModel.debugAnswer(text, category: lower.contains("food") ? "Food & Dining" : "Others")
         } else if let amount = text.split(separator: " ").compactMap({ Double($0) }).first {
@@ -186,13 +266,14 @@ private struct ConfirmCard: View {
     let onConfirm: () -> Void
     let onCancel: () -> Void
     @Environment(\.isAmoledActive) private var isAmoled
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
 
     private struct Model {
         let title: String
         let verb: String
         let amount: String
         let isIncome: Bool
-        let rows: [(String, String)]
+        let rows: [(label: String, value: String, masksAmounts: Bool)]
         let destructive: Bool
     }
 
@@ -203,18 +284,22 @@ private struct ConfirmCard: View {
             let income = d.type.name == "INCOME"
             return Model(
                 title: income ? "Add this income?" : "Add this expense?", verb: "Add",
-                amount: CurrencyFormatter.format(amountMinor: d.amountMinor, currencyCode: d.currency), isIncome: income,
-                rows: [("Merchant", d.merchant), ("Category", d.category), ("Date", "Today"), ("Account", d.accountLabel)],
+                amount: AmountPrivacy.display(minorUnits: d.amountMinor, currency: d.currency, hidden: amountsHidden),
+                isIncome: income,
+                rows: [("Merchant", d.merchant, true), ("Category", d.category, false),
+                       ("Date", "Today", false), ("Account", d.accountLabel, false)],
                 destructive: false
             )
         case let delete as PendingChatAction.Delete:
-            return Model(title: "Delete this transaction?", verb: "Delete",
+            // Deleting one side of a transfer deletes both.
+            let isTransfer = delete.transaction.transferPairId != nil
+            return Model(title: isTransfer ? "Delete both sides of this transfer?" : "Delete this transaction?", verb: "Delete",
                          amount: amount(of: delete.transaction), isIncome: delete.transaction.transactionType.name == "INCOME",
                          rows: rows(of: delete.transaction), destructive: true)
         case let update as PendingChatAction.Update:
             var rows = rows(of: update.transaction)
-            if let m = update.newMerchant { rows.insert(("New merchant", m), at: 0) }
-            if let c = update.newCategory { rows.insert(("New category", c), at: 0) }
+            if let m = update.newMerchant { rows.insert(("New merchant", m, true), at: 0) }
+            if let c = update.newCategory { rows.insert(("New category", c, false), at: 0) }
             return Model(title: "Update this transaction?", verb: "Update",
                          amount: amount(of: update.transaction), isIncome: update.transaction.transactionType.name == "INCOME",
                          rows: rows, destructive: false)
@@ -225,14 +310,14 @@ private struct ConfirmCard: View {
 
     /// An existing row in its own currency.
     private func amount(of t: SharedTransaction) -> String {
-        CurrencyFormatter.format(amountMinor: t.amountMinor, currencyCode: t.currency)
+        AmountPrivacy.display(minorUnits: t.amountMinor, currency: t.currency, hidden: amountsHidden)
     }
 
-    private func rows(of t: SharedTransaction) -> [(String, String)] {
+    private func rows(of t: SharedTransaction) -> [(label: String, value: String, masksAmounts: Bool)] {
         let date = Date(timeIntervalSince1970: TimeInterval(t.occurredAtEpochMillis) / 1000)
         let account = t.bankName.map { name in t.accountLast4.map { "\(name) ••\($0)" } ?? name } ?? "Cash / manual"
-        return [("Merchant", t.merchantName), ("Category", t.category),
-                ("Date", date.formatted(date: .abbreviated, time: .omitted)), ("Account", account)]
+        return [("Merchant", t.merchantName, true), ("Category", t.category, false),
+                ("Date", date.formatted(date: .abbreviated, time: .omitted), false), ("Account", account, false)]
     }
 
     var body: some View {
@@ -242,13 +327,17 @@ private struct ConfirmCard: View {
                 .font(AppTypography.caption)
                 .foregroundStyle(.secondary)
             Text(m.amount)
+                .accessibilityLabel(AmountPrivacy.spoken(m.amount))
                 .font(AppTypography.amountLarge)
                 .foregroundStyle(m.isIncome ? AppColors.income : AppColors.expense)
-            ForEach(m.rows, id: \.0) { label, value in
+            ForEach(m.rows, id: \.label) { row in
                 HStack(alignment: .firstTextBaseline) {
-                    Text(label).foregroundStyle(.secondary)
+                    Text(row.label).foregroundStyle(.secondary)
                     Spacer()
-                    Text(value).multilineTextAlignment(.trailing)
+                    Group {
+                        if row.masksAmounts { MaskedText(row.value) } else { Text(row.value) }
+                    }
+                    .multilineTextAlignment(.trailing)
                 }
                 .font(AppTypography.body)
             }

@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -11,6 +12,15 @@ import java.math.BigDecimal
 class EmiratesNBDParser : UAEBankParser() {
 
     override fun getBankName() = "Emirates NBD"
+
+    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+        val parsed = super.parse(smsBody, sender, timestamp) ?: return null
+        val card = CREDIT_PURCHASE.find(smsBody)?.groupValues?.get(1)
+        if (parsed.type != TransactionType.CREDIT || !parsed.isFromCard || card == null || card != parsed.accountLast4) return parsed
+        val availability = labeledCardAvailability(smsBody, PURCHASE_AVAILABLE_LIMIT, expectedCurrency = null)
+            ?.takeIf { it.currency in OBSERVED_CURRENCIES } ?: return parsed
+        return parsed.copy(reportedAvailableCredit = availability)
+    }
 
     override fun canHandle(sender: String): Boolean {
         val normalizedSender = sender.uppercase().replace(WHITESPACE, "")
@@ -144,5 +154,11 @@ class EmiratesNBDParser : UAEBankParser() {
 
     private companion object {
         val WHITESPACE = Regex("\\s+")
+        val CREDIT_PURCHASE = Regex(
+            """^\s*Purchase\s+of\s+[A-Z]{3}\s+[0-9,.]+\s+with\s+Credit\s+Card\s+ending\s+([0-9]{4})(?!\d)""",
+            RegexOption.IGNORE_CASE
+        )
+        val PURCHASE_AVAILABLE_LIMIT = Regex("""\bAvl\s+Cr\.?\s+Limit\s+is\b""", RegexOption.IGNORE_CASE)
+        val OBSERVED_CURRENCIES = setOf("AED", "USD", "EUR")
     }
 }

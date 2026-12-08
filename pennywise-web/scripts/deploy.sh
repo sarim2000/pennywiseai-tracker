@@ -27,6 +27,13 @@ OPTIONAL_SECRETS=(DATABASE_USER)
 #   2. npx --yes (npm users; --yes skips the install confirmation prompt that
 #      would otherwise hang),
 #   3. bunx (bun users).
+# wrangler bundles src/worker.js, so its imports (hono, @cloudflare/containers)
+# must be installed. A fresh checkout or worktree has none.
+if [ ! -d node_modules/hono ] || [ ! -d node_modules/@cloudflare/containers ]; then
+  echo "==> Installing dependencies"
+  npm install --no-package-lock --no-audit --no-fund
+fi
+
 LOCAL_WRANGLER="node_modules/.bin/wrangler"
 if [ -x "$LOCAL_WRANGLER" ]; then
   wrangler() { "$LOCAL_WRANGLER" "$@"; }

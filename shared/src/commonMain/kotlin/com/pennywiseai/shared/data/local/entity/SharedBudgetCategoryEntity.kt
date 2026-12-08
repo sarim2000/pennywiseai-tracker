@@ -16,7 +16,7 @@ import androidx.room3.PrimaryKey
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index(value = ["budget_id", "category_name"], unique = true)]
+    indices = [Index(value = ["budget_id", "category_name", "match_type"], unique = true)]
 )
 data class SharedBudgetCategoryEntity(
     @PrimaryKey(autoGenerate = true)
@@ -26,5 +26,8 @@ data class SharedBudgetCategoryEntity(
     @ColumnInfo(name = "category_name")
     val categoryName: String,
     @ColumnInfo(name = "budget_amount_minor")
-    val budgetAmountMinor: Long
+    val budgetAmountMinor: Long,
+    /** Empty matches a category. INVESTMENT matches a transaction type regardless of its category. */
+    @ColumnInfo(name = "match_type", defaultValue = "''")
+    val matchType: String = ""
 )

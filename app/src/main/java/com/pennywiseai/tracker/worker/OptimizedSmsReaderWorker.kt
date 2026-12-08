@@ -74,6 +74,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
     private val ruleEngine: RuleEngine,
     private val tagRepository: TagRepository,
     private val generateIncomeAutopayUseCase: com.pennywiseai.tracker.domain.usecase.GenerateIncomeAutopayUseCase,
+    private val smsTransferLinker: com.pennywiseai.tracker.data.manager.SmsTransferLinker,
     taughtTemplatesStore: com.pennywiseai.tracker.data.preferences.TaughtTemplatesStore
 ) : CoroutineWorker(appContext, workerParams) {
     private val bankAccountMerges = BankAccountMergeStore(appContext)
@@ -186,6 +187,14 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                 var rebuildStartedAt: LocalDateTime? = null
                 // (sender, body) of the rows the rebuild deletes: re-created, they stay out of a trip.
                 var rebuiltMessages: Set<Pair<String, String>> = emptySet()
+                // Taken before a rebuild wipes the balance rows: a rule's target account must
+                // still count as tracked while its own rows are being rebuilt.
+                val trackedAccounts = accountBalanceRepository.getAllLatestBalancesOnce()
+                    .mapTo(HashSet()) { it.bankName to it.accountLast4 }
+                // Rows the scan saves; transfers among them move far accounts once it ends.
+                val rowsToSettle = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+                // When the scan may move its cursor: saved only once those rows are settled.
+                var cursorToPersist: Long? = null
                 var accountsBeforeRebuild: Map<Pair<String, String>, AccountBalanceEntity> = emptyMap()
                 var latestBeforeRebuild: List<AccountBalanceEntity> = emptyList()
                 if (forceResync) {
@@ -257,12 +266,14 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                     val scanContext = try {
                         ScanRunContext(
                             merchantCategories = merchantMappingRepository.getAllMappingsAsMap(),
+                            merchantAliases = ruleRepository.getMerchantAliases(),
                             categoryIsIncome = database.categoryDao().getAllCategoriesList().associate { it.name to it.isIncome },
                             rulesByType = TransactionType.entries.associateWith { type ->
                                 ruleRepository.getActiveRulesByType(type)
                             },
                             accountsBeforeRebuild = accountsBeforeRebuild,
                             rebuildStartedAt = rebuildStartedAt,
+                            trackedAccounts = trackedAccounts,
                             rebuiltMessages = rebuiltMessages,
                             atmCashWallets = if (userPreferencesRepository.atmCashToWallet.first()) {
                                 accountBalanceRepository.getAllLatestBalancesOnce().cashWallets()
@@ -295,6 +306,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                         database = database,
                         bankAccountMerges = bankAccountMerges,
                         scanContext = scanContext,
+                        rowsToSettle = rowsToSettle,
                     )
                     val classifier = SmsScanClassifier(
                         recentSinceMillis = recentSinceMillis,
@@ -318,7 +330,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                         pipeline.run(scanStartTime, stats)
                         // Saves that kept failing over several scans don't hold the cursor any more.
                         if (stats.mayAdvanceCursor() || recorder.givesUpOnFailedSaves) {
-                            persistScanState(now, needsFullScan)
+                            cursorToPersist = now
                         } else {
                             Log.w(TAG, "${stats.failed.get()} saves failed: scan cursor kept so the next scan reads them again")
                         }
@@ -336,6 +348,20 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                     llmRepository = llmRepository,
                     database = database,
                 ).run(savedAny = stats.saved.get() > 0)
+                // After the rebuilt accounts got their types back (a loan's leg is signed by
+                // its type) and after cleanup, which may drop a row the scan saved. Before the
+                // cursor moves: a scan stopped in between reads these messages again, and a
+                // row it finds booked is queued again. A row that failed to settle counts as
+                // a failed message: the cursor stays and a whole-window scan stays owed, as for
+                // a failed save, so the next scan reads it again however old it is.
+                val unsettled = smsTransferLinker.settleAll(rowsToSettle, rebuildStartedAt)
+                if (unsettled > 0) {
+                    stats.failed.addAndGet(unsettled)
+                    Log.w(TAG, "$unsettled transfer links failed: the next scan settles them again")
+                }
+                cursorToPersist?.let { now ->
+                    if (unsettled == 0 || recorder.givesUpOnFailedSaves) persistScanState(now, needsFullScan)
+                }
                 // Materialise any due income-autopay phantoms (#371). Runs after
                 // SMS processing so a real INCOME SMS that landed for the same
                 // amount + merchant in this scan can dedupe via the autopay hash
@@ -418,7 +444,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         │  Saved     : ${stats.saved.get()}
         │  Duplicates: ${stats.duplicates.get()}
         │  Elapsed   : ${elapsedMs}ms
-        │  Speed     : ${"%.1f".format(stats.msgPerSec())} msg/s
+        │  Speed     : ${"%.1f".format(if (elapsedMs > 0) stats.processed.get() * 1000f / elapsedMs else 0f)} msg/s
         └──────────────────────────────────────────────
     """.trimIndent()
 }

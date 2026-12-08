@@ -2,6 +2,7 @@
 <resources>
     <string name="widget_recent_header">Hivi Karibuni</string>
     <string name="widget_recent_sort">Panga</string>
+    <!-- TalkBack, for a row's amount while the user has hidden amounts -->
     <string name="widget_recent_empty_add_cash">Gusa + kuongeza pesa taslimu</string>
     <string name="widget_recent_description">Miamala yako ya hivi karibuni na kategoria zake, ukigusa mara moja kupanga zinazohitaji.</string>
 </resources>

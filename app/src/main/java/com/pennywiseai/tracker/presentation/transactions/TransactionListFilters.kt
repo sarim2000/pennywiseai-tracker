@@ -38,9 +38,13 @@ internal fun filterByCategories(
     transactions: List<TransactionEntity>,
     categories: Set<String>,
     splits: List<TransactionSplitEntity>,
+    refundsByBudgetCategory: Boolean = false,
 ): List<TransactionEntity> {
     val splitsByTxId = splits.groupBy { it.transactionId }
     return transactions.filter { tx ->
+        if (refundsByBudgetCategory && tx.isRefund()) {
+            return@filter categories.hasCategory(tx.budgetCategory.orEmpty())
+        }
         (splitsByTxId[tx.id]?.any { categories.hasCategory(it.category) } ?: categories.hasCategory(tx.category)) ||
             (tx.isRefund() && categories.hasCategory(tx.budgetCategory.orEmpty()))
     }
@@ -99,34 +103,29 @@ internal fun filterBySearch(
     amountOf: (TransactionEntity) -> BigDecimal = { it.amount },
 ): List<TransactionEntity> {
     if (query.isBlank()) return transactions
-    return transactions.filter { it.matchesSearch(query, tagsById[it.id], aliasByMerchant[it.merchantName], amountOf(it)) }
+    val amountQuery = query.replace(",", "").replace(" ", "").trim()
+        .takeIf { it.isNotEmpty() && it.all { char -> char.isDigit() || char == '.' } }
+    return transactions.filter { row ->
+        row.matchesSearch(query, tagsById[row.id], aliasByMerchant[row.merchantName]) ||
+            (amountQuery != null && amountOf(row).toPlainString().contains(amountQuery))
+    }
 }
 
 /**
  * Whether [query] appears, ignoring case, in this row's merchant, description, reference,
- * [tags], the merchant's user-set [merchantAlias] (#691) or SMS body, or in its amount.
+ * [tags], the merchant's user-set [merchantAlias] (#691) or SMS body.
  */
-internal fun TransactionEntity.matchesSearch(
+private fun TransactionEntity.matchesSearch(
     query: String,
     tags: List<String>?,
     merchantAlias: String?,
-    shownAmount: BigDecimal = amount,
 ): Boolean =
     merchantName.contains(query, ignoreCase = true) ||
         description?.contains(query, ignoreCase = true) == true ||
         reference?.contains(query, ignoreCase = true) == true ||
         tags?.any { it.contains(query, ignoreCase = true) } == true ||
         merchantAlias?.contains(query, ignoreCase = true) == true ||
-        smsBody?.contains(query, ignoreCase = true) == true ||
-        amountMatchesSearch(query, shownAmount)
-
-/** Partial match on the plain amount, so "1,000" finds 1000.00. Non-numeric queries never match. */
-private fun amountMatchesSearch(query: String, amount: BigDecimal): Boolean {
-    val cleanedQuery = query.replace(",", "").replace(" ", "").trim()
-    return cleanedQuery.isNotEmpty() &&
-        cleanedQuery.all { it.isDigit() || it == '.' } &&
-        amount.toPlainString().contains(cleanedQuery)
-}
+        smsBody?.contains(query, ignoreCase = true) == true
 
 /**
  * The (first, second) tag filter after dropping any tag for which [exists] is false; a second tag
@@ -165,14 +164,16 @@ internal fun filterableCategories(
     allSplits: List<TransactionSplitEntity>,
     parentOf: Map<String, String>,
 ): List<String> {
-    val ids = transactions.mapTo(HashSet()) { it.id }
-    val splits = allSplits.filter { it.transactionId in ids }
+    val present = transactions.mapTo(mutableSetOf()) { countedCategory(it.category) }
+    if (allSplits.isNotEmpty()) {
+        val ids = transactions.mapTo(HashSet()) { it.id }
+        allSplits.filter { it.transactionId in ids }.mapTo(present) { countedCategory(it.category) }
+    }
     // Parents of present sub-categories are filterable too (#374),
     // and the auto-clear in the ViewModel must not drop them.
     // A refund's budget category too: [filterByCategories] lists it there, even with no spend left in it (#1376).
-    val refunded = transactions.filter { it.isRefund() }.map { countedCategory(it.budgetCategory.orEmpty()) }
-    val present = (transactions.map { countedCategory(it.category) } + splits.map { countedCategory(it.category) } + refunded).distinct()
-    return (present + present.mapNotNull { parentOf[it] }).distinct().sorted()
+    transactions.filter { it.isRefund() }.mapTo(present) { countedCategory(it.budgetCategory.orEmpty()) }
+    return (present + present.mapNotNull { parentOf[it] }).sorted()
 }
 
 /** [amountOf] is the amount the row shows, its split share under a category filter (#1192). */

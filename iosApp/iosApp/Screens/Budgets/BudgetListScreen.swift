@@ -78,6 +78,7 @@ struct BudgetListScreen: View {
 
 private struct BudgetRowView: View {
     let budget: BudgetItem
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
@@ -85,7 +86,7 @@ private struct BudgetRowView: View {
                 VStack(alignment: .leading, spacing: AppSpacing.xs) {
                     Text(budget.name)
                         .font(AppTypography.headline)
-                    Text(budgetPeriodNote(periodType: budget.periodType, startEpochMillis: budget.startEpochMillis, endEpochMillis: budget.endEpochMillis) ?? budget.periodType.capitalized)
+                    Text(budgetPeriodNote(periodType: budget.periodType, startEpochMillis: budget.startEpochMillis, endEpochMillis: budget.endEpochMillis) ?? budgetPeriodTitle(budget.periodType))
                         .font(AppTypography.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -101,19 +102,21 @@ private struct BudgetRowView: View {
             }
 
             BudgetProgressBar(progress: budget.progress)
+                .hiddenWhileAmountsHidden()
 
             HStack {
-                Text(AmountFormatter.format(minorUnits: budget.spentMinor, currency: budget.currency))
+                MoneyText(minorUnits: budget.spentMinor, currency: budget.currency)
                     .font(AppTypography.amountSmall)
-                    .foregroundStyle(budgetColor(for: budget.progress))
+                    .foregroundStyle(amountsHidden ? .primary : budgetColor(for: budget.progress))
                 Spacer()
-                if budget.spentMinor > budget.limitMinor {
-                    Text("\(AmountFormatter.format(minorUnits: budget.spentMinor - budget.limitMinor, currency: budget.currency)) over")
+                // "•••• over" would still say the budget is blown.
+                if budget.spentMinor > budget.limitMinor && !amountsHidden {
+                    MoneyText(minorUnits: budget.spentMinor - budget.limitMinor, currency: budget.currency, wording: .overBudget)
                         .font(AppTypography.caption)
                         .fontWeight(.semibold)
                         .foregroundStyle(AppColors.budgetDanger)
                 }
-                Text("of \(AmountFormatter.format(minorUnits: budget.limitMinor, currency: budget.currency))")
+                MoneyText(minorUnits: budget.limitMinor, currency: budget.currency, wording: .ofTotal)
                     .font(AppTypography.caption)
                     .foregroundStyle(.secondary)
             }
@@ -143,8 +146,8 @@ struct BudgetProgressBar: View {
 
 /// "October · 9 days left" for a monthly budget. Uses the budget's own period
 /// (end is exclusive: the start of the next month) while today is inside it;
-/// nil for other periods or a budget from another month. Restored budgets
-/// carry placeholder dates (0 / Int64.max), so they get today's month.
+/// nil for other periods or a budget from another month. Budgets restored
+/// by older builds carry placeholder dates (0 / Int64.max), so they get today's month.
 func budgetPeriodNote(periodType: String, startEpochMillis: Int64, endEpochMillis: Int64, now: Date = Date()) -> String? {
     guard periodType.lowercased() == "monthly" else { return nil }
     let calendar = Calendar.current
@@ -161,9 +164,19 @@ func budgetPeriodNote(periodType: String, startEpochMillis: Int64, endEpochMilli
     guard now >= start, now < end else { return nil }
     let daysLeft = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: end)).day ?? 0
     let monthName = start.formatted(.dateTime.month(.wide))
-    return daysLeft <= 1 ? "\(monthName) \u{00B7} last day" : "\(monthName) \u{00B7} \(daysLeft) days left"
+    if daysLeft <= 1 { return String(localized: "\(monthName) · last day") }
+    return String(localized: "\(monthName) · \(daysLeft) days left")
 }
 
 func budgetColor(for ratio: Double) -> Color {
     AppColors.budgetColor(for: ratio)
+}
+
+func budgetPeriodTitle(_ periodType: String) -> String {
+    switch periodType.lowercased() {
+    case "monthly": return String(localized: "Monthly")
+    case "weekly": return String(localized: "Weekly")
+    case "custom": return String(localized: "One-time")
+    default: return periodType.capitalized
+    }
 }

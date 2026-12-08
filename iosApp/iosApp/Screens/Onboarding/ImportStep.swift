@@ -5,6 +5,8 @@ struct ImportStep: View {
     @ObservedObject var viewModel: OnboardingViewModel
     @ObservedObject private var themeManager = ThemeManager.shared
     @State private var showingPicker = false
+    @State private var document: StatementDocument?
+    @State private var showingBankSmsSetup = false
 
     var body: some View {
         VStack(spacing: AppSpacing.xl) {
@@ -19,21 +21,18 @@ struct ImportStep: View {
                     .font(AppTypography.title)
                     .multilineTextAlignment(.center)
 
-                Text("Get started quickly by importing a GPay or PhonePe PDF statement")
+                Text("Preview and import transactions from a PDF, CSV or Excel file.")
                     .font(AppTypography.body)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, AppSpacing.lg)
             }
 
-            if viewModel.isImporting {
-                ProgressView("Importing...")
-                    .padding()
-            } else if let result = viewModel.importResult {
+            if let result = viewModel.importResult {
                 HStack(spacing: AppSpacing.sm) {
-                    Image(systemName: result.contains("imported") ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundColor(result.contains("imported") ? .green : .orange)
-                    Text(result)
+                    Image(systemName: result.didImport ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundColor(result.didImport ? .green : .orange)
+                    Text(result.message)
                         .font(AppTypography.body)
                         .foregroundColor(.secondary)
                 }
@@ -48,7 +47,7 @@ struct ImportStep: View {
             Button {
                 showingPicker = true
             } label: {
-                Label("Import PDF", systemImage: "doc.badge.plus")
+                Label("Choose Statement", systemImage: "doc.badge.plus")
                     .font(AppTypography.headline)
                     .foregroundColor(themeManager.onAccentColor)
                     .frame(maxWidth: .infinity)
@@ -57,49 +56,34 @@ struct ImportStep: View {
                     .cornerRadius(AppCornerRadius.medium)
             }
             .padding(.horizontal, AppSpacing.xl)
-            .disabled(viewModel.isImporting)
+
+            // The setup lives in Settings; a new user would not know to look there.
+            Button("Add bank texts automatically") { showingBankSmsSetup = true }
+                .font(AppTypography.body)
+                .foregroundColor(themeManager.accentColor)
 
             Spacer()
             Spacer()
         }
         .padding(AppSpacing.lg)
-        .sheet(isPresented: $showingPicker) {
-            PDFDocumentPicker { url in
-                viewModel.importPDF(url: url)
+        .fileImporter(isPresented: $showingPicker, allowedContentTypes: StatementDocument.contentTypes) { result in
+            switch result {
+            case .success(let url): document = StatementDocument(url: url)
+            case .failure: viewModel.importResult = .fileUnavailable
             }
         }
-    }
-}
-
-struct PDFDocumentPicker: UIViewControllerRepresentable {
-    let onPick: (URL) -> Void
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onPick: onPick)
-    }
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(
-            forOpeningContentTypes: [UTType.pdf],
-            asCopy: true
-        )
-        picker.delegate = context.coordinator
-        picker.allowsMultipleSelection = false
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
-
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let onPick: (URL) -> Void
-
-        init(onPick: @escaping (URL) -> Void) {
-            self.onPick = onPick
+        .sheet(isPresented: $showingBankSmsSetup) {
+            NavigationStack {
+                BankSmsSetupScreen()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showingBankSmsSetup = false }
+                        }
+                    }
+            }
         }
-
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            guard let url = urls.first else { return }
-            onPick(url)
+        .sheet(item: $document) { document in
+            StatementImportFlow(document: document) { viewModel.importResult = .imported($0) }
         }
     }
 }

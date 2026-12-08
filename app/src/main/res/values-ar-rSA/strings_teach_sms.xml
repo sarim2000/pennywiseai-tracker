@@ -37,7 +37,6 @@
     <string name="teach_picker_empty">لا توجد رسائل لتعليمها الآن.</string>
     <string name="teach_taught_count">المُعلَّمة (%1$d)</string>
     <string name="teach_taught_title">الرسائل المُعلَّمة</string>
-    <string name="teach_taught_body">يقرأ PennyWise هذه الأنماط ويسألك قبل الإضافة. حذف أحدها يُبقي المعاملات التي أضافها.</string>
     <string name="teach_delete_template">حذف</string>
     <string name="notif_taught_text">من %1$s. أضفها، أو اضغط للمراجعة.</string>
 </resources>

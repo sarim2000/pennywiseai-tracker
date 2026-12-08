@@ -38,15 +38,16 @@ interface AccountBalanceDao {
      * app worked out from the row before it: a "TRANSACTION" row that is a
      * delta (no `sms_source`) or whose SMS stated no balance. Every other row
      * (a stated balance, MANUAL, OPENING, a balance notice) is an anchor (#982).
-     * While a resync puts the SMS history back, a delta row created before it
-     * began ([frozenBefore]) is an anchor too: it survived the wipe already
+     * While a resync puts the SMS history back, a derived row created before it
+     * began ([frozenBefore]) is an anchor too: it survived the wipe (a delta row,
+     * or the row of a deleted, loan-linked or grouped transaction, #1710) already
      * holding the effect of the SMS being put back. One added mid-rebuild isn't.
      */
     @Query("""
         SELECT ab.id AS id, ab.balance AS balance, ab.credit_limit AS creditLimit,
             CASE WHEN ab.source_type = 'TRANSACTION'
-                AND ((ab.sms_source IS NULL AND (:frozenBefore IS NULL OR ab.created_at >= :frozenBefore))
-                    OR (ab.sms_source IS NOT NULL AND t.id IS NOT NULL AND t.balance_after IS NULL))
+                AND (:frozenBefore IS NULL OR ab.created_at >= :frozenBefore)
+                AND (ab.sms_source IS NULL OR (t.id IS NOT NULL AND t.balance_after IS NULL))
             THEN 1 ELSE 0 END AS derived
         FROM account_balances ab
         LEFT JOIN transactions t ON t.id = ab.transaction_id
@@ -59,6 +60,51 @@ interface AccountBalanceDao {
         after: LocalDateTime,
         frozenBefore: LocalDateTime?
     ): List<BalanceRowAfter>
+
+    /**
+     * [getBalanceRowsAfter] a page at a time (same rule, same order), so a walk that stops
+     * at the first anchor reads only the rows up to it, not every later row of the account.
+     * Continue with `after` = the last row's timestamp.
+     */
+    @Query("""
+        SELECT ab.id AS id, ab.balance AS balance, ab.credit_limit AS creditLimit,
+            CASE WHEN ab.source_type = 'TRANSACTION'
+                AND (:frozenBefore IS NULL OR ab.created_at >= :frozenBefore)
+                AND (ab.sms_source IS NULL OR (t.id IS NOT NULL AND t.balance_after IS NULL))
+            THEN 1 ELSE 0 END AS derived,
+            ab.timestamp AS timestamp
+        FROM account_balances ab
+        LEFT JOIN transactions t ON t.id = ab.transaction_id
+        WHERE ab.bank_name = :bankName AND ab.account_last4 = :accountLast4 AND ab.timestamp > :after
+        ORDER BY ab.timestamp ASC
+        LIMIT :limit
+    """)
+    suspend fun getBalanceRowsAfterPage(
+        bankName: String,
+        accountLast4: String,
+        after: LocalDateTime,
+        frozenBefore: LocalDateTime?,
+        limit: Int
+    ): List<BalanceRowAt>
+
+    /**
+     * The oldest row [transactionId] wrote on one account, read through the
+     * (bank, account) index so it never scans other accounts' rows.
+     */
+    @Query("""
+        SELECT * FROM account_balances
+        WHERE bank_name = :bankName AND account_last4 = :accountLast4 AND transaction_id = :transactionId
+        ORDER BY timestamp ASC
+        LIMIT 1
+    """)
+    suspend fun getOwnBalanceRow(bankName: String, accountLast4: String, transactionId: Long): AccountBalanceEntity?
+
+    /** Whether the account has a row stamped exactly [at]: inserting another there replaces it (unique index). */
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM account_balances
+        WHERE bank_name = :bankName AND account_last4 = :accountLast4 AND timestamp = :at)
+    """)
+    suspend fun existsBalanceAt(bankName: String, accountLast4: String, at: LocalDateTime): Boolean
 
     @Query("""
         SELECT * FROM account_balances
@@ -207,6 +253,9 @@ interface AccountBalanceDao {
 
     @Query("UPDATE account_balances SET balance = :newBalance WHERE id = :id")
     suspend fun updateBalanceById(id: Long, newBalance: BigDecimal)
+
+    @Query("UPDATE account_balances SET balance = :newBalance, credit_limit = :creditLimit WHERE id = :id")
+    suspend fun updateBalanceAndLimitById(id: Long, newBalance: BigDecimal, creditLimit: BigDecimal?)
 
     @Query("""SELECT COUNT(*) FROM account_balances
         WHERE bank_name = :bankName AND account_last4 = :accountLast4""")
@@ -366,24 +415,42 @@ interface AccountBalanceDao {
     """)
     suspend fun countTransactionLinkedBalances(bankName: String, accountLast4: String): Int
 
-    /**
-     * One row per distinct (account, source_type, did-the-linked-SMS-state-a-balance)
-     * — the input to [com.pennywiseai.tracker.data.ledger.BalanceCalculator.unanchoredAccounts].
-     * `statedBalance` is the linked transaction's `balance_after IS NOT NULL`, or
-     * null when the row has no (surviving) transaction. (#982)
-     */
-    @Query("""
-        SELECT DISTINCT ab.bank_name AS bankName, ab.account_last4 AS accountLast4,
-            ab.source_type AS sourceType,
-            CASE WHEN t.id IS NULL THEN NULL WHEN t.balance_after IS NULL THEN 0 ELSE 1 END AS statedBalance
-        FROM account_balances ab
-        LEFT JOIN transactions t ON t.id = ab.transaction_id
-    """)
+    /** See [BALANCE_SOURCE_ROWS_SQL]. */
+    @Query(BALANCE_SOURCE_ROWS_SQL)
     fun getBalanceSourceRows(): Flow<List<BalanceSourceRow>>
 }
 
+/**
+ * One row per distinct (account, source_type, did-the-bank-state-this-row's-balance):
+ * the input to [com.pennywiseai.tracker.data.ledger.BalanceCalculator.unanchoredAccounts].
+ * `statedBalance` is null when the row has no (surviving) transaction. A row counts as
+ * stated only when it holds its SMS's own figure (`sms_source` set) and that SMS stated
+ * a balance, the rule [AccountBalanceDao.getBalanceRowsAfter] uses for an anchor. A row
+ * the app wrote for a transaction (an edit's correction, a transfer leg) has
+ * no `sms_source`, so the stated balance of the account the SMS came from doesn't anchor
+ * it. (#982)
+ */
+internal const val BALANCE_SOURCE_ROWS_SQL = """
+    SELECT DISTINCT ab.bank_name AS bankName, ab.account_last4 AS accountLast4,
+        ab.source_type AS sourceType,
+        CASE WHEN t.id IS NULL THEN NULL
+            WHEN ab.sms_source IS NOT NULL AND t.balance_after IS NOT NULL THEN 1
+            ELSE 0 END AS statedBalance
+    FROM account_balances ab
+    LEFT JOIN transactions t ON t.id = ab.transaction_id
+"""
+
 /** See [AccountBalanceDao.getBalanceRowsAfter]. */
 data class BalanceRowAfter(val id: Long, val balance: BigDecimal, val creditLimit: BigDecimal?, val derived: Boolean)
+
+/** See [AccountBalanceDao.getBalanceRowsAfterPage]. */
+data class BalanceRowAt(
+    val id: Long,
+    val balance: BigDecimal,
+    val creditLimit: BigDecimal?,
+    val derived: Boolean,
+    val timestamp: LocalDateTime
+)
 
 /** See [AccountBalanceDao.getBalanceSourceRows]. */
 data class BalanceSourceRow(

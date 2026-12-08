@@ -198,17 +198,32 @@ class PennyWiseApplication : Application(), Configuration.Provider {
             }
         }
 
-        // Mirror user category styles (color + emoji, #760) into CategoryMapping so
+        // Built-ins added after this install was seeded (Charity, Rent, …).
+        applicationScope.launch {
+            runCatching { categoryRepository.addMissingBuiltins() }
+                .onFailure { android.util.Log.w("PennyWiseApp", "Adding new built-in categories failed", it) }
+        }
+
+        // Mirror user category styles (color + emoji/icon, #760) into CategoryMapping so
         // icon call sites outside ViewModels can render custom categories.
         applicationScope.launch {
+            var shownOnWidgets: Map<String, Pair<String, String?>>? = null
             categoryRepository.getAllCategories().collectLatest { categories ->
+                // The widgets keep each category's colour and icon in their snapshots:
+                // redraw them when one changes, rather than at their next refresh.
+                val visuals = categories.associate { it.name to (it.color to it.icon) }
+                if (shownOnWidgets != null && shownOnWidgets != visuals) {
+                    com.pennywiseai.tracker.widget.RecentTransactionsWidgetUpdateWorker.enqueueOneShot(this@PennyWiseApplication)
+                    com.pennywiseai.tracker.widget.CategoryPieWidgetUpdateWorker.enqueueOneShot(this@PennyWiseApplication)
+                }
+                shownOnWidgets = visuals
                 com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames.update(categories)
                 val seedColors = com.pennywiseai.shared.data.bootstrap.DefaultCategoryData.ALL.associate { it.name to it.colorHex }
                 val styles = categories.associate {
                     val key = it.builtinKey
                     it.name to CategoryMapping.UserStyle(
                         colorHex = it.color,
-                        emoji = it.icon,
+                        icon = it.icon,
                         builtinKey = key?.takeIf { k -> k != it.name },
                         // A built-in still on its seeded colour uses the palette; one the
                         // user recoloured (now possible, #823) uses theirs.

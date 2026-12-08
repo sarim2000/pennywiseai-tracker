@@ -9,6 +9,7 @@ struct TransactionTotalsCard: View {
     let net: ConvertedTotal
 
     @Environment(\.isAmoledActive) private var isAmoled
+    @AppStorage(AmountPrivacy.storageKey) private var amountsHidden = false
 
     var body: some View {
         // Stacks when the three figures don't fit side by side at full size
@@ -26,19 +27,20 @@ struct TransactionTotalsCard: View {
     private var columns: some View {
         TotalColumn(icon: "arrow.down", label: "Income", total: income, color: AppColors.income)
         TotalColumn(icon: "arrow.up", label: "Expenses", total: expense, color: AppColors.expense)
+        // While amounts are hidden, Net loses its colour and "+": they'd give the sign away.
         TotalColumn(
             icon: "plus.forwardslash.minus",
             label: "Net",
             total: net,
-            color: net.amountMinor >= 0 ? AppColors.income : AppColors.expense,
-            prefix: net.amountMinor > 0 ? "+" : ""
+            color: amountsHidden ? .secondary : net.amountMinor >= 0 ? AppColors.income : AppColors.expense,
+            prefix: net.amountMinor > 0 && !amountsHidden ? "+" : ""
         )
     }
 }
 
 private struct TotalColumn: View {
     let icon: String
-    let label: String
+    let label: LocalizedStringKey
     let total: ConvertedTotal
     let color: Color
     var prefix: String = ""

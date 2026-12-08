@@ -137,8 +137,8 @@ class BudgetInvestmentsTest {
         val repo = repository(budget(), txs)
         for (unified in listOf(false, true)) {
             val plan = budgets(repo, unified)
-            assertEquals(3898.0, plan.dailyCumulativeSpending.last(), 0.01)
-            assertEquals(plan.totalActual.toDouble(), plan.dailyCumulativeSpending.last(), 0.01)
+            assertEquals(3898.0, plan.dailyCumulativeSpending.last().toDouble(), 0.01)
+            assertEquals(plan.totalActual.toDouble(), plan.dailyCumulativeSpending.last().toDouble(), 0.01)
         }
     }
 
@@ -149,7 +149,7 @@ class BudgetInvestmentsTest {
         val repo = repository(budget(), spent)
         for (unified in listOf(false, true)) {
             val plan = budgets(repo, unified)
-            assertEquals(plan.totalActual.toDouble(), plan.dailyCumulativeSpending.last(), 0.01)
+            assertEquals(plan.totalActual.toDouble(), plan.dailyCumulativeSpending.last().toDouble(), 0.01)
         }
         val last = month.minusMonths(1)
         val history = repository(
@@ -227,7 +227,7 @@ class BudgetInvestmentsTest {
             val repo = repository(group, refunded())
             for (unified in listOf(false, true)) {
                 // Plan's pace line ends where its total does.
-                assertEquals(300.0, budgets(repo, unified).dailyCumulativeSpending.last(), 0.01)
+                assertEquals(300.0, budgets(repo, unified).dailyCumulativeSpending.last().toDouble(), 0.01)
             }
         }
     }

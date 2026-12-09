@@ -68,7 +68,7 @@ object MoneyBack {
     /** [canBeRefund] whether or not the row is deleted. */
     fun holdsAsRefund(txn: TransactionEntity): Boolean = canBeRefund(txn.copy(isDeleted = false))
 
-    /** Which sides of a row have links, to live or deleted rows ([RefundLinkDao.hasLinks]). */
+    /** Which sides of a row have links to live rows ([RefundLinkDao.hasLiveLinks]). */
     data class LinkSides(val asPurchase: Boolean, val asRefund: Boolean)
 
     /**

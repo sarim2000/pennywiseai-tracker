@@ -13,6 +13,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -146,7 +147,7 @@ class RefundLinkDaoTest {
         assertNull(row(2).refundLinkedTotal)
     }
 
-    @Test fun aLinkToADeletedRowStillCounts() = runBlocking {
+    @Test fun aLinkToADeletedRowIsKeptButBlocksNothing() = runBlocking {
         insert(1, "500", TransactionType.EXPENSE)
         insert(2, "200", TransactionType.INCOME)
         dao.link(1, listOf(2L to null))
@@ -154,9 +155,45 @@ class RefundLinkDaoTest {
         txns.softDeleteTransaction(2)
         dao.syncWithCounterparts(2)
 
-        // The totals skip it, but a loan, split or goal must still be refused.
+        // Kept for an undo, but it counts nowhere and the user can't unlink it: it blocks nothing.
         assertNull(row(1).refundedTotal)
         assertTrue(dao.hasLinks(1))
+        assertFalse(dao.hasLiveLinks(1))
+        assertFalse(dao.hasLiveLinksAsPurchase(1))
+        // The deleted refund itself still sees its live purchase.
+        assertTrue(dao.hasLiveLinksAsRefund(2))
+        assertEquals(setOf(2L), dao.getLiveLinkedIds().toSet())
+    }
+
+    @Test fun restoringAPurchaseDropsTheLinkOfARefundGivenABudgetImpactMeanwhile() = runBlocking {
+        insert(1, "500", TransactionType.EXPENSE)
+        insert(2, "200", TransactionType.INCOME)
+        dao.link(1, listOf(2L to null))
+        txns.softDeleteTransaction(1)
+        dao.syncWithCounterparts(1)
+        // While the purchase is deleted, the refund becomes a category refund.
+        txns.updateTransaction(row(2).copy(budgetImpactType = BudgetImpactType.DEDUCT_SPENT))
+
+        txns.updateTransaction(row(1).copy(isDeleted = false))
+        dao.dropBrokenLinks(1)
+        dao.syncWithCounterparts(1)
+
+        assertTrue(dao.getAllLinks().isEmpty())
+        assertNull(row(1).refundedTotal)
+        assertNull(row(2).refundLinkedTotal)
+    }
+
+    @Test fun aKeeperTakingAPaymentLinkLosesItsOwnBudgetImpact() = runBlocking {
+        insert(1, "500", TransactionType.EXPENSE)
+        insert(2, "200", TransactionType.INCOME)
+        insert(3, "200", TransactionType.INCOME, impact = BudgetImpactType.DEDUCT_SPENT)
+        dao.link(1, listOf(2L to BigDecimal("100")))
+
+        dao.moveLinksToKeeper(2, 3)
+
+        assertEquals(listOf(1L to 3L), dao.getAllLinks().map { it.purchaseId to it.refundId })
+        assertNull(row(3).budgetImpactType)
+        assertAmount("100", row(3).refundLinkedTotal)
     }
 
     @Test fun restoringARefundDropsTheLinkThePurchaseCantHoldAnyMore() = runBlocking {

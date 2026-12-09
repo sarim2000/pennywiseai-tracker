@@ -137,9 +137,13 @@ interface RefundLinkDao {
     @Query("SELECT EXISTS(SELECT 1 FROM refund_links WHERE purchase_id = :transactionId OR refund_id = :transactionId)")
     suspend fun hasLinks(transactionId: Long): Boolean
 
-    /** Every row with a money-back link, on either side, to a live or deleted row. */
-    @Query("SELECT purchase_id FROM refund_links UNION SELECT refund_id FROM refund_links")
-    suspend fun getLinkedIds(): List<Long>
+    /** Every row with a money-back link to a live row, on either side ([hasLiveLinks]). */
+    @Query("""
+        SELECT l.purchase_id FROM refund_links l JOIN transactions t ON t.id = l.refund_id WHERE t.is_deleted = 0
+        UNION
+        SELECT l.refund_id FROM refund_links l JOIN transactions t ON t.id = l.purchase_id WHERE t.is_deleted = 0
+    """)
+    suspend fun getLiveLinkedIds(): List<Long>
 
     /** [hasLinks] on the purchase side only. */
     @Query("SELECT EXISTS(SELECT 1 FROM refund_links WHERE purchase_id = :transactionId)")
@@ -148,6 +152,41 @@ interface RefundLinkDao {
     /** [hasLinks] on the refund side only. */
     @Query("SELECT EXISTS(SELECT 1 FROM refund_links WHERE refund_id = :transactionId)")
     suspend fun hasLinksAsRefund(transactionId: Long): Boolean
+
+    /**
+     * Whether [transactionId] has a link to a live row, on either side: what rules out a
+     * loan, split, goal, transfer or a link-breaking edit. A link to a row in the trash
+     * counts in no total, so it doesn't block the user from a row they can't unlink; if that
+     * row is restored, [dropBrokenLinks] drops the link when this row can't hold it any more.
+     */
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM refund_links l JOIN transactions t ON t.id = l.refund_id
+            WHERE l.purchase_id = :transactionId AND t.is_deleted = 0
+        ) OR EXISTS(
+            SELECT 1 FROM refund_links l JOIN transactions t ON t.id = l.purchase_id
+            WHERE l.refund_id = :transactionId AND t.is_deleted = 0
+        )
+    """)
+    suspend fun hasLiveLinks(transactionId: Long): Boolean
+
+    /** [hasLiveLinks] on the purchase side only. */
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM refund_links l JOIN transactions t ON t.id = l.refund_id
+            WHERE l.purchase_id = :transactionId AND t.is_deleted = 0
+        )
+    """)
+    suspend fun hasLiveLinksAsPurchase(transactionId: Long): Boolean
+
+    /** [hasLiveLinks] on the refund side only. */
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM refund_links l JOIN transactions t ON t.id = l.purchase_id
+            WHERE l.refund_id = :transactionId AND t.is_deleted = 0
+        )
+    """)
+    suspend fun hasLiveLinksAsRefund(transactionId: Long): Boolean
 
     /** Drops the old reimbursement mark: the links say what came back now. */
     @Query("UPDATE transactions SET reimbursement_status = NULL, reimbursed_by_id = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime') WHERE id = :purchaseId AND (reimbursement_status IS NOT NULL OR reimbursed_by_id IS NOT NULL)")
@@ -226,8 +265,10 @@ interface RefundLinkDao {
             MoneyBack.holdsAsPurchase(row) && !isGoalLinked(row.id) &&
                 getLiveAmountsAsPurchase(row.id).fold(BigDecimal.ZERO, BigDecimal::add) <= row.amount
         }
+        // A refund given a budget impact while its purchase was in the trash would count twice.
         suspend fun holdsAsRefund(row: TransactionEntity) = refundHolds.getOrPut(row.id) {
-            MoneyBack.holdsAsRefund(row) && !isGoalLinked(row.id) && getLiveAmountsAsRefund(row.id).fold(BigDecimal.ZERO, BigDecimal::add) <= row.amount
+            MoneyBack.holdsAsRefund(row) && row.budgetImpactType == null && !isGoalLinked(row.id) &&
+                getLiveAmountsAsRefund(row.id).fold(BigDecimal.ZERO, BigDecimal::add) <= row.amount
         }
         val broken = links.filter { link ->
             val purchase = rows[link.purchaseId]
@@ -287,6 +328,8 @@ interface RefundLinkDao {
                 } else {
                     if (!MoneyBack.holdsAsRefund(keeper) || isLinked(otherId, toId) || asRefund + share > keeper.amount) continue
                     insertLinks(listOf(link.copy(id = 0, refundId = toId)))
+                    // As link() does: the keeper now counts against a purchase, not a budget of its own.
+                    clearBudgetImpact(toId)
                     asRefund += share
                 }
             }

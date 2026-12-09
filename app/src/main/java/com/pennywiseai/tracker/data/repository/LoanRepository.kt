@@ -199,7 +199,7 @@ class LoanRepository @Inject constructor(
      * twice. Any link counts, even to a deleted row: it counts again once that row is restored.
      */
     private suspend fun requireNoMoneyBack(transactionId: Long) {
-        check(!database.refundLinkDao().hasLinks(transactionId)) { "Transaction $transactionId has money back linked; unlink it first" }
+        check(!database.refundLinkDao().hasLiveLinks(transactionId)) { "Transaction $transactionId has money back linked; unlink it first" }
     }
 
     /**

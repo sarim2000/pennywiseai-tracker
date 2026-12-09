@@ -71,7 +71,7 @@ class TransactionRepositoryGoalCapTest {
 
     @Test
     fun aDuplicateKeepsItsSharesAndGoalsOffAKeeperWithMoneyBack() = runBlocking {
-        coEvery { links.hasLinks(9) } returns true
+        coEvery { links.hasLiveLinks(9) } returns true
         coEvery { dao.getShareAmounts(8) } returns listOf(BigDecimal("300"))
         assertFalse(repo.deleteDuplicate(duplicateId = 8, keeperId = 9))
         coEvery { dao.getShareAmounts(8) } returns emptyList()

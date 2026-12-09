@@ -161,7 +161,7 @@ open class TransactionRepository @Inject constructor(
     // ponytail: NonCancellable covers leaving the screen mid-write, not a crash between the
     // two writes; move both into one database transaction if that ever shows up.
     suspend fun markAsTransferPair(expense: TransactionEntity, income: TransactionEntity): Boolean = withContext(NonCancellable) {
-        if (refundLinkDao.hasLinks(expense.id) || refundLinkDao.hasLinks(income.id)) return@withContext false
+        if (refundLinkDao.hasLiveLinks(expense.id) || refundLinkDao.hasLiveLinks(income.id)) return@withContext false
         val now = LocalDateTime.now()
         val pairId = java.util.UUID.randomUUID().toString()
         listOf(expense, income).forEach { row ->
@@ -180,17 +180,17 @@ open class TransactionRepository @Inject constructor(
         true
     }
 
-    /** Ids of every row with money back linked (#1525), counting links to deleted rows. */
-    suspend fun getMoneyBackLinkedIds(): Set<Long> = refundLinkDao.getLinkedIds().toHashSet()
+    /** Ids of every row with money back linked to a live row (#1525), as [RefundLinkDao.hasLiveLinks] counts them. */
+    suspend fun getMoneyBackLinkedIds(): Set<Long> = refundLinkDao.getLiveLinkedIds().toHashSet()
 
     /**
-     * Which sides of [transactionId] have money back linked (#1525), counting links to
-     * deleted rows: they count again once that row is restored.
+     * Which sides of [transactionId] have money back linked to a live row (#1525). A link to
+     * a row in the trash doesn't block an edit; restoring that row drops it if it no longer fits.
      */
     suspend fun moneyBackLinkSides(transactionId: Long): com.pennywiseai.tracker.domain.refund.MoneyBack.LinkSides =
         com.pennywiseai.tracker.domain.refund.MoneyBack.LinkSides(
-            asPurchase = refundLinkDao.hasLinksAsPurchase(transactionId),
-            asRefund = refundLinkDao.hasLinksAsRefund(transactionId)
+            asPurchase = refundLinkDao.hasLiveLinksAsPurchase(transactionId),
+            asRefund = refundLinkDao.hasLiveLinksAsRefund(transactionId)
         )
 
     /**
@@ -409,7 +409,7 @@ open class TransactionRepository @Inject constructor(
      */
     suspend fun deleteDuplicate(duplicateId: Long, keeperId: Long): Boolean = goalRepository.writeAndCap(keeperId) {
         val hasShares = transactionDao.getShareAmounts(duplicateId).isNotEmpty()
-        if ((hasShares || refundLinkDao.isGoalLinked(duplicateId)) && refundLinkDao.hasLinks(keeperId)) return@writeAndCap false
+        if ((hasShares || refundLinkDao.isGoalLinked(duplicateId)) && refundLinkDao.hasLiveLinks(keeperId)) return@writeAndCap false
         if (hasShares &&
             !transactionDao.moveSharesToKeeper(duplicateId, keeperId)
         ) return@writeAndCap false

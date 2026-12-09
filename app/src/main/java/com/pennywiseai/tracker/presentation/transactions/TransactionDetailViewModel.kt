@@ -94,7 +94,8 @@ class TransactionDetailViewModel @Inject constructor(
     val transaction: StateFlow<TransactionEntity?> = _transaction.asStateFlow()
 
     /**
-     * Whether the open row has money back linked (#1525), links to deleted rows included.
+     * Whether the open row has money back linked to a live row (#1525). A link to a row in
+     * the trash counts nowhere and can't be unlinked from here, so it hides nothing.
      * Such a row can't also be a loan, split, saving or refund with a budget impact, so
      * those choices are hidden rather than refused.
      */

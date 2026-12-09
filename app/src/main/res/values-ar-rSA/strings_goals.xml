@@ -20,9 +20,9 @@
     <string name="goals_archived">مؤرشف</string>
     <string name="goals_due_on">يستحق في %1$s</string>
     <string name="goals_ring_description">تم ادّخار %1$d%%</string>
-    <string name="goals_card_saved">تم ادّخار %1$s</string>
     <!-- Goal card in the Plan tab -->
     <!-- %1$s = amount -->
+    <string name="goals_card_saved">تم ادّخار %1$s</string>
     <plurals name="goals_months_left">
         <item quantity="zero">لم يتبقَّ أي شهر</item>
         <item quantity="one">تبقّى %d شهر</item>
@@ -60,10 +60,10 @@
     <string name="goal_detail_history_empty">لم تُضف أي أموال بعد. استخدم \"إضافة أموال\" عندما تدّخر مبلغًا.</string>
     <string name="goal_add_money">إضافة أموال</string>
     <string name="goal_take_out">سحب</string>
+    <!-- Snackbar when Add money takes a goal past 25 / 50 / 75% of its target -->
     <string name="goal_milestone_quarter">قطعت ربع الطريق</string>
     <string name="goal_milestone_half">قطعت نصف الطريق</string>
     <string name="goal_milestone_three_quarters">قطعت ثلاثة أرباع الطريق</string>
-    <!-- Snackbar when Add money takes a goal past 25 / 50 / 75% of its target -->
     <string name="goal_more">خيارات إضافية</string>
     <string name="goal_menu_edit">تعديل</string>
     <string name="goal_menu_repeat">تكرار للسنة القادمة</string>

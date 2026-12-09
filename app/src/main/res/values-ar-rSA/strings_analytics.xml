@@ -48,7 +48,6 @@
         <item quantity="other">%1$d معاملة</item>
     </plurals>
     <string name="insights_category_share_label">الحصة</string>
-    <string name="insights_category_share_value">%1$d%%</string>
     <string name="insights_category_count_label">المعاملات</string>
     <string name="insights_category_average_label">المتوسط</string>
     <string name="insights_category_top_merchants">أكثر التجار</string>
@@ -90,10 +89,10 @@
     <string name="budgets_title">الميزانيات</string>
     <string name="budgets_back">الرجوع</string>
     <string name="budgets_add">إضافة ميزانية</string>
+    <!-- Budgets card the week after a budget cycle ends: %1$s is the month's name ("October ended under budget"), or the cycle's dates when it starts on another day than the 1st ("Sep 25 - Oct 24 ended under budget") -->
     <string name="budget_month_kept_title">انتهى %1$s ضمن الميزانية</string>
     <string name="budget_month_kept_body">لم يُتجاوز أي حد إنفاق شهري. أحسنت.</string>
     <string name="budget_month_kept_dismiss">إخفاء</string>
-    <!-- Budgets card the week after a budget cycle ends: %1$s is the month's name ("October ended under budget"), or the cycle's dates when it starts on another day than the 1st ("Sep 25 - Oct 24 ended under budget") -->
     <string name="budgets_action_cancel">إلغاء</string>
     <string name="budgets_action_delete">حذف</string>
     <string name="budgets_action_ok">موافق</string>
@@ -167,10 +166,15 @@
     <string name="budgets_tracking_all">تشمل جميع المصروفات</string>
     <string name="budgets_chart_actual">الفعلي</string>
     <string name="budgets_chart_pace">وتيرة الميزانية</string>
+    <!-- ══ Plan tab: header and the Budgets section ══ -->
     <string name="plan_overline">الميزانيات والفواتير والأهداف</string>
+    <!-- %1$s = month name, e.g. "November" -->
     <string name="plan_budget_month">ميزانية %1$s</string>
+    <!-- Under the amount left. %1$s = the month's total limit -->
     <string name="plan_budget_left_of">متبقٍ من %1$s</string>
+    <!-- Under the amount overspent. %1$s = the month's total limit -->
     <string name="plan_budget_over_of">فوق حدّك البالغ %1$s</string>
+    <!-- %1$d = days left, %2$s = amount that can be spent each day -->
     <plurals name="plan_budget_days_left_per_day">
         <item quantity="zero">لم يتبقَّ أي يوم · نحو %2$s يوميًا</item>
         <item quantity="one">تبقّى %1$d يوم · نحو %2$s يوميًا</item>
@@ -191,18 +195,13 @@
     <string name="plan_budget_status_close">تقترب من الحد</string>
     <string name="plan_budget_status_almost">أوشكت على النفاد</string>
     <string name="plan_budget_status_over">تجاوزت الميزانية</string>
+    <!-- Under a budget's amount: what's left of it, or how far past it -->
     <string name="plan_budget_left">المتبقي</string>
     <string name="plan_budget_over">التجاوز</string>
+    <!-- %1$s = spent, %2$s = limit -->
     <string name="plan_budget_spent_of">أُنفق %1$s من %2$s</string>
     <string name="plan_budget_show_details">عرض التفاصيل</string>
     <string name="plan_budget_hide_details">إخفاء التفاصيل</string>
-    <!-- ══ Plan tab: header and the Budgets section ══ -->
-    <!-- %1$s = month name, e.g. "November" -->
-    <!-- Under the amount left. %1$s = the month's total limit -->
-    <!-- Under the amount overspent. %1$s = the month's total limit -->
-    <!-- %1$d = days left, %2$s = amount that can be spent each day -->
-    <!-- Under a budget's amount: what's left of it, or how far past it -->
-    <!-- %1$s = spent, %2$s = limit -->
     <!-- ══ Budget edit screen ══ -->
     <string name="budget_edit_title_edit">تعديل الميزانية</string>
     <string name="budget_edit_title_new">ميزانية جديدة</string>
@@ -389,9 +388,9 @@
     <string name="subscriptions_edit_pick_account">اختيار حساب</string>
     <string name="subscriptions_edit_save">حفظ</string>
     <string name="subscriptions_edit_ends_after">ينتهي بعد (عدد الدفعات، اختياري)</string>
+    <!-- A plan that ends after a set number of payments (#1061). %1$d = paid, %2$d = total, %3$s = amount left -->
     <string name="subscriptions_payments_progress">دُفع %1$d من %2$d · المتبقي %3$s</string>
     <string name="subscriptions_payments_count">دُفع %1$d من %2$d</string>
-    <!-- A plan that ends after a set number of payments (#1061). %1$d = paid, %2$d = total, %3$s = amount left -->
     <!-- Mark-as-paid results (snackbar); %1$s = merchant, %2$s = next payment date -->
     <string name="subscriptions_msg_marked_paid">تم تحديد %1$s كمدفوع · الدورة التالية في %2$s</string>
     <string name="subscriptions_msg_linked">تم ربط %1$s · الدورة التالية في %2$s</string>
@@ -400,8 +399,8 @@
     <string name="subscriptions_msg_not_found">تعذر العثور على هذا الاشتراك</string>
     <string name="subscriptions_msg_linked_existing">تم ربط %1$s بدفعة موجودة · الدورة التالية في %2$s</string>
     <string name="subscriptions_msg_linked_generic">تم الربط</string>
-    <string name="subscriptions_msg_plan_done">%1$s: سُدّدت جميع الدفعات وعددها %2$d</string>
     <!-- %1$s = merchant, %2$d = number of payments in the plan -->
+    <string name="subscriptions_msg_plan_done">%1$s: سُدّدت جميع الدفعات وعددها %2$d</string>
     <!-- ══ Mark-as-paid sheet ══ -->
     <string name="mark_paid_eyebrow_paid">تحديد كمدفوع</string>
     <string name="mark_paid_eyebrow_received">تحديد كمستلَم</string>
@@ -441,31 +440,30 @@
     <string name="analytics_forecast_for">التوقع حتى %1$s</string>
     <string name="analytics_forecast_above_usual">أعلى من المعتاد بحوالي %1$s</string>
     <string name="analytics_forecast_stay_under">أنفق أقل من %1$s يوميًا لتبقى عند %2$s.</string>
+    <!-- ══ Insights tab (redesign) ══ -->
+    <!-- Small line above the Insights title -->
     <string name="analytics_overline">إنفاقك</string>
+    <!-- Period picker: the third button, which opens the other periods -->
     <string name="analytics_period_more">المزيد</string>
+    <!-- Hero label; %1$s = the period, e.g. "November" or "Current FY" -->
     <string name="analytics_hero_spent">الإنفاق · %1$s</string>
-    <string name="analytics_hero_type">%1$s · %2$s</string>
+    <!-- Hero label for a non-spend type view; %1$s = type (e.g. "Income"), %2$s = period -->
+    <!-- Short financial-year label under a bar; %1$s = two-digit end year, e.g. "26" -->
     <string name="analytics_fy_short">السنة المالية %1$s</string>
+    <!-- Change against the previous period. %1$d = percent, %2$s = previous period (e.g. "October") -->
     <string name="analytics_change_less">أقل بنسبة %1$d%% من %2$s</string>
     <string name="analytics_change_more">أكثر بنسبة %1$d%% من %2$s</string>
     <string name="analytics_change_same">مثل %1$s</string>
+    <!-- The period is still running, so it is compared with the same days of the previous one -->
     <string name="analytics_change_less_so_far">أقل بنسبة %1$d%% من الفترة نفسها في %2$s</string>
     <string name="analytics_change_more_so_far">أكثر بنسبة %1$d%% من الفترة نفسها في %2$s</string>
     <string name="analytics_change_same_so_far">مثل الفترة نفسها في %1$s</string>
+    <!-- %1$s = average amount of one transaction -->
     <string name="analytics_avg_per_transaction">متوسط المعاملة %1$s</string>
     <string name="analytics_where_it_went">أين ذهب المال</string>
     <string name="analytics_top_merchants_title">التجار الأعلى</string>
     <string name="analytics_ask_title">تريد معرفة السبب وراء ذلك؟</string>
+    <!-- A suggested question; %1$s = a month, e.g. "August" -->
     <string name="analytics_ask_why_higher">«لماذا كان %1$s أعلى من المعتاد؟»</string>
     <string name="analytics_ask_generic">«أين ذهب معظم مالي؟»</string>
-    <!-- ══ Insights tab (redesign) ══ -->
-    <!-- Small line above the Insights title -->
-    <!-- Period picker: the third button, which opens the other periods -->
-    <!-- Hero label; %1$s = the period, e.g. "November" or "Current FY" -->
-    <!-- Hero label for a non-spend type view; %1$s = type (e.g. "Income"), %2$s = period -->
-    <!-- Short financial-year label under a bar; %1$s = two-digit end year, e.g. "26" -->
-    <!-- Change against the previous period. %1$d = percent, %2$s = previous period (e.g. "October") -->
-    <!-- The period is still running, so it is compared with the same days of the previous one -->
-    <!-- %1$s = average amount of one transaction -->
-    <!-- A suggested question; %1$s = a month, e.g. "August" -->
 </resources>

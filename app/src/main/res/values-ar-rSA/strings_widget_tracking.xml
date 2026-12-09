@@ -9,10 +9,10 @@
     <string name="widget_tracking_background_restricted">العمل في الخلفية مقيَّد</string>
     <string name="widget_tracking_may_be_missing">قد تكون هناك رسائل ناقصة</string>
     <string name="widget_tracking_tap_to_fix">اضغط للإصلاح</string>
+    <!-- %1$s is a relative time such as "2 hours ago", or widget_tracking_just_now. -->
     <string name="widget_tracking_last_read">آخر رسالة قصيرة قُرئت %1$s</string>
     <string name="widget_tracking_just_now">للتو</string>
     <string name="widget_tracking_nothing_read">لم تُقرأ أي رسالة قصيرة بعد</string>
-    <string name="widget_tracking_preview_last_read">آخر رسالة قصيرة قُرئت قبل ساعتين</string>
-    <!-- %1$s is a relative time such as "2 hours ago", or widget_tracking_just_now. -->
     <!-- Widget picker preview only. -->
+    <string name="widget_tracking_preview_last_read">آخر رسالة قصيرة قُرئت قبل ساعتين</string>
 </resources>

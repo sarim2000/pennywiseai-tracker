@@ -4,7 +4,6 @@
     <!-- %1$d: total number of suggestions -->
     <string name="subscriptions_suggested_show_all">عرض الكل (%1$d)</string>
     <string name="subscriptions_suggested_show_less">عرض أقل</string>
-    <string name="subscription_suggestion_pattern">%1$s · %2$s</string>
     <!-- Suggestion row: "%1$s · %2$s" = billing cycle (e.g. "Monthly") · payment count (subscription_suggestion_payments) -->
     <plurals name="subscription_suggestion_payments">
         <item quantity="zero">%1$d دفعة</item>
@@ -14,11 +13,9 @@
         <item quantity="many">%1$d دفعة</item>
         <item quantity="other">%1$d دفعة</item>
     </plurals>
-    <string name="subscription_suggestion_amount_range">%1$s–%2$s</string>
     <!-- Amount range of a bill whose amount changes. %1$s lowest amount, %2$s highest amount, both with currency -->
     <string name="subscription_suggestion_review">مراجعة</string>
     <string name="subscription_suggestion_not_recurring">غير متكررة</string>
-    <string name="subscription_suggestion_sheet_subtitle">%1$s · %2$s</string>
     <!-- Review sheet. %1$s billing cycle (e.g. "Monthly"), %2$s category -->
     <plurals name="subscription_suggestion_sheet_found">
         <item quantity="zero">تم العثور على %1$d دفعة</item>

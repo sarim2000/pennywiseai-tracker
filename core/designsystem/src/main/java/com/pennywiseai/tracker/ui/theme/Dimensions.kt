@@ -272,6 +272,9 @@ object Dimensions {
         val insightsBarMaxWidth = 32.dp
         val insightsBarMinHeight = 12.dp
 
+        /** One bar of a pair in the Insights income-and-spending chart: two fit a slot with air between pairs. */
+        val insightsPairedBarWidth = 14.dp
+
         /** The "Where it went" donut and its ring; the hole fits a selected slice's readout. */
         val insightsDonut = 200.dp
         val insightsDonutRing = 12.dp

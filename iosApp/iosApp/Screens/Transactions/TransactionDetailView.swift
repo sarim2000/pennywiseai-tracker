@@ -170,7 +170,7 @@ struct TransactionDetailView: View {
                     }
                 }
                 if let bank = txn.bankName, let last4 = txn.accountLast4, last4.utf8.count == 4,
-                   ["Emirates Islamic", "Standard Chartered Bank", "State Bank of India"].contains(bank),
+                   ["Emirates Islamic", "First Abu Dhabi Bank", "Nations Trust Bank", "Standard Chartered Bank", "State Bank of India"].contains(bank),
                    txn.transactionType == "EXPENSE" || txn.transactionType == "CREDIT" {
                     Button {
                         showCardCreditReview = true

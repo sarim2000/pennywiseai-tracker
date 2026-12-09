@@ -445,6 +445,9 @@ class HDFCBankParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
+        // PayZapp Wallet movements belong to the wallet's own account (PayZappWalletParser, #1678)
+        if (PayZappWalletParser.isWalletMessage(message)) return false
+
         // Skip E-Mandate notifications
         if (isEMandateNotification(message)) {
             return false

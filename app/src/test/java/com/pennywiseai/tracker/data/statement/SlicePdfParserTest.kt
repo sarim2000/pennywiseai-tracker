@@ -46,6 +46,8 @@ class SlicePdfParserTest {
     fun `handles slice statements only`() {
         assertTrue(parser.canHandle(statement))
         assertFalse(parser.canHandle("Paid to Somewhere UPI transaction ID 123 google pay"))
+        // Another app's statement that only names the bank in a transfer (#1644).
+        assertFalse(parser.canHandle("28 Nov 2026\nPaid to Someone\nslice small finance bank 1234\nDone via Navi"))
     }
 
     @Test

@@ -156,7 +156,7 @@ struct SpendingCalendarScreen: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Self.dayTitle.string(from: day.start) + (day.hasSpending ? ", spending" : ""))
+        .accessibilityLabel(Self.dayTitle.string(from: day.start) + (day.hasSpending ? String(localized: ", spending") : ""))
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 
@@ -178,7 +178,7 @@ struct SpendingCalendarScreen: View {
                         ? AnyLayout(VStackLayout(alignment: .leading, spacing: AppSpacing.xs))
                         : AnyLayout(HStackLayout())
                     layout {
-                        Text(spent.count > 1 ? line.currency : "Spent")
+                        Text(spent.count > 1 ? line.currency : String(localized: "Spent"))
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 0)
                         MoneyText(minorUnits: line.amountMinor, currency: line.currency)

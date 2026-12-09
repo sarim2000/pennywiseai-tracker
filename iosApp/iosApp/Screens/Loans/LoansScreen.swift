@@ -48,7 +48,7 @@ struct LoansScreen: View {
     }
 
     @ViewBuilder
-    private func section(_ title: String, _ loans: [SharedLoanItem]) -> some View {
+    private func section(_ title: LocalizedStringKey, _ loans: [SharedLoanItem]) -> some View {
         if !loans.isEmpty {
             Section(title) {
                 ForEach(loans) { loan in

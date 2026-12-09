@@ -35,9 +35,9 @@ enum ReimbursementState: String, CaseIterable, Identifiable {
     /// The choice on a transaction's details, after "Reimbursable".
     var title: String {
         switch self {
-        case .none: return "No"
-        case .pending: return "Waiting"
-        case .reimbursed: return "Paid Back"
+        case .none: return String(localized: "No")
+        case .pending: return String(localized: "Waiting")
+        case .reimbursed: return String(localized: "Paid Back")
         }
     }
 
@@ -45,8 +45,8 @@ enum ReimbursementState: String, CaseIterable, Identifiable {
     var rowTag: String? {
         switch self {
         case .none: return nil
-        case .pending: return "Reimbursable"
-        case .reimbursed: return "Reimbursed"
+        case .pending: return String(localized: "Reimbursable")
+        case .reimbursed: return String(localized: "Reimbursed")
         }
     }
 
@@ -58,6 +58,8 @@ enum ReimbursementState: String, CaseIterable, Identifiable {
 
     /// "Mark 3 expenses as reimbursable?" for a trip's confirm.
     static func markAllTitle(_ count: Int) -> String {
-        count == 1 ? "Mark 1 expense as reimbursable?" : "Mark \(count) expenses as reimbursable?"
+        count == 1
+            ? String(localized: "Mark 1 expense as reimbursable?")
+            : String(localized: "Mark \(count) expenses as reimbursable?")
     }
 }

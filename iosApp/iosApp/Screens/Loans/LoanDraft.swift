@@ -40,8 +40,8 @@ struct LoanDraft {
     var amountProblem: String? {
         if let problem = AmountFormatter.entryProblem(field: amountText, currency: currency, locale: locale) { return problem }
         if amountText.trimmingCharacters(in: .whitespaces).isEmpty { return nil }
-        guard let amount = amountMinor else { return "The amount must be above zero." }
-        if amount < paidMinor { return "It can't be less than what was already paid back." }
+        guard let amount = amountMinor else { return String(localized: "The amount must be above zero.") }
+        if amount < paidMinor { return String(localized: "It can't be less than what was already paid back.") }
         return nil
     }
 
@@ -70,8 +70,8 @@ struct LoanPaymentDraft {
     var problem: String? {
         if let problem = AmountFormatter.entryProblem(field: amountText, currency: currency, locale: locale) { return problem }
         if amountText.trimmingCharacters(in: .whitespaces).isEmpty { return nil }
-        guard let amount = amountMinor else { return "Enter an amount above zero." }
-        if amount > remainingMinor { return "That's more than is left on this loan." }
+        guard let amount = amountMinor else { return String(localized: "Enter an amount above zero.") }
+        if amount > remainingMinor { return String(localized: "That's more than is left on this loan.") }
         return nil
     }
 

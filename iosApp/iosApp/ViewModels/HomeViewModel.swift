@@ -166,7 +166,7 @@ class HomeViewModel: ObservableObject {
         monthlyNet = totals.net
         errorMessage = snapshot.lastError
         if snapshot.lastImportParsed > 0 {
-            importResultText = "Imported \(snapshot.lastImportImported)/\(snapshot.lastImportParsed), skipped \(snapshot.lastImportSkipped)"
+            importResultText = String(localized: "Imported \(snapshot.lastImportImported)/\(snapshot.lastImportParsed), skipped \(snapshot.lastImportSkipped)")
         } else {
             importResultText = nil
         }

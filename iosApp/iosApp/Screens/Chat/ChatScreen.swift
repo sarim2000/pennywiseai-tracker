@@ -283,28 +283,30 @@ private struct ConfirmCard: View {
             let d = add.draft
             let income = d.type.name == "INCOME"
             return Model(
-                title: income ? "Add this income?" : "Add this expense?", verb: "Add",
+                title: income ? String(localized: "Add this income?") : String(localized: "Add this expense?"), verb: String(localized: "Add"),
                 amount: AmountPrivacy.display(minorUnits: d.amountMinor, currency: d.currency, hidden: amountsHidden),
                 isIncome: income,
-                rows: [("Merchant", d.merchant, true), ("Category", d.category, false),
-                       ("Date", "Today", false), ("Account", d.accountLabel, false)],
+                rows: [(String(localized: "Merchant"), d.merchant, true), (String(localized: "Category"), d.category, false),
+                       (String(localized: "Date"), String(localized: "Today"), false),
+                       (String(localized: "Account"), d.accountLabel, false)],
                 destructive: false
             )
         case let delete as PendingChatAction.Delete:
             // Deleting one side of a transfer deletes both.
             let isTransfer = delete.transaction.transferPairId != nil
-            return Model(title: isTransfer ? "Delete both sides of this transfer?" : "Delete this transaction?", verb: "Delete",
+            return Model(title: isTransfer ? String(localized: "Delete both sides of this transfer?") : String(localized: "Delete this transaction?"),
+                         verb: String(localized: "Delete"),
                          amount: amount(of: delete.transaction), isIncome: delete.transaction.transactionType.name == "INCOME",
                          rows: rows(of: delete.transaction), destructive: true)
         case let update as PendingChatAction.Update:
             var rows = rows(of: update.transaction)
-            if let m = update.newMerchant { rows.insert(("New merchant", m, true), at: 0) }
-            if let c = update.newCategory { rows.insert(("New category", c, false), at: 0) }
-            return Model(title: "Update this transaction?", verb: "Update",
+            if let m = update.newMerchant { rows.insert((String(localized: "New merchant"), m, true), at: 0) }
+            if let c = update.newCategory { rows.insert((String(localized: "New category"), c, false), at: 0) }
+            return Model(title: String(localized: "Update this transaction?"), verb: String(localized: "Update"),
                          amount: amount(of: update.transaction), isIncome: update.transaction.transactionType.name == "INCOME",
                          rows: rows, destructive: false)
         default:
-            return Model(title: "", verb: "OK", amount: "", isIncome: false, rows: [], destructive: false)
+            return Model(title: "", verb: String(localized: "OK"), amount: "", isIncome: false, rows: [], destructive: false)
         }
     }
 
@@ -315,9 +317,10 @@ private struct ConfirmCard: View {
 
     private func rows(of t: SharedTransaction) -> [(label: String, value: String, masksAmounts: Bool)] {
         let date = Date(timeIntervalSince1970: TimeInterval(t.occurredAtEpochMillis) / 1000)
-        let account = t.bankName.map { name in t.accountLast4.map { "\(name) ••\($0)" } ?? name } ?? "Cash / manual"
-        return [("Merchant", t.merchantName, true), ("Category", t.category, false),
-                ("Date", date.formatted(date: .abbreviated, time: .omitted), false), ("Account", account, false)]
+        let account = t.bankName.map { name in t.accountLast4.map { "\(name) ••\($0)" } ?? name } ?? String(localized: "Cash / manual")
+        return [(String(localized: "Merchant"), t.merchantName, true), (String(localized: "Category"), t.category, false),
+                (String(localized: "Date"), date.formatted(date: .abbreviated, time: .omitted), false),
+                (String(localized: "Account"), account, false)]
     }
 
     var body: some View {

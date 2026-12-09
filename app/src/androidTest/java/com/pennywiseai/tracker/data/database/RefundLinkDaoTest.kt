@@ -196,6 +196,21 @@ class RefundLinkDaoTest {
         assertAmount("100", row(3).refundLinkedTotal)
     }
 
+    @Test fun aMovedLinkToADeletedPurchaseKeepsTheKeepersBudgetImpact() = runBlocking {
+        insert(1, "500", TransactionType.EXPENSE)
+        insert(2, "200", TransactionType.INCOME)
+        insert(3, "200", TransactionType.INCOME, impact = BudgetImpactType.DEDUCT_SPENT)
+        dao.link(1, listOf(2L to BigDecimal("100")))
+        txns.softDeleteTransaction(1)
+        dao.syncWithCounterparts(1)
+
+        dao.moveLinksToKeeper(2, 3)
+
+        assertEquals(listOf(1L to 3L), dao.getAllLinks().map { it.purchaseId to it.refundId })
+        assertEquals(BudgetImpactType.DEDUCT_SPENT, row(3).budgetImpactType)
+        assertNull(row(3).refundLinkedTotal)
+    }
+
     @Test fun restoringARefundDropsTheLinkThePurchaseCantHoldAnyMore() = runBlocking {
         insert(1, "500", TransactionType.EXPENSE)
         insert(2, "400", TransactionType.INCOME)

@@ -329,7 +329,8 @@ interface RefundLinkDao {
                     if (!MoneyBack.holdsAsRefund(keeper) || isLinked(otherId, toId) || asRefund + share > keeper.amount) continue
                     insertLinks(listOf(link.copy(id = 0, refundId = toId)))
                     // As link() does: the keeper now counts against a purchase, not a budget of its own.
-                    clearBudgetImpact(toId)
+                    // A link to a purchase in the trash counts nowhere, so the keeper keeps its impact.
+                    if (!other.isDeleted) clearBudgetImpact(toId)
                     asRefund += share
                 }
             }

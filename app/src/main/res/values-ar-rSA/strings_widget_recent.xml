@@ -2,6 +2,7 @@
 <resources>
     <string name="widget_recent_header">آخر المعاملات</string>
     <string name="widget_recent_sort">صنّف</string>
+    <string name="widget_recent_amount_hidden">المبلغ مخفي</string>
     <!-- TalkBack, for a row's amount while the user has hidden amounts -->
     <string name="widget_recent_empty_add_cash">اضغط + لتسجيل مصروف نقدي</string>
     <string name="widget_recent_description">أحدث معاملاتك وفئاتها، وتصنيف ما يحتاج منها بضغطة.</string>

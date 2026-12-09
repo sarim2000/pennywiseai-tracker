@@ -12,10 +12,20 @@
     <string name="home_cancel">إلغاء</string>
     <!-- Home sections (headers + edit-home sheet) -->
     <string name="home_section_budgets">الميزانيات</string>
+    <string name="home_section_unsorted">تحتاج إلى فئة</string>
     <string name="home_section_goals">الأهداف</string>
     <string name="home_section_loans">القروض</string>
     <string name="home_section_groups">المجموعات</string>
     <string name="home_section_accounts">الحسابات البنكية</string>
+    <string name="home_accounts_unused_limit">حد البطاقات غير المستخدم</string>
+    <plurals name="home_accounts_unused_limit_cards">
+        <item quantity="zero">لا توجد بطاقة محدد لها حد</item>
+        <item quantity="one">على %1$d بطاقة محدد لها حد</item>
+        <item quantity="two">على بطاقتين محدد لهما حد</item>
+        <item quantity="few">على %1$d بطاقات محدد لها حد</item>
+        <item quantity="many">على %1$d بطاقة محدد لها حد</item>
+        <item quantity="other">على %1$d بطاقة محدد لها حد</item>
+    </plurals>
     <!-- Last row of Home's accounts: the credit cards' unused limit, totalled per currency -->
     <string name="home_section_money_in_motion">حركة الأموال</string>
     <string name="home_section_activity">النشاط</string>
@@ -28,12 +38,43 @@
     <string name="home_fab_sync">مزامنة الرسائل القصيرة (اضغط مطولًا لإعادة المزامنة بالكامل)</string>
     <string name="home_fab_sync_hint">اضغط مطولًا لإعادة المزامنة بالكامل</string>
     <string name="home_resync_title">قراءة الرسائل مجددًا</string>
+    <string name="home_status_reading">جارٍ قراءة الرسائل القصيرة…</string>
+    <string name="home_status_never">اقرأ رسائلك القصيرة الآن</string>
+    <string name="home_status_just_now">حُدّث للتو</string>
+    <string name="home_status_updated">حُدّث %1$s</string>
+    <string name="home_status_read_now">قراءة الرسائل القصيرة الآن</string>
+    <string name="home_shortcut_unsorted">غير مصنّفة</string>
+    <string name="home_shortcut_calendar">التقويم</string>
+    <string name="home_shortcut_checkup">الفحص</string>
+    <plurals name="home_shortcut_unsorted_badge">
+        <item quantity="zero">غير مصنّفة، لا شيء للتصنيف</item>
+        <item quantity="one">غير مصنّفة، %d للتصنيف</item>
+        <item quantity="two">غير مصنّفة، اثنتان للتصنيف</item>
+        <item quantity="few">غير مصنّفة، %d للتصنيف</item>
+        <item quantity="many">غير مصنّفة، %d للتصنيف</item>
+        <item quantity="other">غير مصنّفة، %d للتصنيف</item>
+    </plurals>
+    <string name="home_section_shortcuts">الاختصارات</string>
+    <string name="home_edit_shortcuts_title">الاختصارات</string>
+    <string name="home_edit_shortcuts_description">اختر حتى %1$d. يظهر «غير مصنّفة» فقط عند وجود معاملات تحتاج إلى فئة.</string>
+    <plurals name="home_status_new">
+        <item quantity="zero">لا جديد من الرسائل القصيرة</item>
+        <item quantity="one">%d معاملة جديدة من الرسائل القصيرة</item>
+        <item quantity="two">معاملتان جديدتان من الرسائل القصيرة</item>
+        <item quantity="few">%d معاملات جديدة من الرسائل القصيرة</item>
+        <item quantity="many">%d معاملة جديدة من الرسائل القصيرة</item>
+        <item quantity="other">%d معاملة جديدة من الرسائل القصيرة</item>
+    </plurals>
     <!-- Home shortcut labels sit under a 64dp shape: keep them to about 10 characters -->
     <!-- Read out for the Unsorted shortcut with its count badge -->
     <!-- %1$d is the most shortcuts the row holds (4) -->
     <string name="home_resync_scan_again">فحص جميع الرسائل مجددًا</string>
     <string name="home_resync_scan_again_desc">يضيف أي شيء فاتنا. تبقى تعديلاتك وجميع المعاملات الحالية كما هي.</string>
     <string name="home_resync_rebuild">إعادة البناء من البداية</string>
+    <string name="home_resync_rebuild_desc">يعيد قراءة معاملات الرسائل القصيرة للاستفادة من إصلاحات قراءة الرسائل. تُلغى تعديلاتك على معاملات الرسائل القصيرة. تبقى المعاملات اليدوية والمستوردة ومعاملات القروض والمجموعات، وكذلك المعاملات التي لم تعد رسالتها موجودة على الهاتف.</string>
+    <string name="home_resync_rebuild_confirm_title">إلغاء تعديلاتك؟</string>
+    <string name="home_resync_rebuild_confirm_body">تعود الفئات وأسماء التجار والملاحظات التي غيّرتها في معاملات الرسائل القصيرة إلى ما تذكره الرسالة، ويُحذف تقسيم فئاتها. لا يمكن التراجع عن ذلك. للاحتفاظ بها، ألغِ واختر «فحص جميع الرسائل مجددًا»، أو أنشئ نسخة احتياطية أولًا.</string>
+    <string name="home_resync_rebuild_confirm_action">إلغاء التعديلات وإعادة البناء</string>
     <!-- Second step before "Rebuild from scratch" runs (#1555) -->
     <!-- More options sheet -->
     <string name="home_menu_title">المزيد من الخيارات</string>
@@ -76,6 +117,8 @@
     <!-- ══ Bottom navigation ══ -->
     <string name="nav_home">الرئيسية</string>
     <string name="nav_transactions">المعاملات</string>
+    <string name="nav_plan">الخطة</string>
+    <string name="plan_bills">الفواتير</string>
     <string name="nav_analytics">الرؤى</string>
     <string name="nav_chat">اسأل</string>
     <!-- ══ Shared components ══ -->
@@ -170,6 +213,7 @@
     <string name="balance_card_summary_expenses">المصروفات</string>
     <string name="balance_card_summary_lent">أقرضت</string>
     <string name="balance_card_summary_saved">ادّخرت</string>
+    <string name="home_figure_open_rows">عرض معاملاته</string>
     <!-- TalkBack: what tapping a figure does ("double tap to see its transactions") -->
     <!-- Budget card -->
     <string name="budget_card_percent">%1$d%%</string>
@@ -280,6 +324,8 @@
     <string name="txn_item_tag_recurring">متكرر</string>
     <string name="txn_item_tag_business">الأعمال</string>
     <string name="txn_item_tag_excluded">مستبعد</string>
+    <string name="txn_item_tag_reimbursable">قابلة للاسترداد</string>
+    <string name="txn_item_tag_reimbursed">تم استردادها</string>
     <!-- A split row in a category-filtered list: its full amount, e.g. "Split of ₹10,000" -->
     <string name="txn_item_tag_split_of">جزء من %1$s</string>
     <string name="txn_item_balance_after">الرصيد %1$s</string>
@@ -388,6 +434,23 @@
     <string name="notif_daily_action_sort">صنّفها</string>
     <string name="notif_daily_action_sort_all">صنّف الكل</string>
     <string name="notif_daily_action_cash">+ مصروف نقدي</string>
+    <plurals name="home_unsorted_title">
+        <item quantity="zero">كل معاملات هذا الشهر مصنّفة</item>
+        <item quantity="one">%d معاملة هذا الشهر تحتاج إلى فئة</item>
+        <item quantity="two">معاملتان هذا الشهر تحتاجان إلى فئة</item>
+        <item quantity="few">%d معاملات هذا الشهر تحتاج إلى فئة</item>
+        <item quantity="many">%d معاملة هذا الشهر تحتاج إلى فئة</item>
+        <item quantity="other">%d معاملة هذا الشهر تحتاج إلى فئة</item>
+    </plurals>
+    <plurals name="home_unsorted_body">
+        <item quantity="zero">صنّفها ليُحتسب الإنفاق الفعلي فقط.</item>
+        <item quantity="one">صنّفها ليُحتسب الإنفاق الفعلي فقط.</item>
+        <item quantity="two">صنّفهما ليُحتسب الإنفاق الفعلي فقط.</item>
+        <item quantity="few">صنّفها ليُحتسب الإنفاق الفعلي فقط.</item>
+        <item quantity="many">صنّفها ليُحتسب الإنفاق الفعلي فقط.</item>
+        <item quantity="other">صنّفها ليُحتسب الإنفاق الفعلي فقط.</item>
+    </plurals>
+    <string name="home_unsorted_action_batch">صنّف أقدم %d</string>
     <!-- Home "Needs a category" card: this month's transactions still in Others -->
     <!-- %d is how many one round of sorting covers, oldest first -->
     <!-- Header over a stack of transaction alerts -->
@@ -401,6 +464,8 @@
     </plurals>
     <!-- Balance chart legend -->
     <string name="balance_chart_label">اتجاه الرصيد</string>
+    <string name="balance_chart_date_range">%1$s – %2$s</string>
+    <string name="balance_chart_average">المتوسط %1$s</string>
     <!-- A selected chart point that averages several days: their first and last date -->
     <!-- Under the date range above: the averaged amount (%1$s). Keep it short. -->
     <!-- One-time Home card for engaged free users (#945). No price, link or website. -->
@@ -412,6 +477,34 @@
     <string name="home_payday_card_body">يبدو أن راتبك يصل في اليوم %1$d من الشهر. هل تريد أن يبدأ كل شهر في ميزانيتك من هذا اليوم؟ يمكنك تغييره من الإعدادات.</string>
     <string name="home_payday_card_action">ابدأ من اليوم %1$d</string>
     <string name="home_payday_card_dismiss">إخفاء</string>
+    <string name="home_hero_left_in_month">المتبقي للإنفاق في %1$s</string>
+    <string name="home_hero_left_in_budget">المتبقي في %1$s</string>
+    <string name="home_hero_over_in_month">تجاوز الميزانية في %1$s</string>
+    <string name="home_hero_over_in_budget">التجاوز في %1$s</string>
+    <string name="home_hero_spent">أُنفق %1$s</string>
+    <string name="home_hero_of_total">من %1$s</string>
+    <plurals name="home_hero_days_left">
+        <item quantity="zero">لم يتبقَّ أي يوم</item>
+        <item quantity="one">تبقّى %d يوم</item>
+        <item quantity="two">تبقّى يومان</item>
+        <item quantity="few">تبقّت %d أيام</item>
+        <item quantity="many">تبقّى %d يومًا</item>
+        <item quantity="other">تبقّى %d يوم</item>
+    </plurals>
+    <string name="home_hero_last_day">اليوم الأخير</string>
+    <string name="home_hero_per_day">~%1$s يوميًا</string>
+    <string name="home_hero_open_budgets">فتح الميزانيات</string>
+    <string name="home_hero_open_activity">فتح معاملات هذا الشهر</string>
+    <string name="home_nudge_under_budget">بهذه الوتيرة ستنهي الشهر بنحو %1$s أقل من الميزانية.</string>
+    <string name="home_nudge_over_budget">بهذه الوتيرة ستتجاوز الميزانية بنحو %1$s.</string>
+    <string name="home_nudge_ask">اسألني أي شيء</string>
+    <string name="home_section_coming_up">القادم</string>
+    <string name="home_section_recent">آخر المعاملات</string>
+    <string name="home_see_all">عرض الكل</string>
+    <string name="home_needs_category">تحتاج إلى فئة</string>
+    <string name="home_due_today">اليوم</string>
+    <string name="home_due_tomorrow">غدًا</string>
+    <string name="home_due_overdue">متأخرة</string>
     <!-- Home hero card. %1$s is a month name ("November") -->
     <!-- %1$s is the user's own budget name -->
     <!-- %1$s is a month name ("November") -->
@@ -434,6 +527,8 @@
     <string name="safe_to_spend_none_left">لا يتبقى شيء بعد الفواتير المستحقة قبل %1$s</string>
     <string name="safe_to_spend_breakdown">رصيد البنك %1$s − %2$s فواتير مستحقة قبل %3$s</string>
     <string name="safe_to_spend_capped">محدود بميزانيتك: متبقٍ %1$s</string>
+    <string name="safe_to_spend_per_day_headline">%1$s يوميًا</string>
+    <string name="safe_to_spend_line">%1$s · %2$s يوميًا</string>
     <string name="safe_to_spend_other_currencies">بالإضافة إلى %1$s، محسوبة على حدة</string>
     <string name="safe_to_spend_until">المتاح للإنفاق حتى %1$s</string>
     <string name="safe_to_spend_accounts">رصيد البنك</string>
@@ -444,6 +539,35 @@
     <string name="safe_to_spend_choose_accounts">اختيار الحسابات</string>
     <string name="safe_to_spend_done">تم</string>
     <string name="safe_to_spend_footnote">تأتي الفواتير من اشتراكاتك النشطة. لا تُحتسب البطاقات الائتمانية والقروض أموالًا قابلة للإنفاق.</string>
+    <string name="safe_to_spend_overdue">متأخرة، كانت تستحق في %1$s</string>
+    <string name="safe_to_spend_card_bill">فاتورة البطاقة · %1$s</string>
+    <string name="safe_to_spend_cards_incomplete">لم تُخصم بعد: %1$s. اضغط لإضافة يوم الاستحقاق ومبلغ الكشف.</string>
+    <plurals name="safe_to_spend_incomplete">
+        <item quantity="zero">كل فواتير البطاقات مخصومة</item>
+        <item quantity="one">غير مكتمل: %1$d فاتورة بطاقة لم تُخصم</item>
+        <item quantity="two">غير مكتمل: فاتورتا بطاقتين لم تُخصما</item>
+        <item quantity="few">غير مكتمل: %1$d فواتير بطاقات لم تُخصم</item>
+        <item quantity="many">غير مكتمل: %1$d فاتورة بطاقة لم تُخصم</item>
+        <item quantity="other">غير مكتمل: %1$d فاتورة بطاقة لم تُخصم</item>
+    </plurals>
+    <string name="weekly_guess_label">تخمين الأسبوع</string>
+    <string name="weekly_guess_question">كم أنفقت على %1$s الأسبوع الماضي، بعملة %2$s؟</string>
+    <string name="weekly_guess_open">خمّن</string>
+    <string name="weekly_guess_not_now">ليس الآن</string>
+    <string name="weekly_guess_stop">لا تسألني مجددًا</string>
+    <string name="weekly_guess_card_left_out">مشتريات البطاقة غير محسوبة: خيار «%1$s» متوقف في الإعدادات.</string>
+    <string name="weekly_guess_your_guess">تخمينك</string>
+    <string name="weekly_guess_your_guess_amount">تخمينك · %1$s</string>
+    <string name="weekly_guess_lock_in">تثبيت تخميني</string>
+    <string name="weekly_guess_hit">تخمين دقيق!</string>
+    <string name="weekly_guess_miss">الآن تعرف</string>
+    <string name="weekly_guess_hit_body">ضمن %1$d%% من المبلغ المسجَّل.</string>
+    <string name="weekly_guess_miss_body">معظمنا يخطئ في التخمين. الآن لديك الرقم المسجَّل.</string>
+    <string name="weekly_guess_recorded">المسجَّل</string>
+    <string name="weekly_guess_gap">الفارق %1$s (%2$d%%)</string>
+    <string name="weekly_guess_note">مسجَّل من معاملاتك. النقد يُحتسب فقط عندما تضيفه.</string>
+    <string name="weekly_guess_see_week">عرض الأسبوع</string>
+    <string name="weekly_guess_done">تم</string>
     <!-- Weekly guess: a Home card and its sheet. %1$s is a category name, %2$s a currency code. -->
     <!-- %1$s is the setting's name, "Count card spend as expense". -->
     <!-- %1$s is the guessed amount. -->

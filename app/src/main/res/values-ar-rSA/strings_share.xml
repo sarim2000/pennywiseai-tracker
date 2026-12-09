@@ -42,6 +42,7 @@
     <string name="share_unavailable_budget">لم تُحدَّد حدود إنفاق لهذا الشهر.</string>
     <!-- Share studio: text drawn on the card -->
     <string name="share_card_tagline">تتبّعتها بخصوصية على هاتفي</string>
+    <string name="share_percent">%1$d%%</string>
     <!-- %1$d = a whole percent -->
     <!-- Percentage points. %1$s = a signed whole number, e.g. "+6" -->
     <string name="share_card_points">%1$s نقاط</string>

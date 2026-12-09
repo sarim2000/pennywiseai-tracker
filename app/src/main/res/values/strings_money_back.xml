@@ -24,6 +24,10 @@
     <string name="money_back_sheet_moves">%1$s comes off the spending of %2$s</string>
     <string name="money_back_sheet_link">Link</string>
 
+    <!-- "What paid it back?" sheet, under the title, for a purchase that counts in no total: why no payment is listed -->
+    <string name="money_back_uncounted_card">Card spend isn\'t counted as spending, so money back has nothing to come off. To link a refund, turn on Count card spend as expense in Settings → Accounts &amp; categories.</string>
+    <string name="money_back_uncounted_ignored">This account is ignored, so its spending isn\'t counted and money back has nothing to come off.</string>
+
     <!-- Transaction list: chip under a purchase's struck-through amount. %1$s is what it comes to -->
     <string name="money_back_after_refunds">%1$s after refunds</string>
     <!-- Transaction list: chip under the struck-through amount of money received that is linked. %1$s is what still counts as income, e.g. "+EGP 150" -->

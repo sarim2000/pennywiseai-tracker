@@ -96,6 +96,8 @@ class MoneyBackTest {
         val ignored = setOf(com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore.keyFor("Example Bank", "1234"))
         assertFalse(MoneyBack.countsInTotals(onIgnored, countCreditAsExpense = true, ignoredAccounts = ignored))
         assertTrue(MoneyBack.countsInTotals(onIgnored, countCreditAsExpense = true, ignoredAccounts = emptySet()))
+        assertEquals(MoneyBack.Uncounted.CARD_SPEND_NOT_COUNTED, MoneyBack.uncountedReason(card, false, emptySet()))
+        assertEquals(MoneyBack.Uncounted.IGNORED_ACCOUNT, MoneyBack.uncountedReason(onIgnored, true, ignored))
         // Excluded from analytics is still allowed: it and its money back both count 0.
         assertTrue(MoneyBack.countsInTotals(tx(TransactionType.EXPENSE, "5").copy(excludedFromAnalytics = true), false, emptySet()))
     }

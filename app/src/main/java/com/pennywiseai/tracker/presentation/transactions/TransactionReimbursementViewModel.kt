@@ -72,6 +72,17 @@ class TransactionReimbursementViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    /**
+     * Why the open purchase counts in no total, when that is what keeps it from taking
+     * money back: the "What paid it back?" sheet says so instead of an unexplained empty list.
+     */
+    val uncounted: StateFlow<MoneyBack.Uncounted?> = combine(
+        transaction, userPreferencesRepository.countCreditCardAsExpense, ignoredAccountsStore.keysFlow
+    ) { txn, creditAsExpense, ignored ->
+        txn?.takeIf { it.transactionType != TransactionType.INCOME }?.let { MoneyBack.uncountedReason(it, creditAsExpense, ignored) }
+    }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     /** The day the user's budget month starts, for the sheet's "comes off the spending of" line. */
     val cycleStartDay: StateFlow<Int> = userPreferencesRepository.budgetCycleStartDay
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.pennywiseai.tracker.domain.model.BudgetCycle.DEFAULT_START_DAY)

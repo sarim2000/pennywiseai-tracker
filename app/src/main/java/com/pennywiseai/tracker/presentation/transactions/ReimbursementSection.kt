@@ -326,6 +326,8 @@ fun PaidBackBySheet(
     // A purchase that can't take links (a split bill) is offered "No linked payment" only.
     val canLink by viewModel.canLink.collectAsStateWithLifecycle()
     val cycleStartDay by viewModel.cycleStartDay.collectAsStateWithLifecycle()
+    // Why a purchase that counts in no total lists nothing to pick (#1525).
+    val uncounted by viewModel.uncounted.collectAsStateWithLifecycle()
     val rows = (candidates.takeUnless { loading } ?: return).takeIf { canLink }.orEmpty()
     var ticked by rememberSaveable(expense.id) { mutableStateOf(listOf<Long>()) }
 
@@ -343,9 +345,21 @@ fun PaidBackBySheet(
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.semantics { heading() },
                 )
+                val reason = uncounted
                 if (canLink) {
                     Text(
                         stringResource(R.string.reimburse_sheet_hint, expense.currency, expense.dateTime.format(AppDates.dateFormatter())),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else if (reason != null) {
+                    Text(
+                        stringResource(
+                            when (reason) {
+                                MoneyBack.Uncounted.CARD_SPEND_NOT_COUNTED -> R.string.money_back_uncounted_card
+                                MoneyBack.Uncounted.IGNORED_ACCOUNT -> R.string.money_back_uncounted_ignored
+                            }
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

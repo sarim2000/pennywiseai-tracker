@@ -44,8 +44,18 @@ object MoneyBack {
      * from analytics still counts here: it and its money back both count 0 (#1525 plan).
      */
     fun countsInTotals(purchase: TransactionEntity, countCreditAsExpense: Boolean, ignoredAccounts: Set<String>): Boolean =
-        (purchase.transactionType != TransactionType.CREDIT || countCreditAsExpense) &&
-            !com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore.isIgnored(ignoredAccounts, purchase.bankName, purchase.accountNumber)
+        uncountedReason(purchase, countCreditAsExpense, ignoredAccounts) == null
+
+    /** Why [purchase] counts in no spending total, or null when it counts. See [countsInTotals]. */
+    fun uncountedReason(purchase: TransactionEntity, countCreditAsExpense: Boolean, ignoredAccounts: Set<String>): Uncounted? = when {
+        com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore.isIgnored(ignoredAccounts, purchase.bankName, purchase.accountNumber) ->
+            Uncounted.IGNORED_ACCOUNT
+        purchase.transactionType == TransactionType.CREDIT && !countCreditAsExpense -> Uncounted.CARD_SPEND_NOT_COUNTED
+        else -> null
+    }
+
+    /** Why a purchase counts nowhere, so money back has nothing to come off. */
+    enum class Uncounted { CARD_SPEND_NOT_COUNTED, IGNORED_ACCOUNT }
 
     /** Whether [txn] can pay a purchase back: live money received that isn't a loan repayment or a transfer leg. */
     fun canBeRefund(txn: TransactionEntity): Boolean =

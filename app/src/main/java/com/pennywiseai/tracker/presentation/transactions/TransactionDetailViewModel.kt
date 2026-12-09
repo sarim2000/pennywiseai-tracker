@@ -93,6 +93,20 @@ class TransactionDetailViewModel @Inject constructor(
     private val _transaction = MutableStateFlow<TransactionEntity?>(null)
     val transaction: StateFlow<TransactionEntity?> = _transaction.asStateFlow()
 
+    /**
+     * Whether the open row has money back linked (#1525), links to deleted rows included.
+     * Such a row can't also be a loan, split, saving or refund with a budget impact, so
+     * those choices are hidden rather than refused.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val hasMoneyBack: StateFlow<Boolean> = _transaction
+        .map { it?.let { t -> Triple(t.id, t.refundedTotal, t.refundLinkedTotal) } }
+        .distinctUntilChanged()
+        .mapLatest { key ->
+            key != null && transactionRepository.moneyBackLinkSides(key.first).let { it.asPurchase || it.asRefund }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     private val _primaryCurrency = MutableStateFlow("INR")
     val primaryCurrency: StateFlow<String> = _primaryCurrency.asStateFlow()
 

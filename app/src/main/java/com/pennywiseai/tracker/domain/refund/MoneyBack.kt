@@ -29,6 +29,24 @@ object MoneyBack {
         !txn.isDeleted && txn.loanId == null && txn.lentSharesTotal == null &&
             (txn.transactionType == TransactionType.EXPENSE || txn.transactionType == TransactionType.CREDIT)
 
+    /**
+     * The budget month [date] falls in, start and end inclusive, for a budget cycle that
+     * starts on [cycleStartDay] (1 = calendar months). Money back comes off the spending of
+     * the purchase's budget month, so the link sheet names that one.
+     */
+    fun budgetMonthOf(date: java.time.LocalDate, cycleStartDay: Int): Pair<java.time.LocalDate, java.time.LocalDate> =
+        com.pennywiseai.tracker.domain.model.BudgetCycle.currentCycle(date, cycleStartDay)
+
+    /**
+     * Whether [purchase] counts in any spending total, so money back has something to come
+     * off: not a card purchase while card spend isn't counted as an expense
+     * ([countCreditAsExpense], #705), and not on an account in [ignoredAccounts]. Excluded
+     * from analytics still counts here: it and its money back both count 0 (#1525 plan).
+     */
+    fun countsInTotals(purchase: TransactionEntity, countCreditAsExpense: Boolean, ignoredAccounts: Set<String>): Boolean =
+        (purchase.transactionType != TransactionType.CREDIT || countCreditAsExpense) &&
+            !com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore.isIgnored(ignoredAccounts, purchase.bankName, purchase.accountNumber)
+
     /** Whether [txn] can pay a purchase back: live money received that isn't a loan repayment or a transfer leg. */
     fun canBeRefund(txn: TransactionEntity): Boolean =
         !txn.isDeleted && txn.loanId == null && txn.transferPairId == null &&

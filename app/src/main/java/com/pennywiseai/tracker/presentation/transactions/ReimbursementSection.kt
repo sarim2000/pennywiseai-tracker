@@ -325,6 +325,7 @@ fun PaidBackBySheet(
     val candidates by viewModel.candidates.collectAsStateWithLifecycle()
     // A purchase that can't take links (a split bill) is offered "No linked payment" only.
     val canLink by viewModel.canLink.collectAsStateWithLifecycle()
+    val cycleStartDay by viewModel.cycleStartDay.collectAsStateWithLifecycle()
     val rows = (candidates.takeUnless { loading } ?: return).takeIf { canLink }.orEmpty()
     var ticked by rememberSaveable(expense.id) { mutableStateOf(listOf<Long>()) }
 
@@ -436,7 +437,7 @@ fun PaidBackBySheet(
             }
             if (rows.isNotEmpty()) {
                 PinnedToScreenBottom {
-                    SheetFooter(expense, ticked.mapNotNull { id -> byId[id]?.let { it to (shares[id] ?: BigDecimal.ZERO) } }, onLink = {
+                    SheetFooter(expense, cycleStartDay, ticked.mapNotNull { id -> byId[id]?.let { it to (shares[id] ?: BigDecimal.ZERO) } }, onLink = {
                         viewModel.link(ticked.filter { it in shares })
                         onDismiss()
                     })
@@ -489,13 +490,22 @@ private fun PinnedToScreenBottom(content: @Composable () -> Unit) {
     }
 }
 
-/** "450 of 1,000 · 550 left", the month the money comes off when it isn't the payment's, and Link. */
+/**
+ * "450 of 1,000 · 550 left", the budget month the money comes off when it isn't the
+ * payment's, and Link. The month follows the user's budget cycle ([cycleStartDay]), so
+ * with a cycle from the 25th a payment on the 26th is in the next month's.
+ */
 @Composable
-private fun SheetFooter(expense: TransactionEntity, picked: List<Pair<TransactionEntity, BigDecimal>>, onLink: () -> Unit) {
+private fun SheetFooter(
+    expense: TransactionEntity,
+    cycleStartDay: Int,
+    picked: List<Pair<TransactionEntity, BigDecimal>>,
+    onLink: () -> Unit,
+) {
     val back = (expense.refundedTotal ?: BigDecimal.ZERO) + picked.fold(BigDecimal.ZERO) { sum, (_, share) -> sum + share }
     val left = (expense.amount - back).max(BigDecimal.ZERO)
-    val month = YearMonth.from(expense.dateTime)
-    val otherMonth = picked.filter { (payment, _) -> YearMonth.from(payment.dateTime) != month }
+    val cycle = MoneyBack.budgetMonthOf(expense.dateTime.toLocalDate(), cycleStartDay)
+    val otherMonth = picked.filter { (payment, _) -> MoneyBack.budgetMonthOf(payment.dateTime.toLocalDate(), cycleStartDay) != cycle }
         .fold(BigDecimal.ZERO) { sum, (_, share) -> sum + share }
     Column(Modifier.padding(horizontal = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text(
@@ -513,7 +523,11 @@ private fun SheetFooter(expense: TransactionEntity, picked: List<Pair<Transactio
                 stringResource(
                     R.string.money_back_sheet_moves,
                     CurrencyFormatter.formatCurrency(otherMonth, expense.currency),
-                    month.format(AppDates.pattern("MMMM yyyy")),
+                    if (cycle.first.dayOfMonth == 1 && YearMonth.from(cycle.first) == YearMonth.from(cycle.second)) {
+                        cycle.first.format(AppDates.pattern("MMMM yyyy"))
+                    } else {
+                        "${cycle.first.format(AppDates.pattern("d MMM"))} – ${cycle.second.format(AppDates.pattern("d MMM yyyy"))}"
+                    },
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

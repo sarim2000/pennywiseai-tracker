@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -36,6 +37,8 @@ import javax.inject.Inject
 @HiltViewModel
 class TransactionReimbursementViewModel @Inject constructor(
     private val transactionRepository: TransactionRepository,
+    private val userPreferencesRepository: com.pennywiseai.tracker.data.preferences.UserPreferencesRepository,
+    private val ignoredAccountsStore: com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore,
 ) : ViewModel() {
 
     private val transaction = MutableStateFlow<TransactionEntity?>(null)
@@ -54,14 +57,28 @@ class TransactionReimbursementViewModel @Inject constructor(
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else transactionRepository.observeMoneyBackFor(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** Whether the open row can take (more) money back: a purchase the rules allow, with something left. */
-    val canLink: StateFlow<Boolean> = transaction
-        .mapLatest { txn -> txn != null && MoneyBack.leftOn(txn).signum() > 0 && transactionRepository.canTakeMoneyBack(txn) }
+    /**
+     * Whether the open row can take (more) money back: a purchase the rules allow, with
+     * something left, that counts in some total. A card purchase while card spend isn't
+     * counted as an expense, or one on an ignored account, counts nowhere: linking money to
+     * it would take that money out of income for nothing.
+     */
+    val canLink: StateFlow<Boolean> = combine(
+        transaction, userPreferencesRepository.countCreditCardAsExpense, ignoredAccountsStore.keysFlow
+    ) { txn, creditAsExpense, ignored -> Triple(txn, creditAsExpense, ignored) }
+        .mapLatest { (txn, creditAsExpense, ignored) ->
+            txn != null && MoneyBack.leftOn(txn).signum() > 0 &&
+                MoneyBack.countsInTotals(txn, creditAsExpense, ignored) && transactionRepository.canTakeMoneyBack(txn)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    /** The day the user's budget month starts, for the sheet's "comes off the spending of" line. */
+    val cycleStartDay: StateFlow<Int> = userPreferencesRepository.budgetCycleStartDay
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.pennywiseai.tracker.domain.model.BudgetCycle.DEFAULT_START_DAY)
+
     /**
-     * An old reimbursement link (#1389) the app couldn't turn into money back (another
-     * currency, a split bill): still shown as the payment that paid it.
+     * An old reimbursement link (#1389): kept as it was, never turned into money back, and
+     * still shown as the payment that paid it.
      */
     val oldPayment: StateFlow<TransactionEntity?> = transaction
         .map { it?.reimbursedById }
@@ -104,7 +121,7 @@ class TransactionReimbursementViewModel @Inject constructor(
     /** Links [refundIds] to the open purchase, in the order they were ticked. */
     fun link(refundIds: List<Long>) {
         val id = transaction.value?.id ?: return
-        if (refundIds.isEmpty()) return
+        if (refundIds.isEmpty() || !canLink.value) return
         viewModelScope.launch {
             transactionRepository.linkMoneyBack(id, refundIds)
             _changed.tryEmit(Unit)

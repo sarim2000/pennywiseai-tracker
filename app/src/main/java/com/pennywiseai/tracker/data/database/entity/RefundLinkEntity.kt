@@ -18,7 +18,7 @@ import java.time.LocalDateTime
  * The linked part comes off the purchase in its own month and doesn't count on the
  * incoming side: [TransactionEntity.refundedTotal] and
  * [TransactionEntity.refundLinkedTotal] hold each side's sum of live links, so
- * `countedAmount()` needs no join. TransactionDao.syncRefundTotals keeps them in step.
+ * `countedAmount()` needs no join. RefundLinkDao.syncRefundTotals keeps them in step.
  */
 @Entity(
     tableName = "refund_links",

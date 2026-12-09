@@ -19,9 +19,9 @@ import java.math.BigDecimal
 import java.time.LocalDateTime
 
 /**
- * [PennyWiseMigrations.MIGRATION_75_76] (#1525): reimbursement links become refund links,
- * each payment shared over the expenses it paid back, oldest first. Runs on a real SQLite,
- * over the tables as version 75 creates them.
+ * [PennyWiseMigrations.MIGRATION_75_76] (#1525): adds the refund_links table and the two
+ * totals, and leaves every reimbursement (#1389) as it was. Runs on a real SQLite, over the
+ * tables as version 75 creates them.
  */
 class RefundLinksMigrationTest {
     private val connection: SQLiteConnection = BundledSQLiteDriver().open(":memory:")
@@ -47,82 +47,37 @@ class RefundLinksMigrationTest {
     fun close() = connection.close()
 
     @Test
-    fun `a payment that paid back several expenses is shared out oldest first`() {
+    fun `old reimbursements are left as they were`() {
         val payment = tx("INCOME", "800", impact = "DEDUCT_SPENT")
         val hotel = tx("EXPENSE", "500", daysAgo = 3, status = "REIMBURSED", by = payment)
-        val taxi = tx("EXPENSE", "200", daysAgo = 2, status = "REIMBURSED", by = payment)
-        val dinner = tx("EXPENSE", "300", daysAgo = 1, status = "REIMBURSED", by = payment)
-
-        migrate()
-
-        assertEquals(listOf(hotel to "500", taxi to "200", dinner to "100"), links(payment))
-        assertEquals("500", column(hotel, "refunded_total"))
-        assertEquals("100", column(dinner, "refunded_total"))
-        assertEquals("800", column(payment, "refund_linked_total"))
-        assertNull(column(hotel, "reimbursement_status"))
-        assertNull(column(hotel, "reimbursed_by_id"))
-        // Linking clears the payment's own budget impact, so it isn't counted twice.
-        assertNull(column(payment, "budget_impact_type"))
-    }
-
-    @Test
-    fun `an expense paid back once the payment ran out keeps its old mark`() {
-        val payment = tx("INCOME", "100")
-        val first = tx("EXPENSE", "100", daysAgo = 2, status = "REIMBURSED", by = payment)
-        val second = tx("EXPENSE", "50", daysAgo = 1, status = "REIMBURSED", by = payment)
-
-        migrate()
-
-        assertEquals(listOf(first to "100"), links(payment))
-        assertEquals("REIMBURSED", column(second, "reimbursement_status"))
-        assertEquals(payment.toString(), column(second, "reimbursed_by_id"))
-        assertNull(column(second, "refunded_total"))
-    }
-
-    @Test
-    fun `pairs the app wouldn't link stay as they were`() {
-        val usd = tx("INCOME", "50", currency = "USD")
-        val inEgp = tx("EXPENSE", "50", status = "REIMBURSED", by = usd)
-        val payment = tx("INCOME", "100")
-        val split = tx("EXPENSE", "100", status = "REIMBURSED", by = payment, lentShares = "40")
-        val goal = tx("EXPENSE", "100", status = "REIMBURSED", by = payment)
-        connection.execSQL(
-            "INSERT INTO goal_contributions (id, uid, goal_id, amount, date, created_at, updated_at, transaction_id) " +
-                "VALUES (1, 'g1', 1, '100', '2026-11-10', 'x', 'x', $goal)"
-        )
-        val deletedPayment = tx("INCOME", "100", deleted = true)
-        val toDeleted = tx("EXPENSE", "100", status = "REIMBURSED", by = deletedPayment)
-        val goalPayment = tx("INCOME", "100")
-        val byGoalPayment = tx("EXPENSE", "100", status = "REIMBURSED", by = goalPayment)
-        connection.execSQL(
-            "INSERT INTO goal_contributions (id, uid, goal_id, amount, date, created_at, updated_at, transaction_id) " +
-                "VALUES (2, 'g2', 1, '100', '2026-11-10', 'x', 'x', $goalPayment)"
-        )
+        val taxi = tx("EXPENSE", "300", daysAgo = 2, status = "REIMBURSED", by = payment)
         val pending = tx("EXPENSE", "70", status = "PENDING")
 
         migrate()
 
         assertEquals(emptyList<Pair<Long, String>>(), allLinks())
-        listOf(inEgp, split, goal, toDeleted, byGoalPayment).forEach { assertEquals("REIMBURSED", column(it, "reimbursement_status")) }
+        listOf(hotel, taxi).forEach {
+            assertEquals("REIMBURSED", column(it, "reimbursement_status"))
+            assertEquals(payment.toString(), column(it, "reimbursed_by_id"))
+            assertNull(column(it, "refunded_total"))
+        }
         assertEquals("PENDING", column(pending, "reimbursement_status"))
+        assertNull(column(payment, "refund_linked_total"))
+        // The payment keeps its own budget impact: nothing is linked yet.
+        assertEquals("DEDUCT_SPENT", column(payment, "budget_impact_type"))
     }
 
     @Test
-    fun `a database with no reimbursements gets the table and columns only`() {
+    fun `running it twice is harmless`() {
         tx("EXPENSE", "10")
 
+        migrate()
         migrate()
 
         assertEquals(emptyList<Pair<Long, String>>(), allLinks())
     }
 
     private fun migrate() = runBlocking { PennyWiseMigrations.MIGRATION_75_76.migrate(connection) }
-
-    private fun links(refundId: Long): List<Pair<Long, String>> =
-        connection.prepare("SELECT purchase_id, amount FROM refund_links WHERE refund_id = ? ORDER BY id").use {
-            it.bindLong(1, refundId)
-            buildList { while (it.step()) add(it.getLong(0) to BigDecimal(it.getText(1)).toPlainString()) }
-        }
 
     private fun allLinks(): List<Pair<Long, String>> =
         connection.prepare("SELECT purchase_id, amount FROM refund_links").use {

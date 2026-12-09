@@ -401,19 +401,24 @@ open class TransactionRepository @Inject constructor(
      * Soft-deletes an automatically found duplicate, first moving any goal
      * contributions on it to [keeperId] so they aren't lost with it (#914).
      * A duplicate whose split shares (#346) can't move to [keeperId] is kept:
-     * deleting it would hide the bill those debts came from.
+     * deleting it would hide the bill those debts came from. So is one whose shares or goal
+     * contributions would land on a keeper with money back linked (#1525): a linked row can
+     * hold neither, so the user unlinks first. All of it is one database transaction: the
+     * money-back totals are a cache nothing rebuilds, so they can't be left half moved.
      * @return whether the duplicate was deleted.
      */
-    suspend fun deleteDuplicate(duplicateId: Long, keeperId: Long): Boolean {
-        if (transactionDao.getShareAmounts(duplicateId).isNotEmpty() &&
+    suspend fun deleteDuplicate(duplicateId: Long, keeperId: Long): Boolean = goalRepository.writeAndCap(keeperId) {
+        val hasShares = transactionDao.getShareAmounts(duplicateId).isNotEmpty()
+        if ((hasShares || refundLinkDao.isGoalLinked(duplicateId)) && refundLinkDao.hasLinks(keeperId)) return@writeAndCap false
+        if (hasShares &&
             !transactionDao.moveSharesToKeeper(duplicateId, keeperId)
-        ) return false
+        ) return@writeAndCap false
         goalRepository.moveContributions(duplicateId, keeperId)
-        // Money back (#1525) goes with the keeper, re-synced once the duplicate is gone.
+        // Money back (#1525) goes with the keeper where it fits, re-synced once the duplicate is gone.
         refundLinkDao.moveLinksToKeeper(duplicateId, keeperId)
         transactionDao.softDeleteDuplicate(duplicateId, keeperId)
         refundLinkDao.syncWithCounterparts(keeperId)
-        return true
+        true
     }
 
     /** Restores a deleted row from its snapshot, through the split-bill guard (#346). */
@@ -490,13 +495,6 @@ open class TransactionRepository @Inject constructor(
     fun observeReimbursedBy(paymentId: Long): Flow<List<TransactionEntity>> = transactionDao.observeReimbursedBy(paymentId)
 
     fun observeReimbursementPayment(paymentId: Long): Flow<TransactionEntity?> = transactionDao.observeReimbursementPayment(paymentId)
-
-    /**
-     * Incoming payments that could have paid [expense] back: same currency, dated no earlier
-     * than the expense's day, newest first.
-     */
-    suspend fun getReimbursementCandidates(expense: TransactionEntity): List<TransactionEntity> =
-        transactionDao.getReimbursementCandidates(expense.currency, expense.dateTime.toLocalDate().atStartOfDay())
 
     /** See [TransactionDao.getMovableMerchantRowIds]. */
     suspend fun getMovableMerchantRowIds(merchantName: String, category: String, types: Collection<TransactionType>): List<Long> =

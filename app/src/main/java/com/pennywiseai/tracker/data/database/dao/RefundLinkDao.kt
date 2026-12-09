@@ -249,30 +249,48 @@ interface RefundLinkDao {
         syncRefundTotals(refundId)
     }
 
-    @Query("UPDATE OR IGNORE refund_links SET purchase_id = :toId WHERE purchase_id = :fromId")
-    suspend fun repointPurchase(fromId: Long, toId: Long)
-
-    @Query("UPDATE OR IGNORE refund_links SET refund_id = :toId WHERE refund_id = :fromId")
-    suspend fun repointRefund(fromId: Long, toId: Long)
-
     @Query("DELETE FROM refund_links WHERE purchase_id = :id OR refund_id = :id")
     suspend fun deleteLinksOf(id: Long)
 
     /**
-     * A duplicate's links move to the row that survives it (#1525). Where the keeper already
-     * has a link with the same row, the duplicate's link is dropped, and links the keeper
-     * can't hold (over its amount, or a goal moved onto it) go too ([dropBrokenLinks]).
-     * Then every row involved is synced. Callers soft-delete [fromId] in the same transaction.
+     * A duplicate's links move to the row that survives it (#1525), oldest link first, each
+     * only where it fits: the keeper can take that side ([MoneyBack.holdsAsPurchase] /
+     * [MoneyBack.holdsAsRefund], no goal), in the same currency, with no link to the same
+     * row already, and within its amount after its own links and those already moved. The
+     * keeper's own links always stay; a moved link that doesn't fit is dropped. Then every
+     * row involved is synced. Callers soft-delete [fromId] in the same transaction.
      */
     @Transaction
     suspend fun moveLinksToKeeper(fromId: Long, toId: Long) {
         if (fromId == toId) return
+        val moving = getLinksOf(fromId).sortedBy { it.id }
+        if (moving.isEmpty()) return
         val counterparts = getCounterpartIds(fromId)
-        if (counterparts.isEmpty()) return
-        repointPurchase(fromId, toId)
-        repointRefund(fromId, toId)
         deleteLinksOf(fromId)
-        dropBrokenLinks(toId)
+        val keeper = getTransaction(toId)
+        if (keeper != null) {
+            val goal = isGoalLinked(toId)
+            var asPurchase = getLiveAmountsAsPurchase(toId).fold(BigDecimal.ZERO, BigDecimal::add)
+            var asRefund = getLiveAmountsAsRefund(toId).fold(BigDecimal.ZERO, BigDecimal::add)
+            for (link in moving) {
+                val onPurchaseSide = link.purchaseId == fromId
+                val otherId = if (onPurchaseSide) link.refundId else link.purchaseId
+                if (otherId == toId) continue
+                val other = getTransaction(otherId) ?: continue
+                if (goal || !other.currency.equals(keeper.currency, ignoreCase = true)) continue
+                // A link to a row in the trash counts nowhere, so it takes none of the keeper's room.
+                val share = if (other.isDeleted) BigDecimal.ZERO else link.amount
+                if (onPurchaseSide) {
+                    if (!MoneyBack.holdsAsPurchase(keeper) || isLinked(toId, otherId) || asPurchase + share > keeper.amount) continue
+                    insertLinks(listOf(link.copy(id = 0, purchaseId = toId)))
+                    asPurchase += share
+                } else {
+                    if (!MoneyBack.holdsAsRefund(keeper) || isLinked(otherId, toId) || asRefund + share > keeper.amount) continue
+                    insertLinks(listOf(link.copy(id = 0, refundId = toId)))
+                    asRefund += share
+                }
+            }
+        }
         syncRefundTotals(fromId)
         syncRefundTotals(toId)
         counterparts.forEach { syncRefundTotals(it) }

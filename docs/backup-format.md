@@ -420,9 +420,9 @@ the keys and restore as not reimbursable; older apps ignore them.
   that didn't restore leaves the row reimbursed, unlinked. In a MERGE the
   payment may be a local hash duplicate; a matched local expense keeps its own
   state.
-- Since #1525 the app writes `reimbursedById` no more: an import turns each of
-  these links into a money-back link (below), as MIGRATION_75_76 does on the
-  device. A pair the app wouldn't link keeps the old link.
+- Since #1525 the app writes `reimbursedById` no more, but an existing one
+  stays: MIGRATION_75_76 and a restore both keep it as it is, so no past
+  totals change until the user links something (below).
 
 ## Money back (#1525)
 
@@ -438,9 +438,9 @@ ignore them (and restore the purchases at their full amount).
 - A link says incoming transaction `refundId` paid `amount` of purchase
   `purchaseId` back. `refundedTotal` (purchase side) and `refundLinkedTotal`
   (incoming side) are the sums of a row's live links.
-- **Export:** FULL only, like the other relational tables (loan shares, goal
-  contributions). Only links whose two rows are exported live rows. A
-  MASKED/ANONYMOUS backup restores the purchases at their full amount.
+- **Export:** every mode, like `reimbursedById` (ids and amounts only), so a
+  restore never counts a linked pair at its gross again. Only links whose two
+  rows are exported live rows.
 - **Import (both strategies):** every transaction is inserted with both totals
   null. A link is restored through the old→local id map once goals and loan
   shares are in, when at least one of its rows is new to this device and it
@@ -452,7 +452,10 @@ ignore them (and restore the purchases at their full amount).
   the unique `(purchase_id, refund_id)` index backs this up. A backup row can
   also match a local row that has links: a goal contribution restored onto it
   is kept without its transaction, and a split-bill share onto it is skipped
-  and counted, as the app allows neither on a linked row.
+  and counted, as the app allows neither on a linked row. A portable loan
+  repayment never matches a linked row: that loan's evidence is incomplete,
+  so an open loan isn't restored and a settled one keeps only its recorded
+  settlement.
 
 ## Resilience
 

@@ -125,6 +125,14 @@ class WhatWasThisTest {
     }
 
     @Test
+    fun `a row with money back linked offers no other answer`() {
+        assertEquals(emptyList<WhatWasThis>(), whatWasThisOptions(txn(TransactionType.EXPENSE).copy(refundedTotal = BigDecimal.ONE), hasLoan = false))
+        assertEquals(emptyList<WhatWasThis>(), whatWasThisOptions(txn(TransactionType.INCOME).copy(refundLinkedTotal = BigDecimal.ONE), hasLoan = false))
+        // Linked only to a row in the trash: no total, but the link is still there.
+        assertEquals(emptyList<WhatWasThis>(), whatWasThisOptions(txn(TransactionType.EXPENSE), hasLoan = false, hasMoneyBack = true))
+    }
+
+    @Test
     fun `a row with money back linked is never taken as the other leg`() {
         val out = txn(TransactionType.EXPENSE).copy(id = 1)
         val into = txn(TransactionType.INCOME).copy(id = 2, accountNumber = "2222", dateTime = out.dateTime.plusMinutes(5))

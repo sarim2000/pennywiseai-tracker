@@ -337,8 +337,10 @@ class BackupImporter @Inject constructor(
                 if (transaction.id != 0L) restoredTransactionIds[transaction.id] = newId
                 importedTransactions++
             }
-            // Turned into money-back links once goals and shares are in (#1525), below.
-            val oldReimbursements = reimbursementLinks(liveRows.sortedWith(compareBy({ it.dateTime }, { it.id })), restoredTransactionIds) { it in restoredTransactionIds }
+            reimbursementLinks(liveRows, restoredTransactionIds) { it in restoredTransactionIds }
+                .insertEachCounting({ skippedRows++ }) { (id, paymentId) ->
+                    database.transactionDao().setReimbursedById(id, paymentId)
+                }
             restoreDeletedRecords(deletedRows, keepIds = true, ::resolveProfileId) { skippedRows++ }
 
             backup.database.cards.insertEachCounting({ skippedRows++ }) { card ->
@@ -462,7 +464,7 @@ class BackupImporter @Inject constructor(
             // ids go through the restored map; a share whose loan or bill
             // didn't restore is skipped. Then each bill's total is rebuilt.
             importLoanShares(backup.database.loanShares, { it.takeIf { id -> id in backupLoanIds } }, restoredTransactionIds) { skippedRows++ }
-            importRefundLinks(backup.database.refundLinks, oldReimbursements, restoredTransactionIds, { true }) { skippedRows++ }
+            importRefundLinks(backup.database.refundLinks, restoredTransactionIds, { true }) { skippedRows++ }
 
             // Profiles were already imported earlier (before transactions /
             // account balances) so foreign-key remapping could happen.
@@ -673,11 +675,11 @@ class BackupImporter @Inject constructor(
                 }
             }
             // A matched local row keeps its own reimbursement; a new one links to
-            // its payment, which may be a new row or a local duplicate. Turned into
-            // money-back links once goals and shares are in (#1525), below.
-            val oldReimbursements = reimbursementLinks(
-                liveRows.sortedWith(compareBy({ it.dateTime }, { it.id })), oldToNewTransactionIdMap
-            ) { it in insertedTransactionIds }
+            // its payment, which may be a new row or a local duplicate.
+            reimbursementLinks(liveRows, oldToNewTransactionIdMap) { it in insertedTransactionIds }
+                .insertEachCounting({ skippedRows++ }) { (id, paymentId) ->
+                    database.transactionDao().setReimbursedById(id, paymentId)
+                }
             restoreDeletedRecords(deletedRows, keepIds = false, ::resolveProfileId) { skippedRows++ }
             // Import other entities with duplicate checking
             importCardsWithMerge(backup.database.cards) { skippedRows++ }
@@ -715,7 +717,7 @@ class BackupImporter @Inject constructor(
             ) { skippedRows++ }
             // Money back (#1525): a link between two matched local rows is the user's own already.
             importRefundLinks(
-                backup.database.refundLinks, oldReimbursements, oldToNewTransactionIdMap, { it in insertedTransactionIds }
+                backup.database.refundLinks, oldToNewTransactionIdMap, { it in insertedTransactionIds }
             ) { skippedRows++ }
 
             // Import new entities with correct ID mapping for splits and applications
@@ -882,7 +884,8 @@ class BackupImporter @Inject constructor(
                     loanDao.getSharesForTransaction(local.id).isNotEmpty() ||
                     database.goalDao().getContributionsForTransaction(local.id).isNotEmpty() ||
                     database.transactionSplitDao().hasSplits(local.id) ||
-                    transactionDao.observeReimbursedBy(local.id).first().isNotEmpty()
+                    transactionDao.observeReimbursedBy(local.id).first().isNotEmpty() ||
+                    database.refundLinkDao().hasLinks(local.id)
                 ) continue
                 matched += local to amount
                 paid += amount
@@ -1357,13 +1360,12 @@ class BackupImporter @Inject constructor(
      * Money back (#1525). Each backed-up link goes onto its two rows ([idMap]) when at least
      * one of them is new to this device ([restored]; a link between two matched local rows is
      * already the user's own) and it still passes the rules [RefundLinkDao.link] applies;
-     * otherwise it is skipped and counted. Then each old reimbursement link (a backup from
-     * before #1525, as (expense, payment), oldest expense first) is turned into a link as
-     * MIGRATION_75_76 does, or, where the app wouldn't link that pair, kept as it was.
+     * otherwise it is skipped and counted. Old reimbursement links (#1389) restore as they
+     * were: like the migration, a restore never turns them into money back.
      */
-    private suspend fun importRefundLinks(
+    @androidx.annotation.VisibleForTesting
+    internal suspend fun importRefundLinks(
         links: List<RefundLinkEntity>,
-        oldReimbursements: List<Pair<Long, Long>>,
         idMap: Map<Long, Long>,
         restored: (Long) -> Boolean,
         onSkip: () -> Unit
@@ -1374,9 +1376,6 @@ class BackupImporter @Inject constructor(
             val refundId = checkNotNull(idMap[link.refundId]) { "Refund ${link.refundId} not restored" }
             if (!restored(link.purchaseId) && !restored(link.refundId)) return@insertEachCounting
             check(dao.link(purchaseId, listOf(refundId to link.amount)).isNotEmpty()) { "Link $purchaseId ← $refundId breaks a money-back rule" }
-        }
-        oldReimbursements.insertEachCounting(onSkip) { (id, paymentId) ->
-            if (dao.link(id, listOf(paymentId to null)).isEmpty()) database.transactionDao().setReimbursedById(id, paymentId)
         }
     }
 

@@ -178,20 +178,41 @@ class RefundLinkDaoTest {
         assertNull(row(2).refundLinkedTotal)
     }
 
-    @Test fun aKeeperOverItsAmountAfterAMergeDropsItsLinks() = runBlocking {
-        insert(1, "1000", TransactionType.EXPENSE)
-        insert(2, "1000", TransactionType.EXPENSE)
-        insert(3, "300", TransactionType.INCOME)
-        insert(4, "800", TransactionType.INCOME)
-        dao.link(2, listOf(3L to null))
+    @Test fun aMovedLinkToADeletedRowTakesNoRoomFromALiveOne() = runBlocking {
+        insert(1, "100", TransactionType.EXPENSE)
+        insert(2, "100", TransactionType.EXPENSE)
+        insert(3, "80", TransactionType.INCOME)
+        insert(4, "80", TransactionType.INCOME)
+        dao.link(1, listOf(3L to null))
+        txns.softDeleteTransaction(3)
+        dao.syncWithCounterparts(3)
         dao.link(1, listOf(4L to null))
 
         dao.moveLinksToKeeper(1, 2)
 
-        assertTrue(dao.getAllLinks().isEmpty())
-        assertNull(row(2).refundedTotal)
-        assertNull(row(3).refundLinkedTotal)
+        assertEquals(setOf(3L, 4L), dao.getAllLinks().filter { it.purchaseId == 2L }.map { it.refundId }.toSet())
+        assertAmount("80", row(2).refundedTotal)
+        assertAmount("80", row(4).refundLinkedTotal)
+    }
+
+    @Test fun aKeeperKeepsItsOwnLinksAndTakesOnlyWhatFits() = runBlocking {
+        insert(1, "1000", TransactionType.EXPENSE)
+        insert(2, "1000", TransactionType.EXPENSE)
+        insert(3, "300", TransactionType.INCOME)
+        insert(4, "800", TransactionType.INCOME)
+        insert(5, "500", TransactionType.INCOME)
+        dao.link(2, listOf(3L to null))
+        dao.link(1, listOf(5L to null, 4L to null))
+
+        // The duplicate's 500 fits next to the keeper's 300; its 500 from row 4 doesn't.
+        dao.moveLinksToKeeper(1, 2)
+
+        assertEquals(listOf(2L to 3L, 2L to 5L), dao.getAllLinks().map { it.purchaseId to it.refundId }.sortedBy { it.second })
+        assertAmount("800", row(2).refundedTotal)
+        assertAmount("300", row(3).refundLinkedTotal)
+        assertAmount("500", row(5).refundLinkedTotal)
         assertNull(row(4).refundLinkedTotal)
+        assertNull(row(1).refundedTotal)
     }
 
     @Test fun aDeletedRefundKeepsNoTotalOfItsOwn() = runBlocking {

@@ -151,7 +151,7 @@ data class TransactionEntity(
     val reimbursedById: Long? = null,
 
     // Money back (#1525), on a purchase: the sum of its live refund_links rows, what came
-    // back for it. Null when none. TransactionDao.syncRefundTotals keeps it in step with
+    // back for it. Null when none. RefundLinkDao.syncRefundTotals keeps it in step with
     // the rows so countedAmount() can subtract it without a join.
     @ColumnInfo(name = "refunded_total", defaultValue = "NULL")
     @Contextual

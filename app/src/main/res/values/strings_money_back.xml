@@ -20,7 +20,7 @@
     <string name="money_back_sheet_nothing_left">Nothing left to pay back</string>
     <!-- %1$s is what has come back, %2$s the purchase's amount, %3$s what is left -->
     <string name="money_back_sheet_progress">%1$s of %2$s · %3$s left</string>
-    <!-- %1$s is an amount, %2$s the purchase's month and year, e.g. "November 2026" -->
+    <!-- %1$s is an amount, %2$s the purchase's budget month, e.g. "November 2026", or "25 Oct – 24 Nov 2026" when the budget month starts on another day -->
     <string name="money_back_sheet_moves">%1$s comes off the spending of %2$s</string>
     <string name="money_back_sheet_link">Link</string>
 

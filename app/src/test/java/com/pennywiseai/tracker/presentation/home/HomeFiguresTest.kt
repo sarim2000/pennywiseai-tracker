@@ -65,6 +65,17 @@ class HomeFiguresTest {
         assertBreakdown(total = "4200", income = "5000", expenses = "800", actual = b["INR"])
     }
 
+    @Test fun `money back linked to a purchase comes off both its spend and the income`() {
+        // A 1,000 purchase with 200 of a 5,000 transfer linked to it (#1525): 800 spent, 4,800 income.
+        val b = breakdownByCurrency(
+            listOf(
+                tx("1000", TransactionType.EXPENSE).copy(refundedTotal = BigDecimal("200")),
+                tx("5000", TransactionType.INCOME).copy(refundLinkedTotal = BigDecimal("200")),
+            )
+        )
+        assertBreakdown(total = "4000", income = "4800", expenses = "800", actual = b["INR"])
+    }
+
     @Test fun `extra budget income stays income`() {
         val b = breakdownByCurrency(
             listOf(

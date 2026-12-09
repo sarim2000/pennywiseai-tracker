@@ -63,18 +63,13 @@ about the same month.
 ### 3. Reimbursements merged in
 - `PENDING` stays and means **"Waiting to be paid back"**: it shows on a purchase that
   still has something left to come back.
-- **Migration:** each expense with `reimbursed_by_id` gets link rows. For each payment,
-  its expenses are handled oldest first, each taking
-  `min(expense amount, what's left of the payment)`. Then `reimbursed_by_id` is set to
-  null on each expense that got a link. An expense that gets none (the payment ran out,
-  another currency, a split, loan or goal) keeps its `REIMBURSED` mark and pointer, so it
-  still shows which payment paid it. The column stays, since dropping it needs a table
-  rebuild, but nothing writes it any more.
+- **No automatic conversion** (maintainer's decision): the migration and a restore leave
+  every `REIMBURSED` mark and `reimbursed_by_id` as they are, so no past month changes
+  without the user doing anything. Such an expense still shows which payment paid it,
+  doesn't change totals, and can be linked like any other. The column stays, but nothing
+  new writes it.
 - **`REIMBURSED` with no payment** (paid back outside the app) has no link. It shows as
   "Paid back · no payment linked", doesn't change totals, and can still be linked later.
-- **Visible change:** expenses already linked to the payment that paid them back, and
-  those payments, drop out of totals once. Earlier months show less spending and less
-  income. Release notes must say so.
 - The "Reimbursable expenses still count as spending" note goes away (see UI).
 
 ### 4. Which rows can be linked
@@ -159,11 +154,8 @@ transactions
   as it is today.
 - A repository `syncRefundTotals(id)` recalculates both columns from the live links, the
   same way `syncLentSharesTotal` does.
-- **Migration** `MIGRATION_75_76`: `CREATE TABLE` plus two `ADD COLUMN`s, then the
-  `reimbursed_by_id` → links conversion (section 3) and a recalculation of the totals.
-  The SQL must run on SQLite 3.18: no window functions, no `UPDATE … FROM`, no
-  `HAVING` without `GROUP BY`. If plain SQL can't do the oldest-first allocation, it is
-  done in Kotlin inside the migration.
+- **Migration** `MIGRATION_75_76`: `CREATE TABLE` plus two `ADD COLUMN`s, nothing else
+  (section 3). The SQL must run on SQLite 3.18.
 
 ## Backup
 - New `refundLinks` list in `BackupModels.kt`. It and every field in it have defaults
@@ -171,9 +163,9 @@ transactions
 - **Restore** inserts links after all rows, remapping both ids through the old → local id
   map, as `reimbursementLinks` does. A link whose row didn't restore is dropped. MERGE is
   idempotent through the unique index. Totals are recalculated after the links are in.
-- **Old backups** that carry `reimbursedById` are converted to links on restore, with
-  the same oldest-first rule as the migration. This must keep working from now on.
-- `docs/backup-format.md` documents the new list and the conversion.
+- **Old backups** that carry `reimbursedById` restore it as it was, as the migration
+  leaves it. Links are exported in every privacy mode.
+- `docs/backup-format.md` documents the new list.
 - **Known gap:** the shared reader iOS uses still reads `reimbursedById`. Android backups
   made after this change carry links instead, so iOS loses those links until it reads
   `refundLinks`. Follow-up.
@@ -184,11 +176,10 @@ no transaction, editing a link's amount afterwards, linking from the payment's s
 split-bill row styling, iOS.
 
 ## Build order (one concern per commit, each compiles)
-1. `feat(db)`: `refund_links` table, the two columns, `MIGRATION_75_76` with the
-   reimbursement conversion, DAO (link, unlink, sync, candidates with free amount).
+1. `feat(db)`: `refund_links` table, the two columns, `MIGRATION_75_76`, DAO (link, unlink, sync, candidates with free amount).
    Exported schema 76. Migration test from 75.
 2. `feat(backup)`: `refundLinks` in the backup models, exporter, importer remap, old
-   `reimbursedById` conversion, guard test, `docs/backup-format.md`.
+   guard test, `docs/backup-format.md`.
 3. `feat(ledger)`: `countedAmount()` subtracts both totals; `CardBill`; delete, restore,
    duplicate merge and rebuild-from-SMS keep links correct; the repository enforces the
    rules in sections 2, 4 and 6 (linking clears budget impact).
@@ -203,7 +194,7 @@ split-bill row styling, iOS.
   - the limits and the rules about which rows can be linked;
   - the sheet's oldest-first fill and the "uses X of Y" case;
   - rollover across months;
-  - migration allocation;
+  - the migration leaves reimbursements alone;
   - backup round trip, remap, and an old backup with `reimbursedById`;
   - delete, restore, duplicate merge and rebuild-from-SMS.
 - `./init.sh app`.

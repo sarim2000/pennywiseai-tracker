@@ -163,7 +163,6 @@
     <string name="import_statement_balance_statement">حسب الكشف</string>
     <string name="import_statement_balance_app">حسب PennyWise</string>
     <string name="import_statement_balance_difference">الفرق</string>
-    <string name="import_statement_balance_unknown">—</string>
     <string name="import_statement_balance_unknown_note">لا يملك PennyWise رصيدًا لهذا الحساب في %1$s أو قبله، لذا لا يوجد ما يُقارن به بعد.</string>
     <string name="import_statement_balance_match">الأرصدة متطابقة.</string>
     <string name="import_statement_balance_set">تعيين الرصيد إلى %1$s</string>
@@ -328,7 +327,6 @@
     <string name="chat_action_update">تحديث</string>
     <string name="chat_action_change_merchant">التاجر الجديد: %1$s</string>
     <string name="chat_action_change_category">الفئة الجديدة: %1$s</string>
-    <string name="chat_action_add_detail_dated">%1$s · %2$s · %3$s</string>
     <string name="chat_account_none">نقدي / يدوي</string>
     <string name="chat_account_ambiguous">بلا حساب (حدّد أيّها بآخر 4 أرقام)</string>
     <string name="chat_action_check_amount">تحقق من المبلغ: لم أجد هذا الرقم في رسالتك. حدّدها لإضافتها.</string>
@@ -495,6 +493,7 @@
     <string name="rules_auto_categorization_body">تمكين القواعد لتصنيف معاملاتك تلقائيًا بناءً على الأنماط</string>
     <string name="rules_intro">تعمل القواعد على المعاملات التي يحفظها PennyWise، وتملأ الفئة عندما تضيف معاملة بنفسك. يمكنها تعيين فئة، أو إعادة تسمية تاجر، أو تخطي رسائل لا تريد حفظها.</string>
     <string name="rules_new_rule">قاعدة جديدة</string>
+    <!-- Tags in front of a rule's two lines: when it matches, then what it does -->
     <string name="rules_clause_when">عندما</string>
     <string name="rules_clause_then">ثم</string>
     <plurals name="rules_used_times">
@@ -505,7 +504,6 @@
         <item quantity="many">استُخدمت %1$d مرة</item>
         <item quantity="other">استُخدمت %1$d مرة</item>
     </plurals>
-    <!-- Tags in front of a rule's two lines: when it matches, then what it does -->
     <string name="rules_group_daily">المصروفات اليومية</string>
     <string name="rules_group_income">الدخل والاسترداد النقدي</string>
     <string name="rules_group_recurring">المدفوعات المتكررة</string>

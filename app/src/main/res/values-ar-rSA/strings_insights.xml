@@ -61,7 +61,6 @@
     <string name="insights_show_fewer">عرض أقل</string>
     <string name="insights_expand">عرض التفاصيل</string>
     <string name="insights_collapse">إخفاء التفاصيل</string>
-    <string name="insights_percent">%1$d%%</string>
     <!-- %1$d = a whole percentage -->
     <!-- Metric labels on an expanded insight -->
     <string name="insights_metric_spent">المصروف</string>
@@ -163,12 +162,29 @@
         <item quantity="many">دفعات %1$s. أولها اليوم.</item>
         <item quantity="other">دفعات %1$s. أولها اليوم.</item>
     </plurals>
+    <!-- Insights: a chart of the last cycles' income beside their spending -->
+    <!-- Under the chart: what the small figure above each cycle's pair of bars is -->
+    <!-- A selected cycle that kept some of its income; the amount follows on the next line. %1$s = its days, e.g. "1 Nov - 30 Nov" -->
+    <!-- The same for the cycle still running: what is left of its income today -->
+    <!-- A selected cycle that spent more than came in; the amount over follows on the next line. %1$s = its days -->
+    <!-- A selected cycle with no income recorded; what it spent follows on the next line. %1$s = its days -->
+    <!-- %1$s = income amount, %2$s = spent amount -->
+    <!-- %1$s = income amount, %2$s = spent amount, %3$s = percentage, e.g. "27%" -->
+    <!-- TalkBack, one cycle of the chart. %1$s = its days, %2$s = income, %3$s = spent, %4$s = saved -->
+    <!-- %4$s = how much more was spent than came in -->
+    <!-- %1$s = its days, %2$s = spent -->
+    <!-- Insights: whether the balance covers the bills due before the next income -->
     <string name="payday_projection_title">حتى موعد الدخل</string>
+    <!-- %1$s = the expected income's name, e.g. "Salary"; %2$s = its date, e.g. "25 Nov" -->
     <string name="payday_projection_until_income">حتى %1$s في %2$s</string>
+    <!-- No income is set up, so the projection runs to the budget cycle's last day. %1$s = that date, e.g. "30 Nov" -->
     <string name="payday_projection_until_cycle_end">حتى نهاية الدورة في %1$s</string>
+    <!-- Over the lowest the balance gets once the bills are paid. %1$s = the date it gets there, e.g. "20 Nov" -->
     <string name="payday_projection_lowest">أدنى رصيد، %1$s</string>
+    <!-- The bills take the balance below zero. %1$s = the first date it is below zero, e.g. "18 Nov" -->
     <string name="payday_projection_below_zero">تحت الصفر بدءًا من %1$s</string>
     <string name="payday_projection_covered">رصيدك يغطي هذه الفواتير</string>
+    <!-- What the projection counts: the bills due before payday -->
     <plurals name="payday_projection_bills">
         <item quantity="zero">لا يشمل أي فاتورة</item>
         <item quantity="one">يشمل %d فاتورة</item>
@@ -179,14 +195,8 @@
     </plurals>
     <string name="payday_projection_no_bills">لا فواتير مستحقة قبل ذلك</string>
     <string name="payday_projection_one_income">دخل متوقع واحد</string>
+    <!-- No income subscription or recurring income is set up -->
     <string name="payday_projection_no_income">لم يُضبط أي دخل متوقع</string>
     <string name="payday_projection_spending_excluded">لا يشمل الإنفاق اليومي</string>
     <string name="payday_projection_partial">بعض الأرصدة غير معروفة بعد</string>
-    <!-- Insights: whether the balance covers the bills due before the next income -->
-    <!-- %1$s = the expected income's name, e.g. "Salary"; %2$s = its date, e.g. "25 Nov" -->
-    <!-- No income is set up, so the projection runs to the budget cycle's last day. %1$s = that date, e.g. "30 Nov" -->
-    <!-- Over the lowest the balance gets once the bills are paid. %1$s = the date it gets there, e.g. "20 Nov" -->
-    <!-- The bills take the balance below zero. %1$s = the first date it is below zero, e.g. "18 Nov" -->
-    <!-- What the projection counts: the bills due before payday -->
-    <!-- No income subscription or recurring income is set up -->
 </resources>

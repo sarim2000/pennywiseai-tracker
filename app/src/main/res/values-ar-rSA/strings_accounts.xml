@@ -170,10 +170,14 @@
     <string name="manage_accounts_business_badge">أعمال</string>
     <string name="manage_accounts_outstanding">المستحق</string>
     <string name="manage_accounts_credit_limit">حد الائتمان</string>
+    <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
     <string name="manage_accounts_limit_used">تم استخدام %1$d%% من حد %2$s</string>
+    <!-- %1$s = formatted available credit -->
     <string name="manage_accounts_available_amount">المتاح %1$s</string>
+    <!-- Summary cards at the top of Manage Accounts -->
     <string name="manage_accounts_summary_held">في حساباتك</string>
     <string name="manage_accounts_summary_owed">مستحق على البطاقات</string>
+    <!-- Totals across the credit cards, heading the Credit cards section -->
     <string name="manage_accounts_cards_unused_limit">الحد غير المستخدم</string>
     <string name="manage_accounts_cards_unpaid_bills">الفواتير غير المدفوعة</string>
     <plurals name="manage_accounts_cards_no_limit">
@@ -192,10 +196,6 @@
         <item quantity="many">%1$d بطاقة عليها مبالغ مستحقة دون إدخال فاتورة حالية، لذا لا تدخل في «الفواتير غير المدفوعة».</item>
         <item quantity="other">%1$d بطاقة عليها مبالغ مستحقة دون إدخال فاتورة حالية، لذا لا تدخل في «الفواتير غير المدفوعة».</item>
     </plurals>
-    <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
-    <!-- %1$s = formatted available credit -->
-    <!-- Summary cards at the top of Manage Accounts -->
-    <!-- Totals across the credit cards, heading the Credit cards section -->
     <string name="manage_accounts_more_options">خيارات أكثر</string>
     <string name="manage_accounts_action_edit">تعديل</string>
     <string name="manage_accounts_action_update">تحديث</string>
@@ -308,18 +308,18 @@
     <string name="loan_detail_settle_message">هل تريد تحديد هذا القرض على أنه مسوّى؟ سيتم التنازل عن أي رصيد متبقٍ.</string>
     <string name="loan_detail_expected_return_title">الاسترداد المتوقع</string>
     <string name="loan_detail_expected_return_label">المبلغ المتوقع استرداده</string>
+    <!-- A repayment larger than what's left on the loan. %1$s = formatted extra amount -->
     <string name="loan_overflow_title">%1$s أكثر من المستحق</string>
+    <!-- %1$s = person name, %2$s = formatted extra amount -->
     <string name="loan_overflow_message_paid">تغطي هذه الدفعة ما كنت مدينًا به لـ %1$s، وتزيد عليه %2$s. ما هذه الزيادة؟</string>
+    <!-- %1$s = person name, %2$s = formatted extra amount -->
     <string name="loan_overflow_message_received">تغطي هذه الدفعة ما كان %1$s مدينًا به لك، وتزيد عليه %2$s. ما هذه الزيادة؟</string>
     <string name="loan_overflow_own_spend">إنفاقي الخاص</string>
     <string name="loan_overflow_own_income">دخلي</string>
+    <!-- %1$s = person name -->
     <string name="loan_overflow_they_owe">%1$s مدين لي</string>
+    <!-- %1$s = person name -->
     <string name="loan_overflow_i_owe">أنا مدين لـ %1$s</string>
-    <!-- A repayment larger than what's left on the loan. %1$s = formatted extra amount -->
-    <!-- %1$s = person name, %2$s = formatted extra amount -->
-    <!-- %1$s = person name, %2$s = formatted extra amount -->
-    <!-- %1$s = person name -->
-    <!-- %1$s = person name -->
     <string name="loan_detail_delete_title">حذف القرض</string>
     <string name="loan_detail_delete_message">هل تريد حذف هذا القرض؟ سيُلغى ربط المعاملات المرتبطة به دون حذفها.</string>
     <string name="loan_detail_original_chip">الأصل</string>
@@ -332,6 +332,7 @@
     <string name="loan_detail_enter_amount">أدخل المبلغ</string>
     <string name="loan_detail_amount_label">المبلغ</string>
     <string name="loan_detail_add">إضافة</string>
+    <!-- Card bill on a credit card's page (Safe to spend sets it aside) -->
     <string name="card_bill_title">فاتورة البطاقة</string>
     <string name="card_bill_edit">تعديل فاتورة البطاقة</string>
     <string name="card_bill_due">%1$s تستحق في %2$s</string>
@@ -349,7 +350,6 @@
     <string name="card_bill_amount_new_hint">الإجمالي في كشفك الجديد. إذا تُرك فارغًا تبقى الفاتورة الأخيرة كما هي.</string>
     <string name="card_bill_clear_title">مسح فاتورة البطاقة؟</string>
     <string name="card_bill_clear_message">سيُحذف يوم الاستحقاق ومبلغ الكشف، ولن يخصم «المتاح للإنفاق» هذه الفاتورة بعد الآن.</string>
-    <!-- Card bill on a credit card's page (Safe to spend sets it aside) -->
     <!-- Net worth: what you own minus what you owe, per currency -->
     <string name="net_worth_title">صافي الثروة</string>
     <string name="net_worth_back">رجوع</string>

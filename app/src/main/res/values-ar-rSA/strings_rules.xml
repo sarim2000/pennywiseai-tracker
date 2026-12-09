@@ -88,6 +88,7 @@
     <string name="import_statement_result_imported">المعاملات المستوردة</string>
     <string name="import_statement_result_enriched">المعاملات التي استُكملت بياناتها</string>
     <string name="import_statement_result_total_parsed">الصفوف في كشف الحساب</string>
+    <string name="import_statement_result_blocked">محظورة بقواعدك</string>
     <string name="import_statement_result_duplicates">التكرارات المتخطاة: %1$d</string>
     <string name="import_statement_result_exact">تطابق تام مع استيراد سابق</string>
     <string name="import_statement_result_by_reference">حسب مرجع UPI</string>
@@ -262,6 +263,7 @@
     <string name="onboarding_no_accounts">لم يتم العثور على حسابات بعد. يمكنك إعداد حسابك الرئيسي في وقت لاحق من الإعدادات.</string>
     <string name="onboarding_main_account_title">حدد حسابك الرئيسي</string>
     <string name="onboarding_main_account_body">اختر الحساب الذي تستخدمه أكثر من غيره. سيظهر على شاشتك الرئيسية.</string>
+    <string name="onboarding_pick_account_hint">اختر حسابك الرئيسي للإنهاء، أو تخطَّ الآن.</string>
     <string name="onboarding_back">الرجوع</string>
     <string name="onboarding_get_started">البدء</string>
     <string name="onboarding_save_continue">حفظ ومتابعة</string>
@@ -292,6 +294,8 @@
     <string name="chat_dismiss">تجاهل</string>
     <string name="chat_input_placeholder">اسأل أو أخبرني بما أنفقته…</string>
     <string name="chat_send">إرسال</string>
+    <string name="chat_overline">ذكاء اصطناعي على الجهاز</string>
+    <string name="chat_privacy_note">يعمل على هذا الهاتف · لا يُرفع أي شيء</string>
     <plurals name="chat_stats_model_messages">
         <item quantity="zero">Qwen 2.5 1.5B • %1$d رسالة</item>
         <item quantity="one">Qwen 2.5 1.5B • %1$d رسالة</item>
@@ -487,13 +491,26 @@
     <string name="rules_reset">إعادة تعيين</string>
     <string name="rules_auto_categorization_title">التصنيف التلقائي</string>
     <string name="rules_auto_categorization_body">تمكين القواعد لتصنيف معاملاتك تلقائيًا بناءً على الأنماط</string>
+    <string name="rules_intro">تعمل القواعد على المعاملات التي يحفظها PennyWise، وتملأ الفئة عندما تضيف معاملة بنفسك. يمكنها تعيين فئة، أو إعادة تسمية تاجر، أو تخطي رسائل لا تريد حفظها.</string>
+    <string name="rules_new_rule">قاعدة جديدة</string>
     <!-- Tags in front of a rule's two lines: when it matches, then what it does -->
+    <string name="rules_clause_when">عندما</string>
+    <string name="rules_clause_then">ثم</string>
+    <plurals name="rules_used_times">
+        <item quantity="zero">لم تُستخدم بعد</item>
+        <item quantity="one">استُخدمت %1$d مرة</item>
+        <item quantity="two">استُخدمت مرتين</item>
+        <item quantity="few">استُخدمت %1$d مرات</item>
+        <item quantity="many">استُخدمت %1$d مرة</item>
+        <item quantity="other">استُخدمت %1$d مرة</item>
+    </plurals>
     <string name="rules_group_daily">المصروفات اليومية</string>
     <string name="rules_group_income">الدخل والاسترداد النقدي</string>
     <string name="rules_group_recurring">المدفوعات المتكررة</string>
     <string name="rules_group_banking">البنوك والاستثمارات</string>
     <string name="rules_group_healthcare">الرعاية الصحية</string>
     <string name="rules_group_other">أخرى</string>
+    <string name="rules_footer_info">تُطبَّق القواعد تلقائيًا على المعاملات الجديدة. عندما تعيّن قاعدتان الشيء نفسه، تُعتمد القاعدة الأحدث إنشاءً.</string>
     <string name="rules_summary_small_payments">المبلغ &lt; 200</string>
     <string name="rules_summary_upi_cashback">المبلغ &lt; 10 من NPCI</string>
     <string name="rules_summary_salary">الإيداعات التي تحتوي على كلمات الراتب</string>
@@ -712,6 +729,7 @@
     <string name="rules_category_name_placeholder">مثال: الإيجار</string>
     <string name="rules_merchant_placeholder">مثال: Amazon</string>
     <string name="rules_description_value_placeholder">مثال: دفعة الاشتراك الشهري</string>
+    <string name="rules_account_legacy_hint">حُفظت قبل أن يصبح اختيار الحسابات ممكنًا، لذا تعيّن اسم البنك فقط. اختر حسابًا لتعيين البنك ورقم الحساب معًا.</string>
     <string name="rules_tag_name_label">اسم العلامة</string>
     <!-- Rule preview sentence: "When <conditions>, <actions>" -->
     <string name="rules_preview_title">معاينة القاعدة</string>

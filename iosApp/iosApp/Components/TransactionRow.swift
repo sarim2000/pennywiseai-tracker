@@ -27,13 +27,13 @@ struct TransactionRow: View {
 
     /// "Refund" or "Excluded" (Android's row tags), nil for a row counted as its type.
     private var countingTag: String? {
-        if item.excludedFromAnalytics { return "Excluded" }
-        return PeriodSpending.shared.isRefund(row: item) ? "Refund" : nil
+        if item.excludedFromAnalytics { return String(localized: "Excluded") }
+        return PeriodSpending.shared.isRefund(row: item) ? String(localized: "Refund") : nil
     }
 
     /// "Split" in place of the category for a split row; after it for one of its parts.
     private var tags: [String] {
-        [isSplitPart ? "Split" : nil, countingTag].compactMap { $0 }
+        [isSplitPart ? String(localized: "Split") : nil, countingTag].compactMap { $0 }
     }
 
     var body: some View {
@@ -52,7 +52,7 @@ struct TransactionRow: View {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 HStack(spacing: AppSpacing.xs) {
-                    Text(isSplit ? "Split" : item.category)
+                    Text(isSplit ? String(localized: "Split") : item.category)
                         .lineLimit(1)
                         .layoutPriority(1)
                     // How the row counts, so a list shows which rows the figures treat differently.

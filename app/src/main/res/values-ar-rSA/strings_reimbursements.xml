@@ -1,11 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Reimbursable expenses (#1389): money you paid that someone (often an employer) pays back -->
+    <string name="reimburse_menu_mark">تحديد كقابلة للاسترداد</string>
     <!-- Transaction detail -->
+    <string name="reimburse_section_title">الاسترداد</string>
+    <string name="reimburse_see_all">عرض الكل</string>
+    <string name="reimburse_pending_title">بانتظار السداد</string>
+    <string name="reimburse_pending_subtitle">اضغط عند عودة المال</string>
+    <string name="reimburse_remove">غير قابلة للاسترداد</string>
+    <string name="reimburse_done_title">تم استردادها</string>
     <!-- %1$s is the incoming payment's merchant, %2$s its amount, %3$s its date -->
+    <string name="reimburse_done_by">عبر %1$s · %2$s · %3$s</string>
+    <string name="reimburse_done_unlinked">لا دفعة مرتبطة</string>
+    <string name="reimburse_undo">تحديد كمنتظرة للسداد</string>
     <!-- On an incoming payment: the expenses it paid back -->
+    <string name="reimburse_paid_back_title">تسدّد</string>
     <!-- "Paid back by" sheet -->
+    <string name="reimburse_sheet_title">ما الذي سدّدها؟</string>
     <!-- %1$s is a currency code, %2$s the expense's date -->
+    <string name="reimburse_sheet_hint">الأموال المستلمة بعملة %1$s منذ %2$s</string>
+    <string name="reimburse_sheet_unlinked">بلا دفعة مرتبطة</string>
+    <string name="reimburse_sheet_unlinked_hint">نقدًا، أو دفعة لم يسجّلها PennyWise</string>
+    <string name="reimburse_sheet_empty">لم تُستلم أموال بهذه العملة منذ ذلك الحين.</string>
     <!-- Reimbursements screen -->
+    <string name="reimburse_screen_title">المبالغ المستردة</string>
+    <string name="reimburse_waiting_label">بانتظار السداد</string>
+    <plurals name="reimburse_pending_count">
+        <item quantity="zero">لا مصروفات</item>
+        <item quantity="one">%d مصروف</item>
+        <item quantity="two">مصروفان</item>
+        <item quantity="few">%d مصروفات</item>
+        <item quantity="many">%d مصروفًا</item>
+        <item quantity="other">%d مصروف</item>
+    </plurals>
+    <string name="reimburse_section_pending">قيد الانتظار</string>
+    <string name="reimburse_section_done">تم استردادها</string>
+    <string name="reimburse_counts_note">المصروفات القابلة للاسترداد تبقى محسوبة ضمن الإنفاق. لاستثناء أحدها، افتحه وفعّل «استبعاد من التحليلات».</string>
+    <string name="reimburse_empty_title">لا شيء للمطالبة باسترداده</string>
+    <string name="reimburse_empty_description">افتح مصروفًا ستسترد قيمته، ثم اختر «تحديد كقابلة للاسترداد» من قائمته.</string>
     <!-- Settings → Planning -->
+    <string name="settings_reimbursements_subtitle">مصروفات بانتظار السداد</string>
 </resources>

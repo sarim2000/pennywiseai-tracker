@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Next bills widget: the next three payments due. -->
 <resources>
+    <string name="widget_name_next_bills">الفواتير القادمة</string>
+    <string name="widget_description_next_bills">الاشتراكات والدفعات المتكررة وفواتير البطاقات الثلاثة القادمة، الأقرب أولًا.</string>
+    <string name="widget_next_bills_title">الفواتير القادمة</string>
+    <string name="widget_next_bills_empty">لا شيء مستحق</string>
+    <string name="widget_next_bills_empty_hint">تظهر هنا الاشتراكات وفواتير البطاقات التي تتابعها</string>
     <!-- Sample content for the widget picker preview only -->
 </resources>

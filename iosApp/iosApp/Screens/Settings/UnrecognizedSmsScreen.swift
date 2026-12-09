@@ -165,7 +165,7 @@ struct UnrecognizedSmsDraft: Equatable {
     var account: SharedAccountItem?
 
     static func title(of message: SharedUnrecognizedSmsItem) -> String {
-        message.bankName ?? (message.sender.isEmpty ? "Bank message" : message.sender)
+        message.bankName ?? (message.sender.isEmpty ? String(localized: "Bank message") : message.sender)
     }
 
     static func receivedAt(_ message: SharedUnrecognizedSmsItem) -> Date {

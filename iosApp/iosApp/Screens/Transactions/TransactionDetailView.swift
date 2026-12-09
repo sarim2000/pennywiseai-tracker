@@ -127,7 +127,7 @@ struct TransactionDetailView: View {
                         HStack(spacing: AppSpacing.xs) {
                             Image(systemName: AppColors.transactionIcon(for: txn.transactionType))
                                 .font(.caption)
-                            Text(txn.transactionType)
+                            Text(LocalizedStringKey(txn.transactionType.capitalized))
                         }
                         .font(AppTypography.caption)
                         .padding(.horizontal, 10)
@@ -381,13 +381,13 @@ struct TransactionDetailView: View {
         if saved {
             onUpdate?()
         } else if transaction != nil {
-            errorMessage = "The change couldn't be saved. Try again."
+            errorMessage = String(localized: "The change couldn't be saved. Try again.")
         }
     }
 
     @ViewBuilder
     private func detailRow(
-        _ label: String, _ value: String, icon: String, masksAmounts: Bool = false, logoBank: String? = nil
+        _ label: LocalizedStringKey, _ value: String, icon: String, masksAmounts: Bool = false, logoBank: String? = nil
     ) -> some View {
         HStack {
             Label {

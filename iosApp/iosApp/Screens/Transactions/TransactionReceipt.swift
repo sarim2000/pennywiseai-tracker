@@ -25,9 +25,9 @@ actor TransactionReceiptStore {
 
         var errorDescription: String? {
             switch self {
-            case .invalidTransaction: return "This transaction is unavailable."
-            case .tooLarge: return "The receipt is too large. Choose a smaller photo or a PDF under 5 MB."
-            case .unreadable: return "This receipt couldn't be read. Choose a photo or an unlocked PDF."
+            case .invalidTransaction: return String(localized: "This transaction is unavailable.")
+            case .tooLarge: return String(localized: "The receipt is too large. Choose a smaller photo or a PDF under 5 MB.")
+            case .unreadable: return String(localized: "This receipt couldn't be read. Choose a photo or an unlocked PDF.")
             }
         }
     }

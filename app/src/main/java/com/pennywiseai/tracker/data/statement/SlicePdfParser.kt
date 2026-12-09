@@ -82,7 +82,9 @@ class SlicePdfParser : PdfStatementParser {
 
     override fun canHandle(text: String): Boolean {
         val lower = text.lowercase()
-        val result = markers.any { it in lower }
+        // The bank's name alone also appears in another app's statement, as the far side of a
+        // transfer (#1644), so the table header must be there too.
+        val result = markers.any { it in lower } && text.lineSequence().any { it.trim() == TABLE_HEADER }
         Log.d(TAG, "canHandle=$result")
         return result
     }

@@ -191,6 +191,15 @@ class LoanRepository @Inject constructor(
     /** A split bill's shares are already its loans (#346); it can't also be marked as one. */
     private suspend fun requireNotSplit(transactionId: Long) {
         check(loanDao.getSharesForTransaction(transactionId).isEmpty()) { "Transaction $transactionId is split; remove the split first" }
+        requireNoMoneyBack(transactionId)
+    }
+
+    /**
+     * Money back (#1525) is counted against the whole row: a loan or split would count it
+     * twice. Any link counts, even to a deleted row: it counts again once that row is restored.
+     */
+    private suspend fun requireNoMoneyBack(transactionId: Long) {
+        check(!database.refundLinkDao().hasLiveLinks(transactionId)) { "Transaction $transactionId has money back linked; unlink it first" }
     }
 
     /**
@@ -520,6 +529,7 @@ class LoanRepository @Inject constructor(
         if (shares.isNotEmpty()) {
             require(txn.transactionType == TransactionType.EXPENSE) { "Only an expense can be split" }
             require(txn.loanId == null) { "Unmark the loan before splitting" }
+            requireNoMoneyBack(transactionId)
             val error = SplitRules.validate(txn.amount, shares)
             require(error == null) { "Invalid split: $error" }
         }

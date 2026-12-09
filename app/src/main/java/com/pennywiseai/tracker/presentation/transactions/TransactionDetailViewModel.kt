@@ -93,6 +93,21 @@ class TransactionDetailViewModel @Inject constructor(
     private val _transaction = MutableStateFlow<TransactionEntity?>(null)
     val transaction: StateFlow<TransactionEntity?> = _transaction.asStateFlow()
 
+    /**
+     * Whether the open row has money back linked to a live row (#1525). A link to a row in
+     * the trash counts nowhere and can't be unlinked from here, so it hides nothing.
+     * Such a row can't also be a loan, split, saving or refund with a budget impact, so
+     * those choices are hidden rather than refused.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val hasMoneyBack: StateFlow<Boolean> = _transaction
+        .map { it?.let { t -> Triple(t.id, t.refundedTotal, t.refundLinkedTotal) } }
+        .distinctUntilChanged()
+        .mapLatest { key ->
+            key != null && transactionRepository.moneyBackLinkSides(key.first).let { it.asPurchase || it.asRefund }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     private val _primaryCurrency = MutableStateFlow("INR")
     val primaryCurrency: StateFlow<String> = _primaryCurrency.asStateFlow()
 
@@ -1347,6 +1362,10 @@ class TransactionDetailViewModel @Inject constructor(
             if (merged.transactionType != TransactionType.EXPENSE) return res(R.string.split_error_type_locked)
             if (merged.amount < shares) return res(R.string.split_error_amount_below_shares)
         }
+        // Money back (#1525) stays on a row that can still hold it.
+        if (com.pennywiseai.tracker.domain.refund.MoneyBack.editBreaksLinks(fresh, merged, transactionRepository.moneyBackLinkSides(fresh.id))) {
+            return res(R.string.money_back_error_unlink_first)
+        }
         // Goal contributions keep their share in the transaction's currency (#914).
         if (merged.currency != fresh.currency && goalRepository.observeContributionsForTransaction(fresh.id).first().isNotEmpty()) {
             return res(R.string.goal_currency_locked_by_goal)
@@ -1397,7 +1416,8 @@ class TransactionDetailViewModel @Inject constructor(
             txn,
             transactionRepository.getTransactionsBetweenDatesList(txn.dateTime.minus(window), txn.dateTime.plus(window)),
             com.pennywiseai.tracker.domain.model.buildProfileAccountKeys(accountBalanceRepository.getAllLatestBalancesOnce()),
-            transactionRepository.observeSplitsForActiveTransactions().first().mapTo(HashSet()) { it.transactionId }
+            transactionRepository.observeSplitsForActiveTransactions().first().mapTo(HashSet()) { it.transactionId },
+            transactionRepository.getMoneyBackLinkedIds()
         )
     }
 
@@ -1441,7 +1461,10 @@ class TransactionDetailViewModel @Inject constructor(
 
     private suspend fun pairAsTransfer(txn: TransactionEntity, partner: TransactionEntity) {
         val (expense, income) = if (txn.transactionType == TransactionType.EXPENSE) txn to partner else partner to txn
-        transactionRepository.markAsTransferPair(expense, income)
+        if (!transactionRepository.markAsTransferPair(expense, income)) {
+            _errorMessage.value = UiText.Res(R.string.money_back_error_unlink_first)
+            return
+        }
         loadTransaction(txn.id)
         com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
         _saveSuccess.value = true
@@ -1955,15 +1978,18 @@ internal fun ownTransferPartner(
     txn: TransactionEntity,
     nearby: List<TransactionEntity>,
     profileAccountKeys: Map<Long, Set<String>>,
-    categorySplitIds: Set<Long> = emptySet()
+    categorySplitIds: Set<Long> = emptySet(),
+    moneyBackIds: Set<Long> = emptySet()
 ): TransactionEntity? {
-    // Rows already answered (a loan, a split bill, a refund, a split across categories) are
-    // dropped before matching, so a nearer one can't take the match or be turned into a transfer.
+    // Rows already answered (a loan, a split bill, a refund, money back, a split across
+    // categories) are dropped before matching, so a nearer one can't take the match or be
+    // turned into a transfer. [moneyBackIds] counts links to deleted rows, which the totals skip.
     val candidates = com.pennywiseai.tracker.domain.model.filterTransactionsByProfile(
         nearby.filter {
             it.id == txn.id || (
                 it.loanId == null && it.lentSharesTotal == null &&
-                    it.budgetImpactType == null && it.id !in categorySplitIds
+                    it.budgetImpactType == null && it.refundedTotal == null && it.refundLinkedTotal == null &&
+                    it.id !in categorySplitIds && it.id !in moneyBackIds
                 )
         },
         txn.effectiveProfileId(profileAccountKeys),

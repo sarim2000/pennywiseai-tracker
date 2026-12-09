@@ -143,4 +143,32 @@ class TransactionFiltersTest {
         )
         assertNull(row.forTotals())
     }
+    @Test
+    fun `a purchase counts less what came back for it, once`() {
+        // #1525: ₹1,000 with ₹450 back counts ₹550; the cut copy isn't cut again.
+        val counted = tx(amount = "1000").copy(refundedTotal = BigDecimal("450")).forTotals()!!
+        assertEquals(BigDecimal("550"), counted.amount)
+        assertNull(counted.refundedTotal)
+        assertEquals(BigDecimal("550"), counted.forTotals()!!.amount)
+        assertNull(tx(amount = "300").copy(refundedTotal = BigDecimal("300")).forTotals())
+    }
+
+    @Test
+    fun `money in counts only what isn't linked as money back`() {
+        val refund = tx(amount = "900").copy(transactionType = TransactionType.INCOME, refundLinkedTotal = BigDecimal("700"))
+        assertEquals(BigDecimal("200"), refund.countedAmount())
+        assertNull(refund.copy(refundLinkedTotal = BigDecimal("900")).forTotals())
+    }
+
+    @Test
+    fun `a split row with money back shrinks each part in proportion`() {
+        val row = TransactionWithSplits(
+            tx(amount = "1000").copy(refundedTotal = BigDecimal("500")),
+            listOf(
+                TransactionSplitEntity(transactionId = 7, category = "Food", amount = BigDecimal("600")),
+                TransactionSplitEntity(transactionId = 7, category = "Travel", amount = BigDecimal("400")),
+            )
+        )
+        assertEquals(listOf(BigDecimal("300.00"), BigDecimal("200.00")), row.forTotals()!!.splits.map { it.amount })
+    }
 }

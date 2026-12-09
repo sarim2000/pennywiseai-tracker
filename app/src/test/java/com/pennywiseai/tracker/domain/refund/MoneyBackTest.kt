@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.domain.refund
 
+import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import org.junit.Assert.assertEquals
@@ -46,15 +47,40 @@ class MoneyBackTest {
     @Test
     fun `an edit that a linked row can't hold is refused`() {
         val purchase = tx(TransactionType.EXPENSE, "1000").copy(refundedTotal = bd("450"))
-        assertFalse(MoneyBack.editBreaksLinks(purchase, purchase.copy(amount = bd("450"), merchantName = "Renamed")))
-        assertTrue(MoneyBack.editBreaksLinks(purchase, purchase.copy(amount = bd("400"))))
-        assertTrue(MoneyBack.editBreaksLinks(purchase, purchase.copy(currency = "USD")))
-        assertTrue(MoneyBack.editBreaksLinks(purchase, purchase.copy(transactionType = TransactionType.INCOME)))
-        assertTrue(MoneyBack.editBreaksLinks(purchase, purchase.copy(loanId = 3)))
+        assertFalse(MoneyBack.editBreaksLinks(purchase, purchase.copy(amount = bd("450"), merchantName = "Renamed"), asPurchase))
+        assertTrue(MoneyBack.editBreaksLinks(purchase, purchase.copy(amount = bd("400")), asPurchase))
+        assertTrue(MoneyBack.editBreaksLinks(purchase, purchase.copy(currency = "USD"), asPurchase))
+        assertTrue(MoneyBack.editBreaksLinks(purchase, purchase.copy(transactionType = TransactionType.INCOME), asPurchase))
+        assertTrue(MoneyBack.editBreaksLinks(purchase, purchase.copy(loanId = 3), asPurchase))
         val refund = tx(TransactionType.INCOME, "300").copy(refundLinkedTotal = bd("300"))
-        assertTrue(MoneyBack.editBreaksLinks(refund, refund.copy(transactionType = TransactionType.TRANSFER)))
-        assertFalse(MoneyBack.editBreaksLinks(tx(TransactionType.EXPENSE, "5"), tx(TransactionType.INCOME, "1")))
+        assertTrue(MoneyBack.editBreaksLinks(refund, refund.copy(transactionType = TransactionType.TRANSFER), asRefund))
+        assertFalse(MoneyBack.editBreaksLinks(tx(TransactionType.EXPENSE, "5"), tx(TransactionType.INCOME, "1"), unlinked))
     }
+
+    @Test
+    fun `a linked refund can't move a budget itself`() {
+        val refund = tx(TransactionType.INCOME, "100").copy(refundLinkedTotal = bd("40"))
+        assertFalse(MoneyBack.editBreaksLinks(refund, refund.copy(merchantName = "Renamed"), asRefund))
+        assertTrue(MoneyBack.editBreaksLinks(refund, refund.copy(budgetImpactType = BudgetImpactType.DEDUCT_SPENT, budgetCategory = "Food"), asRefund))
+        val plain = tx(TransactionType.INCOME, "100")
+        assertFalse(MoneyBack.editBreaksLinks(plain, plain.copy(budgetImpactType = BudgetImpactType.DEDUCT_SPENT), unlinked))
+    }
+
+    @Test
+    fun `a link to a deleted row still holds currency and type, not an amount`() {
+        // The refund is in the trash: the purchase's live total is gone, its link isn't.
+        val purchase = tx(TransactionType.EXPENSE, "1000")
+        assertTrue(MoneyBack.editBreaksLinks(purchase, purchase.copy(currency = "USD"), asPurchase))
+        assertTrue(MoneyBack.editBreaksLinks(purchase, purchase.copy(transactionType = TransactionType.INCOME), asPurchase))
+        assertFalse(MoneyBack.editBreaksLinks(purchase, purchase.copy(amount = bd("10")), asPurchase))
+        val refund = tx(TransactionType.INCOME, "300")
+        assertTrue(MoneyBack.editBreaksLinks(refund, refund.copy(currency = "USD"), asRefund))
+        assertFalse(MoneyBack.editBreaksLinks(refund, refund.copy(currency = "egp"), asRefund))
+    }
+
+    private val asPurchase = MoneyBack.LinkSides(asPurchase = true, asRefund = false)
+    private val asRefund = MoneyBack.LinkSides(asPurchase = false, asRefund = true)
+    private val unlinked = MoneyBack.LinkSides(asPurchase = false, asRefund = false)
 
     private fun bd(v: String) = BigDecimal(v)
 

@@ -40,19 +40,28 @@ object MoneyBack {
     /** [canBeRefund] whether or not the row is deleted. */
     fun holdsAsRefund(txn: TransactionEntity): Boolean = canBeRefund(txn.copy(isDeleted = false))
 
+    /** Which sides of a row have links, to live or deleted rows ([RefundLinkDao.hasLinks]). */
+    data class LinkSides(val asPurchase: Boolean, val asRefund: Boolean)
+
     /**
      * Whether writing [updated] over [stored] would break the money back linked to it: a
      * linked purchase stays money out, unsplit and off loans, in its currency, at least what
      * came back for it; a linked refund stays plain money in, in its currency, at least its
-     * linked part. The detail screen refuses such an edit ("Unlink money back first").
+     * linked part, and moves no budget itself (its link already takes it off the purchase).
+     * [linked] says which sides have links, counting links to deleted rows, so a refund in
+     * the trash still holds its purchase's currency and type; the amounts are the live
+     * totals, as a deleted row's link takes nothing until it's restored. The detail screen
+     * refuses such an edit ("Unlink it first").
      */
-    fun editBreaksLinks(stored: TransactionEntity, updated: TransactionEntity): Boolean {
+    fun editBreaksLinks(stored: TransactionEntity, updated: TransactionEntity, linked: LinkSides): Boolean {
         val currencyChanged = !stored.currency.equals(updated.currency, ignoreCase = true)
-        stored.refundedTotal?.let { back ->
+        if (linked.asPurchase) {
+            val back = stored.refundedTotal ?: BigDecimal.ZERO
             if (currencyChanged || !holdsAsPurchase(updated) || updated.amount < back) return true
         }
-        stored.refundLinkedTotal?.let { linked ->
-            if (currencyChanged || !holdsAsRefund(updated) || updated.amount < linked) return true
+        if (linked.asRefund) {
+            val given = stored.refundLinkedTotal ?: BigDecimal.ZERO
+            if (currencyChanged || !holdsAsRefund(updated) || updated.amount < given || updated.budgetImpactType != null) return true
         }
         return false
     }

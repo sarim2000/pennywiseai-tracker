@@ -1174,7 +1174,10 @@ class BackupImporter @Inject constructor(
             val goalId = checkNotNull(goalIdMap[c.goalId]) { "Goal ${c.goalId} not in backup" }
             val uid = c.uid.ifBlank { java.util.UUID.randomUUID().toString() }
             if (seenUids.add(uid)) {
+                // A row with money back linked (#1525) can't hold a goal share: a merge can map
+                // the backup's row onto one here. The contribution keeps its amount, unattached.
                 val transactionId = c.transactionId?.let { transactionIdMap[it] }
+                    ?.takeUnless { database.refundLinkDao().hasLinks(it) }
                 dao.insertContribution(c.copy(id = 0, uid = uid, goalId = goalId, transactionId = transactionId))
                 transactionId?.let(touchedTransactions::add)
             }
@@ -1332,6 +1335,8 @@ class BackupImporter @Inject constructor(
             val loan = checkNotNull(dao.getLoanById(loanId)) { "Loan $loanId missing" }
             check(portableBillGuard?.invoke(share, bill, loan) != false) { "Portable bill no longer matches the archive" }
             check(bill.transactionType == TransactionType.EXPENSE && bill.loanId == null) { "Bill $transactionId can't be split" }
+            // A merge can map the bill onto a row here that has money back linked (#1525).
+            check(!database.refundLinkDao().hasLinks(transactionId)) { "Bill $transactionId has money back linked" }
             check(bill.currency.equals(loan.currency, ignoreCase = true)) { "Share currency differs from its bill" }
             val existing = dao.getSharesForTransaction(transactionId)
             check(existing.size < com.pennywiseai.tracker.domain.loan.SplitRules.MAX_PEOPLE) { "Bill $transactionId is full" }

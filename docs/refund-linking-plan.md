@@ -85,7 +85,9 @@ about the same month.
 - **Blocked purchases:** split with people (`lent_shares_total` / `loan_shares`), linked
   to a loan (`loan_id`), linked to a goal.
 - **Blocked payments:** a loan repayment (`loan_id`), one side of a paired transfer
-  (`transfer_pair_id`).
+  (`transfer_pair_id`), put toward a goal.
+- **Once linked:** neither row can be split, made a loan or transfer, or put toward a
+  goal, and a linked payment can't take a budget impact again. Unlink first.
 - **Excluded from analytics:** a purchase that is excluded can be linked, with **no
   effect on spending**. It counts 0, and so does its linked payment. The limits still
   apply to the purchase's full amount.

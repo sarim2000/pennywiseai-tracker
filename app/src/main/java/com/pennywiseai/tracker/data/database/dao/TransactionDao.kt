@@ -622,6 +622,7 @@ interface TransactionDao {
      *  - it still holds the amount being repaired (anything the user saved since
      *    — category, note — is untouched, and a changed amount isn't overwritten)
      *  - it has no category splits or split-bill shares (#346) (they were sized to the old amount)
+     *  - it has no money back linked, on either side (#1525): those amounts were sized to it too
      *  - it isn't linked to a loan, unless the currency stays the same (loan
      *    totals sum their linked rows as one currency)
      *  - it holds no goal contributions, unless the currency stays the same (their
@@ -635,6 +636,7 @@ interface TransactionDao {
         WHERE id = :id AND amount = :expectedAmount AND currency = :expectedCurrency
           AND NOT EXISTS (SELECT 1 FROM transaction_splits WHERE transaction_id = :id)
           AND NOT EXISTS (SELECT 1 FROM loan_shares WHERE transaction_id = :id)
+          AND NOT EXISTS (SELECT 1 FROM refund_links WHERE purchase_id = :id OR refund_id = :id)
           AND (loan_id IS NULL OR currency = :currency)
           AND (currency = :currency OR NOT EXISTS (SELECT 1 FROM goal_contributions WHERE transaction_id = :id))
         """

@@ -438,8 +438,9 @@ ignore them (and restore the purchases at their full amount).
 - A link says incoming transaction `refundId` paid `amount` of purchase
   `purchaseId` back. `refundedTotal` (purchase side) and `refundLinkedTotal`
   (incoming side) are the sums of a row's live links.
-- **Export:** every mode, like `reimbursedById` (ids and amounts only). Only
-  links whose two rows are exported live rows.
+- **Export:** FULL only, like the other relational tables (loan shares, goal
+  contributions). Only links whose two rows are exported live rows. A
+  MASKED/ANONYMOUS backup restores the purchases at their full amount.
 - **Import (both strategies):** every transaction is inserted with both totals
   null. A link is restored through the old→local id map once goals and loan
   shares are in, when at least one of its rows is new to this device and it
@@ -448,7 +449,10 @@ ignore them (and restore the purchases at their full amount).
   transfer leg on the refund, within what is left on both). Any other link is
   skipped and counted. Totals are rebuilt as links go in.
 - **MERGE:** a link between two matched local rows is the user's own already;
-  the unique `(purchase_id, refund_id)` index backs this up.
+  the unique `(purchase_id, refund_id)` index backs this up. A backup row can
+  also match a local row that has links: a goal contribution restored onto it
+  is kept without its transaction, and a split-bill share onto it is skipped
+  and counted, as the app allows neither on a linked row.
 
 ## Resilience
 

@@ -699,7 +699,7 @@ object PennyWiseMigrations {
      * live expenses it paid back, oldest first ([MoneyBack.fill]); a converted expense is no
      * longer marked and its old link is cleared, and the payment's own budget impact goes, as
      * linking does in the app. Pairs the app wouldn't link (another currency, a split or
-     * loan-linked expense, one put toward a goal, a loan repayment or transfer leg) stay as
+     * loan-linked expense, an expense or payment put toward a goal, a loan repayment or transfer leg) stay as
      * they were. Plain ADD COLUMN, CREATE and row-by-row SELECT/INSERT/UPDATE that SQLite
      * 3.18 runs; the sharing out happens in Kotlin.
      */
@@ -735,6 +735,7 @@ object PennyWiseMigrations {
                 WHERE e.is_deleted = 0 AND p.is_deleted = 0 AND e.id != p.id
                   AND e.transaction_type IN ('EXPENSE', 'CREDIT') AND e.loan_id IS NULL AND e.lent_shares_total IS NULL
                   AND e.id NOT IN (SELECT transaction_id FROM goal_contributions WHERE transaction_id IS NOT NULL)
+                  AND p.id NOT IN (SELECT transaction_id FROM goal_contributions WHERE transaction_id IS NOT NULL)
                   AND p.transaction_type = 'INCOME' AND p.loan_id IS NULL AND p.transfer_pair_id IS NULL
                   AND UPPER(e.currency) = UPPER(p.currency)
                 ORDER BY p.id, e.date_time, e.id

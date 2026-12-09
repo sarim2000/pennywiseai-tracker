@@ -238,7 +238,11 @@ class BackupExporter @Inject constructor(
         } else emptyList()
         // Money back (#1525): ids and amounts only, so every mode keeps them, as reimbursedById
         // was; both ends must be live rows of the backup, or the link would restore half.
-        val exportedRefundLinks = refundLinks.filter { it.purchaseId in exportedTransactionIds && it.refundId in exportedTransactionIds }
+        val exportedRefundLinks = if (privacy == ExportPrivacy.FULL) {
+            refundLinks.filter { it.purchaseId in exportedTransactionIds && it.refundId in exportedTransactionIds }
+        } else {
+            emptyList()
+        }
         // Receipt photos (#839): only when the caller opts in, and only in FULL
         // exports — a photo of a bill is exactly what masking is meant to hide.
         val collectedReceipts = if (includeReceipts && privacy == ExportPrivacy.FULL) {

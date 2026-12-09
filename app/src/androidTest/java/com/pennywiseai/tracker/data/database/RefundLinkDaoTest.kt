@@ -5,6 +5,8 @@ import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
+import com.pennywiseai.tracker.data.database.entity.GoalContributionEntity
+import com.pennywiseai.tracker.data.database.entity.GoalEntity
 import com.pennywiseai.tracker.data.database.entity.ReimbursementStatus
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
@@ -190,6 +192,50 @@ class RefundLinkDaoTest {
         assertNull(row(2).refundedTotal)
         assertNull(row(3).refundLinkedTotal)
         assertNull(row(4).refundLinkedTotal)
+    }
+
+    @Test fun aDeletedRefundKeepsNoTotalOfItsOwn() = runBlocking {
+        insert(1, "500", TransactionType.EXPENSE)
+        insert(2, "200", TransactionType.INCOME)
+        dao.link(1, listOf(2L to null))
+
+        txns.softDeleteTransaction(2)
+        dao.syncWithCounterparts(2)
+        assertNull(row(2).refundLinkedTotal)
+        assertTrue(dao.hasLinksAsRefund(2))
+
+        txns.updateTransaction(row(2).copy(isDeleted = false))
+        dao.syncWithCounterparts(2)
+        assertAmount("200", row(2).refundLinkedTotal)
+    }
+
+    @Test fun aPaymentPutTowardAGoalCantPayMoneyBack() = runBlocking {
+        insert(1, "500", TransactionType.EXPENSE)
+        insert(2, "200", TransactionType.INCOME)
+        val goalId = db.goalDao().insertGoal(GoalEntity(name = "Synthetic goal", currency = "EGP", targetAmount = BigDecimal("1000")))
+        db.goalDao().insertContribution(GoalContributionEntity(goalId = goalId, amount = BigDecimal("200"), transactionId = 2))
+
+        assertTrue(dao.link(1, listOf(2L to null)).isEmpty())
+        assertTrue(dao.getRefundCandidates(1, "EGP", LocalDateTime.of(2026, 11, 1, 0, 0)).isEmpty())
+    }
+
+    @Test fun candidatesMatchTheCurrencyInAnyCase() = runBlocking {
+        insert(1, "500", TransactionType.EXPENSE)
+        insert(2, "200", TransactionType.INCOME, currency = "egp")
+        insert(3, "200", TransactionType.INCOME, currency = "USD")
+
+        val ids = dao.getRefundCandidates(1, "EGP", LocalDateTime.of(2026, 11, 1, 0, 0)).map { it.id }
+        assertEquals(listOf(2L), ids)
+    }
+
+    @Test fun anSmsAmountRepairSkipsALinkedRow() = runBlocking {
+        insert(1, "1000", TransactionType.EXPENSE)
+        insert(2, "400", TransactionType.INCOME)
+        dao.link(1, listOf(2L to null))
+
+        val changed = txns.repairParsedAmount(1, BigDecimal("100"), "EGP", LocalDateTime.now(), BigDecimal("1000"), "EGP")
+        assertEquals(0, changed)
+        assertAmount("1000", row(1).amount)
     }
 
     @Test fun aHardDeleteCascadesTheLink() = runBlocking {

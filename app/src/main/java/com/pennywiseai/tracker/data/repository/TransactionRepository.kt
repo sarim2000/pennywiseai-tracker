@@ -154,11 +154,14 @@ open class TransactionRepository @Inject constructor(
     /**
      * Marks a debit and its credit as one transfer (#385): both rows turn TRANSFER with the
      * same from/to and a shared [TransactionEntity.transferPairId], so each stays one leg.
-     * Balances stay untouched: the money moved when the two SMS arrived.
+     * Balances stay untouched: the money moved when the two SMS arrived. Refused (false,
+     * nothing written) while either row has money back linked (#1525): becoming a transfer
+     * would drop those links, and Undo restores only the rows.
      */
     // ponytail: NonCancellable covers leaving the screen mid-write, not a crash between the
     // two writes; move both into one database transaction if that ever shows up.
-    suspend fun markAsTransferPair(expense: TransactionEntity, income: TransactionEntity) = withContext(NonCancellable) {
+    suspend fun markAsTransferPair(expense: TransactionEntity, income: TransactionEntity): Boolean = withContext(NonCancellable) {
+        if (refundLinkDao.hasLinks(expense.id) || refundLinkDao.hasLinks(income.id)) return@withContext false
         val now = LocalDateTime.now()
         val pairId = java.util.UUID.randomUUID().toString()
         listOf(expense, income).forEach { row ->
@@ -174,7 +177,21 @@ open class TransactionRepository @Inject constructor(
                 )
             )
         }
+        true
     }
+
+    /** Ids of every row with money back linked (#1525), counting links to deleted rows. */
+    suspend fun getMoneyBackLinkedIds(): Set<Long> = refundLinkDao.getLinkedIds().toHashSet()
+
+    /**
+     * Which sides of [transactionId] have money back linked (#1525), counting links to
+     * deleted rows: they count again once that row is restored.
+     */
+    suspend fun moneyBackLinkSides(transactionId: Long): com.pennywiseai.tracker.domain.refund.MoneyBack.LinkSides =
+        com.pennywiseai.tracker.domain.refund.MoneyBack.LinkSides(
+            asPurchase = refundLinkDao.hasLinksAsPurchase(transactionId),
+            asRefund = refundLinkDao.hasLinksAsRefund(transactionId)
+        )
 
     /**
      * Writes [transaction] so a split bill (#346) survives a stale copy of the
@@ -421,9 +438,13 @@ open class TransactionRepository @Inject constructor(
      * Incoming rows that could pay [purchase] back: same currency, from the purchase's day
      * on, not linked to it yet and with something still free, newest first.
      */
-    suspend fun getMoneyBackCandidates(purchase: TransactionEntity): List<TransactionEntity> =
-        refundLinkDao.getRefundCandidates(purchase.id, purchase.currency, purchase.dateTime.toLocalDate().atStartOfDay())
-            .filter { com.pennywiseai.tracker.domain.refund.MoneyBack.freeOn(it).signum() > 0 }
+    suspend fun getMoneyBackCandidates(purchase: TransactionEntity): List<TransactionEntity> {
+        val dayStart = purchase.dateTime.toLocalDate().atStartOfDay()
+        // date_time compares as text, and "2026-11-01 08:30:00" sorts before "2026-11-01T00:00:00":
+        // ask SQL from a day earlier and keep the purchase's day on by the parsed date.
+        return refundLinkDao.getRefundCandidates(purchase.id, purchase.currency, dayStart.minusDays(1))
+            .filter { !it.dateTime.isBefore(dayStart) && com.pennywiseai.tracker.domain.refund.MoneyBack.freeOn(it).signum() > 0 }
+    }
 
     /**
      * Links [refundIds] to [purchaseId] in the order given, each taking what it can of what

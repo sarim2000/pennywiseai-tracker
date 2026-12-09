@@ -56,16 +56,19 @@ interface RefundLinkDao {
 
     /**
      * What could have paid a purchase in [currency] back, from [since] on, newest first:
-     * live money received that isn't a loan repayment or one leg of a paired transfer, and
-     * isn't linked to [purchaseId] already. Rows with nothing left to link are the caller's
-     * to drop ([TransactionEntity.refundLinkedTotal] is their linked part).
+     * live money received that isn't a loan repayment, one leg of a paired transfer or put
+     * toward a goal, and isn't linked to [purchaseId] already. The currency matches in any
+     * case, as [link] does. `date_time` compares as text, so [since] is a lower bound only:
+     * the caller filters on the parsed date. Rows with nothing left to link are the caller's
+     * to drop too ([TransactionEntity.refundLinkedTotal] is their linked part).
      */
     @Transaction
     @Query("""
         SELECT * FROM transactions
-        WHERE transaction_type = 'INCOME' AND is_deleted = 0 AND currency = :currency
+        WHERE transaction_type = 'INCOME' AND is_deleted = 0 AND UPPER(currency) = UPPER(:currency)
           AND date_time >= :since AND loan_id IS NULL AND transfer_pair_id IS NULL
           AND id NOT IN (SELECT refund_id FROM refund_links WHERE purchase_id = :purchaseId)
+          AND id NOT IN (SELECT transaction_id FROM goal_contributions WHERE transaction_id IS NOT NULL)
         ORDER BY date_time DESC, id DESC
     """)
     suspend fun getRefundCandidates(purchaseId: Long, currency: String, since: LocalDateTime): List<TransactionEntity>
@@ -100,14 +103,16 @@ interface RefundLinkDao {
 
     /**
      * Re-derives both refund totals of [transactionId] from its live links, the one source
-     * of truth; a no-op (no `updated_at` bump) for a total that already agrees.
+     * of truth; a no-op (no `updated_at` bump) for a total that already agrees. A deleted row
+     * has neither: a link counts only while both its rows are live. Its links stay, and its
+     * restore syncs it again.
      */
     @Transaction
     suspend fun syncRefundTotals(transactionId: Long) {
         val current = getTransaction(transactionId) ?: return
-        val refunded = getLiveAmountsAsPurchase(transactionId).sumOrNull()
+        val refunded = if (current.isDeleted) null else getLiveAmountsAsPurchase(transactionId).sumOrNull()
         if (!sameAmount(refunded, current.refundedTotal)) setRefundedTotal(transactionId, refunded)
-        val linked = getLiveAmountsAsRefund(transactionId).sumOrNull()
+        val linked = if (current.isDeleted) null else getLiveAmountsAsRefund(transactionId).sumOrNull()
         if (!sameAmount(linked, current.refundLinkedTotal)) setRefundLinkedTotal(transactionId, linked)
     }
 
@@ -132,6 +137,18 @@ interface RefundLinkDao {
     @Query("SELECT EXISTS(SELECT 1 FROM refund_links WHERE purchase_id = :transactionId OR refund_id = :transactionId)")
     suspend fun hasLinks(transactionId: Long): Boolean
 
+    /** Every row with a money-back link, on either side, to a live or deleted row. */
+    @Query("SELECT purchase_id FROM refund_links UNION SELECT refund_id FROM refund_links")
+    suspend fun getLinkedIds(): List<Long>
+
+    /** [hasLinks] on the purchase side only. */
+    @Query("SELECT EXISTS(SELECT 1 FROM refund_links WHERE purchase_id = :transactionId)")
+    suspend fun hasLinksAsPurchase(transactionId: Long): Boolean
+
+    /** [hasLinks] on the refund side only. */
+    @Query("SELECT EXISTS(SELECT 1 FROM refund_links WHERE refund_id = :transactionId)")
+    suspend fun hasLinksAsRefund(transactionId: Long): Boolean
+
     /** Drops the old reimbursement mark: the links say what came back now. */
     @Query("UPDATE transactions SET reimbursement_status = NULL, reimbursed_by_id = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime') WHERE id = :purchaseId AND (reimbursement_status IS NOT NULL OR reimbursed_by_id IS NOT NULL)")
     suspend fun clearReimbursement(purchaseId: Long)
@@ -145,9 +162,16 @@ interface RefundLinkDao {
         MoneyBack.canBePurchase(purchase) && !isGoalLinked(purchase.id)
 
     /**
+     * Whether [refund] may pay money back: [MoneyBack.canBeRefund] and not put toward a goal.
+     * A goal contribution can't sit on a linked row, so linking one would lock its edits.
+     */
+    suspend fun canPayMoneyBack(refund: TransactionEntity): Boolean =
+        MoneyBack.canBeRefund(refund) && !isGoalLinked(refund.id)
+
+    /**
      * Links [purchaseId] to each requested refund in order, under the rules of #1525: a
      * purchase that can take money back ([canTakeMoneyBack]), refunds that can pay it
-     * ([MoneyBack.canBeRefund]) in the same currency and not linked to it yet, and never more
+     * ([canPayMoneyBack]) in the same currency and not linked to it yet, and never more
      * than is left on the purchase or free on the refund. A request with an amount links
      * exactly that or is skipped; one without takes the smaller of the two, as the picker
      * fills a purchase. Linking clears the refund's own budget impact. The purchase stays
@@ -164,7 +188,7 @@ interface RefundLinkDao {
             if (left.signum() <= 0) break
             if (refundId == purchaseId || isLinked(purchaseId, refundId)) continue
             val refund = getTransaction(refundId) ?: continue
-            if (!MoneyBack.canBeRefund(refund) || !refund.currency.equals(purchase.currency, ignoreCase = true)) continue
+            if (!canPayMoneyBack(refund) || !refund.currency.equals(purchase.currency, ignoreCase = true)) continue
             val room = MoneyBack.freeOn(refund).min(left)
             val amount = requested ?: room
             if (amount.signum() <= 0 || amount > room) continue
@@ -203,7 +227,7 @@ interface RefundLinkDao {
                 getLiveAmountsAsPurchase(row.id).fold(BigDecimal.ZERO, BigDecimal::add) <= row.amount
         }
         suspend fun holdsAsRefund(row: TransactionEntity) = refundHolds.getOrPut(row.id) {
-            MoneyBack.holdsAsRefund(row) && getLiveAmountsAsRefund(row.id).fold(BigDecimal.ZERO, BigDecimal::add) <= row.amount
+            MoneyBack.holdsAsRefund(row) && !isGoalLinked(row.id) && getLiveAmountsAsRefund(row.id).fold(BigDecimal.ZERO, BigDecimal::add) <= row.amount
         }
         val broken = links.filter { link ->
             val purchase = rows[link.purchaseId]

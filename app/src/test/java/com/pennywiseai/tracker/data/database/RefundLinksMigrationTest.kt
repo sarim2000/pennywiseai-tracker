@@ -92,12 +92,18 @@ class RefundLinksMigrationTest {
         )
         val deletedPayment = tx("INCOME", "100", deleted = true)
         val toDeleted = tx("EXPENSE", "100", status = "REIMBURSED", by = deletedPayment)
+        val goalPayment = tx("INCOME", "100")
+        val byGoalPayment = tx("EXPENSE", "100", status = "REIMBURSED", by = goalPayment)
+        connection.execSQL(
+            "INSERT INTO goal_contributions (id, uid, goal_id, amount, date, created_at, updated_at, transaction_id) " +
+                "VALUES (2, 'g2', 1, '100', '2026-11-10', 'x', 'x', $goalPayment)"
+        )
         val pending = tx("EXPENSE", "70", status = "PENDING")
 
         migrate()
 
         assertEquals(emptyList<Pair<Long, String>>(), allLinks())
-        listOf(inEgp, split, goal, toDeleted).forEach { assertEquals("REIMBURSED", column(it, "reimbursement_status")) }
+        listOf(inEgp, split, goal, toDeleted, byGoalPayment).forEach { assertEquals("REIMBURSED", column(it, "reimbursement_status")) }
         assertEquals("PENDING", column(pending, "reimbursement_status"))
     }
 

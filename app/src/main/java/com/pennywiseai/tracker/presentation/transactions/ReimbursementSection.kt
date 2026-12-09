@@ -190,7 +190,8 @@ private fun PurchaseRows(
             return@GroupedList
         }
         when (transaction.reimbursementStatus) {
-            ReimbursementStatus.PENDING -> GroupedRow(position = ListItemPosition.Single, onClick = onPickPayment.takeIf { canLink }) {
+            // Always opens the sheet: one that can't take links (a split bill) can still be paid back in cash.
+            ReimbursementStatus.PENDING -> GroupedRow(position = ListItemPosition.Single, onClick = onPickPayment) {
                 Icon(
                     Icons.Outlined.Schedule,
                     contentDescription = null,
@@ -199,7 +200,7 @@ private fun PurchaseRows(
                 )
                 RowLabels(
                     title = stringResource(R.string.reimburse_pending_title),
-                    subtitle = stringResource(R.string.reimburse_pending_subtitle).takeIf { canLink },
+                    subtitle = stringResource(R.string.reimburse_pending_subtitle),
                 )
                 IconButton(onClick = viewModel::clear, shapes = IconButtonDefaults.shapes()) {
                     Icon(
@@ -322,7 +323,9 @@ fun PaidBackBySheet(
         loading = false
     }
     val candidates by viewModel.candidates.collectAsStateWithLifecycle()
-    val rows = candidates.takeUnless { loading } ?: return
+    // A purchase that can't take links (a split bill) is offered "No linked payment" only.
+    val canLink by viewModel.canLink.collectAsStateWithLifecycle()
+    val rows = (candidates.takeUnless { loading } ?: return).takeIf { canLink }.orEmpty()
     var ticked by rememberSaveable(expense.id) { mutableStateOf(listOf<Long>()) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -339,11 +342,13 @@ fun PaidBackBySheet(
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.semantics { heading() },
                 )
-                Text(
-                    stringResource(R.string.reimburse_sheet_hint, expense.currency, expense.dateTime.format(AppDates.dateFormatter())),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (canLink) {
+                    Text(
+                        stringResource(R.string.reimburse_sheet_hint, expense.currency, expense.dateTime.format(AppDates.dateFormatter())),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             val byId = rows.associateBy { it.id }
             val left = MoneyBack.leftOn(expense)
@@ -418,7 +423,7 @@ fun PaidBackBySheet(
                         )
                     }
                 }
-                if (rows.isEmpty()) {
+                if (rows.isEmpty() && canLink) {
                     item(key = "empty") {
                         Text(
                             stringResource(R.string.reimburse_sheet_empty),

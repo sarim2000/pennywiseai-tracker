@@ -123,6 +123,30 @@ class BackupModelsTest {
             restored.receiptPath, restored.transferPairId, restored.reimbursementStatus, restored.reimbursedById))
     }
 
+    /**
+     * A backup from before money back (#1525, schema 76) has no refund_links, no
+     * total_refund_links counter and no refund totals on its rows: it restores with no
+     * links and every purchase at its full amount.
+     */
+    @Test
+    fun oldBackupWithoutMoneyBack_restoresNoLinks() {
+        val oldShape = """
+            {"_format":"PennyWise Backup v1.3",
+             "metadata":{"statistics":{"total_transactions":2,"total_loan_shares":0}},
+             "database":{"transactions":[
+              {"id":1,"amount":"400","merchantName":"Example shop","category":"Shopping","transactionType":"EXPENSE",
+               "dateTime":"2026-01-01T00:00:00","transactionHash":"synthetic-old-purchase"},
+              {"id":2,"amount":"150","merchantName":"Example shop","category":"Shopping","transactionType":"INCOME",
+               "dateTime":"2026-01-03T00:00:00","transactionHash":"synthetic-old-refund"}],
+             "loan_shares":[]}}
+        """.trimIndent()
+        val backup = backupJson.decodeFromString<PennyWiseBackup>(oldShape)
+        assertEquals(emptyList<Any>(), backup.database.refundLinks)
+        assertEquals(0, backup.metadata.statistics.totalRefundLinks)
+        assertEquals(listOf(null, null), backup.database.transactions.map { it.refundedTotal })
+        assertEquals(listOf(null, null), backup.database.transactions.map { it.refundLinkedTotal })
+    }
+
     /** #1690: a backup from before deleted records (no isDeleted key at all) restores every row live, as before. */
     @Test
     fun oldBackupWithoutDeletedRecords_restoresEveryRowLive() {

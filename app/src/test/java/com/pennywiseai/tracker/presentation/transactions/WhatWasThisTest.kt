@@ -125,6 +125,17 @@ class WhatWasThisTest {
     }
 
     @Test
+    fun `a row with money back linked is never taken as the other leg`() {
+        val out = txn(TransactionType.EXPENSE).copy(id = 1)
+        val into = txn(TransactionType.INCOME).copy(id = 2, accountNumber = "2222", dateTime = out.dateTime.plusMinutes(5))
+        val nearerLinked = into.copy(id = 3, refundLinkedTotal = java.math.BigDecimal.ONE, dateTime = out.dateTime.plusMinutes(1))
+        assertEquals(into, ownTransferPartner(out, listOf(out, nearerLinked, into), emptyMap()))
+        // Linked to a purchase in the trash: no total, but the link is still there.
+        val nearerDormant = into.copy(id = 4, dateTime = out.dateTime.plusMinutes(1))
+        assertEquals(into, ownTransferPartner(out, listOf(out, nearerDormant, into), emptyMap(), moneyBackIds = setOf(4L)))
+    }
+
+    @Test
     fun `the same amount at another scale still pairs`() {
         val out = txn(TransactionType.EXPENSE).copy(id = 1, amount = BigDecimal("100.00"))
         val into = txn(TransactionType.INCOME).copy(

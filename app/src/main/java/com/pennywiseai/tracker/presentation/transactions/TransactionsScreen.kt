@@ -379,13 +379,13 @@ fun TransactionsScreen(
     var searchFocusRequested by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(focusSearch) {
         if (focusSearch && !searchFocusRequested) {
-            searchFocusRequested = true
             // Opened from Home, the screen slides in: a request made before the field is
             // placed is dropped, so keep asking for a few frames until it lands.
             repeat(SEARCH_FOCUS_FRAMES) {
                 withFrameNanos { }
                 runCatching { searchFocusRequester.requestFocus() }
                 if (searchFocused) {
+                    searchFocusRequested = true
                     keyboardController?.show()
                     return@LaunchedEffect
                 }

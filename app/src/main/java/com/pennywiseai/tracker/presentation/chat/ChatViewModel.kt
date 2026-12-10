@@ -437,8 +437,15 @@ class ChatViewModel @Inject constructor(
             "not downloaded" in message -> UiText.Res(R.string.chat_error_model_not_downloaded)
             else -> {
                 android.util.Log.w(LlmRepository.TIMING, "Chat send failed (${error.javaClass.simpleName})")
-                // The reason on a 32-bit phone, and the way to get the storage back.
-                UiText.Res(if (canRunAiModel()) fallback else R.string.chat_error_model_unsupported)
+                // A model reply on a 32-bit install: the reason, and the way to get the storage
+                // back. Quick actions don't use the model and keep their own message.
+                UiText.Res(
+                    if (fallback == R.string.chat_error_generate_failed && !canRunAiModel()) {
+                        R.string.chat_error_model_unsupported
+                    } else {
+                        fallback
+                    }
+                )
             }
         }
     }

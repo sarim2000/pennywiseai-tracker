@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Money back (#1525): incoming money (a refund, a friend's share, cash) linked to the purchase it paid back -->
+    <!-- Purchase detail. %1$s is what came back, %2$s the purchase's amount -->
+    <!-- %1$s is an amount -->
+    <!-- Content description of the × on a linked row. %1$s is the other transaction's merchant -->
+    <!-- On money received, under the purchases it pays back. %1$s is an amount -->
+    <!-- "What paid it back?" sheet. %1$s is what a ticked payment gives, %2$s what was free on it -->
+    <!-- %1$s is what is still free on a payment that is partly linked already -->
+    <!-- %1$s is what has come back, %2$s the purchase's amount, %3$s what is left -->
+    <!-- %1$s is an amount, %2$s the purchase's budget month, e.g. "November 2026", or "25 Oct – 24 Nov 2026" when the budget month starts on another day -->
+    <!-- "What paid it back?" sheet, under the title, for a purchase that counts in no total: why no payment is listed -->
+    <!-- Transaction list: chip under a purchase's struck-through amount. %1$s is what it comes to -->
+    <!-- Transaction list: chip under the struck-through amount of money received that is linked. %1$s is what still counts as income, e.g. "+EGP 150" -->
+</resources>

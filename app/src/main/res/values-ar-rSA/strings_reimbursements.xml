@@ -35,7 +35,6 @@
     </plurals>
     <string name="reimburse_section_pending">قيد الانتظار</string>
     <string name="reimburse_section_done">تم استردادها</string>
-    <string name="reimburse_counts_note">المصروفات القابلة للاسترداد تبقى محسوبة ضمن الإنفاق. لاستثناء أحدها، افتحه وفعّل «استبعاد من التحليلات».</string>
     <string name="reimburse_empty_title">لا شيء للمطالبة باسترداده</string>
     <string name="reimburse_empty_description">افتح مصروفًا ستسترد قيمته، ثم اختر «تحديد كقابلة للاسترداد» من قائمته.</string>
     <!-- Settings → Planning -->

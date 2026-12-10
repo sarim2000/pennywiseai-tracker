@@ -375,8 +375,11 @@ fun TransactionsScreen(
 
     // Focus search field if requested
     var searchFocused by remember { mutableStateOf(false) }
+    // Once per visit: a rotation or theme change restarts this effect, and must not reopen the keyboard (#1685).
+    var searchFocusRequested by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(focusSearch) {
-        if (focusSearch) {
+        if (focusSearch && !searchFocusRequested) {
+            searchFocusRequested = true
             // Opened from Home, the screen slides in: a request made before the field is
             // placed is dropped, so keep asking for a few frames until it lands.
             repeat(SEARCH_FOCUS_FRAMES) {

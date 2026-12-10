@@ -344,8 +344,11 @@ fun TransactionsScreen(
     }
     
     // Focus search field if requested
+    // Once per visit: a rotation or theme change restarts this effect, and must not reopen the keyboard (#1685).
+    var searchFocusRequested by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(focusSearch) {
-        if (focusSearch) {
+        if (focusSearch && !searchFocusRequested) {
+            searchFocusRequested = true
             searchFocusRequester.requestFocus()
             keyboardController?.show()
         }

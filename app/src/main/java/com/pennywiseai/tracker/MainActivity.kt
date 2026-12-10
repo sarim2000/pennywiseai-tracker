@@ -138,6 +138,15 @@ class MainActivity : FragmentActivity() {
 
         registerQuickAddShortcut()
 
+        // Before Android 9 a recreated window hands focus to its first text field, which
+        // opens the keyboard after a rotation or theme change (#1685). The content frame
+        // takes that default focus instead; a tap or an explicit request still focuses a field.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            findViewById<android.view.ViewGroup>(android.R.id.content).apply {
+                isFocusableInTouchMode = true
+                descendantFocusability = android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS
+            }
+        }
         setContent {
             val hideStatusBar by userPreferencesRepository.hideStatusBar.collectAsStateWithLifecycle(initialValue = isStatusBarHidden)
             androidx.compose.runtime.CompositionLocalProvider(

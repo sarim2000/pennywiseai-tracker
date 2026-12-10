@@ -295,6 +295,14 @@ class LoanSplitTest {
     }
 
     @Test
+    fun `a card purchase splits like an expense`() = runBlocking {
+        txn(1, "1000", TransactionType.CREDIT)
+        repo.saveSplit(1, listOf(SplitShare("Alex", d("600"))))
+        assertEquals(0, d("600").compareTo(loanOf("Alex").remainingAmount))
+        assertEquals(0, d("400").compareTo(txns.getValue(1).countedAmount()))
+    }
+
+    @Test
     fun `only a valid split of an expense not marked as a loan saves`() = runBlocking {
         txn(1, "1000", TransactionType.INCOME)
         txn(2, "1000", loanId = 99)

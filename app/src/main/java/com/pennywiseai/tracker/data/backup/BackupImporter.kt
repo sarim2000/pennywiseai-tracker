@@ -966,8 +966,8 @@ class BackupImporter @Inject constructor(
             val source = bills[share.transactionId]?.singleOrNull() ?: return@guard false
             if (source.id <= 0 || source.transactionHash.isBlank() || hashes[source.transactionHash] != 1 ||
                 source.transactionHash != local.transactionHash || !profiles.matches(source, local) ||
-                source.isDeleted || local.isDeleted || source.transactionType != TransactionType.EXPENSE ||
-                local.transactionType != TransactionType.EXPENSE || loan.direction != LoanDirection.LENT ||
+                source.isDeleted || local.isDeleted || !com.pennywiseai.tracker.domain.loan.SplitRules.isBill(source.transactionType) ||
+                local.transactionType != source.transactionType || loan.direction != LoanDirection.LENT ||
                 !source.currency.equals(local.currency, true) || source.amount.compareTo(local.amount) != 0 ||
                 source.loanId != null || source.loanContribution != null || local.loanContribution != null ||
                 source.budgetImpactType == BudgetImpactType.DEDUCT_SPENT || local.budgetImpactType == BudgetImpactType.DEDUCT_SPENT ||
@@ -1337,7 +1337,7 @@ class BackupImporter @Inject constructor(
             val bill = checkNotNull(database.transactionDao().getTransactionById(transactionId)) { "Transaction $transactionId missing" }
             val loan = checkNotNull(dao.getLoanById(loanId)) { "Loan $loanId missing" }
             check(portableBillGuard?.invoke(share, bill, loan) != false) { "Portable bill no longer matches the archive" }
-            check(bill.transactionType == TransactionType.EXPENSE && bill.loanId == null) { "Bill $transactionId can't be split" }
+            check(com.pennywiseai.tracker.domain.loan.SplitRules.isBill(bill.transactionType) && bill.loanId == null) { "Bill $transactionId can't be split" }
             // A merge can map the bill onto a row here that has money back linked (#1525).
             check(!database.refundLinkDao().hasLinks(transactionId)) { "Bill $transactionId has money back linked" }
             check(bill.currency.equals(loan.currency, ignoreCase = true)) { "Share currency differs from its bill" }

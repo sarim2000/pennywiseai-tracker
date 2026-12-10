@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ══ Analytics screen ══ -->
+    <!-- %1$s = formatted refund amount -->
+    <!-- Group by picker (#422); the chip and menu show one of these -->
+    <!-- Content description of the lock beside a Pro-only grouping -->
+    <!-- Filters -->
+    <!-- List rows -->
+    <!-- Whole-number percentage, e.g. "42%" -->
+    <!-- Empty state -->
+    <!-- Summary card -->
+    <!-- Pie charts -->
+    <!-- Breakdown cards -->
+    <!-- ══ Budgets screen ══ -->
+    <!-- Budgets card the week after a budget cycle ends: %1$s is the month's name ("October ended under budget"), or the cycle's dates when it starts on another day than the 1st ("Sep 25 - Oct 24 ended under budget") -->
+    <!-- %1$s = budget name -->
+    <!-- %1$s = formatted amount -->
+    <!-- %1$s = weekday name -->
+    <!-- %1$d = days, %2$s = weekday name -->
+    <!-- %1$d = day of month the budget starts on -->
+    <!-- %1$d = days, %2$d = day of month -->
+    <!-- Date range, %1$s = start date, %2$s = end date -->
+    <!-- %1$s = date range, %2$d = days -->
+    <!-- %1$s = spent amount, %2$s = budget amount -->
+    <!-- ══ Plan tab: header and the Budgets section ══ -->
+    <!-- %1$s = month name, e.g. "November" -->
+    <!-- Under the amount left. %1$s = the month's total limit -->
+    <!-- Under the amount overspent. %1$s = the month's total limit -->
+    <!-- %1$d = days left, %2$s = amount that can be spent each day -->
+    <!-- Under a budget's amount: what's left of it, or how far past it -->
+    <!-- %1$s = spent, %2$s = limit -->
+    <!-- ══ Budget edit screen ══ -->
+    <!-- %1$s = weekday name -->
+    <!-- Link under budget_rollover_incomplete; opens the Exchange Rates screen -->
+    <!-- Shown while a budget is in the period rollover was turned on in, which carries nothing in -->
+    <!-- %1$s = start date, %2$s = end date, %3$s = reset rule (e.g. "Resets every Monday") -->
+    <!-- %1$s = transaction-type bucket name -->
+    <!-- ══ Budget history screen ══ -->
+    <!-- %1$s = budget amount, %2$d = percent used -->
+    <!-- ══ Categories screen ══ -->
+    <!-- %1$s = category name -->
+    <!-- %1$s = error detail -->
+    <!-- Category edit dialog -->
+    <!-- ══ Subscriptions screen ══ -->
+    <!-- %1$s = merchant name -->
+    <!-- %1$d = paid count, %2$d = active count -->
+    <!-- %1$s = date -->
+    <!-- Edit subscription dialog -->
+    <!-- %1$s = currency code -->
+    <!-- A plan that ends after a set number of payments (#1061). %1$d = paid, %2$d = total, %3$s = amount left -->
+    <!-- Mark-as-paid results (snackbar); %1$s = merchant, %2$s = next payment date -->
+    <!-- %1$s = merchant, %2$d = number of payments in the plan -->
+    <!-- ══ Mark-as-paid sheet ══ -->
+    <!-- %1$s = date -->
+    <!-- %1$s = formatted amount -->
+    <!-- %1$s = currency code -->
+    <!-- %1$s = relative date, %2$s = bank name -->
+    <!-- Month-end forecast row in the summary card -->
+    <!-- ══ Insights tab (redesign) ══ -->
+    <!-- Small line above the Insights title -->
+    <!-- Period picker: the third button, which opens the other periods -->
+    <!-- Hero label; %1$s = the period, e.g. "November" or "Current FY" -->
+    <!-- Hero label for a non-spend type view; %1$s = type (e.g. "Income"), %2$s = period -->
+    <!-- Short financial-year label under a bar; %1$s = two-digit end year, e.g. "26" -->
+    <!-- Change against the previous period. %1$d = percent, %2$s = previous period (e.g. "October") -->
+    <!-- The period is still running, so it is compared with the same days of the previous one -->
+    <!-- %1$s = average amount of one transaction -->
+    <!-- A suggested question; %1$s = a month, e.g. "August" -->
+</resources>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ══ App lock ══ -->
+    <!-- Biometric capability errors (also shown in Settings) -->
+    <!-- ══ SMS permission screen ══ -->
+    <!-- ══ Unrecognized SMS ══ -->
+    <!-- ══ Import statement ══ -->
+    <!-- ══ Upgrade sheet (Pro) — wording is Play-policy reviewed (#802); keep as-is ══ -->
+    <!-- License key dialog -->
+    <!-- ══ Onboarding ══ -->
+    <!-- ══ Chat (PennyWise AI) ══ -->
+    <!-- Example prompts: tapping one sends it to the on-device model as the user's message. -->
+    <!-- Chat confirm card for an AI-proposed action -->
+    <!-- Chat replies written by the app, not the model. %1$s in chat_line_* is a formatted amount -->
+    <!-- Chat prompt: bills due within the next %d days (PlanningRepository.BILLS_AHEAD_DAYS) -->
+    <!-- Chat prompt shown while bills wait past their date; tapping it lists them -->
+    <!-- Under a chat answer: opens the transactions behind its figures. %1$s in _in is what they are, joined by " · ": a category name, a date range like "1 Nov–16 Nov" and/or a currency code like "USD" -->
+    <!-- Under a chat answer: opens the screen it came from. %1$s is that screen's title, e.g. "Budgets" -->
+    <!-- Chat errors -->
+    <!-- A reply failed on a 32-bit phone, where the model can never load -->
+    <!-- By the model's Download button, only on a 32-bit phone; the button is disabled -->
+    <!-- ══ Smart Rules list ══ -->
+    <!-- Tags in front of a rule's two lines: when it matches, then what it does -->
+    <!-- Rule sharing (export / import) results -->
+    <!-- Apply rule to past transactions -->
+    <!-- ══ Create / edit rule ══ -->
+    <!-- Rule fields (pickers) -->
+    <!-- Rule operators (condition chips) -->
+    <!-- Transaction type labels (stored value stays the enum name) -->
+    <!-- Day-of-week chips (stored value is 1–7, Monday first) -->
+    <!-- Condition value inputs -->
+    <!-- The rule stores HH:mm; keep that pattern in the label. -->
+    <!-- The rule parses yyyy-MM-dd; keep that pattern (and the example) as-is. -->
+    <!-- Action editor -->
+    <!-- Rule preview sentence: "When <conditions>, <actions>" -->
+    <!-- field, operator, value -->
+    <!-- value, field -->
+    <!-- field, value -->
+</resources>

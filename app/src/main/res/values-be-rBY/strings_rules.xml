@@ -302,6 +302,8 @@
     <string name="chat_error_model_downloading">Мадэль спампоўваецца. Пачакайце.</string>
     <string name="chat_error_model_not_downloaded">AI-мадэль не спампавана. Спампуйце яе ў наладах.</string>
     <string name="chat_error_generate_failed">Не ўдалося стварыць адказ</string>
+    <!-- A reply failed on a 32-bit phone, where the model can never load -->
+    <!-- By the model's Download button, only on a 32-bit phone; the button is disabled -->
     <string name="chat_error_send_failed">Не ўдалося адправіць паведамленне</string>
     <string name="chat_error_no_storage">Недастаткова месца для спампоўкі</string>
     <string name="chat_error_download_unavailable">Спампоўка AI-мадэлі недаступная ў гэтай зборцы.</string>

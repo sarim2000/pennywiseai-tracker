@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The category icon picker (CategoryIconPicker) and the edit dialog's icon row. -->
+<resources>
+    <!-- %1$s = the search text -->
+    <!-- Picker sections -->
+    <!-- Icon names, shown under each tile and matched by search -->
+</resources>

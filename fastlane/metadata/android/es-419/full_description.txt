@@ -1,0 +1,32 @@
+Tu banco ya te envía un mensaje de texto cada vez que realizas una transacción. PennyWise lee esos mensajes de texto en tu celular y los convierte en un registro automático de gastos: sin necesidad de ingresar datos manualmente, sin registrarte, sin subir nada.
+
+★ Por qué PennyWise solicita permiso para enviar mensajes de texto
+La app funciona leyendo los SMS del banco; eso es todo lo que ofrece el producto. Todo ocurre en tu dispositivo: ningún servidor recibe nunca ningún mensaje, no hay que crear ninguna cuenta y el código fuente completo es público (AGPL-3.0), por lo que cualquiera puede verificar exactamente qué hace. ¿Prefieres no concederlo? Aún puedes agregar transacciones manualmente o importar un estado de cuenta en PDF.
+
+★ Seguimiento automático de gastos
+• Cada pago mediante UPI, cada transacción con tarjeta, cada retiro en cajero automático y cada transferencia bancaria se convierte en una transacción categorizada
+• 184 banks and payment services across 27 countries, with multi-currency support
+• Funciona con cualquier aplicación de UPI: lee los mensajes SMS de tu banco, no los de la aplicación
+• Una línea de tiempo de gastos clara y con función de búsqueda que se mantiene actualizada automáticamente
+
+★ Presupuestos y análisis
+
+• Establece presupuestos mensuales por categoría y sigue tu progreso a medida que vas gastando
+• Tendencias de gasto, desgloses por categoría y comparaciones mes a mes
+• Detección automática de suscripciones: identifica los pagos recurrentes que habías olvidado
+
+• Reglas inteligentes para clasificar automáticamente las transacciones a tu manera
+
+★ Asistente de IA integrado en el dispositivo
+Pregúntate: «¿Cuánto gasté en comida el mes pasado?», y obtén una respuesta precisa. El modelo de IA (Qwen 2.5) se ejecuta localmente en tu celular: sin llamadas a la API, sin nube, funciona sin conexión.
+
+★ Privacidad por diseño
+• No se requiere cuenta, inicio de sesión ni correo electrónico
+• Sin anuncios, sin rastreadores ni análisis de tus datos financieros
+• Nada sale de tu dispositivo
+• Código abierto (AGPL-3.0): lee el código tú mismo
+
+★ Gratis, con una actualización a la versión Pro opcional
+PennyWise es de uso libre. An optional Pro license adds unlimited custom rules, PDF statement imports, CSV export, duplicate-account merge and scheduled daily backups — and directly supports a solo developer building PennyWise independently. Already have a license key? Enter it under Settings → PennyWise Pro.
+
+Un administrador de finanzas, un planificador de presupuesto y un registro de gastos, todo en uno, para quienes odian tener que ingresar los gastos manualmente.

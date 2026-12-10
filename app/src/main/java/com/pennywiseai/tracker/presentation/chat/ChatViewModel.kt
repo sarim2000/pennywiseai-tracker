@@ -17,6 +17,7 @@ import com.pennywiseai.tracker.data.repository.ModelRepository
 import com.pennywiseai.tracker.data.repository.ModelState
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.ui.components.SETTLED_HOLD_MILLIS
+import com.pennywiseai.tracker.ui.components.canRunAiModel
 import com.pennywiseai.tracker.utils.Money
 import com.pennywiseai.tracker.utils.TokenUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -436,7 +437,8 @@ class ChatViewModel @Inject constructor(
             "not downloaded" in message -> UiText.Res(R.string.chat_error_model_not_downloaded)
             else -> {
                 android.util.Log.w(LlmRepository.TIMING, "Chat send failed (${error.javaClass.simpleName})")
-                UiText.Res(fallback)
+                // The reason on a 32-bit phone, and the way to get the storage back.
+                UiText.Res(if (canRunAiModel()) fallback else R.string.chat_error_model_unsupported)
             }
         }
     }

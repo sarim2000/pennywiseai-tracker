@@ -128,8 +128,6 @@ data class RuleCondition(
     val logicalOperator: LogicalOperator = LogicalOperator.AND
 ) {
     fun validate(): Boolean {
-        // A pattern that doesn't compile matches nothing, so the rule would silently never apply (#1643).
-        if (operator == ConditionOperator.REGEX_MATCHES && runCatching { Regex(value) }.isFailure) return false
         return value.isNotBlank() && when (field) {
             TransactionField.AMOUNT -> {
                 // Every amount comparison is numeric — EQUALS included, which the

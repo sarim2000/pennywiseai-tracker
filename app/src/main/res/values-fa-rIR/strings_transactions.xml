@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Export transactions dialog -->
+    <!-- Transaction detail: errors -->
+    <!-- Transaction types -->
+    <!-- Transaction detail -->
+    <!-- Opens the transactions list for this merchant; %1$s is its name -->
+    <!-- Opens the transactions list for this category; %1$s is its name -->
+    <!-- Unmarking leaves the loan's other transactions running the other way (e.g. undoing an overpayment that turned the loan around) -->
+    <!-- %1$s = person name, %2$s = formatted amount -->
+    <!-- %1$s = person name, %2$s = formatted amount -->
+    <!-- A repayment row on a loan. %1$s = person name -->
+    <!-- A repayment row on a loan. %1$s = person name -->
+    <!-- Part of a loan-linked transaction that is on the loan. %1$s = formatted amount -->
+    <!-- Part of a loan-linked transaction that counts as the user's own spending. %1$s = formatted amount -->
+    <!-- Part of a loan-linked transaction that counts as the user's own income. %1$s = formatted amount -->
+    <!-- Transaction totals card -->
+    <!-- Screen-reader text for the Transfer tile's figures with one account in view; %1$s is the amount -->
+    <!-- Transactions list -->
+    <!-- A day heading's breakdown under its net, one line per currency: money in, then money spent. -->
+    <!-- Add transaction / subscription -->
+    <!-- Transaction groups -->
+    <!-- Notification channel + the 14-day question for a trip with no end date -->
+    <!-- %1$s: the trip\'s name -->
+    <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
+    <!-- Recurring transactions -->
+    <!-- %1$s = frequency (e.g. Monthly), %2$s = next due date -->
+    <!-- %1$s = month name -->
+    <!-- Shared transaction components -->
+    <!-- Category picker row for money no category fits; opens "What was this?" -->
+    <!-- Walking the recap's unsorted rows: "2 of 3" -->
+    <!-- Quick cash add sheet (the widgets' + and the evening recap) -->
+    <!-- %1$s amount with currency, %2$s category -->
+    <!-- Amount sums: the operator row above the keyboard while an amount field has focus -->
+    <!-- The sum is unfinished or doesn't make sense yet, e.g. "12+" or "1..2" -->
+</resources>

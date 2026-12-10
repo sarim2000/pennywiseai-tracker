@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ══ Goals (#914). Words follow GLOSSARY.md. ══ -->
+    <!-- Budgets screen section -->
+    <!-- Goal card in the Plan tab -->
+    <!-- %1$s = amount -->
+    <!-- Create / edit -->
+    <!-- Detail -->
+    <!-- Snackbar when Add money takes a goal past 25 / 50 / 75% of its target -->
+    <!-- Add money / Take out / edit sheet -->
+    <!-- Add to goal from a transaction (#914) -->
+    <!-- Compact goal rows: Home card and widgets -->
+    <!-- Home-screen widgets -->
+    <!-- Sample content for the widget picker previews only -->
+</resources>

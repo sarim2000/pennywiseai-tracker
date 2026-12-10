@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ══ Settings screen ══ -->
+    <!-- Other words people type for these settings; search only, never shown. -->
+    <!-- Shared dialog actions -->
+    <!-- PennyWise Pro -->
+    <!-- Personalization -->
+    <!-- Currency -->
+    <!-- Budget -->
+    <!-- Contacts -->
+    <!-- Security -->
+    <!-- Data Management -->
+    <!-- Settings > Data: a backup file locked with a passphrase the user picks -->
+    <!-- Subtitle of both export rows while a backup export runs; they can't be tapped then -->
+    <!-- Below the passphrase field when creating an encrypted backup; Export stays off until it's met -->
+    <!-- Shown when the backup picked for Import Data is encrypted -->
+    <!-- Restore failed after the passphrase was entered; follows "Import failed: " -->
+    <!-- Settings > Data: exports every transaction as a CSV file -->
+    <!-- Settings > Data > Automatic Folder Backup: lock each daily backup with a passphrase -->
+    <!-- Asked before turning off encryption for automatic folder backups -->
+    <!-- Shown when the saved passphrase for automatic backups couldn't be unlocked; backups retry later -->
+    <!-- %1$s = date and time of the last backup -->
+    <!-- %1$s = date and time of the last backup, %2$d = PDF receipts it left out -->
+    <!-- Subtitle of Import Data while a restore runs; it can't be tapped then -->
+    <!-- Data Management → SMS Scan Period -->
+    <!-- %1$s = custom start date -->
+    <!-- Short badge next to the row, e.g. "3 mo" -->
+    <!-- %1$s = custom start date -->
+    <!-- Data Management → Delete all transactions dialog -->
+    <!-- %1$s = the confirmation word the user must type; it is not translated -->
+    <!-- %1$d = current number of transactions -->
+    <!-- %1$s = technical error detail -->
+    <!-- Data Management → Backup / import status -->
+    <!-- %1$s = technical error detail -->
+    <!-- The backup reached the folder, but the provider didn't confirm its file name -->
+    <!-- Data Management → Save backup dialog -->
+    <!-- Title of the Save/Share dialog when the backup was exported with a passphrase -->
+    <!-- Notifications -->
+    <!-- Dismiss the SMS app's alert for a bank SMS PennyWise already alerted on -->
+    <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
+    <!-- AI Features -->
+    <!-- %1$d = model size in megabytes -->
+    <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
+    <!-- Developer -->
+    <!-- Support & Community -->
+    <!-- %1$s = app version, e.g. 2.18.0 -->
+    <!-- Settings hub: section headers -->
+    <!-- Settings hub: the profile block and shortcut tiles -->
+    <!-- %1$d = position of the color in the picker, e.g. 3 -->
+    <!-- Settings hub: what each page holds. Keep to one line. -->
+    <!-- Settings pages: the short explanation at the top of each page -->
+    <!-- Settings pages: groups and rows -->
+    <!-- %1$s = date range of the current budget cycle, e.g. Nov 15 – Dec 14 -->
+    <!-- ══ Appearance screen ══ -->
+    <!-- Theme mode -->
+    <!-- Theme style -->
+    <!-- Fixed palettes ported from Mihon: proper names, not translated -->
+    <!-- Toggles -->
+    <!-- Navigation -->
+    <!-- Fonts -->
+    <!-- Google Sans Flex has Latin letters only; other scripts show in the system font. -->
+    <!-- ══ Webhooks screen ══ -->
+    <!-- Webhook card -->
+    <!-- %1$s = date and time of the last sync -->
+    <!-- %1$s = webhook name -->
+    <!-- Delete dialog -->
+    <!-- %1$s = webhook name -->
+    <!-- Delivery history -->
+    <!-- %1$s = what started the delivery (e.g. Manual), %2$s = date and time -->
+    <!-- Editor -->
+    <!-- %1$s = selected date range, e.g. Today -->
+    <!-- Date ranges -->
+    <!-- Status messages -->
+    <!-- Validation errors -->
+    <!-- %1$d = minimum hours, %2$d = maximum hours -->
+    <!-- ══ FAQ screen ══ -->
+    <!-- Transaction Types -->
+    <!-- SMS Parsing -->
+    <!-- Privacy & Data -->
+    <!-- AI Features -->
+    <!-- Account Management -->
+    <!-- Still need help -->
+</resources>

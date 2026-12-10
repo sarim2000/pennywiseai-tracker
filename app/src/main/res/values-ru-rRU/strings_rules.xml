@@ -305,6 +305,8 @@
     <string name="chat_error_model_downloading">Модель загружается. Пожалуйста, подождите.</string>
     <string name="chat_error_model_not_downloaded">Модель ИИ не загружена. Перейдите в Настройки для загрузки.</string>
     <string name="chat_error_generate_failed">Не удалось сгенерировать ответ</string>
+    <!-- A reply failed on a 32-bit phone, where the model can never load -->
+    <!-- By the model's Download button, only on a 32-bit phone; the button is disabled -->
     <string name="chat_error_send_failed">Не удалось отправить сообщение</string>
     <string name="chat_error_no_storage">Недостаточно места для загрузки</string>
     <string name="chat_error_download_unavailable">Загрузка модели ИИ в этой сборке недоступна.</string>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Menu item on the Budgets screen and a goal's screen: asks the launcher to place that widget -->
+    <!-- Challenge widget: the running Plan challenge (its title reuses the challenge_* strings) -->
+    <!-- %d: days left in the challenge, today included -->
+    <!-- The challenge's days are over; the last one counts once late bank messages are in -->
+    <!-- Bank messages can't be read, so no day counts -->
+    <!-- Some days count only once the app has read their bank messages; tapping the widget opens it -->
+    <!-- TalkBack for one of the widget's day dots, before its state (challenge_day_description); %1$d: the day's number in the challenge -->
+    <!-- TalkBack state of a day with spending (the widget doesn't list what counted) -->
+    <!-- TalkBack state of a day that hasn't settled yet (late messages, or messages still to read) -->
+    <!-- %1$s: the clean days, e.g. "1 of 3 days" -->
+    <!-- Quick-add entry points: QS tile + launcher long-press shortcut -->
+    <!-- Developer's public donation address, shown in the "Support development"
+         section on F-Droid builds (which have no Play billing). Intentionally
+         public (a name-based UPI VPA, not a phone number). -->
+    <!-- Top-bar eye, shown on every screen while the user has hidden amounts: tapping it shows them again -->
+    <!-- Docked nav action: a finished scan's result, shown for a beat in place of the icon -->
+    <!-- AI chat: the badge by the latest reply's mascot. Saved: the rows of an Add card were just saved -->
+    <!-- Developer mode: a screen showing the mascot in every shape and mood, for checking it on a device -->
+    <!-- The slider for the figure a shape draws (how full a jar is, where a gauge's needle sits). %1$d is a percentage -->
+    <!-- rd:home -->
+    <!-- Home hero under the budget meter: "₹4,264 spent of ₹40,000"; both are formatted amounts -->
+    <!-- Home row: this month's transactions still in Others -->
+    <!-- rd:insights -->
+    <!-- Chart selection: the × on the readout under a chart, and what TalkBack offers on a selected mark -->
+    <!-- What TalkBack offers on a chart mark that isn't selected, e.g. a day of the spending heatmap -->
+    <!-- The readout's action under a chart: opens the transactions behind the selected day, month or slice -->
+    <!-- What TalkBack says on the hero chart's last bar while that period is still running -->
+    <!-- What TalkBack says on the hero chart's last bar when that period has ended (e.g. Last month): the period the total above is for -->
+    <!-- What TalkBack offers on a hero chart bar that isn't selected; %1$s is the period, e.g. "October" -->
+    <!-- The readout under the hero chart names the selected period, then its days: "October · 1 Oct - 31 Oct" -->
+    <!-- The readout's action under the category donut: opens the selected category's detail sheet -->
+    <!-- What TalkBack reads for the Insights donut drawing -->
+    <!-- What TalkBack reads for a line chart: its name (%1$s), first and last date (%2$s, %3$s), then its highest and lowest amount (%4$s, %5$s) -->
+    <!-- rd:add -->
+    <!-- rd:browse -->
+    <!-- rd:plan -->
+    <!-- A day picked on a budget's pace chart: its date (%1$s), spent so far by then (%2$s), the even pace by then (%3$s), and how far over that pace (%4$s) -->
+    <!-- As above, %4$s under the even pace -->
+    <!-- As above, exactly on the even pace -->
+    <!-- rd:settings -->
+    <!-- rd:lead -->
+    <!-- Settings → Security, shown while App Lock is on -->
+    <!-- Goal widgets: what TalkBack reads for a goal's ring while amounts are hidden -->
+</resources>

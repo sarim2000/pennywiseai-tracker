@@ -466,6 +466,8 @@
     <string name="chat_error_model_downloading">جارٍ تنزيل النموذج. يُرجى الانتظار.</string>
     <string name="chat_error_model_not_downloaded">لم يتم تنزيل نموذج الذكاء الاصطناعي. انتقل إلى الإعدادات لتنزيله.</string>
     <string name="chat_error_generate_failed">تعذّر إنشاء رد</string>
+    <!-- A reply failed on a 32-bit phone, where the model can never load -->
+    <!-- By the model's Download button, only on a 32-bit phone; the button is disabled -->
     <string name="chat_error_send_failed">تعذّر إرسال الرسالة</string>
     <string name="chat_error_no_storage">لا توجد مساحة تخزين كافية للتنزيل</string>
     <string name="chat_error_download_unavailable">تنزيل نموذج الذكاء الاصطناعي غير متاح في هذا الإصدار.</string>

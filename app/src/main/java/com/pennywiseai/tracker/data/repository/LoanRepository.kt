@@ -527,7 +527,7 @@ class LoanRepository @Inject constructor(
     suspend fun saveSplit(transactionId: Long, shares: List<SplitShare>) = database.withTransaction {
         val txn = requireNotNull(transactionDao.getTransactionById(transactionId)) { "Transaction $transactionId not found" }
         if (shares.isNotEmpty()) {
-            require(txn.transactionType == TransactionType.EXPENSE) { "Only an expense can be split" }
+            require(SplitRules.isBill(txn.transactionType)) { "Only an expense or a card purchase can be split" }
             require(txn.loanId == null) { "Unmark the loan before splitting" }
             requireNoMoneyBack(transactionId)
             val error = SplitRules.validate(txn.amount, shares)

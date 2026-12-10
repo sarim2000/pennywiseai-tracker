@@ -257,4 +257,11 @@ class RuleConditionTest {
         )
         assertTrue(isRuleApplicableToTransactionType(rule, TransactionType.INCOME))
     }
+
+    @Test
+    fun `REGEX_MATCHES accepts a pattern that compiles and rejects one that does not`() {
+        fun regex(pattern: String) = RuleCondition(TransactionField.MERCHANT, ConditionOperator.REGEX_MATCHES, pattern)
+        assertTrue(regex("^UPI-.*").validate())
+        assertFalse(regex("UPI-(").validate())
+    }
 }

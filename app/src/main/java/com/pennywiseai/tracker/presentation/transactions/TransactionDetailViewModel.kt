@@ -1356,10 +1356,10 @@ class TransactionDetailViewModel @Inject constructor(
         // A transfer with neither leg would undo the old effect and apply nothing.
         if (transferWithoutLegs(fresh, merged)) return res(R.string.txn_detail_error_transfer_accounts)
         if (merged.isSelfTransfer()) return res(R.string.txn_detail_error_same_accounts)
-        // A split bill's shares (#346) are in its currency, on an expense, and within its amount.
+        // A split bill's shares (#346) are in its currency, on a row of its type, and within its amount.
         fresh.lentSharesTotal?.let { shares ->
             if (!fresh.currency.equals(merged.currency, ignoreCase = true)) return res(R.string.split_error_currency_locked)
-            if (merged.transactionType != TransactionType.EXPENSE) return res(R.string.split_error_type_locked)
+            if (merged.transactionType != fresh.transactionType) return res(R.string.split_error_type_locked)
             if (merged.amount < shares) return res(R.string.split_error_amount_below_shares)
         }
         // Money back (#1525) stays on a row that can still hold it.

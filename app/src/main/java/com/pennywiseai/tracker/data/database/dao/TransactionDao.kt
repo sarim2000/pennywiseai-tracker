@@ -858,7 +858,7 @@ interface TransactionDao {
                    WHERE seed.transaction_type = 'TRANSFER' AND candidate.transaction_type = 'TRANSFER'
                      AND seed.reference IS NOT NULL AND TRIM(seed.reference) != ''
                      AND candidate.reference = seed.reference
-                     AND candidate.currency = seed.currency AND candidate.amount = seed.amount
+                     AND candidate.currency = seed.currency AND CAST(candidate.amount AS REAL) = CAST(seed.amount AS REAL)
                      AND candidate.from_account IS seed.from_account AND candidate.to_account IS seed.to_account
                      AND julianday(candidate.date_time) BETWEEN julianday(seed.date_time, '-5 minutes') AND julianday(seed.date_time, '+5 minutes')
                ))

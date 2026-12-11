@@ -56,7 +56,7 @@ Features to make PennyWise a complete budget tracking replacement for spreadshee
 
 ### Custom Categories
 - User-created categories beyond the default set
-- Custom icons and colors
+- Custom icons and colors *(shipped: icon picker and color swatches in the category editor)*
 - Merge/split existing categories
 - Category suggestions based on merchant patterns
 

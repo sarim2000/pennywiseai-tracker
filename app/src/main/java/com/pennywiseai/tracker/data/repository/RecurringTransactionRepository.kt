@@ -78,13 +78,15 @@ class RecurringTransactionRepository @Inject constructor(
         var skippedCycles = 0
         for (template in due) {
             try {
-                database.withTransaction {
+                // Counts are added only after the transaction commits, so a
+                // rollback cannot inflate them.
+                val (createdDelta, skippedDelta) = database.withTransaction {
                     // A concurrent run (periodic vs one-shot catch-up) may have
                     // handled this template first; re-read inside the transaction
                     // so its schedule and skip count are not computed from the
                     // stale copy read before the loop.
-                    val fresh = dao.getById(template.id) ?: return@withTransaction
-                    if (fresh.nextDueDate.isAfter(today)) return@withTransaction
+                    val fresh = dao.getById(template.id) ?: return@withTransaction 0 to 0
+                    if (fresh.nextDueDate.isAfter(today)) return@withTransaction 0 to 0
                     val transaction = fresh.toTransaction()
                     val rowId = accountBalanceRepository.insertTransactionWithBalance(
                         transaction = transaction,
@@ -96,9 +98,12 @@ class RecurringTransactionRepository @Inject constructor(
                     // fresh row or a dedup no-op (-1): the intent is "this due
                     // date has been handled, move on".
                     dao.updateNextDueDate(fresh.id, nextDueDateAfter(fresh, today))
-                    if (rowId != -1L) created++
-                    skippedCycles += (fresh.dueOccurrencesThrough(today) - 1).coerceAtLeast(0)
+                    val createdDelta = if (rowId != -1L) 1 else 0
+                    val skippedDelta = (fresh.dueOccurrencesThrough(today) - 1).coerceAtLeast(0)
+                    createdDelta to skippedDelta
                 }
+                created += createdDelta
+                skippedCycles += skippedDelta
             } catch (e: Exception) {
                 // One bad template must not abort the rest of the batch.
                 Log.w(TAG, "Failed to materialize recurring template ${template.id}: ${e.message}", e)

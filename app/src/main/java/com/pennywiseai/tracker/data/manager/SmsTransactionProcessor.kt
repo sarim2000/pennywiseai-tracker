@@ -429,7 +429,10 @@ class SmsTransactionProcessor @Inject constructor(
             }
 
             if (card == null) {
-                val isCredit = (smsType.toEntityType() == TransactionType.CREDIT)
+                // A refund/reversal SMS is INCOME, so the type alone would create a
+                // debit card for a credit-card refund; the message names the card.
+                val isCredit = (smsType.toEntityType() == TransactionType.CREDIT) ||
+                    parsedTransaction.smsBody.contains("credit card", ignoreCase = true)
                 card = parsedTransaction.accountLast4?.let { accountLast4 ->
                     cardRepository.findOrCreateCard(
                         cardLast4 = accountLast4,
@@ -443,8 +446,9 @@ class SmsTransactionProcessor @Inject constructor(
                 Log.w(TAG, "Could not create/find card for ${parsedTransaction.bankName}")
                 null
             } else {
-                // Update card's balance
-                cardRepository.updateCardBalance(
+                // Update card's balance. A balance-less SMS (a refund names no
+                // balance) must not wipe the card's last known balance to null.
+                if (parsedTransaction.balance != null) cardRepository.updateCardBalance(
                     cardId = card.id,
                     balance = parsedTransaction.balance,
                     source = parsedTransaction.smsBody.take(200),

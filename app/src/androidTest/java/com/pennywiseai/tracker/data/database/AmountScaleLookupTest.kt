@@ -50,4 +50,21 @@ class AmountScaleLookupTest {
             dao.findPotentialDuplicatesByReference("123456789012", BigDecimal("64"), TransactionType.EXPENSE, "INR", "1234", from, to).size
         )
     }
+
+    /** #1629: a transfer's other leg is found when the two legs wrote the amount with different decimals. */
+    @Test fun transferLegsPairWhateverTheirScale() = runBlocking {
+        val dao = db.transactionDao()
+        fun leg(id: Long, amount: String, bank: String, account: String) = TransactionEntity(
+            id = id, amount = BigDecimal(amount), merchantName = "M", category = "Transfer",
+            transactionType = TransactionType.TRANSFER, dateTime = at, transactionHash = "t$id",
+            reference = "123456789012", currency = "INR", bankName = bank, accountNumber = account,
+            fromAccount = "1234", toAccount = "5678"
+        )
+        dao.insertTransaction(leg(1, "640", "Bank A", "1234"))
+        // Reached only by pairing with leg 1: another bank's row, no from-bank recorded.
+        dao.insertTransaction(leg(2, "640.00", "Bank B", "5678"))
+        dao.insertTransaction(leg(3, "640.01", "Bank B", "5678").copy(reference = "123456789012"))
+
+        assertEquals(listOf(1L, 2L), dao.getAccountTransferLegRefIds("Bank A", "1234").sorted())
+    }
 }

@@ -68,11 +68,14 @@ class RecurringTransactionRepository @Inject constructor(
      *
      * A template that missed several cycles (device off) materialises ONCE and
      * its schedule is fast-forwarded past today, rather than back-filling a
-     * burst of historical transactions.
+     * burst of historical transactions. The cycles beyond the first are
+     * counted in [MaterializeResult.skippedCycles] so the skip is visible
+     * instead of silent.
      */
-    suspend fun materializeDue(today: LocalDate = LocalDate.now()): Int {
+    suspend fun materializeDue(today: LocalDate = LocalDate.now()): MaterializeResult {
         val due = dao.getDue(today)
         var created = 0
+        var skippedCycles = 0
         for (template in due) {
             try {
                 database.withTransaction {
@@ -88,14 +91,18 @@ class RecurringTransactionRepository @Inject constructor(
                     // date has been handled, move on".
                     dao.updateNextDueDate(template.id, nextDueDateAfter(template, today))
                     if (rowId != -1L) created++
+                    skippedCycles += (template.dueOccurrencesThrough(today) - 1).coerceAtLeast(0)
                 }
             } catch (e: Exception) {
                 // One bad template must not abort the rest of the batch.
                 Log.w(TAG, "Failed to materialize recurring template ${template.id}: ${e.message}", e)
             }
         }
-        return created
+        return MaterializeResult(created, skippedCycles)
     }
+
+    /** What a [materializeDue] run did: rows created, and due cycles skipped (device-off catch-up). */
+    data class MaterializeResult(val created: Int, val skippedCycles: Int)
 
     /**
      * The first occurrence strictly after [today], stepping by the template's

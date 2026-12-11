@@ -108,6 +108,22 @@ data class RecurringTransactionEntity(
      * the 28th permanently after February; anchoring to [dayOfMonth] each step
      * keeps it on the 31st (clamped only for that short month). #706
      */
+    /**
+     * Occurrences due on or before [today], starting at [nextDueDate]: every
+     * step of [nextDueAfter] that still lands on or before [today] counts.
+     * Materialisation creates a row for the first and skips the rest, so
+     * callers report `dueOccurrencesThrough(today) - 1` as skipped cycles.
+     */
+    fun dueOccurrencesThrough(today: LocalDate): Int {
+        var count = 0
+        var due = nextDueDate
+        while (!due.isAfter(today)) {
+            count++
+            due = nextDueAfter(due)
+        }
+        return count
+    }
+
     fun nextDueAfter(from: LocalDate): LocalDate = when (frequency) {
         RecurringFrequency.DAILY -> from.plusDays(1)
         RecurringFrequency.WEEKLY -> from.plusWeeks(1) // +7d preserves the weekday

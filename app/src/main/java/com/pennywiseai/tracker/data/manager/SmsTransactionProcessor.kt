@@ -430,9 +430,17 @@ class SmsTransactionProcessor @Inject constructor(
 
             if (card == null) {
                 // A refund/reversal SMS is INCOME, so the type alone would create a
-                // debit card for a credit-card refund; the message names the card.
+                // debit card for a credit-card refund. The message names the card
+                // ("Credit Card 1111") — anchor the phrase to this card's number so a
+                // merchant merely named like one (a debit charge at "CREDIT CARD
+                // SERVICES") cannot flip the type.
+                val body = parsedTransaction.smsBody
+                val namesCreditCard = parsedTransaction.accountLast4?.let { last4 ->
+                    val idx = body.indexOf("credit card", ignoreCase = true)
+                    idx >= 0 && body.indexOf(last4, idx) in idx..idx + 40
+                } ?: false
                 val isCredit = (smsType.toEntityType() == TransactionType.CREDIT) ||
-                    parsedTransaction.smsBody.contains("credit card", ignoreCase = true)
+                    (smsType.toEntityType() == TransactionType.INCOME && namesCreditCard)
                 card = parsedTransaction.accountLast4?.let { accountLast4 ->
                     cardRepository.findOrCreateCard(
                         cardLast4 = accountLast4,

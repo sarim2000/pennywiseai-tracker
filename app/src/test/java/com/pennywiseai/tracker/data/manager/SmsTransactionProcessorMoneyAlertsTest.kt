@@ -536,7 +536,7 @@ class SmsTransactionProcessorMoneyAlertsTest {
             @Suppress("UNCHECKED_CAST")
             (args[4] as (BigDecimal?) -> AccountBalanceEntity)(BigDecimal("1000")).also { saved.captured = it }
         }
-        val refundBody = "Refund initiated: Amt: Rs.50.00 on HDFC Bank Credit Card 1111."
+        val refundBody = "Refund initiated: Amt: Rs.50.00 on HDFC Bank Credit Card 4321."
         val refund = parsed(balance = null).copy(
             type = TransactionType.INCOME, isFromCard = true, smsBody = refundBody,
         )
@@ -547,6 +547,32 @@ class SmsTransactionProcessorMoneyAlertsTest {
         assertTrue(creditSlot.captured)
         assertEquals(BigDecimal("950"), saved.captured.balance)
         coVerify(exactly = 0) { cards.updateCardBalance(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a debit charge at a merchant named like a credit card stays a debit card`() = runBlocking {
+        coEvery { cards.getCard(bank, account) } returns null
+        val creditSlot = slot<Boolean>()
+        coEvery { cards.findOrCreateCard(any(), any(), capture(creditSlot)) } returns
+            CardEntity(cardLast4 = account, cardType = CardType.DEBIT, bankName = bank)
+        coEvery { cards.updateCardBalance(any(), any(), any(), any()) } returns Unit
+        coEvery { balances.getLatestBalance(bank, account) } returns null
+        val saved = slot<AccountBalanceEntity>()
+        coEvery { balances.insertSmsTransactionBalance(bank, account, any(), any(), any()) } answers {
+            @Suppress("UNCHECKED_CAST")
+            (args[4] as (BigDecimal?) -> AccountBalanceEntity)(null).also { saved.captured = it }
+        }
+        val body = "Your debit card ending with#4321 was charged at CREDIT CARD SERVICES"
+        val charge = parsed(balance = null).copy(
+            type = TransactionType.EXPENSE, isFromCard = true, smsBody = body,
+        )
+
+        val result = processor.saveParsedTransaction(charge, body)
+
+        assertTrue(result.reason, result.success)
+        assertFalse(creditSlot.captured)
+        assertFalse(saved.captured.isCreditCard)
+        assertEquals(BigDecimal("-50"), saved.captured.balance)
     }
 
     @Test

@@ -210,7 +210,7 @@ private fun VoicePane(
     fun route(text: String) {
         midRecording = false
         when (
-            val route = QuickAddActivity.voiceRoute(text, categories, setup.baseCurrency, setup.chatOpen, setup.modelReady) {
+            val route = QuickAddActivity.voiceRoute(text, categories, setup.baseCurrency, setup.chatOpen, setup.modelReady, banks = setup.balances.map { it.bankName }) {
                 CategoryMapping.label(context, it)
             }
         ) {

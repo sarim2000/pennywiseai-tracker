@@ -54,6 +54,13 @@ class VoiceEntryTest {
     fun `money sent to someone else is still a spend`() {
         assertEquals(TransactionType.EXPENSE, entry("transferred 500 to Sam").type)
         assertEquals(TransactionType.EXPENSE, entry("sent 500 to my brother").type)
+        assertEquals(TransactionType.EXPENSE, entry("Transferred 500 from HDFC to Sam").type)
+        // A bank named bare counts only when the user has an account there.
+        assertEquals(TransactionType.EXPENSE, entry("transferred 500 from HDFC to SBI").type)
+        assertEquals(
+            TransactionType.TRANSFER,
+            VoiceEntry.parse("transferred 500 from HDFC to SBI", categories, "JOD", today, banks = listOf("SBI"))!!.type
+        )
     }
 
     @Test

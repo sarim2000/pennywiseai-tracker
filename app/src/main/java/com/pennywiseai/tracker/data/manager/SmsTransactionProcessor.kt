@@ -436,8 +436,16 @@ class SmsTransactionProcessor @Inject constructor(
                 // SERVICES") cannot flip the type.
                 val body = parsedTransaction.smsBody
                 val namesCreditCard = parsedTransaction.accountLast4?.let { last4 ->
-                    val idx = body.indexOf("credit card", ignoreCase = true)
-                    idx >= 0 && body.indexOf(last4, idx) in idx..idx + 40
+                    // Any "credit card" occurrence anchored to this card's number
+                    // counts: a merchant named "CREDIT CARD SERVICES" may precede
+                    // the genuine "credit card#4321" mention in the same message.
+                    var idx = body.indexOf("credit card", ignoreCase = true)
+                    var found = false
+                    while (idx >= 0 && !found) {
+                        found = body.indexOf(last4, idx) in idx..idx + 40
+                        idx = body.indexOf("credit card", idx + 1, ignoreCase = true)
+                    }
+                    found
                 } ?: false
                 val isCredit = (smsType.toEntityType() == TransactionType.CREDIT) ||
                     (smsType.toEntityType() == TransactionType.INCOME && namesCreditCard)

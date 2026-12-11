@@ -3,11 +3,11 @@ package com.pennywiseai.tracker.data.database.entity
 import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.PrimaryKey
+import kotlinx.serialization.Contextual
+import kotlinx.serialization.Serializable
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
-import kotlinx.serialization.Contextual
-import kotlinx.serialization.Serializable
 
 /**
  * A user-defined recurring / scheduled MANUAL transaction template (#706).
@@ -102,13 +102,6 @@ data class RecurringTransactionEntity(
     val updatedAt: LocalDateTime = LocalDateTime.now(),
 ) {
     /**
-     * The next due date strictly after [from], **re-anchored** to this
-     * template's [dayOfMonth] / [dayOfWeek]. Stepping off the previous
-     * (possibly day-clamped) date would let a day-31 monthly template drift to
-     * the 28th permanently after February; anchoring to [dayOfMonth] each step
-     * keeps it on the 31st (clamped only for that short month). #706
-     */
-    /**
      * Occurrences due on or before [today], starting at [nextDueDate]: every
      * step of [nextDueAfter] that still lands on or before [today] counts.
      * Materialisation creates a row for the first and skips the rest, so
@@ -124,6 +117,13 @@ data class RecurringTransactionEntity(
         return count
     }
 
+    /**
+     * The next due date strictly after [from], **re-anchored** to this
+     * template's [dayOfMonth] / [dayOfWeek]. Stepping off the previous
+     * (possibly day-clamped) date would let a day-31 monthly template drift to
+     * the 28th permanently after February; anchoring to [dayOfMonth] each step
+     * keeps it on the 31st (clamped only for that short month). #706
+     */
     fun nextDueAfter(from: LocalDate): LocalDate = when (frequency) {
         RecurringFrequency.DAILY -> from.plusDays(1)
         RecurringFrequency.WEEKLY -> from.plusWeeks(1) // +7d preserves the weekday

@@ -40,6 +40,23 @@ class VoiceEntryTest {
     }
 
     @Test
+    fun `money moved between the user's own accounts is a transfer, with no category`() {
+        val e = entry("Transferred 2000 from HDFC bank to SBI Bank")
+        assertEquals(TransactionType.TRANSFER, e.type)
+        assertEquals(0, e.amount.compareTo(BigDecimal(2000)))
+        assertNull(e.category)
+        assertEquals("HDFC Bank", VoiceEntry.transferSource(e.merchant, listOf("SBI", "HDFC Bank")) { it })
+        assertEquals(TransactionType.TRANSFER, entry("moved 500 to my savings").type)
+        assertNull(VoiceEntry.transferSource(entry("moved 500 to my savings").merchant, listOf("SBI")) { it })
+    }
+
+    @Test
+    fun `money sent to someone else is still a spend`() {
+        assertEquals(TransactionType.EXPENSE, entry("transferred 500 to Sam").type)
+        assertEquals(TransactionType.EXPENSE, entry("sent 500 to my brother").type)
+    }
+
+    @Test
     fun `a bare weekday is not dated today, it goes to the model`() {
         assertNull(parse("taxi 30 monday"))
         assertNull(parse("تاكسي ٣٠ يوم الاثنين"))

@@ -150,9 +150,24 @@ fun QuickAddSheet(
             VoicePane(
                 setup = s,
                 onEntry = {
-                    heard = it
-                    panes.removeState(FORM_PANE)
-                    listening = false
+                    if (it.type == TransactionType.TRANSFER) {
+                        // This sheet records a spend or income; a transfer needs the full form's two accounts (#1539).
+                        onMoreDetails(
+                            QuickAddDraft(
+                                amount = it.amount.stripTrailingZeros().toPlainString(),
+                                merchant = "",
+                                category = null,
+                                type = TransactionType.TRANSFER,
+                                currency = it.currency,
+                                account = VoiceEntry.transferSource(it.merchant, s.balances) { a -> a.bankName },
+                                day = it.date.takeIf { d -> d != LocalDate.now() }
+                            )
+                        )
+                    } else {
+                        heard = it
+                        panes.removeState(FORM_PANE)
+                        listening = false
+                    }
                 },
                 onAsk = onAsk,
                 onType = { listening = false }

@@ -42,16 +42,36 @@ data class VoiceEntry(
             if (daysAgo == 0 && WEEKDAY.containsMatchIn(text)) return null
             val amount = ChatMessageFacts.statedAmounts(ChatMessageFacts.withoutDays(text)).singleOrNull()
                 ?.abs()?.takeIf { it.signum() > 0 } ?: return null
-            val type = TransactionDraft.statedType(text, amount) ?: TransactionType.EXPENSE
+            // A transfer is neither a spend nor income; the sheet hands it to the full form (#1539).
+            val type = if (TRANSFER.containsMatchIn(text)) TransactionType.TRANSFER else TransactionDraft.statedType(text, amount) ?: TransactionType.EXPENSE
             val merchant = merchantOf(text)
             return VoiceEntry(
                 amount = amount,
                 currency = ChatMessageFacts.currency(text, null, baseCurrency),
                 type = type,
                 merchant = merchant,
-                category = categoryOf(merchant, type, categories, label),
+                category = if (type == TransactionType.TRANSFER) null else categoryOf(merchant, type, categories, label),
                 date = today.minusDays(daysAgo.toLong()),
             )
+        }
+
+        // "Transferred 2000 from HDFC to SBI", "moved 500 to my savings". Not "transferred 500 to
+        // Sam" or "to my brother": money sent to someone else is a spend.
+        // ponytail: English only; other languages stay a spend the user can switch with the Transfer button.
+        private val TRANSFER = Regex(
+            "\\b(?:transferr?ed|transfer|moved)\\b.*(?:\\bfrom\\b.+\\bto\\b|\\bto\\s+(?:my\\s+)?(?:\\w+\\s+)?(?:savings|account|wallet)\\b)",
+            RegexOption.IGNORE_CASE
+        )
+
+        /**
+         * The account a spoken transfer leaves: the first of [accounts] whose bank is named
+         * between "from" and "to" in [words] ([VoiceEntry.merchant]). Null when none is: the user picks.
+         */
+        fun <T> transferSource(words: String, accounts: List<T>, bankName: (T) -> String): T? {
+            val from = Regex("\\bfrom\\b(.+?)(?:\\bto\\b|$)", RegexOption.IGNORE_CASE).find(words)?.groupValues?.get(1)?.lowercase() ?: return null
+            return accounts.firstOrNull { a ->
+                bankName(a).lowercase().removeSuffix(" bank").trim().let { it.isNotEmpty() && Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(from) }
+            }
         }
 
         /** A question or a plan: for Chat, which keeps it until the model is there. */

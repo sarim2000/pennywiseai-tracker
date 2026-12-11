@@ -79,19 +79,25 @@ class RecurringTransactionRepository @Inject constructor(
         for (template in due) {
             try {
                 database.withTransaction {
-                    val transaction = template.toTransaction()
+                    // A concurrent run (periodic vs one-shot catch-up) may have
+                    // handled this template first; re-read inside the transaction
+                    // so its schedule and skip count are not computed from the
+                    // stale copy read before the loop.
+                    val fresh = dao.getById(template.id) ?: return@withTransaction
+                    if (fresh.nextDueDate.isAfter(today)) return@withTransaction
+                    val transaction = fresh.toTransaction()
                     val rowId = accountBalanceRepository.insertTransactionWithBalance(
                         transaction = transaction,
-                        bankName = template.bankName,
-                        accountLast4 = template.accountLast4,
+                        bankName = fresh.bankName,
+                        accountLast4 = fresh.accountLast4,
                         joinTrip = false // a scheduled bill, left out of trips like subscriptions
                     )
                     // Advance the schedule regardless of whether the insert was a
                     // fresh row or a dedup no-op (-1): the intent is "this due
                     // date has been handled, move on".
-                    dao.updateNextDueDate(template.id, nextDueDateAfter(template, today))
+                    dao.updateNextDueDate(fresh.id, nextDueDateAfter(fresh, today))
                     if (rowId != -1L) created++
-                    skippedCycles += (template.dueOccurrencesThrough(today) - 1).coerceAtLeast(0)
+                    skippedCycles += (fresh.dueOccurrencesThrough(today) - 1).coerceAtLeast(0)
                 }
             } catch (e: Exception) {
                 // One bad template must not abort the rest of the batch.

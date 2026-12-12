@@ -79,7 +79,12 @@ open class AccountBalanceRepository @Inject constructor(
      * too (#1621): a later row whose SMS stated its available limit (#486) keeps
      * that available, so its limit moves with its balance; a later row whose
      * limit is the one before it (copied, or set by the user) follows that row's
-     * limit instead; see [shiftDerivedRowsAfter].
+     * limit instead; see [shiftDerivedRowsAfter]. Another transaction's row at [at] (a
+     * transfer's leg, or a second SMS in the same second, #1545) keeps its place: the new
+     * row goes to the first free millisecond after it, as the unique index would replace
+     * it, and builds on the balance just before that. This transaction's own row at [at]
+     * is replaced, so processing it again writes no second row. [build] may run twice, so
+     * it must be pure.
      */
     suspend fun insertSmsTransactionBalance(
         bankName: String,
@@ -88,8 +93,25 @@ open class AccountBalanceRepository @Inject constructor(
         rebuildStartedAt: LocalDateTime? = null,
         build: (before: BigDecimal?) -> AccountBalanceEntity
     ): AccountBalanceEntity = database.withTransaction {
-        val before = accountBalanceDao.getBalanceAtOrBefore(bankName, accountLast4, at)
-        val row = build(before?.balance)
+        var before = accountBalanceDao.getBalanceAtOrBefore(bankName, accountLast4, at)
+        var row = build(before?.balance)
+        val txnId = row.transactionId
+        fun AccountBalanceEntity.isOtherTransactions() = transactionId != null && transactionId != txnId
+        var stamp = at
+        val atRow = before?.takeIf { it.timestamp == at }
+        if (atRow != null && atRow.isOtherTransactions()) {
+            // Past it, every row not this transaction's keeps its place too.
+            stamp = at.plusNanos(1_000_000)
+            while (true) {
+                val there = accountBalanceDao.getBalanceAtOrBefore(bankName, accountLast4, stamp)
+                    ?.takeIf { it.timestamp == stamp }
+                if (there == null || (txnId != null && there.transactionId == txnId)) break
+                stamp = stamp.plusNanos(1_000_000)
+            }
+            // The newest row strictly before it: one of its own there is replaced.
+            before = accountBalanceDao.getBalanceAtOrBefore(bankName, accountLast4, stamp.minusNanos(1))
+            row = build(before?.balance).copy(timestamp = stamp)
+        }
         accountBalanceDao.insertBalance(row)
         shiftDerivedRowsAfter(
             bankName, accountLast4, at, row.balance - (before?.balance ?: BigDecimal.ZERO), rebuildStartedAt,

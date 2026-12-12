@@ -542,7 +542,7 @@ final class ChatViewModel: ObservableObject {
                 lines.append(ChatLine(text: line, isUser: false))
                 cardOutcome = "The user tapped the card's button. \(line)"
             } catch {
-                self.error = "Couldn't apply that: \(error.localizedDescription)"
+                self.error = String(localized: "Couldn't apply that: \(error.localizedDescription)")
             }
         }
     }
@@ -610,23 +610,23 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
-    static let chatFull = "Chat is full. Start a new chat to keep going."
+    static var chatFull: String { String(localized: "Chat is full. Start a new chat to keep going.") }
 
     private static func message(for error: Error) -> String {
         if #available(iOS 27.0, *), let e = error as? LanguageModelError {
             if case .contextSizeExceeded = e { return chatFull }
-            if case .guardrailViolation = e { return "I can't help with that one." }
+            if case .guardrailViolation = e { return String(localized: "I can't help with that one.") }
         }
         if let e = error as? LanguageModelSession.GenerationError {
             switch e {
             case .exceededContextWindowSize: return chatFull
-            case .guardrailViolation, .refusal: return "I can't help with that one."
-            case .unsupportedLanguageOrLocale: return "PennyWise AI doesn't support this language yet."
-            case .assetsUnavailable: return "Apple Intelligence is still getting ready. Try again in a few minutes."
+            case .guardrailViolation, .refusal: return String(localized: "I can't help with that one.")
+            case .unsupportedLanguageOrLocale: return String(localized: "PennyWise AI doesn't support this language yet.")
+            case .assetsUnavailable: return String(localized: "Apple Intelligence is still getting ready. Try again in a few minutes.")
             default: break
             }
         }
-        return "PennyWise AI couldn't answer that. Try again."
+        return String(localized: "PennyWise AI couldn't answer that. Try again.")
     }
 
     #if DEBUG

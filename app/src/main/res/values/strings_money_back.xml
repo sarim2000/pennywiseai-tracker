@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Money back (#1525): incoming money (a refund, a friend's share, cash) linked to the purchase it paid back -->
+    <string name="money_back_error_unlink_first">This transaction has money back linked. Unlink it first.</string>
+
+    <!-- Purchase detail. %1$s is what came back, %2$s the purchase's amount -->
+    <string name="money_back_section_title">Paid back · %1$s of %2$s</string>
+    <string name="money_back_link">Link money back</string>
+    <!-- %1$s is an amount -->
+    <string name="money_back_left">%1$s left to come back</string>
+    <!-- Content description of the × on a linked row. %1$s is the other transaction's merchant -->
+    <string name="money_back_unlink">Unlink %1$s</string>
+    <!-- On money received, under the purchases it pays back. %1$s is an amount -->
+    <string name="money_back_not_linked">%1$s not linked, counts as income</string>
+
+    <!-- "What paid it back?" sheet. %1$s is what a ticked payment gives, %2$s what was free on it -->
+    <string name="money_back_sheet_uses">uses %1$s of %2$s</string>
+    <!-- %1$s is what is still free on a payment that is partly linked already -->
+    <string name="money_back_sheet_free">%1$s free</string>
+    <string name="money_back_sheet_nothing_left">Nothing left to pay back</string>
+    <!-- %1$s is what has come back, %2$s the purchase's amount, %3$s what is left -->
+    <string name="money_back_sheet_progress">%1$s of %2$s · %3$s left</string>
+    <!-- %1$s is an amount, %2$s the purchase's budget month, e.g. "November 2026", or "25 Oct – 24 Nov 2026" when the budget month starts on another day -->
+    <string name="money_back_sheet_moves">%1$s comes off the spending of %2$s</string>
+    <string name="money_back_sheet_link">Link</string>
+
+    <!-- "What paid it back?" sheet, under the title, for a purchase that counts in no total: why no payment is listed -->
+    <string name="money_back_uncounted_card">Card spend isn\'t counted as spending, so money back has nothing to come off. To link a refund, turn on Count card spend as expense in Settings → Accounts &amp; categories.</string>
+    <string name="money_back_uncounted_ignored">This account is ignored, so its spending isn\'t counted and money back has nothing to come off.</string>
+
+    <!-- Transaction list: chip under a purchase's struck-through amount. %1$s is what it comes to -->
+    <string name="money_back_after_refunds">%1$s after refunds</string>
+    <!-- Transaction list: chip under the struck-through amount of money received that is linked. %1$s is what still counts as income, e.g. "+EGP 150" -->
+    <string name="money_back_left_as_income">%1$s left as income</string>
+</resources>

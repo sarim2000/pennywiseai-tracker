@@ -92,7 +92,7 @@ struct SplitDraft {
 
     /// Why this can't be saved yet, or nil when it can: the same rule the database write checks.
     var problem: String? {
-        guard let splits else { return "Enter an amount for each part." }
+        guard let splits else { return String(localized: "Enter an amount for each part.") }
         return TransactionSplits.shared.problem(parentAmountMinor: totalMinor, parts: splits)
     }
 

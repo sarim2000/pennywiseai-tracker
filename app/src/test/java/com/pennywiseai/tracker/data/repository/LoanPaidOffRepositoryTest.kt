@@ -11,6 +11,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.domain.loan.LoanOverflow
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
@@ -28,7 +29,7 @@ import java.time.LocalDateTime
 class LoanPaidOffRepositoryTest {
     private val loanDao = mockk<LoanDao>(relaxed = true)
     private val transactionDao = mockk<TransactionDao>(relaxed = true)
-    private val database = mockk<PennyWiseDatabase>()
+    private val database = mockk<PennyWiseDatabase> { every { refundLinkDao() } returns mockk(relaxed = true) }
     private val repo = LoanRepository(loanDao, transactionDao, database)
 
     /** ₹130 lent: the loan and its rows as stored. */

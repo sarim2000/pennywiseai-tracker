@@ -12,6 +12,7 @@ struct CurrencyPickerScreen: View {
         return Self.currencies.filter {
             $0.code.lowercased().contains(query) ||
             $0.name.lowercased().contains(query) ||
+            $0.localizedName.lowercased().contains(query) ||
             $0.symbol.lowercased().contains(query)
         }
     }
@@ -33,7 +34,7 @@ struct CurrencyPickerScreen: View {
                         Text(currency.code)
                             .font(AppTypography.body)
                             .foregroundStyle(.primary)
-                        Text(currency.name)
+                        Text(currency.localizedName)
                             .font(AppTypography.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -62,6 +63,9 @@ struct CurrencyInfo: Identifiable {
     let code: String
     let name: String
     let symbol: String
+
+    /// The currency's name in the app's language, falling back to the English one.
+    var localizedName: String { Locale.current.localizedString(forCurrencyCode: code) ?? name }
 }
 
 extension CurrencyPickerScreen {
@@ -250,7 +254,7 @@ private struct ManualExchangeRateForm: View {
         Form {
             Picker("Source currency", selection: $currency) {
                 ForEach(CurrencyPickerScreen.currencies.filter { $0.code != base }) { info in
-                    Text("\(info.code) · \(info.name)").tag(info.code)
+                    Text("\(info.code) · \(info.localizedName)").tag(info.code)
                 }
             }
             TextField("\(base) per 1 \(currency)", text: $rate)

@@ -418,6 +418,10 @@
     <string name="chat_error_model_downloading">Model is downloading. Please wait.</string>
     <string name="chat_error_model_not_downloaded">AI model not downloaded. Go to Settings to download.</string>
     <string name="chat_error_generate_failed">Failed to generate response</string>
+    <!-- A reply failed on a 32-bit phone, where the model can never load -->
+    <string name="chat_error_model_unsupported">The AI model can\'t run on this phone. You can delete the model in Settings → AI Features to free the storage.</string>
+    <!-- By the model's Download button, only on a 32-bit phone; the button is disabled -->
+    <string name="ai_model_unsupported">The AI model can\'t run on this phone: it needs 64-bit Android.</string>
     <string name="chat_error_send_failed">Failed to send message</string>
     <string name="chat_error_no_storage">Not enough storage space for download</string>
     <string name="chat_error_download_unavailable">AI model download is not available in this build.</string>

@@ -174,8 +174,9 @@ class QuickAddActivity : FragmentActivity() {
             chatOpen: Boolean,
             modelReady: Boolean,
             today: LocalDate = LocalDate.now(),
+            banks: List<String> = emptyList(),
             label: (String) -> String = { it }
-        ): VoiceRoute = VoiceEntry.parse(text, categories, baseCurrency, today, label)?.let { VoiceRoute.Fill(it) }
+        ): VoiceRoute = VoiceEntry.parse(text, categories, baseCurrency, today, label, banks)?.let { VoiceRoute.Fill(it) }
             ?: when {
                 VoiceEntry.asksOrPlans(text) -> if (chatOpen) VoiceRoute.Chat else VoiceRoute.ChatHidden
                 !chatOpen -> VoiceRoute.Unclear

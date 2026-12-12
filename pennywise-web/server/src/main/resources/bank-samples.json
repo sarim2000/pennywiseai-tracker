@@ -1331,6 +1331,17 @@
       "reference": "123456789000",
       "balance": "12345.67"
     },
+    "West Bengal State Co-operative Bank": {
+      "sender": "JK-WBCBL-S",
+      "message": "Your a/c no. XXXXXXXXXXX  is debited for Rs.19.00 on 18-11-26 and credited to a/c no. XXXXXXXXXXXX (UPI Ref no 3194317905336963).WBSCBL",
+      "currency": "INR",
+      "amount": "19.00",
+      "type": "EXPENSE",
+      "merchant": "UPI Payment",
+      "accountLast4": null,
+      "reference": "3194317905336963",
+      "balance": null
+    },
     "Yes Bank": {
       "sender": "JX-YESBNK-S",
       "message": "INR 24.00 spent on YES BANK Card X3349 @UPI_MOHAMMED AKRAM 23-08-2025 11:51:19 am. Avl Lmt INR 212,012.60. SMS BLKCC 3349 to 9840909000 if not you",

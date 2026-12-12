@@ -73,6 +73,6 @@ final class LoansViewModel: ObservableObject {
     }
 
     func delete(_ loan: SharedLoanItem) -> String? {
-        facade.deleteLoan(id: loan.id) ? nil : "This loan couldn't be deleted. Try again."
+        facade.deleteLoan(id: loan.id) ? nil : String(localized: "This loan couldn't be deleted. Try again.")
     }
 }

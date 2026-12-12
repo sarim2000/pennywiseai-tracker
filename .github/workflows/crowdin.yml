@@ -67,3 +67,29 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CROWDIN_PROJECT_ID: ${{ secrets.CROWDIN_PROJECT_ID }}
           CROWDIN_PERSONAL_TOKEN: ${{ secrets.CROWDIN_PERSONAL_TOKEN }}
+
+      # Crowdin exports store-listing files nobody translated as copies of the English
+      # text (since 10 Dec 2026, despite skip_untranslated_files in crowdin.yml). English
+      # under another language must not reach the Play listing, so take them out of the PR.
+      - name: Drop store-listing files that are English copies
+        run: |
+          git fetch origin l10n/crowdin || exit 0
+          sudo chown -R "$(id -u)" .
+          git checkout -q -f -B l10n/crowdin FETCH_HEAD
+          # Compared with the English this run uploaded (main), not the branch's older copy.
+          en() { git show "$GITHUB_SHA:fastlane/metadata/android/en-US/$1"; }
+          cd fastlane/metadata/android
+          for dir in */; do
+            [ "$dir" = "en-US/" ] && continue
+            for f in short_description.txt full_description.txt changelogs/default.txt; do
+              if [ -f "$dir$f" ] && en "$f" | cmp -s - "$dir$f"; then git rm -q "$dir$f"; fi
+            done
+            # The title is often the same in every language; it is a copy only with no description beside it.
+            if [ -f "${dir}title.txt" ] && [ ! -f "${dir}full_description.txt" ] && en title.txt | cmp -s - "${dir}title.txt"; then
+              git rm -q "${dir}title.txt"
+            fi
+          done
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -qm 'i18n: drop store-listing files that are untranslated English copies'
+          git push -q origin l10n/crowdin

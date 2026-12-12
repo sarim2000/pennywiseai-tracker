@@ -76,8 +76,9 @@ jobs:
           # Nothing to clean only when the branch does not exist (ls-remote exits 2).
           # Any other failure fails the step, so English copies never pass unnoticed.
           git ls-remote --exit-code --heads origin l10n/crowdin >/dev/null || { [ $? -eq 2 ] && exit 0; exit 1; }
-          git fetch origin l10n/crowdin
+          # The Crowdin action leaves files owned by root, .git included: own them before git writes.
           sudo chown -R "$(id -u)" .
+          git fetch origin l10n/crowdin
           git checkout -q -f -B l10n/crowdin FETCH_HEAD
           # Compared with the English this run uploaded (main), not the branch's older copy.
           en() { git show "$GITHUB_SHA:fastlane/metadata/android/en-US/$1"; }

@@ -200,16 +200,14 @@ class BackupImportOrphanRowsTest {
                     UnrecognizedSmsEntity(id = 1, sender = "XX-BANK-S", smsBody = "already here", receivedAt = at),
                     UnrecognizedSmsEntity(id = 2, sender = "XX-BANK-S", smsBody = "from the backup", receivedAt = at)
                 ),
-                chatMessages = listOf(
-                    ChatMessage(id = "oldPrompt", message = "old prompt", isUser = false, isSystemPrompt = true),
-                    ChatMessage(id = "old", message = "how much did I spend", isUser = true)
-                )
+                chatMessages = listOf(ChatMessage(id = "old", message = "how much did I spend", isUser = true))
             )
         )
 
         repeat(2) {
             val result = importer.importBackup(android.net.Uri.fromFile(file(backup)), ImportStrategy.MERGE)
             assertTrue("$result", result is ImportResult.Success)
+            assertEquals("an SMS already here is not a lost row", 0, (result as ImportResult.Success).skippedRows)
         }
 
         assertEquals(

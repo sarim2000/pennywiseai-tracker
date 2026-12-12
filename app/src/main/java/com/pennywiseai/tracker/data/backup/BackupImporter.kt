@@ -708,10 +708,7 @@ class BackupImporter @Inject constructor(
             backup.database.unrecognizedSms.insertEachCounting({ skippedRows++ }) { sms ->
                 database.unrecognizedSmsDao().insert(sms.copy(id = 0))
             }
-            // A chat already here has its own system prompt; an empty one takes the backup's, since
-            // one is only ever written to an empty chat.
-            val chatHere = database.chatDao().getMessageCount() > 0
-            backup.database.chatMessages.filterNot { chatHere && it.isSystemPrompt }.insertEachCounting({ skippedRows++ }) { message ->
+            backup.database.chatMessages.insertEachCounting({ skippedRows++ }) { message ->
                 database.chatDao().insertMessage(message)
             }
             importGoalsWithMerge(

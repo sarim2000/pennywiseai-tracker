@@ -250,7 +250,7 @@ also reads for the screen's title and subtitle.
 The included build `build-logic` (shares `gradle/libs.versions.toml`) holds two
 precompiled script plugins.
 `pennywise.android.compose-library` sets what the Android library modules share
-with `:app`: compileSdk 37, minSdk 26, Compose, Java/Kotlin target 17, the
+with `:app`: compileSdk 37.1, minSdk 26, Compose, Java/Kotlin target 17, the
 Material 3 Expressive opt-in and `isReturnDefaultValues` for unit tests.
 `pennywise.android.feature` adds KSP, the Hilt plugin and the Hilt compiler.
 A module still declares its namespace and every dependency it compiles against.

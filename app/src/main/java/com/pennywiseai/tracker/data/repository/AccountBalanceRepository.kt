@@ -72,10 +72,12 @@ open class AccountBalanceRepository @Inject constructor(
      * too (#1621): a later row whose SMS stated its available limit (#486) keeps
      * that available, so its limit moves with its balance; a later row whose
      * limit is the one before it (copied, or set by the user) follows that row's
-     * limit instead; see [shiftDerivedRowsAfter]. Another transaction's row with no SMS
-     * text at [at] (a transfer's leg on this account) keeps its place: the new row goes to
-     * the first free millisecond after it, as the unique index would replace it, and
-     * builds on the balance just before that. [build] may run twice, so it must be pure.
+     * limit instead; see [shiftDerivedRowsAfter]. Another transaction's row at [at] (a
+     * transfer's leg, or a second SMS in the same second, #1545) keeps its place: the new
+     * row goes to the first free millisecond after it, as the unique index would replace
+     * it, and builds on the balance just before that. This transaction's own row at [at]
+     * is replaced, so processing it again writes no second row. [build] may run twice, so
+     * it must be pure.
      */
     suspend fun insertSmsTransactionBalance(
         bankName: String,
@@ -90,8 +92,8 @@ open class AccountBalanceRepository @Inject constructor(
         fun AccountBalanceEntity.isOtherTransactions() = transactionId != null && transactionId != txnId
         var stamp = at
         val atRow = before?.takeIf { it.timestamp == at }
-        if (atRow != null && atRow.smsSource == null && atRow.isOtherTransactions()) {
-            // Past the leg, every row not this transaction's keeps its place too.
+        if (atRow != null && atRow.isOtherTransactions()) {
+            // Past it, every row not this transaction's keeps its place too.
             stamp = at.plusNanos(1_000_000)
             while (true) {
                 val there = accountBalanceDao.getBalanceAtOrBefore(bankName, accountLast4, stamp)

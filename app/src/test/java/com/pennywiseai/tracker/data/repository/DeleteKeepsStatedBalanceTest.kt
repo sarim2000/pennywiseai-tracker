@@ -534,6 +534,39 @@ class DeleteKeepsStatedBalanceTest {
         assertEquals(listOf(9 to "500.00", 10 to "500.00"), history(acct = FAR))
     }
 
+    // #1545: two SMS for one account stamped the same second.
+    private val sameSecond = at(10).plusSeconds(5)
+
+    @Test
+    fun `a derived SMS in the same second as a stated one keeps the stated row`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "5000.00")
+        sms(2, 0, TransactionType.EXPENSE, "400.00", statedBalance = "4600.00", time = sameSecond)
+        sms(3, 0, TransactionType.EXPENSE, "300.00", time = sameSecond)
+        assertEquals(listOf(9 to "5000.00", 10 to "4600.00", 10 to "4300.00"), history())
+        assertEquals(BigDecimal("4600.00"), rows.single { it.transactionId == 2L }.balance)
+        // The stated row is still the anchor: taking the derived one back returns to it.
+        delete(3)
+        assertEquals(BigDecimal("4600.00"), latest().balance)
+    }
+
+    @Test
+    fun `a stated SMS in the same second as a derived one ends on the stated balance`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "5000.00")
+        sms(3, 0, TransactionType.EXPENSE, "300.00", time = sameSecond)
+        sms(2, 0, TransactionType.EXPENSE, "400.00", statedBalance = "4600.00", time = sameSecond)
+        assertEquals(listOf(9 to "5000.00", 10 to "4700.00", 10 to "4600.00"), history())
+    }
+
+    @Test
+    fun `the same transaction processed twice in a shared second still writes one row`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "5000.00")
+        sms(2, 0, TransactionType.EXPENSE, "400.00", statedBalance = "4600.00", time = sameSecond)
+        sms(3, 0, TransactionType.EXPENSE, "300.00", time = sameSecond)
+        sms(2, 0, TransactionType.EXPENSE, "400.00", statedBalance = "4600.00", time = sameSecond)
+        sms(3, 0, TransactionType.EXPENSE, "300.00", time = sameSecond)
+        assertEquals(listOf(9 to "5000.00", 10 to "4600.00", 10 to "4300.00"), history())
+    }
+
     private fun latest() = rows.filter { it.bankName == BANK && it.accountLast4 == ACCT }.maxBy { it.timestamp }
 
     private companion object {

@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.worker
 
 import android.content.Context
+import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -64,8 +65,11 @@ class RecurringTransactionWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         return try {
-            val created = recurringTransactionRepository.materializeDue(LocalDate.now())
-            if (created > 0) {
+            val result = recurringTransactionRepository.materializeDue(LocalDate.now())
+            if (result.skippedCycles > 0) {
+                Log.w("RecurringWorker", "Skipped ${result.skippedCycles} missed recurring cycle(s) while the device was off")
+            }
+            if (result.created > 0) {
                 // New transactions landed — keep the home/transactions widgets fresh.
                 WidgetRefresher.refreshTransactionWidgets(applicationContext)
                 MoneyAlertWorker.enqueue(applicationContext)

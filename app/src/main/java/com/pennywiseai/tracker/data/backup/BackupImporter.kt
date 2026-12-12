@@ -702,6 +702,18 @@ class BackupImporter @Inject constructor(
             importRecurringTransactionsWithMerge(backup.database.recurringTransactions, { resolveProfileId(it) }) { skippedRows++ }
             importMerchantMappingsWithMerge(backup.database.merchantMappings) { skippedRows++ }
             importMerchantAliasesWithMerge(backup.database.merchantAliases) { skippedRows++ }
+            // Unrecognised SMS and chat came back only in REPLACE_ALL (#1699). An SMS already here
+            // (same sender and text, even one the user dismissed) is left as it is; a chat message
+            // keeps its id, so a repeat MERGE adds nothing.
+            backup.database.unrecognizedSms.insertEachCounting({ skippedRows++ }) { sms ->
+                database.unrecognizedSmsDao().insert(sms.copy(id = 0))
+            }
+            // A chat already here has its own system prompt; an empty one takes the backup's, since
+            // one is only ever written to an empty chat.
+            val chatHere = database.chatDao().getMessageCount() > 0
+            backup.database.chatMessages.filterNot { chatHere && it.isSystemPrompt }.insertEachCounting({ skippedRows++ }) { message ->
+                database.chatDao().insertMessage(message)
+            }
             importGoalsWithMerge(
                 backup.database.goals, backup.database.goalContributions, oldToNewTransactionIdMap
             ) { skippedRows++ }

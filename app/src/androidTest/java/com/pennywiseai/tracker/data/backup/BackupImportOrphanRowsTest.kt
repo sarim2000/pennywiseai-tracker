@@ -5,6 +5,7 @@ import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
+import com.pennywiseai.tracker.data.database.entity.ChatMessage
 import com.pennywiseai.tracker.data.database.entity.GoalContributionEntity
 import com.pennywiseai.tracker.data.database.entity.GoalEntity
 import com.pennywiseai.tracker.data.database.entity.RuleApplicationEntity
@@ -16,6 +17,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionTagCrossRef
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TripExclusionEntity
+import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
 import io.mockk.mockk
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -185,5 +187,36 @@ class BackupImportOrphanRowsTest {
         assertEquals(1, db.transactionDao().getAllTransactions().first().size)
         assertEquals(listOf(TripExclusionEntity(1, "hash1")), db.transactionGroupDao().getAllTripExclusions())
         assertEquals(1, (result as ImportResult.Success).skippedRows)
+    }
+
+    // #1699: a merge brings back unrecognised SMS and chat, and a second merge of the same file adds nothing.
+    @Test fun mergeRestoresUnrecognisedSmsAndChatOnce() = runBlocking {
+        db.unrecognizedSmsDao().insert(UnrecognizedSmsEntity(sender = "XX-BANK-S", smsBody = "already here", receivedAt = at))
+        db.chatDao().insertMessage(ChatMessage(id = "localPrompt", message = "prompt", isUser = false, isSystemPrompt = true))
+        db.chatDao().insertMessage(ChatMessage(id = "local", message = "hi", isUser = true))
+        val backup = PennyWiseBackup(
+            database = DatabaseSnapshot(
+                unrecognizedSms = listOf(
+                    UnrecognizedSmsEntity(id = 1, sender = "XX-BANK-S", smsBody = "already here", receivedAt = at),
+                    UnrecognizedSmsEntity(id = 2, sender = "XX-BANK-S", smsBody = "from the backup", receivedAt = at)
+                ),
+                chatMessages = listOf(
+                    ChatMessage(id = "oldPrompt", message = "old prompt", isUser = false, isSystemPrompt = true),
+                    ChatMessage(id = "old", message = "how much did I spend", isUser = true)
+                )
+            )
+        )
+
+        repeat(2) {
+            val result = importer.importBackup(android.net.Uri.fromFile(file(backup)), ImportStrategy.MERGE)
+            assertTrue("$result", result is ImportResult.Success)
+        }
+
+        assertEquals(
+            setOf("already here", "from the backup"),
+            db.unrecognizedSmsDao().getAllUnrecognizedSms().first().map { it.smsBody }.toSet()
+        )
+        assertEquals(2, db.unrecognizedSmsDao().getAllUnrecognizedSms().first().size)
+        assertEquals(setOf("localPrompt", "local", "old"), db.chatDao().getAllMessagesForContext().map { it.id }.toSet())
     }
 }

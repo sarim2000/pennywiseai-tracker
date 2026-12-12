@@ -1,3 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- AI access: connecting Claude, ChatGPT and the dashboard to on-phone data (ADR 0002). -->
-<resources></resources>
+<resources>
+    <string name="ai_access_settings_title">اتصال Claude / ChatGPT</string>
+    <string name="ai_access_settings_subtitle">نسخه حرفه‌ای · به برنامه‌های هوش مصنوعی اجازه دهید تا زمانی که مجاز می‌کنید داده‌های شما را بخوانند</string>
+    <string name="ai_access_settings_subtitle_pro">نسخه حرفه‌ای · به برنامه‌های هوش مصنوعی اجازه دهید تا زمانی که مجاز می‌کنید داده‌های شما را بخوانند</string>
+    <string name="ai_access_title">باز کردن قفل با نسخه حرفه‌ای</string>
+    <string name="ai_access_back">بازگشت</string>
+    <string name="ai_access_intro">درباره مخارج خود از Claude، ChatGPT یا برنامه هوش مصنوعی دیگری بپرسید، یا داشبورد را در رایانه باز کنید. آن‌ها فقط زمانی که یک نشست هوش مصنوعی فعال است می‌توانند تراکنش‌ها، موجودی‌ها، اشتراک‌ها، بودجه‌ها و اهداف شما را بخوانند و تا زمانی که در پایین اجازه ندهید هیچ تغییری ایجاد نمی‌کنند.</string>
+    <string name="ai_access_pro_only">دسترسی هوش مصنوعی یکی از ویژگی‌های نسخه حرفه‌ای (Pro) است.</string>
+    <string name="ai_access_unlock">باز کردن قفل با نسخه حرفه‌ای</string>
+    <string name="ai_access_session_title">نشست هوش مصنوعی</string>
+    <string name="ai_access_session_off">خاموش. مدت زمان متصل ماندن PennyWise را انتخاب کنید، یا از کاشی PennyWise AI در تنظیمات سریع استفاده کنید.</string>
+    <string name="ai_access_session_minutes">%d دقیقه</string>
+    <string name="ai_access_session_on">روشن · %1$d : %2$02d باقی‌مانده</string>
+    <string name="ai_access_session_connecting">در حال اتصال … · %1$d : %2$02d باقی‌مانده</string>
+    <string name="ai_access_extend">+۱۵ دقیقه</string>
+    <string name="ai_access_stop">توقف</string>
+    <string name="ai_access_connect_title">اتصال یک برنامه هوش مصنوعی</string>
+    <string name="ai_access_connect_step1">۱. در Claude یا ChatGPT، یک رابط سفارشی با این نشانی اینترنتی اضافه کنید:</string>
+    <string name="ai_access_connect_step2">۲. وقتی از شما خواست وارد شوید، یک کد جفت‌سازی از اینجا وارد کنید.</string>
+    <string name="ai_access_copy_url">کپی نشانی رابط</string>
+    <string name="ai_access_code_a11y">کد جفت‌سازی %s</string>
+    <string name="ai_access_code_left">یک‌بار مصرف · %1$d : %2$02d باقی‌مانده</string>
+    <string name="ai_access_get_code">دریافت کد جفت‌سازی</string>
+    <string name="ai_access_new_code">کد جدید</string>
+    <string name="ai_access_dashboard_title">داشبورد در رایانه</string>
+    <string name="ai_access_dashboard_body">تحلیل‌های دقیق و تاریخچه کامل شما در صفحه‌نمایش بزرگ‌تر. این نشانی را در رایانه باز کنید و سپس با یک کد جفت‌سازی متصل شوید:</string>
+    <string name="ai_access_copy_dashboard">کپی نشانی داشبورد</string>
+    <string name="ai_access_connected_title">برنامه‌های متصل</string>
+    <string name="ai_access_refresh">بازآوری</string>
+    <string name="ai_access_loading">در حال بارگذاری …</string>
+    <string name="ai_access_none_connected">هنوز هیچ برنامه هوش مصنوعی متصل نشده است.</string>
+    <string name="ai_access_connected_on">متصل‌شده در %s</string>
+    <string name="ai_access_disconnect">قطع اتصال</string>
+    <string name="ai_access_disconnected">اتصال قطع شد.</string>
+    <string name="ai_access_allow_changes_title">اجازه ایجاد تغییر به برنامه‌های هوش مصنوعی</string>
+    <string name="ai_access_allow_changes_body">برنامه‌های متصل می‌توانند دسته‌بندی‌ها و قوانین ایجاد کنند، قوانین شما را تغییر دهند یا حذف کنند، بودجه‌ها و اهداف را اضافه، تغییر یا حذف کنند، دسته‌بندی یا نام نمایشی یک پذیرنده را تنظیم کنند، تراکنش‌های گذشته را دوباره در دسته‌بندی‌ها یا برچسب‌ها بایگانی کنند و دسته‌بندی، برچسب‌ها و لحاظ شدن یک تراکنش در تحلیل‌ها را تغییر دهند. آن‌ها نمی‌توانند تراکنش‌ها را حذف کنند یا مبالغ را ویرایش کنند.</string>
+    <string name="ai_access_privacy">داده‌های شما در گوشی‌تان باقی می‌ماند. در طول یک نشست هوش مصنوعی، پرسش‌های برنامه هوش مصنوعی از طریق رله به گوشی شما منتقل می‌شود و پاسخ‌ها از همان مسیر بازمی‌گردند. رله هرگز آن‌ها را ذخیره یا ثبت نمی‌کند. ارائه‌دهنده برنامه هوش مصنوعی (مثلاً Anthropic یا OpenAI) پاسخ‌هایی را که دریافت می‌کند می‌بیند. \n \n برنامه‌های متصل می‌توانند کل تاریخچه شما را در همه پروفایل‌ها، از جمله نام دریافت‌کنندگان در انتقال‌ها جستجو کنند. آن‌ها هرگز متن پیامک، شماره حساب کامل یا شماره مرجع را دریافت نمی‌کنند. آن‌ها فقط زمانی می‌توانند داده‌ها را تغییر دهند که گزینه «اجازه ایجاد تغییر به برنامه‌های هوش مصنوعی» روشن باشد.</string>
+    <string name="ai_access_relay_title">استفاده از رله شخصی</string>
+    <string name="ai_access_relay_body">برای کنترل کامل، رله متن‌باز (پوشه relay/ در مخزن گیت‌هاب PennyWise) را در حساب Cloudflare خود مستقر کنید و نشانی آن را وارد کنید. تغییر رله اتصال همه برنامه‌های هوش مصنوعی را قطع می‌کند.</string>
+    <string name="ai_access_relay_label">نشانی رله</string>
+    <string name="ai_access_relay_save">استفاده از این رله</string>
+    <string name="ai_access_relay_reset">استفاده از رله PennyWise</string>
+    <string name="ai_access_relay_busy">پیش از تغییر رله، نشست هوش مصنوعی را متوقف کنید.</string>
+    <string name="ai_access_relay_invalid">یک نشانی https:// وارد کنید، برای مثال https://relay.example.com</string>
+    <string name="ai_access_relay_saved">رله تغییر کرد. برنامه‌های هوش مصنوعی خود را دوباره متصل کنید.</string>
+    <string name="ai_access_disconnect_all">قطع اتصال همه برنامه‌های هوش مصنوعی</string>
+    <string name="ai_access_disconnect_all_title">اتصال همه برنامه‌های هوش مصنوعی قطع شود؟</string>
+    <string name="ai_access_disconnect_all_body">همه برنامه‌های هوش مصنوعی متصل دسترسی خود را از دست می‌دهند. برای استفاده مجدد از هر کدام، آن را با یک کد جفت‌سازی جدید متصل کنید.</string>
+    <string name="ai_access_disconnect_all_confirm">قطع اتصال همه</string>
+    <string name="ai_access_all_disconnected">اتصال همه برنامه‌های هوش مصنوعی قطع شد.</string>
+    <string name="ai_access_offline">برقراری ارتباط با رله ممکن نشد. اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید.</string>
+    <string name="ai_session_channel">نشست هوش مصنوعی</string>
+    <string name="ai_session_channel_description">زمانی نمایش داده می‌شود که برنامه‌های هوش مصنوعی متصل می‌توانند داده‌های PennyWise شما را بخوانند</string>
+    <string name="ai_session_notification_title">برنامه‌های هوش مصنوعی می‌توانند داده‌های PennyWise شما را بخوانند</string>
+    <string name="ai_session_notification_connected">متصل · فقط خواندنی</string>
+    <string name="ai_session_notification_connected_changes">متصل · تغییرات مجاز</string>
+    <string name="ai_session_notification_connecting">در حال اتصال …</string>
+    <string name="ai_session_tile_on">روشن</string>
+    <string name="ai_session_tile_off">خاموش</string>
+</resources>

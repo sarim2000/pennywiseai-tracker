@@ -2,14 +2,115 @@
 <resources>
     <!-- ══ Goals (#914). Words follow GLOSSARY.md. ══ -->
     <!-- Budgets screen section -->
+    <string name="goals_section_title">اهداف</string>
+    <string name="upgrade_feature_goals">اهداف نامحدود</string>
+    <string name="upgrade_feature_trips">سفرها با مجموع اختصاصی</string>
+    <string name="goals_new">هدف جدید</string>
+    <string name="goals_empty_title">برای هدفی پس‌انداز کنید</string>
+    <string name="goals_empty_body">مبلغ هدف و تاریخ سررسید را انتخاب کنید و ببینید هر ماه چقدر باید کنار بگذارید.</string>
+    <string name="goals_empty_action">ایجاد هدف</string>
+    <string name="goals_archived_row">بایگانی‌شده (%1$d)</string>
+    <string name="goals_archived_title">اهداف بایگانی‌شده</string>
+    <string name="goals_unarchive">خارج کردن از بایگانی</string>
+    <string name="goals_amount_of">%1$s از %2$s</string>
+    <string name="goals_per_month">%1$s/ماه</string>
+    <string name="goals_behind">%1$s عقب‌تر</string>
+    <string name="goals_reached">محقق شد</string>
+    <string name="goals_missed_by">%1$s کمتر از هدف</string>
+    <string name="goals_archived">بایگانی‌شده</string>
+    <string name="goals_due_on">سررسید %1$s</string>
+    <string name="goals_ring_description">%1$d%% پس‌انداز شده</string>
     <!-- Goal card in the Plan tab -->
     <!-- %1$s = amount -->
+    <string name="goals_card_saved">%1$s پس‌انداز شده</string>
+    <plurals name="goals_months_left">
+        <item quantity="one">%d ماه باقی‌مانده</item>
+        <item quantity="other">%d ماه باقی‌مانده</item>
+    </plurals>
     <!-- Create / edit -->
+    <string name="goal_edit_title_new">هدف جدید</string>
+    <string name="goal_edit_title_edit">ویرایش هدف</string>
+    <string name="goal_back">بازگشت</string>
+    <string name="goal_share">اشتراک‌گذاری پیشرفت</string>
+    <string name="goal_edit_name">نام</string>
+    <string name="goal_edit_name_hint">مثلاً، بیمه خودرو</string>
+    <string name="goal_edit_target">مبلغ هدف</string>
+    <string name="goal_edit_due">تاریخ سررسید</string>
+    <string name="goal_edit_currency">ارز</string>
+    <string name="goal_edit_currency_locked">پس از افزودن پول، امکان تغییر ارز وجود ندارد</string>
+    <string name="goal_edit_already_saved">قبلاً پس‌انداز شده</string>
+    <string name="goal_edit_already_saved_hint">اختیاری. پولی که از قبل کنار گذاشته‌اید.</string>
+    <string name="goal_edit_color">رنگ</string>
+    <string name="goal_edit_helper">ماهانه %1$s پس‌انداز کنید تا به هدف برسید</string>
+    <string name="goal_edit_error_name">برای هدف یک نام انتخاب کنید</string>
+    <string name="goal_edit_error_target">مبلغ هدفی بیشتر از صفر وارد کنید</string>
+    <string name="goal_edit_error_due">تاریخی پس از امروز انتخاب کنید</string>
+    <string name="goal_edit_error_already_saved">صفر یا بیشتر وارد کنید</string>
+    <string name="goal_edit_failed">ذخیره هدف انجام نشد. جزئیات را بررسی کرده و دوباره تلاش کنید.</string>
+    <string name="goal_edit_create">ایجاد هدف</string>
+    <string name="goal_edit_save">ذخیره</string>
+    <string name="goal_action_ok">تأیید</string>
+    <string name="goal_action_cancel">لغو</string>
     <!-- Detail -->
+    <string name="goal_detail_history">ورودی و خروجی پول</string>
+    <string name="goal_detail_history_empty">هنوز چیزی اضافه نشده است. هنگام کنار گذاشتن پول، از «افزودن پول» استفاده کنید.</string>
+    <string name="goal_add_money">افزودن پول</string>
+    <string name="goal_take_out">برداشت</string>
     <!-- Snackbar when Add money takes a goal past 25 / 50 / 75% of its target -->
+    <string name="goal_milestone_quarter">یک‌چهارم مسیر طی شد</string>
+    <string name="goal_milestone_half">نیمه مسیر طی شد</string>
+    <string name="goal_milestone_three_quarters">سه‌چهارم مسیر طی شد</string>
+    <string name="goal_more">گزینه‌های بیشتر</string>
+    <string name="goal_menu_edit">ویرایش</string>
+    <string name="goal_menu_repeat">تکرار برای سال آینده</string>
+    <string name="goal_menu_archive">بایگانی</string>
+    <string name="goal_menu_unarchive">خارج کردن از بایگانی</string>
+    <string name="goal_menu_delete">حذف</string>
+    <string name="goal_delete_title">حذف %1$s؟</string>
+    <string name="goal_delete_message">مبالغ اختصاص‌یافته به آن حذف می‌شوند. تراکنش‌های شما تغییری نمی‌کنند.</string>
+    <string name="goal_converted_from">از %1$s</string>
+    <string name="goal_withdrawal">برداشت</string>
+    <string name="goal_contribution">واریز</string>
     <!-- Add money / Take out / edit sheet -->
+    <string name="goal_money_amount">مبلغ</string>
+    <string name="goal_money_date">تاریخ</string>
+    <string name="goal_money_note">یادداشت (اختیاری)</string>
+    <string name="goal_money_saved_so_far">پس‌انداز تاکنون: %1$s</string>
+    <string name="goal_money_converted">مبلغ به %1$s</string>
+    <string name="goal_money_no_rate">هنوز نرخ تبدیلی برای %1$s وجود ندارد. مبلغ را به %2$s وارد کنید.</string>
+    <string name="goal_money_error_amount">مبلغی بیشتر از صفر وارد کنید</string>
+    <string name="goal_money_error_more_than_saved">حداکثر تا %1$s می‌توانید برداشت کنید</string>
+    <string name="goal_money_error_failed">ذخیره انجام نشد. دوباره تلاش کنید.</string>
+    <string name="goal_money_save">ذخیره</string>
+    <string name="goal_edit_contribution">ویرایش واریز</string>
+    <string name="goal_edit_withdrawal">ویرایش برداشت</string>
+    <string name="goal_contribution_delete">حذف</string>
     <!-- Add to goal from a transaction (#914) -->
+    <string name="goal_add_to_goal">افزودن به هدف</string>
+    <string name="goal_add_to_goal_left">%1$s از این تراکنش می‌تواند به اهداف اختصاص یابد</string>
+    <string name="goal_add_to_goal_none_left">تمام این تراکنش از قبل به اهداف اختصاص یافته است</string>
+    <string name="goal_add_to_goal_no_goals">هنوز هیچ هدفی ندارید.</string>
+    <string name="goal_add_to_goal_date_hint">تاریخ تراکنش</string>
+    <string name="goal_money_error_more_than_left">فقط %1$s از این تراکنش برای اهداف باقی مانده است</string>
+    <string name="goal_toward_goals">برای اهداف</string>
+    <string name="goal_toward_remove">حذف از %1$s</string>
+    <string name="goal_currency_locked_by_goal">پیش از تغییر ارز، این تراکنش را از اهدافش حذف کنید</string>
     <!-- Compact goal rows: Home card and widgets -->
+    <string name="goals_line_join">%1$s · %2$s</string>
+    <string name="goals_left">%1$s باقی‌مانده</string>
+    <plurals name="goals_months_short">
+        <item quantity="one">%d ماه</item>
+        <item quantity="other">%d ماه</item>
+    </plurals>
     <!-- Home-screen widgets -->
+    <string name="widget_name_goal">هدف</string>
+    <string name="widget_name_goals">اهداف</string>
+    <string name="widget_description_goal">یک هدف همراه با حلقه پیشرفت و مبلغ باقی‌مانده برای پس‌انداز</string>
+    <string name="widget_description_goals">حداکثر سه هدف، به ترتیب نزدیک‌ترین سررسید</string>
+    <string name="widget_goal_removed">هدف حذف شد</string>
+    <string name="widget_goal_removed_hint">برای انتخاب مورد دیگر ضربه بزنید</string>
+    <string name="widget_goals_empty">هنوز هدفی وجود ندارد</string>
+    <string name="widget_goal_config_title">یک هدف انتخاب کنید</string>
+    <string name="widget_goal_config_close">بستن</string>
     <!-- Sample content for the widget picker previews only -->
 </resources>

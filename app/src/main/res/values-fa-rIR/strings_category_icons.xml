@@ -1,7 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The category icon picker (CategoryIconPicker) and the edit dialog's icon row. -->
 <resources>
+    <string name="category_edit_icon">آیکون</string>
+    <string name="category_edit_icon_default">پیش‌فرض</string>
+    <string name="category_edit_icon_emoji">ایموجی</string>
+    <string name="category_icon_picker_title">یک آیکون انتخاب کنید</string>
+    <string name="category_icon_search">جستجوی آیکون‌ها</string>
+    <string name="category_icon_clear_search">پاک کردن جستجو</string>
+    <string name="category_icon_close">بستن</string>
     <!-- %1$s = the search text -->
+    <string name="category_icon_no_results">هیچ آیکونی با «%1$s» مطابقت ندارد</string>
+    <string name="category_icon_section_emoji">ایموجی از صفحه‌کلید شما</string>
     <!-- Picker sections -->
+    <string name="category_icon_section_money">پول</string>
+    <string name="category_icon_section_food">غذا</string>
+    <string name="category_icon_section_shopping">خرید</string>
+    <string name="category_icon_section_transport">حمل‌ونقل و سفر</string>
+    <string name="category_icon_section_home">خانه و قبوض</string>
+    <string name="category_icon_section_health">سلامت</string>
+    <string name="category_icon_section_people">افراد و کار</string>
+    <string name="category_icon_section_tech">فناوری</string>
+    <string name="category_icon_section_leisure">تفریح و سرگرمی</string>
+    <string name="category_icon_section_other">سایر</string>
     <!-- Icon names, shown under each tile and matched by search -->
+    <string name="category_icon_bank">بانک</string>
+    <string name="category_icon_wallet">کیف پول</string>
+    <string name="category_icon_cash">پول نقد</string>
+    <string name="category_icon_card">کارت</string>
+    <string name="category_icon_piggy_bank">قلک</string>
+    <string name="category_icon_coins">سکه‌ها</string>
+    <string name="category_icon_investing">سرمایه‌گذاری</string>
+    <string name="category_icon_atm">خودپرداز</string>
+    <string name="category_icon_exchange">تبدیل ارز</string>
+    <string name="category_icon_protected">پس‌انداز محافظت‌شده</string>
+    <string name="category_icon_bill">قبض</string>
+    <string name="category_icon_receipt">رسید</string>
+    <string name="category_icon_quote">پیش‌فاکتور</string>
+    <string name="category_icon_eating_out">غذای بیرون</string>
+    <string name="category_icon_coffee">قهوه</string>
+    <string name="category_icon_tea">چای</string>
+    <string name="category_icon_fast_food">فست‌فود</string>
+    <string name="category_icon_pizza">پیتزا</string>
+    <string name="category_icon_noodles">نودل</string>
+    <string name="category_icon_bakery">نانوایی</string>
+    <string name="category_icon_ice_cream">بستنی</string>
+    <string name="category_icon_cake">کیک</string>
+    <string name="category_icon_delivery">تحویل</string>
+    <string name="category_icon_drinks">نوشیدنی‌ها</string>
+    <string name="category_icon_wine">شراب</string>
+    <string name="category_icon_shopping">خرید</string>
+    <string name="category_icon_bag">کیف</string>
+    <string name="category_icon_basket">سبد خرید</string>
+    <string name="category_icon_store">فروشگاه</string>
+    <string name="category_icon_gift">هدیه</string>
+    <string name="category_icon_discount">تخفیف</string>
+    <string name="category_icon_clothes">پوشاک</string>
+    <string name="category_icon_beauty">زیبایی</string>
 </resources>

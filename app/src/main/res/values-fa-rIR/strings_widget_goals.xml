@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Goal widgets' empty state, under "No goals yet" and above "Create goal" -->
+    <string name="widget_goals_empty_hint_target">یک مبلغ و یک تاریخ انتخاب کنید</string>
     <!-- Spending pie widget's empty state, under "No spending yet this month" -->
+    <string name="widget_pie_empty_hint">هزینه‌های شما بر اساس دسته‌بندی اینجا نمایش داده می‌شود</string>
 </resources>

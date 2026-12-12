@@ -164,6 +164,23 @@ class SmsScanPipelineTest {
     }
 
     @Test
+    fun `an unlinked debit card's stated balance is written under its own digits, as on live SMS`() = scanTest {
+        val sms = scannedSms("AD-ZQTBNK-S", "Rs.50.00 spent on Zqt Bank Card 4321 at Demo Shop. Avl bal Rs.7000.")
+        val parsed = ParsedTransaction(
+            amount = BigDecimal("50"), type = ParsedType.EXPENSE, merchant = "Demo Shop", reference = null,
+            accountLast4 = "4321", balance = BigDecimal("7000"), smsBody = sms.body, sender = sms.sender,
+            timestamp = sms.timestamp, bankName = "Zqt Bank", currency = "INR", isFromCard = true,
+        )
+
+        h.scan(listOf(sms), classify = { ParseResult.Transaction(it, parsed) })
+
+        val row = h.builtBalances.single()
+        assertEquals("4321", row.accountLast4)
+        assertEquals(BigDecimal("7000"), row.balance)
+        assertFalse(row.isCreditCard)
+    }
+
+    @Test
     fun `a debit-style SMS on a card marked Credit moves what is owed by the amount`() = scanTest {
         markCardCredit(owed = BigDecimal("1000"))
         val (sms, parsed) = cardSpendStatingAvailable()

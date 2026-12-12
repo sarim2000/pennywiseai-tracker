@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Tracking check-up widget: whether PennyWise is still reading bank SMS. -->
 <resources>
+    <string name="widget_name_tracking">بررسی وضعیت ردیابی</string>
+    <string name="widget_tracking_description">اینکه آیا PennyWise همچنان پیامک‌های بانکی شما را می‌خواند یا خیر، و در صورت مشکل چه چیزی را باید اصلاح کنید.</string>
+    <string name="widget_tracking_on">ردیابی روشن است</string>
+    <string name="widget_tracking_scanning">در حال اسکن پیامک‌ها…</string>
+    <string name="widget_tracking_sms_off">دسترسی پیامک خاموش است</string>
+    <string name="widget_tracking_background_restricted">فعالیت در پس‌زمینه محدود شده</string>
+    <string name="widget_tracking_may_be_missing">ممکن است برخی پیام‌ها خوانده نشده باشند</string>
+    <string name="widget_tracking_tap_to_fix">برای اصلاح ضربه بزنید</string>
     <!-- %1$s is a relative time such as "2 hours ago", or widget_tracking_just_now. -->
+    <string name="widget_tracking_last_read">آخرین پیامک خوانده‌شده %1$s</string>
+    <string name="widget_tracking_just_now">هم‌اکنون</string>
+    <string name="widget_tracking_nothing_read">هنوز پیامکی خوانده نشده</string>
     <!-- Widget picker preview only. -->
+    <string name="widget_tracking_preview_last_read">آخرین پیامک ۲ ساعت پیش خوانده شد</string>
 </resources>

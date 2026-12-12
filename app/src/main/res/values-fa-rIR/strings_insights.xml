@@ -1,55 +1,185 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Home: the section, its title in Edit home, and the menu entry -->
+    <string name="home_section_insights">بینش‌ها</string>
     <!-- Insights screen -->
+    <string name="insights_title">بینش‌های مالی</string>
+    <string name="insights_back">بازگشت</string>
+    <string name="insights_this_cycle">این دوره</string>
+    <string name="insights_spent">خرج‌شده</string>
+    <string name="insights_income">درآمد</string>
+    <string name="insights_saved">پس‌اندازشده</string>
+    <string name="insights_savings_rate">نرخ پس‌انداز</string>
     <!-- What active subscriptions cost a month, beside this cycle's figures -->
+    <string name="insights_subscriptions_monthly">اشتراک‌های ماهانه</string>
     <!-- How long the money in savings, current and cash accounts would last at a usual month's spending -->
+    <string name="insights_runway">دوام موجودی</string>
     <!-- Some balances are estimates. %1$s = a number of months, e.g. "2.4 months" -->
+    <string name="insights_runway_about">حدود %1$s</string>
     <!-- %1$s = a number of months with one decimal, e.g. "2.4" -->
+    <string name="insights_months_decimal">%1$s ماه</string>
     <!-- %1$s = a whole number of months -->
+    <plurals name="insights_months">
+        <item quantity="one">%1$s ماه</item>
+        <item quantity="other">%1$s ماه</item>
+    </plurals>
+    <string name="insights_months_under_one">کمتر از یک ماه</string>
     <!-- Some balances are unknown, so the money held may last longer than this -->
+    <string name="insights_months_under_one_partial">کمتر از یک ماه، بر اساس موجودی‌های شناخته‌شده</string>
+    <string name="insights_section_alert">نیازمند توجه</string>
+    <string name="insights_section_warning">قابل توجه</string>
+    <string name="insights_section_good">وضعیت خوب</string>
+    <string name="insights_all_clear">در حال حاضر موردی نیازمند توجه شما نیست.</string>
+    <string name="insights_empty_headline">بینش‌ها در راه‌اند</string>
+    <string name="insights_empty_body">پس از ثبت چند هفته تراکنش، این صفحه مواردی را که نیاز به توجه دارند و بخش‌هایی را که وضعیت خوبی دارند نمایش می‌دهد.</string>
     <!-- Empty page for someone with earlier transactions, early in a new cycle -->
+    <string name="insights_quiet_headline">هنوز موردی در این دوره ثبت نشده است</string>
+    <string name="insights_quiet_body">با ثبت تراکنش‌ها، بینش‌های این دوره در اینجا نمایش داده می‌شوند.</string>
+    <string name="insights_coverage">بر اساس تراکنش‌های ثبت‌شده شما، روی همین گوشی محاسبه می‌شود. هیچ اطلاعاتی به جایی ارسال نمی‌شود.</string>
+    <string name="insights_dismiss">رد کردن</string>
+    <string name="insights_dismissed">بینش رد شد</string>
+    <string name="insights_undo">واگرد</string>
+    <string name="insights_restore">نمایش دوباره</string>
     <!-- Under the title of an insight the user dismissed, in the "Show dismissed" list -->
+    <string name="insights_dismissed_label">ردشده</string>
     <!-- %1$d = how many insights were dismissed this cycle -->
+    <string name="insights_show_dismissed">نمایش ردشده‌ها (%1$d)</string>
+    <string name="insights_hide_dismissed">پنهان کردن ردشده‌ها</string>
     <!-- Under the first few heads-ups. %1$d = how many more there are -->
+    <plurals name="insights_show_more">
+        <item quantity="one">نمایش %1$d مورد بیشتر</item>
+        <item quantity="other">نمایش %1$d مورد بیشتر</item>
+    </plurals>
+    <string name="insights_show_fewer">نمایش کمتر</string>
+    <string name="insights_expand">نمایش جزئیات</string>
+    <string name="insights_collapse">پنهان کردن جزئیات</string>
     <!-- %1$d = a whole percentage -->
+    <string name="insights_percent">%1$d%%</string>
     <!-- Metric labels on an expanded insight -->
+    <string name="insights_metric_spent">خرج‌شده</string>
+    <string name="insights_metric_budget">بودجه</string>
+    <string name="insights_metric_projected">پیش‌بینی‌شده</string>
+    <string name="insights_metric_usual">معمول</string>
+    <string name="insights_metric_this_cycle">این دوره</string>
+    <string name="insights_metric_amount">مبلغ</string>
+    <string name="insights_metric_income">درآمد</string>
+    <string name="insights_metric_saved">پس‌اندازشده</string>
+    <string name="insights_metric_used">مصرف‌شده</string>
+    <string name="insights_metric_limit">سقف</string>
+    <string name="insights_metric_tracked">ثبت‌شده در</string>
+    <string name="insights_metric_charged">کسرشده</string>
+    <string name="insights_metric_held">در حساب‌ها</string>
+    <string name="insights_metric_usual_month">ماه معمول</string>
     <!-- Action buttons -->
+    <string name="insights_action_budgets">باز کردن بودجه‌ها</string>
+    <string name="insights_action_transactions">مشاهده تراکنش‌ها</string>
+    <string name="insights_action_transaction">باز کردن تراکنش</string>
+    <string name="insights_action_subscriptions">باز کردن اشتراک‌ها</string>
+    <string name="insights_action_account">باز کردن حساب</string>
+    <string name="insights_action_accounts">باز کردن حساب‌ها</string>
     <!-- Budget over. %1$s = amount over, %2$s = budget name (often already ends in "Budget", so don't add the word) -->
+    <string name="insights_budget_over_title">%1$s اضافه بر %2$s</string>
     <!-- Budget limit reached with days still to go. %1$s = budget name -->
+    <string name="insights_budget_used_up_title">چیزی در %1$s باقی نمانده است</string>
     <!-- Budget pace. %1$s = amount per day, %2$s = budget name -->
+    <string name="insights_budget_pace_title">روزی %1$s، بودجه %2$s را در مسیر نگه می‌دارد</string>
     <!-- %1$s = the budget period's end date -->
+    <string name="insights_budget_pace_body">با این روند، پیش از %1$s از آن فراتر خواهید رفت.</string>
+    <string name="insights_budget_incomplete">برخی هزینه‌ها به ارزهای دیگر هنوز نرخ تبدیل ندارند، بنابراین مبلغ واقعی ممکن است بیشتر باشد.</string>
+    <plurals name="insights_budgets_on_track_title">
+        <item quantity="one">%1$d بودجه در مسیر درست است</item>
+        <item quantity="other">هر %1$d بودجه در مسیر درست هستند</item>
+    </plurals>
+    <string name="insights_budgets_on_track_body">هزینه‌کرد در باقی دوره مطابق یا کمتر از روند یکنواخت است.</string>
     <!-- Category spike. %1$s = amount, %2$s = category, %3$s = percentage -->
+    <string name="insights_spike_title">%1$s در %2$s، %3$s بیشتر از حد معمول</string>
     <!-- Under a category spike: the usual figure is for a whole cycle -->
+    <string name="insights_spike_body">مقدار معمول برای یک دوره کامل است و این دوره هنوز تمام نشده است.</string>
     <!-- Savings rate. %1$s = percentage -->
+    <string name="insights_savings_good_title">شما %1$s از درآمد خود را نگه داشته‌اید</string>
     <!-- Under either savings insight -->
+    <string name="insights_savings_body">تا اینجای این دوره.</string>
     <!-- %1$s = amount -->
+    <string name="insights_savings_negative_title">%1$s بیشتر از درآمد خرج شده است</string>
     <!-- Large transaction. %1$s = amount, %2$s = merchant, %3$s = how many times, e.g. "4×" -->
+    <string name="insights_large_title">%1$s در %2$s، %3$s حد معمول شما</string>
     <!-- %1$d = how many times the usual amount (3 or more) -->
+    <plurals name="insights_times">
+        <item quantity="one">%1$d برابر</item>
+        <item quantity="other">%1$d برابر</item>
+    </plurals>
     <!-- %1$s = category, %2$s = date -->
+    <string name="insights_large_body">مقدار معمول، هزینه متداول در %1$s است. این مورد در %2$s بوده است.</string>
     <!-- Price change. %1$s = subscription name, %2$s = new amount -->
+    <string name="insights_price_title">%1$s مبلغ %2$s کسر کرد</string>
+    <string name="insights_price_body">آن را به‌روزرسانی کنید تا صورتحساب‌های پیشِ رو دقیق بمانند.</string>
     <!-- Card utilisation. %1$s = percentage, %2$s = card name -->
+    <string name="insights_card_title">%1$s از سقف %2$s شما مصرف شده است</string>
     <!-- Runway. %1$s = how long, e.g. "2.4 months", "about 2.4 months" (some balances unknown) or "under a month" -->
+    <string name="insights_runway_title">موجودی شما %1$s دوام می‌آورد</string>
     <!-- Under the runway's Held and Usual month figures. %1$d = months many aim for -->
+    <string name="insights_runway_good_body">این مقدار از %1$d ماهی که بسیاری از افراد هدف‌گذاری می‌کنند بیشتر است.</string>
+    <string name="insights_runway_estimate">برخی حساب‌ها به دلیل مشخص نبودن موجودی‌شان لحاظ نشده‌اند. برای به‌دست آوردن رقم دقیق‌تر، آن‌ها را در بخش حساب‌ها به‌روزرسانی کنید.</string>
     <!-- Bills due. %1$s = total, %2$d = days -->
+    <plurals name="insights_bills_title">
+        <item quantity="one">%1$s با سررسید در %2$d روز آینده</item>
+        <item quantity="other">%1$s با سررسید در %2$d روز آینده</item>
+    </plurals>
     <!-- %1$s = the subscriptions due, soonest first, as a list ("Spotify and Netflix"), %2$s = date of the first -->
+    <plurals name="insights_bills_body">
+        <item quantity="one">%1$s، در %2$s.</item>
+        <item quantity="other">%1$s. اولین مورد در %2$s است.</item>
+    </plurals>
     <!-- The first is due today. %1$s = the subscriptions due, soonest first, as a list -->
+    <plurals name="insights_bills_body_today">
+        <item quantity="one">%1$s، سررسید امروز.</item>
+        <item quantity="other">%1$s. اولین مورد امروز سررسید دارد.</item>
+    </plurals>
     <!-- Insights: a chart of the last cycles' income beside their spending -->
+    <string name="insights_flow_title">درآمد و هزینه</string>
     <!-- Under the chart: what the small figure above each cycle's pair of bars is -->
+    <string name="insights_flow_caption">عدد بالای هر جفت، مبلغ باقی‌مانده از درآمد است.</string>
     <!-- A selected cycle that kept some of its income; the amount follows on the next line. %1$s = its days, e.g. "1 Nov - 30 Nov" -->
+    <string name="insights_flow_saved_in">پس‌اندازشده · %1$s</string>
     <!-- The same for the cycle still running: what is left of its income today -->
+    <string name="insights_flow_left_so_far_in">باقی‌مانده تا الان · %1$s</string>
     <!-- A selected cycle that spent more than came in; the amount over follows on the next line. %1$s = its days -->
+    <string name="insights_flow_overspent_in">مازاد هزینه · %1$s</string>
     <!-- A selected cycle with no income recorded; what it spent follows on the next line. %1$s = its days -->
+    <string name="insights_flow_spent_in">خرج‌شده · %1$s</string>
     <!-- %1$s = income amount, %2$s = spent amount -->
+    <string name="insights_flow_figures">درآمد %1$s · خرج‌شده %2$s</string>
     <!-- %1$s = income amount, %2$s = spent amount, %3$s = percentage, e.g. "27%" -->
+    <string name="insights_flow_figures_rate">درآمد %1$s · خرج‌شده %2$s · %3$s از درآمد نگه داشته شد</string>
+    <string name="insights_flow_no_income">درآمدی ثبت نشده است</string>
+    <string name="insights_flow_see_spending">مشاهده هزینه‌ها</string>
+    <string name="insights_flow_see_income">مشاهده درآمدها</string>
     <!-- TalkBack, one cycle of the chart. %1$s = its days, %2$s = income, %3$s = spent, %4$s = saved -->
+    <string name="insights_flow_spoken_saved">%1$s. درآمد %2$s، خرج‌شده %3$s، پس‌اندازشده %4$s</string>
     <!-- %4$s = how much more was spent than came in -->
+    <string name="insights_flow_spoken_overspent">%1$s. درآمد %2$s، خرج‌شده %3$s، %4$s بیشتر از درآمد ورودی</string>
     <!-- %1$s = its days, %2$s = spent -->
+    <string name="insights_flow_spoken_no_income">%1$s. خرج‌شده %2$s، درآمدی ثبت نشده است</string>
     <!-- Insights: whether the balance covers the bills due before the next income -->
+    <string name="payday_projection_title">تا روز حقوق</string>
     <!-- %1$s = the expected income's name, e.g. "Salary"; %2$s = its date, e.g. "25 Nov" -->
+    <string name="payday_projection_until_income">تا %1$s در %2$s</string>
     <!-- No income is set up, so the projection runs to the budget cycle's last day. %1$s = that date, e.g. "30 Nov" -->
+    <string name="payday_projection_until_cycle_end">تا پایان دوره در %1$s</string>
     <!-- Over the lowest the balance gets once the bills are paid. %1$s = the date it gets there, e.g. "20 Nov" -->
+    <string name="payday_projection_lowest">کمترین موجودی، %1$s</string>
     <!-- The bills take the balance below zero. %1$s = the first date it is below zero, e.g. "18 Nov" -->
+    <string name="payday_projection_below_zero">زیر صفر از %1$s</string>
+    <string name="payday_projection_covered">موجودی شما این صورتحساب‌ها را پوشش می‌دهد</string>
     <!-- What the projection counts: the bills due before payday -->
+    <plurals name="payday_projection_bills">
+        <item quantity="one">شامل %d صورتحساب</item>
+        <item quantity="other">شامل %d صورتحساب</item>
+    </plurals>
+    <string name="payday_projection_no_bills">تا پیش از آن صورتحسابی سررسید ندارد</string>
+    <string name="payday_projection_one_income">۱ درآمد مورد انتظار</string>
     <!-- No income subscription or recurring income is set up -->
+    <string name="payday_projection_no_income">درآمد مورد انتظاری تنظیم نشده است</string>
+    <string name="payday_projection_spending_excluded">هزینه‌های روزمره لحاظ نشده است</string>
+    <string name="payday_projection_partial">برخی موجودی‌ها هنوز مشخص نیستند</string>
 </resources>

@@ -1,69 +1,415 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- ══ Analytics screen ══ -->
+    <string name="analytics_title">تحلیل‌ها</string>
+    <string name="analytics_trends">روندها</string>
+    <string name="analytics_chart_line">خطی</string>
+    <string name="analytics_chart_bar">میله‌ای</string>
+    <string name="analytics_chart_heatmap">نقشه حرارتی</string>
+    <string name="analytics_chart_line_full">نمودار خطی</string>
+    <string name="analytics_chart_bar_full">نمودار میله‌ای</string>
+    <string name="analytics_top_categories">دسته‌بندی‌های برتر</string>
+    <string name="analytics_toggle_view">تغییر نما</string>
     <!-- %1$s = formatted refund amount -->
+    <string name="analytics_refund_note">مجموع پس از کسر %1$s بازپرداخت محاسبه شده است. میله‌های دسته‌بندی نمی‌توانند کمتر از صفر باشند، بنابراین ممکن است مجموع آن‌ها از کل نمایش‌داده‌شده بیشتر شود.</string>
+    <string name="analytics_category_rounding_note">مبالغ تبدیل‌شده دسته‌بندی‌ها ممکن است متفاوت از مجموع مخارج گرد شوند.</string>
+    <string name="analytics_top_tags">برچسب‌های برتر</string>
+    <string name="analytics_top_merchants">پذیرندگان برتر</string>
+    <string name="analytics_by_account">بر اساس حساب</string>
+    <string name="analytics_by_day_of_week">بر اساس روز هفته</string>
+    <string name="analytics_no_tag">بدون برچسب</string>
+    <string name="analytics_tag_overlap_note">تراکنشی که چند برچسب دارد زیرمجموعه هر کدام محاسبه می‌شود، بنابراین مجموع برچسب‌ها ممکن است از کل بیشتر شود.</string>
+    <string name="analytics_tag_refund_note">مجموع مخارج شامل بازپرداخت‌هاست. مبالغ برچسب‌ها پیش از بازپرداخت نمایش داده می‌شوند.</string>
     <!-- Group by picker (#422); the chip and menu show one of these -->
+    <string name="analytics_group_by_category">بر اساس دسته‌بندی</string>
+    <string name="analytics_group_by_merchant">بر اساس پذیرنده</string>
+    <string name="analytics_group_by_account">بر اساس حساب</string>
+    <string name="analytics_group_by_tag">بر اساس برچسب</string>
+    <string name="analytics_group_by_day_of_week">بر اساس روز هفته</string>
     <!-- Content description of the lock beside a Pro-only grouping -->
+    <string name="analytics_group_by_pro">حرفه‌ای</string>
     <!-- Filters -->
+    <string name="analytics_filter_clear">پاک کردن</string>
+    <string name="analytics_filter_all_profiles">همه حساب‌ها</string>
+    <string name="analytics_filter_currency">ارز</string>
+    <string name="analytics_filter_category">دسته‌بندی</string>
+    <string name="analytics_filter_all_categories">همه دسته‌بندی‌ها</string>
+    <string name="analytics_filter_account">حساب</string>
+    <string name="analytics_filter_all_accounts">همه حساب‌ها</string>
+    <string name="analytics_filter_tag">برچسب</string>
+    <string name="analytics_filter_all_tags">همه برچسب‌ها</string>
     <!-- List rows -->
+    <plurals name="analytics_transaction_count">
+        <item quantity="one">%1$d تراکنش</item>
+        <item quantity="other">%1$d تراکنش</item>
+    </plurals>
+    <string name="insights_category_share_label">سهم</string>
+    <string name="insights_category_share_value">%1$d %%</string>
+    <string name="insights_category_count_label">تراکنش‌ها</string>
+    <string name="insights_category_average_label">میانگین</string>
+    <string name="insights_category_top_merchants">پذیرندگان برتر</string>
+    <string name="insights_category_see_transactions">مشاهده تراکنش‌ها</string>
+    <string name="insights_category_focus">فقط نمایش این دسته‌بندی در اینجا</string>
+    <plurals name="analytics_transaction_count_subscription">
+        <item quantity="one">%1$d تراکنش • اشتراک</item>
+        <item quantity="other">%1$d تراکنش • اشتراک</item>
+    </plurals>
     <!-- Whole-number percentage, e.g. "42%" -->
+    <string name="analytics_percent">%1$d %%</string>
     <!-- Empty state -->
+    <string name="analytics_empty_headline">هنوز داده کافی وجود ندارد</string>
+    <string name="analytics_empty_description">بینش‌های مخارج شما پس از اولین هفته پیگیری در اینجا نمایش داده می‌شود</string>
+    <string name="analytics_empty_action">اسکن پیامک‌ها</string>
     <!-- Summary card -->
+    <string name="analytics_summary_total">مجموع</string>
+    <plurals name="analytics_summary_txns">
+        <item quantity="one">%1$d تراکنش</item>
+        <item quantity="other">%1$d تراکنش</item>
+    </plurals>
+    <string name="analytics_summary_average">میانگین</string>
+    <string name="analytics_summary_per_day">"/روز"</string>
+    <string name="analytics_summary_percent_of_total">%1$d%% از کل</string>
     <!-- Pie charts -->
+    <string name="analytics_pie_percent">(%1$d%%)</string>
     <!-- Breakdown cards -->
+    <string name="analytics_spending_by_category">مخارج بر اساس دسته‌بندی</string>
+    <string name="analytics_spending_by_tag">مخارج بر اساس برچسب</string>
     <!-- ══ Budgets screen ══ -->
+    <string name="budgets_title">بودجه‌ها</string>
+    <string name="budgets_back">بازگشت</string>
+    <string name="budgets_add">افزودن بودجه</string>
     <!-- Budgets card the week after a budget cycle ends: %1$s is the month's name ("October ended under budget"), or the cycle's dates when it starts on another day than the 1st ("Sep 25 - Oct 24 ended under budget") -->
+    <string name="budget_month_kept_title">%1$s کمتر از بودجه به پایان رسید</string>
+    <string name="budget_month_kept_body">تمامی محدودیت‌های مخارج ماهانه رعایت شد. آفرین.</string>
+    <string name="budget_month_kept_dismiss">رد کردن</string>
+    <string name="budgets_action_cancel">لغو</string>
+    <string name="budgets_action_delete">حذف</string>
+    <string name="budgets_action_ok">تأیید</string>
+    <string name="budgets_setup_title">تنظیم بودجه شما</string>
+    <string name="budgets_setup_body">مخارج خود را در قالب بودجه‌ها سازمان‌دهی کنید تا مسیر پول خود را پیگیری نمایید.</string>
+    <string name="budgets_setup_smart_defaults">استفاده از پیش‌فرض‌های هوشمند</string>
+    <string name="budgets_setup_custom">ایجاد بودجه سفارشی</string>
+    <string name="budgets_delete_title">حذف بودجه</string>
     <!-- %1$s = budget name -->
+    <string name="budgets_delete_message">آیا مطمئن هستید که می‌خواهید «%1$s» را حذف کنید؟ این عمل قابل بازگشت نیست.</string>
+    <string name="budgets_previous_month">ماه گذشته</string>
+    <string name="budgets_next_month">ماه آینده</string>
+    <string name="budgets_percent">%1$d%%</string>
+    <string name="budgets_edit">ویرایش بودجه</string>
+    <string name="budgets_delete">حذف بودجه</string>
+    <string name="budgets_more_options">گزینه‌های بیشتر</string>
+    <string name="budgets_view_history">مشاهده تاریخچه این دوره</string>
+    <string name="budgets_move_up">انتقال به بالا</string>
+    <string name="budgets_move_down">انتقال به پایین</string>
     <!-- %1$s = formatted amount -->
+    <string name="budgets_over_budget">%1$s بیشتر از بودجه</string>
+    <string name="budgets_remaining">%1$s باقی‌مانده</string>
+    <string name="budgets_over_by">%1$s مازاد</string>
+    <string name="budgets_finished">پایان‌یافته</string>
     <!-- %1$s = weekday name -->
+    <string name="budgets_resets_today_weekly">امروز بازنشانی می‌شود · تمدید %1$s</string>
     <!-- %1$d = days, %2$s = weekday name -->
+    <plurals name="budgets_resets_in_weekly">
+        <item quantity="one">در %1$d روز بازنشانی می‌شود · تمدید %2$s</item>
+        <item quantity="other">در %1$d روز بازنشانی می‌شود · تمدید %2$s</item>
+    </plurals>
     <!-- %1$d = day of month the budget starts on -->
+    <string name="budgets_resets_today_monthly">امروز بازنشانی می‌شود · روز %1$d</string>
     <!-- %1$d = days, %2$d = day of month -->
+    <plurals name="budgets_resets_in_monthly">
+        <item quantity="one">در %1$d روز بازنشانی می‌شود · روز %2$d</item>
+        <item quantity="other">در %1$d روز بازنشانی می‌شود · روز %2$d</item>
+    </plurals>
     <!-- Date range, %1$s = start date, %2$s = end date -->
+    <string name="budgets_date_range">%1$s – %2$s</string>
     <!-- %1$s = date range, %2$d = days -->
+    <plurals name="budgets_runs_days_remaining">
+        <item quantity="one">اجرا %1$s · %2$d روز باقی‌مانده</item>
+        <item quantity="other">اجرا %1$s · %2$d روز باقی‌مانده</item>
+    </plurals>
+    <string name="budgets_runs_finished">اجرا %1$s · پایان‌یافته</string>
+    <plurals name="budgets_days_remaining">
+        <item quantity="one">%1$d روز باقی‌مانده</item>
+        <item quantity="other">%1$d روز باقی‌مانده</item>
+    </plurals>
     <!-- %1$s = spent amount, %2$s = budget amount -->
+    <string name="budgets_spent_of">%1$s از %2$s خرج شده</string>
+    <string name="budgets_spent">%1$s خرج شده</string>
+    <string name="budgets_amount_of">%1$s از %2$s</string>
+    <string name="budgets_tracking_all">پیگیری همه مخارج</string>
+    <string name="budgets_chart_actual">واقعی</string>
+    <string name="budgets_chart_pace">روند بودجه</string>
     <!-- ══ Plan tab: header and the Budgets section ══ -->
+    <string name="plan_overline">بودجه‌ها، قبوض و اهداف</string>
     <!-- %1$s = month name, e.g. "November" -->
+    <string name="plan_budget_month">بودجه %1$s</string>
     <!-- Under the amount left. %1$s = the month's total limit -->
+    <string name="plan_budget_left_of">باقی‌مانده از %1$s</string>
     <!-- Under the amount overspent. %1$s = the month's total limit -->
+    <string name="plan_budget_over_of">بیشتر از سقف %1$s شما</string>
     <!-- %1$d = days left, %2$s = amount that can be spent each day -->
+    <plurals name="plan_budget_days_left_per_day">
+        <item quantity="one">%1$d روز باقی‌مانده · حدود %2$s در روز</item>
+        <item quantity="other">%1$d روز باقی‌مانده · حدود %2$s در روز</item>
+    </plurals>
+    <plurals name="plan_budget_days_left">
+        <item quantity="one">%1$d روز باقی‌مانده</item>
+        <item quantity="other">%1$d روز باقی‌مانده</item>
+    </plurals>
+    <string name="plan_budget_status_on_track">طبق برنامه</string>
+    <string name="plan_budget_status_close">نزدیک به سقف</string>
+    <string name="plan_budget_status_almost">تقریباً تمام شده</string>
+    <string name="plan_budget_status_over">بیشتر از بودجه</string>
     <!-- Under a budget's amount: what's left of it, or how far past it -->
+    <string name="plan_budget_left">باقی‌مانده</string>
+    <string name="plan_budget_over">مازاد</string>
     <!-- %1$s = spent, %2$s = limit -->
+    <string name="plan_budget_spent_of">%1$s از %2$s خرج شده</string>
+    <string name="plan_budget_show_details">نمایش جزئیات</string>
+    <string name="plan_budget_hide_details">پنهان کردن جزئیات</string>
     <!-- ══ Budget edit screen ══ -->
+    <string name="budget_edit_title_edit">ویرایش بودجه</string>
+    <string name="budget_edit_title_new">بودجه جدید</string>
+    <string name="budget_edit_save">ذخیره تغییرات</string>
+    <string name="budget_edit_create">ایجاد بودجه</string>
+    <string name="budget_edit_color">رنگ</string>
+    <string name="budget_edit_period">دوره بودجه</string>
+    <string name="budget_edit_period_weekly">هفتگی (تکرارشونده)</string>
+    <string name="budget_edit_period_monthly">ماهانه (تکرارشونده)</string>
+    <string name="budget_edit_period_one_time">یک‌بار</string>
+    <string name="budget_edit_start_date">تاریخ شروع</string>
+    <string name="budget_edit_end_date">تاریخ پایان</string>
     <!-- %1$s = weekday name -->
+    <string name="budget_edit_resets_every">هر %1$s بازنشانی می‌شود</string>
+    <string name="budget_edit_resets_on_day">در روز %1$d هر ماه بازنشانی می‌شود</string>
+    <string name="budget_edit_resets_last_working_day">در آخرین روز کاری هر ماه بازنشانی می‌شود</string>
+    <string name="budget_edit_runs_once">یک‌بار اجرا می‌شود، بدون انتقال مانده</string>
+    <string name="budget_edit_current_window">بازه فعلی</string>
+    <string name="budget_edit_rollover">انتقال مبلغ خرج‌نشده یا مازاد</string>
+    <string name="budget_edit_rollover_subtitle">پول خرج‌نشده به دوره بعدی اضافه می‌شود و هزینه مازاد تا سقف یک بودجه از آن کسر می‌گردد.</string>
+    <string name="budget_rollover_carried_in">پایه %1$s + %2$s منتقل‌شده = %3$s</string>
+    <string name="budget_rollover_carried_out">پایه %1$s - %2$s هزینه مازاد = %3$s</string>
+    <string name="budget_rollover_incomplete">چیزی منتقل نشد: برخی از مخارج دوره قبل نرخ ارز نداشتند. آن را در تنظیمات › ارز › نرخ‌های ارز اضافه یا به‌روزرسانی کنید.</string>
     <!-- Link under budget_rollover_incomplete; opens the Exchange Rates screen -->
+    <string name="budget_rollover_add_rate">افزودن نرخ ارز</string>
     <!-- Shown while a budget is in the period rollover was turned on in, which carries nothing in -->
+    <string name="budget_rollover_starts_next_week">انتقال مانده از بودجه هفته آینده آغاز می‌شود</string>
+    <string name="budget_rollover_starts_next_month">انتقال مانده از بودجه ماه آینده آغاز می‌شود</string>
+    <string name="budget_history_carried">منتقل‌شده: %1$s</string>
     <!-- %1$s = start date, %2$s = end date, %3$s = reset rule (e.g. "Resets every Monday") -->
+    <string name="budget_edit_window_caption">%1$s – %2$s · %3$s</string>
+    <string name="budget_edit_category_limits">محدودیت‌های دسته‌بندی (اختیاری)</string>
+    <string name="budget_edit_no_categories">هیچ دسته‌بندی اضافه نشده است. این بودجه همه مخارج را پیگیری خواهد کرد.</string>
+    <string name="budget_edit_unallocated">تخصیص‌نیافته: %1$s</string>
+    <string name="budget_edit_over_allocated">محدودیت‌های دسته‌بندی به میزان %1$s از بودجه بیشتر است</string>
+    <string name="budget_edit_add_category">افزودن دسته‌بندی</string>
     <!-- %1$s = transaction-type bucket name -->
+    <string name="budget_edit_type_bucket_all">%1$s (همه)</string>
+    <string name="budget_edit_name_placeholder">نام بودجه</string>
+    <string name="budget_edit_edit_name">ویرایش نام</string>
+    <string name="budget_edit_spent">خرج‌شده: %1$s</string>
+    <string name="budget_edit_remove">حذف</string>
+    <string name="budget_edit_week_starts_on">شروع هفته از</string>
+    <string name="budget_edit_month_starts_on">شروع ماه از روز</string>
+    <string name="budget_edit_decrease_day">کاهش روز</string>
+    <string name="budget_edit_increase_day">افزایش روز</string>
     <!-- ══ Budget history screen ══ -->
+    <string name="budget_history_title">تاریخچه بودجه</string>
+    <string name="budget_history_loading">در حال بارگذاری…</string>
+    <string name="budget_history_not_found">بودجه یافت نشد</string>
+    <string name="budget_history_window">بازه: %1$s – %2$s</string>
+    <string name="budget_history_per_week">تفکیک هفتگی</string>
+    <string name="budget_history_cycle">دوره</string>
+    <string name="budget_history_range">محدوده</string>
+    <string name="budget_history_current">فعلی</string>
+    <string name="budget_history_live">زنده · در حال محاسبه</string>
+    <string name="budget_history_frozen">ثابت‌شده در تاریخ %1$s</string>
+    <string name="budget_history_not_started">هنوز شروع نشده</string>
+    <string name="budget_history_categories">دسته‌بندی‌ها</string>
     <!-- %1$s = budget amount, %2$d = percent used -->
+    <string name="budget_history_of_budget_percent">از %1$s · %2$d%%</string>
+    <string name="budget_history_zero_remaining">۰ باقی‌مانده</string>
+    <string name="budget_history_percent_used">%1$d%% استفاده‌شده</string>
     <!-- ══ Categories screen ══ -->
+    <string name="categories_title">دسته‌بندی‌ها</string>
+    <string name="categories_back">بازگشت</string>
+    <string name="categories_add">افزودن دسته‌بندی</string>
+    <string name="categories_expense_section">دسته‌بندی‌های هزینه</string>
+    <string name="categories_income_section">دسته‌بندی‌های درآمد</string>
+    <string name="categories_action_delete">حذف</string>
+    <string name="categories_action_edit">ویرایش</string>
+    <string name="categories_action_cancel">لغو</string>
+    <string name="categories_show_category">نمایش دسته‌بندی</string>
+    <string name="categories_hide_category">پنهان کردن دسته‌بندی</string>
+    <string name="categories_system_badge">سیستمی</string>
+    <string name="categories_msg_system_not_editable">دسته‌بندی‌های سیستمی قابل ویرایش نیستند</string>
+    <string name="categories_msg_updated">دسته‌بندی با موفقیت به‌روزرسانی شد</string>
     <!-- %1$s = category name -->
+    <string name="categories_msg_already_exists">دسته‌بندی «%1$s» از قبل وجود دارد</string>
+    <string name="categories_msg_created">دسته‌بندی با موفقیت ایجاد شد</string>
     <!-- %1$s = error detail -->
+    <string name="categories_msg_save_error">خطا در ذخیره دسته‌بندی: %1$s</string>
+    <string name="categories_msg_system_not_deletable">دسته‌بندی‌های سیستمی قابل حذف نیستند</string>
+    <string name="categories_msg_deleted">دسته‌بندی با موفقیت حذف شد</string>
+    <string name="categories_msg_cannot_delete">امکان حذف این دسته‌بندی وجود ندارد</string>
+    <string name="categories_msg_delete_error">خطا در حذف دسته‌بندی: %1$s</string>
+    <string name="categories_msg_hidden">%1$s پنهان شد</string>
+    <string name="categories_msg_shown">%1$s نمایش داده شد</string>
+    <string name="categories_msg_update_error">خطا در به‌روزرسانی دسته‌بندی: %1$s</string>
     <!-- Category edit dialog -->
+    <string name="category_edit_title_add">افزودن دسته‌بندی</string>
+    <string name="category_edit_title_edit">ویرایش دسته‌بندی</string>
+    <string name="category_edit_name_required">نام دسته‌بندی الزامی است</string>
+    <string name="category_edit_name_label">نام دسته‌بندی</string>
+    <string name="category_edit_type">نوع دسته‌بندی</string>
+    <string name="category_edit_type_expense">هزینه</string>
+    <string name="category_edit_type_income">درآمد</string>
+    <string name="category_edit_parent_label">دسته‌بندی والد (اختیاری)</string>
+    <string name="category_edit_parent_none">هیچ‌کدام</string>
+    <string name="category_edit_icon_placeholder">برای انتخاب ایموجی ضربه بزنید</string>
+    <string name="category_edit_clear_icon">پاک کردن آیکون</string>
+    <string name="category_edit_color">رنگ</string>
+    <string name="category_edit_preview">پیش‌نمایش</string>
+    <string name="category_edit_add">افزودن</string>
+    <string name="category_edit_save">ذخیره</string>
+    <string name="category_edit_delete">حذف دسته‌بندی</string>
+    <string name="category_edit_delete_title">دسته‌بندی حذف شود؟</string>
+    <string name="category_edit_delete_message">«%1$s» حذف خواهد شد. تراکنش‌های فعلی برچسب کنونی خود را حفظ می‌کنند. این عمل قابل بازگشت نیست.</string>
     <!-- ══ Subscriptions screen ══ -->
+    <string name="subscriptions_title">اشتراک‌ها</string>
+    <string name="subscriptions_back">بازگشت</string>
+    <string name="subscriptions_add">افزودن اشتراک</string>
+    <string name="subscriptions_undo">واگرد</string>
     <!-- %1$s = merchant name -->
+    <string name="subscriptions_snackbar_hidden">%1$s پنهان شد</string>
+    <string name="subscriptions_snackbar_ended">%1$s پایان یافت</string>
+    <string name="subscriptions_active_section">اشتراک‌های فعال</string>
+    <string name="subscriptions_empty_headline">هنوز اشتراکی شناسایی نشده است</string>
+    <string name="subscriptions_empty_description">پیامک‌های خود را همگام‌سازی کنید تا اشتراک‌ها شناسایی شوند</string>
+    <string name="subscriptions_cancelled_section">لغوشده (%1$d)</string>
+    <string name="subscriptions_collapse">جمع کردن</string>
+    <string name="subscriptions_expand">باز کردن</string>
+    <string name="subscriptions_reactivate">فعال‌سازی مجدد</string>
+    <string name="subscriptions_action_delete">حذف</string>
+    <string name="subscriptions_action_cancel">لغو</string>
+    <string name="subscriptions_action_ok">تأیید</string>
+    <string name="subscriptions_delete_title">اشتراک حذف شود؟</string>
+    <string name="subscriptions_delete_permanently_message">آیا «%1$s» برای همیشه حذف شود؟ این عمل قابل بازگشت نیست.</string>
+    <string name="subscriptions_delete_message">«%1$s» برای همیشه حذف خواهد شد. این عمل قابل بازگشت نیست.</string>
+    <string name="subscriptions_summary_title">اشتراک‌های ماهانه</string>
+    <string name="subscriptions_summary_none_active">هیچ اشتراک فعالی وجود ندارد</string>
+    <plurals name="subscriptions_summary_active">
+        <item quantity="one">%1$d اشتراک فعال</item>
+        <item quantity="other">%1$d اشتراک فعال</item>
+    </plurals>
+    <plurals name="subscriptions_summary_all_paid">
+        <item quantity="one">هر %1$d مورد در این دوره پرداخت شده</item>
+        <item quantity="other">هر %1$d مورد در این دوره پرداخت شده</item>
+    </plurals>
     <!-- %1$d = paid count, %2$d = active count -->
+    <string name="subscriptions_summary_some_paid">%1$d از %2$d در این دوره پرداخت شده</string>
+    <string name="subscriptions_hide">پنهان کردن</string>
+    <string name="subscriptions_sms_available">پیامک موجود است</string>
+    <string name="subscriptions_no_date">تاریخی تنظیم نشده</string>
+    <string name="subscriptions_due_today">سررسید امروز</string>
+    <string name="subscriptions_due_tomorrow">سررسید فردا</string>
+    <plurals name="subscriptions_due_in_days">
+        <item quantity="one">سررسید تا %1$d روز دیگر</item>
+        <item quantity="other">سررسید تا %1$d روز دیگر</item>
+    </plurals>
     <!-- %1$s = date -->
+    <string name="subscriptions_paid_on">پرداخت‌شده در %1$s</string>
+    <string name="subscriptions_more_options">گزینه‌های بیشتر</string>
+    <string name="subscriptions_menu_mark_paid">علامت‌گذاری به‌عنوان پرداخت‌شده</string>
+    <string name="subscriptions_menu_mark_received">علامت‌گذاری به‌عنوان دریافت‌شده</string>
+    <string name="subscriptions_menu_view_source">مشاهده منبع</string>
+    <string name="subscriptions_menu_edit">ویرایش</string>
+    <string name="subscriptions_menu_end">پایان دادن به اشتراک</string>
+    <string name="subscriptions_source_notes">یادداشت‌ها</string>
+    <string name="subscriptions_source_original_sms">پیامک اصلی</string>
     <!-- Edit subscription dialog -->
+    <string name="subscriptions_edit_title">ویرایش اشتراک</string>
+    <string name="subscriptions_edit_name">نام</string>
     <!-- %1$s = currency code -->
+    <string name="subscriptions_edit_amount">مبلغ (%1$s)</string>
+    <string name="subscriptions_edit_tap_to_set">برای تنظیم ضربه بزنید</string>
+    <string name="subscriptions_edit_next_date">تاریخ پرداخت بعدی</string>
+    <string name="subscriptions_edit_pick_date">انتخاب تاریخ</string>
+    <string name="subscriptions_edit_category">دسته‌بندی (اختیاری)</string>
+    <string name="subscriptions_edit_no_account">بدون حساب</string>
+    <string name="subscriptions_edit_paid_from">پرداخت‌شده از</string>
+    <string name="subscriptions_edit_pick_account">انتخاب حساب</string>
+    <string name="subscriptions_edit_save">ذخیره</string>
+    <string name="subscriptions_edit_ends_after">پایان پس از (تعداد پرداخت‌ها، اختیاری)</string>
     <!-- A plan that ends after a set number of payments (#1061). %1$d = paid, %2$d = total, %3$s = amount left -->
+    <string name="subscriptions_payments_progress">%1$d از %2$d پرداخت شده · %3$s باقی‌مانده</string>
+    <string name="subscriptions_payments_count">%1$d از %2$d پرداخت شده</string>
     <!-- Mark-as-paid results (snackbar); %1$s = merchant, %2$s = next payment date -->
+    <string name="subscriptions_msg_marked_paid">%1$s به‌عنوان پرداخت‌شده علامت خورد · دوره بعدی در %2$s</string>
+    <string name="subscriptions_msg_linked">%1$s متصل شد · دوره بعدی در %2$s</string>
+    <string name="subscriptions_msg_already_marked">%1$s قبلاً در این دوره علامت خورده · به %2$s منتقل شد</string>
+    <string name="subscriptions_msg_no_scheduled_date">ابتدا تاریخ پرداخت بعدی را برای %1$s تنظیم کنید</string>
+    <string name="subscriptions_msg_not_found">این اشتراک پیدا نشد</string>
+    <string name="subscriptions_msg_linked_existing">%1$s به پرداخت فعلی متصل شد · دوره بعدی در %2$s</string>
+    <string name="subscriptions_msg_linked_generic">متصل شد</string>
     <!-- %1$s = merchant, %2$d = number of payments in the plan -->
+    <string name="subscriptions_msg_plan_done">%1$s: همه %2$d پرداخت انجام شد</string>
     <!-- ══ Mark-as-paid sheet ══ -->
+    <string name="mark_paid_eyebrow_paid">علامت‌گذاری به‌عنوان پرداخت‌شده</string>
+    <string name="mark_paid_eyebrow_received">علامت‌گذاری به‌عنوان دریافت‌شده</string>
     <!-- %1$s = date -->
+    <string name="mark_paid_already_marked">قبلاً در %1$s به‌عنوان پرداخت‌شده علامت خورده</string>
+    <plurals name="mark_paid_found_matches">
+        <item quantity="one">%1$d پرداخت مطابق یافت شد</item>
+        <item quantity="other">%1$d پرداخت مطابق یافت شد</item>
+    </plurals>
+    <string name="mark_paid_when">چه زمانی؟</string>
     <!-- %1$s = formatted amount -->
+    <string name="mark_paid_cta_paid">ثبت پرداخت · %1$s</string>
+    <string name="mark_paid_cta_received">ثبت دریافت · %1$s</string>
     <!-- %1$s = currency code -->
+    <string name="mark_paid_helper_income">یک درآمد %1$s ثبت می‌کنیم و برنامه را به دوره بعدی منتقل می‌کنیم.</string>
+    <string name="mark_paid_helper_expense">هزینه را ثبت می‌کنیم و برنامه را به دوره بعدی منتقل می‌کنیم.</string>
     <!-- %1$s = relative date, %2$s = bank name -->
+    <string name="mark_paid_candidate_subtitle">%1$s · %2$s</string>
+    <string name="mark_paid_link_payment">اتصال این پرداخت</string>
+    <string name="mark_paid_or_mark_today">یا علامت‌گذاری برای امروز</string>
+    <string name="mark_paid_today">امروز</string>
+    <string name="mark_paid_yesterday">دیروز</string>
+    <plurals name="mark_paid_days_ago">
+        <item quantity="one">%1$d روز پیش</item>
+        <item quantity="other">%1$d روز پیش</item>
+    </plurals>
+    <string name="mark_paid_pick_date">انتخاب تاریخ</string>
     <!-- Month-end forecast row in the summary card -->
+    <string name="analytics_forecast_for">پیش‌بینی برای %1$s</string>
+    <string name="analytics_forecast_above_usual">حدود %1$s بیشتر از حد معمول شما</string>
+    <string name="analytics_forecast_stay_under">روزانه کمتر از %1$s خرج کنید تا در سطح %2$s بمانید.</string>
     <!-- ══ Insights tab (redesign) ══ -->
     <!-- Small line above the Insights title -->
+    <string name="analytics_overline">مخارج شما</string>
     <!-- Period picker: the third button, which opens the other periods -->
+    <string name="analytics_period_more">بیشتر</string>
     <!-- Hero label; %1$s = the period, e.g. "November" or "Current FY" -->
+    <string name="analytics_hero_spent">خرج‌شده · %1$s</string>
     <!-- Hero label for a non-spend type view; %1$s = type (e.g. "Income"), %2$s = period -->
+    <string name="analytics_hero_type">%1$s · %2$s</string>
     <!-- Short financial-year label under a bar; %1$s = two-digit end year, e.g. "26" -->
+    <string name="analytics_fy_short">سال مالی %1$s</string>
     <!-- Change against the previous period. %1$d = percent, %2$s = previous period (e.g. "October") -->
+    <string name="analytics_change_less">%1$d%% کمتر از %2$s</string>
+    <string name="analytics_change_more">%1$d%% بیشتر از %2$s</string>
+    <string name="analytics_change_same">مشابه %1$s</string>
     <!-- The period is still running, so it is compared with the same days of the previous one -->
+    <string name="analytics_change_less_so_far">%1$d%% کمتر از همین مقطع در %2$s</string>
+    <string name="analytics_change_more_so_far">%1$d%% بیشتر از همین مقطع در %2$s</string>
+    <string name="analytics_change_same_so_far">مشابه همین مقطع در %1$s</string>
     <!-- %1$s = average amount of one transaction -->
+    <string name="analytics_avg_per_transaction">میانگین هر تراکنش %1$s</string>
+    <string name="analytics_where_it_went">صرف چه مواردی شد</string>
+    <string name="analytics_top_merchants_title">پذیرندگان برتر</string>
+    <string name="analytics_ask_title">ماجرای پشت آن را می‌خواهید؟</string>
     <!-- A suggested question; %1$s = a month, e.g. "August" -->
+    <string name="analytics_ask_why_higher">«چرا %1$s بیشتر از حد معمول بود؟»</string>
+    <string name="analytics_ask_generic">«بیشتر پولم صرف چه شد؟»</string>
 </resources>

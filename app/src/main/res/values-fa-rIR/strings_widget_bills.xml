@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Next bills widget: the next three payments due. -->
 <resources>
+    <string name="widget_name_next_bills">قبض‌های پیش‌رو</string>
+    <string name="widget_next_bills_title">قبض‌های پیش‌رو</string>
+    <string name="widget_next_bills_empty">موردی در پیش نیست</string>
     <!-- Sample content for the widget picker preview only -->
 </resources>

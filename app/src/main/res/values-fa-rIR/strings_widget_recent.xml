@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="widget_recent_header">اخیر</string>
+    <string name="widget_recent_sort">دسته‌بندی</string>
     <!-- TalkBack, for a row's amount while the user has hidden amounts -->
+    <string name="widget_recent_amount_hidden">مبلغ پنهان است</string>
+    <string name="widget_recent_empty_add_cash">برای افزودن نقدی، + را بزنید</string>
+    <string name="widget_recent_description">آخرین تراکنش‌ها و دسته‌بندی آن‌ها، همراه با امکان دسته‌بندی سریع مواردی که نیاز دارند با یک ضربه.</string>
 </resources>

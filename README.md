@@ -49,7 +49,7 @@ Your bank already texts you every transaction. PennyWise reads those SMS on your
 - **🌍 Multi-Currency** — Per-account currency, live exchange rates, and totals that never mix currencies
 - **🏦 Accounts, Cards & Loans** — Live balances from SMS, balance history, discrepancy fixes, low-balance alerts, account merge, a per-currency Net Worth screen, loans by person, and bill splits with UPI QR requests
 - **📥 Statement Import** — PDF (including password-protected), Excel and CSV statements with column mapping, preview and balance check
-- **🧾 Receipts** — Attach photos or PDF receipts to a transaction
+- **🧾 Receipts** — Attach photos or PDF receipts to a transaction; scan a receipt photo to fill in the amount, date and shop, read on your device by Tesseract *(Play Store build for now)*
 - **🏷️ Categories, Tags & Smart Rules** — Sub-categories, emoji icons, renamable built-ins, learned merchant categories, and rules with multiple conditions and actions ([rules reference](docs/rules.md))
 
 **Planning**

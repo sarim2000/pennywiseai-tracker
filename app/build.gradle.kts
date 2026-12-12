@@ -380,6 +380,11 @@ dependencies {
     // FdroidBillingGateway stub and does not need the dep.
     "standardImplementation"(libs.billing.ktx)
 
+    // Receipt scan OCR — STANDARD FLAVOR ONLY for now. Tesseract (Apache-2.0) runs fully
+    // on the device with the English model in src/standard/assets/tessdata and reports
+    // nothing to anyone. F-Droid binds a stub and hides "Scan receipt" until it ships too.
+    "standardImplementation"(libs.tesseract4android)
+
     testImplementation(kotlin("test"))
 }
 

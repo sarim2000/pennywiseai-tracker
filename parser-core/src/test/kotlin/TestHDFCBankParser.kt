@@ -137,7 +137,9 @@ T&C. Ignore if paid""",
                     amount = BigDecimal("34274.66"),
                     currency = "INR",
                     type = com.pennywiseai.parser.core.TransactionType.INCOME,
-                    accountLast4 = "1111"
+                    accountLast4 = "1111",
+                    // "To receive your Refund" is not a payee.
+                    expectNullMerchant = true
                 )
             ),
 

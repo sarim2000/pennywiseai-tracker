@@ -137,8 +137,9 @@ suspend fun CardRepository.cardForSms(
     return card
 }
 
-// "Debit/Credit Card 4321" or "debit or credit card 4321" names either kind of card.
-private val DEBIT_OR_BEFORE = Regex("""debit(\s*/|\s+or)\s*$""", RegexOption.IGNORE_CASE)
+// "Debit/Credit Card 4321", "debit or credit card 4321" or "Debit Card/Credit Card 4321"
+// names either kind of card.
+private val DEBIT_OR_BEFORE = Regex("""debit(\s+card)?\s*(/|&|or\b|and\b)\s*$""", RegexOption.IGNORE_CASE)
 
 /**
  * A refund/reversal is INCOME, so its type alone would make a credit-card refund
@@ -151,7 +152,7 @@ internal fun namesCreditCard(body: String, last4: String): Boolean {
     var idx = body.indexOf("credit card", ignoreCase = true)
     while (idx >= 0) {
         if (body.indexOf(last4, idx) in idx..idx + 40 &&
-            !DEBIT_OR_BEFORE.containsMatchIn(body.substring(maxOf(0, idx - 12), idx))
+            !DEBIT_OR_BEFORE.containsMatchIn(body.substring(maxOf(0, idx - 20), idx))
         ) return true
         idx = body.indexOf("credit card", idx + 1, ignoreCase = true)
     }

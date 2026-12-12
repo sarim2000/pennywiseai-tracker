@@ -620,6 +620,8 @@ class SmsTransactionProcessorMoneyAlertsTest {
             "Rs.50.00 has been refunded to your Debit/Credit Card XX4321",
             "Rs.50.00 has been refunded to your debit / credit card XX4321",
             "Rs.50.00 has been refunded to your Debit or Credit Card XX4321",
+            "Rs.50.00 has been refunded to your Debit Card/Credit Card XX4321",
+            "Rs.50.00 has been refunded to your Debit & Credit Card XX4321",
         )) {
             val refund = parsed(balance = null).copy(
                 type = TransactionType.INCOME, isFromCard = true, smsBody = body,

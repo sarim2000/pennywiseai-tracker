@@ -419,7 +419,8 @@ internal class ScanTransactionWriter(
             cardRepository.cardForSms(
                 bankName = parsed.bankName,
                 cardLast4 = accountLast4,
-                type = parsed.type.toEntityType(),
+                // The SMS's own type, like live SMS: a rule's type change is not the card's kind.
+                type = input.account.type.toEntityType(),
                 smsBody = parsed.smsBody,
                 balance = parsed.balance,
                 date = parsed.timestamp.toLocalDateTime()

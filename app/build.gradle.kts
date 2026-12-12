@@ -19,7 +19,9 @@ val localProperties = Properties().apply {
 
 android {
     namespace = "com.pennywiseai.tracker"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     buildFeatures {
         buildConfig = true

@@ -137,7 +137,9 @@ T&C. Ignore if paid""",
                     amount = BigDecimal("34274.66"),
                     currency = "INR",
                     type = com.pennywiseai.parser.core.TransactionType.INCOME,
-                    accountLast4 = "1111"
+                    accountLast4 = "1111",
+                    // "To receive your Refund" is not a payee.
+                    expectNullMerchant = true
                 )
             ),
 
@@ -227,17 +229,6 @@ T&C. Ignore if paid""",
         )
 
         return ParserTestUtils.runTestSuite(parser, testCases, handleCases, "HDFC Bank Parser Tests")
-    }
-
-    @org.junit.jupiter.api.Test
-    fun `refund initiated names no merchant`() {
-        val parsed = HDFCBankParser().parse(
-            "Refund initiated: Amt: Rs.34274.66 on HDFC Bank Credit Card 1111. To receive your Refund,please update your Bank details: TnC.",
-            "VM-HDFCBK-S",
-            0L
-        )
-        org.junit.jupiter.api.Assertions.assertNull(parsed?.merchant)
-        org.junit.jupiter.api.Assertions.assertEquals("1111", parsed?.accountLast4)
     }
 
     @TestFactory

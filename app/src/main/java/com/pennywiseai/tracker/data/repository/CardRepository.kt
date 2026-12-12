@@ -146,12 +146,16 @@ private val DEBIT_OR_BEFORE = Regex("""debit(\s+card)?\s*(/|&|or\b|and\b)\s*$"""
  * a debit card. Look for "credit card" with this card's number within 40
  * characters: any occurrence counts, since a merchant named "CREDIT CARD
  * SERVICES" may precede the real "credit card#4321", and that merchant alone on
- * a debit charge must not flip the type.
+ * a debit charge must not flip the type. Another "card" label between the phrase
+ * and the number ("CREDIT CARD SERVICES on your debit card#4321") means the
+ * number belongs to that label, not to this phrase.
  */
 internal fun namesCreditCard(body: String, last4: String): Boolean {
     var idx = body.indexOf("credit card", ignoreCase = true)
     while (idx >= 0) {
-        if (body.indexOf(last4, idx) in idx..idx + 40 &&
+        val at = body.indexOf(last4, idx)
+        if (at in idx..idx + 40 &&
+            !body.substring(minOf(idx + "credit card".length, at), at).contains("card", ignoreCase = true) &&
             !DEBIT_OR_BEFORE.containsMatchIn(body.substring(maxOf(0, idx - 20), idx))
         ) return true
         idx = body.indexOf("credit card", idx + 1, ignoreCase = true)

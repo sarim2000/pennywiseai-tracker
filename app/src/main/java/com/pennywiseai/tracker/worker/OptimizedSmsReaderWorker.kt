@@ -1125,28 +1125,23 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         }
 
         val card = if (parsed.isFromCard) {
-            (cardRepository.getCard(parsed.bankName, accountLast4)
-                ?: run {
-                    cardRepository.findOrCreateCard(
-                        accountLast4, parsed.bankName,
-                        isCredit = parsed.type.toEntityType() == TransactionType.CREDIT
-                    )
-                    cardRepository.getCard(parsed.bankName, accountLast4)
-                }
-                )?.also { c ->
-                cardRepository.updateCardBalance(
-                    cardId  = c.id,
-                    balance = parsed.balance,
-                    source  = parsed.smsBody.take(200),
-                    date    = parsed.timestamp.toLocalDateTime()
-                )
-            }
+            cardRepository.cardForSms(
+                bankName = parsed.bankName,
+                cardLast4 = accountLast4,
+                // The SMS's own type, like live SMS: a rule's type change is not the card's kind.
+                type = input.account.type.toEntityType(),
+                smsBody = parsed.smsBody,
+                balance = parsed.balance,
+                date = parsed.timestamp.toLocalDateTime()
+            )
         } else null
 
         val targetAccount = when {
             card == null                                                 -> accountLast4
             card.cardType == CardType.CREDIT                             -> accountLast4
             card.cardType == CardType.DEBIT && card.accountLast4 != null -> card.accountLast4
+            // A rule made this a credit movement: it still reaches the account, as on live SMS.
+            parsed.type.toEntityType() == TransactionType.CREDIT         -> accountLast4
             else                                                         -> return
         }
 

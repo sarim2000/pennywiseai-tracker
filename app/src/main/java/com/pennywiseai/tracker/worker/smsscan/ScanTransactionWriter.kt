@@ -431,6 +431,8 @@ internal class ScanTransactionWriter(
             card == null                                                 -> accountLast4
             card.cardType == CardType.CREDIT                             -> accountLast4
             card.cardType == CardType.DEBIT && card.accountLast4 != null -> card.accountLast4
+            // A rule made this a credit movement: it still reaches the account, as on live SMS.
+            parsed.type.toEntityType() == TransactionType.CREDIT         -> accountLast4
             else                                                         -> return
         }
 

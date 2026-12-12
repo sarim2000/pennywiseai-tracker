@@ -1,4 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Chat voice input (M5). -->
+    <string name="voice_start">صحبت کنید</string>
+    <string name="voice_stop">توقف گوش دادن</string>
+    <string name="voice_listening">در حال گوش دادن…</string>
+    <string name="voice_finishing">در حال اتمام…</string>
+    <string name="voice_language">زبان گفتار</string>
+    <string name="voice_online">از اینترنت استفاده می‌کند</string>
+    <string name="voice_download">دانلود</string>
+    <string name="voice_download_header">دانلود برای استفاده آفلاین</string>
+    <string name="voice_download_pending">در انتظار</string>
+    <string name="voice_other_languages">سایر زبان‌ها</string>
+    <string name="voice_download_scheduled">%1$s در پس‌زمینه در حال دانلود است. پس از آماده شدن در فهرست قرار می‌گیرد.</string>
+    <string name="voice_download_done">%1$s آماده است.</string>
+    <string name="voice_download_failed">دانلود %1$s انجام نشد.</string>
+    <string name="voice_error_no_match">متوجه نشدم. دوباره تلاش کنید.</string>
+    <string name="voice_error_language">این زبان در دسترس نیست. زبان دیگری انتخاب کنید.</string>
+    <string name="voice_error_network">برای ورودی صوتی آنلاین اینترنت وجود ندارد. یک زبان آفلاین را امتحان کنید.</string>
+    <string name="voice_error_busy">میکروفون در حال استفاده است. چند لحظه دیگر دوباره تلاش کنید.</string>
+    <string name="voice_error_audio">استفاده از میکروفون ممکن نشد.</string>
+    <string name="voice_error_permission">دسترسی به میکروفون خاموش است. برای اجازه دادن، روی میکروفون بزنید.</string>
+    <string name="voice_error_generic">ورودی صوتی متوقف شد. دوباره تلاش کنید.</string>
+    <string name="voice_online_title">از ورودی صوتی آنلاین برای %1$s استفاده شود؟</string>
+    <string name="voice_online_body">%1$s به صورت آفلاین در این گوشی در دسترس نیست. %2$s صدای شما را از طریق اینترنت به متن تبدیل می‌کند. PennyWise صدا را ضبط یا ذخیره نمی‌کند و خودتان متن را ارسال می‌کنید.</string>
+    <string name="voice_online_confirm">استفاده آنلاین</string>
 </resources>

@@ -1,4 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="exchange_rates_title">نرخ‌های ارز</string>
+    <string name="exchange_rates_refresh">به‌روزرسانی نرخ‌ها</string>
+    <string name="exchange_rates_empty_title">نرخ ارزی موجود نیست</string>
+    <string name="exchange_rates_empty_description">وقتی تراکنش‌هایی با چند ارز مختلف داشته باشید، نرخ‌ها در اینجا نمایش داده می‌شوند</string>
     <!-- %1$s = date and time -->
+    <string name="exchange_rates_last_updated">آخرین به‌روزرسانی: %1$s</string>
+    <string name="exchange_rates_hint">روی یک نرخ ضربه بزنید تا مقدار دلخواه تنظیم کنید. نرخ‌های دلخواه در به‌روزرسانی‌های API حفظ می‌شوند.</string>
+    <string name="exchange_rates_reset_all">بازنشانی همه به حالت خودکار</string>
+    <string name="exchange_rates_badge_custom">دلخواه</string>
+    <string name="exchange_rates_badge_api">API</string>
+    <string name="exchange_rates_rate_label">نرخ ارز</string>
+    <string name="exchange_rates_invalid_rate">یک عدد مثبت معتبر وارد کنید</string>
+    <string name="exchange_rates_reset">بازنشانی به حالت خودکار</string>
+    <string name="exchange_rates_set_custom">تنظیم نرخ دلخواه</string>
+    <string name="exchange_rates_error_load">بارگذاری نرخ‌ها ناموفق بود</string>
+    <string name="exchange_rates_error_refresh">به‌روزرسانی نرخ‌ها ناموفق بود</string>
+    <string name="exchange_rates_error_set_custom">تنظیم نرخ دلخواه ناموفق بود</string>
+    <string name="exchange_rates_error_clear_custom">پاک کردن نرخ دلخواه ناموفق بود</string>
+    <string name="exchange_rates_error_clear_all_custom">پاک کردن نرخ‌های دلخواه ناموفق بود</string>
 </resources>

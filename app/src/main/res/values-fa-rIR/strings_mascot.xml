@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The chip beside the Chat tab while its mascot reacts: a few words on what the user just did. -->
+    <string name="mascot_chip_goal_reached">هدف محقق شد</string>
+    <string name="mascot_chip_paid_off">تسویه شد</string>
+    <string name="mascot_chip_learned">یاد گرفته شد</string>
+    <string name="mascot_chip_backup_saved">بکاپ ذخیره شد</string>
+    <string name="mascot_chip_restored">بازیابی شد</string>
+    <string name="mascot_chip_bill_tracked">پایش آغاز شد</string>
+    <plurals name="mascot_chip_rules_applied">
+        <item quantity="one">%d مورد به‌روزرسانی شد</item>
+        <item quantity="other">%d مورد به‌روزرسانی شد</item>
+    </plurals>
+    <plurals name="mascot_chip_imported">
+        <item quantity="one">%d مورد وارد شد</item>
+        <item quantity="other">%d مورد وارد شد</item>
+    </plurals>
 </resources>

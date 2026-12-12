@@ -150,9 +150,24 @@ fun QuickAddSheet(
             VoicePane(
                 setup = s,
                 onEntry = {
-                    heard = it
-                    panes.removeState(FORM_PANE)
-                    listening = false
+                    if (it.type == TransactionType.TRANSFER) {
+                        // This sheet records a spend or income; a transfer needs the full form's two accounts (#1539).
+                        onMoreDetails(
+                            QuickAddDraft(
+                                amount = it.amount.stripTrailingZeros().toPlainString(),
+                                merchant = "",
+                                category = null,
+                                type = TransactionType.TRANSFER,
+                                currency = it.currency,
+                                account = VoiceEntry.transferSource(it.merchant, QuickAddActivity.accounts(s.balances, it.currency, s.profileId)) { a -> a.bankName },
+                                day = it.date.takeIf { d -> d != LocalDate.now() }
+                            )
+                        )
+                    } else {
+                        heard = it
+                        panes.removeState(FORM_PANE)
+                        listening = false
+                    }
                 },
                 onAsk = onAsk,
                 onType = { listening = false }
@@ -195,7 +210,7 @@ private fun VoicePane(
     fun route(text: String) {
         midRecording = false
         when (
-            val route = QuickAddActivity.voiceRoute(text, categories, setup.baseCurrency, setup.chatOpen, setup.modelReady) {
+            val route = QuickAddActivity.voiceRoute(text, categories, setup.baseCurrency, setup.chatOpen, setup.modelReady, banks = setup.balances.map { it.bankName }) {
                 CategoryMapping.label(context, it)
             }
         ) {

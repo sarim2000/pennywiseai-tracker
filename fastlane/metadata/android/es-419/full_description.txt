@@ -5,7 +5,7 @@ La app funciona leyendo los SMS del banco; eso es todo lo que ofrece el producto
 
 ★ Seguimiento automático de gastos
 • Cada pago mediante UPI, cada transacción con tarjeta, cada retiro en cajero automático y cada transferencia bancaria se convierte en una transacción categorizada
-• 184 banks and payment services across 27 countries, with multi-currency support
+• 185 banks and payment services across 27 countries, with multi-currency support
 • Funciona con cualquier aplicación de UPI: lee los mensajes SMS de tu banco, no los de la aplicación
 • Una línea de tiempo de gastos clara y con función de búsqueda que se mantiene actualizada automáticamente
 

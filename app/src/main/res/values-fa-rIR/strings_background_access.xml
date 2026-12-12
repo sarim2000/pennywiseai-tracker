@@ -1,2 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources></resources>
+<resources>
+    <string name="background_access_title">فعال نگه داشتن ردیابی</string>
+    <string name="background_access_settings_subtitle">از متوقف شدن ردیابی پیامک‌های بانکی توسط اندروید جلوگیری کنید</string>
+    <plurals name="background_access_settings_left">
+        <item quantity="one">%d مورد باقی‌مانده</item>
+        <item quantity="other">%d مورد باقی‌مانده</item>
+    </plurals>
+    <string name="background_access_intro">اندروید برنامه‌هایی را که در پس‌زمینه اجرا می‌شوند متوقف می‌کند و در نتیجه تراکنش‌های بانکی شما دیگر دریافت نمی‌شوند.</string>
+    <plurals name="background_access_steps_left">
+        <item quantity="one">%d مرحله باقی مانده است.</item>
+        <item quantity="other">%d مرحله باقی مانده است.</item>
+    </plurals>
+    <string name="background_access_all_set">همه‌چیز آماده است. PennyWise می‌تواند به ردیابی پیام‌های بانکی شما در پس‌زمینه ادامه دهد.</string>
+    <string name="background_access_allow">اجازه دادن</string>
+    <string name="background_access_open_settings">باز کردن تنظیمات</string>
+    <string name="background_access_mark_done">این کار را انجام دادم</string>
+    <string name="background_access_confirmed_by_you">تأییدشده توسط شما</string>
+    <string name="background_access_undo">بازگردانی</string>
+    <string name="background_access_status_done">انجام شد</string>
+    <string name="background_access_status_needed">نیاز به توجه دارد</string>
+    <string name="background_access_status_optional">اختیاری</string>
+    <string name="background_access_battery_title">باتری: نامحدود</string>
+    <string name="background_access_battery_why">از به خواب بردن PennyWise توسط اندروید جلوگیری می‌کند تا تراکنش‌های بانکی شما به‌موقع دریافت شوند. PennyWise را در فهرست پیدا کنید و گزینه «بهینه‌سازی نشود» را انتخاب کنید.</string>
+    <string name="background_access_activity_title">فعالیت در پس‌زمینه</string>
+    <string name="background_access_activity_why">وضعیت PennyWise روی «محدود» تنظیم شده است. تنظیمات باتری آن را باز کنید و «نامحدود» را انتخاب کنید.</string>
+    <string name="background_access_keep_title">حفظ دسترسی هنگام باز نبودن برنامه</string>
+    <string name="background_access_keep_why">گزینه «توقف فعالیت برنامه در صورت عدم استفاده» یا «حذف مجوزها در صورت عدم استفاده از برنامه» را خاموش کنید. در غیر این صورت اندروید پس از چند ماه دسترسی پیامک PennyWise را پس می‌گیرد.</string>
+    <string name="background_access_oem_title_samsung">برنامه‌هایی که هرگز به خواب نمی‌روند</string>
+    <string name="background_access_oem_title_autostart">شروع خودکار</string>
+    <string name="background_access_oem_howto_samsung">ترجیح می‌دهید مرحله باتری را مجاز نکنید؟ سامسونگ می‌تواند PennyWise را به خواب ببرد، بنابراین این فهرست را باز کنید، روی افزودن برنامه‌ها ضربه بزنید و PennyWise را انتخاب کنید.</string>
+    <string name="background_access_oem_howto_xiaomi">شروع خودکار را برای PennyWise روشن کنید. مسیر: تنظیمات ← برنامه‌ها ← مجوزها ← شروع خودکار در پس‌زمینه.</string>
+    <string name="background_access_oem_howto_huawei">برای PennyWise، گزینه «مدیریت خودکار» را خاموش کنید و سپس گزینه‌های «اجرای خودکار»، «اجرای ثانویه» و «اجرا در پس‌زمینه» را روشن کنید. مسیر: تنظیمات ← باتری ← اجرای برنامه.</string>
+    <string name="background_access_oem_howto_coloros">گزینه‌های «اجازه اجرای خودکار» و «اجازه فعالیت در پس‌زمینه» را برای PennyWise روشن کنید. در صفحه‌ای که باز می‌شود نیست؟ در «اطلاعات برنامه ← میزان مصرف باتری» جست‌وجو کنید.</string>
+    <string name="background_access_oem_howto_vivo">شروع خودکار را برای PennyWise روشن کنید، سپس آن را در «تنظیمات ← باتری ← مدیریت مصرف انرژی در پس‌زمینه» مجاز کنید.</string>
+    <string name="background_access_oem_howto_transsion">در برنامه Phone Master، زیر بخش «شروع خودکار» به PennyWise اجازه دهید.</string>
+    <string name="background_access_oem_howto_asus">در برنامه Mobile Manager، زیر بخش «مدیریت شروع خودکار» به PennyWise اجازه دهید.</string>
+    <string name="background_access_oem_howto_other">برخی گوشی‌ها کنترل‌های پس‌زمینه مخصوص به خود دارند. در «اطلاعات برنامه»، هر گزینه‌ای مانند «اجرای خودکار» یا «اجرا در پس‌زمینه» را برای PennyWise روشن کنید.</string>
+    <string name="home_tracking_card_title">ممکن است برخی تراکنش‌ها ردیابی نشوند</string>
+    <string name="home_tracking_card_sms">PennyWise نمی‌تواند پیامک‌های بانکی شما را بخواند. برای ادامه ردیابی، دسترسی به پیامک‌ها را مجاز کنید.</string>
+    <string name="home_tracking_card_background">اندروید فعالیت PennyWise را در پس‌زمینه محدود کرده است.</string>
+    <string name="home_tracking_card_fix">رفع مشکل</string>
+    <string name="home_tracking_card_dismiss">پنهان کردن به مدت یک هفته</string>
+</resources>

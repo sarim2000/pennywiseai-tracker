@@ -1,3 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Built-in category names, shown in place of the stored English key (CategoryMapping.label). -->
-<resources></resources>
+<resources>
+    <string name="category_food_dining">خورد و خوراک</string>
+    <string name="category_groceries">مواد غذایی</string>
+    <string name="category_transportation">حمل‌ونقل</string>
+    <string name="category_shopping">خرید</string>
+    <string name="category_bills_utilities">قبوض و خدمات</string>
+    <string name="category_entertainment">سرگرمی</string>
+    <string name="category_healthcare">بهداشت و درمان</string>
+    <string name="category_investments">سرمایه‌گذاری</string>
+    <string name="category_banking">امور بانکی</string>
+    <string name="category_personal_care">مراقبت شخصی</string>
+    <string name="category_education">آموزش</string>
+    <string name="category_mobile">موبایل</string>
+    <string name="category_fitness">تناسب اندام</string>
+    <string name="category_insurance">بیمه</string>
+    <string name="category_tax">مالیات</string>
+    <string name="category_bank_charges">کارمزد بانکی</string>
+    <string name="category_credit_card_payment">پرداخت کارت اعتباری</string>
+    <string name="category_salary">حقوق</string>
+    <string name="category_income">درآمد</string>
+    <string name="category_travel">سفر</string>
+    <string name="category_others">سایر</string>
+    <string name="category_subscriptions">اشتراک‌ها</string>
+    <string name="category_rent">اجاره</string>
+    <string name="category_gifts">هدایا</string>
+    <string name="category_charity">خیریه</string>
+    <string name="category_freelance">فریلنسری</string>
+</resources>

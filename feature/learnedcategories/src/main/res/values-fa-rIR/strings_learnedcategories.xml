@@ -1,2 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources></resources>
+<resources>
+    <string name="learned_categories_title">دسته‌بندی‌های آموخته‌شده</string>
+    <string name="learned_categories_subtitle">دسته‌بندی‌هایی که PennyWise از ویرایش‌های شما به خاطر می‌سپارد</string>
+    <string name="learned_categories_intro">وقتی دسته‌بندی یک تراکنش را تغییر می‌دهید، PennyWise آن را برای آن فروشگاه به خاطر می‌سپارد و برای تراکنش‌های جدید از آن استفاده می‌کند. برای توقف این کار، مورد را حذف کنید. تراکنش‌های قبلی دسته‌بندی خود را حفظ می‌کنند.</string>
+    <string name="learned_categories_empty">هنوز موردی آموخته نشده است. دسته‌بندی‌هایی که برای یک فروشگاه انتخاب می‌کنید در اینجا نمایش داده می‌شوند.</string>
+    <string name="learned_categories_remove">حذف دسته‌بندی آموخته‌شده برای %1$s</string>
+</resources>

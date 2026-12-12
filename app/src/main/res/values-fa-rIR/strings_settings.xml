@@ -1,83 +1,597 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- ══ Settings screen ══ -->
+    <string name="settings_title">تنظیمات</string>
+    <string name="settings_search">جستجوی تنظیمات</string>
+    <string name="settings_search_empty">هیچ تنظیمی با «%1$s» مطابقت ندارد</string>
+    <plurals name="settings_search_results">
+        <item quantity="one">%1$d تنظیم</item>
+        <item quantity="other">%1$d تنظیم</item>
+    </plurals>
     <!-- Other words people type for these settings; search only, never shown. -->
+    <string name="settings_search_keywords_dark">حالت تاریک، پوسته تاریک، حالت شب، پوسته</string>
+    <string name="settings_search_keywords_light">حالت روشن، پوسته روشن، حالت روز، پوسته</string>
+    <string name="settings_search_keywords_app_lock">رمز عبور، پین، اثر انگشت، قفل چهره، بیومتریک</string>
+    <string name="settings_back">بازگشت</string>
     <!-- Shared dialog actions -->
+    <string name="settings_action_cancel">لغو</string>
+    <string name="settings_action_ok">تأیید</string>
     <!-- PennyWise Pro -->
+    <string name="settings_pro_title_active">PennyWise Pro</string>
+    <string name="settings_pro_title_upgrade">ارتقا به PennyWise Pro</string>
+    <string name="settings_pro_subtitle_active">فعال · همه امکانات پیشرفته باز هستند</string>
+    <string name="settings_pro_subtitle_upgrade">قوانین نامحدود، صورت‌حساب‌ها، خروجی گرفتن و موارد بیشتر</string>
     <!-- Personalization -->
+    <string name="settings_appearance_title">ظاهر</string>
+    <string name="settings_appearance_subtitle">پوسته، رنگ‌ها، قلم‌ها و ناوبری</string>
+    <string name="settings_language_title">زبان</string>
+    <string name="settings_language_subtitle">انتخاب زبان برنامه</string>
     <!-- Currency -->
+    <string name="settings_currency_section">ارز</string>
+    <string name="settings_unified_currency_title">حالت ارز یکپارچه</string>
+    <string name="settings_unified_currency_subtitle">تبدیل همه تراکنش‌ها به ارز نمایشی</string>
+    <string name="settings_display_currency_title">ارز نمایشی</string>
+    <string name="settings_display_currency_subtitle">همه مبالغ با این ارز نمایش داده می‌شوند</string>
+    <string name="settings_exchange_rates_title">نرخ‌های ارز</string>
+    <string name="settings_exchange_rates_subtitle">مشاهده و سفارشی‌سازی نرخ‌ها</string>
+    <string name="settings_card_spend_as_expense_title">محاسبه هزینه کارت به عنوان مخارج</string>
+    <string name="settings_card_spend_as_expense_subtitle">لحاظ کردن هزینه‌های کارت اعتباری در «هزینه‌های این ماه»</string>
+    <string name="settings_atm_cash_to_wallet_title">انتقال پول نقد خودپرداز به کیف پول نقدی</string>
+    <string name="settings_atm_cash_to_wallet_subtitle">برداشت‌ها به جای محاسبه به عنوان هزینه، به کیف پول نقدی شما می‌روند</string>
+    <string name="settings_default_currency_title">ارز پیش‌فرض</string>
+    <string name="settings_default_currency_subtitle">ارز مورد استفاده برای تبدیل‌ها</string>
+    <string name="settings_budget_convert_title">بودجه‌های خود را تبدیل می‌کنید؟</string>
+    <string name="settings_budget_convert_message">سقف بودجه‌های شما به %1$s بود و اکنون به %2$s خوانده می‌شود. آن‌ها را با آخرین نرخ موجود (%3$s) تبدیل کنید، یا همان اعداد را نگه دارید.</string>
+    <string name="settings_budget_convert_confirm">تبدیل</string>
+    <string name="settings_budget_convert_keep">نگه داشتن اعداد</string>
+    <string name="settings_main_account_title">حساب اصلی</string>
+    <string name="settings_main_account_subtitle">ارز پیش‌فرض شما را تنظیم می‌کند</string>
+    <string name="settings_main_account_not_set">تنظیم نشده</string>
+    <string name="settings_number_format_title">قالب اعداد</string>
+    <string name="settings_number_format_auto">خودکار</string>
+    <string name="settings_number_format_indian">هندی</string>
+    <string name="settings_number_format_international">بین‌المللی</string>
+    <string name="settings_number_format_auto_example">مطابق با هر ارز (₹1,50,000 · $150,000)</string>
+    <string name="settings_number_format_indian_example">1,50,000 (لاک / کرور)</string>
+    <string name="settings_number_format_international_example">150,000 (هزار / میلیون)</string>
+    <string name="settings_date_format_title">قالب تاریخ</string>
     <!-- Budget -->
+    <string name="settings_budget_cycle_title">روز شروع چرخه بودجه</string>
+    <string name="settings_budget_cycle_dialog_body">روزی را که هر چرخه بودجه ماهانه شروع می‌شود انتخاب کنید. مثلاً ۲۵ یعنی چرخه از ۲۵ام تا ۲۴ام ماه بعد ادامه دارد.</string>
+    <string name="settings_budget_cycle_last_working_day">آخرین روز کاری ماه</string>
+    <string name="settings_budget_cycle_last_working_day_short">آخرین روز کاری</string>
     <!-- Contacts -->
+    <string name="settings_contacts_section">مخاطبین</string>
+    <string name="settings_contacts_vpa_title">نمایش نام مخاطبین برای شناسه‌های UPI</string>
+    <string name="settings_contacts_vpa_subtitle">«John Doe» به جای «9876543210@paytm». نیاز به دسترسی مخاطبین دارد.</string>
     <!-- Security -->
+    <string name="settings_security_section">امنیت</string>
+    <string name="settings_app_lock_title">قفل برنامه</string>
+    <string name="settings_app_lock_subtitle">محافظت از داده‌های شما با احراز هویت بیومتریک</string>
+    <string name="settings_shake_to_hide_title">تکان دادن برای پنهان کردن مبالغ</string>
+    <string name="settings_shake_to_hide_subtitle">برای پنهان یا نمایش دادن مبالغ در همه صفحات، گوشی خود را تکان دهید</string>
+    <string name="shake_to_hide_first_hidden">مبالغ پنهان شدند. برای نمایش دوباره تکان دهید.</string>
+    <string name="shake_to_hide_first_shown">مبالغ نمایش داده شدند. برای پنهان کردن دوباره تکان دهید.</string>
+    <string name="settings_lock_timeout_title">زمان قفل شدن</string>
+    <string name="settings_lock_timeout_immediately_subtitle">قفل فوری</string>
+    <plurals name="settings_lock_timeout_after_minutes">
+        <item quantity="one">پس از %1$d دقیقه</item>
+        <item quantity="other">پس از %1$d دقیقه</item>
+    </plurals>
+    <string name="settings_lock_timeout_dialog_body">زمان قفل شدن برنامه پس از رفتن به پس‌زمینه را انتخاب کنید</string>
+    <string name="settings_lock_timeout_option_immediately">فوری</string>
+    <plurals name="settings_lock_timeout_option_minutes">
+        <item quantity="one">%1$d دقیقه</item>
+        <item quantity="other">%1$d دقیقه</item>
+    </plurals>
     <!-- Data Management -->
+    <string name="settings_data_section">مدیریت داده‌ها</string>
+    <string name="settings_budgets_title">بودجه‌ها</string>
+    <string name="settings_budgets_subtitle">پیگیری سقف هزینه‌ها بر اساس دسته‌بندی</string>
+    <string name="settings_loans_title">وام‌ها</string>
+    <string name="settings_loans_subtitle">پیگیری پول‌های قرض‌داده‌شده و قرض‌گرفته‌شده</string>
+    <string name="settings_recurring_title">تکرارشونده</string>
+    <string name="settings_recurring_subtitle">افزودن خودکار تراکنش‌های نقدی و دستی زمان‌بندی‌شده</string>
+    <string name="settings_transaction_groups_title">گروه‌های تراکنش</string>
+    <string name="settings_transaction_groups_subtitle">سازمان‌دهی تراکنش‌ها زیر یک موضوع</string>
+    <string name="settings_export_data_title">خروجی گرفتن از داده‌ها</string>
+    <string name="settings_export_data_subtitle">پشتیبان‌گیری از همه داده‌ها در یک فایل</string>
     <!-- Settings > Data: a backup file locked with a passphrase the user picks -->
+    <string name="settings_export_encrypted_title">خروجی گرفتن از داده‌ها (رمزگذاری‌شده)</string>
+    <string name="settings_export_encrypted_subtitle">قفل کردن فایل پشتیبان با یک عبارت عبور</string>
     <!-- Subtitle of both export rows while a backup export runs; they can't be tapped then -->
+    <string name="settings_export_running_subtitle">در حال خروجی گرفتن از پشتیبان…</string>
+    <string name="settings_export_already_running">در حال حاضر یک پشتیبان در حال خروجی گرفتن است. صبر کنید تمام شود و دوباره تلاش کنید.</string>
+    <string name="settings_backup_passphrase_export_title">رمزگذاری پشتیبان</string>
+    <string name="settings_backup_passphrase_export_body">برای بازیابی پشتیبان به این عبارت عبور نیاز خواهید داشت. اگر فراموشش کنید قابل بازیابی نیست.</string>
+    <string name="settings_backup_passphrase_label">عبارت عبور</string>
+    <string name="settings_backup_passphrase_confirm_label">تأیید عبارت عبور</string>
+    <string name="settings_backup_passphrase_mismatch">عبارت‌های عبور مطابقت ندارند</string>
+    <string name="settings_backup_passphrase_export_action">خروجی گرفتن</string>
     <!-- Below the passphrase field when creating an encrypted backup; Export stays off until it's met -->
+    <plurals name="settings_backup_passphrase_min_length">
+        <item quantity="one">حداقل از %1$d نویسه استفاده کنید.</item>
+        <item quantity="other">حداقل از %1$d نویسه استفاده کنید.</item>
+    </plurals>
     <!-- Shown when the backup picked for Import Data is encrypted -->
+    <string name="settings_backup_passphrase_restore_title">پشتیبان رمزگذاری‌شده</string>
+    <string name="settings_backup_passphrase_restore_body">عبارت عبوری را که این پشتیبان با آن خروجی گرفته شده وارد کنید.</string>
+    <string name="settings_backup_passphrase_wrong">عبارت عبور اشتباه است یا فایل آسیب دیده. هیچ تغییری اعمال نشد.</string>
+    <string name="settings_backup_passphrase_restore_action">بازیابی</string>
     <!-- Restore failed after the passphrase was entered; follows "Import failed: " -->
+    <string name="settings_backup_restore_not_encrypted">فایل پس از انتخاب شما تغییر کرده و دیگر رمزگذاری‌شده نیست. دوباره انتخابش کنید.</string>
+    <string name="settings_backup_restore_unreadable">پشتیبان باز شد، اما محتوای آن قابل خواندن نبود. هیچ تغییری اعمال نشد.</string>
     <!-- Settings > Data: exports every transaction as a CSV file -->
+    <string name="settings_export_csv_title">خروجی گرفتن از تراکنش‌ها (CSV)</string>
+    <string name="settings_export_csv_subtitle">یک فایل صفحه‌گسترده از همه تراکنش‌ها</string>
+    <string name="settings_folder_backup_title">پشتیبان‌گیری خودکار پوشه</string>
+    <string name="settings_folder_backup_subtitle_enabled">پشتیبان‌گیری روزانه در ساعت ۲:۰۰ بامداد در پوشه انتخابی شما</string>
+    <string name="settings_folder_backup_subtitle_pro">پرو · ذخیره پشتیبان در یک پوشه هر روز ساعت ۲:۰۰ بامداد</string>
+    <string name="settings_folder_backup_subtitle_disabled">ذخیره پشتیبان در یک پوشه هر روز ساعت ۲:۰۰ بامداد</string>
+    <string name="settings_export_include_receipts_title">شامل کردن رسیدها</string>
+    <string name="settings_export_include_receipts_subtitle">عکس‌های رسید و فایل‌های PDF در پشتیبان قرار می‌گیرند که حجم آن را بیشتر می‌کند</string>
+    <string name="settings_folder_backup_include_receipts_title">شامل کردن رسیدها در پشتیبان‌گیری‌های خودکار</string>
+    <string name="settings_folder_backup_include_receipts_subtitle">حجم هر پشتیبان روزانه را بیشتر می‌کند</string>
     <!-- Settings > Data > Automatic Folder Backup: lock each daily backup with a passphrase -->
+    <string name="settings_folder_backup_encrypt_title">رمزگذاری پشتیبان‌گیری‌های خودکار</string>
+    <string name="settings_folder_backup_encrypt_subtitle_off">قفل کردن هر پشتیبان روزانه با یک عبارت عبور</string>
+    <string name="settings_folder_backup_encrypt_subtitle_on">هر پشتیبان روزانه با عبارت عبور شما قفل می‌شود</string>
+    <string name="settings_folder_backup_encrypt_subtitle_locked">متوقف شده تا زمانی که عبارت عبور باز شود یا دوباره آن را وارد کنید</string>
+    <string name="settings_folder_backup_passphrase_title">رمزگذاری پشتیبان‌گیری‌های خودکار</string>
+    <string name="settings_folder_backup_passphrase_body">پشتیبان‌های روزانه با این عبارت عبور قفل می‌شوند و برای بازیابی آن‌ها به آن نیاز خواهید داشت. اگر فراموشش کنید قابل بازیابی نیست.</string>
+    <string name="settings_folder_backup_passphrase_action">ذخیره</string>
+    <string name="settings_folder_backup_passphrase_save_failed">ذخیره عبارت عبور پشتیبان در این دستگاه ممکن نشد</string>
     <!-- Asked before turning off encryption for automatic folder backups -->
+    <string name="settings_folder_backup_encryption_off_title">خاموش کردن رمزگذاری؟</string>
+    <string name="settings_folder_backup_encryption_off_body">پشتیبان‌گیری خودکار بعدی فایل رمزگذاری‌شده موجود در پوشه پشتیبان شما را با یک فایل بدون رمزگذاری جایگزین می‌کند. اگر آن پوشه با یک سرویس ابری همگام‌سازی شود، نسخه بدون رمزگذاری نیز به آنجا می‌رود.</string>
+    <string name="settings_folder_backup_encryption_off_action">خاموش کردن</string>
+    <string name="settings_folder_backup_encryption_off_failed">خاموش کردن رمزگذاری ممکن نشد، بنابراین پشتیبان‌های خودکار قفل می‌مانند</string>
+    <string name="settings_folder_backup_encryption_unreadable">خواندن تنظیم رمزگذاری پشتیبان ممکن نشد، بنابراین چیزی نوشته نشد</string>
+    <string name="settings_folder_backup_encryption_saving">در حال ذخیره عبارت عبور شما…</string>
     <!-- Shown when the saved passphrase for automatic backups couldn't be unlocked; backups retry later -->
+    <string name="settings_folder_backup_passphrase_locked_title">وارد کردن مجدد عبارت عبور پشتیبان</string>
+    <string name="settings_folder_backup_passphrase_locked_subtitle">باز کردن قفل عبارت عبور پشتیبان ممکن نشد — دوباره واردش کنید</string>
+    <string name="settings_backup_now_title">اکنون پشتیبان بگیر</string>
     <!-- %1$s = date and time of the last backup -->
+    <string name="settings_backup_now_last_backup">آخرین پشتیبان: %1$s</string>
     <!-- %1$s = date and time of the last backup, %2$d = PDF receipts it left out -->
+    <plurals name="settings_backup_now_last_backup_skipped_receipts">
+        <item quantity="one">آخرین پشتیبان: %1$s. %2$d رسید PDF جا ماند (یک پشتیبان فایل‌های PDF را تا ۵ مگابایت برای هر فایل و در مجموع ۵۰ مگابایت نگه می‌دارد).</item>
+        <item quantity="other">آخرین پشتیبان: %1$s. %2$d رسید PDF جا ماندند (یک پشتیبان فایل‌های PDF را تا ۵ مگابایت برای هر فایل و در مجموع ۵۰ مگابایت نگه می‌دارد).</item>
+    </plurals>
+    <string name="settings_backup_now_subtitle">هم‌اکنون از داده‌های خود در پوشه‌تان پشتیبان بگیرید</string>
+    <string name="settings_change_backup_folder_title">تغییر پوشه پشتیبان</string>
+    <string name="settings_change_backup_folder_subtitle">انتخاب یک پوشه دیگر برای پشتیبان‌گیری‌های خودکار</string>
+    <string name="settings_import_data_title">وارد کردن داده‌ها</string>
+    <string name="settings_import_data_subtitle">بازیابی داده‌ها از پشتیبان</string>
     <!-- Subtitle of Import Data while a restore runs; it can't be tapped then -->
+    <string name="settings_import_running_subtitle">در حال بازیابی پشتیبان…</string>
+    <string name="settings_import_already_running">در حال حاضر یک پشتیبان در حال بازیابی است. صبر کنید تمام شود و دوباره تلاش کنید.</string>
+    <string name="settings_import_csv_title">وارد کردن تراکنش‌ها (CSV)</string>
+    <string name="settings_import_csv_subtitle">وارد کردن از خروجی CSV برنامه PennyWise</string>
+    <string name="settings_unrecognized_sms_title">پیامک‌های شناسایی‌نشده</string>
+    <string name="settings_unrecognized_sms_subtitle">مشاهده و گزارش پیام‌های بانکی پشتیبانی‌نشده</string>
+    <string name="settings_delete_all_title">حذف همه تراکنش‌ها</string>
+    <string name="settings_delete_all_subtitle">پاک کردن تاریخچه تراکنش‌ها — حساب‌ها و بودجه‌ها باقی می‌مانند</string>
     <!-- Data Management → SMS Scan Period -->
+    <string name="settings_sms_scan_title">بازه اسکن پیامک‌ها</string>
+    <string name="settings_sms_scan_subtitle_all_time">اسکن همه پیامک‌ها</string>
     <!-- %1$s = custom start date -->
+    <string name="settings_sms_scan_subtitle_from_date">اسکن از %1$s تا امروز</string>
+    <string name="settings_sms_scan_subtitle_custom">اسکن از یک تاریخ شروع دلخواه تا امروز</string>
+    <plurals name="settings_sms_scan_subtitle_months">
+        <item quantity="one">اسکن %1$d ماه گذشته</item>
+        <item quantity="other">اسکن %1$d ماه گذشته</item>
+    </plurals>
+    <string name="settings_sms_scan_all_time">همه زمان‌ها</string>
+    <string name="settings_sms_scan_custom_short">دلخواه</string>
     <!-- Short badge next to the row, e.g. "3 mo" -->
+    <plurals name="settings_sms_scan_months_short">
+        <item quantity="one">%1$d ماه</item>
+        <item quantity="other">%1$d ماه</item>
+    </plurals>
+    <string name="settings_sms_scan_dialog_body">انتخاب کنید پیامک‌ها تا چه زمانی به عقب برای تراکنش‌ها اسکن شوند</string>
+    <string name="settings_sms_scan_option_custom">تاریخ دلخواه</string>
     <!-- %1$s = custom start date -->
+    <string name="settings_sms_scan_option_custom_with_date">تاریخ دلخواه (%1$s)</string>
+    <plurals name="settings_sms_scan_option_months">
+        <item quantity="one">%1$d ماه</item>
+        <item quantity="other">%1$d ماه</item>
+    </plurals>
+    <plurals name="settings_sms_scan_option_years">
+        <item quantity="one">%1$d سال</item>
+        <item quantity="other">%1$d سال</item>
+    </plurals>
     <!-- Data Management → Delete all transactions dialog -->
+    <string name="settings_delete_all_dialog_title">همه تراکنش‌ها حذف شوند؟</string>
+    <plurals name="settings_delete_all_dialog_body">
+        <item quantity="one">این کار %1$d تراکنش شما را به همراه تقسیم‌ها و برچسب‌هایش برای همیشه حذف می‌کند. این عمل قابل بازگشت نیست.</item>
+        <item quantity="other">این کار همه %1$d تراکنش را به همراه تقسیم‌ها و برچسب‌هایشان برای همیشه حذف می‌کند. این عمل قابل بازگشت نیست.</item>
+    </plurals>
+    <string name="settings_delete_all_dialog_kept">حساب‌ها، بودجه‌ها، وام‌ها، دسته‌بندی‌ها و قوانین شما حفظ می‌شوند. اگر ممکن است این تاریخچه را دوباره بخواهید، ابتدا از داده‌ها خروجی بگیرید.</string>
     <!-- %1$s = the confirmation word the user must type; it is not translated -->
+    <string name="settings_delete_all_dialog_type_to_confirm">برای تأیید عبارت %1$s را تایپ کنید</string>
+    <string name="settings_delete_all_dialog_deleting">در حال حذف…</string>
+    <string name="settings_delete_all_dialog_confirm">حذف همه</string>
+    <string name="settings_delete_all_result_title">تراکنش‌ها</string>
+    <string name="settings_delete_all_result_none">تراکنشی برای حذف وجود نداشت.</string>
+    <plurals name="settings_delete_all_result_deleted">
+        <item quantity="one">%1$d تراکنش حذف شد.</item>
+        <item quantity="other">%1$d تراکنش حذف شدند.</item>
+    </plurals>
+    <plurals name="settings_delete_all_result_arrived">
+        <item quantity="one">در حین اجرا، %1$d تراکنش جدید دریافت شد.</item>
+        <item quantity="other">در حین اجرا، %1$d تراکنش جدید دریافت شدند.</item>
+    </plurals>
     <!-- %1$d = current number of transactions -->
+    <string name="settings_delete_all_result_count_changed">در حین تأیید شما، تراکنش‌های جدیدی دریافت شد، بنابراین چیزی حذف نشد. اکنون %1$d تراکنش وجود دارد. تعداد را بررسی کرده و دوباره تلاش کنید.</string>
     <!-- %1$s = technical error detail -->
+    <string name="settings_delete_all_result_error">حذف تراکنش‌ها انجام نشد: %1$s</string>
     <!-- Data Management → Backup / import status -->
+    <string name="settings_backup_status_title">وضعیت پشتیبان‌گیری</string>
+    <string name="settings_backup_created_choose">نسخه پشتیبان با موفقیت ایجاد شد! محل ذخیره آن را انتخاب کنید.</string>
+    <plurals name="settings_backup_created_skipped_receipts">
+        <item quantity="one">نسخه پشتیبان ایجاد شد، اما %d رسید PDF جا ماند (یک نسخه پشتیبان فایل‌های PDF را تا ۵ مگابایت برای هر فایل و در مجموع ۵۰ مگابایت نگه می‌دارد).</item>
+        <item quantity="other">نسخه پشتیبان ایجاد شد، اما %d رسید PDF جا ماندند (یک نسخه پشتیبان فایل‌های PDF را تا ۵ مگابایت برای هر فایل و در مجموع ۵۰ مگابایت نگه می‌دارد).</item>
+    </plurals>
     <!-- %1$s = technical error detail -->
+    <string name="settings_export_failed">خروجی گرفتن ناموفق بود: %1$s</string>
+    <string name="settings_export_error">خطای خروجی گرفتن: %1$s</string>
+    <string name="settings_backup_saved">نسخه پشتیبان با موفقیت ذخیره شد!</string>
+    <string name="settings_backup_save_failed">ذخیره نسخه پشتیبان ناموفق بود: %1$s</string>
+    <string name="settings_importing_backup">در حال وارد کردن نسخه پشتیبان...</string>
+    <string name="settings_import_backup_success">وارد کردن با موفقیت انجام شد! %1$d تراکنش و %2$d دسته‌بندی وارد شدند. %3$d مورد تکراری نادیده گرفته شد.</string>
+    <string name="settings_import_backup_success_with_skipped_rows">وارد کردن با موفقیت انجام شد! %1$d تراکنش و %2$d دسته‌بندی وارد شدند. %3$d مورد تکراری نادیده گرفته شد. %4$d ردیف قابل وارد کردن نبود.</string>
+    <plurals name="settings_import_backup_success_skipped_receipts">
+        <item quantity="one">وارد کردن با موفقیت انجام شد! %1$d تراکنش و %2$d دسته‌بندی وارد شدند. %3$d مورد تکراری نادیده گرفته شد. %4$d رسید PDF برای بازیابی بیش از حد بزرگ بود.</item>
+        <item quantity="other">وارد کردن با موفقیت انجام شد! %1$d تراکنش و %2$d دسته‌بندی وارد شدند. %3$d مورد تکراری نادیده گرفته شد. %4$d رسید PDF برای بازیابی بیش از حد بزرگ بودند.</item>
+    </plurals>
+    <plurals name="settings_import_backup_success_skipped_rows_and_receipts">
+        <item quantity="one">وارد کردن با موفقیت انجام شد! %1$d تراکنش و %2$d دسته‌بندی وارد شدند. %3$d مورد تکراری نادیده گرفته شد. %4$d ردیف قابل وارد کردن نبود. %5$d رسید PDF برای بازیابی بیش از حد بزرگ بود.</item>
+        <item quantity="other">وارد کردن با موفقیت انجام شد! %1$d تراکنش و %2$d دسته‌بندی وارد شدند. %3$d مورد تکراری نادیده گرفته شد. %4$d ردیف قابل وارد کردن نبود. %5$d رسید PDF برای بازیابی بیش از حد بزرگ بودند.</item>
+    </plurals>
+    <string name="settings_import_failed">وارد کردن ناموفق بود: %1$s</string>
+    <string name="settings_import_failed_database">وارد کردن ناموفق بود. هیچ تغییری اعمال نشد. ممکن است فایل پشتیبان آسیب دیده باشد.</string>
+    <string name="settings_import_error">خطای وارد کردن: %1$s</string>
+    <string name="settings_importing_transactions">در حال وارد کردن تراکنش‌ها...</string>
+    <string name="settings_import_csv_success">%1$d تراکنش وارد شد، %2$d مورد تکراری نادیده گرفته شد</string>
+    <string name="settings_import_csv_success_with_failed_rows">%1$d تراکنش وارد شد، %2$d مورد تکراری نادیده گرفته شد، %3$d ردیف قابل تجزیه نبود</string>
+    <string name="settings_import_csv_success_with_blocked">%1$d تراکنش وارد شد، %2$d مورد تکراری نادیده گرفته شد، %3$d مورد توسط قوانین شما مسدود شد</string>
+    <string name="settings_import_csv_success_with_blocked_and_failed_rows">%1$d تراکنش وارد شد، %2$d مورد تکراری نادیده گرفته شد، %3$d مورد توسط قوانین شما مسدود شد، %4$d ردیف قابل تجزیه نبود</string>
+    <string name="settings_folder_backup_disabled">پشتیبان‌گیری خودکار پوشه غیرفعال شد</string>
+    <string name="settings_folder_access_failed">دسترسی به پوشه انتخاب‌شده امکان‌پذیر نبود: %1$s</string>
+    <string name="settings_folder_select_first">ابتدا یک پوشه پشتیبان انتخاب کنید</string>
+    <string name="settings_folder_not_writable">امکان نوشتن در پوشه پشتیبان انتخاب‌شده وجود ندارد</string>
+    <string name="settings_folder_backup_saved">نسخه پشتیبان در پوشه ذخیره شد</string>
     <!-- The backup reached the folder, but the provider didn't confirm its file name -->
+    <string name="settings_folder_backup_name_unconfirmed">نسخه پشتیبان در پوشه ذخیره شد، اما نام فایل آن قابل تأیید نبود. اگر پوشه بیش از یک فایل پشتیبان دارد، جدیدترین آن‌ها همین نسخه پشتیبان است.</string>
+    <plurals name="settings_folder_backup_saved_skipped_receipts">
+        <item quantity="one">نسخه پشتیبان در پوشه ذخیره شد. %d رسید PDF جا ماند (یک نسخه پشتیبان فایل‌های PDF را تا ۵ مگابایت برای هر فایل و در مجموع ۵۰ مگابایت نگه می‌دارد).</item>
+        <item quantity="other">نسخه پشتیبان در پوشه ذخیره شد. %d رسید PDF جا ماندند (یک نسخه پشتیبان فایل‌های PDF را تا ۵ مگابایت برای هر فایل و در مجموع ۵۰ مگابایت نگه می‌دارد).</item>
+    </plurals>
+    <string name="settings_folder_backup_enabled">پشتیبان‌گیری خودکار پوشه فعال شد. پشتیبان‌گیری‌ها روزانه ساعت ۲:۰۰ بامداد اجرا می‌شوند.</string>
+    <plurals name="settings_folder_backup_enabled_skipped_receipts">
+        <item quantity="one">پشتیبان‌گیری خودکار پوشه فعال شد. پشتیبان‌گیری‌ها روزانه ساعت ۲:۰۰ بامداد اجرا می‌شوند. %d رسید PDF از اولین نسخه جا ماند (یک نسخه پشتیبان فایل‌های PDF را تا ۵ مگابایت برای هر فایل و در مجموع ۵۰ مگابایت نگه می‌دارد).</item>
+        <item quantity="other">پشتیبان‌گیری خودکار پوشه فعال شد. پشتیبان‌گیری‌ها روزانه ساعت ۲:۰۰ بامداد اجرا می‌شوند. %d رسید PDF از اولین نسخه جا ماندند (یک نسخه پشتیبان فایل‌های PDF را تا ۵ مگابایت برای هر فایل و در مجموع ۵۰ مگابایت نگه می‌دارد).</item>
+    </plurals>
     <!-- Data Management → Save backup dialog -->
+    <string name="settings_save_backup_title">ذخیره نسخه پشتیبان</string>
     <!-- Title of the Save/Share dialog when the backup was exported with a passphrase -->
+    <string name="settings_save_backup_title_encrypted">نسخه پشتیبان رمزنگاری‌شده آماده است</string>
+    <string name="settings_save_backup_created">نسخه پشتیبان با موفقیت ایجاد شد!</string>
+    <string name="settings_save_backup_choose">نحوه ذخیره آن را انتخاب کنید:</string>
+    <string name="settings_save_backup_to_files">ذخیره در فایل‌ها</string>
+    <string name="settings_save_backup_share">اشتراک‌گذاری</string>
+    <string name="settings_share_backup_subject">نسخه پشتیبان PennyWise</string>
+    <string name="settings_share_backup_chooser">اشتراک‌گذاری نسخه پشتیبان</string>
     <!-- Notifications -->
+    <string name="settings_notifications_section">اعلان‌ها</string>
+    <string name="settings_notification_access_title">دسترسی به اعلان‌های بانکی</string>
+    <string name="settings_notification_access_enabled">فعال</string>
+    <string name="settings_notification_access_disabled">برای فعال‌سازی اعلان‌های برنامه بانکی ضربه بزنید</string>
+    <string name="settings_notification_access_on">روشن</string>
+    <string name="settings_notification_access_off">خاموش</string>
     <!-- Dismiss the SMS app's alert for a bank SMS PennyWise already alerted on -->
+    <string name="settings_hide_sms_alerts_title">پنهان کردن هشدارهای پیامک بانکی</string>
+    <string name="settings_hide_sms_alerts_subtitle">پاک کردن هشدار برنامه پیام‌رسان برای پیامک بانکی که PennyWise درباره آن به شما هشدار داده است. پیامک در پیام‌های شما باقی می‌ماند.</string>
     <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
+    <string name="settings_tracked_apps_title">ردیابی برنامه‌های دیگر</string>
+    <string name="settings_tracked_apps_subtitle_none">پیشنهاد تراکنش‌ها از اعلان‌های هر برنامه</string>
+    <plurals name="settings_tracked_apps_subtitle_count">
+        <item quantity="one">%d برنامه ردیابی شد</item>
+        <item quantity="other">%d برنامه ردیابی شدند</item>
+    </plurals>
+    <string name="settings_tracked_apps_body">برنامه‌هایی را انتخاب کنید که درباره پرداخت‌ها به شما اعلان می‌دهند. اعلان‌های آن‌ها در بخش پیامک‌های ناشناس به عنوان پیشنهاد نمایش داده می‌شود و تا زمانی که روی افزودن ضربه نزنید چیزی اضافه نمی‌شود. برنامه‌های بانکی پشتیبانی‌شده از قبل خوانده می‌شوند و در این فهرست نیستند.</string>
+    <string name="settings_tracked_apps_enable_access">ابتدا دسترسی به اعلان‌ها را روشن کنید</string>
+    <string name="settings_tracked_apps_search">جستجوی برنامه‌ها</string>
+    <string name="settings_tracked_apps_done">انجام شد</string>
+    <string name="settings_daily_summary_title">خلاصه روزانه</string>
+    <string name="settings_daily_summary_subtitle">مروری بر هزینه‌های امروز در ساعت ۹ شب</string>
+    <string name="settings_daily_summary_needs_permission">برای دریافت خلاصه روزانه، اعلان‌ها را برای PennyWise مجاز کنید.</string>
     <!-- AI Features -->
+    <string name="settings_ai_section">ویژگی‌های هوش مصنوعی</string>
+    <string name="settings_ai_chat_title">دستیار گفتگوی هوش مصنوعی</string>
     <!-- %1$d = model size in megabytes -->
+    <string name="settings_ai_status_not_downloaded">دانلود مدل هوش مصنوعی (%1$d مگابایت)</string>
+    <string name="settings_ai_status_downloading">در حال دانلود مدل هوش مصنوعی...</string>
+    <string name="settings_ai_status_completed">مدل هوش مصنوعی آماده گفتگو است</string>
+    <string name="settings_ai_status_failed">دانلود ناموفق بود</string>
+    <string name="settings_ai_status_insufficient_space">فضای ذخیره‌سازی کافی نیست</string>
+    <string name="settings_ai_download">دانلود</string>
+    <string name="settings_ai_retry">تلاش مجدد</string>
+    <string name="settings_ai_downloaded">دانلود شد</string>
+    <string name="settings_ai_delete">حذف</string>
+    <string name="settings_ai_error">خطا</string>
     <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
+    <string name="settings_ai_download_progress">%1$d مگابایت / %2$d مگابایت</string>
+    <string name="settings_ai_cancel_download">لغو دانلود</string>
+    <string name="settings_ai_info">درباره هزینه‌های خود با هوش مصنوعی گفتگو کنید و تحلیل‌های مالی دریافت کنید. تمام گفتگوها به صورت خصوصی در دستگاه شما باقی می‌مانند.</string>
     <!-- Developer -->
+    <string name="settings_developer_section">توسعه‌دهنده</string>
+    <string name="settings_developer_mode_title">حالت توسعه‌دهنده</string>
+    <string name="settings_developer_mode_subtitle">نمایش اطلاعات فنی در گفتگو</string>
+    <string name="settings_webhooks_title">وب‌هوک‌ها</string>
+    <string name="settings_webhooks_subtitle">ارسال داده‌های انتخاب‌شده به نقطه پایانی شما</string>
+    <string name="settings_webhooks_subtitle_pro">حرفه‌ای · ارسال داده‌های انتخاب‌شده به نقطه پایانی شما</string>
     <!-- Support & Community -->
+    <string name="settings_help_faq_title">راهنما و پرسش‌های متداول</string>
+    <string name="settings_help_faq_subtitle">پرسش‌های متداول و راهنما</string>
+    <string name="settings_user_guide_title">راهنمای کاربر</string>
+    <string name="settings_user_guide_subtitle">راهنماهای گام‌به‌گام همراه با تصویر صفحه</string>
+    <string name="settings_report_issue_title">گزارش مشکل</string>
+    <string name="settings_report_issue_subtitle">ارسال گزارش خطا در گیت‌هاب</string>
     <!-- %1$s = app version, e.g. 2.18.0 -->
+    <string name="settings_app_version">PennyWise نسخه %1$s</string>
     <!-- Settings hub: section headers -->
+    <string name="settings_hub_money">پول شما</string>
+    <string name="settings_hub_privacy_data">حریم خصوصی و داده‌ها</string>
+    <string name="settings_hub_advanced">پیشرفته</string>
+    <string name="settings_hub_app">برنامه</string>
+    <string name="settings_hub_help">راهنما</string>
     <!-- Settings hub: the profile block and shortcut tiles -->
+    <string name="settings_profile_privacy_pill">داده‌های شما هرگز از این گوشی خارج نمی‌شود</string>
+    <string name="settings_profile_privacy_pill_sharing">تنها در جاهایی که خودتان روشن کرده‌اید به اشتراک گذاشته می‌شود</string>
+    <string name="settings_profile_edit">ویرایش نمایه</string>
+    <string name="settings_profile_picture">تصویر</string>
     <!-- %1$d = position of the color in the picker, e.g. 3 -->
+    <string name="settings_profile_color_cd">رنگ %1$d</string>
+    <string name="settings_profile_photo">انتخاب عکس</string>
+    <string name="settings_profile_save">ذخیره</string>
+    <string name="settings_profile_photo_failed">امکان استفاده از آن عکس وجود نداشت</string>
+    <string name="settings_profile_save_failed">امکان ذخیره نمایه شما وجود نداشت</string>
+    <plurals name="settings_tile_accounts_count">
+        <item quantity="one">%1$d متصل</item>
+        <item quantity="other">%1$d متصل</item>
+    </plurals>
+    <plurals name="settings_tile_rules_count">
+        <item quantity="one">%1$d فعال</item>
+        <item quantity="other">%1$d فعال</item>
+    </plurals>
+    <plurals name="settings_tile_categories_count">
+        <item quantity="one">%1$d دسته‌بندی</item>
+        <item quantity="other">%1$d دسته‌بندی</item>
+    </plurals>
+    <string name="settings_tile_import_subtitle">صورت‌حساب بانکی یا UPI</string>
     <!-- Settings hub: what each page holds. Keep to one line. -->
+    <string name="settings_tracking_title">ردیابی خودکار</string>
+    <string name="settings_tracking_summary">پیامک‌ها و اعلان‌های برنامه بانکی</string>
+    <string name="settings_accounts_categories_title">حساب‌ها و دسته‌بندی‌ها</string>
+    <string name="settings_accounts_categories_summary">هزینه‌های کارت، مخاطبین، حساب اصلی</string>
+    <string name="settings_planning_title">برنامه‌ریزی</string>
+    <string name="settings_planning_summary">چرخه بودجه، تراکنش‌های دوره‌ای، وام‌ها</string>
+    <string name="settings_currency_summary">ارز پیش‌فرض، تبدیل، نرخ‌ها</string>
+    <string name="settings_formats_title">زبان و قالب‌ها</string>
+    <string name="settings_formats_summary">زبان، اعداد، تاریخ‌ها</string>
+    <string name="settings_notifications_summary">خلاصه روزانه، انواع هشدارها</string>
+    <string name="settings_security_summary">قفل برنامه، پنهان کردن مبالغ</string>
+    <string name="settings_data_summary">پشتیبان‌گیری، بازیابی، درون‌ریزی، حذف</string>
+    <string name="settings_ai_summary">گفتگوی روی دستگاه، اتصال برنامه‌های هوش مصنوعی</string>
+    <string name="settings_developer_summary">وب‌هوک‌ها، جزئیات فنی</string>
     <!-- Settings pages: the short explanation at the top of each page -->
+    <string name="settings_tracking_intro">PennyWise پیامک‌ها و اعلان‌های بانکی را مستقیماً در همین گوشی می‌خواند تا تراکنش‌ها را برای شما اضافه کند.</string>
+    <string name="settings_accounts_categories_intro">انتخاب کنید کدام حساب‌ها ردیابی شوند و تراکنش‌ها چگونه مرتب شوند.</string>
+    <string name="settings_planning_intro">چرخه بودجه، تراکنش‌های دوره‌ای و وام‌های خود را مدیریت کنید. چرخه بودجه بازه زمانی نمایش‌داده‌شده در صفحه اصلی و بینش‌ها را تعیین می‌کند.</string>
+    <string name="settings_currency_intro">هر تراکنش ارز اصلی خود را حفظ می‌کند. ارز پیش‌فرض شما برای جمع کل و تبدیل‌ها استفاده می‌شود و حالت یکپارچه همه چیز را با یک ارز نمایش می‌دهد.</string>
+    <string name="settings_formats_intro">انتخاب کنید متن، مبالغ و تاریخ‌ها چگونه در سراسر برنامه نمایش داده شوند.</string>
+    <string name="settings_notifications_intro">انتخاب کنید PennyWise درباره چه مواردی به شما اطلاع دهد. هر نوع هشدار را می‌توان به صورت جداگانه در تنظیمات سیستم نیز بی‌صدا کرد.</string>
+    <string name="settings_security_intro">هنگامی که گوشی شما دست شخص دیگری است، امور مالی خود را خصوصی نگه دارید.</string>
+    <string name="settings_data_intro">داده‌های شما فقط روی همین گوشی ذخیره می‌شوند، بنابراین پیش از تعویض یا بازنشانی دستگاه از آن‌ها پشتیبان تهیه کنید.</string>
+    <string name="settings_ai_intro">گفتگوی هوش مصنوعی کاملاً روی گوشی شما اجرا می‌شود. برنامه‌های هوش مصنوعی متصل تنها زمانی که اجازه دهید می‌توانند داده‌های شما را بخوانند.</string>
+    <string name="settings_developer_intro">ابزارهایی برای کاربران فنی. وب‌هوک‌ها داده‌های انتخابی شما را به سروری که تعیین می‌کنید ارسال می‌کنند.</string>
     <!-- Settings pages: groups and rows -->
+    <string name="settings_language_subtitle_device">پیروی از زبان گوشی شما</string>
+    <string name="settings_group_sms">پیامک</string>
+    <string name="settings_group_app_notifications">اعلان‌های برنامه</string>
+    <string name="settings_group_backup">پشتیبان‌گیری</string>
+    <string name="settings_group_auto_backup">پشتیبان‌گیری خودکار</string>
+    <string name="settings_group_import">درون‌ریزی</string>
+    <string name="settings_group_danger">منطقه خطر</string>
     <!-- %1$s = date range of the current budget cycle, e.g. Nov 15 – Dec 14 -->
+    <string name="settings_budget_cycle_current">چرخه فعلی: %1$s</string>
+    <string name="settings_subscriptions_subtitle">قبض‌ها و طرح‌هایی که به‌طور خودکار تمدید می‌شوند</string>
+    <string name="settings_notification_types_title">انواع هشدارها</string>
+    <string name="settings_notification_types_subtitle">هر نوع هشدار را در تنظیمات سیستم روشن یا خاموش کنید</string>
     <!-- ══ Appearance screen ══ -->
+    <string name="appearance_title">ظاهر</string>
+    <string name="appearance_back">بازگشت</string>
     <!-- Theme mode -->
+    <string name="appearance_mode_system">سیستم</string>
+    <string name="appearance_mode_light">روشن</string>
+    <string name="appearance_mode_dark">تیره</string>
     <!-- Theme style -->
+    <string name="appearance_style_dynamic">پویا</string>
+    <string name="appearance_style_default">پیش‌فرض</string>
     <!-- Fixed palettes ported from Mihon: proper names, not translated -->
     <!-- Toggles -->
+    <string name="appearance_amoled_title">مشکی AMOLED</string>
+    <string name="appearance_amoled_subtitle">استفاده از پس‌زمینه کاملاً مشکی برای کنتراست بیشتر</string>
+    <string name="appearance_blur_title">جلوه‌های تاری</string>
+    <string name="appearance_red_spending_title">قرمز برای هزینه‌ها</string>
+    <string name="appearance_red_spending_subtitle">نمایش پول‌هایی که خرج می‌کنید به رنگ قرمز. برای متن ساده خاموش کنید، به‌طوری که رنگ قرمز فقط برای مشکلات باشد.</string>
+    <string name="appearance_blur_subtitle">فعال‌سازی جلوه‌های تاری شیشه‌ای در اجزای رابط کاربری</string>
     <!-- Navigation -->
+    <string name="appearance_navigation_section">ناوبری</string>
+    <string name="appearance_bottom_bar_section">نوار پایین</string>
+    <string name="appearance_bottom_bar_subtitle">انتخاب کنید کدام زبانه‌ها نمایش داده شوند. صفحه اصلی همیشه باقی می‌ماند.</string>
+    <string name="appearance_nav_floating">شناور</string>
+    <string name="appearance_nav_floating_subtitle">مدرن و شیک</string>
+    <string name="appearance_nav_normal">عادی</string>
+    <string name="appearance_nav_normal_subtitle">M3 استاندارد</string>
     <!-- Fonts -->
+    <string name="appearance_fonts_section">فونت‌ها</string>
     <!-- Google Sans Flex has Latin letters only; other scripts show in the system font. -->
+    <string name="appearance_font_google_sans_flex_subtitle">فقط لاتین</string>
+    <string name="appearance_font_system">سیستم</string>
+    <string name="appearance_font_system_subtitle">همه زبان‌ها</string>
+    <string name="appearance_font_sn_pro_subtitle">گرد</string>
     <!-- ══ Webhooks screen ══ -->
+    <string name="webhooks_title">وب‌هوک‌ها</string>
+    <string name="webhooks_title_add">افزودن وب‌هوک</string>
+    <string name="webhooks_title_edit">ویرایش وب‌هوک</string>
+    <string name="webhooks_title_history">تاریخچه ارسال</string>
+    <string name="webhooks_back">بازگشت</string>
+    <string name="webhooks_pro_body">همگام‌سازی وب‌هوک یک ویژگی حرفه‌ای است. داده‌های مالی انتخاب‌شده را به‌طور خودکار به نقطه پایانی خودتان ارسال کنید.</string>
+    <string name="webhooks_unlock_pro">باز کردن قفل با نسخه حرفه‌ای</string>
+    <string name="webhooks_intro">وب‌هوک‌ها داده‌های مالی انتخاب‌شده شما را به خارج از این دستگاه و به نقطه پایانی که انتخاب می‌کنید ارسال می‌کنند. فقط نقاط پایانی مورد اعتماد خود را فعال کنید. برای محافظت از داده‌ها و اطلاعات ورود از HTTPS استفاده کنید.</string>
+    <string name="webhooks_add">افزودن وب‌هوک</string>
+    <string name="webhooks_interval_label">بازه همگام‌سازی به ساعت</string>
+    <string name="webhooks_interval_hint">۱ تا ۲۴ ساعت. اندروید ممکن است ارسال در پس‌زمینه را به تأخیر بیندازد.</string>
+    <string name="webhooks_interval_apply">اعمال</string>
+    <string name="webhooks_sync_all_now">همگام‌سازی وب‌هوک‌های فعال در همین لحظه</string>
+    <string name="webhooks_empty">هیچ وب‌هوکی ذخیره نشده است</string>
     <!-- Webhook card -->
+    <string name="webhooks_auto_sync_on">همگام‌سازی خودکار فعال شد</string>
+    <string name="webhooks_auto_sync_off">همگام‌سازی خودکار غیرفعال شد</string>
     <!-- %1$s = date and time of the last sync -->
+    <string name="webhooks_last_sync">آخرین همگام‌سازی: %1$s</string>
+    <string name="webhooks_action_edit">ویرایش</string>
+    <string name="webhooks_action_test">آزمایش</string>
+    <string name="webhooks_action_sync">همگام‌سازی</string>
+    <string name="webhooks_action_history">تاریخچه</string>
     <!-- %1$s = webhook name -->
+    <string name="webhooks_action_delete_cd">حذف %1$s</string>
     <!-- Delete dialog -->
+    <string name="webhooks_delete_title">وب‌هوک حذف شود؟</string>
     <!-- %1$s = webhook name -->
+    <string name="webhooks_delete_body">%1$s و تاریخچه ارسال آن حذف شود؟</string>
+    <string name="webhooks_delete_confirm">حذف</string>
+    <string name="webhooks_delete_cancel">لغو</string>
     <!-- Delivery history -->
+    <string name="webhooks_history_empty">هنوز ارسالی انجام نشده است. کارهای در صف منتظر اتصال به شبکه هستند.</string>
+    <string name="webhooks_history_delivered">تحویل داده شد</string>
+    <string name="webhooks_history_failed">ناموفق</string>
     <!-- %1$s = what started the delivery (e.g. Manual), %2$s = date and time -->
+    <string name="webhooks_history_meta">%1$s · %2$s</string>
+    <plurals name="webhooks_history_batches">
+        <item quantity="one">ارسال دارای %1$d دسته است</item>
+        <item quantity="other">ارسال دارای %1$d دسته است</item>
+    </plurals>
+    <string name="webhooks_reason_manual">بازه زمانی</string>
+    <string name="webhooks_reason_interval">دستی</string>
+    <string name="webhooks_reason_scheduled">زمان‌بندی‌شده</string>
+    <string name="webhooks_reason_test">آزمایش</string>
     <!-- Editor -->
+    <string name="webhooks_editor_name">نام</string>
+    <string name="webhooks_editor_url">نشانی نقطه پایانی HTTPS</string>
+    <plurals name="webhooks_editor_auto_on_warning">
+        <item quantity="one">PennyWise داده‌های مالی انتخاب‌شده را هر %1$d ساعت از این گوشی به این نشانی ارسال می‌کند. اندروید ممکن است ارسال در پس‌زمینه را به تأخیر بیندازد. فقط از نشانی مورد اعتماد خود استفاده کنید.</item>
+        <item quantity="other">PennyWise داده‌های مالی انتخاب‌شده را هر %1$d ساعت از این گوشی به این نشانی ارسال می‌کند. اندروید ممکن است ارسال در پس‌زمینه را به تأخیر بیندازد. فقط از نشانی مورد اعتماد خود استفاده کنید.</item>
+    </plurals>
+    <string name="webhooks_editor_auto_off_warning">ارسال خودکار خاموش است. همگام‌سازی دستی داده‌های مالی انتخاب‌شده را از این گوشی به این نشانی ارسال می‌کند. فقط از نشانی مورد اعتماد خود استفاده کنید.</string>
+    <string name="webhooks_editor_http_warning">HTTP داده‌ها و اطلاعات ورود هدر را بدون رمزنگاری ارسال می‌کند.</string>
+    <string name="webhooks_editor_currency">کد ارز</string>
+    <string name="webhooks_editor_enable_auto">فعال‌سازی ارسال خودکار</string>
+    <string name="webhooks_editor_data_section">داده‌های ارسالی</string>
+    <string name="webhooks_data_summary">خلاصه</string>
+    <string name="webhooks_data_transactions">تراکنش‌ها</string>
+    <string name="webhooks_data_budgets">بودجه‌ها</string>
+    <string name="webhooks_data_accounts">حساب‌ها</string>
+    <string name="webhooks_data_subscriptions">اشتراک‌ها</string>
     <!-- %1$s = selected date range, e.g. Today -->
+    <string name="webhooks_editor_range">بازه: %1$s</string>
+    <string name="webhooks_editor_range_hint">گزینه «از آخرین موفقیت»، ویرایش‌ها و سوابق حذف تراکنش‌ها را ارسال می‌کند. بودجه‌ها، حساب‌ها و اشتراک‌ها وضعیت فعلی هستند.</string>
+    <string name="webhooks_editor_start_date">تاریخ شروع (YYYY-MM-DD)</string>
+    <string name="webhooks_editor_end_date">تاریخ پایان (YYYY-MM-DD)</string>
+    <string name="webhooks_editor_headers_section">سرصفحه‌های سفارشی</string>
+    <string name="webhooks_editor_headers_hint">مقادیر سرصفحه پنهان هستند و فقط به این نقطه پایانی ارسال می‌شوند. آزمایش‌ها از داده‌های مالی مصنوعی و سرصفحه‌های پیکربندی‌شده شما استفاده می‌کنند.</string>
+    <string name="webhooks_editor_header_name">نام سرصفحه</string>
+    <string name="webhooks_editor_header_value">مقدار سرصفحه</string>
+    <string name="webhooks_editor_remove_header">حذف سرصفحه</string>
+    <string name="webhooks_editor_add_header">افزودن سرصفحه</string>
+    <string name="webhooks_editor_save">ذخیره وب‌هوک</string>
     <!-- Date ranges -->
+    <string name="webhooks_range_since_last_success">از آخرین موفقیت</string>
+    <string name="webhooks_range_today">امروز</string>
+    <string name="webhooks_range_current_week">هفته جاری</string>
+    <string name="webhooks_range_current_month">ماه جاری</string>
+    <string name="webhooks_range_previous_month">ماه گذشته</string>
+    <string name="webhooks_range_last_30_days">۳۰ روز گذشته</string>
+    <string name="webhooks_range_custom">تاریخ‌های دلخواه</string>
     <!-- Status messages -->
+    <string name="webhooks_msg_saved">وب‌هوک ذخیره شد</string>
+    <string name="webhooks_msg_interval_saved">بازه همگام‌سازی ذخیره شد</string>
+    <string name="webhooks_msg_test_queued">آزمایش مصنوعی در صف قرار گرفت. نتایج ارسال در تاریخچه نمایش داده می‌شود.</string>
+    <string name="webhooks_msg_sync_queued">همگام‌سازی در صف قرار گرفت. ارسال هنگام آنلاین بودن انجام می‌شود.</string>
+    <string name="webhooks_msg_deleted">وب‌هوک حذف شد</string>
+    <string name="webhooks_msg_action_failed">انجام عملیات وب‌هوک ممکن نشد. دوباره تلاش کنید.</string>
     <!-- Validation errors -->
+    <string name="webhooks_error_name_required">نام وب‌هوک الزامی است</string>
+    <string name="webhooks_error_url_required">نشانی وب‌هوک الزامی است</string>
+    <string name="webhooks_error_url_invalid">یک نشانی HTTP یا HTTPS معتبر وارد کنید</string>
+    <string name="webhooks_error_url_https">برای نقاط پایانی راه دور از HTTPS استفاده کنید. HTTP فقط برای localhost پشتیبانی می‌شود.</string>
+    <string name="webhooks_error_url_userinfo">نشانی‌ها نمی‌توانند شامل اطلاعات کاربر یا بخش‌های fragment باشند</string>
+    <string name="webhooks_error_currency">یک کد ارز معتبر وارد کنید</string>
+    <string name="webhooks_error_data_types">حداقل یک نوع داده را انتخاب کنید</string>
+    <string name="webhooks_error_date_range">یک نام سرصفحه معتبر وارد کنید</string>
+    <string name="webhooks_error_header_name">یک بازه تاریخی دلخواه معتبر وارد کنید</string>
+    <string name="webhooks_error_header_line_breaks">این سرصفحه به‌طور خودکار مدیریت می‌شود</string>
+    <string name="webhooks_error_header_managed">مقادیر سرصفحه نمی‌توانند شامل شکست خط باشند</string>
+    <string name="webhooks_error_header_unique">نام سرصفحه‌ها باید یکتا باشد</string>
     <!-- %1$d = minimum hours, %2$d = maximum hours -->
+    <string name="webhooks_error_interval">عددی بین %1$d و %2$d وارد کنید</string>
     <!-- ══ FAQ screen ══ -->
+    <string name="faq_title">پرسش‌های متداول</string>
+    <string name="faq_back">بازگشت</string>
+    <string name="faq_collapse">جمع کردن</string>
+    <string name="faq_expand">باز کردن</string>
     <!-- Transaction Types -->
+    <string name="faq_transaction_types_section">انواع تراکنش</string>
+    <string name="faq_wallet_credit_question">چرا تراکنش‌های کیف پول به‌عنوان هزینه کارت ثبت می‌شوند؟</string>
+    <string name="faq_wallet_credit_answer">تراکنش‌های کیف پول (مانند Amazon Pay، Paytm و غیره) به‌عنوان هزینه کارت ثبت می‌شوند، زیرا ابتدا از حساب بانکی یا کارت اعتباری شما کسر می‌شوند، نه برداشت مستقیم بانکی. این کار به ردیابی روش پرداخت واقعی کمک می‌کند.</string>
+    <string name="faq_transaction_types_question">تفاوت بین ۵ نوع تراکنش چیست؟</string>
+    <string name="faq_transaction_types_answer">• هزینه: پولی که از حساب شما خارج می‌شود (برداشت‌ها، خریدها، پرداخت قبوض)\n• درآمد: پولی که به حساب شما وارد می‌شود (حقوق، بازپرداخت‌ها، بازگشت وجه)\n• سرمایه‌گذاری: صندوق‌های سرمایه‌گذاری، سهام، SIPها، حساب‌های معاملاتی\n• هزینه کارت: تراکنش‌های کارت اعتباری و پرداخت‌های کیف پول (پولی که بعداً پرداخت می‌کنید)\n• انتقال: پولی که بین حساب‌های خودتان جابه‌جا می‌شود (انتقال بین حساب‌های شخصی)</string>
+    <string name="faq_transfer_vs_expense_question">چه زمانی باید از انتقال در برابر هزینه استفاده کنم؟</string>
+    <string name="faq_transfer_vs_expense_answer">هنگام جابه‌جایی پول بین حساب‌های خودتان (مثلاً از پس‌انداز به جاری) از «انتقال» استفاده کنید. این موارد بر دارایی خالص شما تأثیری نمی‌گذارند. برای هزینه‌های واقعی از «هزینه» استفاده کنید.</string>
     <!-- SMS Parsing -->
+    <string name="faq_sms_parsing_section">تجزیه پیامک</string>
+    <string name="faq_sms_not_detected_question">چرا پیامک‌های بانکی من شناسایی نمی‌شوند؟</string>
+    <string name="faq_sms_not_detected_answer">بررسی کنید که آیا بانک شما در فهرست ما پشتیبانی می‌شود یا خیر. در غیر این صورت، آن را از طریق گیت‌هاب گزارش دهید. مطمئن شوید مجوزهای پیامک داده شده و قالب فرستنده با الگوهای استاندارد پیامک بانکی مطابقت دارد.</string>
+    <string name="faq_unrecognized_sms_question">چه اتفاقی برای پیامک‌های ناشناس می‌افتد؟</string>
+    <string name="faq_unrecognized_sms_answer">آن‌ها در بخش «پیام‌های ناشناس» ذخیره می‌شوند تا بتوانید به‌صورت دستی آن‌ها را بررسی کنید یا برای کمک به بهبود تجزیه پیامک‌ها گزارش دهید.</string>
+    <string name="faq_duplicates_question">چرا برخی تراکنش‌ها تکراری ثبت می‌شوند؟</string>
+    <string name="faq_duplicates_answer">برخی بانک‌ها برای یک تراکنش چندین پیامک ارسال می‌کنند. برنامه تلاش می‌کند موارد تکراری را شناسایی کند، اما می‌توانید مواردی که از قلم می‌افتند را به‌صورت دستی حذف کنید.</string>
     <!-- Privacy & Data -->
+    <string name="faq_privacy_section">حریم خصوصی و داده‌ها</string>
+    <string name="faq_data_secure_question">آیا داده‌های مالی من امن هستند؟</string>
+    <string name="faq_data_secure_answer">بله. تراکنش‌ها و پیامک‌های شما فقط در گوشی خودتان ذخیره می‌شوند و مدل هوش مصنوعی نیز روی آن اجرا می‌شود. برنامه تنها برای دانلود مدل، دریافت نرخ ارز و در صورت فعال‌سازی شما، برای اینکه یک دستیار هوش مصنوعی متصل بتواند از طریق یک رله (که هیچ‌یک از پاسخ‌ها را ذخیره نمی‌کند) از گوشی شما سؤال بپرسد به اینترنت متصل می‌شود.</string>
+    <string name="faq_backup_question">آیا می‌توانم از داده‌هایم پشتیبان بگیرم؟</string>
+    <string name="faq_backup_answer">در حال حاضر، داده‌ها فقط به‌صورت محلی ذخیره می‌شوند. امکانات برون‌ریزی و پشتیبان‌گیری برای به‌روزرسانی‌های آینده برنامه‌ریزی شده‌اند.</string>
+    <string name="faq_data_access_question">برنامه به چه داده‌هایی دسترسی دارد؟</string>
+    <string name="faq_data_access_answer">فقط به پیامک‌های فرستندگان بانکی شناخته‌شده. ما پیام‌های شخصی را نمی‌خوانیم و به داده‌های سایر برنامه‌ها دسترسی نداریم.</string>
     <!-- AI Features -->
+    <string name="faq_ai_section">امکانات هوش مصنوعی</string>
+    <string name="faq_ai_download_question">چرا باید مدل هوش مصنوعی را دانلود کنم؟</string>
+    <string name="faq_ai_download_answer">این مدل ۷۵۰ مگابایتی امکان گفتگو روی دستگاه درباره هزینه‌هایتان را بدون ارسال داده به هیچ سروری فراهم می‌کند و حریم خصوصی کامل را تضمین می‌نماید.</string>
+    <string name="faq_ai_ask_question">چه چیزهایی می‌توانم از دستیار هوش مصنوعی بپرسم؟</string>
+    <string name="faq_ai_ask_answer">می‌توانید بر اساس داده‌های خود درباره الگوهای هزینه، مشاوره بودجه، خلاصه تراکنش‌ها و سؤالات مالی عمومی بپرسید.</string>
     <!-- Account Management -->
+    <string name="faq_accounts_section">مدیریت حساب‌ها</string>
+    <string name="faq_manual_accounts_question">حساب‌های دستی چیستند؟</string>
+    <string name="faq_manual_accounts_answer">حساب‌های دستی به شما امکان می‌دهند پول نقد، سرمایه‌گذاری‌ها یا حساب‌های بانک‌های پشتیبانی‌نشده را ردیابی کنید. موجودی‌ها را به‌صورت دستی به‌روزرسانی می‌کنید.</string>
+    <string name="faq_multiple_accounts_question">چگونه چندین حساب از یک بانک را ردیابی کنم؟</string>
+    <string name="faq_multiple_accounts_answer">برنامه به‌طور خودکار حساب‌های مختلف را بر اساس ۴ رقم آخر نمایش‌داده‌شده در پیامک شناسایی می‌کند.</string>
     <!-- Still need help -->
+    <string name="faq_still_need_help_section">هنوز به کمک نیاز دارید؟</string>
+    <string name="faq_report_issue_title">گزارش مشکل</string>
+    <string name="faq_report_issue_subtitle">گزارش‌های خطا، درخواست‌های بانک یا پیشنهادهای بهبود ویژگی را در گیت‌هاب ثبت کنید</string>
 </resources>

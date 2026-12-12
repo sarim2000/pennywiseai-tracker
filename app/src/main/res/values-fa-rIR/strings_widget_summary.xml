@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Spending summary, budget overview and cash widgets. -->
 <resources>
+    <string name="widget_summary_description">هزینه‌های امروز، باقی‌مانده بودجه شما و ثبت سریع هزینه نقدی.</string>
+    <string name="widget_summary_left">باقی‌مانده از بودجه</string>
+    <string name="widget_summary_over">فراتر از بودجه</string>
+    <string name="widget_budget_left_label">باقی‌مانده</string>
+    <string name="widget_budget_over_label">مازاد به میزان</string>
+    <string name="widget_budget_empty_title">هنوز بودجه‌ای تعیین نشده</string>
+    <string name="widget_budget_empty_hint">یک سقف ماهانه تعیین کنید تا مقدار باقی‌مانده را ببینید.</string>
+    <string name="widget_budget_create">ایجاد بودجه</string>
     <!-- Read by TalkBack for the owl on the budget widget. -->
+    <string name="widget_budget_mood_on_track">مطابق برنامه</string>
+    <string name="widget_budget_mood_fast">سرعت بالای خرج کردن</string>
+    <string name="widget_budget_preview_meta">از ۳,۶۰۰ · ۱۲۰ در روز</string>
+    <string name="widget_cash_label">نقدی</string>
+    <string name="widget_cash_spend">هزینه نقدی</string>
+    <string name="widget_cash_description">با یک ضربه، هزینه نقدی که همین الان خرج کردید را ثبت کنید.</string>
 </resources>

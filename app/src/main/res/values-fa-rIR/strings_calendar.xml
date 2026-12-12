@@ -1,13 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Spending calendar: a month grid of what was spent each day and what's due -->
+    <string name="calendar_title">تقویم هزینه‌ها</string>
     <!-- The Analytics toolbar button that opens the calendar -->
+    <string name="calendar_open">تقویم هزینه‌ها</string>
+    <string name="calendar_back">بازگشت</string>
+    <string name="calendar_previous_month">ماه قبل</string>
+    <string name="calendar_next_month">ماه بعد</string>
     <!-- Toolbar button that jumps back to the current month -->
+    <string name="calendar_this_month">این ماه</string>
+    <string name="calendar_legend_due">موعد پرداخت</string>
     <!-- The ends of the shading scale under the calendar: less spent on a day, more spent -->
+    <string name="calendar_legend_less">هزینه کمتر</string>
+    <string name="calendar_legend_more">هزینه بیشتر</string>
     <!-- Under the calendar while the user has hidden amounts: why the days have no shading -->
+    <string name="calendar_amounts_hidden">مبالغ پنهان است</string>
     <!-- %1$s = a month, e.g. "November 2026" -->
+    <string name="calendar_empty_headline">در %1$s هزینه یا موعد پرداختی وجود ندارد</string>
+    <string name="calendar_empty_body">هزینه‌های پیامک‌های بانکی و همچنین اشتراک‌ها، پرداخت‌های دوره‌ای و صورت‌حساب‌های کارتی که پیگیری می‌کنید، در اینجا نمایش داده می‌شوند.</string>
     <!-- Read out for a day; %1$s = what was spent, e.g. "₹500" or "₹500, $10" -->
+    <string name="calendar_day_spent">هزینه: %1$s</string>
+    <plurals name="calendar_day_due">
+        <item quantity="one">%d سررسید پرداخت</item>
+        <item quantity="other">%d سررسید پرداخت</item>
+    </plurals>
+    <string name="calendar_day_today">امروز</string>
     <!-- A weekday and a date, e.g. "Monday, 16 Nov 2026"; %1$s = the weekday, %2$s = the date -->
+    <string name="calendar_day_date">%1$s، %2$s</string>
     <!-- The sheet for one day -->
+    <string name="calendar_day_section_spent">هزینه‌شده</string>
+    <string name="calendar_day_section_due">سررسید</string>
     <!-- Opens that day's transactions in one currency, the net spend beside it; %1$s = a currency code, e.g. "INR" -->
+    <string name="calendar_day_transactions">%1$s تراکنش</string>
+    <string name="calendar_day_empty">در این روز هزینه یا سررسید پرداختی وجود ندارد.</string>
+    <string name="calendar_kind_subscription">اشتراک</string>
+    <string name="calendar_kind_recurring">پرداخت دوره‌ای</string>
+    <string name="calendar_kind_card">صورت‌حساب کارت</string>
+    <string name="calendar_kind_card_overdue">صورت‌حساب کارت، سررسید گذشته</string>
 </resources>

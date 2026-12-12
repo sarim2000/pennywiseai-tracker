@@ -1,19 +1,71 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Plan → Challenges. Days are checked against the user's transactions (bank messages and manual entries). -->
+    <string name="challenges_title">چالش‌ها</string>
+    <string name="challenges_start_one">شروع یک چالش</string>
+    <string name="challenges_try_another">یکی دیگر را امتحان کنید</string>
+    <string name="challenges_subtitle">بررسی بر اساس تراکنش‌های شما، روز به روز</string>
+    <plurals name="challenge_no_spend_title">
+        <item quantity="one">%d روز بدون خرج</item>
+        <item quantity="other">%d روز بدون خرج</item>
+    </plurals>
     <!-- %1$d: days to keep clean, %2$d: days in the challenge (7) -->
+    <plurals name="challenge_no_spend_body">
+        <item quantity="one">هر %1$d روز از %2$d روز آینده بدون ثبت هیچ خرجی.</item>
+        <item quantity="other">هر %1$d روز از %2$d روز آینده بدون ثبت هیچ خرجی.</item>
+    </plurals>
     <!-- %1$s: a spending category, e.g. "Food &amp; Dining" -->
+    <string name="challenge_category_week_title">یک هفته بدون %1$s</string>
+    <string name="challenge_category_week_body">بدون ثبت هیچ خرج %1$s در طول یک هفته کامل.</string>
+    <string name="challenge_start">شروع</string>
     <!-- TalkBack label of a Start button; %1$s: the challenge's title -->
+    <string name="challenge_start_description">شروع %1$s</string>
     <!-- %1$d: today's day number, %2$d: days in the challenge -->
+    <string name="challenge_active_overline">چالش فعال · روز %1$d از %2$d</string>
     <!-- %1$d: clean days so far, %2$d: clean days needed -->
+    <plurals name="challenge_days_done">
+        <item quantity="one">%1$d از %2$d روز انجام شد</item>
+        <item quantity="other">%1$d از %2$d روز انجام شد</item>
+    </plurals>
     <!-- TalkBack for one day: %1$s names the day (the date in Plan, "Thursday, 20 Nov"; "Day 2" on the widget), %2$s its state -->
+    <string name="challenge_day_description">%1$s: %2$s</string>
+    <string name="challenge_day_clean">بدون خرج</string>
     <!-- %1$s: the merchants that counted against the day -->
+    <string name="challenge_day_missed">از دست رفته، %1$s</string>
     <!-- TalkBack action on a missed day: "Double tap to see what counted" -->
+    <string name="challenge_day_show_misses">مشاهده موارد محاسبه‌شده</string>
+    <string name="challenge_day_today">امروز، تا الان بدون خرج</string>
+    <string name="challenge_day_pending">هنوز موردی محاسبه نشده، در انتظار یک روز برای پیام‌های دیرهنگام</string>
+    <string name="challenge_day_unread">هنوز موردی محاسبه نشده، در انتظار خواندن پیام‌های آن روز</string>
+    <string name="challenge_day_future">هنوز نرسیده</string>
     <!-- Heading over a missed day's transactions; %1$s: the date -->
+    <string name="challenge_missed_on">محاسبه‌شده در %1$s</string>
+    <string name="challenge_today_no_spend">امروز تا اینجا: هیچ خرجی ثبت نشده است. ادامه دهید!</string>
     <!-- %1$s: the category the user is going without -->
+    <string name="challenge_today_no_category">امروز تا اینجا: هیچ %1$s ثبت نشده است. ادامه دهید!</string>
     <!-- %1$s: the merchant of today's counted expense -->
+    <string name="challenge_today_missed">امروز %1$s محاسبه شد. فردا یک روز تازه است.</string>
+    <string name="challenge_last_day_settling">این آخرین روز بود. فردا پس از دریافت پیام‌های بانکی دیرهنگام محاسبه می‌شود.</string>
+    <string name="challenge_out_of_reach">این بار از دسترس خارج شد. برای شروع چالش دیگری انصراف دهید، یا اجازه دهید هفته به پایان برسد.</string>
+    <string name="challenge_paused">متوقف شده: تا زمانی که PennyWise نتواند پیام‌های بانکی شما را بخواند، هیچ روزی محاسبه نمی‌شود.</string>
+    <string name="challenge_reading_inbox">در حال خواندن پیام‌های بانکی شما از روزهای گذشته. پس از اتمام، آن‌ها محاسبه خواهند شد.</string>
+    <string name="challenge_inbox_unread">برخی روزها پس از خواندن پیام‌های بانکی آن‌ها توسط PennyWise محاسبه می‌شوند. برای خواندن آن‌ها در حال حاضر، از صفحه خانه همگام‌سازی کنید.</string>
+    <string name="challenge_give_up">انصراف</string>
+    <string name="challenge_give_up_title">این چالش متوقف شود؟</string>
+    <string name="challenge_give_up_body">مشکلی نیست. هر زمان که بخواهید می‌توانید چالش دیگری را شروع کنید.</string>
+    <string name="challenge_keep_going">ادامه بده</string>
+    <string name="challenge_won_title">موفق شدید!</string>
     <!-- %1$s: the challenge's title -->
+    <string name="challenge_won_body">%1$s، انجام شد. آفرین.</string>
     <!-- %1$d: clean days, %2$d: days needed -->
+    <string name="challenge_close_title">%1$d از %2$d، خیلی نزدیک بود!</string>
     <!-- %1$d: clean days, %2$d: days needed -->
+    <plurals name="challenge_lost_title">
+        <item quantity="one">%1$d از %2$d روز</item>
+        <item quantity="other">%1$d از %2$d روز</item>
+    </plurals>
     <!-- %1$s: the challenge's title -->
+    <string name="challenge_lost_body">%1$s به پایان رسید. هر روز بدون خرج همچنان محاسبه شده است.</string>
+    <string name="challenge_try_again">تلاش مجدد</string>
+    <string name="challenge_done">انجام شد</string>
 </resources>

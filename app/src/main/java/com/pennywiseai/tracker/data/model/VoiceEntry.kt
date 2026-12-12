@@ -35,6 +35,8 @@ data class VoiceEntry(
             baseCurrency: String,
             today: LocalDate = LocalDate.now(),
             label: (String) -> String = { it },
+            /** The banks the user has accounts at: "to SBI" is a transfer only for one of these. */
+            banks: List<String> = emptyList(),
         ): VoiceEntry? {
             if (text.isBlank() || asksOrPlans(text)) return null
             val daysAgo = ChatMessageFacts.spokenDaysAgo(text) ?: return null
@@ -42,16 +44,40 @@ data class VoiceEntry(
             if (daysAgo == 0 && WEEKDAY.containsMatchIn(text)) return null
             val amount = ChatMessageFacts.statedAmounts(ChatMessageFacts.withoutDays(text)).singleOrNull()
                 ?.abs()?.takeIf { it.signum() > 0 } ?: return null
-            val type = TransactionDraft.statedType(text, amount) ?: TransactionType.EXPENSE
+            // A transfer is neither a spend nor income; the sheet hands it to the full form (#1539).
+            val type = if (saysTransfer(text, banks)) TransactionType.TRANSFER else TransactionDraft.statedType(text, amount) ?: TransactionType.EXPENSE
             val merchant = merchantOf(text)
             return VoiceEntry(
                 amount = amount,
                 currency = ChatMessageFacts.currency(text, null, baseCurrency),
                 type = type,
                 merchant = merchant,
-                category = categoryOf(merchant, type, categories, label),
+                category = if (type == TransactionType.TRANSFER) null else categoryOf(merchant, type, categories, label),
                 date = today.minusDays(daysAgo.toLong()),
             )
+        }
+
+        // "Transferred 2000 from HDFC bank to SBI Bank", "moved 500 to my savings", or to a bank the
+        // user has an account at. Not "transferred 500 from HDFC to Sam": money sent to someone else is a spend.
+        // ponytail: English only; other languages stay a spend the user can switch with the Transfer button.
+        private val TRANSFER_VERB = Regex("\\b(?:transferr?ed|transfer|moved)\\b.*\\bto\\b(.+)$", RegexOption.IGNORE_CASE)
+        private val OWN_ACCOUNT = Regex("\\b(?:bank|account|savings|wallet)\\b", RegexOption.IGNORE_CASE)
+
+        private fun saysTransfer(text: String, banks: List<String>): Boolean {
+            val to = TRANSFER_VERB.find(text)?.groupValues?.get(1) ?: return false
+            return OWN_ACCOUNT.containsMatchIn(to) || banks.any { namesBank(to, it) }
+        }
+
+        private fun namesBank(words: String, bank: String) =
+            bank.lowercase().removeSuffix(" bank").trim().let { it.isNotEmpty() && Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(words.lowercase()) }
+
+        /**
+         * The account a spoken transfer leaves: the first of [accounts] whose bank is named
+         * between "from" and "to" in [words] ([VoiceEntry.merchant]). Null when none is: the user picks.
+         */
+        fun <T> transferSource(words: String, accounts: List<T>, bankName: (T) -> String): T? {
+            val from = Regex("\\bfrom\\b(.+?)(?:\\bto\\b|$)", RegexOption.IGNORE_CASE).find(words)?.groupValues?.get(1) ?: return null
+            return accounts.firstOrNull { namesBank(from, bankName(it)) }
         }
 
         /** A question or a plan: for Chat, which keeps it until the model is there. */

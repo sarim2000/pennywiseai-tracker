@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.data.repository
 import com.pennywiseai.tracker.data.database.dao.CardDao
 import com.pennywiseai.tracker.data.database.entity.CardEntity
 import com.pennywiseai.tracker.data.database.entity.CardType
+import com.pennywiseai.tracker.data.database.entity.TransactionType
 import kotlinx.coroutines.flow.Flow
 import java.math.BigDecimal
 import java.time.LocalDateTime
@@ -110,4 +111,50 @@ class CardRepository @Inject constructor(
             android.util.Log.e("CardRepository", "Card not found for ID: $cardId")
         }
     }
+}
+
+/**
+ * The card an SMS is from: the stored one, else a new one typed from the SMS. A
+ * balance-less SMS (a refund states none) keeps the card's last known balance.
+ * Live SMS and the inbox scan both call this, so they agree on the same message.
+ * [type] is the SMS's own type, before any rule changed it.
+ */
+suspend fun CardRepository.cardForSms(
+    bankName: String,
+    cardLast4: String,
+    type: TransactionType,
+    smsBody: String,
+    balance: BigDecimal?,
+    date: LocalDateTime,
+): CardEntity {
+    val card = getCard(bankName, cardLast4) ?: findOrCreateCard(
+        cardLast4 = cardLast4,
+        bankName = bankName,
+        isCredit = type == TransactionType.CREDIT ||
+            (type == TransactionType.INCOME && namesCreditCard(smsBody, cardLast4)),
+    )
+    if (balance != null) updateCardBalance(card.id, balance, smsBody.take(200), date)
+    return card
+}
+
+// "Debit/Credit Card 4321", "debit or credit card 4321" or "Debit Card/Credit Card 4321"
+// names either kind of card.
+private val DEBIT_OR_BEFORE = Regex("""debit(\s+card)?\s*(/|&|or\b|and\b)\s*$""", RegexOption.IGNORE_CASE)
+
+/**
+ * A refund/reversal is INCOME, so its type alone would make a credit-card refund
+ * a debit card. Look for "credit card" with this card's number within 40
+ * characters: any occurrence counts, since a merchant named "CREDIT CARD
+ * SERVICES" may precede the real "credit card#4321", and that merchant alone on
+ * a debit charge must not flip the type.
+ */
+internal fun namesCreditCard(body: String, last4: String): Boolean {
+    var idx = body.indexOf("credit card", ignoreCase = true)
+    while (idx >= 0) {
+        if (body.indexOf(last4, idx) in idx..idx + 40 &&
+            !DEBIT_OR_BEFORE.containsMatchIn(body.substring(maxOf(0, idx - 20), idx))
+        ) return true
+        idx = body.indexOf("credit card", idx + 1, ignoreCase = true)
+    }
+    return false
 }

@@ -519,6 +519,122 @@ class SmsTransactionProcessorMoneyAlertsTest {
     }
 
     @Test
+    fun `a balance-less credit-card refund creates a credit card and keeps its last balance`() = runBlocking {
+        // First SMS ever for this card, and it is a refund: INCOME, no balance stated.
+        coEvery { cards.getCard(bank, account) } returns null
+        val creditSlot = slot<Boolean>()
+        coEvery { cards.findOrCreateCard(any(), any(), capture(creditSlot)) } returns
+            CardEntity(cardLast4 = account, cardType = CardType.CREDIT, bankName = bank)
+        coEvery { cards.updateCardBalance(any(), any(), any(), any()) } returns Unit
+        coEvery { balances.getLatestBalance(bank, account) } returns AccountBalanceEntity(
+            bankName = bank, accountLast4 = account, balance = BigDecimal("1000"),
+            timestamp = LocalDateTime.of(2026, 1, 1, 9, 0), currency = "INR",
+            isCreditCard = true, accountType = "CREDIT",
+        )
+        val saved = slot<AccountBalanceEntity>()
+        coEvery { balances.insertSmsTransactionBalance(bank, account, any(), any(), any()) } answers {
+            @Suppress("UNCHECKED_CAST")
+            (args[4] as (BigDecimal?) -> AccountBalanceEntity)(BigDecimal("1000")).also { saved.captured = it }
+        }
+        val refundBody = "Refund initiated: Amt: Rs.50.00 on HDFC Bank Credit Card 4321."
+        val refund = parsed(balance = null).copy(
+            type = TransactionType.INCOME, isFromCard = true, smsBody = refundBody,
+        )
+
+        val result = processor.saveParsedTransaction(refund, refundBody)
+
+        assertTrue(result.reason, result.success)
+        assertTrue(creditSlot.captured)
+        assertEquals(BigDecimal("950"), saved.captured.balance)
+        coVerify(exactly = 0) { cards.updateCardBalance(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a refund naming the credit card after a lookalike merchant still creates a credit card`() = runBlocking {
+        coEvery { cards.getCard(bank, account) } returns null
+        val creditSlot = slot<Boolean>()
+        coEvery { cards.findOrCreateCard(any(), any(), capture(creditSlot)) } returns
+            CardEntity(cardLast4 = account, cardType = CardType.CREDIT, bankName = bank)
+        coEvery { cards.updateCardBalance(any(), any(), any(), any()) } returns Unit
+        coEvery { balances.getLatestBalance(bank, account) } returns AccountBalanceEntity(
+            bankName = bank, accountLast4 = account, balance = BigDecimal("1000"),
+            timestamp = LocalDateTime.of(2026, 1, 1, 9, 0), currency = "INR",
+            isCreditCard = true, accountType = "CREDIT",
+        )
+        val saved = slot<AccountBalanceEntity>()
+        coEvery { balances.insertSmsTransactionBalance(bank, account, any(), any(), any()) } answers {
+            @Suppress("UNCHECKED_CAST")
+            (args[4] as (BigDecimal?) -> AccountBalanceEntity)(BigDecimal("1000")).also { saved.captured = it }
+        }
+        val body = "The transaction from CREDIT CARD SERVICES with EGP 50.00 on your credit card#4321 has been refunded."
+        val refund = parsed(balance = null).copy(
+            type = TransactionType.INCOME, isFromCard = true, smsBody = body,
+        )
+
+        val result = processor.saveParsedTransaction(refund, body)
+
+        assertTrue(result.reason, result.success)
+        assertTrue(creditSlot.captured)
+        assertEquals(BigDecimal("950"), saved.captured.balance)
+    }
+
+    @Test
+    fun `a debit charge at a merchant named like a credit card stays a debit card`() = runBlocking {
+        coEvery { cards.getCard(bank, account) } returns null
+        val creditSlot = slot<Boolean>()
+        coEvery { cards.findOrCreateCard(any(), any(), capture(creditSlot)) } returns
+            CardEntity(cardLast4 = account, cardType = CardType.DEBIT, bankName = bank)
+        coEvery { cards.updateCardBalance(any(), any(), any(), any()) } returns Unit
+        coEvery { balances.getLatestBalance(bank, account) } returns null
+        val saved = slot<AccountBalanceEntity>()
+        coEvery { balances.insertSmsTransactionBalance(bank, account, any(), any(), any()) } answers {
+            @Suppress("UNCHECKED_CAST")
+            (args[4] as (BigDecimal?) -> AccountBalanceEntity)(null).also { saved.captured = it }
+        }
+        val body = "Your debit card ending with#4321 was charged at CREDIT CARD SERVICES"
+        val charge = parsed(balance = null).copy(
+            type = TransactionType.EXPENSE, isFromCard = true, smsBody = body,
+        )
+
+        val result = processor.saveParsedTransaction(charge, body)
+
+        assertTrue(result.reason, result.success)
+        assertFalse(creditSlot.captured)
+        assertFalse(saved.captured.isCreditCard)
+        assertEquals(BigDecimal("-50"), saved.captured.balance)
+    }
+
+    @Test
+    fun `a refund to a card named Debit or Credit Card stays a debit card`() = runBlocking {
+        coEvery { cards.getCard(bank, account) } returns null
+        val creditSlot = slot<Boolean>()
+        coEvery { cards.findOrCreateCard(any(), any(), capture(creditSlot)) } returns
+            CardEntity(cardLast4 = account, cardType = CardType.DEBIT, bankName = bank)
+        coEvery { balances.getLatestBalance(bank, account) } returns null
+        coEvery { balances.insertSmsTransactionBalance(bank, account, any(), any(), any()) } answers {
+            @Suppress("UNCHECKED_CAST")
+            (args[4] as (BigDecimal?) -> AccountBalanceEntity)(null)
+        }
+
+        for (body in listOf(
+            "Rs.50.00 has been refunded to your Debit/Credit Card XX4321",
+            "Rs.50.00 has been refunded to your debit / credit card XX4321",
+            "Rs.50.00 has been refunded to your Debit or Credit Card XX4321",
+            "Rs.50.00 has been refunded to your Debit Card/Credit Card XX4321",
+            "Rs.50.00 has been refunded to your Debit & Credit Card XX4321",
+        )) {
+            val refund = parsed(balance = null).copy(
+                type = TransactionType.INCOME, isFromCard = true, smsBody = body,
+            )
+
+            val result = processor.saveParsedTransaction(refund, body)
+
+            assertTrue(result.reason, result.success)
+            assertFalse(body, creditSlot.captured)
+        }
+    }
+
+    @Test
     fun `a card SMS the parser typed CREDIT keeps its stated balance`() = runBlocking {
         val saved = markedCreditCard(owed = BigDecimal("1000"))
 

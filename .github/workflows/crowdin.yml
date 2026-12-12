@@ -73,7 +73,10 @@ jobs:
       # under another language must not reach the Play listing, so take them out of the PR.
       - name: Drop store-listing files that are English copies
         run: |
-          git fetch origin l10n/crowdin || exit 0
+          # Nothing to clean only when the branch does not exist (ls-remote exits 2).
+          # Any other failure fails the step, so English copies never pass unnoticed.
+          git ls-remote --exit-code --heads origin l10n/crowdin >/dev/null || { [ $? -eq 2 ] && exit 0; exit 1; }
+          git fetch origin l10n/crowdin
           sudo chown -R "$(id -u)" .
           git checkout -q -f -B l10n/crowdin FETCH_HEAD
           # Compared with the English this run uploaded (main), not the branch's older copy.
@@ -85,7 +88,7 @@ jobs:
               if [ -f "$dir$f" ] && en "$f" | cmp -s - "$dir$f"; then git rm -q "$dir$f"; fi
             done
             # The title is often the same in every language; it is a copy only with no description beside it.
-            if [ -f "${dir}title.txt" ] && [ ! -f "${dir}full_description.txt" ] && en title.txt | cmp -s - "${dir}title.txt"; then
+            if [ -f "${dir}title.txt" ] && [ ! -f "${dir}short_description.txt" ] && [ ! -f "${dir}full_description.txt" ] && en title.txt | cmp -s - "${dir}title.txt"; then
               git rm -q "${dir}title.txt"
             fi
           done

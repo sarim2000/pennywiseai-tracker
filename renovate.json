@@ -57,10 +57,13 @@
       "groupName": "GitHub Actions"
     },
     {
-      "description": "Coupled toolchain (Kotlin, KSP, Konsist, AGP, Hilt, LiteRT-LM, coroutines): bump together, majors included, by approval only.",
+      "description": "Coupled toolchain (Kotlin, KSP, Konsist, AGP, Hilt, LiteRT-LM, coroutines, Compose Multiplatform, Metro): bump together, majors included, by approval only. KMP pins: docs/kmp-dependency-matrix.md.",
       "matchPackageNames": [
         "/^org\\.jetbrains\\.kotlin[.:]/",
         "/^com\\.google\\.devtools\\.ksp/",
+        "/^org\\.jetbrains\\.compose[.:]/",
+        "/^org\\.jetbrains\\.androidx\\./",
+        "/^dev\\.zacsweers\\.metro[.:]/",
         "com.lemonappdev:konsist",
         "/^com\\.android\\.(application|library|test|kotlin\\.multiplatform\\.library)\\b/",
         "/^com\\.google\\.dagger/",

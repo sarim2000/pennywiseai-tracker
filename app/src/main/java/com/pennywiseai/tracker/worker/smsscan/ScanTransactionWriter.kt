@@ -32,6 +32,7 @@ import com.pennywiseai.tracker.data.repository.SubscriptionRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.data.repository.UnrecognizedSmsRepository
+import com.pennywiseai.tracker.data.repository.cardForSms
 import com.pennywiseai.tracker.data.repository.mappingFits
 import com.pennywiseai.tracker.data.trip.joinsTripOnScan
 import com.pennywiseai.tracker.domain.model.rule.TransactionRule
@@ -415,22 +416,14 @@ internal class ScanTransactionWriter(
         }
 
         val card = if (parsed.isFromCard) {
-            (cardRepository.getCard(parsed.bankName, accountLast4)
-                ?: run {
-                    cardRepository.findOrCreateCard(
-                        accountLast4, parsed.bankName,
-                        isCredit = parsed.type.toEntityType() == TransactionType.CREDIT
-                    )
-                    cardRepository.getCard(parsed.bankName, accountLast4)
-                }
-                )?.also { c ->
-                cardRepository.updateCardBalance(
-                    cardId  = c.id,
-                    balance = parsed.balance,
-                    source  = parsed.smsBody.take(200),
-                    date    = parsed.timestamp.toLocalDateTime()
-                )
-            }
+            cardRepository.cardForSms(
+                bankName = parsed.bankName,
+                cardLast4 = accountLast4,
+                type = parsed.type.toEntityType(),
+                smsBody = parsed.smsBody,
+                balance = parsed.balance,
+                date = parsed.timestamp.toLocalDateTime()
+            )
         } else null
 
         val targetAccount = when {

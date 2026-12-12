@@ -605,6 +605,34 @@ class SmsTransactionProcessorMoneyAlertsTest {
     }
 
     @Test
+    fun `a refund to a card named Debit or Credit Card stays a debit card`() = runBlocking {
+        coEvery { cards.getCard(bank, account) } returns null
+        val creditSlot = slot<Boolean>()
+        coEvery { cards.findOrCreateCard(any(), any(), capture(creditSlot)) } returns
+            CardEntity(cardLast4 = account, cardType = CardType.DEBIT, bankName = bank)
+        coEvery { balances.getLatestBalance(bank, account) } returns null
+        coEvery { balances.insertSmsTransactionBalance(bank, account, any(), any(), any()) } answers {
+            @Suppress("UNCHECKED_CAST")
+            (args[4] as (BigDecimal?) -> AccountBalanceEntity)(null)
+        }
+
+        for (body in listOf(
+            "Rs.50.00 has been refunded to your Debit/Credit Card XX4321",
+            "Rs.50.00 has been refunded to your debit / credit card XX4321",
+            "Rs.50.00 has been refunded to your Debit or Credit Card XX4321",
+        )) {
+            val refund = parsed(balance = null).copy(
+                type = TransactionType.INCOME, isFromCard = true, smsBody = body,
+            )
+
+            val result = processor.saveParsedTransaction(refund, body)
+
+            assertTrue(result.reason, result.success)
+            assertFalse(body, creditSlot.captured)
+        }
+    }
+
+    @Test
     fun `a card SMS the parser typed CREDIT keeps its stated balance`() = runBlocking {
         val saved = markedCreditCard(owed = BigDecimal("1000"))
 

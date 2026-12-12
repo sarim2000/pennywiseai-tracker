@@ -114,6 +114,26 @@ class SmsScanPipelineTest {
     }
 
     @Test
+    fun `a first-seen credit-card refund opens a credit card and keeps the card's last balance`() = scanTest {
+        val sms = scannedSms("AD-ZQTBNK-S", "Refund initiated: Amt: Rs.50.00 on Zqt Bank Credit Card 4321.")
+        val parsed = ParsedTransaction(
+            amount = BigDecimal("50"), type = ParsedType.INCOME, merchant = "Refund", reference = null,
+            accountLast4 = "4321", balance = null, smsBody = sms.body, sender = sms.sender,
+            timestamp = sms.timestamp, bankName = "Zqt Bank", currency = "INR", isFromCard = true,
+        )
+        val isCredit = io.mockk.slot<Boolean>()
+        coEvery { h.cards.findOrCreateCard("4321", "Zqt Bank", capture(isCredit)) } returns
+            CardEntity(id = 7, cardLast4 = "4321", cardType = CardType.CREDIT, bankName = "Zqt Bank")
+
+        h.scan(listOf(sms), classify = { ParseResult.Transaction(it, parsed) })
+
+        assertTrue(isCredit.captured)
+        assertTrue(h.builtBalances.single().isCreditCard)
+        // No balance in the SMS: the card's stored balance is left alone, not cleared.
+        coVerify(exactly = 0) { h.cards.updateCardBalance(any(), any(), any(), any()) }
+    }
+
+    @Test
     fun `a debit-style SMS on a card marked Credit moves what is owed by the amount`() = scanTest {
         markCardCredit(owed = BigDecimal("1000"))
         val (sms, parsed) = cardSpendStatingAvailable()

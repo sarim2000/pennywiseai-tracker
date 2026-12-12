@@ -276,6 +276,10 @@ class HDFCBankParser : BaseIndianBankParser() {
             }
         }
 
+        // "Refund initiated: ... To receive your Refund,please update ..." names no merchant;
+        // the generic "To <name>" rule would read "receive your" as one.
+        if (message.startsWith("Refund initiated", ignoreCase = true)) return null
+
         // Fall back to generic extraction
         return super.extractMerchant(message, sender)
     }

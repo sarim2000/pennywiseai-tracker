@@ -229,6 +229,17 @@ T&C. Ignore if paid""",
         return ParserTestUtils.runTestSuite(parser, testCases, handleCases, "HDFC Bank Parser Tests")
     }
 
+    @org.junit.jupiter.api.Test
+    fun `refund initiated names no merchant`() {
+        val parsed = HDFCBankParser().parse(
+            "Refund initiated: Amt: Rs.34274.66 on HDFC Bank Credit Card 1111. To receive your Refund,please update your Bank details: TnC.",
+            "VM-HDFCBK-S",
+            0L
+        )
+        org.junit.jupiter.api.Assertions.assertNull(parsed?.merchant)
+        org.junit.jupiter.api.Assertions.assertEquals("1111", parsed?.accountLast4)
+    }
+
     @TestFactory
     fun `factory routes Pixel Play UPI alerts to HDFC`(): List<DynamicTest> =
         ParserTestUtils.runFactoryTestSuite(

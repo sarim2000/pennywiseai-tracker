@@ -159,7 +159,7 @@ fun QuickAddSheet(
                                 category = null,
                                 type = TransactionType.TRANSFER,
                                 currency = it.currency,
-                                account = VoiceEntry.transferSource(it.merchant, s.balances) { a -> a.bankName },
+                                account = VoiceEntry.transferSource(it.merchant, QuickAddActivity.accounts(s.balances, it.currency, s.profileId)) { a -> a.bankName },
                                 day = it.date.takeIf { d -> d != LocalDate.now() }
                             )
                         )

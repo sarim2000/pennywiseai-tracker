@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.utils
 import com.pennywiseai.tracker.data.database.dao.BalanceSourceRow
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.mapper.toEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -278,6 +279,45 @@ class BalanceCalculatorTest {
         assertEquals(TransactionType.TRANSFER, leg(t("1111", "9999", fromBank = "Other Bank")))
         assertEquals(TransactionType.EXPENSE, leg(t("1111", "9999", fromBank = "Bank")))
         assertEquals(TransactionType.INCOME, leg(t("1111", "9999", type = TransactionType.INCOME)))
+    }
+
+    /** #1742: a transfer SMS as the mapper saves it, read by the ledger. */
+    private fun smsTransfer(from: String?, to: String?) = com.pennywiseai.parser.core.ParsedTransaction(
+        amount = BigDecimal.TEN, type = com.pennywiseai.parser.core.TransactionType.TRANSFER, merchant = null,
+        reference = null, accountLast4 = "1111", balance = null, smsBody = "Synthetic", sender = "TEST",
+        timestamp = 0L, bankName = "Bank", fromAccount = from, toAccount = to
+    ).toEntity()
+
+    private fun manualSum(txn: com.pennywiseai.tracker.data.database.entity.TransactionEntity, bank: String, acct: String) =
+        signedAccountSum(bank, acct, emptyList(), listOf(txn)) { true }
+
+    @Test
+    fun `a one-sided SMS transfer names its own side with the SMS's bank and moves only that account`() {
+        val out = smsTransfer("1111", "9999")
+        assertEquals("Bank", out.fromBankName)
+        assertNull(out.toBankName)
+        assertEquals(TransactionType.EXPENSE, BalanceCalculator.ownLegType(out.transactionType, out, "Bank", "1111"))
+        assertEquals(BigDecimal.TEN, manualSum(out, "Cash", "9999"))
+
+        val inbound = smsTransfer("9999", "1111")
+        assertNull(inbound.fromBankName)
+        assertEquals("Bank", inbound.toBankName)
+        assertEquals(TransactionType.INCOME, BalanceCalculator.ownLegType(inbound.transactionType, inbound, "Bank", "1111"))
+    }
+
+    @Test
+    fun `an SMS transfer never moves another bank's account that shares its last 4`() {
+        val out = smsTransfer("1111", "9999")
+        assertEquals(0, manualSum(out, "Other Bank", "1111").signum())
+        assertEquals(TransactionType.TRANSFER, BalanceCalculator.ownLegType(out.transactionType, out, "Other Bank", "1111"))
+    }
+
+    @Test
+    fun `an SMS transfer with the same last 4 on both sides stamps no bank, as before #1742`() {
+        val same = smsTransfer("1111", "1111")
+        assertNull(same.fromBankName)
+        assertNull(same.toBankName)
+        assertEquals(TransactionType.TRANSFER, BalanceCalculator.ownLegType(same.transactionType, same, "Bank", "1111"))
     }
 
     @Test

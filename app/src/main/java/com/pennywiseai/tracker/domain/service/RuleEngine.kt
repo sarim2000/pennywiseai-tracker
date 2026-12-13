@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.domain.service
 
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.mapper.withOwnLegOf
 import com.pennywiseai.tracker.domain.model.rule.*
 import com.pennywiseai.tracker.utils.LocationUtils
 import kotlinx.serialization.decodeFromString
@@ -422,7 +423,7 @@ class RuleEngine @Inject constructor() {
                     ActionType.CLEAR -> ""
                     else -> transaction.bankName ?: ""
                 }
-                transaction.copy(bankName = newValue.takeIf { it.isNotBlank() }) to newValue
+                transaction.copy(bankName = newValue.takeIf { it.isNotBlank() }).withOwnLegOf(transaction) to newValue
             }
             TransactionField.ACCOUNT -> {
                 val parts = action.value.split("||")
@@ -431,7 +432,7 @@ class RuleEngine @Inject constructor() {
                 ) {
                     val bank = parts[0].trim()
                     val last4 = parts[1].trim()
-                    transaction.copy(bankName = bank, accountNumber = last4) to "$bank||$last4"
+                    transaction.copy(bankName = bank, accountNumber = last4).withOwnLegOf(transaction) to "$bank||$last4"
                 } else {
                     transaction to getFieldValue(transaction, null, TransactionField.ACCOUNT)
                 }

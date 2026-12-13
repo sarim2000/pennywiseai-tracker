@@ -2,9 +2,20 @@ package com.pennywiseai.tracker.data.mapper
 
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.utils.BalanceCalculator
+import com.pennywiseai.tracker.utils.signedAccountSum
+import com.pennywiseai.tracker.domain.model.rule.ActionType
+import com.pennywiseai.tracker.domain.model.rule.ConditionOperator
+import com.pennywiseai.tracker.domain.model.rule.RuleAction
+import com.pennywiseai.tracker.domain.model.rule.RuleCondition
+import com.pennywiseai.tracker.domain.model.rule.TransactionField
+import com.pennywiseai.tracker.domain.model.rule.TransactionRule
+import com.pennywiseai.tracker.domain.service.RuleEngine
 import org.junit.Assert.*
 import org.junit.Test
 import java.math.BigDecimal
+import com.pennywiseai.tracker.data.database.entity.TransactionType as EntityType
 
 class DeferredBalanceRoutingTest {
     private val parsed = ParsedTransaction(amount = BigDecimal.ONE, type = TransactionType.EXPENSE,
@@ -142,5 +153,73 @@ class DeferredBalanceRoutingTest {
     @Test fun cardSuffixRemainsAvailableForCardBinding() {
         val card = parsed.copy(isFromCard = true)
         assertEquals(card, card.forDeferredBalance(card.toEntity().copy(accountNumber = "1999")))
+    }
+
+    // #1742: an SMS transfer's own side carries the SMS's bank; a rule that moves the row
+    // to the same digits under another bank name moves that side along, so the booking
+    // (ownLegType against the rule's account) still finds the source.
+    private val transferSms = parsed.copy(type = TransactionType.TRANSFER, accountLast4 = "1234",
+        balance = null, fromAccount = "1234", toAccount = "9999")
+
+    private fun ruled(action: String, field: TransactionField = TransactionField.ACCOUNT, type: ActionType = ActionType.SET) =
+        RuleEngine().evaluateRules(
+            transferSms.toEntity(), transferSms.smsBody, listOf(
+                TransactionRule(
+                    name = "rule",
+                    conditions = listOf(RuleCondition(TransactionField.SMS_TEXT, ConditionOperator.CONTAINS, "Synthetic")),
+                    actions = listOf(RuleAction(field, type, action))
+                )
+            )
+        ).first
+
+    private fun legType(row: TransactionEntity, bank: String) =
+        BalanceCalculator.ownLegType(row.transactionType, row, bank, "1234")
+
+    @Test fun rulePickingTheSameDigitsUnderAnotherBankNameMovesOwnSide() {
+        val row = ruled("Example||1234")
+        assertEquals("Example" to "1234", row.fromBankName to row.fromAccount)
+        assertNull(row.toBankName)
+        assertEquals(EntityType.EXPENSE, legType(row, "Example"))
+    }
+
+    @Test fun freeTextBankRuleMovesTheOwnSideToo() {
+        val row = ruled("Example", field = TransactionField.BANK_NAME)
+        assertEquals("Example", row.fromBankName)
+        assertEquals(EntityType.EXPENSE, legType(row, "Example"))
+    }
+
+    @Test fun rulePickingAManualAccountWithTheSameDigitsDebitsItOnRecompute() {
+        val row = ruled("Wallet||1234")
+        assertEquals(BigDecimal.ONE.negate(), signedAccountSum("Wallet", "1234", emptyList(), listOf(row)) { true })
+    }
+
+    // The other side can get a bank first (a transfer-to rule); the own side still follows.
+    private fun ruledBoth(vararg actions: RuleAction) = RuleEngine().evaluateRules(
+        transferSms.toEntity(), transferSms.smsBody, listOf(
+            TransactionRule(
+                name = "rule",
+                conditions = listOf(RuleCondition(TransactionField.SMS_TEXT, ConditionOperator.CONTAINS, "Synthetic")),
+                actions = actions.toList()
+            )
+        )
+    ).first
+
+    @Test fun ownSideFollowsTheAccountMoveWhateverOrderTheRulesRunIn() {
+        val toCash = RuleAction(TransactionField.TRANSFER_TO_ACCOUNT, ActionType.SET, "Cash||9999")
+        val toB = RuleAction(TransactionField.ACCOUNT, ActionType.SET, "B||1234")
+        for (row in listOf(ruledBoth(toCash, toB), ruledBoth(toB, toCash))) {
+            assertEquals("B" to "1234", row.fromBankName to row.fromAccount)
+            assertEquals("Cash" to "9999", row.toBankName to row.toAccount)
+            assertEquals(EntityType.EXPENSE, legType(row, "B"))
+        }
+    }
+
+    @Test fun ruleGivingBothSidesTheSameDigitsLeavesTheSidesAlone() {
+        // The far side picked as this very account: which side the SMS meant is unknown.
+        val toSelf = RuleAction(TransactionField.TRANSFER_TO_ACCOUNT, ActionType.SET, "Example Bank||1234")
+        val toB = RuleAction(TransactionField.ACCOUNT, ActionType.SET, "B||1234")
+        val row = ruledBoth(toSelf, toB)
+        assertEquals("Example Bank" to "1234", row.fromBankName to row.fromAccount)
+        assertEquals("Example Bank" to "1234", row.toBankName to row.toAccount)
     }
 }

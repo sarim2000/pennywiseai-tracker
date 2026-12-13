@@ -104,6 +104,8 @@ class QuickCategoryPickerActivity : FragmentActivity() {
     private var walkFromHome = false
     private val walked = mutableStateOf(0)
     private var saving = false
+    /** A row was skipped in this walk, so it ends with rows still unsorted. */
+    private var skipped = false
     // True while the picker's "Add category" is creating the category.
     private var adding = false
     // Bumped by each (re)start: a walk's pending step must not steer a picker re-targeted meanwhile.
@@ -176,6 +178,7 @@ class QuickCategoryPickerActivity : FragmentActivity() {
     private fun startWalk(intent: Intent) {
         walkQueue = intent.getLongArrayExtra(EXTRA_WALK_IDS)?.toList()
         walkFromHome = intent.getBooleanExtra(EXTRA_WALK_FROM_HOME, false)
+        skipped = false
         walked.value = 0
         saving = false
         walkGen++
@@ -230,7 +233,8 @@ class QuickCategoryPickerActivity : FragmentActivity() {
         val next = left.firstOrNull()
         if (next == null) {
             // All of today's are answered: the recap's "N need a category" is stale. Home's batch may not hold today's.
-            if (!walkFromHome) (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(DailySummaryWorker.NOTIFICATION_ID)
+            // A skipped row is still unsorted, so the recap stays to reopen the walk.
+            if (!walkFromHome && !skipped) (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(DailySummaryWorker.NOTIFICATION_ID)
             finish()
         } else {
             currentArgs.value = PickerArgs(next.id, noteId(next.id))
@@ -404,7 +408,7 @@ class QuickCategoryPickerActivity : FragmentActivity() {
                 },
                 progress = if (total > 1) stringResource(R.string.quick_category_progress, walked.value + 1, total) else null,
                 // Saves nothing; the row stays unsorted for the next walk, and counts as visited for the "2 of 3".
-                onSkip = if (walkQueue != null) ({ answer(txn.id) {} }) else null,
+                onSkip = if (walkQueue != null) ({ skipped = true; answer(txn.id) {} }) else null,
                 excludeLabel = stringResource(if (isIncome) R.string.quick_category_not_income else R.string.quick_category_not_expense),
                 onExclude = {
                     answer(txn.id) {

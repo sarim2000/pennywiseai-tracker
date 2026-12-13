@@ -709,8 +709,9 @@ class ManageAccountsViewModel @Inject constructor(
         }
     }
 
-    fun clearErrorMessage() {
-        _uiState.update { it.copy(errorMessage = null) }
+    /** Clears [shown] once its snackbar is done; a newer error stays to be shown. */
+    fun clearErrorMessage(shown: UiText) {
+        _uiState.update { if (it.errorMessage == shown) it.copy(errorMessage = null) else it }
     }
 
     fun dismissSupportNudge() {

@@ -138,10 +138,11 @@ fun ManageAccountsScreen(
     // (editing an unlinked card) would otherwise fail with nothing visible.
     val errorText = uiState.errorMessage?.asString()
     LaunchedEffect(uiState.errorMessage) {
+        val shown = uiState.errorMessage ?: return@LaunchedEffect
         errorText?.let {
             snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(message = it, duration = SnackbarDuration.Long)
-            viewModel.clearErrorMessage()
+            viewModel.clearErrorMessage(shown)
         }
     }
 

@@ -187,6 +187,24 @@ test('instruction tails and reference tokens stay out of the merchant', () => {
   assert.equal(draft.dateTime, '2026-11-12T10:30');
 });
 
+test('an IndusInd card spend keeps its merchant, card tail and 12h time', () => {
+  const draft = parseBankSms(
+    'INR 5000 spent on IndusInd Card 123456 on 12-11-2026 10:30:45 PM at SWIGGY BANGALORE. Avl Lmt: INR 120000. To dispute, call 1800123456/SMS BLOCK 9561 to 919951860002',
+  );
+  assert.equal(draft.type, 'EXPENSE');
+  assert.equal(draft.amountMinor, 500000);
+  assert.equal(draft.merchant, 'SWIGGY BANGALORE');
+  assert.equal(draft.accountLast4, '3456');
+  assert.equal(draft.dateTime, '2026-11-12T22:30');
+});
+
+test('a merchant containing "ON" is not cut at it', () => {
+  const draft = parseBankSms(
+    'INR 5000 spent on IndusInd Card 123456 on 12-11-2026 10:30 PM at M/S ON THE GO CAFE PVT LTD. Avl Lmt: INR 120000',
+  );
+  assert.equal(draft.merchant, 'M/S ON THE GO CAFE PVT LTD');
+});
+
 test('the message timestamp is the date fallback', () => {
   const timestamp = new Date(2026, 10, 7, 18, 45).getTime();
   const draft = parseBankSms('Rs 100 debited at Chai Point', { timestamp });

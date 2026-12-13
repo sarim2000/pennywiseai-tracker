@@ -122,13 +122,15 @@ const ACCOUNT_RES = [
 ];
 
 // The payee stays on its own line: crossing a line break used to swallow the
-// message's footer into the merchant.
+// message's footer into the merchant. "on" only ends the payee when a date
+// follows, so a name like "M/S ON THE GO CAFE" is kept whole.
+const PAYEE_END = String.raw`(?=\s+(?:on\s+\d|dt\b|dated\b|via\b|using\b|ref\b|txn\b|upi\b|for\b|with\b)|[.,;\n]|$)`;
 const MERCHANT_RES = [
-  /\bat\s+([^,.;\n]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi|for|with)\b|[.,;\n]|$)/i,
-  /\btowards\s+([^,.;\n]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi|for|with)\b|[.,;\n]|$)/i,
-  /\bto\s+([^,.;\n]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi|for|with)\b|[.,;\n]|$)/i,
-  /\bfrom\s+([^,.;\n]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi|for|with)\b|[.,;\n]|$)/i,
-  /\bfor\s+([^,.;\n]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi)\b|[.,;\n]|$)/i,
+  new RegExp(String.raw`\bat\s+([^,.;\n]+?)${PAYEE_END}`, 'i'),
+  new RegExp(String.raw`\btowards\s+([^,.;\n]+?)${PAYEE_END}`, 'i'),
+  new RegExp(String.raw`\bto\s+([^,.;\n]+?)${PAYEE_END}`, 'i'),
+  new RegExp(String.raw`\bfrom\s+([^,.;\n]+?)${PAYEE_END}`, 'i'),
+  new RegExp(String.raw`\bfor\s+([^,.;\n]+?)(?=\s+(?:on\s+\d|dt\b|dated\b|via\b|using\b|ref\b|txn\b|upi\b)|[.,;\n]|$)`, 'i'),
 ];
 
 const CATEGORY_HINTS = [

@@ -16,6 +16,7 @@ import {
 } from './dates.js';
 import {
   DEFAULT_CURRENCY,
+  currencyCodes,
   decimalsFor,
   fromMinor,
   percentUsed,
@@ -317,6 +318,23 @@ export function accountsWithoutOpening(state, accountIds = null) {
     (account) =>
       account.openingBalanceMinor == null && withTransactions.has(account.id) && (!ids || ids.has(account.id)),
   );
+}
+
+/**
+ * Currency codes in the ledger that the app doesn't know, with their rows:
+ * Map<code, transactions>. Usually a bad code from imported data (a phone
+ * parser once read "ART" out of "SmART 0806…"), so they are offered for
+ * review rather than dropped.
+ */
+export function unknownCurrencies(state) {
+  const known = new Set(currencyCodes());
+  const rows = new Map();
+  for (const tx of state.transactions) {
+    if (known.has(tx.currency)) continue;
+    if (!rows.has(tx.currency)) rows.set(tx.currency, []);
+    rows.get(tx.currency).push(tx);
+  }
+  return rows;
 }
 
 /** Account balances per currency, from each account's (possibly derived) figure. */

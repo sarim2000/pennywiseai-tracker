@@ -87,6 +87,34 @@ export function createStore(adapter = memoryAdapter(), options = {}) {
     return removed;
   }
 
+  /** Deletes several rows in one change (a whole bad-currency batch). */
+  function deleteTransactions(ids) {
+    const set = new Set(ids);
+    let removed = 0;
+    mutate((draft) => {
+      const before = draft.transactions.length;
+      draft.transactions = draft.transactions.filter((tx) => !set.has(tx.id));
+      removed = before - draft.transactions.length;
+    });
+    return removed;
+  }
+
+  /** Re-tags every row in [fromCode] to [toCode] (fixing a bad imported code). */
+  function changeCurrency(fromCode, toCode) {
+    const to = String(toCode || '').toUpperCase();
+    if (!to) return 0;
+    let changed = 0;
+    mutate((draft) => {
+      for (const tx of draft.transactions) {
+        if (tx.currency === fromCode) {
+          tx.currency = to;
+          changed++;
+        }
+      }
+    });
+    return changed;
+  }
+
   function duplicateTransaction(id) {
     const source = state.transactions.find((tx) => tx.id === id);
     if (!source) return null;
@@ -432,6 +460,8 @@ export function createStore(adapter = memoryAdapter(), options = {}) {
     addTransaction,
     updateTransaction,
     deleteTransaction,
+    deleteTransactions,
+    changeCurrency,
     duplicateTransaction,
     setTransactionReimbursed,
     // categories

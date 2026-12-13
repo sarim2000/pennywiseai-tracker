@@ -1,7 +1,7 @@
 /** Settings hub and its subpages: categories, accounts, data & privacy. */
 
 import { currencyCodes, formatMinor, minorToInput, parseAmount, toMinor } from '../money.js';
-import { accountBalance } from '../selectors.js';
+import { accountBalance, unknownCurrencies } from '../selectors.js';
 import { promptOpeningBalances } from '../opening-balance.js';
 import { confirmDialog, html, raw, sectionHeader } from '../ui.js';
 import { icon } from '../icons.js';
@@ -140,6 +140,7 @@ function accountsPage(ctx) {
 
 function dataPage(ctx) {
   const state = ctx.store.getState();
+  const odd = unknownCurrencies(state);
   return html`
     ${sectionHeader('Backup')}
     <div class="settings-group">
@@ -153,6 +154,18 @@ function dataPage(ctx) {
       ${row({ iconName: 'file', label: 'Export CSV', sub: `${state.transactions.length} transactions`, action: 'export-csv' })}
       ${row({ iconName: 'sparkles', label: 'Load demo data', sub: 'A realistic sample ledger', action: 'load-demo' })}
     </div>
+
+    ${odd.size
+      ? html`${sectionHeader('Review')}
+          <div class="settings-group">
+            ${row({
+              iconName: 'alert',
+              label: 'Unusual currency rows',
+              sub: `${[...odd.entries()].map(([code, rows]) => `${code} (${rows.length})`).join(', ')} · not a currency the app knows`,
+              action: 'review-currencies',
+            })}
+          </div>`
+      : ''}
 
     ${sectionHeader('Danger zone')}
     <div class="settings-group">
@@ -342,6 +355,74 @@ export default {
     'load-demo': (el, event, ctx) => {
       ctx.store.loadDemoData();
       ctx.toast('Demo ledger loaded');
+    },
+    'review-currencies': (el, event, ctx) => {
+      const state = ctx.store.getState();
+      const odd = unknownCurrencies(state);
+      if (!odd.size) return;
+      const masked = state.settings.hideAmounts;
+      ctx.openSheet({
+        title: 'Unusual currency rows',
+        body: html`
+          <p class="t-body-sm">
+            These rows carry a currency code the app doesn't recognise. It usually means an SMS or
+            statement was misread - one phone parser turned "Sm<strong>art</strong> 0806…" into currency
+            ART with the phone number as the amount. Check each group: delete it, or change it to the
+            right currency (the amount is kept as-is).
+          </p>
+          ${[...odd.entries()].map(
+            ([code, rows]) => html`<div class="card tight" style="margin-top:12px">
+              <div class="row between">
+                <span class="t-title-md">${code} · ${rows.length} row${rows.length === 1 ? '' : 's'}</span>
+                <span class="badge">${formatMinor(
+                  rows.reduce((sum, tx) => sum + tx.amountMinor, 0),
+                  code,
+                  { masked },
+                )}</span>
+              </div>
+              ${rows.slice(0, 5).map(
+                (tx) => html`<div class="row between" style="padding:6px 0">
+                  <span class="t-body-md" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                    ${tx.merchant}
+                  </span>
+                  <span class="t-label-sm">${tx.dateTime.slice(0, 10)} · ${formatMinor(tx.amountMinor, code, { masked })}</span>
+                </div>`,
+              )}
+              ${rows.length > 5 ? html`<div class="t-body-sm">and ${rows.length - 5} more…</div>` : ''}
+              <div class="input-row" style="margin-top:10px">
+                <select class="select" name="to_${code}" aria-label="Change ${code} to">
+                  ${currencyCodes().map(
+                    (known) => html`<option value="${known}" ${known === state.settings.currency ? raw('selected') : ''}>${known}</option>`,
+                  )}
+                </select>
+                <button class="btn btn-tonal btn-sm" data-overlay-action="change" data-code="${code}">Change</button>
+                <button class="btn btn-danger btn-sm" data-overlay-action="delete" data-code="${code}">Delete</button>
+              </div>
+            </div>`,
+          )}
+        `,
+        actions: [{ label: 'Close', action: 'close', variant: 'text' }],
+        onAction: (action, target) => {
+          const code = target?.dataset?.code;
+          if (action === 'close') {
+            ctx.closeOverlay();
+            return;
+          }
+          if (!code) return;
+          if (action === 'delete') {
+            const count = ctx.store.deleteTransactions(
+              ctx.store.getState().transactions.filter((tx) => tx.currency === code).map((tx) => tx.id),
+            );
+            ctx.closeOverlay();
+            ctx.toast(`Deleted ${count} row${count === 1 ? '' : 's'} in ${code}`);
+          } else if (action === 'change') {
+            const to = document.querySelector(`#overlay-root [name="to_${code}"]`)?.value;
+            const count = ctx.store.changeCurrency(code, to);
+            ctx.closeOverlay();
+            ctx.toast(`Changed ${count} row${count === 1 ? '' : 's'} from ${code} to ${to}`);
+          }
+        },
+      });
     },
     'clear-all': (el, event, ctx) => {
       confirmDialog({

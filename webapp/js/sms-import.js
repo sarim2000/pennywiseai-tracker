@@ -1,0 +1,414 @@
+/**
+ * Bank SMS reading for the web port.
+ *
+ * The Android app has a per-bank parser for every supported bank in
+ * parser-core; the browser gets a generic reader instead. It extracts the
+ * amount, direction (debit/credit), merchant, date and account tail from the
+ * common message shapes, and skips anything it isn't confident about (OTP and
+ * promo messages, messages without an amount) rather than inventing a
+ * transaction.
+ *
+ * Input is an SMS export from the phone:
+ *  - Android: "SMS Backup & Restore" XML (`<sms address="..." date="..." body="..."/>`)
+ *  - or any plain text file / pasted lines, one message per line,
+ *    optionally "SENDER: message".
+ */
+
+import { toISODateTime } from './dates.js';
+import { parseAmount, toMinor } from './money.js';
+import { parseFlexibleDate } from './parse-date.js';
+
+const XML_NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+
+export function decodeXmlEntities(value) {
+  return String(value ?? '').replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (whole, entity) => {
+    if (entity[0] === '#') {
+      const code = entity[1].toLowerCase() === 'x' ? parseInt(entity.slice(2), 16) : parseInt(entity.slice(1), 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : whole;
+    }
+    return XML_NAMED[entity.toLowerCase()] ?? whole;
+  });
+}
+
+/** Reads SMS Backup & Restore XML exports into { sender, body, timestamp }. */
+export function parseSmsXml(text) {
+  const messages = [];
+  const tag = /<sms\b([^>]*?)\/?>/gi;
+  let match;
+  while ((match = tag.exec(String(text)))) {
+    const attrs = {};
+    for (const attr of match[1].matchAll(/([\w:-]+)\s*=\s*"([^"]*)"/g)) attrs[attr[1].toLowerCase()] = attr[2];
+    const body = decodeXmlEntities(attrs.body ?? '').trim();
+    if (!body) continue;
+    messages.push({
+      sender: decodeXmlEntities(attrs.address ?? ''),
+      body,
+      timestamp: attrs.date ? Number(attrs.date) : null,
+    });
+  }
+  return messages;
+}
+
+/** Reads plain text: one message per line, optionally "SENDER: message". */
+export function parseSmsText(text) {
+  return String(text ?? '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const match = line.match(/^([A-Z][A-Z0-9-]{3,11})\s*:\s*(.+)$/);
+      return match
+        ? { sender: match[1], body: match[2].trim(), timestamp: null }
+        : { sender: '', body: line, timestamp: null };
+    });
+}
+
+/** XML when it looks like XML, plain text otherwise. */
+export function parseSmsMessages(text) {
+  return /<sms\b/i.test(String(text)) ? parseSmsXml(text) : parseSmsText(text);
+}
+
+// ------------------------------------------------------------------ reader
+
+const SKIP = /\botp\b|one[- ]time password|verification code|do not share|is your otp|valid for \d+ min/i;
+
+const DEBIT = /\b(debit(?:ed)?|spent|withdrawn?|withdrawal|paid|purchase|deducted|sent|transferred|dr)\b/i;
+// No "cashback"/"salary" here: promo messages ("Get Rs 100 cashback") would
+// read as money in. A real one says "credited" or "received".
+const CREDIT = /\b(credit(?:ed)?|received|deposit(?:ed)?|refund(?:ed)?|cr)\b/i;
+
+const AMOUNT_RES = [
+  /(?:₹|rs\.?|inr|aed|usd|eur|gbp|sar|thb|ngn|npr|bdt|lkr|pkr|kes|qar)\s*([\d,]+(?:\.\d{1,2})?)/i,
+  /([\d,]+(?:\.\d{1,2})?)\s*(?:₹|rs\.?|inr|aed|usd|eur|gbp)/i,
+  /\$\s*([\d,]+(?:\.\d{1,2})?)/,
+  /(?:debited|credited|spent|paid|withdrawn|received|amount of|amt)\s*(?:by|with|for|:)?\s*([\d,]+(?:\.\d{1,2})?)/i,
+];
+
+const CURRENCY_HINTS = [
+  [/₹|\brs\.?\b|\binr\b/i, 'INR'],
+  [/\busd\b|\$/i, 'USD'],
+  [/€|\beur\b/i, 'EUR'],
+  [/£|\bgbp\b/i, 'GBP'],
+  [/د\.إ|\baed\b/i, 'AED'],
+  [/﷼|\bsar\b/i, 'SAR'],
+  [/₨|\bnpr\b/i, 'NPR'],
+  [/฿|\bthb\b/i, 'THB'],
+  [/₦|\bngn\b/i, 'NGN'],
+  [/৳|\bbdt\b/i, 'BDT'],
+  [/₺|\btry\b/i, 'TRY'],
+  [/₽|\brub\b/i, 'RUB'],
+];
+
+// A balance the bank states in the message ("Avl Bal INR 12,28,554.72").
+// The "bal" word is required, so the transaction amount is never picked up.
+const STATED_BALANCE_RES = [
+  /(?:avl\.?\s*bal(?:ance)?|available\s+bal(?:ance)?|closing\s+bal(?:ance)?|bal(?:ance)?)\s*(?:is|:|-|–)?\s*(?:inr|rs\.?|₹|usd|\$|aed|eur|gbp|sar|thb|ngn|npr|bdt|lkr|pkr)?\s*([\d,]+(?:\.\d{1,2})?)/i,
+];
+
+const DATE_TOKEN =
+  /\b(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{2,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2},?\s+\d{2,4})\b/i;
+
+const ACCOUNT_RES = [
+  /(?:a\/c|acct|account|card|ending(?:\s+with)?|no\.?)[^\d]{0,14}(\d{4})\b/i,
+  /\b[x*]{2,}(\d{4})\b/,
+];
+
+const MERCHANT_RES = [
+  /\bat\s+([^,.;]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi|for|with)\b|[.,;]|$)/i,
+  /\btowards\s+([^,.;]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi|for|with)\b|[.,;]|$)/i,
+  /\bto\s+([^,.;]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi|for|with)\b|[.,;]|$)/i,
+  /\bfrom\s+([^,.;]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi|for|with)\b|[.,;]|$)/i,
+  /\bfor\s+([^,.;]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi)\b|[.,;]|$)/i,
+];
+
+const CATEGORY_HINTS = [
+  [/swiggy|zomato|restaurant|cafe|coffee|dominos|pizza|food|eat/i, 'Food & Dining'],
+  [/bigbasket|grocery|dmart|supermarket|mart\b/i, 'Groceries'],
+  [/uber|ola\b|metro|fuel|petrol|diesel|cab|irctc|railway|fastag/i, 'Transportation'],
+  [/amazon|flipkart|myntra|shopping|store|mall/i, 'Shopping'],
+  [/netflix|spotify|prime video|subscription/i, 'Subscriptions'],
+  [/pharmacy|hospital|clinic|medical/i, 'Healthcare'],
+  [/\brent\b|landlord/i, 'Rent'],
+  [/electricity|water bill|broadband|airtel|\bjio\b|bill/i, 'Bills & Utilities'],
+  [/salary|payroll/i, 'Salary'],
+  [/mutual fund|zerodha|groww|\bsip\b|invest/i, 'Investments'],
+];
+
+/**
+ * Sender IDs -> the bank they belong to. The app knows 183 banks in
+ * parser-core; these are the common sender codes, and anything else keeps its
+ * sender code as the label (grouping still works).
+ */
+/** The catch-all group for senders no bank could be recognised from. */
+export const POSSIBLY_NON_BANKING = 'Possibly non-banking';
+
+const KNOWN_BANKS = {
+  HDFC: 'HDFC Bank',
+  HDFCBK: 'HDFC Bank',
+  HDFCCARD: 'HDFC Bank',
+  ICICI: 'ICICI Bank',
+  ICICIB: 'ICICI Bank',
+  SBI: 'SBI',
+  SBINB: 'SBI',
+  SBIINB: 'SBI',
+  SBIUPI: 'SBI',
+  SBICARD: 'SBI Card',
+  AXIS: 'Axis Bank',
+  AXISB: 'Axis Bank',
+  AXISBK: 'Axis Bank',
+  KOTAK: 'Kotak Bank',
+  KOTAKB: 'Kotak Bank',
+  KKBK: 'Kotak Bank',
+  YES: 'Yes Bank',
+  YESBNK: 'Yes Bank',
+  IDFC: 'IDFC First',
+  IDFCB: 'IDFC First',
+  IDFCFB: 'IDFC First',
+  INDUS: 'IndusInd',
+  INDUSB: 'IndusInd',
+  BOB: 'Bank of Baroda',
+  PNB: 'PNB',
+  CANBNK: 'Canara Bank',
+  UNIONB: 'Union Bank',
+  FED: 'Federal Bank',
+  FEDB: 'Federal Bank',
+  RBLBNK: 'RBL Bank',
+  BANDHN: 'Bandhan Bank',
+  AUBANK: 'AU Small Finance',
+  PAYTM: 'Paytm',
+  PPAY: 'PhonePe',
+  PHONPE: 'PhonePe',
+  GPAY: 'Google Pay',
+  AMAZON: 'Amazon Pay',
+  BHIM: 'BHIM',
+  JUPITER: 'Jupiter',
+  SLICE: 'Slice',
+  CRED: 'CRED',
+  ONECARD: 'OneCard',
+  AIRTEL: 'Airtel Payments',
+  JIOPY: 'JioPay',
+  NAVI: 'Navi',
+  DBS: 'DBS Bank',
+  DBSBANK: 'DBS Bank',
+  SCB: 'Standard Chartered',
+  HSBC: 'HSBC',
+  CITI: 'Citi',
+  CITIB: 'Citi',
+  AMEX: 'American Express',
+  BAJAJ: 'Bajaj Finance',
+  BAJAJF: 'Bajaj Finance',
+  TATA: 'Tata',
+  TATANE: 'Tata',
+};
+
+const BANK_BODY_HINTS = [
+  [/hdfc/i, 'HDFC Bank'],
+  [/icici/i, 'ICICI Bank'],
+  [/state bank of india|\bsbi\b/i, 'SBI'],
+  [/\baxis\b/i, 'Axis Bank'],
+  [/kotak/i, 'Kotak Bank'],
+  [/yes bank/i, 'Yes Bank'],
+  [/idfc/i, 'IDFC First'],
+  [/indusind/i, 'IndusInd'],
+  [/bank of baroda/i, 'Bank of Baroda'],
+  [/punjab national|\bpnb\b/i, 'PNB'],
+  [/canara/i, 'Canara Bank'],
+  [/union bank/i, 'Union Bank'],
+  [/federal bank/i, 'Federal Bank'],
+  [/\brbl\b/i, 'RBL Bank'],
+  [/bandhan/i, 'Bandhan Bank'],
+  [/paytm/i, 'Paytm'],
+  [/phonepe/i, 'PhonePe'],
+  [/google pay/i, 'Google Pay'],
+  [/amazon pay/i, 'Amazon Pay'],
+  [/airtel/i, 'Airtel Payments'],
+  [/\bjio\b/i, 'JioPay'],
+  [/dbs/i, 'DBS Bank'],
+  [/standard chartered/i, 'Standard Chartered'],
+  [/hsbc/i, 'HSBC'],
+  [/citibank|\bciti\b/i, 'Citi'],
+  [/american express|amex/i, 'American Express'],
+];
+
+/**
+ * Best-effort bank for a message: the sender code first (operator prefixes
+ * like `VM-` stripped), then a bank named in the body, then the sender itself.
+ */
+export function bankNameFor(address, body = '') {
+  const raw = String(address ?? '').trim().toUpperCase();
+  const code = raw
+    .replace(/^[A-Z]{2}-/, '')
+    .replace(/[-_][A-Z]$/, '')
+    .replace(/\s+/g, '');
+  if (code && KNOWN_BANKS[code]) return KNOWN_BANKS[code];
+  if (code) {
+    const known = Object.keys(KNOWN_BANKS)
+      .sort((a, b) => b.length - a.length)
+      .find((key) => code.startsWith(key));
+    if (known) return KNOWN_BANKS[known];
+  }
+  for (const [pattern, name] of BANK_BODY_HINTS) {
+    if (pattern.test(String(body ?? ''))) return name;
+  }
+  // No bank recognised from the sender or the text: one shared group, so the
+  // preview shows a single inspectable pill instead of dozens of "Sender xxx".
+  return POSSIBLY_NON_BANKING;
+}
+
+function detectCurrency(message) {
+  for (const [pattern, code] of CURRENCY_HINTS) if (pattern.test(message)) return code;
+  return null;
+}
+
+function detectAmount(message) {
+  for (const pattern of AMOUNT_RES) {
+    const match = message.match(pattern);
+    if (match) return match[1];
+  }
+  return null;
+}
+
+/**
+ * The balance the message states, if any: { amountMinor, currency }.
+ * A balance is authoritative, so the opening-balance flow prefers it.
+ */
+export function parseStatedBalance(body, { defaultCurrency = 'INR' } = {}) {
+  const message = String(body ?? '').replace(/\s+/g, ' ').trim();
+  if (!message) return null;
+  for (const pattern of STATED_BALANCE_RES) {
+    const match = message.match(pattern);
+    if (!match) continue;
+    const amount = parseAmount(match[1]);
+    if (amount == null) continue;
+    const currency = detectCurrency(message) ?? defaultCurrency;
+    return { amountMinor: toMinor(amount, currency), currency };
+  }
+  return null;
+}
+
+function cleanMerchant(candidate) {
+  const value = String(candidate ?? '')
+    .replace(/\s+/g, ' ')
+    .replace(/^(vpa|upi|pos|merchant)\s+/i, '')
+    .replace(/[.,;:]+$/, '')
+    .trim();
+  if (value.length < 2) return '';
+  if (/^(a\/c|account|acct|card|your account|the account)\b/i.test(value)) return '';
+  if (/^[x*\d\s.-]+$/i.test(value)) return '';
+  return value.slice(0, 60);
+}
+
+function detectMerchant(message) {
+  for (const pattern of MERCHANT_RES) {
+    const match = message.match(pattern);
+    if (!match) continue;
+    const merchant = cleanMerchant(match[1]);
+    if (merchant) return merchant;
+  }
+  return '';
+}
+
+function guessCategory(merchant, message, type) {
+  const haystack = `${merchant} ${message}`;
+  for (const [pattern, category] of CATEGORY_HINTS) {
+    if (pattern.test(haystack)) return category;
+  }
+  return type === 'INCOME' ? 'Income' : 'Others';
+}
+
+/**
+ * Reads one bank message.
+ * @returns {object|null} a transaction input, or null when the message isn't
+ *   a confident transaction (OTP, promo, no amount, no debit/credit word).
+ */
+export function parseBankSms(body, { defaultCurrency = 'INR', timestamp = null } = {}) {
+  const message = String(body ?? '').replace(/\s+/g, ' ').trim();
+  if (!message || SKIP.test(message)) return null;
+
+  const amount = parseAmount(detectAmount(message));
+  if (!amount || amount <= 0) return null;
+
+  const isDebit = DEBIT.test(message);
+  const isCredit = CREDIT.test(message);
+  if (!isDebit && !isCredit) return null;
+  const type = isDebit ? 'EXPENSE' : 'INCOME';
+
+  const currency = detectCurrency(message) ?? defaultCurrency;
+  const merchant = detectMerchant(message);
+  const accountMatch = ACCOUNT_RES.map((pattern) => message.match(pattern)).find(Boolean);
+  const accountLast4 = accountMatch?.[1] ?? null;
+
+  const dateToken = message.match(DATE_TOKEN)?.[1];
+  const parsedDate = dateToken ? parseFlexibleDate(dateToken) : null;
+  let dateTime;
+  if (parsedDate) {
+    if (timestamp) {
+      const time = new Date(Number(timestamp));
+      parsedDate.setHours(time.getHours(), time.getMinutes(), 0, 0);
+    }
+    dateTime = toISODateTime(parsedDate);
+  } else if (timestamp) {
+    dateTime = toISODateTime(new Date(Number(timestamp)));
+  } else {
+    dateTime = toISODateTime(new Date());
+  }
+
+  const stated = parseStatedBalance(message, { defaultCurrency });
+  return {
+    amountMinor: toMinor(amount, currency),
+    currency,
+    type,
+    merchant: merchant || 'Bank SMS',
+    category: guessCategory(merchant, message, type),
+    dateTime,
+    accountLast4,
+    note: '',
+    tags: [],
+    source: 'SMS',
+    // A balance the bank stated at this point: the opening-balance flow
+    // prefers it over any figure it would have to back-solve.
+    statedBalance: stated ? { ...stated, asOf: dateTime } : null,
+  };
+}
+
+/**
+ * Turns exported messages into drafts, grouped by bank.
+ * @returns {{ drafts: object[], skipped: number, total: number,
+ *   banks: { bank: string, messages: number, drafts: number }[] }}
+ */
+export function smsMessagesToTransactions(messages, { defaultCurrency = 'INR' } = {}) {
+  const drafts = [];
+  const byBank = new Map();
+  const skippedByBank = new Map();
+  let skipped = 0;
+  for (const message of messages ?? []) {
+    const bank = bankNameFor(message?.sender, message?.body);
+    const group = byBank.get(bank) ?? { bank, messages: 0, drafts: 0, senders: new Set() };
+    group.messages++;
+    if (message?.sender) group.senders.add(String(message.sender).toUpperCase());
+    const draft = parseBankSms(message?.body ?? '', { defaultCurrency, timestamp: message?.timestamp ?? null });
+    if (draft) {
+      draft.bank = bank;
+      // Keep the message itself so the edit screen can show it later.
+      draft.smsBody = String(message?.body ?? '');
+      draft.smsSender = String(message?.sender ?? '');
+      drafts.push(draft);
+      group.drafts++;
+    } else {
+      skipped++;
+      const rows = skippedByBank.get(bank) ?? [];
+      rows.push({ body: String(message?.body ?? ''), sender: String(message?.sender ?? '') });
+      skippedByBank.set(bank, rows);
+    }
+    byBank.set(bank, group);
+  }
+  const banks = [...byBank.values()]
+    .map((group) => ({ ...group, senders: [...group.senders] }))
+    .sort((a, b) => {
+      // The catch-all goes last: it is the group to inspect, not to lead with.
+      if (a.bank === POSSIBLY_NON_BANKING) return 1;
+      if (b.bank === POSSIBLY_NON_BANKING) return -1;
+      return b.drafts - a.drafts || b.messages - a.messages;
+    });
+  return { drafts, skipped, total: (messages ?? []).length, banks, skippedByBank };
+}

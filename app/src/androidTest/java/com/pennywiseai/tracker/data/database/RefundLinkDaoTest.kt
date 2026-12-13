@@ -39,10 +39,11 @@ class RefundLinkDaoTest {
         currency: String = "EGP",
         status: ReimbursementStatus? = null,
         impact: BudgetImpactType? = null,
+        at: LocalDateTime = LocalDateTime.of(2026, 11, 10, 12, 0),
     ) = txns.insertTransaction(
         TransactionEntity(
             id = id, amount = BigDecimal(amount), merchantName = "M$id", category = "Shopping",
-            transactionType = type, dateTime = LocalDateTime.of(2026, 11, 10, 12, 0),
+            transactionType = type, dateTime = at,
             transactionHash = "h$id", currency = currency, reimbursementStatus = status,
             budgetImpactType = impact, budgetCategory = impact?.let { "Shopping" },
         )
@@ -299,6 +300,59 @@ class RefundLinkDaoTest {
 
         val ids = dao.getRefundCandidates(1, "EGP", LocalDateTime.of(2026, 11, 1, 0, 0)).map { it.id }
         assertEquals(listOf(2L), ids)
+    }
+
+    @Test fun aPaymentFillsThePurchasesInOrderAndKeepsTheRestAsIncome() = runBlocking {
+        insert(1, "300", TransactionType.EXPENSE, status = ReimbursementStatus.PENDING)
+        insert(2, "500", TransactionType.CREDIT)
+        insert(3, "100", TransactionType.EXPENSE)
+        insert(4, "600", TransactionType.INCOME, impact = BudgetImpactType.DEDUCT_SPENT)
+
+        val made = dao.linkPurchases(4, listOf(1L, 2L, 3L))
+
+        // Purchase 3 gets nothing: the payment is used up after the first two.
+        assertEquals(listOf(1L to BigDecimal("300"), 2L to BigDecimal("300")), made)
+        assertAmount("600", row(4).refundLinkedTotal)
+        assertAmount("300", row(1).refundedTotal)
+        assertAmount("300", row(2).refundedTotal)
+        assertNull(row(3).refundedTotal)
+        // Paid in full, so no longer waiting; and the payment's own budget impact is gone.
+        assertNull(row(1).reimbursementStatus)
+        assertNull(row(4).budgetImpactType)
+    }
+
+    @Test fun aPaymentLeavesWhatItDoesntLinkAsIncome() = runBlocking {
+        insert(1, "200", TransactionType.EXPENSE)
+        insert(2, "500", TransactionType.INCOME)
+
+        dao.linkPurchases(2, listOf(1L))
+
+        assertAmount("200", row(2).refundLinkedTotal)
+        assertAmount("200", row(1).refundedTotal)
+    }
+
+    @Test fun purchaseCandidatesPutTheWaitingFirstAndSkipWhatCantTakeMoneyBack() = runBlocking {
+        val day = LocalDateTime.of(2026, 12, 10, 12, 0)
+        insert(1, "100", TransactionType.EXPENSE, at = day.minusDays(2))
+        insert(2, "100", TransactionType.EXPENSE, status = ReimbursementStatus.PENDING, at = day.minusDays(200))
+        insert(3, "100", TransactionType.EXPENSE, at = day.minusDays(200))
+        insert(4, "100", TransactionType.EXPENSE, currency = "USD", at = day.minusDays(1))
+        insert(5, "100", TransactionType.EXPENSE, at = day.plusDays(3))
+        insert(6, "100", TransactionType.INCOME, at = day.minusDays(1))
+        insert(7, "100", TransactionType.EXPENSE, at = day.minusDays(1))
+        insert(8, "300", TransactionType.INCOME, at = day)
+        dao.link(7, listOf(8L to BigDecimal("50")))
+        insert(9, "100", TransactionType.EXPENSE, status = ReimbursementStatus.REIMBURSED, at = day.minusDays(3))
+        insert(10, "100", TransactionType.EXPENSE, at = day.minusDays(1))
+        insert(11, "100", TransactionType.INCOME, at = day.minusDays(1))
+        dao.link(10, listOf(11L to null))
+
+        val ids = dao.getPurchaseCandidates(8, "egp", day.minusDays(60), day.plusDays(1), limit = 50).map { it.id }
+
+        // Waiting first from any day; then newest first inside the window, whatever else their
+        // status. Not: another currency, after the payment, money received, outside the window,
+        // one linked to it already, or one with nothing left to come back.
+        assertEquals(listOf(2L, 1L, 9L), ids)
     }
 
     @Test fun anSmsAmountRepairSkipsALinkedRow() = runBlocking {

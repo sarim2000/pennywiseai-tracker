@@ -17,6 +17,7 @@ import com.pennywiseai.tracker.data.model.MerchantSuggestions
 import com.pennywiseai.tracker.data.notification.BankNotificationConfig
 import com.pennywiseai.tracker.data.preferences.BudgetPreferences
 import com.pennywiseai.tracker.data.trip.withTripGroup
+import com.pennywiseai.tracker.domain.refund.MoneyBack
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -466,6 +467,41 @@ open class TransactionRepository @Inject constructor(
         refundLinkDao.link(purchaseId, refundIds.map { it to null })
 
     suspend fun unlinkMoneyBack(purchaseId: Long, refundId: Long) = refundLinkDao.unlink(purchaseId, refundId)
+
+    /** Whether [refund] can pay purchases back at all (see [RefundLinkDao.canPayMoneyBack]). */
+    suspend fun canPayMoneyBack(refund: TransactionEntity): Boolean = refundLinkDao.canPayMoneyBack(refund)
+
+    /**
+     * Purchases [refund] could have paid back: same currency, up to the payment's day, not
+     * linked to it yet and with something still to come back. Those waiting to be paid back
+     * from any day come first; the others from the last [MoneyBack.PURCHASE_WINDOW_DAYS] days,
+     * newest first. Whether each counts in any total is the caller's to check.
+     */
+    suspend fun getPurchasesPaidBackCandidates(refund: TransactionEntity): List<TransactionEntity> {
+        val nextDay = refund.dateTime.toLocalDate().plusDays(1).atStartOfDay()
+        val windowStart = nextDay.minusDays(MoneyBack.PURCHASE_WINDOW_DAYS + 1)
+        // date_time compares as text (see getMoneyBackCandidates): ask SQL a day wider on each side
+        // and keep the window by the parsed date.
+        return refundLinkDao.getPurchaseCandidates(
+            refundId = refund.id,
+            currency = refund.currency,
+            since = windowStart.minusDays(1),
+            until = nextDay.plusDays(1),
+            limit = MoneyBack.PURCHASE_CANDIDATE_LIMIT,
+        ).filter {
+            it.dateTime.isBefore(nextDay) &&
+                (it.reimbursementStatus == ReimbursementStatus.PENDING || !it.dateTime.isBefore(windowStart)) &&
+                MoneyBack.leftOn(it).signum() > 0
+        }
+    }
+
+    /**
+     * Links [refundId] to [purchaseIds] in the order given, each taking what it can of what is
+     * free on the payment ([RefundLinkDao.linkPurchases]). Returns the links made, as
+     * (purchase id, amount).
+     */
+    suspend fun linkPurchasesPaidBack(refundId: Long, purchaseIds: List<Long>): List<Pair<Long, BigDecimal>> =
+        refundLinkDao.linkPurchases(refundId, purchaseIds)
 
     /** See [TransactionDao.updateCategoryForMerchant]. */
     suspend fun updateCategoryForMerchant(merchantName: String, types: Collection<TransactionType>, excludeId: Long, newCategory: String): Int =

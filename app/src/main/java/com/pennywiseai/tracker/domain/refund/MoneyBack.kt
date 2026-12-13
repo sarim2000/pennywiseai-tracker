@@ -11,6 +11,16 @@ import java.math.BigDecimal
  */
 object MoneyBack {
 
+    /**
+     * How far back the payment's "What did it pay back?" sheet lists purchases that aren't
+     * waiting to be paid back. Every purchase before a payment would be the user's whole
+     * history; an older one can still be linked from its own screen.
+     */
+    const val PURCHASE_WINDOW_DAYS = 60L
+
+    /** The most purchases that sheet lists. */
+    const val PURCHASE_CANDIDATE_LIMIT = 300
+
     /** What's still to come back on [purchase]: its amount less its live links, never below 0. */
     fun leftOn(purchase: TransactionEntity): BigDecimal =
         (purchase.amount - (purchase.refundedTotal ?: BigDecimal.ZERO)).max(BigDecimal.ZERO)

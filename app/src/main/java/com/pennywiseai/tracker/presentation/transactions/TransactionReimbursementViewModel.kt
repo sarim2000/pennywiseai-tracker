@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -31,7 +32,8 @@ import javax.inject.Inject
 /**
  * Money back on the transaction screen (#1389, #1525). On a purchase: the incoming rows
  * linked to it, linking more from the "What paid it back?" sheet, or marking it waiting.
- * On money received: the purchases it paid back.
+ * On money received: the purchases it paid back, linking more from the "What did it pay
+ * back?" sheet.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -103,6 +105,65 @@ class TransactionReimbursementViewModel @Inject constructor(
         .distinctUntilChanged()
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else transactionRepository.observeReimbursedBy(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /**
+     * On money received with something free: the purchases it could have paid back that count
+     * in some total, so a link takes the money off something ([MoneyBack.countsInTotals]).
+     * Null when the open row can't pay money back at all.
+     */
+    private val payable: StateFlow<List<TransactionEntity>?> = combine(
+        transaction, userPreferencesRepository.countCreditCardAsExpense, ignoredAccountsStore.keysFlow
+    ) { txn, creditAsExpense, ignored -> Triple(txn, creditAsExpense, ignored) }
+        .mapLatest { (txn, creditAsExpense, ignored) -> purchasesFor(txn, creditAsExpense, ignored) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /**
+     * Whether the open row is money received that can pay (more) purchases back. One an old
+     * reimbursement link (#1389) says paid expenses back stays as it was.
+     */
+    val canPay: StateFlow<Boolean> = combine(payable, oldPaidBack) { purchases, old -> purchases != null && old.isEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** How many purchases the open payment could link to. */
+    val purchasesToLink: StateFlow<Int> = payable
+        .map { it.orEmpty().size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    private suspend fun purchasesFor(txn: TransactionEntity?, creditAsExpense: Boolean, ignored: Set<String>): List<TransactionEntity>? {
+        if (txn == null || txn.transactionType != TransactionType.INCOME || MoneyBack.freeOn(txn).signum() <= 0) return null
+        if (!transactionRepository.canPayMoneyBack(txn)) return null
+        return transactionRepository.getPurchasesPaidBackCandidates(txn).filter { MoneyBack.countsInTotals(it, creditAsExpense, ignored) }
+    }
+
+    /** The "What did it pay back?" sheet's choices; null while loading. */
+    private val _purchaseCandidates = MutableStateFlow<List<TransactionEntity>?>(null)
+    val purchaseCandidates: StateFlow<List<TransactionEntity>?> = _purchaseCandidates.asStateFlow()
+    private var purchaseCandidatesJob: Job? = null
+
+    fun loadPurchaseCandidates() {
+        val txn = transaction.value ?: return
+        purchaseCandidatesJob?.cancel()
+        _purchaseCandidates.value = null
+        purchaseCandidatesJob = viewModelScope.launch {
+            // A cancelled load (a newer one replaced it) must not write its empty fallback.
+            _purchaseCandidates.value = try {
+                purchasesFor(txn, userPreferencesRepository.countCreditCardAsExpense.first(), ignoredAccountsStore.keysFlow.first()).orEmpty()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+    }
+
+    /** Links the open payment to [purchaseIds], in the order they were ticked. */
+    fun linkPurchases(purchaseIds: List<Long>) {
+        val id = transaction.value?.id ?: return
+        if (purchaseIds.isEmpty() || !canPay.value) return
+        viewModelScope.launch {
+            transactionRepository.linkPurchasesPaidBack(id, purchaseIds)
+            _changed.tryEmit(Unit)
+        }
+    }
 
     /** The sheet's choices, with something free on each; null while loading. */
     private val _candidates = MutableStateFlow<List<TransactionEntity>?>(null)

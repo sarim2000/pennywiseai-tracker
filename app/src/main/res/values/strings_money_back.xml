@@ -28,6 +28,33 @@
     <string name="money_back_uncounted_card">Card spend isn\'t counted as spending, so money back has nothing to come off. To link a refund, turn on Count card spend as expense in Settings → Accounts &amp; categories.</string>
     <string name="money_back_uncounted_ignored">This account is ignored, so its spending isn\'t counted and money back has nothing to come off.</string>
 
+    <!-- Money received: start linking it to the purchases it paid back (section row and menu item) -->
+    <string name="money_back_link_purchase">Link to a purchase</string>
+    <string name="money_back_link_purchase_hint">Pick the purchases this paid back</string>
+    <!-- Money received, under the purchases it pays back, while some of it isn't linked -->
+    <string name="money_back_link_another">Link another purchase</string>
+    <!-- Money received with nothing linked: why "Link to a purchase" shows. %1$d is a count, %2$s a currency code -->
+
+    <!-- "What did it pay back?" sheet, opened from money received -->
+    <string name="money_back_pays_sheet_title">What did it pay back?</string>
+    <!-- %1$s is a currency code, %2$s and %3$s dates: the payment's day and 60 days before it -->
+    <string name="money_back_pays_sheet_hint">Purchases in %1$s from %2$s to %3$s, and any waiting to be paid back</string>
+    <!-- Group of the purchases not marked as waiting to be paid back -->
+    <string name="money_back_pays_sheet_other">Other purchases</string>
+    <string name="money_back_pays_sheet_empty">No purchases in this currency to link.</string>
+    <!-- On a purchase the payment has nothing left for -->
+    <string name="money_back_pays_sheet_used_up">Nothing left of this payment</string>
+    <!-- %1$s is what the ticked purchases take, %2$s the payment's amount, %3$s what still counts as income -->
+    <string name="money_back_pays_sheet_progress">%1$s of %2$s used · %3$s stays income</string>
+    <!-- Warning on a payment set as a refund in a category. %1$s is the category -->
+    <string name="money_back_pays_sheet_clears_refund">Linking takes this off %1$s\'s refunds.</string>
+    <!-- Warning on a payment set as extra budget for a category. %1$s is the category -->
+    <string name="money_back_pays_sheet_clears_extra">Linking takes this off %1$s\'s extra budget.</string>
+    <!-- Warning on a payment with a budget impact but no category -->
+    <string name="money_back_pays_sheet_clears_impact">Linking takes this off your budget.</string>
+    <!-- Follows one of the warnings above. %1$s is what isn't linked -->
+    <string name="money_back_pays_sheet_rest_income">%1$s not linked counts as income.</string>
+
     <!-- Transaction list: chip under a purchase's struck-through amount. %1$s is what it comes to -->
     <string name="money_back_after_refunds">%1$s after refunds</string>
     <!-- Transaction list: chip under the struck-through amount of money received that is linked. %1$s is what still counts as income, e.g. "+EGP 150" -->

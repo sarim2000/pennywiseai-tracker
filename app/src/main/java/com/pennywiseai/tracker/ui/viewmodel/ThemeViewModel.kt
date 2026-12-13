@@ -18,10 +18,10 @@ import com.pennywiseai.tracker.presentation.common.TimePeriod
 import com.pennywiseai.tracker.presentation.common.TransactionTypeFilter
 import com.pennywiseai.tracker.presentation.common.accountOptions
 import com.pennywiseai.tracker.presentation.common.isCategoryCompatibleWithType
-import com.pennywiseai.tracker.ui.screens.analytics.TrendGranularity
-import com.pennywiseai.tracker.ui.screens.analytics.resolveLeastDeviatedGranularity
-import com.pennywiseai.tracker.ui.screens.analytics.resolveLeastDeviatedPeriod
-import com.pennywiseai.tracker.ui.screens.analytics.wouldProduceSingleBucket
+import com.pennywiseai.tracker.presentation.analytics.TrendGranularity
+import com.pennywiseai.tracker.presentation.analytics.resolveLeastDeviatedGranularity
+import com.pennywiseai.tracker.presentation.analytics.resolveLeastDeviatedPeriod
+import com.pennywiseai.tracker.presentation.analytics.wouldProduceSingleBucket
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow

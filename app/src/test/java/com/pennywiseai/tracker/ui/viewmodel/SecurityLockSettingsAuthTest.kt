@@ -6,7 +6,8 @@ import com.pennywiseai.tracker.data.repository.AppLockRepository
 import com.pennywiseai.tracker.domain.security.AppAuthManager
 import com.pennywiseai.tracker.domain.security.BiometricAuthManager
 import com.pennywiseai.tracker.domain.security.BiometricCapability
-import com.pennywiseai.tracker.ui.screens.settings.SettingsViewModel
+import com.pennywiseai.tracker.presentation.applock.AppLockViewModel
+import com.pennywiseai.tracker.presentation.settings.SettingsViewModel
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every

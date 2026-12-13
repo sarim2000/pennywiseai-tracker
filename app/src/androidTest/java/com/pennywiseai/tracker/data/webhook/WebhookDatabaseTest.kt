@@ -33,7 +33,7 @@ class WebhookDatabaseTest {
                 'synthetic', 0, '2026-01-01T12:00:00', '2026-01-01T12:00:00')""")
             close()
         }
-        helper.runMigrationsAndValidate(63, listOf(PennyWiseDatabase.MIGRATION_62_63)).use { db ->
+        helper.runMigrationsAndValidate(63, listOf(PennyWiseMigrations.MIGRATION_62_63)).use { db ->
             assertEquals(listOf(listOf("12.50")), db.rows("SELECT amount FROM transactions WHERE id = 1"))
             assertEquals(listOf(listOf("0")), db.rows("SELECT COUNT(*) FROM webhook_profiles"))
         }

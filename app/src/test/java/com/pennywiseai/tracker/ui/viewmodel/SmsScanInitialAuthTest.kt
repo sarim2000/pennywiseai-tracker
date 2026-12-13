@@ -4,7 +4,7 @@ import androidx.fragment.app.FragmentActivity
 import com.pennywiseai.tracker.data.manager.SmsScanManager
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.domain.security.AppAuthManager
-import com.pennywiseai.tracker.ui.screens.onboarding.OnBoardingViewModel
+import com.pennywiseai.tracker.presentation.onboarding.OnBoardingViewModel
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -121,21 +121,21 @@ class SmsScanInitialAuthTest {
 
     @Test
     fun `onboarding shows shared scan step when only email sync is configured`() {
-        val emailOnlyState = com.pennywiseai.tracker.ui.screens.onboarding.OnBoardingUiState(
+        val emailOnlyState = com.pennywiseai.tracker.presentation.onboarding.OnBoardingUiState(
             smsPermissionGranted = false,
             emailSyncConfigured = true
         )
         org.junit.Assert.assertTrue(
-            com.pennywiseai.tracker.ui.screens.onboarding.OnBoardingStep.SMS_SCAN in emailOnlyState.visibleSteps
+            com.pennywiseai.tracker.presentation.onboarding.OnBoardingStep.SMS_SCAN in emailOnlyState.visibleSteps
         )
 
-        val notificationsOnlyState = com.pennywiseai.tracker.ui.screens.onboarding.OnBoardingUiState(
+        val notificationsOnlyState = com.pennywiseai.tracker.presentation.onboarding.OnBoardingUiState(
             smsPermissionGranted = false,
             emailSyncConfigured = false,
             notificationAccessGranted = true
         )
         org.junit.Assert.assertFalse(
-            com.pennywiseai.tracker.ui.screens.onboarding.OnBoardingStep.SMS_SCAN in notificationsOnlyState.visibleSteps
+            com.pennywiseai.tracker.presentation.onboarding.OnBoardingStep.SMS_SCAN in notificationsOnlyState.visibleSteps
         )
     }
 }

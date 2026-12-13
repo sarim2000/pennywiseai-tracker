@@ -233,11 +233,10 @@ class DeferredBalanceRoutingTest {
         assertEquals(EntityType.EXPENSE, legType(row, "Example Bank"))
     }
 
-    @Test fun clearBankRuleLeavesTheOwnSideBanklessAndStillDebitsTheSmsAccount() {
+    @Test fun clearBankRuleIsUndoneWithTheOwnSideAndStillDebitsTheSmsAccount() {
         val row = keptOn(ruled("", ActionType.CLEAR), tracked = emptySet(), sms = transferSms)
         assertEquals("Example Bank" to "1234", row.bankName to row.accountNumber)
-        // The shape every transfer SMS had before #1742: matched on the last 4 alone.
-        assertNull(row.fromBankName)
+        assertEquals("Example Bank" to "1234", row.fromBankName to row.fromAccount)
         assertEquals(EntityType.EXPENSE, legType(row, "Example Bank"))
     }
 
@@ -274,6 +273,13 @@ class DeferredBalanceRoutingTest {
         val toUntracked = RuleAction(TransactionField.TRANSFER_TO_ACCOUNT, ActionType.SET, "B||1234")
         val kept = keptOn(ruledBoth(toUntracked, toB), tracked = emptySet(), sms = transferSms)
         assertEquals("Example Bank" to "1234", kept.bankName to kept.accountNumber)
+        assertEquals(EntityType.EXPENSE, legType(kept, "Example Bank"))
+    }
+
+    @Test fun moveToAnUntrackedAccountWithTheFarSidesDigitsIsUndoneWithItsOwnSide() {
+        val kept = keptOn(ruled("B||9999"), tracked = emptySet(), sms = transferSms)
+        assertEquals("Example Bank" to "1234", kept.bankName to kept.accountNumber)
+        assertEquals("Example Bank" to "1234", kept.fromBankName to kept.fromAccount)
         assertEquals(EntityType.EXPENSE, legType(kept, "Example Bank"))
     }
 }

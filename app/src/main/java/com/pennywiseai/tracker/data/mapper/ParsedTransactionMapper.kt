@@ -115,7 +115,20 @@ internal suspend fun TransactionEntity.keptOnTrackedAccount(
     val bank = bankName
     val account = accountNumber
     if (bank != null && account != null && isTracked(bank, account)) return this
-    return copy(bankName = parsed.bankName, accountNumber = parsed.accountLast4).withOwnLegOf(this)
+    // The side [toEntity] stamped, if it moved with the row, goes back to the SMS account.
+    // Known from [parsed], not from the moved row, whose digits may now match the other side.
+    val ownFrom = parsed.fromAccount != null && parsed.fromAccount == parsed.accountLast4 &&
+        parsed.fromAccount != parsed.toAccount
+    val ownTo = parsed.toAccount != null && parsed.toAccount == parsed.accountLast4 &&
+        parsed.fromAccount != parsed.toAccount
+    val restored = copy(bankName = parsed.bankName, accountNumber = parsed.accountLast4)
+    return when {
+        ownFrom && fromBankName == bank && fromAccount == account ->
+            restored.copy(fromBankName = parsed.bankName, fromAccount = parsed.fromAccount)
+        ownTo && toBankName == bank && toAccount == account ->
+            restored.copy(toBankName = parsed.bankName, toAccount = parsed.toAccount)
+        else -> restored
+    }
 }
 
 /**

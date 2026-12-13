@@ -167,6 +167,60 @@ test('importing skips duplicates but keeps new rows', () => {
   assert.equal(store.getState().transactions.length, 2);
 });
 
+test('an SMS row matches the backup row it came from despite another timestamp or merchant text', () => {
+  const store = freshStore();
+  store.addTransaction({
+    amountMinor: 8500000,
+    currency: 'INR',
+    type: 'INCOME',
+    merchant: 'ACME CORP',
+    category: 'Salary',
+    dateTime: '2026-11-01T09:00',
+  });
+  const result = store.importTransactions([
+    {
+      amountMinor: 8500000,
+      currency: 'INR',
+      type: 'INCOME',
+      merchant: 'clearing',
+      category: 'Income',
+      dateTime: '2026-11-01T12:30',
+      smsBody: 'INR 85,000.00 credited to your account',
+      smsSender: 'HDFCBK',
+    },
+  ]);
+  assert.deepEqual(result, { added: 0, skipped: 1 });
+  const state = store.getState();
+  assert.equal(state.transactions.length, 1, 'no duplicate entry');
+  assert.equal(state.transactions[0].merchant, 'ACME CORP', 'the stored row is kept');
+  assert.equal(state.transactions[0].smsBody, 'INR 85,000.00 credited to your account');
+});
+
+test('the looser match stays within a day and only applies to SMS rows', () => {
+  const store = freshStore();
+  store.addTransaction({ amountMinor: 500000, currency: 'INR', type: 'INCOME', merchant: 'ACME', dateTime: '2026-10-01T09:00' });
+  // Another day: a real second payment.
+  const later = store.importTransactions([
+    { amountMinor: 500000, currency: 'INR', type: 'INCOME', merchant: 'ACME', dateTime: '2026-10-05T09:00', smsBody: 'x' },
+  ]);
+  assert.equal(later.added, 1);
+  // Same day, but a CSV row (no SMS) with another merchant: not merged.
+  const csv = store.importTransactions([
+    { amountMinor: 500000, currency: 'INR', type: 'INCOME', merchant: 'Other payer', dateTime: '2026-10-01T11:00' },
+  ]);
+  assert.equal(csv.added, 1);
+});
+
+test('one stored row is matched by at most one SMS draft', () => {
+  const store = freshStore();
+  store.addTransaction({ amountMinor: 10000, currency: 'INR', type: 'EXPENSE', merchant: 'Coffee', dateTime: '2026-11-01T09:00' });
+  const result = store.importTransactions([
+    { amountMinor: 10000, currency: 'INR', type: 'EXPENSE', merchant: 'Coffee', dateTime: '2026-11-01T10:00', smsBody: 'a' },
+    { amountMinor: 10000, currency: 'INR', type: 'EXPENSE', merchant: 'Coffee', dateTime: '2026-11-01T11:00', smsBody: 'b' },
+  ]);
+  assert.deepEqual(result, { added: 1, skipped: 1 });
+});
+
 test('re-importing a duplicate backfills its original SMS instead of doing nothing', () => {
   const store = freshStore();
   store.addTransaction(expense());

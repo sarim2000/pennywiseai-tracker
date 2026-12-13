@@ -104,6 +104,35 @@ test('a draft carries the balance its SMS states', () => {
   assert.equal(parseBankSms('Rs 450 debited at Swiggy').statedBalance, null);
 });
 
+test("the bank's clearing boilerplate is not read as the merchant", () => {
+  const draft = parseBankSms(
+    'INR 5,000.00 credited to your account on 01-10-26. Cheque deposits in A/C are subject to clearing',
+  );
+  assert.ok(draft);
+  assert.notEqual(draft.merchant, 'clearing');
+  assert.equal(draft.merchant, 'Bank SMS');
+});
+
+test('a same-day SMS row matches the backup row it came from, even with another merchant text', () => {
+  const preview = buildSmsPreview(
+    'HDFCBK: Rs 5,000.00 credited to your account on 01-10-26',
+    'test.txt',
+    'INR',
+    [
+      {
+        dateTime: '2026-10-01T09:00',
+        amountMinor: 500000,
+        currency: 'INR',
+        type: 'INCOME',
+        merchant: 'ACME CORP',
+        smsBody: '',
+      },
+    ],
+  );
+  assert.equal(preview.drafts[0].duplicate, true);
+  assert.equal(preview.drafts[0].canBackfill, true);
+});
+
 test('OTP, promo and non-transaction messages are skipped', () => {
   assert.equal(parseBankSms('123456 is your OTP for a transaction of Rs 500. Do not share.'), null);
   assert.equal(parseBankSms('Get Rs 100 cashback on your next order'), null);

@@ -19,6 +19,7 @@ import {
   uid,
 } from './models.js';
 import { androidBackupToState, isAndroidBackup, isEncryptedBackup } from './android-backup.js';
+import { createTransactionMatcher } from './duplicates.js';
 import { iosBackupToState, isIosBackup } from './ios-backup.js';
 import { demoState } from './seed.js';
 import { memoryAdapter } from './storage.js';
@@ -304,29 +305,24 @@ export function createStore(adapter = memoryAdapter(), options = {}) {
     let added = 0;
     let skipped = 0;
     mutate((draft) => {
-      const byKey = new Map(
-        draft.transactions.map((tx) => [
-          `${tx.dateTime}|${tx.amountMinor}|${tx.currency}|${tx.merchant}`,
-          tx,
-        ]),
-      );
+      const matcher = createTransactionMatcher(draft.transactions);
       for (const tx of normalized) {
-        const key = `${tx.dateTime}|${tx.amountMinor}|${tx.currency}|${tx.merchant}`;
-        const existing = byKey.get(key);
-        if (dedupe && existing) {
+        const existing = dedupe ? matcher.match(tx) : null;
+        if (existing) {
           skipped++;
+          matcher.consume(existing.row);
           // Re-importing the same SMS export backfills the original message on
           // rows saved before it was kept, instead of doing nothing.
-          if (tx.smsBody && !existing.smsBody) {
-            existing.smsBody = tx.smsBody;
-            existing.smsSender = tx.smsSender || existing.smsSender || '';
-            existing.updatedAt = nowISO();
+          if (tx.smsBody && !existing.row.smsBody) {
+            existing.row.smsBody = tx.smsBody;
+            existing.row.smsSender = tx.smsSender || existing.row.smsSender || '';
+            existing.row.updatedAt = nowISO();
           }
           continue;
         }
         const row = { ...tx, source: tx.source === 'DEMO' ? 'DEMO' : 'IMPORT' };
-        byKey.set(key, row);
         draft.transactions.push(row);
+        matcher.add(row);
         added++;
       }
       draft.transactions.sort((a, b) => b.dateTime.localeCompare(a.dateTime));

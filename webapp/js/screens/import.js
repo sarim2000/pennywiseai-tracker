@@ -3,6 +3,7 @@
 import { formatDayLabel, toISODateTime } from '../dates.js';
 import { formatMinor, parseAmount, toMinor } from '../money.js';
 import { parseFlexibleDate } from '../parse-date.js';
+import { createTransactionMatcher } from '../duplicates.js';
 import { promptOpeningBalances } from '../opening-balance.js';
 import { POSSIBLY_NON_BANKING, parseSmsMessages, smsMessagesToTransactions } from '../sms-import.js';
 import { avatar, emptyState, html, raw, sectionHeader } from '../ui.js';
@@ -625,15 +626,17 @@ export function buildSmsPreview(text, fileName, defaultCurrency, existingTransac
   const { drafts, skipped, total, banks, skippedByBank } = smsMessagesToTransactions(messages, {
     defaultCurrency,
   });
-  const existing = new Map(
-    existingTransactions.map((tx) => [`${tx.dateTime}|${tx.amountMinor}|${tx.currency}|${tx.merchant}`, tx]),
-  );
+  // The same matcher the import uses, so the preview flags exactly what will
+  // happen: an exact repeat, or an SMS row the ledger already has under a
+  // slightly different timestamp/merchant text.
+  const matcher = createTransactionMatcher(existingTransactions);
   for (const draft of drafts) {
-    const match = existing.get(`${draft.dateTime}|${draft.amountMinor}|${draft.currency}|${draft.merchant}`);
+    const match = matcher.match(draft);
     draft.duplicate = Boolean(match);
     // A duplicate still has value when the stored row has no message yet:
     // importing it attaches the original SMS.
-    draft.canBackfill = Boolean(match && draft.smsBody && !match.smsBody);
+    draft.canBackfill = Boolean(match && draft.smsBody && !match.row.smsBody);
+    if (match) matcher.consume(match.row);
   }
   const newByBank = new Map();
   for (const draft of drafts) {

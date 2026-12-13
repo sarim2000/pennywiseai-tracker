@@ -295,12 +295,28 @@ function cleanMerchant(candidate) {
   if (value.length < 2) return '';
   if (/^(a\/c|account|acct|card|your account|the account)\b/i.test(value)) return '';
   if (/^[x*\d\s.-]+$/i.test(value)) return '';
+  // Boilerplate, not a counterparty: "…subject to clearing" used to be read as
+  // the merchant "clearing" by the "to …" pattern.
+  if (/^(clearing|cheque|subject to clearing|avl\.? bal|balance)\b/i.test(value)) return '';
   return value.slice(0, 60);
 }
 
+/**
+ * The bank's trailing boilerplate is removed before the merchant patterns run,
+ * so "to clearing" is never mistaken for a payee.
+ */
+export function stripBankBoilerplate(message) {
+  return String(message ?? '')
+    .replace(/cheque deposits? in a\/?c are subject to clearing\.?/gi, ' ')
+    .replace(/\bsubject to clearing\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function detectMerchant(message) {
+  const source = stripBankBoilerplate(message);
   for (const pattern of MERCHANT_RES) {
-    const match = message.match(pattern);
+    const match = source.match(pattern);
     if (!match) continue;
     const merchant = cleanMerchant(match[1]);
     if (merchant) return merchant;

@@ -129,6 +129,7 @@ class QuickCategoryPickerActivity : FragmentActivity() {
         savedInstanceState?.getLongArray(KEY_WALK_QUEUE)?.let { queue ->
             walkQueue = queue.toList()
             walked.value = savedInstanceState.getInt(KEY_WALKED)
+            skipped = savedInstanceState.getBoolean(KEY_SKIPPED)
             queue.firstOrNull()?.let { currentArgs.value = PickerArgs(it, noteId(it)) }
         }
 
@@ -156,6 +157,7 @@ class QuickCategoryPickerActivity : FragmentActivity() {
         walkQueue?.let {
             outState.putLongArray(KEY_WALK_QUEUE, it.toLongArray())
             outState.putInt(KEY_WALKED, walked.value)
+            outState.putBoolean(KEY_SKIPPED, skipped)
         }
     }
 
@@ -473,6 +475,7 @@ class QuickCategoryPickerActivity : FragmentActivity() {
         private const val KEY_UNLOCKED = "unlocked"
         private const val KEY_WALK_QUEUE = "walk_queue"
         private const val KEY_WALKED = "walked"
+        private const val KEY_SKIPPED = "walk_skipped"
 
         /** The walk's rows still waiting, in order: sorted (perhaps by a merchant just learned), excluded or deleted ones drop out. */
         internal fun stillUnsorted(rows: List<TransactionEntity>, others: String): List<TransactionEntity> =

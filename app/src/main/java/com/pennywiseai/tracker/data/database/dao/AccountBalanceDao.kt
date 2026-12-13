@@ -99,6 +99,20 @@ interface AccountBalanceDao {
     """)
     suspend fun getOwnBalanceRow(bankName: String, accountLast4: String, transactionId: Long): AccountBalanceEntity?
 
+    /**
+     * [getOwnBalanceRow] for a spend on a debit card: the SMS names the card, but its
+     * balance row is on the account the card is linked to (#1784).
+     */
+    @Query("""
+        SELECT ab.* FROM account_balances ab
+        JOIN cards c ON c.bank_name = ab.bank_name AND c.account_last4 = ab.account_last4
+        WHERE c.bank_name = :bankName AND c.card_last4 = :cardLast4 AND c.card_type = 'DEBIT'
+            AND ab.transaction_id = :transactionId
+        ORDER BY ab.timestamp ASC
+        LIMIT 1
+    """)
+    suspend fun getOwnBalanceRowViaDebitCard(bankName: String, cardLast4: String, transactionId: Long): AccountBalanceEntity?
+
     /** Whether the account has a row stamped exactly [at]: inserting another there replaces it (unique index). */
     @Query("""
         SELECT EXISTS(SELECT 1 FROM account_balances

@@ -1084,14 +1084,14 @@ open class AccountBalanceRepository @Inject constructor(
         val acct = dup.accountNumber
         if (bank == null || acct == null || isManualAccount(bank, acct)) return true
         if (dup.balanceAfter != null) return false
-        val history = accountBalanceDao.getBalanceHistoryForAccount(bank, acct)
-        // The oldest own row, as [ownBalanceRow] picks it: the walk of a delete starts there.
-        val own = history.filter { it.transactionId == dup.id }.minByOrNull { it.timestamp } ?: return false
+        // The oldest own row: the walk of a delete starts there. On a debit card's linked account for its spend.
+        val own = ownBalanceRow(bank, acct, dup.id) ?: return false
+        val history = accountBalanceDao.getBalanceHistoryForAccount(bank, own.accountLast4)
         // A later row can share the duplicate's timestamp.
         val later = history.filter {
             it.timestamp > own.timestamp || (it.timestamp == own.timestamp && it.id > own.id)
         }.mapTo(HashSet()) { it.id }
-        return accountBalanceDao.getBalanceRowsAfter(bank, acct, own.timestamp.minusSeconds(1), null)
+        return accountBalanceDao.getBalanceRowsAfter(bank, own.accountLast4, own.timestamp.minusSeconds(1), null)
             .filter { it.id in later }.all { it.derived }
     }
 
@@ -1188,10 +1188,12 @@ open class AccountBalanceRepository @Inject constructor(
      * The row that carries [transactionId]'s effect on an account: its oldest balance
      * row there, or null if it never reached this account's rows (then nothing of it
      * is in the balance to take back). Found whatever the transaction's currency now
-     * is: an edit may have changed it since the row was written.
+     * is: an edit may have changed it since the row was written. A debit card's spend
+     * names the card but wrote its row on the linked account, so that row counts (#1784).
      */
     private suspend fun ownBalanceRow(bankName: String, accountLast4: String, transactionId: Long): AccountBalanceEntity? =
         accountBalanceDao.getOwnBalanceRow(bankName, accountLast4, transactionId)
+            ?: accountBalanceDao.getOwnBalanceRowViaDebitCard(bankName, accountLast4, transactionId)
 
     /**
      * What [txn] did to [own]'s account, taken from [effect]: nothing for a row the

@@ -61,6 +61,7 @@ class SmsTransferBalanceTest {
         coEvery { getOwnBalanceRow(any(), any(), any()) } answers {
             forAccount(secondArg(), firstArg()).filter { it.transactionId == thirdArg<Long>() }.minByOrNull { it.timestamp }
         }
+        coEvery { getOwnBalanceRowViaDebitCard(any(), any(), any()) } returns null // no cards here
         coEvery { getBalancesForTransaction(any()) } answers { rows.filter { it.transactionId == firstArg<Long>() } }
         coEvery { deleteBalanceById(any()) } answers { rows.removeAll { it.id == firstArg<Long>() } }
         coEvery { updateBalanceById(any(), any()) } answers { update(firstArg(), secondArg()) }

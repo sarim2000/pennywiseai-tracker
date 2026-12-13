@@ -121,12 +121,14 @@ const ACCOUNT_RES = [
   /\b[x*]{2,}(\d{4})\b/,
 ];
 
+// The payee stays on its own line: crossing a line break used to swallow the
+// message's footer into the merchant.
 const MERCHANT_RES = [
-  /\bat\s+([^,.;]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi|for|with)\b|[.,;]|$)/i,
-  /\btowards\s+([^,.;]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi|for|with)\b|[.,;]|$)/i,
-  /\bto\s+([^,.;]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi|for|with)\b|[.,;]|$)/i,
-  /\bfrom\s+([^,.;]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi|for|with)\b|[.,;]|$)/i,
-  /\bfor\s+([^,.;]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi)\b|[.,;]|$)/i,
+  /\bat\s+([^,.;\n]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi|for|with)\b|[.,;\n]|$)/i,
+  /\btowards\s+([^,.;\n]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi|for|with)\b|[.,;\n]|$)/i,
+  /\bto\s+([^,.;\n]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi|for|with)\b|[.,;\n]|$)/i,
+  /\bfrom\s+([^,.;\n]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi|for|with)\b|[.,;\n]|$)/i,
+  /\bfor\s+([^,.;\n]+?)(?=\s+(?:on|dt|dated|via|using|ref|txn|upi)\b|[.,;\n]|$)/i,
 ];
 
 const CATEGORY_HINTS = [
@@ -339,13 +341,19 @@ function narrationMerchant(message) {
       .replace(/^(?:inr|rs\.?|₹|\$|aed|usd|eur|gbp)\s*[\d,]+(?:\.\d{1,2})?\s*/i, '')
       .replace(/^[\d,]+(?:\.\d{1,2})?\s*/, '')
       .trim();
+    // Cut instruction tails: "… WhatsApp BAL to 91…", "Not You? SMS BLOCKALL…".
+    const cut = value.search(
+      /\b(?:whatsapp|bal\s+to|to\s+\d{6,}|not\s+you|sms|blockall|cust\s*id|call|click|visit)\b/i,
+    );
+    if (cut > 0) value = value.slice(0, cut).trim();
     if (!value) continue;
     if (/^[\d\s.,:/()-]+$/.test(value)) continue;
     if (!/[a-z]{3}/i.test(value)) continue;
     const cleaned = value
       // Code chains in front of the payee: ACH-DR-BD-, NEFT-Cr-, IMPS/...
       .replace(/^(?:[A-Za-z]{2,4}[-/ ]){1,3}(?=[A-Za-z])/, '')
-      .replace(/[-/]\d{4,}$/, '')
+      // A trailing reference token: -TXVN, /123456.
+      .replace(/[-/][A-Z0-9]{3,}$/, '')
       .trim();
     const merchant = cleanMerchant(cleaned);
     if (merchant) return merchant;

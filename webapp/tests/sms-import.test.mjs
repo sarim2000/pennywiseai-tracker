@@ -177,6 +177,16 @@ test('a multiline ACH debit keeps its merchant, time and account tail', () => {
   assert.equal(withTimestamp.dateTime, '2026-11-12T10:30');
 });
 
+test('instruction tails and reference tokens stay out of the merchant', () => {
+  const draft = parseBankSms(
+    'Debit INR 1234.56\nAxis Bank A/c 123456\n12-11-26 10:30\nACH-DR-BD-BSE Limited-TXVN WhatsApp BAL to 917036165000\nNot You? SMS BLOCKALL CustID to 919951860002',
+  );
+  assert.equal(draft.merchant, 'BSE Limited');
+  assert.equal(draft.amountMinor, 123456);
+  assert.equal(draft.accountLast4, '3456');
+  assert.equal(draft.dateTime, '2026-11-12T10:30');
+});
+
 test('the message timestamp is the date fallback', () => {
   const timestamp = new Date(2026, 10, 7, 18, 45).getTime();
   const draft = parseBankSms('Rs 100 debited at Chai Point', { timestamp });
